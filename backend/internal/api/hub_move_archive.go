@@ -37,34 +37,63 @@ func wireArchive(a backups.ProjectArchive) *hublink.MoveArchive {
 		Project: a.Project, JobID: a.JobID, RunID: a.RunID, ArchiveID: a.ArchiveID, SHA256: a.SHA256}
 }
 
-func (h *accountHost) RunHubProjectBackup(ctx context.Context, actor string, id int64, sender, commandID, project string) (string, error) {
-	s := h.s
+// ExportExactProject checks the selected job before the Hub stops the app.
+// backup.run reconstructs the same definition from production at capture.
+func (h *hubApps) ExportExactProject(ctx context.Context, c accountlink.CommandContext, a hublink.ExactProjectExport) (hublink.ProjectTemplate, error) {
+	job, err := h.s.moveBackupJob(ctx, a.JobID, c.ServerID)
+	if err != nil {
+		return hublink.ProjectTemplate{}, err
+	}
+	if job.Peer != a.Keeper || a.Environment == "" {
+		return hublink.ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "the partner job does not match this move")
+	}
+	source, err := h.s.moveBackupSource(ctx, job, c.Actor, a.Project, a.Environment)
+	if err != nil {
+		return hublink.ProjectTemplate{}, err
+	}
+	return hublink.ProjectTemplate{Template: source.raw}, nil
+}
+
+func (s *Server) moveBackupJob(ctx context.Context, id int64, sender string) (*backups.Job, error) {
 	m := &s.modules
-	if !h.hubReceipts || sender == "" || s.archiveLink(ctx) != sender || m.backupRunner == nil || m.backupStore == nil {
-		return "", accountlink.Refuse("verified partner backups are not available on this link")
+	if sender == "" || m.backupRunner == nil || m.backupStore == nil {
+		return nil, accountlink.Refuse("verified partner backups are unavailable")
 	}
 	job, err := m.backupStore.Get(ctx, id)
-	if err != nil || job.Imported || job.Peer == "" || !job.Encrypt || job.TargetKind != backups.TargetSFTP || len(job.Excludes) != 0 {
-		return "", accountlink.Refuse("this is not an unfiltered encrypted partner job")
+	if err != nil || job.Imported || job.Peer == "" || job.Peer == sender || !job.Encrypt || job.TargetKind != backups.TargetSFTP || len(job.Excludes) != 0 {
+		return nil, accountlink.Refuse("this is not an unfiltered encrypted partner job")
 	}
 	// A locally edited destination may still be a valid SFTP target without
 	// being the SFTP-only account paired to this sender.
 	names := backuppeers.AccountNames(sender)
 	peers := s.backupPeers()
 	if peers == nil || !slices.Contains(names[:], job.Target.Username) || job.Target.Path != backuppeers.StartPath {
-		return "", accountlink.Refuse("the partner job is not bound to this sender")
+		return nil, accountlink.Refuse("the partner job is not bound to this sender")
 	}
 	private, err := peers.keys.Private(ctx)
 	if err != nil || private == "" {
-		return "", accountlink.Refuse("the paired sender key is unavailable")
+		return nil, accountlink.Refuse("the paired sender key is unavailable")
 	}
 	saved, err := m.backupStore.Secrets(ctx, id)
-	if err != nil || saved.PrivateKey != private {
-		return "", accountlink.Refuse("the partner job no longer uses the paired key")
+	if err != nil || saved.PrivateKey != private || saved.Password != "" || saved.Passphrase != "" {
+		return nil, accountlink.Refuse("the partner job no longer uses the paired key")
 	}
-	volumes, release, err := s.moveBackupVolumes(ctx, job, actor, project)
+	return job, nil
+}
+
+func (h *accountHost) RunHubProjectBackup(ctx context.Context, actor string, id int64, sender, commandID, project string) (string, error) {
+	s := h.s
+	m := &s.modules
+	if !h.hubReceipts || sender == "" || s.archiveLink(ctx) != sender {
+		return "", accountlink.Refuse("verified partner backups are not available on this link")
+	}
+	job, err := s.moveBackupJob(ctx, id, sender)
 	if err != nil {
-		return "", accountlink.Refuse("the partner job does not cover this project's writable volumes")
+		return "", err
+	}
+	source, err := s.moveBackupSource(ctx, job, actor, project, "")
+	if err != nil {
+		return "", err
 	}
 	check := func(ctx context.Context) error {
 		if s.archiveLink(ctx) != sender {
@@ -74,13 +103,14 @@ func (h *accountHost) RunHubProjectBackup(ctx context.Context, actor string, id 
 		if err != nil || current.Revision != job.Revision {
 			return backups.ErrMoveArchive
 		}
-		now, live, err := s.moveBackupVolumes(ctx, current, actor, project)
-		if err != nil || live != release || !maps.Equal(now, volumes) {
+		now, err := s.moveBackupSource(ctx, current, actor, project, "")
+		if err != nil || now.release != source.release || now.template.Digest != source.template.Digest ||
+			!maps.Equal(now.template.Volumes, source.template.Volumes) {
 			return backups.ErrMoveArchive
 		}
 		return nil
 	}
-	work, err := m.backupRunner.PrepareMove(ctx, job, sender, commandID, project, volumes, check)
+	work, err := m.backupRunner.PrepareMove(ctx, job, sender, commandID, project, source.template, check)
 	if errors.Is(err, backups.ErrAlreadyRunning) {
 		return "", accountlink.Refuse("a backup to this keeper is running")
 	}
@@ -97,66 +127,80 @@ func (h *accountHost) RunHubProjectBackup(ctx context.Context, actor string, id 
 	return "started backup job " + job.Name, nil
 }
 
-// Reconstruct coverage from the live production release. Coverage of a
-// parent folder is insufficient here: restore needs the exact volume roots.
-func (s *Server) moveBackupVolumes(ctx context.Context, job *backups.Job, actor, project string) (map[string]string, int64, error) {
+type moveBackupSource struct {
+	release  int64
+	raw      string
+	template backups.MoveTemplate
+}
+
+// Reconstruct the same domain-preserving template at export and capture.
+// A parent folder can satisfy ordinary coverage but cannot restore the
+// exact volume roots. The selected job must contain only those roots.
+func (s *Server) moveBackupSource(ctx context.Context, job *backups.Job, actor, project, environment string) (*moveBackupSource, error) {
 	m := &s.modules
+	invalid := accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery needs the production template, exactly its writable volumes and a recovery plan using its pinned image")
 	if m.deployStore == nil || m.deployRuns == nil || m.deployPlanning == nil || m.docker == nil {
-		return nil, 0, backups.ErrMoveArchive
+		return nil, invalid
 	}
 	h := &hubApps{s: s}
 	p, err := h.project(ctx, project)
 	if err != nil || p.Name != project {
-		return nil, 0, backups.ErrMoveArchive
+		return nil, invalid
 	}
 	envs, err := h.environments(ctx, p.ID)
 	if err != nil {
-		return nil, 0, err
+		return nil, invalid
 	}
 	for _, env := range envs {
 		if env.Kind != deploy.EnvironmentProduction {
 			continue
 		}
+		if environment != "" {
+			if selected := environmentNamed(envs, environment); selected == nil || selected.ID != env.ID {
+				return nil, invalid
+			}
+		}
 		_, release, err := h.environmentState(ctx, p.ID, env.ID)
 		if err != nil || release <= 0 {
-			return nil, 0, backups.ErrMoveArchive
+			return nil, invalid
 		}
 		data, _, err := h.readRelease(ctx, p, env, release, &hubAppsReading{h: h})
 		if err != nil || !data.known || data.data != hublink.DataVolumes || len(data.databases) > 0 {
-			return nil, 0, backups.ErrMoveArchive
+			return nil, invalid
 		}
-		def, raw, err := h.exportTemplate(ctx, p, env, false, actor)
-		if err != nil || noLinkedDatabase(def, string(raw)) != nil {
-			return nil, 0, backups.ErrMoveArchive
+		def, raw, err := h.exportTemplate(ctx, p, env, true, actor)
+		if err != nil || h.CheckExactTemplate(project, string(raw)) != nil || len(def.Volumes) != len(data.persistent) {
+			return nil, invalid
 		}
-		list, err := restorableVolumes(def)
-		if err != nil || len(list) == 0 || len(list) != len(data.persistent) {
-			return nil, 0, backups.ErrMoveArchive
+		digest, err := moveTemplateDigest(def)
+		if err != nil {
+			return nil, invalid
 		}
 		volumes := map[string]string{}
-		for _, v := range list {
-			if v.From == "" || v.Target == "" || volumes[v.From] != "" || !slices.Contains(data.persistent, v.From) {
-				return nil, 0, backups.ErrMoveArchive
+		for _, v := range def.Volumes {
+			if !slices.Contains(data.persistent, v.From) {
+				return nil, invalid
 			}
 			volumes[v.From] = v.Target
 		}
+		template := backups.MoveTemplate{Digest: digest, Image: def.Image.Reference, Volumes: volumes}
 		gate := newDeploymentBackupGate(m.backupStore, m.backupRunner, m.docker)
 		paths, _, _, err := gate.coverage(ctx, job, data.persistent, nil)
-		if err != nil || len(paths) != len(volumes) {
-			return nil, 0, backups.ErrMoveArchive
+		if err != nil || len(paths) != len(volumes) || m.backupRunner.CheckMoveJob(ctx, job, template) != nil {
+			return nil, invalid
 		}
 		for _, source := range paths {
 			if !slices.Contains(job.Sources, source) {
-				return nil, 0, backups.ErrMoveArchive
+				return nil, invalid
 			}
 		}
 		_, current, err := h.environmentState(ctx, p.ID, env.ID)
 		if err != nil || current != release {
-			return nil, 0, backups.ErrMoveArchive
+			return nil, invalid
 		}
-		return volumes, release, nil
+		return &moveBackupSource{release: release, raw: string(raw), template: template}, nil
 	}
-	return nil, 0, backups.ErrMoveArchive
+	return nil, invalid
 }
 
 type collectedArchive struct {
@@ -251,5 +295,6 @@ func (s *Server) MoveReceipt(ctx context.Context, wanted hublink.MoveArchive) (m
 	if err != nil || current != pair || s.archiveLink(ctx) != wanted.Keeper || !got.Current() {
 		return moveReceipt{}, backups.ErrMoveArchive
 	}
-	return moveReceipt{Archive: wanted, Key: got.Key, ManifestDigest: got.ManifestDigest, CapturedAt: got.CapturedAt, Volumes: got.Volumes}, nil
+	return moveReceipt{Archive: wanted, Key: got.Key, ManifestDigest: got.ManifestDigest, TemplateDigest: got.TemplateDigest,
+		CapturedAt: got.CapturedAt, Volumes: got.Volumes}, nil
 }

@@ -17,14 +17,35 @@ const (
 	moveCommand = "01JBNP65KQMEA7NCZBKGXQXS33"
 )
 
+func moveJobFixture(t *testing.T, s *Store, job *Job) (*Job, *fakeVolumes, MoveTemplate) {
+	t.Helper()
+	docker := &fakeVolumes{root: t.TempDir(), volumes: map[string]map[string]string{"shop-data": {}}}
+	source := docker.mountpoint("shop-data")
+	if err := os.MkdirAll(source, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(source, "data"), []byte("persistent"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	template := MoveTemplate{Digest: moveHash([]byte("template")), Image: "shop@" + moveHash([]byte("image")),
+		Volumes: map[string]string{"shop-data": "/data"}}
+	job.Sources = []string{source}
+	job.Recovery = &RecoveryPlan{Image: template.Image, Command: []string{"check"}, SchemaVersion: "1", ExpectedOutputDigest: moveHash([]byte("ok"))}
+	updated, err := s.Update(t.Context(), job.ID, job, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return updated, docker, template
+}
+
 func TestMoveArchiveReservationSurvivesRestart(t *testing.T) {
 	ctx := t.Context()
 	s, source, job := partnerFixture(t)
-	r := NewRunner(s, t.TempDir(), slog.Default())
+	job, docker, template := moveJobFixture(t, s, job)
+	r := NewRunner(s, t.TempDir(), slog.Default()).WithVolumeProvisioner(docker)
 	check := func(context.Context) error { return nil }
-	volumes := map[string]string{"shop-data": "/data"}
 	prepare := func(r *Runner, job *Job) error {
-		_, err := r.PrepareMove(ctx, job, moveSender, moveCommand, "shop", volumes, check)
+		_, err := r.PrepareMove(ctx, job, moveSender, moveCommand, "shop", template, check)
 		return err
 	}
 	if prepare(r, source) == nil {
@@ -53,7 +74,7 @@ func TestMoveArchiveReservationSurvivesRestart(t *testing.T) {
 		t.Fatalf("manual run = %v", err)
 	}
 	// Simulate termination after the transaction, before dispatch.
-	next := NewRunner(s, t.TempDir(), slog.Default())
+	next := NewRunner(s, t.TempDir(), slog.Default()).WithVolumeProvisioner(docker)
 	if err := next.RecoverInterruptedRuns(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -78,22 +99,9 @@ func TestMoveArchiveOverPairedSFTP(t *testing.T) {
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("jobs %v %v", jobs, err)
 	}
-	job := jobs[0]
-	docker := &fakeVolumes{root: t.TempDir(), volumes: map[string]map[string]string{"shop-data": {}}}
-	source := docker.mountpoint("shop-data")
-	if err := os.MkdirAll(source, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(source, "data"), []byte("persistent"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	job.Sources = []string{source}
-	job, err = s.Update(ctx, job.ID, job, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	job, docker, template := moveJobFixture(t, s, jobs[0])
 	r := NewRunner(s, t.TempDir(), slog.Default()).WithVolumeProvisioner(docker)
-	work, err := r.PrepareMove(ctx, job, moveSender, moveCommand, "shop", map[string]string{"shop-data": "/data"}, func(context.Context) error { return nil })
+	work, err := r.PrepareMove(ctx, job, moveSender, moveCommand, "shop", template, func(context.Context) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,9 +186,14 @@ func TestMoveArchiveOverPairedSFTP(t *testing.T) {
 	b, _ := json.Marshal(forged)
 	put(moveMarker, b)
 	refuse(nil)
+	forged = marker
+	forged.Statement.TemplateDigest = moveHash([]byte("stale definition"))
+	b, _ = json.Marshal(forged)
+	put(moveMarker, b)
+	refuse(nil)
 	put(moveMarker, raw)
 	kept, err := receive(nil)
-	if err != nil || kept.Archive != a || kept.Volumes["shop-data"] != "/data" || !kept.Current() || kept.CapturedAt.IsZero() {
+	if err != nil || kept.Archive != a || kept.TemplateDigest != template.Digest || kept.Volumes["shop-data"] != "/data" || !kept.Current() || kept.CapturedAt.IsZero() {
 		t.Fatalf("keeper: %+v %v", kept, err)
 	}
 	remote.write(t, MoveAck, kept.Binding)
@@ -230,10 +243,89 @@ func TestMoveArchiveOverPairedSFTP(t *testing.T) {
 }
 
 func TestMoveArchiveRequiresAllVolumeRoots(t *testing.T) {
-	_, r, job, _ := sealedFixture(t, true)
+	s, r, job, _ := sealedFixture(t, true)
+	job, docker, template := moveJobFixture(t, s, job)
+	r.WithVolumeProvisioner(docker)
 	run := runJob(t, r, job)
-	if err := r.verifyMoveRoots(t.Context(), run.Manifest, map[string]string{"shop-data": "/data"}, run.Artifact); err == nil {
-		t.Fatal("a path stood in for a required volume")
+	m := &moveRun{moveStatement: moveStatement{Archive: ProjectArchive{JobID: job.ID, RunID: run.ID},
+		Volumes: template.Volumes, TemplateDigest: template.Digest}, planDigest: job.Recovery.Digest()}
+	verify := func(manifest *Manifest) error { return r.verifyMoveRoots(t.Context(), manifest, m, run.Artifact) }
+	if err := verify(run.Manifest); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Manifest){
+		"extra path": func(m *Manifest) { m.Sources = append(m.Sources, ManifestSource{ArchivePath: "source-0002"}) },
+		"extra volume": func(m *Manifest) {
+			m.Sources = append(m.Sources, ManifestSource{ArchivePath: "source-0002", Kind: SourceVolume, Volume: "other"})
+		},
+		"inferred path": func(m *Manifest) {
+			m.Sources[0] = ManifestSource{Path: "/var/lib/docker/volumes/shop-data/_data", ArchivePath: "source-0001"}
+		},
+		"wrong volume":     func(m *Manifest) { m.Sources[0].Volume = "other" },
+		"wrong root":       func(m *Manifest) { m.Sources[0].ArchivePath = "source-0002" },
+		"dump":             func(m *Manifest) { m.DatabaseDumps = []DatabaseDump{{}} },
+		"no recovery":      func(m *Manifest) { m.Origin.Recovery = nil },
+		"changed recovery": func(m *Manifest) { m.Origin.Recovery.Image = "other@" + moveHash([]byte("other")) },
+		"wrong job":        func(m *Manifest) { m.Origin.JobID++ },
+		"wrong version":    func(m *Manifest) { m.Version++ },
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := json.Marshal(run.Manifest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var manifest Manifest
+			if err := json.Unmarshal(raw, &manifest); err != nil {
+				t.Fatal(err)
+			}
+			change(&manifest)
+			if !errors.Is(verify(&manifest), ErrMoveArchive) {
+				t.Fatal("accepted an unsupported completed manifest")
+			}
+		})
+	}
+	data := filepath.Join(job.Sources[0], "data")
+	if err := os.Symlink(data, filepath.Join(job.Sources[0], "alias")); err != nil {
+		t.Fatal(err)
+	}
+	linked := runJob(t, r, job)
+	m.Archive.RunID = linked.ID
+	if err := r.verifyMoveRoots(t.Context(), linked.Manifest, m, linked.Artifact); !errors.Is(err, ErrMoveArchive) {
+		t.Fatalf("accepted a link the spare cannot restore: %v", err)
+	}
+}
+
+func TestMoveArchiveRejectsUnsupportedJobBeforeReservation(t *testing.T) {
+	s, _, job := partnerFixture(t)
+	job, docker, template := moveJobFixture(t, s, job)
+	r := NewRunner(s, t.TempDir(), slog.Default()).WithVolumeProvisioner(docker)
+	ctx := t.Context()
+	if err := r.CheckMoveJob(ctx, job, template); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*Job){
+		"extra path":    func(j *Job) { j.Sources = append(j.Sources, t.TempDir()) },
+		"ordinary path": func(j *Job) { j.Sources = []string{t.TempDir()} },
+		"no plan":       func(j *Job) { j.Recovery = nil },
+		"wrong image":   func(j *Job) { j.Recovery.Image = "other@" + moveHash([]byte("other")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			copyJob := *job
+			plan := *job.Recovery
+			copyJob.Recovery = &plan
+			change(&copyJob)
+			updated, err := s.Update(ctx, job.ID, &copyJob, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job.Revision = updated.Revision
+			if _, err := r.PrepareMove(ctx, updated, moveSender, moveCommand, "shop", template, func(context.Context) error { return nil }); !errors.Is(err, ErrMoveArchive) {
+				t.Fatalf("reservation: %v", err)
+			}
+		})
+	}
+	if runs, err := s.Runs(ctx, job.ID, 10); err != nil || len(runs) != 0 {
+		t.Fatalf("refused jobs reserved runs %v, %v", runs, err)
 	}
 }
 

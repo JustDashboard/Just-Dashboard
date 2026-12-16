@@ -97,7 +97,7 @@ func (s *Store) ReceiveMove(ctx context.Context, folder, sender, keeper string, 
 	m.Binding = moveHash(raw)
 	a := m.Archive
 	if !a.validIDs() || !moveDigest.MatchString(a.SHA256) || a.Sender != sender || a.Keeper != keeper ||
-		(wanted != nil && a != *wanted) || !validMoveVolumes(m.Volumes) || !validSHA256(m.ManifestDigest) ||
+		(wanted != nil && a != *wanted) || !validMoveVolumes(m.Volumes) || !validSHA256(m.ManifestDigest) || !validSHA256(m.TemplateDigest) ||
 		m.CapturedAt.Before(pairedAt.UTC().Truncate(time.Second)) || m.CapturedAt.After(time.Now()) ||
 		key.Verify(m.message(), &ssh.Signature{Format: ssh.KeyAlgoED25519, Blob: envelope.Signature}) != nil {
 		return nil, ErrMoveArchive

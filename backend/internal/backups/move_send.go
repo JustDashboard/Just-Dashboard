@@ -19,7 +19,7 @@ func (m *moveRun) beforeCapture(ctx context.Context, job *Job, manifest *Manifes
 	if err := m.check(ctx); err != nil {
 		return err
 	}
-	if manifest.Origin == nil || manifest.Origin.JobID != m.Archive.JobID || manifest.Origin.RunID != m.Archive.RunID {
+	if !m.matchesManifest(manifest) {
 		return ErrMoveArchive
 	}
 	session, err := dialSFTP(ctx, job, m.secrets, nil)
@@ -74,7 +74,7 @@ func (r *Runner) sendMove(ctx context.Context, job *Job, m *moveRun, manifest *M
 	if seal == nil || m.CapturedAt.IsZero() {
 		return ErrMoveArchive
 	}
-	if err := r.verifyMoveRoots(ctx, manifest, m.Volumes, local); err != nil {
+	if err := r.verifyMoveRoots(ctx, manifest, m, local); err != nil {
 		return err
 	}
 	if err := m.check(ctx); err != nil {

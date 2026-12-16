@@ -123,6 +123,19 @@ type ProjectTemplate struct {
 	Secrets  int
 }
 
+// ExactProjectExport identifies the partner job the Hub will run after
+// stopping the project. A different job covering the same app cannot vouch
+// for this job's sources or recovery plan.
+type ExactProjectExport struct {
+	Project, Environment, Keeper string
+	JobID                        int64
+}
+
+type exactProjectExporter interface {
+	exactAppsHost
+	ExportExactProject(context.Context, accountlink.CommandContext, ExactProjectExport) (ProjectTemplate, error)
+}
+
 // AppOutcome is where an import or a deployment from the catalogue ended:
 // committed and deploying, or a draft a person finishes on this server.
 type AppOutcome struct {
@@ -213,18 +226,22 @@ func (s *Service) appsKinds(h AppsHost) []Kind {
 			Parse: argsWithin(maxArgs, parseProjectExport), LargeData: true, Target: exportTarget,
 			Run: func(ctx context.Context, c accountlink.CommandContext, v any) (accountlink.Answer, error) {
 				a := v.(projectExportArgs)
-				host, supports := h.(exactAppsHost)
-				if a.Exact && (!supports || !c.Scope.Includes(accountlink.ScopeMaintain) || !host.ExactRecoverySupported(ctx, c.ServerID)) {
-					return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery is unavailable on this link")
+				var t ProjectTemplate
+				var err error
+				if a.Exact {
+					host, supports := h.(exactProjectExporter)
+					if !supports || !c.Scope.Includes(accountlink.ScopeMaintain) || !host.ExactRecoverySupported(ctx, c.ServerID) {
+						return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery is unavailable on this link")
+					}
+					if a.Keeper == c.ServerID {
+						return accountlink.Answer{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "the keeper must be another server")
+					}
+					t, err = host.ExportExactProject(ctx, c, a.ExactProjectExport)
+				} else {
+					t, err = h.ExportProject(ctx, c, a.Project, a.Environment, a.KeepDomain)
 				}
-				t, err := h.ExportProject(ctx, c, a.Project, a.Environment, a.KeepDomain)
 				if err != nil {
 					return accountlink.Answer{}, err
-				}
-				if a.Exact {
-					if err := host.CheckExactTemplate(a.Project, t.Template); err != nil {
-						return accountlink.Answer{}, err
-					}
 				}
 				return exportAnswer(a, t)
 			},
@@ -330,9 +347,9 @@ func environments(n int) string {
 // ----- Arguments (7.2 step 12) -----
 
 type projectExportArgs struct {
-	Project, Environment string
-	KeepDomain           bool
-	Exact                bool
+	ExactProjectExport
+	KeepDomain bool
+	Exact      bool
 }
 
 type projectImportArgs struct{ Template, Name string }
@@ -404,7 +421,7 @@ func parseProjectExport(a map[string]any) (any, error) {
 		if exact != true || a["keepDomain"] != true {
 			return nil, errors.New("exact recovery requires keepDomain and exactRecovery true")
 		}
-		keys = append(keys, "exactRecovery")
+		keys = append(keys, "exactRecovery", "jobId", "keeper")
 	}
 	if err := onlyArgs(a, keys...); err != nil {
 		return nil, err
@@ -435,7 +452,16 @@ func projectEnvironment(a map[string]any, keep, exact bool) (any, error) {
 	if !ok || !textRule(env, 1, maxEnvironmentArg) {
 		return nil, fmt.Errorf("environment must be an environment's name, 1 to %d characters of plain text", maxEnvironmentArg)
 	}
-	return projectExportArgs{Project: project, Environment: env, KeepDomain: keep, Exact: exact}, nil
+	out := projectExportArgs{ExactProjectExport: ExactProjectExport{Project: project, Environment: env}, KeepDomain: keep, Exact: exact}
+	if exact {
+		if out.JobID, err = intArg(a, "jobId", 1, maxSafeInt); err != nil {
+			return nil, err
+		}
+		if out.Keeper, err = stringArg(a, "keeper", serverIDPattern); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func parseProjectImport(a map[string]any) (any, error) {

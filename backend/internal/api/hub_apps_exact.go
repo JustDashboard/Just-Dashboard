@@ -2,7 +2,10 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"strings"
@@ -26,6 +29,7 @@ type moveReceipts interface {
 type moveReceipt struct {
 	Archive             hublink.MoveArchive
 	Key, ManifestDigest string
+	TemplateDigest      string
 	CapturedAt          time.Time
 	// The authenticated project's Docker volume names and their mount targets.
 	Volumes map[string]string
@@ -73,6 +77,19 @@ func (h *hubApps) CheckExactTemplate(project, raw string) error {
 	return exactTemplate(b, project)
 }
 
+// Export and capture are separate commands, possibly on different days.
+// Only their generated attribution can differ. Hash the typed definition
+// so formatting and JSON object order cannot change its identity.
+func moveTemplateDigest(b *blueprint.Blueprint) (string, error) {
+	definition := *b
+	definition.Provenance.Maintainer, definition.Provenance.ReviewedAt = "", ""
+	raw, err := json.Marshal(&definition)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(raw)), nil
+}
+
 func exactTemplate(b *blueprint.Blueprint, project string) error {
 	invalid := accountlink.RefuseWith(accountlink.ReasonNotSupported, "verified recovery requires a self-contained image pinned by digest, with only its own writable volumes")
 	if blueprint.ValidateUserTemplate(b) != nil || b.Name != project || b.IsCompose() || !strings.Contains(b.Image.Reference, "@sha256:") ||
@@ -109,9 +126,14 @@ func (h *hubApps) checkMove(ctx context.Context, st *hubRestoreResume, b *bluepr
 		!h.ExactRecoverySupported(ctx, a.Keeper) || exactTemplate(b, st.Project) != nil || movableTemplate(b, st.Template) != nil {
 		return empty, failRestore(accountlink.ReasonUnsafe, "verified recovery is no longer available for this project")
 	}
+	digest, err := moveTemplateDigest(b)
+	if err != nil {
+		return empty, failRestore(accountlink.ReasonUnsafe, "the recovery template could not be verified")
+	}
 	receipt, err := h.restore.receipts.MoveReceipt(ctx, *a)
 	if err != nil || receipt.Archive != *a || receipt.Key == "" || receipt.Key != st.Archive ||
-		receipt.ManifestDigest == "" || receipt.CapturedAt.IsZero() || receipt.CapturedAt.Unix() <= 0 || receipt.CapturedAt.After(time.Now()) ||
+		receipt.TemplateDigest != digest || receipt.ManifestDigest == "" ||
+		receipt.CapturedAt.IsZero() || receipt.CapturedAt.Unix() <= 0 || receipt.CapturedAt.After(time.Now()) ||
 		len(receipt.Volumes) != len(b.Volumes) {
 		return empty, failRestore(accountlink.ReasonUnsafe, "the pinned receipt, archive or capture time could not be verified")
 	}

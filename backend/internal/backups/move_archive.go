@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"path"
@@ -71,9 +72,10 @@ func (a ProjectArchive) filename() string { return a.ArchiveID + ".tar.gz.age" }
 
 type moveStatement struct {
 	Archive        ProjectArchive    `json:"archive"`
+	TemplateDigest string            `json:"templateDigest"`
 	ManifestDigest string            `json:"manifestDigest"`
 	SidecarDigest  string            `json:"sidecarDigest"`
-	CapturedAt     time.Time         `json:"capturedAt"`
+	CapturedAt     time.Time         `json:"capturedAt,omitzero"`
 	Volumes        map[string]string `json:"volumes"`
 }
 
@@ -145,21 +147,49 @@ func (r *Runner) reserveJob(job *Job, exact bool) (func(), error) {
 
 type moveRun struct {
 	moveStatement
-	secrets *TargetSecrets
-	check   func(context.Context) error
+	planDigest string
+	secrets    *TargetSecrets
+	check      func(context.Context) error
+}
+
+// MoveTemplate is read from the production release. Only its digest and
+// volume mapping travel in the signed statement between partners.
+type MoveTemplate struct {
+	Digest, Image string
+	Volumes       map[string]string
+}
+
+// CheckMoveJob is used before a stop and again on the job read for the
+// reservation. A path inferred from Docker's default layout is insufficient
+// here. The spare requires one explicitly recorded volume per source.
+func (r *Runner) CheckMoveJob(ctx context.Context, job *Job, template MoveTemplate) error {
+	if job.Peer == "" || job.Imported || checkPartner(job) != nil || checkPartnerPin(job) != nil ||
+		job.Target.Path != "/backups" || len(job.Excludes) != 0 || len(job.DatabaseDumps) != 0 ||
+		job.Recovery == nil || job.Recovery.Image != template.Image || job.Recovery.Validate() != nil ||
+		!validSHA256(template.Digest) || !validMoveVolumes(template.Volumes) ||
+		len(job.Sources) != len(template.Volumes) || r.volumes == nil {
+		return ErrMoveArchive
+	}
+	seen := map[string]bool{}
+	for _, source := range job.Sources {
+		v, ok, err := r.volumes.VolumeAt(ctx, source)
+		if err != nil || !ok || template.Volumes[v.Name] == "" || seen[v.Name] {
+			return ErrMoveArchive
+		}
+		seen[v.Name] = true
+	}
+	return nil
 }
 
 // PrepareMove reserves this command and exactly one run in one transaction,
 // before the detached worker is acknowledged. Startup fails interrupted runs
 // in the normal way. Their command and archive IDs remain spent.
-func (r *Runner) PrepareMove(ctx context.Context, checked *Job, sender, commandID, project string, volumes map[string]string, check func(context.Context) error) (func(context.Context) error, error) {
+func (r *Runner) PrepareMove(ctx context.Context, checked *Job, sender, commandID, project string, template MoveTemplate, check func(context.Context) error) (func(context.Context) error, error) {
 	job, err := r.store.Get(ctx, checked.ID)
 	if err != nil {
 		return nil, err
 	}
-	if job.Revision != checked.Revision || job.Peer == "" || job.Imported || checkPartner(job) != nil ||
-		checkPartnerPin(job) != nil || job.Target.Path != "/backups" || len(job.Excludes) != 0 ||
-		!validMoveVolumes(volumes) || check == nil {
+	if job.Revision != checked.Revision || check == nil || r.CheckMoveJob(ctx, job, template) != nil {
 		return nil, ErrMoveArchive
 	}
 	release, err := r.reserveJob(job, true)
@@ -205,7 +235,10 @@ func (r *Runner) PrepareMove(ctx context.Context, checked *Job, sender, commandI
 		return nil, err
 	}
 	started = true
-	m := &moveRun{moveStatement: moveStatement{Archive: a, Volumes: maps.Clone(volumes)}, secrets: secrets, check: check}
+	m := &moveRun{
+		moveStatement: moveStatement{Archive: a, TemplateDigest: template.Digest, Volumes: maps.Clone(template.Volumes)},
+		planDigest:    job.Recovery.Digest(), secrets: secrets, check: check,
+	}
 	var taken atomic.Bool
 	return func(ctx context.Context) error {
 		if !taken.CompareAndSwap(false, true) {
@@ -234,27 +267,37 @@ func moveSigner(secrets *TargetSecrets) (ssh.Signer, error) {
 	return signer, nil
 }
 
+// Check what the runner actually recorded, both before taking the snapshot
+// and before publishing it. Keep this in step with MoveSpare.matches.
+func (m *moveRun) matchesManifest(manifest *Manifest) bool {
+	if manifest == nil || manifest.Version != 1 || manifest.Origin == nil ||
+		manifest.Origin.JobID != m.Archive.JobID || manifest.Origin.RunID != m.Archive.RunID ||
+		manifest.Origin.Recovery == nil || manifest.Origin.Recovery.Digest() != m.planDigest ||
+		len(manifest.Excludes) != 0 || len(manifest.DatabaseDumps) != 0 ||
+		len(m.Volumes) == 0 || len(manifest.Sources) != len(m.Volumes) {
+		return false
+	}
+	found := map[string]bool{}
+	for i, src := range manifest.Sources {
+		if src.Kind != SourceVolume || src.ArchivePath != fmt.Sprintf("source-%04d", i+1) ||
+			m.Volumes[src.Volume] == "" || found[src.Volume] {
+			return false
+		}
+		found[src.Volume] = true
+	}
+	return true
+}
+
 // A source's name alone cannot establish coverage. Require exactly one
 // matching root for each volume and check the directory in the sealed tar.
-func (r *Runner) verifyMoveRoots(ctx context.Context, manifest *Manifest, volumes map[string]string, local string) error {
-	if manifest == nil || !manifest.Complete || manifest.Encryption == nil || len(manifest.Excludes) != 0 {
+func (r *Runner) verifyMoveRoots(ctx context.Context, manifest *Manifest, m *moveRun, local string) error {
+	if !m.matchesManifest(manifest) || !manifest.Complete || manifest.Encryption == nil ||
+		!validSHA256(manifest.ArtifactDigest) || manifest.ArtifactBytes <= 0 {
 		return ErrMoveArchive
 	}
 	wanted := map[string]bool{}
-	found := map[string]bool{}
 	for _, source := range manifest.Sources {
-		name, ok := source.SourceVolume()
-		if !ok || volumes[name] == "" {
-			continue
-		}
-		if found[name] {
-			return ErrMoveArchive
-		}
-		found[name] = true
 		wanted[source.ArchivePath] = false
-	}
-	if len(wanted) != len(volumes) {
-		return ErrMoveArchive
 	}
 	archive, err := r.archiveFile(ctx, &Run{Manifest: manifest}, local)
 	if err != nil {
@@ -265,6 +308,7 @@ func (r *Runner) verifyMoveRoots(ctx context.Context, manifest *Manifest, volume
 		return err
 	}
 	defer close()
+	hasData := false
 	for {
 		header, err := reader.Next()
 		if errors.Is(err, io.EOF) {
@@ -273,12 +317,22 @@ func (r *Runner) verifyMoveRoots(ctx context.Context, manifest *Manifest, volume
 		if err != nil {
 			return err
 		}
-		if seen, ok := wanted[header.Name]; ok {
+		name := strings.TrimSuffix(header.Name, "/")
+		root, _, nested := strings.Cut(name, "/")
+		seen, ok := wanted[root]
+		if !ok || path.Clean(name) != name || (header.Typeflag != tar.TypeDir && header.Typeflag != tar.TypeReg) {
+			return ErrMoveArchive
+		}
+		if !nested {
 			if seen || header.Typeflag != tar.TypeDir {
 				return ErrMoveArchive
 			}
-			wanted[header.Name] = true
+			wanted[root] = true
 		}
+		hasData = hasData || (header.Typeflag == tar.TypeReg && header.Size > 0)
+	}
+	if !hasData {
+		return ErrMoveArchive
 	}
 	for _, seen := range wanted {
 		if !seen {

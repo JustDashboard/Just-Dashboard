@@ -1,6 +1,7 @@
 package hublink
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -90,11 +91,11 @@ func TestExactSourceInventoryBarrier(t *testing.T) {
 
 type exactExporter struct{ *drillApps }
 
-func (*exactExporter) CheckExactTemplate(name, template string) error {
-	if name != "shop" || template != `{"id":"shop"}` {
-		return accountlink.RefuseWith(accountlink.ReasonNotSupported, "ineligible template")
+func (f *exactExporter) ExportExactProject(_ context.Context, c accountlink.CommandContext, a ExactProjectExport) (ProjectTemplate, error) {
+	if c.ServerID != vectorServerID || a != (ExactProjectExport{Project: "shop", Environment: "Production", Keeper: sealPeer, JobID: 3}) || f.template.Template != `{"id":"shop"}` {
+		return ProjectTemplate{}, accountlink.RefuseWith(accountlink.ReasonNotSupported, "ineligible template or partner job")
 	}
-	return nil
+	return f.template, nil
 }
 
 func TestExactExportNegotiation(t *testing.T) {
@@ -103,7 +104,7 @@ func TestExactExportNegotiation(t *testing.T) {
 	e := newInventoryEnv(t, f)
 	e.svc.Start(t.Context())
 	ordinary := `{"project":"shop","environment":"Production","keepDomain":true}`
-	exact := strings.TrimSuffix(ordinary, "}") + `,"exactRecovery":true}`
+	exact := strings.TrimSuffix(ordinary, "}") + `,"exactRecovery":true,"jobId":3,"keeper":"` + sealPeer + `"}`
 	res := send(t, e, ulid(81), "project.export", exact)
 	sum := fmt.Sprintf("%x", sha256.Sum256([]byte(template)))
 	var data map[string]any
@@ -122,9 +123,26 @@ func TestExactExportNegotiation(t *testing.T) {
 	if res := send(t, e, ulid(84), "project.export", ordinary); res.Status != "succeeded" || strings.Contains(string(res.Data), "exactTemplateSha256") {
 		t.Fatalf("ordinary export: %+v", res)
 	}
-	for _, bad := range []string{strings.Replace(exact, "true", "false", 1), strings.ReplaceAll(exact, "true", "false"), strings.Replace(exact, `"exactRecovery":true`, `"exactRecovery":"true"`, 1)} {
+	if res := send(t, e, ulid(85), "project.export", strings.Replace(exact, sealPeer, vectorServerID, 1)); res.Status != "refused" || string(res.Data) != `{"reason":"unsafe"}` {
+		t.Fatalf("self as keeper: %+v", res)
+	}
+	for _, bad := range []string{
+		strings.Replace(exact, "true", "false", 1),
+		strings.Replace(exact, `"exactRecovery":true`, `"exactRecovery":false`, 1),
+		strings.Replace(exact, `"exactRecovery":true`, `"exactRecovery":"true"`, 1),
+		strings.Replace(exact, `,"exactRecovery":true`, "", 1),
+		strings.Replace(exact, `,"jobId":3`, "", 1),
+		strings.Replace(exact, `,"keeper":"`+sealPeer+`"`, "", 1),
+		strings.Replace(exact, sealPeer, "x", 1),
+		strings.Replace(exact, `"jobId":3`, `"jobId":"3"`, 1),
+		strings.Replace(exact, `"jobId":3`, `"jobId":0`, 1),
+		strings.Replace(exact, `"jobId":3`, `"jobId":1.5`, 1),
+		strings.Replace(exact, `"jobId":3`, `"jobId":9007199254740992`, 1),
+	} {
 		var a map[string]any
-		if err := json.Unmarshal([]byte(bad), &a); err != nil {
+		dec := json.NewDecoder(strings.NewReader(bad))
+		dec.UseNumber()
+		if err := dec.Decode(&a); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := parseProjectExport(a); err == nil {
