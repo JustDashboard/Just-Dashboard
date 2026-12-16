@@ -15,6 +15,9 @@ import (
 
 func scriptEnv(t *testing.T, host *ScriptHost) (*env, string, ScriptRef) {
 	t.Helper()
+	if host.Stop == nil {
+		host.Stop = func(ScriptUnit) bool { return true }
+	}
 	if host.Spend == nil {
 		host.Spend = func(accountlink.CommandContext) error { return nil }
 	}
@@ -258,6 +261,9 @@ func TestScriptRevalidatesAfterAdmission(t *testing.T) {
 				}
 				return
 			}
+			if jobs, err := e.svc.jobsFor(ctx, link); err != nil || len(jobs) != 0 {
+				t.Fatalf("unstarted job advertised: %v %v", jobs, err)
+			}
 			if err == nil || started.Load() || strings.Contains(err.Error(), "private") {
 				t.Fatalf("ran or leaked: %v", err)
 			}
@@ -320,10 +326,10 @@ func TestScriptRestartStopsTheRecordedServiceBeforeReleasingItsSlot(t *testing.T
 	var stopped atomic.Bool
 	unit := ScriptUnit{2, 5, 7}
 	host := &ScriptHost{Stop: func(u ScriptUnit) bool { stopped.Store(u == unit); return true }}
-	e, link, _ := scriptEnv(t, host)
+	e, link, ref := scriptEnv(t, host)
 	ctx := t.Context()
 	c := accountlink.CommandContext{Kind: KindScriptRun, ID: ulid(1), Scope: accountlink.ScopeMaintain, ServerID: link}
-	if _, err := e.svc.StartJob(ctx, c, "running", unit); err != nil {
+	if _, err := e.svc.StartJob(ctx, c, "running", scriptResume{Unit: unit, Actor: "hub:linked", Ref: ref}); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.scriptRuns.begin(ctx)
@@ -333,4 +339,71 @@ func TestScriptRestartStopsTheRecordedServiceBeforeReleasingItsSlot(t *testing.T
 		jobs, err := e.svc.jobsFor(ctx, link)
 		return err == nil && len(jobs) == 1 && jobs[0].State == JobFailed && jobs[0].Error == "" && string(jobs[0].Data) == `{"reason":"unsafe"}` && stopped.Load()
 	})
+	waitFor(t, "restart audit", func() bool { return len(e.auditRows("hub.script.finish")) == 1 })
+	row := e.auditRows("hub.script.finish")[0]
+	if row.Success || row.Actor != "hub:linked" || row.Target != ref.ID || !strings.Contains(row.Detail, ref.Revision) || !strings.Contains(row.Detail, c.ID) || strings.Contains(row.Detail, "local-only") {
+		t.Fatalf("interruption audit: %+v", row)
+	}
+}
+
+func TestScriptLosingTheLauncherKeepsTheSlotUntilStopIsConfirmed(t *testing.T) {
+	ctx := t.Context()
+	var attempts atomic.Int32
+	var started ScriptUnit
+	var stopped atomic.Bool
+	host := &ScriptHost{
+		Launch: func(_ context.Context, unit ScriptUnit, _ string) (func() error, error) {
+			started = unit
+			return func() error { return errors.New("launcher lost") }, nil
+		},
+		Stop: func(unit ScriptUnit) bool {
+			if unit != started {
+				t.Errorf("stopping another unit")
+			}
+			attempts.Add(1)
+			return stopped.Load()
+		},
+	}
+	e, link, ref := scriptEnv(t, host)
+	approveScript(t, e.svc, link, ref)
+	e.svc.scriptRuns.begin(ctx)
+	defer e.svc.scriptRuns.stop()
+	c := accountlink.CommandContext{Kind: KindScriptRun, ID: ulid(1), Scope: accountlink.ScopeMaintain, ServerID: link, Actor: "hub:linked"}
+	if _, err := e.svc.runScript(ctx, c, ref); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "unit stop attempt", func() bool { return attempts.Load() > 0 })
+	c.ID = ulid(2)
+	if _, err := e.svc.runScript(ctx, c, ref); accountlink.ReasonOf(err) != accountlink.ReasonBusy {
+		t.Fatalf("second run: %v", err)
+	}
+	e.svc.scriptRuns.stop()
+	if _, running, err := e.svc.RunningJob(ctx, KindScriptRun); err != nil || !running {
+		t.Fatalf("slot released at shutdown: %v", err)
+	}
+	stopped.Store(true)
+	e.svc.scriptRuns.begin(ctx)
+	e.svc.settleJobs(ctx)
+	waitFor(t, "stop after restart", func() bool {
+		_, running, err := e.svc.RunningJob(ctx, KindScriptRun)
+		return !running && err == nil && attempts.Load() >= 2
+	})
+}
+
+func TestScriptReservationStaysOutOfHeartbeat(t *testing.T) {
+	e, link, ref := scriptEnv(t, &ScriptHost{})
+	c := accountlink.CommandContext{Kind: KindScriptRun, ID: ulid(1), Scope: accountlink.ScopeMaintain, ServerID: link}
+	job, err := e.svc.StartJob(t.Context(), c, scriptReserved, scriptResume{Ref: ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jobs, err := e.svc.jobsFor(t.Context(), link); err != nil || len(jobs) != 0 {
+		t.Fatalf("reservation: %+v %v", jobs, err)
+	}
+	if err := job.Phase(t.Context(), "running"); err != nil {
+		t.Fatal(err)
+	}
+	if jobs, err := e.svc.jobsFor(t.Context(), link); err != nil || len(jobs) != 1 || jobs[0].Phase != "running" {
+		t.Fatalf("started: %+v %v", jobs, err)
+	}
 }

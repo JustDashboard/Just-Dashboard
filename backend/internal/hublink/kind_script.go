@@ -47,9 +47,8 @@ func (l *scriptLifetime) acquire() (context.Context, context.CancelFunc, error) 
 	if l.ctx == nil || l.ctx.Err() != nil {
 		return nil, nil, accountlink.RefuseWith(accountlink.ReasonBusy, "the server is stopping")
 	}
-	ctx, cancel := context.WithTimeout(l.ctx, ScriptDeadline)
 	l.wg.Add(1)
-	return ctx, func() { cancel(); l.wg.Done() }, nil
+	return l.ctx, l.wg.Done, nil
 }
 
 func (s *Service) scriptKinds() []Kind {
@@ -66,32 +65,56 @@ func (s *Service) scriptKinds() []Kind {
 	}}
 }
 
-// A restart cannot discover the exit status of a transient service. Never
-// rerun it. Keep the slot until systemd has stopped it or its own time
-// limit and stop grace have passed, even if the manager is unreachable.
-func (s *Service) interruptScript(ctx context.Context, j *Job) error {
-	var unit ScriptUnit
-	if ok, err := j.ResumeState(&unit); err != nil || !ok || s.scripts.Stop == nil {
-		return finishScript(ctx, j, accountlink.ReasonUnsafe)
+// Reserve the durable slot before the final approval check, without
+// announcing a job to the Hub until the launcher has started.
+const scriptReserved = "reserved"
+
+type scriptResume struct {
+	Unit  ScriptUnit
+	Actor string
+	Ref   ScriptRef
+}
+
+// Losing systemd-run does not imply that the service has stopped. Check
+// the exact unit, even on a non-zero exit. The cleanup uses the connector
+// lifetime, independent of the script deadline. Shutdown leaves the durable
+// slot for startup recovery if the manager could not confirm the stop.
+func (s *Service) stopScript(ctx context.Context, j *Job, unit ScriptUnit) bool {
+	remaining := j.StartedAt.Add(ScriptDeadline + 10*time.Second).Sub(s.now())
+	grace := time.NewTimer(remaining)
+	defer grace.Stop()
+	for {
+		if s.scripts.Stop != nil && s.scripts.Stop(unit) {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-grace.C:
+			// RuntimeMaxSec and TimeoutStopSec are enforced by PID 1.
+			return true
+		case <-time.After(5 * time.Second):
+		}
 	}
-	run, release, err := s.scriptRuns.acquire()
+}
+
+// A restart cannot recover the exit status. Stop the original service
+// without replaying it and use the same completion audit as a live job.
+func (s *Service) interruptScript(ctx context.Context, j *Job) error {
+	var saved scriptResume
+	if ok, err := j.ResumeState(&saved); err != nil || !ok || !saved.Ref.Valid() {
+		// An unreadable record cannot safely identify a unit to stop.
+		s.log.Error("cannot identify interrupted hub script", "command", j.ID)
+		return nil
+	}
+	life, release, err := s.scriptRuns.acquire()
 	if err != nil {
 		return nil
 	}
 	safego.Once(s.log, "stop interrupted hub script", func() {
 		defer release()
-		if !s.scripts.Stop(unit) {
-			remain := j.StartedAt.Add(ScriptDeadline + 10*time.Second).Sub(s.now())
-			select {
-			case <-run.Done():
-				if !errors.Is(run.Err(), context.DeadlineExceeded) {
-					return
-				}
-			case <-time.After(remain):
-			}
-		}
-		if err := finishScript(run, j, accountlink.ReasonUnsafe); err != nil {
-			s.log.Warn("could not settle an interrupted script", "command", j.ID, "err", err)
+		if s.stopScript(life, j, saved.Unit) {
+			s.finishScript(life, j, saved, accountlink.ReasonUnsafe)
 		}
 	})
 	return nil
@@ -134,13 +157,14 @@ func (s *Service) runScript(ctx context.Context, c accountlink.CommandContext, v
 	if err := s.scripts.Spend(c); err != nil {
 		return accountlink.Answer{}, accountlink.FailWith(accountlink.ReasonBudget, "the script run budget is spent")
 	}
-	run, release, err := s.scriptRuns.acquire()
+	life, release, err := s.scriptRuns.acquire()
 	if err != nil {
 		return accountlink.Answer{}, err
 	}
 	var unit ScriptUnit
 	rand.Read(unit[:])
-	job, err := s.StartJob(ctx, c, "running", unit)
+	saved := scriptResume{Unit: unit, Actor: c.Actor, Ref: ref}
+	job, err := s.StartJob(ctx, c, scriptReserved, saved)
 	if err != nil {
 		release()
 		if accountlink.ReasonOf(err) == accountlink.ReasonBusy {
@@ -151,6 +175,7 @@ func (s *Service) runScript(ctx context.Context, c accountlink.CommandContext, v
 	// The durable job claims the one slot. Check approval again after that
 	// claim, under the same write lock as revoke, change of scope and unlink,
 	// and start with those exact bytes before releasing the lock.
+	run, cancel := context.WithTimeout(life, ScriptDeadline)
 	var wait func() error
 	err = s.writeTx(ctx, func(tx *sql.Tx) error {
 		source, err := s.approvedSource(ctx, tx, c.ServerID, ref)
@@ -164,18 +189,27 @@ func (s *Service) runScript(ctx context.Context, c accountlink.CommandContext, v
 		return err
 	})
 	if wait == nil {
+		cancel()
 		release()
 		reason := accountlink.ReasonOf(err)
 		if reason == "" {
 			reason = accountlink.ReasonNotSupported
 			err = accountlink.FailWith(reason, "this server could not start the isolated script")
 		}
-		_ = finishScript(ctx, job, reason)
+		if _, dropErr := s.st.DB.ExecContext(context.WithoutCancel(ctx),
+			`DELETE FROM hub_link_jobs WHERE command_id = ? AND kind = ? AND state = 'running' AND phase = ?`,
+			job.ID, KindScriptRun, scriptReserved); dropErr != nil {
+			s.log.Warn("could not clear unstarted script", "command", job.ID, "err", dropErr)
+		}
 		return accountlink.Answer{}, err
 	}
 	// Once the process has started it belongs to the job, including if
 	// releasing the read-only transaction was interrupted.
+	if err := job.Phase(context.WithoutCancel(ctx), "running"); err != nil {
+		s.log.Warn("could not publish script start", "command", job.ID, "err", err)
+	}
 	safego.Once(s.log, "approved hub script", func() {
+		defer cancel()
 		defer release()
 		err := safego.Try(s.log, "wait for approved script", wait)
 		reason := ""
@@ -187,21 +221,28 @@ func (s *Service) runScript(ctx context.Context, c accountlink.CommandContext, v
 		case err != nil:
 			reason = accountlink.ReasonInvalid
 		}
-		if err := finishScript(run, job, reason); err != nil {
-			s.log.Warn("could not finish a script job", "command", c.ID, "err", err)
+		if reason != "" && !s.stopScript(life, job, saved.Unit) {
+			return
 		}
-		if s.audit != nil {
-			s.audit.Record(context.WithoutCancel(run), audit.Entry{
-				Actor: c.Actor, Username: c.Actor, Method: "LINK", Action: "hub.script.finish", Target: ref.ID,
-				Success: reason == "", Detail: audit.Detail(map[string]any{"command": c.ID, "revision": ref.Revision, "reason": reason}),
-			})
-		}
+		s.finishScript(life, job, saved, reason)
 	})
 	return JobStarted(""), nil
 }
 
+func (s *Service) finishScript(ctx context.Context, job *Job, saved scriptResume, reason string) {
+	if err := recordScriptResult(ctx, job, reason); err != nil {
+		s.log.Warn("could not finish a script job", "command", job.ID, "err", err)
+	}
+	if s.audit != nil {
+		s.audit.Record(context.WithoutCancel(ctx), audit.Entry{
+			Actor: saved.Actor, Username: saved.Actor, Method: "LINK", Action: "hub.script.finish", Target: saved.Ref.ID,
+			Success: reason == "", Detail: audit.Detail(map[string]any{"command": job.ID, "revision": saved.Ref.Revision, "reason": reason}),
+		})
+	}
+}
+
 // A script failure carries no free-form error, including failures on restart.
-func finishScript(ctx context.Context, j *Job, reason string) error {
+func recordScriptResult(ctx context.Context, j *Job, reason string) error {
 	if reason == "" {
 		return j.Succeed(ctx, nil)
 	}
