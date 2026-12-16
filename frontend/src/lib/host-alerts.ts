@@ -70,8 +70,31 @@ export type HostAlertEvent = {
   createdAt: string
 }
 
+/** A write-only destination. The two times cover this run of the dashboard. */
+export type HostHeartbeat = {
+  configured: boolean
+  enabled: boolean
+  intervalSeconds: number
+  lastAttempt?: string
+  lastSuccess?: string
+  error?: string
+}
+
+/** A successful ping says nothing about whether the monitor sent a notification. */
+export function heartbeatStatus(heartbeat: HostHeartbeat) {
+  if (!heartbeat.configured) return { tone: "stopped", label: "Off" } as const
+  if (!heartbeat.enabled)
+    return heartbeat.error
+      ? ({ tone: "warning", label: "Needs attention" } as const)
+      : ({ tone: "stopped", label: "Paused" } as const)
+  if (heartbeat.error) return { tone: "danger", label: "Ping failed" } as const
+  if (!heartbeat.lastSuccess) return { tone: "notice", label: "Waiting for first ping" } as const
+  return { tone: "running", label: "Last ping accepted" } as const
+}
+
 /** GET /system/alerts, and the answer to POST /system/alerts/evaluate. */
 export type HostAlerts = {
+  heartbeat?: HostHeartbeat
   rules: HostAlertRule[]
   subjects: HostAlertSubject[]
   /** The newest 100 transitions and tests, newest first. */

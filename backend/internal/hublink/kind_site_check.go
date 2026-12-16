@@ -57,9 +57,9 @@ func parseSiteCheck(args map[string]any) (any, error) {
 		return nil, err
 	}
 	raw, _ := args["url"].(string)
-	u, err := url.Parse(raw)
-	if err != nil || strings.Contains(raw, "#") || siteURLFailure(u, raw) != "" {
-		return nil, errors.New("url must name a public HTTP or HTTPS address without credentials or a fragment")
+	u, err := ParsePublicSiteURL(raw)
+	if err != nil {
+		return nil, err
 	}
 	expect, _ := args["expect"].(string)
 	if !siteExpect.MatchString(expect) {
@@ -78,6 +78,16 @@ func parseSiteCheck(args map[string]any) (any, error) {
 		return nil, errors.New("certValid must be a boolean")
 	}
 	return siteCheck{url: u, expect: expect, word: word, timeout: time.Duration(seconds) * time.Second, certValid: certValid}, nil
+}
+
+// ParsePublicSiteURL checks the URL itself without resolving it. Callers
+// must also use DialPublicSite so every DNS answer is checked at dial time.
+func ParsePublicSiteURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || strings.Contains(raw, "#") || siteURLFailure(u, raw) != "" {
+		return nil, errors.New("url must name a public HTTP or HTTPS address without credentials or a fragment")
+	}
+	return u, nil
 }
 
 // The initial URL is refused at step 12. For a redirect the hub distinguishes

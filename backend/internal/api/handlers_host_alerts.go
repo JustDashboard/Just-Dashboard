@@ -27,7 +27,10 @@ func (s *Server) mountHostAlertRoutes(r chi.Router) {
 	r.Method(http.MethodPost, "/rules/{id}/test", s.handle(s.handleHostAlertRuleTest))
 	r.Method(http.MethodPost, "/test", s.handle(s.handleHostAlertTest))
 	r.Method(http.MethodPost, "/evaluate", s.handle(s.handleHostAlertEvaluate))
+	r.With(httpx.RefuseHubSession).Method(http.MethodPost, "/heartbeat/test", s.handle(s.handleHostHeartbeatTest))
 	s.destructive(r, func(r chi.Router) {
+		r.With(httpx.RefuseHubSession).Method(http.MethodPut, "/heartbeat", s.handle(s.handleHostHeartbeatSave))
+		r.With(httpx.RefuseHubSession).Method(http.MethodDelete, "/heartbeat", s.handle(s.handleHostHeartbeatDelete))
 		r.Method(http.MethodPut, "/rules/{id}", s.handle(s.handleHostAlertUpdate))
 		r.Method(http.MethodDelete, "/rules/{id}", s.handle(s.handleHostAlertDelete))
 		r.Method(http.MethodPut, "/mutes", s.handle(s.handleHostAlertMute))
@@ -35,9 +38,10 @@ func (s *Server) mountHostAlertRoutes(r chi.Router) {
 }
 
 type hostAlertsView struct {
-	Rules    []hostAlertRule    `json:"rules"`
-	Subjects []hostAlertSubject `json:"subjects"`
-	History  []hostAlertEvent   `json:"history"`
+	Heartbeat hostHeartbeatView  `json:"heartbeat"`
+	Rules     []hostAlertRule    `json:"rules"`
+	Subjects  []hostAlertSubject `json:"subjects"`
+	History   []hostAlertEvent   `json:"history"`
 	// LastPass is when the last pass finished, absent before the first
 	// since the dashboard started.
 	LastPass        *time.Time `json:"lastPass,omitempty"`
@@ -62,7 +66,8 @@ func (s *Server) hostAlertsView(ctx context.Context) (*hostAlertsView, error) {
 		return nil, err
 	}
 	return &hostAlertsView{
-		Rules: rules, Subjects: subjects, History: history,
+		Heartbeat: s.modules.hostHeartbeat.view(ctx),
+		Rules:     rules, Subjects: subjects, History: history,
 		LastPass: alerts.LastPass(), IntervalSeconds: int(alerts.interval / time.Second),
 		Metrics: s.modules.metrics != nil && s.modules.metrics.Enabled(),
 	}, nil

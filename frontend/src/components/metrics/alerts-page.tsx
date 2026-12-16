@@ -54,6 +54,7 @@ import { Field, FieldRow, FormNote } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
 import { Bone } from "@/components/bone"
 import { IdentityHeader } from "@/components/identity-header"
+import { HeartbeatPanel } from "@/components/metrics/heartbeat-panel"
 import { ChannelNames } from "@/components/deploy/settings/traffic-alerts"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -101,8 +102,10 @@ import {
  * lines of what the rules watch (a wiring picture until 0.9.22, #721), then
  * what is firing first because that is what a reader comes for, then the
  * rules as rows that open their form in a sheet, and beside them what was
- * told lately and a test per channel. The parts that do not know which
- * readings they show are the alerts kit (`components/alerts/`).
+ * told lately, the off-host heartbeat and a test per channel. Add rule and
+ * Check now share the identity line so each section keeps its own actions.
+ * The parts that do not know which readings they show are the alerts kit
+ * (`components/alerts/`).
  */
 
 const KIND_ICON: Record<HostAlertKind, Icon> = {
@@ -368,10 +371,6 @@ export function HostAlertsPage() {
     <Page>
       {context}
 
-      {/* What the page is about, as a project's header: what the rules are
-          doing now as the state, how many are on and who they reach as the
-          facts, the one command at the end and the rest behind the menu.
-          Add rule and Check now stood on two section lines. */}
       <IdentityHeader
         fallback={Bell}
         title="Host alerts"
@@ -655,6 +654,10 @@ export function HostAlertsPage() {
                   )}
                 </PanelBody>
               </Panel>
+
+              {data?.heartbeat && (
+                <HeartbeatPanel heartbeat={data.heartbeat} refresh={alerts.refresh} />
+              )}
 
               <Panel plain aria-label="Channels">
                 <PanelHeader

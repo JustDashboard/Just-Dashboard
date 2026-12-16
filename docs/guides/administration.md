@@ -2,7 +2,7 @@
 
 [← README](../../README.md) · [Features](../../FEATURES.md) · [Install](install.md) · [Configuration](configuration.md) · [Command line](cli.md) · [Administration](administration.md) · [Linking & usage count](linking-and-usage.md) · [GitHub](github.md) · [Security](../../SECURITY.md)
 
-Running the dashboard from the server itself: account scripts, API keys, updates, backups and uninstalling.
+Manage accounts and API keys, set up outage alerts, update the dashboard, back it up or uninstall it.
 
 ## Terminal admin scripts
 
@@ -59,6 +59,33 @@ creates a new credential for your account; copy it into your tool and check it w
 **Revoke previous key**. Revocation immediately stops access and keeps the record in the folded
 **Revoked or expired** history. An administrator can use **Delete record** there to remove inactive
 metadata; the audit trail is kept. A key's secret is shown only once.
+
+## Hear when the server goes offline
+
+A server that has lost power or its network connection cannot send its own alert. **Server heartbeat**
+lets another machine notice the silence. It starts off and works independently of the dashboard's
+local alert rules and notification channels.
+
+1. On a separate machine or a hosted monitor such as [Healthchecks.io](https://healthchecks.io/docs/),
+   create a check that expects an HTTP GET every minute. Allow two or three extra minutes for delays.
+   Give each host its own check so a second server cannot hide an outage.
+2. Connect Telegram or Slack **on the monitor**. Enable alerts for missed pings and recovery.
+3. Sign in directly as an administrator and open **Monitoring → Alerts → Server heartbeat**.
+   Choose **Set up heartbeat**. Paste the check's public HTTPS ping URL and choose **Enable heartbeat**.
+   Treat the URL like a password. Anyone who has it can make the server appear online.
+4. Confirm the first ping on the monitor. **Ping now** sends a real ping and resets its timer.
+   An HTTP success alone cannot confirm the right check received it or that your chat is connected.
+   To test the whole path, pause the heartbeat here, wait for an alert, then resume and check for recovery.
+
+The dashboard sends a ping at startup and once a minute while enabled, even when nobody has the page
+open. A gap can mean a server outage, a stopped dashboard, or a network or monitor problem. A successful
+ping cannot tell you whether a particular website or container is up. Check the last attempt, last
+success and any delivery error on the Alerts page. These readings start over after a restart or edit.
+
+For planned downtime, pause the check on the monitor first. Pausing here keeps the saved URL.
+Replacing it or removing the heartbeat stops pings to the old address. The old check can still alert.
+After restoring a dashboard backup on another machine, give the copy its own check before relying on
+the original heartbeat.
 
 ## Updating
 
