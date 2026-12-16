@@ -207,6 +207,11 @@ func (c siteCheck) readSite(ctx context.Context, resp *http.Response, data map[s
 		return "status"
 	}
 	if c.word != "" {
+		// A 101 has no HTTP body. Go may hand us the upgraded connection
+		// in its place, outside the request's cancellation machinery.
+		if resp.StatusCode == http.StatusSwitchingProtocols {
+			return "word"
+		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, siteBodyLimit))
 		if err != nil {
 			return siteNetworkFailure(ctx, err)

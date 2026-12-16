@@ -292,6 +292,16 @@ func TestSiteCheckReadsOnlyForAMatchingStatusAndAWord(t *testing.T) {
 	}
 }
 
+func TestSiteCheckNeverSearchesAnUpgradedConnection(t *testing.T) {
+	conn := strings.NewReader("ready")
+	resp := &http.Response{StatusCode: http.StatusSwitchingProtocols, Body: io.NopCloser(conn)}
+	c := siteCheck{expect: "1xx", word: "ready"}
+	data := map[string]any{}
+	if why := c.readSite(t.Context(), resp, data); why != "word" || data["word"] != nil || conn.Len() != 5 {
+		t.Errorf("failure %q, data %+v, %d bytes left", why, data, conn.Len())
+	}
+}
+
 func TestSiteCheckUnsupportedFamilyDoesNotHideAConnectionFailure(t *testing.T) {
 	h := &siteTestHost{
 		lookup: func(context.Context, string) ([]netip.Addr, error) {

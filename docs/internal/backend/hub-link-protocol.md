@@ -2758,7 +2758,8 @@ Send one GET without a body with `Accept: */*` and `User-Agent: just-dashboard/<
 Use TLS 1.2 or newer for HTTPS. Never use credentials, Authorization, cookies, the environment's
 proxy, a cache or a kept connection. Read at most 64 KiB of response headers. Close each response
 without reading its body unless it is the final response, the status matches and `word` is set.
-Then read up to 1 MiB and close the connection.
+Then read up to 1 MiB and close the connection. A 101 has no HTTP body. Never search an upgraded
+connection for the word.
 
 Follow at most five redirects. Only 301, 302, 303, 307 and 308 with a nonempty `Location` count.
 Resolve relative references against the current URL and discard the fragment. Count each hop up to
