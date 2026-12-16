@@ -223,6 +223,9 @@ source scripts/password.sh
 source scripts/build-stamp.sh
 # A kept .env may be restored later. Read just the profile, without sourcing
 # either file or moving the recovery questions ahead of their safeguards.
+if [ -n "$FEATURES" ] && [ "$PROFILE" != custom ]; then
+	die "--features requires --profile custom."
+fi
 profile_file=.env
 if [ ! -f "$profile_file" ]; then
 	profile_file=/var/lib/just-dashboard/install.env

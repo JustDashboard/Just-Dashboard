@@ -225,23 +225,16 @@ draws one panel per link of it; the breadcrumb names every link (`navLocation().
 
 ### Sections an account keeps out of its sidebar
 
-**Hiding a section is about the rail, never about access.** Every account made from 0.7.3 on is asked
-once, straight after sign-in, what it will use the server for (`/welcome`, below), and the answer is
-a list of sections kept out of its sidebar — stored on the account (`users.hidden_sections`, served as
-`user.hiddenSections` on the session and written by `PUT /account/workspace`), so it follows the person
-to every browser rather than living in this one's storage. `lib/sidebar-sections.ts` names the
-sections that can be hidden — the first segment of their path: Deployments, Databases, Docker, the
-six Workspace tools, Network, Proxy & TLS, Security, Backups, Packages, System users and the audit
-log — and the purposes the question offers, each the sections it brings. Every section belongs to
-exactly one purpose or to the base, so every card turns on something no other card does: Ship apps
-is Deployments and Proxy & TLS, Run databases is Databases and Backups, Work on the server is the six
-Workspace tools, Manage containers is Docker, Secure the server is Security and Route the network is
-Network. Until this was a partition, Manage containers brought nothing the other purposes had not,
-and Route the network and Secure the server brought the same two rows. Overview, the server map,
-Monitoring, Settings and the account cannot be hidden: a rail without them has no way to say how the
-machine is, or back to the switch — and the map is about every section at once, so no answer is
-without it. Packages, System users and the audit log can be, but every answer keeps them
-(`BASE_SECTIONS`): they are how the machine itself is changed and checked, whatever it is for.
+**The sidebar is personal.** The session carries the signed-in user's saved list in
+`user.hiddenSections`. The eighteen optional section roots include Map and Assistant.
+Overview, Monitoring, Settings and the account always stay accessible. Administration groups
+Packages, System users and Audit log, subject to role. The Essentials layout shows eight primary
+rows for an administrator and a link to Add features. Full shows every permitted section.
+
+The reserved entry `extra-views` in the same list keeps long lists short. The shell provides
+`CompactViews` to the page. Its long tab strips and sidebar subgroups keep the current destination
+and reveal the rest with More tabs and More pages. An existing account without that entry keeps
+its full tab strips. See [tabs](components/tabs-chips-segments.md#viewtabs).
 
 What a hidden section loses is exactly three things, each read through `useHiddenSections()`:
 
@@ -265,50 +258,24 @@ are on purpose — wrapping them in "can I go here?" checks would make every mis
 
 ### The first-run question
 
-`app/welcome/page.tsx` sits outside the shell — the rail is what it decides — and the shell's layout
-sends an account whose session says `needsOnboarding` there from any address, after sign-in, two-factor
-and any forced password change; answering or skipping clears the flag server-side, and it is never
-asked again. It is a flow page (design system §16, `components/onboarding/welcome-flow.tsx`) of two
-screens, centred on plain Ground (`bg-ground`, design system §16), the one sign-in stands on:
+After password and second-factor requirements the shell sends a new account to `/welcome`.
+The question is a single flow page outside the shell. `WelcomeFlow` reads the server defaults
+from `GET /dashboard/features` before showing the choices. A failed read can be retried. An
+account reopening the page starts with its saved choices. A new account starts with the
+installation profile or a local administrator's override. `lib/features.ts` maps the choice to
+the optional sections. Six appear first, the rest under All features. Existing projects, saved
+databases and nginx inform the cards but never change the selection.
 
-1. **The question**: the purposes as big `ChoiceCard`s and nothing beside them — any number, each
-   drawn as the three products it means (`PURPOSES[].products` in `lib/sidebar-sections.ts`) and its
-   name. Five are stable — finished and tested — and come first, chosen to begin with
-   (`STABLE_PURPOSES`). Route the network works but is still being tested (`stage: "experimental"`),
-   so it comes last, carries `ExperimentalMark` (an amber *Experimental* tag and *Working, still
-   being tested*) and is taken only by somebody who presses it; stable is the rule and carries no
-   mark, so there is no shelf of one card. On a server that already has projects or saved databases,
-   those cards carry the count. *Continue* saves the sidebar they keep (`hiddenFor`, which always
-   keeps `BASE_SECTIONS`), so the defaults leave out only Network; *Show me everything* hides
-   nothing and goes straight to the dashboard.
-2. **The answer**: `ServerReady` (`components/onboarding/server-ready.tsx`), in words on the
-   arrival screen's plain ground — this server by name, marked with its distribution, and each
-   purpose chosen with the marks of the products it means — and one centred command, *Go to
-   dashboard*, over a line saying how many sections the sidebar keeps and that Account → Workspace
-   changes them. Until 14 Dec 2026 (issue #721) it was a picture of the server's rack with a card
-   per purpose around it, each wired to it; the arrival screens keep only the sign-in card's art.
+Continue accepts even an empty set of extras, saves through `PUT /account/workspace` and opens the
+Overview. The choice changes no packages or permissions. Settings → Features keeps the personal
+workspace and the server defaults in separate drafts. A local administrator session alone can
+save server defaults and the file indexing choice with `PUT /dashboard/features`.
+[Runtime boundaries](../architecture/runtime-boundaries.md) describes how that setting is read.
 
-Until 0.7.4 it was three steps: the purposes beside a small picture of the server, then the sections
-as fifteen tiles beside a preview of the rail, then the outcome. Choosing sections one by one is
-Account → Workspace's job, after the fact, and the first sign-in no longer asks for it. On a phone the question's cards are rows with the commands under them, as on a
-wide screen: a bar holding them at the foot of the window drew a dark strip the wide screen does not
-have.
-
-Nothing is saved until *Continue* or *Show me everything*. `/account/workspace` is the answer after
-the fact (`components/account/workspace.tsx`), and nothing on it is framed: one line that says
-where the answer stands (*15 of 15 shown · 6 purposes*), then one centred settings column (design
-system §7). *What you use this server for* is the question's purposes in its order as a grid of lit cards
-(`PurposePicker`), each its three products, its name — with the same mark on Route the network —
-and the sections it brings with the ones out of the rail dimmed; *Ask me again* goes back to `/welcome`. Only sections are stored, so a
-purpose is chosen when every section of it the role is offered is shown (`purposeShown`); pressing a
-chosen one takes its sections out and pressing any other brings them back whole (`pressPurpose`).
-Purposes share no section, so a press never moves another card. Under it, *Sidebar* is the rail's entries (`SidebarEditor`), walked
-from the same registry in its groups and order as full-width switch rows on hairlines, one for every row the role may hide;
-Overview, Map, Monitoring and Settings say *Always* instead, and Administration heads the three
-sections it holds. A list of sections beside a separate picture of the rail was the same list twice.
-Both edit one draft, and an edit raises the settings pages' floating Save (`SaveBarProvider`,
-design system §7) rather than a disabled button sitting under the page. Accounts that predate the
-question default to answered with nothing hidden, so an upgrade changes nobody's rail.
+Account → Workspace keeps the detailed editor. Six purpose shortcuts toggle groups of sections
+and individual switches edit the same draft. Map and Assistant are independent. Ask me again
+opens the first-run question. The shell still shows a hidden root while visiting one of its
+pages and offers Show it. Older accounts are never sent through setup again by an upgrade.
 
 ### Signing in
 
@@ -320,8 +287,7 @@ they do not promise that an unenrolled account can bypass the sign-in enrollment
 
 `app/login/page.tsx` is one `FlowPanel` card: the form, and from `lg` a picture half drawing
 `ProductOrbit` (`components/onboarding/product-orbit.tsx`) — the same server rack, ringed by the
-products the dashboard drives with a beam running out to each, so sign-in and the first-run question
-are one drawing. Nothing in it is read from the server, because nobody has signed in. On a phone the
+products the dashboard drives with a beam running out to each. Nothing in it is read from the server, because nobody has signed in. On a phone the
 picture is a strip across the top of the card. The spine names only the steps the account has, from
 the server's answer (`needsTotp`, `needsEnrollment`, `user.totpEnabled`, `user.mustChangePassword`), and
 is not drawn before that answer: it used to promise *Verify* to every account. *Forgot it?* shows

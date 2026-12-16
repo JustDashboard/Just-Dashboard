@@ -415,16 +415,17 @@ export function AppSidebar() {
             const groupKey = `${panel.key}:${index}`
             const expanded = expandedPanel === groupKey
             const compact = !panel.root && hidden.has(EXTRA_VIEWS) && items.length > 5
-            const visible =
-              compact && !expanded
-                ? items.filter(
-                    (item, i) =>
-                      i < 4 ||
-                      ("section" in item
-                        ? navOwns(item.section, pathname)
-                        : navCurrent(item.href, hrefs, pathname)),
-                  )
-                : items
+            const main = compact
+              ? items.filter(
+                  (item, i) =>
+                    i < 4 ||
+                    item.pending ||
+                    ("section" in item
+                      ? navOwns(item.section, pathname)
+                      : navCurrent(item.href, hrefs, pathname)),
+                )
+              : items
+            const visible = expanded ? items : main
             return (
               // A labelled group stands 20px below the one before it, as the
               // Hub's do, so the gap says where one shelf ends before the label
@@ -474,7 +475,7 @@ export function AppSidebar() {
                         />
                       ),
                     )}
-                    {compact && (
+                    {main.length < items.length && (
                       <SidebarMenuItem>
                         <SidebarMenuButton
                           aria-expanded={expanded}

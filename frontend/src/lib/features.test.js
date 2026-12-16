@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test"
-import { FEATURES, EXTRA_VIEWS, profileHidden, selectionProfile, toggleFeature } from "./features"
+import {
+  FEATURES,
+  EXTRA_VIEWS,
+  profileHidden,
+  selectionProfile,
+  toggleFeature,
+  workspaceName,
+} from "./features"
 import { NAV, shownFor } from "@/components/shell/nav"
 import { SECTION_KEYS } from "./sidebar-sections"
 
@@ -10,6 +17,14 @@ test("the three setups round trip, including a custom selection of all tools", (
   for (const profile of ["essentials", "full", "custom:deploy,proxy", "custom:" + all.join(",")]) {
     expect(selectionProfile(profileHidden(profile))).toBe(profile)
   }
+})
+
+test("only exact personal presets are marked as selected", () => {
+  const essentials = profileHidden("essentials")
+  expect(workspaceName(essentials)).toBe("Essentials")
+  expect(workspaceName(profileHidden("full"))).toBe("Full")
+  expect(workspaceName(toggleFeature(essentials, EXTRA_VIEWS))).toBe("Custom")
+  expect(workspaceName(new Set(["docker"]))).toBe("Custom")
 })
 
 test("Essentials leaves eight admin destinations and Full preserves the original nineteen", () => {

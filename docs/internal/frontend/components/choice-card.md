@@ -44,11 +44,11 @@ A grid of single-choice cards without `mode="single"` is a row of toggle buttons
 ## PurposeCard
 
 `PurposeCard({ purpose, selected, onSelect, size: "hero" | "row", reading?, detail? })` is one
-purpose of the first-run question, at two sizes of one anatomy: products as themselves, the name,
+purpose shortcut in Account → Workspace, at two sizes of one anatomy: products as themselves, the name,
 then at most the `reading` ("1 project here"), the full `ExperimentalMark` on a line of its own, and
 the `detail` (the sections it means), with one tick in a column of its own so nothing runs under it.
 
-- `hero`: Welcome. Logos over the name, the tick in the corner, 176px tall; a row on a phone.
+- `hero`: Large variant. Logos over the name, the tick in the corner, 176px tall; a row on a phone.
 - `row`: Account → Workspace. Logos beside the words, the tick at the right, one height for the
   grid (three lines: the experimental card gives its second section line to the mark).
 

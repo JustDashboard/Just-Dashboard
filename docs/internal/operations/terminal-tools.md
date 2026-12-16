@@ -29,6 +29,13 @@ left out, not guessed. The same numbers are the Requirements in `README.md` and
 `docs/guides/install.md`, and the preflight test fails when those documents stop stating them.
 `JD_PREFLIGHT_MEMINFO` and `JD_PREFLIGHT_SYSTEMD` point the two reads elsewhere for the tests only.
 
+After preflight, before installing packages, setup resolves `JD_INSTALL_PROFILE` from a kept
+configuration or asks on a new terminal install. `--profile essentials|full|custom` and
+`--features deploy,proxy` supply the choice. Piped answers default to Essentials on a new host
+without consuming the answer about private access. Unprofiled existing and restored installs
+use Full. See the [profile matrix](../../guides/install.md#choose-a-setup). A server default
+saved in the dashboard is separate from the installer's package selection.
+
 When the checkout has no `.env` and `/var/lib/just-dashboard/install.env` exists — the copy an uninstall
 that kept its data left beside that data — the installer offers to restore it (default yes) and then
 continues as a re-run that keeps its settings, so the reinstall opens the secrets it kept. Declining

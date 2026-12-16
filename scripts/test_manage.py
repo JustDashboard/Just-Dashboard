@@ -1166,6 +1166,15 @@ JD_FRONTEND_PORT=42002
                 self.assertIn("Installation profile: " + expected, kept.stdout)
                 self.assertIn("JD_INSTALL_PROFILE=" + expected + "\n", (self.root / ".env").read_text())
 
+    def test_rerun_keeps_legacy_full_and_rejects_ignored_choices(self):
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Installation profile: full", result.stdout)
+        for args in [("--features", "git"), ("--profile", "essentials")]:
+            result = self.run_installer(args=args)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((self.root / ".env").read_text(), self.env_body)
+
     def test_invalid_profiles_stop_before_installing(self):
         for args in [("--profile", "basic"), ("--profile", "custom"),
                      ("--features", "git"), ("--profile", "custom", "--features", "git,git"),

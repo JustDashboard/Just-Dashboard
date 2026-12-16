@@ -550,3 +550,23 @@ test("a container killed for memory opened directly never reads as stopped", asy
   expect(said.filter((word) => /Stopped/.test(word))).toEqual([])
   expect(said.at(-1)).toContain("Out of memory")
 })
+
+test("Essentials keeps active deep links while folding secondary views", async ({ page }) => {
+  await mockContainerPage(page, { compact: true })
+  await page.goto(`/docker/containers/${N8N}?tab=env`)
+  const strip = page.getByRole("tablist", { name: /Views of/ })
+  await expect(strip.getByRole("tab", { name: /Environment/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await expect(strip.getByRole("tab", { name: "Usage" })).toHaveCount(0)
+  await page.getByRole("button", { name: "More tabs" }).click()
+  await strip.getByRole("tab", { name: "Usage" }).click()
+  await page.getByRole("button", { name: "Fewer tabs" }).click()
+  await expect(strip.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true")
+  await expect(strip.getByRole("tab", { name: /Environment/ })).toHaveCount(0)
+  const rail = page.getByRole("navigation", { name: "Sidebar", exact: true })
+  await expect(rail.getByRole("link", { name: "Events", exact: true })).toHaveCount(0)
+  await rail.getByRole("button", { name: "More pages" }).click()
+  await expect(rail.getByRole("link", { name: "Events", exact: true })).toBeVisible()
+})

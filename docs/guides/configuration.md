@@ -31,7 +31,7 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | --- | --- | --- |
 | `JD_REQUIRE_2FA` | `false` | Whether an account with no authenticator may sign in. An account that *has* enrolled is always asked for its code, whatever this says; the one exception is [hub sign-in](linking-and-usage.md#signing-in-from-just-hub), where `JD_HUB_SIGNIN` is on and the account opted in. |
 | `JD_TERMINAL_ENABLED` | `true` | The web terminal. |
-| `JD_TERMINAL_SHELL` | account's shell | The shell the web terminal opens. Empty honours `chsh`. `install.sh` sets it to the host's zsh, which the bundled startup gives inline history suggestions and command colouring; ssh is unaffected. The account's own login shell still reads its profile first, so a window finds the commands ssh finds. |
+| `JD_TERMINAL_SHELL` | account's shell | The shell the web terminal opens. Empty honours `chsh`. Full setup offers the host's zsh, which the bundled startup gives inline history suggestions and command colouring; ssh is unaffected. The account's own login shell still reads its profile first, so a window finds the commands ssh finds. |
 | `JD_TERMINAL_USER` | lowest regular account | Host account a terminal session logs in as. |
 | `JD_REMOTE_DESKTOP_BRIDGE` | none | A Moonlight Web stream bridge on another tailnet machine, as `host:port`, used in place of the container this server would run. Remote Desktop's picture always passes through the bridge; one near you and your computers spares it the trip to this server and back. The bridge must trust the dashboard's account header from this server only. |
 | `JD_SESSION_TTL` | `12h` | Absolute session lifetime. |
@@ -67,7 +67,8 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | --- | --- | --- |
 | `JD_FILE_ROOTS` | `/` | Directories the file manager may reach. |
 | `JD_FILES_TRASH_DAYS` | `30` | Days the Files page's Trash keeps what was deleted before removing it in the background; `0` keeps everything until the Trash is emptied. |
-| `JD_FILES_INDEX` | `true` | Find answers from an index of file names kept under `JD_DATA_DIR`; `false` walks the disk on every search instead. |
+| `JD_INSTALL_PROFILE` | `full` if absent | The [installer](install.md#choose-a-setup) writes `essentials` by default for new installations, `full`, or a selection like `custom:deploy,proxy`. Determines optional host tools and seeds new accounts until an administrator saves server defaults. |
+| `JD_FILES_INDEX` | `true` | Allows background file indexing under `JD_DATA_DIR`. Only Full starts with indexing on. Settings → Features controls it afterwards. Set `false` to force live searches. |
 | `JD_LOG_ROOTS` | `/var/log` | Directories the log viewer may read. |
 | `JD_COMPOSE_ROOTS` | `/opt`,`/srv`,`/home` | Where compose stacks are discovered. A folder found there is named as compose names its project (its `.env`'s `COMPOSE_PROJECT_NAME`, its file's `name:`, else the folder). |
 | `JD_GIT_ROOTS` | `/opt,/srv,/home,/root` | Where the Git page looks for repositories. |

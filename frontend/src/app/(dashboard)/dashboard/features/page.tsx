@@ -10,6 +10,7 @@ import {
   profileName,
   selectionProfile,
   toggleFeature,
+  workspaceName,
   type ServerFeatures,
 } from "@/lib/features"
 import { notify } from "@/lib/toast"
@@ -61,6 +62,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
   const saved = server ? profileHidden(defaults.profile) : hidden
   const current = draft ?? saved
   const profile = selectionProfile(current)
+  const setup = server ? profileName(profile) : workspaceName(current)
   const offered = hideableSections(can).flatMap((group) => group.sections)
   const changes =
     [...new Set([...saved, ...current])].filter((key) => saved.has(key) !== current.has(key))
@@ -142,7 +144,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
       >
         <Segments
           label="Starting point"
-          value={profile === "full" || profile === "essentials" ? profile : ""}
+          value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
           options={[
             { value: "essentials", label: "Essentials" },
             { value: "full", label: "Full" },
@@ -152,8 +154,10 @@ function Editor({ initial }: { initial: ServerFeatures }) {
           onReselect={choose}
         />
         <p className="text-hint text-muted-foreground">
+          {setup === "Custom" && "Custom selection. "}
           Essentials includes monitoring, Docker, files, terminal, security and administration where
-          your role allows. Full adds every optional page.
+          your role allows. Full adds every optional page and tab.
+          {server && " Essentials and Custom start with shorter tab lists."}
         </p>
         {!server && (
           <SwitchRow
@@ -214,7 +218,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
           state={`Installed with ${profileName(defaults.installProfile)}. Review optional packages before installing them in Packages.`}
         >
           <div className="flex flex-wrap gap-3">
-            {[...new Set([...tools, "zsh", "whois", "traceroute"])].map((tool) => (
+            {[...tools, "zsh"].map((tool) => (
               <Link
                 key={tool}
                 className="text-body text-brand hover:underline"

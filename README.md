@@ -44,7 +44,12 @@ git clone --depth 1 --single-branch --branch main https://github.com/JustDashboa
 cd Just-Dashboard && sudo ./install.sh
 ```
 
-The installer asks how you will reach the dashboard, then does the rest and prints how to get in:
+New installs start with **Essentials** for monitoring, Docker, files, terminal, security and
+administration. Choose **Full** for all pages and extra host tools, or **Custom** for individual
+features. You can change your workspace at any time in **Settings → Features**.
+[Compare the setups](docs/guides/install.md#choose-a-setup).
+
+Choose how you will reach the dashboard. Setup prints the address and sign-in instructions.
 
 - **Tailscale (default):** the machine stays invisible to the internet, and the dashboard answers at
   `https://your-box.tailnet-name.ts.net:8443` with a real certificate.

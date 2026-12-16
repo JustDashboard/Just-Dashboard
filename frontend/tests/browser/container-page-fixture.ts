@@ -804,6 +804,7 @@ const runs = (state: string) => ["running", "paused", "restarting"].includes(sta
 export async function mockContainerPage(
   page: Page,
   options: {
+    compact?: boolean
     frames?: number
     /**
      * Uptime Kuma stopped by the kernel for memory a few minutes ago: exited
@@ -925,7 +926,9 @@ export async function mockContainerPage(
                 capabilities: ["read", "service.control", "file.write", "metrics.read"],
                 user: { ...user.user, role: "limited" },
               }
-            : user,
+            : options.compact
+              ? { ...user, user: { ...user.user, hiddenSections: ["extra-views"] } }
+              : user,
       )
     if (path === "/docker/stacks/automations/config")
       return json(route, { path: "/srv/automations/compose.yaml", content: COMPOSE_FILE })

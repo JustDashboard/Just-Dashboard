@@ -327,6 +327,7 @@ export function ViewTabList<T extends string>({
       </TabsPrimitive.List>
       {main.length < views.length && (
         <Button
+          type="button"
           size="sm"
           variant="ghost"
           aria-expanded={expanded}

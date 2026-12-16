@@ -17,7 +17,8 @@ The host itself and the people on it: packages, system users, roles, keys and th
 
 - Roles, two-factor, passkeys, sessions and API keys for every account
 - Search and replace API keys, with explicit revocation and inactive-record cleanup
-- A first-run question that keeps the sections you don't use out of your sidebar
+- [Essentials, Full and Custom](../guides/install.md#choose-a-setup) with personal choices for the sidebar, Overview and tabs
+- **Settings → Features** lets a local administrator choose defaults for new accounts and turn background file indexing on or off
 - Optionally linked to your just-dashboard.com account, at a scope you choose, to see this server from the site ([what it sends](../guides/linking-and-usage.md))
 - [Approve local scripts for Just Hub](../guides/linking-and-usage.md#approving-a-local-script-for-just-hub) by exact revision. The original administrator reviews the source and execution limits here. Hub can request an approved check and see how it ended.
 - Optionally connected to a Just Hub on your own tailnet, at a scope you choose, beside or instead of that link: the sidebar then switches between your servers, Ctrl K finds them, and the tab names the server ([how](../guides/linking-and-usage.md#connecting-to-just-hub)); where the operator turns it on, each account can choose to be signed in from the hub ([what that costs](../guides/linking-and-usage.md#signing-in-from-just-hub)); anything a hub may ask beyond its scope, such as system updates or SSH keys, is a switch of its own on Settings → Hub, off until an administrator turns it on

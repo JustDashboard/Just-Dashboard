@@ -75,6 +75,16 @@ export function selectionProfile(hidden: ReadonlySet<string>): string {
   return "custom:" + selected.map(({ key }) => key).join(",")
 }
 
+// A personal workspace can also hide a core page or change just the tabs.
+// Neither of those choices fits an installer preset.
+export function workspaceName(hidden: ReadonlySet<string>) {
+  if (hidden.size === 0) return "Full"
+  const essentials = profileHidden("essentials")
+  return hidden.size === essentials.size && [...essentials].every((key) => hidden.has(key))
+    ? "Essentials"
+    : "Custom"
+}
+
 export function profileName(profile: string) {
   return profile === "full" ? "Full" : profile === "essentials" ? "Essentials" : "Custom"
 }

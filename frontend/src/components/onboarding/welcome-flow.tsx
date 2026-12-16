@@ -10,7 +10,7 @@ import type { DbConnection, DeploymentFleet } from "@/lib/types"
 import {
   FEATURES,
   profileHidden,
-  profileName,
+  workspaceName,
   toggleFeature,
   type FeatureKey,
   type ServerFeatures,
@@ -77,6 +77,8 @@ function Setup({ profile }: { profile: string }) {
   const readings = useReadings()
   const offered = hideableSections(can).flatMap((group) => group.sections)
   const choices = FEATURES.filter((feature) => offered.some((item) => item.key === feature.key))
+  const selected = choices.filter(({ key }) => !draft.has(key)).length
+  const setup = workspaceName(draft)
   const toggle = (key: FeatureKey) => setDraft((current) => toggleFeature(current, key))
   async function commit() {
     setSaving(true)
@@ -93,7 +95,9 @@ function Setup({ profile }: { profile: string }) {
     <>
       <div className="space-y-2 text-center">
         <p className="font-semibold">
-          {fresh ? profileName(profile) + " is ready" : "Your saved workspace"}
+          {setup === "Custom"
+            ? `Custom · ${plural(selected, "optional feature")} selected`
+            : setup + " is ready"}
         </p>
         <p className="text-body text-balance text-muted-foreground">
           {fresh
@@ -138,14 +142,22 @@ function Setup({ profile }: { profile: string }) {
       </div>
       <div className="flex flex-col items-center gap-3">
         <div className="flex flex-wrap justify-center gap-2">
-          <Button
-            variant="ghost"
-            disabled={saving}
-            aria-expanded={more}
-            onClick={() => setMore(!more)}
-          >
-            {more ? "Show fewer" : "All features"}
-          </Button>
+          {choices.length > 6 && (
+            <Button
+              variant="ghost"
+              disabled={saving}
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+            >
+              {more ? "Show fewer" : "All features"}
+              {!more &&
+                setup === "Custom" &&
+                choices.slice(6).some(({ key }) => !draft.has(key)) &&
+                " · " +
+                  choices.slice(6).filter(({ key }) => !draft.has(key)).length +
+                  " more selected"}
+            </Button>
+          )}
           <Button
             variant="ghost"
             disabled={saving}

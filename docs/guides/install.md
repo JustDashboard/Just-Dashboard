@@ -41,10 +41,33 @@ cannot build for and on a server without systemd. It **warns**, with the numbers
 plus swap is under about 3 GB or less than 10 GB is free, and goes on; if the build then fails it says so
 again, because that is almost always the reason.
 
+## Choose a setup
+
+After the system check, a fresh install offers three starting points. Press Enter for **Essentials**.
+
+| Setup | Workspace for a new account | Extra host software |
+| --- | --- | --- |
+| Essentials | Overview, Monitoring, Docker, Terminal, Files, Security, Administration and Settings, subject to your role | Uses your existing shell. File search scans on demand. |
+| Full | All permitted pages and tabs, including experimental networking | Certbot, Git LFS, GitHub CLI, network tools and, with the terminal enabled, zsh and its plugins. Background file indexing starts enabled. |
+| Custom | Essentials plus the features you choose | Deployments or Proxy adds Certbot. Local Git or GitHub adds Git LFS and GitHub CLI. Network adds whois, traceroute, tc and tcpdump. |
+
+To supply the setup choice on the command line, use one of these commands.
+
+```bash
+sudo ./install.sh --profile essentials
+sudo ./install.sh --profile full
+sudo ./install.sh --profile custom --features deploy,proxy,backups
+```
+
+Custom accepts a comma-separated list from `deploy`, `databases`, `proxy`, `backups`, `git`, `github`,
+`network`, `remote-desktop`, `excalidraw`, `map` and `assistant`. Piped answers keep their old order.
+A fresh non-interactive run uses Essentials when no profile is specified. The other questions,
+including how to connect, still apply. The profiles use the same three-service stack and build
+the same images, so the build requirements above apply to all three.
+
 ## What the installer does
 
-The installer asks one question that matters — how you will reach the dashboard — then does the
-rest in four labelled stages:
+Choose how to connect privately.
 
 - **Tailscale (default):** the machine stays invisible to the internet and the dashboard answers at
   `https://your-box.tailnet-name.ts.net:8443` with a real certificate.
@@ -52,11 +75,11 @@ rest in four labelled stages:
 - It generates the master key and a first password, builds the stack and prints how to get in.
   The password is removed from `.env` once the dashboard has answered, so a password you generated
   is shown only that once.
-- It installs the host tools the terminal and pages rely on — `gh`, `git-lfs`, `whois`,
-  `traceroute`, `ip`, `ss` and `tc`, `tcpdump`, `last` — and Docker, where they are missing.
+- Every setup checks curl and OpenSSL and installs Docker where needed. It looks for git, ip,
+  ss and last on the host and tries to install missing tools. Extra tools depend on your profile.
 
 Use `./install.sh --help` to preview the steps, or `sudo NO_COLOR=1 ./install.sh` for plain output.
-Everything it asked is editable afterwards under **Settings → Configuration**.
+Connection and sign-in settings live under **Settings → Configuration**.
 
 One of its questions is optional and defaults to **No**: whether to [link this server to your
 just-dashboard.com account](linking-and-usage.md#linking-to-just-dashboardcom). For unattended runs, `--link` and
@@ -64,16 +87,30 @@ just-dashboard.com account](linking-and-usage.md#linking-to-just-dashboardcom). 
 (default `observe`). The install finishes whether or not the link is approved, and
 `JD_ACCOUNT_LINK=false` removes the question altogether.
 
-**First sign-in:** every new account is asked once what it will use the server for — shipping apps,
-running databases, containers, the network, security, or working on the box — and its sidebar,
-Overview and search's empty list keep only those sections. Hiding a section is about the sidebar,
-not access: links from other pages still open it, search still finds it, and the role decides what
-the account may do. **Account → Workspace** changes the answer or asks the question again. Accounts
-that existed before 0.7.3 are not asked and keep every section.
+### First sign-in and later changes
 
-**Upgrading:** use **Update now** in the dashboard, run `sudo ./install.sh` again, or `git pull`
-followed by `docker compose up -d --build`. All three keep your `.env`, database, accounts and
-sessions.
+Press **Continue** to accept the starting workspace or choose individual extras. A project count,
+database count or nginx indicator is a suggestion. It never turns a feature on by itself.
+
+**Settings → Features → My workspace** changes your sidebar, Overview and tabs. On a shorter sidebar
+you can also use **Add features**. **More pages** and **More tabs** reveal secondary views. Search and
+saved links still open permitted pages. **Account → Workspace** has individual switches for the core
+sections too. Your choices follow your account across browsers.
+
+A locally signed-in administrator can change **Server defaults** for new accounts and control
+background file indexing. Turning indexing off switches searches to a live disk walk. An index
+build in progress can finish. Turning it on allows the next search or scheduled pass to build it.
+
+Changing views never installs packages, starts third-party services, deletes data or stops scheduled
+work. To add a missing tool, use the links to **Packages** and review the installation there. Use the
+certificate setup in **Proxy & TLS** when you need Certbot. Each tool still requires its normal
+permissions and configuration.
+
+**Upgrading:** use **Update now**, rerun `sudo ./install.sh` or use `git pull` followed by
+`docker compose up -d --build`. Keep the existing `.env` on a rerun. Existing accounts keep their
+workspace. A retained installation with no profile keeps the Full tool selection. The installer
+uses the saved install profile on reruns. Server defaults changed on the dashboard stay in its
+database, so they survive updates without changing which host packages setup provisions.
 
 ### Docker on each distribution
 
