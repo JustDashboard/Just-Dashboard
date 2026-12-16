@@ -254,6 +254,13 @@ const CAPABILITIES: HubLinkCapability[] = [
     by: "operator",
     since: ago(3_600_000),
   },
+  {
+    name: "site.check",
+    words: "Check public sites for the hub",
+    honest:
+      "This server opens the addresses the hub names, from its own network, and says what it saw. It never opens a private, loopback or tailnet address.",
+    on: false,
+  },
 ]
 
 /** What a non-administrator is sent: no `admin` part (§8.2). */
@@ -1541,6 +1548,9 @@ test("linked: each capability the build offers is a switch, said in its own word
   await expect(panel).toContainText("it never undoes what was already done")
   const reboot = panel.getByRole("switch", { name: "Reboot this server" })
   const keys = panel.getByRole("switch", { name: "Add and remove SSH keys of this server's users" })
+  const sites = panel.getByRole("switch", { name: "Check public sites for the hub" })
+  await expect(sites).not.toBeChecked()
+  await expect(panel).toContainText("It never opens a private, loopback or tailnet address.")
   await expect(reboot).not.toBeChecked()
   await expect(keys).toBeChecked()
   await expect(panel).toContainText("That amounts to a shell on this server.")
@@ -1555,12 +1565,15 @@ test("linked: each capability the build offers is a switch, said in its own word
   await expect(reboot).toBeChecked()
   await keys.click()
   await expect(keys).not.toBeChecked()
+  await sites.click()
+  await expect(sites).toBeChecked()
   expect(await height()).toBe(before)
   expect(
     world.calls.map((call) => `${call.method} ${call.path} ${JSON.stringify(call.body)}`),
   ).toEqual([
     'PUT /dashboard/hub/capabilities/reboot {"on":true}',
     'PUT /dashboard/hub/capabilities/ssh.keys {"on":false}',
+    'PUT /dashboard/hub/capabilities/site.check {"on":true}',
   ])
   expect(await unnamedControls(page)).toEqual([])
   expect(await scrollsSideways(page)).toBe(false)

@@ -352,6 +352,11 @@ paused until a disconnect, keeping **Stop letting Just Hub sign me in**. An admi
 every account's choice as rows with **Remove**, which asks first. A `403 hub_session_not_allowed`
 anywhere reads *Sign in on this server itself to do this* (`HUB_SESSION_REFUSED`, `lib/api.ts`)
 
+**What the hub may do here** uses `capabilities-panel.tsx` to render each capability in
+`admin.link.capabilities` as a switch with the server's label and explanation. The public site check
+uses `PUT /dashboard/hub/capabilities/{name}` with `site.check`. It starts off and the command
+also needs the `operate` or `maintain` scope ([protocol](../../backend/hub-link-protocol.md) §7.11).
+
 **Implementation:** `app/(dashboard)/dashboard/hub/page.tsx`, `components/hub-link/`
 (`connect-panel.tsx`, `status-panel.tsx`, `sign-in-panel.tsx`), Connect's
 `scope-cards.tsx`, `shared-fields.tsx`, `policy.tsx` and `Keys`, `hooks/use-hub-link.tsx`
