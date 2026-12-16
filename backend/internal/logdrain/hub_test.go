@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -274,5 +275,50 @@ func TestUndatedOutputCanOnlyUseTheManualDrainFallback(t *testing.T) {
 	m.route(Record{Stream: StreamOutput, Message: "no timestamp"})
 	if hub.queued() != 0 || manual.queued() != 1 || manual.queue[0].At.Before(before) || manual.queue[0].Message != "no timestamp" {
 		t.Fatal("undated output was replayed to the Hub or lost by a manual drain")
+	}
+}
+
+func TestHubDrainIsInertToTheManualReaderAfterRollback(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	var id int64
+	for _, token := range []string{"first", "rotated"} {
+		next, err := saveHub(t, s, "one", token)
+		if err != nil || (id != 0 && next != id) {
+			t.Fatalf("setup or rotation: %d %v", next, err)
+		}
+		id = next
+		// 0.9.22 reads only the ordinary columns and opens config_enc
+		// as a manual drain, including when an edit keeps saved headers.
+		var endpoint, streams, sealed string
+		if err := s.db.QueryRowContext(ctx, `SELECT endpoint, streams_json, config_enc FROM deploy_log_drains WHERE id=?`, id).Scan(&endpoint, &streams, &sealed); err != nil {
+			t.Fatal(err)
+		}
+		legacyHeaders, _ := s.open(sealed)
+		if endpoint != "" || streams != "[]" || len(legacyHeaders) != 0 {
+			t.Fatal("a previous version can read the destination, streams or credential")
+		}
+		row, err := s.get(ctx, id)
+		if err != nil || row.Endpoint != hubEndpoint || !slices.Equal(row.Streams, []string{StreamOutput, StreamRequests}) ||
+			len(row.headers) != 1 || row.headers[0] != (Header{"Authorization", "Bearer " + token}) {
+			t.Fatal("the managed reader lost its destination, streams or header")
+		}
+		other := &drainRow{Drain: Drain{Kind: KindHTTP}, sealed: sealed, hubServerID: "two"}
+		if h, err := s.openHub(other); err == nil || len(h) != 0 || other.Endpoint != "" {
+			t.Fatal("a different link opened the managed credential")
+		}
+	}
+	// A legacy edit must not turn a manually supplied credential into
+	// the linked Hub's bearer token when the server upgrades again.
+	manual, err := s.seal([]Header{{"Authorization", "Bearer manual"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE deploy_log_drains SET config_enc=? WHERE id=?`, manual, id); err != nil {
+		t.Fatal(err)
+	}
+	row, err := s.get(ctx, id)
+	if err != nil || len(row.headers) != 0 || row.Status.LastError == "" {
+		t.Fatal("managed drain accepted a manual header")
 	}
 }

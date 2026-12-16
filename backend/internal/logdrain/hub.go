@@ -3,9 +3,31 @@ package logdrain
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 )
+
+// A rollback keeps the database. A manual reader such as 0.9.22 must
+// find no endpoint, streams or reusable headers, even on a test or edit.
+// Keep these fields distinct from sealedConfig.Headers.
+type sealedHubConfig struct {
+	ServerID      string `json:"serverId"`
+	Endpoint      string `json:"endpoint"`
+	Authorization string `json:"authorization"`
+}
+
+func (s *Store) openHub(row *drainRow) ([]Header, error) {
+	row.Streams = []string{StreamOutput, StreamRequests}
+	plain, err := s.sealer.Open(row.sealed)
+	var config sealedHubConfig
+	if err != nil || json.Unmarshal([]byte(plain), &config) != nil || config.ServerID != row.hubServerID ||
+		row.Kind != KindHTTP || config.Endpoint == "" || config.Authorization == "" {
+		return nil, errors.New("the hub drain cannot be opened. Set it up again from the hub")
+	}
+	row.Endpoint = config.Endpoint
+	return []Header{{Name: "Authorization", Value: config.Authorization}}, nil
+}
 
 // SetHubTx runs in the transaction that checked the link and its grant.
 // The unique name serializes creation with manual writes. A conflict can
@@ -21,7 +43,9 @@ func (s *Store) SetHubTx(ctx context.Context, tx *sql.Tx, serverID, endpoint, to
 	if err != nil {
 		return 0, err
 	}
-	sealed, err := s.seal(headers)
+	sealed, err := s.sealer.Seal(mustJSON(sealedHubConfig{
+		ServerID: serverID, Endpoint: w.Endpoint, Authorization: headers[0].Value,
+	}))
 	if err != nil {
 		return 0, err
 	}
@@ -29,7 +53,7 @@ func (s *Store) SetHubTx(ctx context.Context, tx *sql.Tx, serverID, endpoint, to
 	var id int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO deploy_log_drains
 		(name, kind, endpoint, enabled, streams_json, projects_json, trace_url, config_enc, created_at, updated_at, hub_server_id, hub_since_ns)
-		VALUES(?,?,?,1,?,'[]','',?,?,?,?,?)
+		VALUES(?,?,'',1,'[]','[]','',?,?,?,?,?)
 		ON CONFLICT(name) DO UPDATE SET kind=excluded.kind, endpoint=excluded.endpoint, enabled=1,
 			streams_json=excluded.streams_json, projects_json='[]', trace_url='', config_enc=excluded.config_enc,
 			updated_at=excluded.updated_at,
@@ -37,7 +61,7 @@ func (s *Store) SetHubTx(ctx context.Context, tx *sql.Tx, serverID, endpoint, to
 				THEN deploy_log_drains.hub_since_ns
 				ELSE max(deploy_log_drains.hub_since_ns+1, excluded.hub_since_ns) END
 		WHERE deploy_log_drains.hub_server_id=excluded.hub_server_id
-		RETURNING id`, w.Name, w.Kind, w.Endpoint, mustJSON(w.Streams), sealed, now.Unix(), now.Unix(), serverID, now.UnixNano()).Scan(&id)
+		RETURNING id`, w.Name, w.Kind, sealed, now.Unix(), now.Unix(), serverID, now.UnixNano()).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNameTaken
 	}

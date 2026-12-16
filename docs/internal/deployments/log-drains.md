@@ -86,7 +86,7 @@ request's level is its status class: 5xx `error`, 4xx `warn`, else `info`. OTLP 
 
 ## Settings
 
-`deploy_log_drains` holds each drain: name (unique), kind, endpoint, enabled, `streams_json`
+`deploy_log_drains` holds each manual drain: name (unique), kind, endpoint, enabled, `streams_json`
 (`output`, `requests`, `traces`, at least one; `traces` only on an `otlp` drain), `projects_json`
 (empty sends every project, including ones created later), `trace_url` and `config_enc`, the sealed
 headers. `trace_url` is where the drain's service opens a trace, with `{traceId}` where the id goes —
@@ -111,6 +111,13 @@ creates or replaces one enabled HTTP drain named *Just Hub* with every project's
 A manual namesake is left alone. The API exposes only `hubManaged: true` for this ownership and
 rejects ordinary edits, so a local edit cannot forward the sealed bearer token somewhere else.
 An administrator can still send a test, pause, resume or remove the drain.
+
+Rollback keeps the database. For a managed row, `endpoint` is empty and `streams_json` is `[]`.
+The sealed `config_enc` holds the Hub server ID, endpoint and authorization value in a separate
+format with no manual `headers` field. Only the managed reader restores the endpoint and the two
+fixed streams, and it checks the sealed server ID against the row. On 0.9.22 the ordinary reader
+sees no destination, streams or saved headers, including on **Send test** and edits. A manual
+configuration written by an older release cannot supply a managed credential after an upgrade.
 
 `deploy_log_drains.hub_since_ns` records when this managed drain last started or resumed, in Unix
 nanoseconds. Manual drains keep zero. Each managed shipper ignores output and requests without a

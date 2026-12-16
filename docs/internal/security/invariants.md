@@ -600,7 +600,9 @@ A change that weakens any of these has to say so explicitly.
     set or remove one HTTP drain for all projects. This sends application output and request
     records, which may themselves contain secrets. The token is sealed like any drain header, omitted
     from audit even on a refusal, and sent only to the linked hub's exact HTTPS ingest path through
-    its pinned transport. No ordinary edit can retarget it. Turning off the switch leaves the drain
+    its pinned transport. No ordinary edit can retarget it. Keep the destination and credential in a
+    sealed format the manual reader cannot use, with no ordinary streams or endpoint, so rolling
+    back to 0.9.22 cannot send logs outside the link. Turning off the switch leaves the drain
     running. Unlinking deletes it in the link transaction. A managed drain takes only records after
     its most recent activation. Check that activation, the enabled state and the sealed credential
     before each automatic batch, even if the manager has not reloaded. An app definition omits secret values

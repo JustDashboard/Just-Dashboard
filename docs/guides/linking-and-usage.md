@@ -195,7 +195,9 @@ switch is on. Disconnecting the hub itself removes its managed drain, even with 
 A drain you added by hand stays until you remove it.
 
 The managed drain sends new records only. It skips earlier logs and anything recorded while paused.
-You can still send a test record while paused.
+You can still send a test record while paused. Before rolling back to a version older than 0.9.23,
+use **Disconnect drain** in Hub and remove any remaining managed row. Older versions cannot send
+through it, but it can resume on a later upgrade.
 
 With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
 page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
