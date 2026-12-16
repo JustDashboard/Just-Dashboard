@@ -81,6 +81,11 @@ func (s *Service) StartJob(ctx context.Context, c accountlink.CommandContext, ph
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		if c.Kind == KindProjectRestore {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, afterRestoreKey); err != nil {
+				return err
+			}
+		}
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO hub_link_jobs(command_id, kind, server_id, state, phase, started_at, resume) VALUES(?, ?, ?, 'running', ?, ?, ?)`,
 			c.ID, c.Kind, c.ServerID, phase, now.Unix(), string(keep))

@@ -87,9 +87,13 @@ type AppEnvironment struct {
 
 // appsValue is the key as it is sent.
 type appsValue struct {
-	List      []appEntry `json:"list"`
-	More      int        `json:"more"`
-	Catalogue string     `json:"catalogue,omitempty"`
+	List           []appEntry `json:"list"`
+	More           int        `json:"more"`
+	Catalogue      string     `json:"catalogue,omitempty"`
+	ExactRecovery  bool       `json:"exactRecovery,omitempty"`
+	AfterRestore   string     `json:"afterRestore,omitempty"`
+	AfterInventory string     `json:"afterInventory,omitempty"`
+	Incomplete     bool       `json:"incomplete,omitempty"`
 }
 
 type appEntry struct {
@@ -116,10 +120,14 @@ type appsReport struct {
 	// kick asks the link for a heartbeat now.
 	kick func()
 
-	mu     sync.Mutex
-	last   *appsReading
-	at     time.Time
-	failed bool
+	mu   sync.Mutex
+	last *appsReading
+	// marker identifies the barrier crossed before this or a later reading.
+	marker appsMarkers
+	// Every change counts, even those coalesced into a pending reading.
+	generation uint64
+	at         time.Time
+	failed     bool
 	// reading is true while a reading runs; again asks for one more after
 	// it, and kickAfter for a heartbeat once that one lands. kicking is
 	// whether the reading under way owes a heartbeat itself.
@@ -161,7 +169,7 @@ func newAppsReport(h AppsHost, kick func()) *appsReport {
 func (s *Service) appsKey() HeartbeatKey {
 	return HeartbeatKey{
 		Name: "apps", Scope: accountlink.ScopeOperate,
-		Read: func(ctx context.Context, _ accountlink.State) (any, bool, error) {
+		Read: func(ctx context.Context, st accountlink.State) (any, bool, error) {
 			if s.apps == nil {
 				return nil, false, nil
 			}
@@ -176,15 +184,26 @@ func (s *Service) appsKey() HeartbeatKey {
 			if !transfer && !deploys {
 				return nil, false, nil
 			}
+			host, supports := s.apps.host.(exactAppsHost)
+			exact := transfer && st.Scope.Includes(accountlink.ScopeMaintain) && supports && host.ExactRecoverySupported(ctx, st.ServerID)
+			if exact {
+				marker, err := s.appsMarkers(ctx, st.ServerID)
+				if err != nil {
+					return nil, false, err
+				}
+				if marker != (appsMarkers{}) {
+					r, err := s.apps.readMarked(ctx, marker, false)
+					if err != nil {
+						return nil, false, err
+					}
+					return r.report(true, deploys), true, nil
+				}
+			}
 			r, ok := s.apps.get()
 			if !ok {
 				return nil, false, nil
 			}
-			v := r.value
-			if deploys {
-				v.Catalogue = r.catalogue
-			}
-			return v, true, nil
+			return r.report(exact, deploys), true, nil
 		},
 	}
 }
@@ -224,6 +243,8 @@ func (a *appsReport) refreshAfter(run func(context.Context, accountlink.CommandC
 // under way began before the change, so exactly one more follows it.
 func (a *appsReport) changed() {
 	a.mu.Lock()
+	a.generation++
+	a.marker = appsMarkers{}
 	turn, _, start := a.begin(a.now(), true)
 	if !start {
 		a.again, a.kickAfter = true, true
@@ -331,9 +352,8 @@ func (a *appsReport) read(ctx context.Context) (*appsReading, error) {
 // A DNS name, as the hub reads apps.list[].domains.
 var appDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
-// keepApps is the key's value from the facts: each list held to its rules
-// and count, an app that would fail a rule left out and counted, and the
-// list cut from the end until the whole key fits in 8 KiB.
+// keepApps applies the list rules and counts each omitted project. The
+// byte limit depends on which fields the link can send at heartbeat time.
 func keepApps(facts []AppFact) appsValue {
 	out := appsValue{List: []appEntry{}}
 	for _, f := range facts {
@@ -342,14 +362,29 @@ func keepApps(facts []AppFact) appsValue {
 			out.More++
 			continue
 		}
+		if len(f.Environments) != len(e.Environments) {
+			out.Incomplete = true
+		}
 		out.List = append(out.List, e)
 	}
-	// The catalogue's hash is 16 characters and goes in after this: leave
-	// room for it whether or not it is sent.
-	room := maxAppsBytes - len(`,"catalogue":"0123456789abcdef"`)
-	for len(out.List) > 0 {
+	return out
+}
+
+// report budgets the fields actually sent. Only complete inventories
+// can carry acknowledgements, including after trimming to 8 KiB.
+func (r appsReading) report(exact, deploys bool) appsValue {
+	out := r.value
+	out.ExactRecovery = exact
+	out.Incomplete = exact && out.Incomplete
+	if deploys {
+		out.Catalogue = r.catalogue
+	}
+	for {
+		if !exact || out.More != 0 || out.Incomplete {
+			out.AfterRestore, out.AfterInventory = "", ""
+		}
 		raw, _ := json.Marshal(out)
-		if len(raw) <= room {
+		if len(raw) <= maxAppsBytes || len(out.List) == 0 {
 			break
 		}
 		cut := max(1, len(out.List)/8)

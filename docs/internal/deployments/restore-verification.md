@@ -147,3 +147,23 @@ application recovery drill, not a clean-host install or a public traffic/RPO/RTO
 Component tests cover artifact/manifest/image/schema/canary binding, corruption, extraction limits,
 cancellation, restart cleanup, retention pinning, concurrent checks and role enforcement. Browser
 coverage saves the profile, exposes a failed check, and retries to display successful evidence.
+
+## Interrupted isolated Hub tests
+
+The [experimental Hub profile](../backend/hub-link.md#testing-exact-archive-recovery)
+also boots a private spare. Each container create records an empty
+`.creating-<container-name>` directory beside the extracted data under
+`staging/restore-check-<owner-key>/`. A timeout or interrupted response can
+precede a successful daemon create. Startup and subsequent checks retry cleanup.
+Keep the workspace while an operation may still be in flight. Exact checks
+store the owner in a versioned envelope (`move.v1:<nonce>`) while paths and
+Docker labels use the bare nonce. A 0.9.23 downgrade cannot clear this
+workspace. Return to a compatible build to settle pending cleanup before
+running another test.
+
+If cleanup stays pending, examine the daemon and match the verification ID and
+owner labels to this workspace. Leave unrelated containers untouched. Only after
+establishing that the request has ended and no matching container remains can an
+operator remove the corresponding empty marker and let cleanup retry. A single
+empty listing is insufficient. Reconcile any interrupted permanent promotion
+and all live writers before considering a new move.

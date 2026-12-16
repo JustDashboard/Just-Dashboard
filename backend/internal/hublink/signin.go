@@ -343,7 +343,7 @@ func (s *Service) writeTx(ctx context.Context, fn func(*sql.Tx) error) error {
 // replaces it (sections 8.9 and 9.3). The audit entries are written once it
 // has committed.
 func (s *Service) onClear(ctx context.Context, tx *sql.Tx) (func(), error) {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, keyView); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key IN (?, ?, ?)`, keyView, afterRestoreKey, afterInventoryKey); err != nil {
 		return nil, err
 	}
 	// Unlinking turns every capability off (protocol 7.5).

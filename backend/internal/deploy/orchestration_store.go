@@ -251,7 +251,8 @@ func (s *OrchestrationStore) Enqueue(ctx context.Context, req RunRequest) (*Engi
 	if err := normalizeRunRequest(&req); err != nil {
 		return nil, false, err
 	}
-	if req.IdempotencyKey != "" {
+	_, restoring := hubRestoreAdmission(ctx)
+	if req.IdempotencyKey != "" && !restoring {
 		if existing, err := s.idempotentRun(ctx, req); existing != nil || err != nil {
 			return existing, false, err
 		}
@@ -265,19 +266,27 @@ func (s *OrchestrationStore) Enqueue(ctx context.Context, req RunRequest) (*Engi
 
 	var environmentKind string
 	var desiredRevision int
+	var held bool
 	err = tx.QueryRowContext(ctx, `
-		SELECT e.kind, e.desired_revision FROM deploy_environments e
+		SELECT e.kind, e.desired_revision, h.project_id IS NOT NULL FROM deploy_environments e
 		JOIN deploy_projects p ON p.id = e.project_id
+		LEFT JOIN deploy_restore_holds h ON h.project_id = p.id
 		 WHERE e.id = ? AND e.project_id = ? AND e.archived_at = 0 AND p.archived_at = 0`,
-		req.EnvironmentID, req.ProjectID).Scan(&environmentKind, &desiredRevision)
+		req.EnvironmentID, req.ProjectID).Scan(&environmentKind, &desiredRevision, &held)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, ErrEnvironmentNotFound
 	}
 	if err != nil {
 		return nil, false, err
 	}
+	if held && !restoring {
+		return nil, false, fmt.Errorf("%w: deployment awaits verified volume recovery", ErrRevisionConflict)
+	}
 	if req.ExpectedPlanRevision != 0 && desiredRevision != req.ExpectedPlanRevision {
 		return nil, false, ErrRevisionConflict
+	}
+	if err := admitRestore(ctx, tx, req); err != nil {
+		return nil, false, err
 	}
 	if err := validateGitPolicyAdmissionTx(ctx, tx, req); err != nil {
 		return nil, false, err
@@ -341,7 +350,7 @@ func (s *OrchestrationStore) Enqueue(ctx context.Context, req RunRequest) (*Engi
 		req.Trigger, req.Actor, now.Unix(), req.RetryOfRunID, req.IdempotencyKey,
 		req.RequestDigest, req.PlanRevision, req.Priority, req.SlotClass, metadata, req.SourceRevision)
 	if err != nil {
-		if req.IdempotencyKey != "" && isUniqueConstraint(err) {
+		if !restoring && req.IdempotencyKey != "" && isUniqueConstraint(err) {
 			_ = tx.Rollback()
 			existing, existingErr := s.idempotentRun(ctx, req)
 			return existing, false, existingErr

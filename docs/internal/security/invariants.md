@@ -617,8 +617,13 @@ A change that weakens any of these has to say so explicitly.
     sender's account cannot change it, and the sealed file it receives in `/transfer` is read once without
     following a link, only as a regular file of at most 8 KiB. The receiving `project.restore` opens it in memory,
     imports it only after making its own key so it can never become this server's own, restores only an
-    encrypted archive of the job the hub names whose run began after the time the hub says the sender stopped the
-    app, and only the
+    encrypted archive of the job the hub names. A supervised restore holds the run to the source stop cutoff.
+    The optional exact form requires the authenticated partner receipt, matching ciphertext, manifest
+    and captured production definition digests, and an isolated, content-checked spare with outbound networking disabled and verified cleanup.
+    An uncertain Docker create retains cleanup responsibility. Its drill cannot publish a project, even
+    on downgrade. A signed source observation requires the same healthy, running release. Promotion
+    may write only fresh volumes reserved for the verified revision. An interruption after promotion
+    starts requires reconciliation. Both forms take only the
     roots whose volume the template names (or, for an older template, whose name has its shape), each held to the
     moved project's own slug, reads the kept folder's files only as regular files with one name, from a copy
     proven against its manifest, and writes only into volumes it made with its `io.just-dashboard.hub-restore.*`

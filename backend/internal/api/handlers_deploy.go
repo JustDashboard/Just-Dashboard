@@ -628,6 +628,7 @@ func (s *Server) handleDeployUpdate(w http.ResponseWriter, r *http.Request) erro
 		if err != nil {
 			return mapDeployError(err)
 		}
+		s.hubAppsChanged()
 		s.enrichProject(r, project)
 		httpx.SetAudit(r, "deploy.project.update", project.Name, req)
 		httpx.JSON(w, http.StatusOK, project)
@@ -637,6 +638,7 @@ func (s *Server) handleDeployUpdate(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return mapDeployError(err)
 	}
+	s.hubAppsChanged()
 	s.enrichProject(r, project)
 	httpx.SetAudit(r, "deploy.project.update", project.Name, req)
 	httpx.JSON(w, http.StatusOK, project)

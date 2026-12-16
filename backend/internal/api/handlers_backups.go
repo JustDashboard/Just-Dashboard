@@ -612,7 +612,7 @@ func (s *Server) startBackupRunForCommand(ctx context.Context, actor string, id 
 	if err := s.modules.backupStore.ValidatePaths(job); err != nil {
 		return nil, mapBackupError(err)
 	}
-	if s.modules.backupRunner.IsRunning(id) {
+	if s.modules.backupRunner.JobBusy(job) {
 		return nil, httpx.Err(http.StatusConflict, "already_running", backups.ErrAlreadyRunning.Error())
 	}
 	trigger, failure := "manual", "manual backup failed"

@@ -63,6 +63,15 @@ func (s *Service) execute(ctx context.Context, cmd Command, a Args, st State) (s
 	case KindStackRestart:
 		return s.host.RestartStack(ctx, actor, a.Name)
 	case KindBackupRun:
+		if a.Project != "" {
+			h, ok := s.host.(interface {
+				RunHubProjectBackup(context.Context, string, int64, string, string, string) (string, error)
+			})
+			if !ok || s.p.ActorPrefix != "hub:" {
+				return "", refuse("this link does not support project backups")
+			}
+			return h.RunHubProjectBackup(ctx, actor, a.JobID, st.ServerID, cmd.ID, a.Project)
+		}
 		// Only the Hub connector may attach its verified command ID.
 		if h, ok := s.host.(interface {
 			RunHubBackup(context.Context, string, int64, string, string) (string, error)

@@ -1024,6 +1024,9 @@ func (s *PlanningStore) Commit(
 		return nil, fmt.Errorf("%w: existing-workload import reviews are no longer supported", ErrInvalidPlan)
 	}
 	if draft.CommittedProjectID != 0 {
+		if _, restoring := hubRestoreAdmission(ctx); restoring {
+			return nil, ErrDraftRevision
+		}
 		var environmentID int64
 		err := s.db.QueryRowContext(ctx, `
 			SELECT id FROM deploy_environments
@@ -1286,6 +1289,9 @@ func (s *PlanningStore) Commit(
 			request.GrantToKey, projectID); err != nil {
 			return nil, err
 		}
+	}
+	if err := holdRestore(ctx, tx, projectID, environmentID, draft.OwnerUsername, draft.Data.Intent.Name); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

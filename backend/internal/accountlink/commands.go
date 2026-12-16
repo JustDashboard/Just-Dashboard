@@ -16,6 +16,7 @@ import (
 )
 
 var (
+	backupProjectPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	// A container or stack name, as Docker and Compose accept one.
 	namePattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 	versionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,2}$`)
@@ -29,6 +30,7 @@ type Args struct {
 	Container string
 	Name      string
 	JobID     int64
+	Project   string
 	Version   string
 	Policy    UpdatePolicy
 	Rebuild   bool
@@ -209,6 +211,25 @@ func (s *Service) verify(ctx context.Context, st State, cmd Command, now time.Ti
 			return Args{}, claimed, RefuseWith(ReasonInvalid, "invalid arguments: %s: %v", cmd.Kind, err)
 		}
 		return Args{kind: &k, value: v}, claimed, nil
+	}
+	// The public site's backup.run keeps its original closed argument set.
+	// Only the verified Hub command may request a bound partner run.
+	if _, present := decoded["project"]; present && cmd.Kind == KindBackupRun && s.p.ActorPrefix == "hub:" {
+		for _, grant := range []string{"apps.transfer", "backups.partner"} {
+			if err := s.capabilityCheck(ctx, Kind{Name: cmd.Kind, Capability: grant}); err != nil {
+				return Args{}, claimed, err
+			}
+		}
+		if err := onlyKeys(decoded, "jobId", "project"); err != nil {
+			return Args{}, claimed, refuse("backup.run: %s", err)
+		}
+		project, err := stringArg(decoded, "project", backupProjectPattern)
+		if err != nil {
+			return Args{}, claimed, refuse("backup.run: %s", err)
+		}
+		a, err := parseArgsOrRefuse(cmd.Kind, map[string]any{"jobId": decoded["jobId"]})
+		a.Project = project
+		return a, claimed, err
 	}
 	args, err := parseArgsOrRefuse(cmd.Kind, decoded)
 	return args, claimed, err
