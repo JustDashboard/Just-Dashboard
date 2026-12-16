@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 )
@@ -186,6 +187,66 @@ func TestVerifiedPromotionFailedEnqueueKeepsHold(t *testing.T) {
 	}
 	if _, err := db.ExecContext(ctx, "INSERT INTO deploy_runs(project_id,started_at,status) VALUES(?,1,'running')", id); err == nil || !strings.Contains(err.Error(), "verified volume recovery") {
 		t.Fatalf("a legacy writer could deploy after failure: %v", err)
+	}
+	// The sender now has a newer backup. A supervised retry cannot treat
+	// the lack of a run as permission to empty the held permanent volume.
+	name := m.volumes.created[0]
+	file := filepath.Join(m.volumes.dir(name), "PG_VERSION")
+	if err := os.WriteFile(filepath.Join(m.source, "PG_VERSION"), []byte("18\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m.notBefore = time.Now().Unix() + 1
+	time.Sleep(time.Until(time.Unix(m.notBefore, 0)))
+	m.backup(t)
+	supervised := m.args()
+	supervised.Template = m.argsExact.Template
+	retry := restoreCommand(5, hublink.KindProjectRestore, restoreTarget)
+	err := m.h.StartRestore(ctx, retry, supervised)
+	if err == nil {
+		m.wait(t)
+	}
+	if got, e := os.ReadFile(file); e != nil || string(got) != "17\n" {
+		t.Fatalf("supervised retry overwrote the reserved copy: %q %v", got, e)
+	}
+	if accountlink.ReasonOf(err) != accountlink.ReasonUnsafe || countRows(t, m.target, "SELECT COUNT(*) FROM hub_link_jobs WHERE command_id=?", retry.ID) != 0 {
+		t.Fatalf("supervised retry started work: %v", err)
+	}
+	// Older readers know only the supervised owner label.
+	if m.volumes.labels[name][restoreLabelFor] == restoreOwner(id, "") {
+		t.Fatal("a downgraded Dashboard would empty the verified volume")
+	}
+	var raw string
+	if err := db.QueryRowContext(ctx, "SELECT resume FROM hub_link_jobs WHERE command_id=?", c.ID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var checkpoint hubRestoreResume
+	if err := json.Unmarshal([]byte(raw), &checkpoint); err != nil || checkpoint.ProjectID != id {
+		t.Fatalf("missing verified checkpoint: %v", err)
+	}
+	checkpoint.Exact, checkpoint.Promoting, checkpoint.Restored, checkpoint.NotBefore = nil, false, false, supervised.NotBefore
+	// The write guard must work even with an older project owner label.
+	m.volumes.labels[name][restoreLabelFor] = restoreOwner(id, "")
+	if allowed, err := m.h.mayRewrite(ctx, &checkpoint); allowed || accountlink.ReasonOf(err) != accountlink.ReasonUnsafe {
+		t.Fatalf("held volume can be rewritten: allowed=%v err=%v", allowed, err)
+	}
+	for index, defined := range []bool{true, false} {
+		if !defined {
+			checkpoint.Defined, checkpoint.ProjectID, checkpoint.EnvironmentID = false, 0, 0
+		}
+		resumed := restoreCommand(6+index, hublink.KindProjectRestore, restoreTarget)
+		job, err := m.hub.StartJob(ctx, resumed, hublink.RestoreRestoring, checkpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.h.ResumeRestore(ctx, job); accountlink.ReasonOf(err) != accountlink.ReasonUnsafe {
+			t.Fatalf("resumed supervised restore into a held project: %v", err)
+		}
+		if err := job.Fail(ctx, accountlink.ReasonUnsafe, "held"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != "17\n" || countRows(t, m.target, "SELECT COUNT(*) FROM audit_log WHERE action='backup.restore'") != 1 {
+		t.Fatalf("recovered file changed after resume: %q %v", got, err)
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE deploy_projects SET archived_at=1 WHERE id=?", id); err != nil {
 		t.Fatalf("cannot archive an abandoned recovery: %v", err)

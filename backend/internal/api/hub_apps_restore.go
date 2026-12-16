@@ -73,7 +73,7 @@ const (
 	restoreLabelFor     = "io.just-dashboard.hub-restore.for"
 )
 
-// restoreOwner is restoreLabelFor's value: "project:<id>" for the project a
+// restoreOwner is the supervised owner: "project:<id>" for the project a
 // restore committed, "draft:<id>" for the draft it left, "" for neither.
 func restoreOwner(projectID int64, draftID string) string {
 	switch {
@@ -505,6 +505,26 @@ func (h *hubApps) draftPending(ctx context.Context, id string) (bool, error) {
 	return n > 0, err
 }
 
+// A failed verified promotion can leave complete or partial volumes but
+// no deployment run. The durable reservation then takes precedence over
+// the supervised retry record, including after the original job is pruned.
+// A checkpoint before definition has only the name. A later checkpoint
+// can still name the held project by id even if it has since been archived.
+func (h *hubApps) checkSupervisedTarget(ctx context.Context, id int64, name string) error {
+	var held bool
+	err := h.s.Store.DB.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM deploy_restore_holds h JOIN deploy_projects p ON p.id=h.project_id
+		WHERE h.project_id=? OR (p.name=? AND p.archived_at=0))`, id, name).Scan(&held)
+	if err != nil {
+		return err
+	}
+	if held {
+		return accountlink.RefuseWith(accountlink.ReasonUnsafe,
+			"a verified recovery still holds this project. Check the keeper before retrying")
+	}
+	return nil
+}
+
 // everRan says whether a project has had a deployment run of any kind: once
 // it has, its app may have written to its volumes.
 func (h *hubApps) everRan(ctx context.Context, projectID int64) (bool, error) {
@@ -843,6 +863,11 @@ func (h *hubApps) startRestore(ctx context.Context, c accountlink.CommandContext
 		}
 		return err
 	}
+	if a.Archive == nil && projectID != 0 {
+		if err := h.checkSupervisedTarget(ctx, projectID, a.Name); err != nil {
+			return err
+		}
+	}
 	holds := recorded && record.Sender == a.Sender && record.holdsLive(projectID)
 	if a.Archive != nil && (projectID != 0 || (holds && record.DraftID != "" && h.doneStillHolds(ctx, record))) {
 		return accountlink.RefuseWith(accountlink.ReasonUnsafe, "the keeper already has this project or draft")
@@ -1100,6 +1125,11 @@ func (h *hubApps) ResumeRestore(ctx context.Context, j *hublink.Job) error {
 		(state.Exact != nil && (state.ProjectID != 0 || state.EnvironmentID != 0 || state.RunID != 0 ||
 			state.Defined || state.Restored || state.Draft != nil || state.DraftID != "")) {
 		return errors.New("the pinned restore was interrupted and needs reconciliation on the keeper")
+	}
+	if state.Exact == nil {
+		if err := h.checkSupervisedTarget(ctx, state.ProjectID, state.Project); err != nil {
+			return err
+		}
 	}
 	var naming func()
 	if state.Exact == nil && state.Imported && !state.Defined {
@@ -1698,6 +1728,11 @@ func (h *hubApps) madeByHub(ctx context.Context, projectID int64, actor string, 
 // written to its volumes; a draft a person committed is a project the record
 // does not hold.
 func (h *hubApps) mayRewrite(ctx context.Context, st *hubRestoreResume) (bool, error) {
+	if st.Exact == nil {
+		if err := h.checkSupervisedTarget(ctx, st.ProjectID, st.Project); err != nil {
+			return false, err
+		}
+	}
 	records, err := h.restoreRecords(ctx)
 	if err != nil {
 		return false, err
@@ -1726,6 +1761,11 @@ func (h *hubApps) mayRewrite(ctx context.Context, st *hubRestoreResume) (bool, e
 func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandContext, st *hubRestoreResume) error {
 	d := h.restore
 	owner := restoreOwner(st.ProjectID, st.DraftID)
+	if st.Exact != nil {
+		// A 0.9.23 reader ignores the reservation and command label but
+		// refuses to empty a volume with a different owner on downgrade.
+		owner = "verified:" + owner
+	}
 	labels := map[string]string{restoreLabelSender: st.Sender, restoreLabelProject: st.Project, restoreLabelFor: owner}
 	rewritable, err := h.mayRewrite(ctx, st)
 	if err != nil {
