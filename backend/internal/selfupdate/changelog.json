@@ -1,6 +1,35 @@
 {
-  "latest": "0.9.23",
+  "latest": "0.9.24",
   "releases": [
+    {
+      "version": "0.9.24",
+      "date": "2026-12-16",
+      "title": "Server outage alerts and on-demand wake sockets",
+      "summary": "An independent monitor can alert you if this server goes offline. Deployments that sleep now use a temporary socket outside the nginx configuration directory.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "added",
+          "text": "Get a Telegram or Slack alert when the whole server goes offline",
+          "detail": "Under Monitoring → Alerts, enable Server heartbeat with a public HTTPS ping URL. The dashboard checks in every minute. Set up notifications on an independent monitor so it can alert you when those pings stop. The heartbeat starts off."
+        },
+        {
+          "kind": "fixed",
+          "text": "Create the wake socket only when an environment can sleep or is already asleep",
+          "detail": "An installation that never uses Sleep when idle no longer leaves a listening socket under /etc/nginx. The dashboard also cleans up unused wake sockets left by older versions."
+        },
+        {
+          "kind": "changed",
+          "text": "Keep the nginx wake socket under /run/just-dashboard",
+          "detail": "Sleeping routes move to the new socket during the upgrade. JD_WAKE_SOCKET_DIR sets a different runtime directory. The Docker Caddy ingress keeps its existing socket location."
+        },
+        {
+          "kind": "fixed",
+          "text": "Keep the default shell selector labelled while account settings load",
+          "detail": "The Shell control on Account defaults now carries its own accessible name even before a shell is selected."
+        }
+      ]
+    },
     {
       "version": "0.9.23",
       "date": "2026-12-16",

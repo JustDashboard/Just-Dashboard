@@ -4,6 +4,29 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.24 — 16 December 2026
+
+**Server outage alerts and on-demand wake sockets**
+
+An independent monitor can alert you if this server goes offline. Deployments that sleep now use a temporary socket outside the nginx configuration directory.
+
+### Added
+
+- Get a Telegram or Slack alert when the whole server goes offline
+  - Under Monitoring → Alerts, enable Server heartbeat with a public HTTPS ping URL. The dashboard checks in every minute. Set up notifications on an independent monitor so it can alert you when those pings stop. The heartbeat starts off.
+
+### Changed
+
+- Keep the nginx wake socket under /run/just-dashboard
+  - Sleeping routes move to the new socket during the upgrade. JD_WAKE_SOCKET_DIR sets a different runtime directory. The Docker Caddy ingress keeps its existing socket location.
+
+### Fixed
+
+- Create the wake socket only when an environment can sleep or is already asleep
+  - An installation that never uses Sleep when idle no longer leaves a listening socket under /etc/nginx. The dashboard also cleans up unused wake sockets left by older versions.
+- Keep the default shell selector labelled while account settings load
+  - The Shell control on Account defaults now carries its own accessible name even before a shell is selected.
+
 ## 0.9.23 — 16 December 2026
 
 **Website checks, deployment logs and approved scripts for Just Hub**
