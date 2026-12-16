@@ -112,14 +112,21 @@ A manual namesake is left alone. The API exposes only `hubManaged: true` for thi
 rejects ordinary edits, so a local edit cannot forward the sealed bearer token somewhere else.
 An administrator can still send a test, pause, resume or remove the drain.
 
+`deploy_log_drains.hub_since_ns` records when this managed drain last started or resumed, in Unix
+nanoseconds. Manual drains keep zero. Each managed shipper ignores output and requests without a
+timestamp after activation, even when another drain started the reader earlier. Rotating credentials
+on an enabled drain preserves this boundary and its queue. Resuming sets a new boundary and drops
+the old queue, even when the manager missed the pause.
+
 `Manager.SetHubSender` supplies the link's transport at startup. Without it a managed drain never
 ships. Both batches and tests check that the same row and sealed credential still exist, then check the
 link, exact HTTPS ingest address, idle state and pinned tailnet machine. They ignore response bodies,
 headers and transport diagnostics, so the destination cannot echo a token into status. The switch
 controls both commands and the optional status report. Turning it off leaves delivery alone.
 Unlinking in either process deletes the managed row with the link. The dashboard reloads after a
-local commit and reconciles a terminal disconnect on its next tick. Queued deliveries check the
-database independently of that tick.
+local commit. Each tick compares the active row, sealed credential and activation with the shipper
+to recover a missed reload or terminal disconnect. Each automatic send checks the same values and
+the enabled flag in the database. **Send test** uses the current row even when paused.
 
 ## Delivery
 

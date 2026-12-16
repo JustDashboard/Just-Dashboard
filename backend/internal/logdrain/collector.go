@@ -171,7 +171,12 @@ func (m *Manager) Reload(ctx context.Context) error {
 		}
 		fresh := newShipper(row, m.store, m.clientFor(row), m.host, m.log)
 		if current != nil {
-			fresh.queue, fresh.dropped = current.detach()
+			queued, dropped := current.detach()
+			// A credential rotation keeps the queue. A new activation
+			// discards it even if both pause and resume missed a reload.
+			if current.hubSinceNS == row.hubSinceNS {
+				fresh.queue, fresh.dropped = queued, dropped
+			}
 			delete(m.shippers, row.ID)
 		}
 		fresh.start(parent)
@@ -193,7 +198,7 @@ func (m *Manager) Reload(ctx context.Context) error {
 func sameDrain(current *shipper, row *drainRow) bool {
 	a, b := current.drain, row.Drain
 	return a.Name == b.Name && a.Kind == b.Kind && a.Endpoint == b.Endpoint && a.Enabled == b.Enabled &&
-		a.HubManaged == b.HubManaged && current.sealed == row.sealed &&
+		a.HubManaged == b.HubManaged && current.sealed == row.sealed && current.hubSinceNS == row.hubSinceNS &&
 		slices.Equal(a.Streams, b.Streams) && slices.Equal(a.Projects, b.Projects)
 }
 

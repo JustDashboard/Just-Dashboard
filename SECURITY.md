@@ -194,7 +194,8 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   hub's HTTPS ingest address over the pinned connection. It ignores response text and keeps the token
   out of the audit log. Turning the switch off leaves delivery running. To stop delivery, pause or remove
   the managed drain under **Deployments → Log drains**, or disconnect the hub. Disconnecting deletes
-  the managed drain and leaves manual drains alone.
+  the managed drain and leaves manual drains alone. Starting or resuming a managed drain sends
+  only records dated after that activation.
 - Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
   server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
   exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,

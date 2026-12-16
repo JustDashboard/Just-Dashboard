@@ -194,6 +194,9 @@ or remove the row marked *Managed by Hub*. New setup replaces that drain's token
 switch is on. Disconnecting the hub itself removes its managed drain, even with the switch off.
 A drain you added by hand stays until you remove it.
 
+The managed drain sends new records only. It skips earlier logs and anything recorded while paused.
+You can still send a test record while paused.
+
 With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
 page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
 restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a

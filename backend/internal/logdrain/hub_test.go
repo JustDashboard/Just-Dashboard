@@ -146,3 +146,120 @@ func TestHubDrainChecksEachBatchAndDropsAStaleQueue(t *testing.T) {
 		t.Fatal("kept a stale queue or sent it")
 	}
 }
+
+func TestHubDrainDoesNotReplayBeforeActivationOrDuringPause(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s := newTestStore(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	m := NewManager(s, fakeCatalogue{}, &fakeContainers{}, nil, nil)
+	// Route directly to exercise delayed output and request records even
+	// when an unrelated reader has been following the source all along.
+	m.ctx = ctx
+	m.SetHubSender(func(_ string, req *http.Request) (int, error) {
+		req.Body.Close()
+		return 0, errors.New("keep queued")
+	})
+	id, err := saveHub(t, s, "one", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.checkHubDrain(ctx)
+	if m.shippers[id] == nil {
+		t.Fatal("missed new Hub drain")
+	}
+	defer m.shutdown()
+	offer := func(at time.Time) {
+		m.route(Record{At: at, Stream: StreamOutput, Message: "delayed"})
+		m.route(Record{At: at, Stream: StreamRequests, Request: &Request{Path: "/delayed"}})
+	}
+	offer(time.Time{})
+	offer(now.Add(-time.Nanosecond))
+	offer(now.Add(time.Nanosecond))
+	if n := m.Queued()[id]; n != 2 {
+		t.Fatalf("queued %d, want only the two live records", n)
+	}
+	// Credential rotation does not interrupt continuous consent.
+	now = now.Add(time.Second)
+	if _, err := saveHub(t, s, "one", "next"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	offer(now.Add(-time.Millisecond))
+	if n := m.Queued()[id]; n != 4 {
+		t.Fatalf("rotation lost authorized records: %d", n)
+	}
+	// The pause and resume both commit before either reload reaches the manager.
+	old := m.shippers[id]
+	if _, err := s.SetEnabled(ctx, id, false); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if _, err := s.SetEnabled(ctx, id, true); err != nil {
+		t.Fatal(err)
+	}
+	m.checkHubDrain(ctx)
+	if m.shippers[id] == old || m.Queued()[id] != 0 {
+		t.Fatal("reused a queue across a missed pause")
+	}
+	offer(now.Add(-time.Millisecond))
+	offer(now.Add(time.Millisecond))
+	if n := m.Queued()[id]; n != 2 {
+		t.Fatalf("resumed with %d records, want only two new records", n)
+	}
+}
+
+func TestHubDrainReconcilesMissedReloadsAndBlocksPausedBatches(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s := newTestStore(t)
+	m := NewManager(s, fakeCatalogue{}, &fakeContainers{}, nil, nil)
+	m.ctx = ctx
+	defer m.shutdown()
+	var calls atomic.Int32
+	m.SetHubSender(func(_ string, req *http.Request) (int, error) {
+		req.Body.Close()
+		calls.Add(1)
+		return 202, nil
+	})
+	id, err := saveHub(t, s, "one", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	old := m.shippers[id]
+	if _, err := s.SetEnabled(ctx, id, false); err != nil {
+		t.Fatal(err)
+	}
+	line := Record{At: time.Now(), Stream: StreamOutput, Message: "during pause"}
+	if err := deliverBatch(ctx, old.client, KindHTTP, hubEndpoint, old.headers, []Record{line}, ""); err == nil || calls.Load() != 0 {
+		t.Fatal("automatic delivery continued after pause")
+	}
+	if err := m.Test(ctx, id); err != nil || calls.Load() != 1 {
+		t.Fatalf("explicit test during pause: %v", err)
+	}
+	m.checkHubDrain(ctx)
+	if m.shippers[id] != nil {
+		t.Fatal("still collecting after pause")
+	}
+	if _, err := saveHub(t, s, "one", "next"); err != nil {
+		t.Fatal(err)
+	}
+	m.checkHubDrain(ctx)
+	active := m.shippers[id]
+	if active == nil || active.headers[0].Value != "Bearer next" {
+		t.Fatal("missed activation")
+	}
+	if _, err := saveHub(t, s, "one", "rotated"); err != nil {
+		t.Fatal(err)
+	}
+	m.checkHubDrain(ctx)
+	if m.shippers[id] == active || m.shippers[id].headers[0].Value != "Bearer rotated" {
+		t.Fatal("missed rotation")
+	}
+}

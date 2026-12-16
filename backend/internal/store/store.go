@@ -2098,6 +2098,9 @@ var addedColumns = []struct{ table, column, spec string }{
 	// Only a signed setup command owns a drain. A matching name or
 	// endpoint on a drain a person made never grants the hub control.
 	{"deploy_log_drains", "hub_server_id", "TEXT NOT NULL DEFAULT ''"},
+	// A paused drain can resume before the manager has seen the pause.
+	// A distinct activation also invalidates its previous in-memory queue.
+	{"deploy_log_drains", "hub_since_ns", "INTEGER NOT NULL DEFAULT 0"},
 	// A chat may be about a database connection, and one about the whole server
 	// may say which page it was opened from (sealed, as its title is). Chats
 	// saved before were neither.

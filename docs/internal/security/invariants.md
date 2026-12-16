@@ -601,7 +601,9 @@ A change that weakens any of these has to say so explicitly.
     records, which may themselves contain secrets. The token is sealed like any drain header, omitted
     from audit even on a refusal, and sent only to the linked hub's exact HTTPS ingest path through
     its pinned transport. No ordinary edit can retarget it. Turning off the switch leaves the drain
-    running. Unlinking deletes it in the link transaction. An app definition omits secret values
+    running. Unlinking deletes it in the link transaction. A managed drain takes only records after
+    its most recent activation. Check that activation, the enabled state and the sealed credential
+    before each automatic batch, even if the manager has not reloaded. An app definition omits secret values
     (protocol 7.10). An archive
     key never passes through the hub, not even sealed: `backup.key.seal` (protocol 7.10.6) takes only a keeper's
     id, which must be a peer this server's own partner jobs already write to, reads the recipient from that keeper

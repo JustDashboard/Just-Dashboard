@@ -25,15 +25,19 @@ func (s *Store) SetHubTx(ctx context.Context, tx *sql.Tx, serverID, endpoint, to
 	if err != nil {
 		return 0, err
 	}
-	now := s.now().Unix()
+	now := s.now()
 	var id int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO deploy_log_drains
-		(name, kind, endpoint, enabled, streams_json, projects_json, trace_url, config_enc, created_at, updated_at, hub_server_id)
-		VALUES(?,?,?,1,?,'[]','',?,?,?,?)
+		(name, kind, endpoint, enabled, streams_json, projects_json, trace_url, config_enc, created_at, updated_at, hub_server_id, hub_since_ns)
+		VALUES(?,?,?,1,?,'[]','',?,?,?,?,?)
 		ON CONFLICT(name) DO UPDATE SET kind=excluded.kind, endpoint=excluded.endpoint, enabled=1,
 			streams_json=excluded.streams_json, projects_json='[]', trace_url='', config_enc=excluded.config_enc,
-			updated_at=excluded.updated_at WHERE deploy_log_drains.hub_server_id=excluded.hub_server_id
-		RETURNING id`, w.Name, w.Kind, w.Endpoint, mustJSON(w.Streams), sealed, now, now, serverID).Scan(&id)
+			updated_at=excluded.updated_at,
+			hub_since_ns=CASE WHEN deploy_log_drains.enabled=1 AND deploy_log_drains.hub_since_ns>0
+				THEN deploy_log_drains.hub_since_ns
+				ELSE max(deploy_log_drains.hub_since_ns+1, excluded.hub_since_ns) END
+		WHERE deploy_log_drains.hub_server_id=excluded.hub_server_id
+		RETURNING id`, w.Name, w.Kind, w.Endpoint, mustJSON(w.Streams), sealed, now.Unix(), now.Unix(), serverID, now.UnixNano()).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNameTaken
 	}
@@ -97,11 +101,13 @@ func (m *Manager) clientFor(row *drainRow) *http.Client {
 
 func (t hubTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// A terminal unlink runs in a different process. Recheck the exact
-	// credential before sending even when this shipper has yet to reload.
+	// credential and activation before sending, even before a reload.
+	// Only an explicit test can originate from a disabled row.
 	var current int
 	if t.send == nil || len(t.row.headers) != 1 || t.store.db.QueryRowContext(req.Context(),
-		`SELECT 1 FROM deploy_log_drains WHERE id=? AND hub_server_id=? AND config_enc=?`,
-		t.row.ID, t.row.hubServerID, t.row.sealed).Scan(&current) != nil {
+		`SELECT 1 FROM deploy_log_drains WHERE id=? AND hub_server_id=? AND config_enc=?
+			AND enabled=? AND hub_since_ns=?`,
+		t.row.ID, t.row.hubServerID, t.row.sealed, boolInt(t.row.Enabled), t.row.hubSinceNS).Scan(&current) != nil {
 		req.Body.Close()
 		return nil, errors.New("the hub drain is unavailable")
 	}
@@ -112,22 +118,29 @@ func (t hubTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: code, Body: http.NoBody}, nil
 }
 
-// A terminal disconnect cannot call Reload in the running dashboard. Stop
-// its readers on the next reconciliation even if no batch is being sent.
+// The CLI cannot reload this process, and cancellation after a commit can
+// interrupt a local reload. Compare the active row in both directions.
 func (m *Manager) checkHubDrain(ctx context.Context) {
+	if m.sendHub == nil {
+		return
+	}
+	var id, since int64
+	var sealed string
+	err := m.store.db.QueryRowContext(ctx, `SELECT id, hub_since_ns, config_enc FROM deploy_log_drains
+		WHERE hub_server_id<>'' AND enabled=1`).Scan(&id, &since, &sealed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
 	m.mu.RLock()
-	var id int64
+	matches := id == 0
 	for _, s := range m.shippers {
 		if s.drain.HubManaged {
-			id = s.drain.ID
+			matches = s.drain.ID == id && s.hubSinceNS == since && s.sealed == sealed
 			break
 		}
 	}
 	m.mu.RUnlock()
-	if id != 0 {
-		var one int
-		if err := m.store.db.QueryRowContext(ctx, `SELECT 1 FROM deploy_log_drains WHERE id=?`, id).Scan(&one); errors.Is(err, sql.ErrNoRows) {
-			_ = m.Reload(ctx)
-		}
+	if !matches {
+		_ = m.Reload(ctx)
 	}
 }
