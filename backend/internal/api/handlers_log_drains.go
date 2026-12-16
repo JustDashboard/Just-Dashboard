@@ -113,7 +113,9 @@ func splitDockerTimestamp(text string) (time.Time, string) {
 	}
 	at, err := time.Parse(time.RFC3339Nano, stamp)
 	if err != nil {
-		return time.Now().UTC(), text
+		// An undated line cannot advance the follow cursor or establish
+		// that it came after a managed drain was enabled.
+		return time.Time{}, text
 	}
 	return at.UTC(), rest
 }
@@ -131,6 +133,9 @@ func (s *Server) startLogDrains(ctx context.Context) {
 		requests = drainRequests{store: s.modules.requests}
 	}
 	s.modules.logDrainManager = logdrain.NewManager(s.modules.logDrains, drainCatalogue{s: s}, drainContainers{docker: s.modules.docker}, requests, s.Log)
+	if hub := s.modules.hubLink; hub.Enabled() {
+		s.modules.logDrainManager.SetHubSender(hub.SendLogs)
+	}
 	if err := s.modules.logDrainManager.Start(ctx); err != nil && s.Log != nil {
 		s.Log.Warn("log drains did not start", "err", err)
 	}

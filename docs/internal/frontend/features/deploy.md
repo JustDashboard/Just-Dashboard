@@ -221,7 +221,9 @@ sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines): the host and
 what it carries, a dot and a word (*Shipping*, *Failing 3m*, *Paused*, *Nothing sent*) and one figure
 (what waits, what was dropped, else what was shipped), the count on the head (*2 drains · 1 failing*),
 and under the list the projects no running drain copies (*Not copied: …*).
-The destination's own words and the totals open from the state word. A first read that fails is one
+The totals and the destination's reply open from the state word. A drain marked *Managed by Hub*
+shows only the HTTP status on a refusal. An administrator can test, pause, resume or remove it.
+Only the linked hub can replace it, so the row has no editor. A first read that fails is one
 settled failure: the list's `ErrorState` (*Could not read the log drains*, with Try again even for a
 plain network failure) (`deploy-log-drains.spec.ts`). It adds or edits one in a side panel: format, endpoint, sealed
 headers, streams — container output, requests and, for an OpenTelemetry drain, traces with the link

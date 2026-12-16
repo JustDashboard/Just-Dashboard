@@ -110,3 +110,15 @@ func TestLogDrainRoutesAreAdministeredAuditedAndNeverEchoAHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestLogDrainDockerTimestampNeverMakesUndatedOutputNew(t *testing.T) {
+	for _, line := range []string{"older", "bad-time older", "2026-13-01T00:00:00Z invalid month"} {
+		if at, message := splitDockerTimestamp(line); !at.IsZero() || message != line {
+			t.Fatalf("untrusted timestamp on %q: %v %q", line, at, message)
+		}
+	}
+	at, message := splitDockerTimestamp("2026-12-16T04:12:01.123456789+01:00 output")
+	if at.Format(time.RFC3339Nano) != "2026-12-16T03:12:01.123456789Z" || message != "output" {
+		t.Fatalf("timestamp or message lost: %v %q", at, message)
+	}
+}

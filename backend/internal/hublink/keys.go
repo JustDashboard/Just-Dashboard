@@ -67,6 +67,7 @@ func (s *Service) keyRegistry(o Options) []HeartbeatKey {
 				return jobs, err == nil, err
 			}},
 		backupJobsKey(o.BackupJobs),
+		logDrainKey(o.LogDrain),
 		sshKey(o.SSH),
 		backupPeersKey(o.BackupPeers),
 		// apps (#668) has a bound of its own and is never in the budget.

@@ -350,6 +350,10 @@ func (s *Service) onClear(ctx context.Context, tx *sql.Tx) (func(), error) {
 	if err := clearCapabilitiesTx(ctx, tx); err != nil {
 		return nil, err
 	}
+	removed, err := clearLogDrainTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	ends, rest, err := endEveryGrantTx(ctx, tx, endLinkEnded)
 	if err != nil {
 		return nil, err
@@ -357,7 +361,12 @@ func (s *Service) onClear(ctx context.Context, tx *sql.Tx) (func(), error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM hub_signin_tickets`); err != nil {
 		return nil, err
 	}
-	return func() { s.auditLinkEvent(ctx, ends, rest, endLinkEnded) }, nil
+	return func() {
+		if removed && s.logDrain != nil {
+			s.logDrain.Reload(context.WithoutCancel(ctx))
+		}
+		s.auditLinkEvent(ctx, ends, rest, endLinkEnded)
+	}, nil
 }
 
 // PrepareSignIn runs before the API serves its first request. With hub

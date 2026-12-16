@@ -30,12 +30,14 @@ const (
 
 // shipper delivers one drain's records.
 type shipper struct {
-	drain   Drain
-	headers []Header
-	store   *Store
-	client  *http.Client
-	host    string
-	log     *slog.Logger
+	drain      Drain
+	headers    []Header
+	sealed     string
+	hubSinceNS int64
+	store      *Store
+	client     *http.Client
+	host       string
+	log        *slog.Logger
 
 	mu       sync.Mutex
 	queue    []Record
@@ -47,7 +49,7 @@ type shipper struct {
 }
 
 func newShipper(row *drainRow, store *Store, client *http.Client, host string, log *slog.Logger) *shipper {
-	return &shipper{drain: row.Drain, headers: row.headers, store: store, client: client, host: host, log: log, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	return &shipper{drain: row.Drain, headers: row.headers, sealed: row.sealed, hubSinceNS: row.hubSinceNS, store: store, client: client, host: host, log: log, wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
 // wants says whether a record of this stream and project goes to the drain.
@@ -78,6 +80,16 @@ func (s *shipper) wants(stream string, projectID int64) bool {
 // offer queues a record without blocking the source it came from: a slow
 // destination must not hold up the container whose output is being read.
 func (s *shipper) offer(record Record) {
+	// A shared reader can replay older Docker output or deliver a delayed
+	// request batch. Never send them to a later Hub or across a pause.
+	if s.drain.HubManaged {
+		if s.hubSinceNS <= 0 || !record.At.After(time.Unix(0, s.hubSinceNS)) {
+			return
+		}
+	} else if record.Stream == StreamOutput && record.At.IsZero() {
+		// Manual drains have always used the receipt time in this case.
+		record.At = time.Now().UTC()
+	}
 	s.mu.Lock()
 	if len(s.queue) >= queueLimit {
 		// The newest is what an operator looks for first; the oldest goes.
@@ -306,6 +318,9 @@ func post(ctx context.Context, client *http.Client, address string, headers []He
 	raw, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		message := strings.Join(strings.Fields(string(raw)), " ")
+		if _, managed := client.Transport.(hubTransport); managed {
+			return fmt.Errorf("the destination answered %d", response.StatusCode)
+		}
 		if len(message) > 200 {
 			message = message[:200] + "…"
 		}

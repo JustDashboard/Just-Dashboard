@@ -577,7 +577,7 @@ A change that weakens any of these has to say so explicitly.
     Destructive kinds draw on the hub's own budget. **Protocol 2 is a deliberate widening, approved by the owner** (the
     hub's Decision D10 of 4 December 2026): it lets a hub ask for what protocol 1 promised it never touches,
     each behind one of the named capabilities, `packages`, `reboot`, `ssh.keys` (which amounts to a shell on the
-    server, and its switch says so), `backups.partner`, `backups.verify`, `site.check`, `apps.transfer`, `apps.deploy` and `script.run`
+    server, and its switch says so), `backups.partner`, `backups.verify`, `site.check`, `logs.drain`, `apps.transfer`, `apps.deploy` and `script.run`
     (protocol 7.5). Each is off on every server until an administrator turns it on in a browser session of
     this dashboard (never an API key, a hub sign-in session or the assistant), audited `hub.capability.on` and
     `hub.capability.off`; a kind of protocol 2 whose capability is off is refused before its arguments are
@@ -594,9 +594,17 @@ A change that weakens any of these has to say so explicitly.
     Before connecting, including after every redirect, reject the entire hop if **any** address is non-public.
     Check literals too, reject zones, unmap IPv4-mapped IPv6 and dial only checked numeric addresses.
     Neither the hub connection nor an environment proxy may carry the GET. Never return page contents,
-    headers or raw network errors. No secret passes
-    through the hub: results and heartbeat keys carry public keys, fingerprints, addresses, names and counts,
-    and an app's definition with every secret value left out (protocol 7.10), never a secret value. An archive
+    headers or raw network errors.
+    Command results and heartbeats leave out credentials, including the hub's own ingest token.
+    At `operate`, [`logs.drain`](../backend/hub-link-protocol.md#712-deployment-log-drain) lets the hub
+    set or remove one HTTP drain for all projects. This sends application output and request
+    records, which may themselves contain secrets. The token is sealed like any drain header, omitted
+    from audit even on a refusal, and sent only to the linked hub's exact HTTPS ingest path through
+    its pinned transport. No ordinary edit can retarget it. Turning off the switch leaves the drain
+    running. Unlinking deletes it in the link transaction. A managed drain takes only records after
+    its most recent activation. Check that activation, the enabled state and the sealed credential
+    before each automatic batch, even if the manager has not reloaded. An app definition omits secret values
+    (protocol 7.10). An archive
     key never passes through the hub, not even sealed: `backup.key.seal` (protocol 7.10.6) takes only a keeper's
     id, which must be a peer this server's own partner jobs already write to, reads the recipient from that keeper
     over the partner job's own SFTP link (its own key, the pinned host key, a tailnet address), refuses this
@@ -619,8 +627,8 @@ A change that weakens any of these has to say so explicitly.
     `packages.upgrade` runs the Packages page's own upgrade command and `host.reboot` asks the host's systemd
     through `hostexec` with the fixed argv `systemctl reboot` (`hostpower`, the dashboard's only reboot); each takes
     one boolean, so nothing from the hub reaches a command line, and each spends the destructive budget. A secret
-    input is refused in a command's arguments, and a project that needs one is left as a draft for a person on this
-    server. A deployment the hub opens is preflighted without host authority, as a deploy key's is, and takes
+    app input is refused in a deployment command's arguments. A project that needs one is left as a draft
+    for a person on this server. A deployment the hub opens is preflighted without host authority, as a deploy key's is, and takes
     neither this dashboard's own name nor a domain another project's plan names without a person (protocol
     7.10.2). **Backup partners** (`backups.partner`, protocol 7.9.3) are the one way the hub makes an account on a server: `jdpeer-…`,
     a system account with no password, no shell and one key with `restrict,command="internal-sftp"`, held by its own `Match User` block (in

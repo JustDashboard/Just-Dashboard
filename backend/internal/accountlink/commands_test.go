@@ -544,6 +544,8 @@ func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
 		{"backup.verify", map[string]any{"jobId": 3}},
 		{"site.check", map[string]any{"url": "https://shop.example.com/", "expect": "2xx", "word": "", "timeout": 10, "certValid": true}},
 		{"app.deploy", map[string]any{"template": "uptime-kuma"}},
+		{"logs.drain.set", map[string]any{"endpoint": "https://hub.example/api/ingest/v1/logs", "token": "jhl_" + strings.Repeat("A", 43), "streams": []string{"output", "requests"}}},
+		{"logs.drain.remove", map[string]any{}},
 		{"backup.peer.offer", map[string]any{}},
 		{"backup.peer.accept", map[string]any{"sender": "7a0d3c1e-0000-4000-8000-000000000003", "publicKey": "ssh-ed25519 AAAA"}},
 		{"backup.peer.connect", map[string]any{"keeper": "7a0d3c1e-0000-4000-8000-000000000003", "jobId": 3}},
@@ -566,7 +568,7 @@ func TestAProtocol2KindIsNotOneTheAccountLinkRuns(t *testing.T) {
 				t.Fatalf("site was told %+v (reported %v), want refused %q with no data", res, ok, want)
 			}
 			rows := e.auditRows("account.command.")
-			if len(rows) != 1 || rows[0].Action != "account.command.invalid" || rows[0].Success {
+			if len(rows) != 1 || rows[0].Action != "account.command.invalid" || rows[0].Success || strings.Contains(rows[0].Detail, "jhl_") {
 				t.Fatalf("audit = %+v", rows)
 			}
 		})

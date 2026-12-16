@@ -16789,6 +16789,9 @@
               "null"
             ]
           },
+          "hubManaged": {
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -19526,7 +19529,7 @@
             "session": []
           }
         ],
-        "summary": "Update a log drain; headers left out are kept.",
+        "summary": "Update a manual log drain. Headers left out are kept. Just Hub manages its own drain.",
         "tags": [
           "log drains"
         ],

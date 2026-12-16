@@ -302,6 +302,7 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 		data   json.RawMessage
 	)
 	args, owned, err := s.verify(ctx, st, cmd, started)
+	verified := err == nil
 	if err != nil && owned == unclaimed && s.known(ctx, cmd.ID) {
 		// It failed before the record was reached, but the id is one that was
 		// recorded: a copy of a command already received, whatever else is
@@ -349,7 +350,7 @@ func (s *Service) process(ctx context.Context, st State, cmd Command) {
 	if owned == claimed {
 		stored = s.finishWithResult(context.WithoutCancel(ctx), cmd.ID, res)
 	}
-	s.auditCommand(ctx, st, cmd, res.Status, res.Error, args)
+	s.auditCommand(ctx, st, cmd, res.Status, res.Error, args, verified)
 	switch owned {
 	case seenBefore:
 		// The id belongs to a command already received; reporting a refusal
@@ -383,7 +384,7 @@ func (s *Service) runKind(ctx context.Context, st State, cmd Command, a Args, re
 	k := a.kind
 	out, err := k.Run(ctx, CommandContext{
 		ID: cmd.ID, Kind: cmd.Kind, Actor: s.p.ActorPrefix + st.Owner, IssuedBy: clip(cmd.IssuedBy, 254),
-		ServerID: st.ServerID, Scope: st.Scope, Received: received,
+		ServerID: st.ServerID, LinkedAt: st.LinkedAt, Scope: st.Scope, Received: received,
 	}, a.value)
 	if err != nil {
 		return "", nil, err
@@ -471,19 +472,29 @@ func (s *Service) report(ctx context.Context, st State, commandID string, res Co
 
 // auditCommand writes the command to this dashboard's own audit log, as the
 // site account that holds the link, whatever happened to it.
-func (s *Service) auditCommand(ctx context.Context, st State, cmd Command, status, errMsg string, args Args) {
+func (s *Service) auditCommand(ctx context.Context, st State, cmd Command, status, errMsg string, args Args, verified bool) {
 	if s.audit == nil {
 		return
 	}
 	action := s.p.AuditPrefix + ".command.invalid"
-	if s.HasKind(cmd.Kind) {
+	// Look up the policy by wire name, even when verification failed
+	// before Parse. Never record the raw arguments of an unknown kind.
+	k, _ := s.extraKind(cmd.Kind)
+	known := s.HasKind(cmd.Kind)
+	if k.AuditAction != "" {
+		action = k.AuditAction
+	} else if known {
 		action = s.p.AuditPrefix + ".command." + cmd.Kind
 	}
 	detail := map[string]any{"command": cmd.ID, "kind": clip(cmd.Kind, 64), "status": status, "issuedBy": clip(cmd.IssuedBy, 254)}
-	// What was asked, as sent: names and numbers, which is what a refusal needs
-	// to be understood afterwards.
-	if len(cmd.Args) > 0 {
-		detail["args"] = clip(string(cmd.Args), 300)
+	// Until the signature and shape are checked even the kind may be
+	// wrong. A forged envelope must not turn a credential into audit text.
+	if len(cmd.Args) > 0 && !k.SensitiveArgs {
+		if verified {
+			detail["args"] = clip(string(cmd.Args), 300)
+		} else {
+			detail["args"] = "[withheld]"
+		}
 	}
 	if errMsg != "" {
 		detail["error"] = errMsg

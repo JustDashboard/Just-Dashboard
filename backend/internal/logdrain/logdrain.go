@@ -54,12 +54,13 @@ type Header struct {
 
 // Drain is a destination as the page reads it: no header value, ever.
 type Drain struct {
-	ID       int64    `json:"id"`
-	Name     string   `json:"name"`
-	Kind     string   `json:"kind"`
-	Endpoint string   `json:"endpoint"`
-	Enabled  bool     `json:"enabled"`
-	Streams  []string `json:"streams"`
+	ID         int64    `json:"id"`
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
+	Endpoint   string   `json:"endpoint"`
+	Enabled    bool     `json:"enabled"`
+	HubManaged bool     `json:"hubManaged,omitempty"`
+	Streams    []string `json:"streams"`
 	// Projects narrows the drain to these projects; empty sends every
 	// project, including the ones created after the drain.
 	Projects []int64 `json:"projects"`
@@ -273,7 +274,7 @@ func (s *Store) open(sealed string) ([]Header, error) {
 	return config.Headers, nil
 }
 
-const drainColumns = `d.id, d.name, d.kind, d.endpoint, d.enabled, d.streams_json, d.projects_json, d.trace_url, d.config_enc, d.created_at, d.updated_at,
+const drainColumns = `d.id, d.name, d.kind, d.endpoint, d.enabled, d.streams_json, d.projects_json, d.trace_url, d.config_enc, d.created_at, d.updated_at, d.hub_server_id, d.hub_since_ns,
 	COALESCE(st.shipped, 0), COALESCE(st.dropped, 0), COALESCE(st.batches, 0), COALESCE(st.last_success_at, 0), COALESCE(st.last_error, ''), COALESCE(st.last_error_at, 0)`
 
 const drainFrom = ` FROM deploy_log_drains d LEFT JOIN deploy_log_drain_status st ON st.drain_id = d.id`
@@ -281,19 +282,23 @@ const drainFrom = ` FROM deploy_log_drains d LEFT JOIN deploy_log_drain_status s
 // drainRow is a drain as stored, its headers opened.
 type drainRow struct {
 	Drain
-	headers []Header
+	headers     []Header
+	hubServerID string
+	hubSinceNS  int64
+	sealed      string
 }
 
 func (s *Store) scan(row interface{ Scan(...any) error }) (*drainRow, error) {
 	var out drainRow
 	var enabled int
-	var streams, projects, sealed string
+	var streams, projects string
 	var created, updated, lastSuccess, lastErrorAt int64
-	if err := row.Scan(&out.ID, &out.Name, &out.Kind, &out.Endpoint, &enabled, &streams, &projects, &out.TraceURL, &sealed, &created, &updated,
+	if err := row.Scan(&out.ID, &out.Name, &out.Kind, &out.Endpoint, &enabled, &streams, &projects, &out.TraceURL, &out.sealed, &created, &updated, &out.hubServerID, &out.hubSinceNS,
 		&out.Status.Shipped, &out.Status.Dropped, &out.Status.Batches, &lastSuccess, &out.Status.LastError, &lastErrorAt); err != nil {
 		return nil, err
 	}
 	out.Enabled = enabled == 1
+	out.HubManaged = out.hubServerID != ""
 	_ = json.Unmarshal([]byte(streams), &out.Streams)
 	_ = json.Unmarshal([]byte(projects), &out.Projects)
 	if out.Projects == nil {
@@ -308,7 +313,7 @@ func (s *Store) scan(row interface{ Scan(...any) error }) (*drainRow, error) {
 		at := time.Unix(0, lastErrorAt).UTC()
 		out.Status.LastErrorAt = &at
 	}
-	headers, err := s.open(sealed)
+	headers, err := s.open(out.sealed)
 	if err != nil {
 		// A drain whose key changed is still listed, so it can be fixed or
 		// removed; it ships nothing until its headers are entered again.
@@ -400,6 +405,9 @@ func (s *Store) Update(ctx context.Context, id int64, w Write) (*Drain, error) {
 	if err != nil {
 		return nil, err
 	}
+	if current.HubManaged {
+		return nil, fmt.Errorf("%w: Just Hub manages this drain. Remove it before setting up another destination.", ErrInvalid)
+	}
 	headers, err := normalizeWrite(&w, current.headers)
 	if err != nil {
 		return nil, err
@@ -420,7 +428,11 @@ func (s *Store) Update(ctx context.Context, id int64, w Write) (*Drain, error) {
 }
 
 func (s *Store) SetEnabled(ctx context.Context, id int64, enabled bool) (*Drain, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE deploy_log_drains SET enabled=?, updated_at=? WHERE id=?`, boolInt(enabled), s.now().UTC().Unix(), id)
+	now := s.now()
+	result, err := s.db.ExecContext(ctx, `UPDATE deploy_log_drains SET enabled=?, updated_at=?,
+		hub_since_ns=CASE WHEN hub_server_id<>'' AND enabled=0 AND ?=1
+			THEN max(hub_since_ns+1, ?) ELSE hub_since_ns END WHERE id=?`,
+		boolInt(enabled), now.Unix(), boolInt(enabled), now.UnixNano(), id)
 	if err != nil {
 		return nil, err
 	}

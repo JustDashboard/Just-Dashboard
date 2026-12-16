@@ -2319,6 +2319,7 @@ export interface Drain {
   enabled?: boolean
   endpoint?: string
   headerNames?: string[] | null
+  hubManaged?: boolean
   id?: number
   kind?: string
   name?: string

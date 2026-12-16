@@ -2289,6 +2289,7 @@ type Drain struct {
 	Enabled     bool           `json:"enabled,omitempty"`
 	Endpoint    string         `json:"endpoint,omitempty"`
 	HeaderNames []string       `json:"headerNames"`
+	HubManaged  bool           `json:"hubManaged,omitempty"`
 	ID          int64          `json:"id,omitempty"`
 	Kind        string         `json:"kind,omitempty"`
 	Name        string         `json:"name,omitempty"`
