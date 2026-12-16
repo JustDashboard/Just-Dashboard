@@ -103,11 +103,16 @@ func newMoveBench(t *testing.T) *moveBench {
 	if err != nil {
 		t.Fatal(err)
 	}
+	digest, err := moveTemplateDigest(b)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m.receipt = moveReceipt{Archive: pin, Key: filepath.Join(f.kept, filepath.Base(run.Artifact)), ManifestDigest: fmt.Sprintf("sha256:%x", sha256.Sum256(manifest)),
-		CapturedAt: time.Now().Add(-30 * time.Second), Volumes: map[string]string{senderVolume: "/data"}}
+		TemplateDigest: digest, CapturedAt: time.Now().Add(-30 * time.Second), Volumes: map[string]string{senderVolume: "/data"}}
 	m.argsExact = f.args()
 	m.argsExact.NotBefore, m.argsExact.Archive, m.argsExact.Drill, m.argsExact.Template = 0, &pin, true, string(raw)
 	m.h.restore.receipts = m
+	m.h.restore.waitRun = m.activateTestRelease
 	m.h.restore.runtimeOK = func(context.Context, string) bool { return true }
 	m.target.modules.backupRunner.WithRecoveryChecker(m)
 	f.seal(t)
@@ -146,7 +151,7 @@ func TestExactRestoreDrillAndPromotion(t *testing.T) {
 					t.Fatalf("drill published resources: %d %v %+v", n, err, data)
 				}
 			} else {
-				if len(m.volumes.created) != 1 || (data["state"] != "deployed" && data["state"] != "draft") {
+				if len(m.volumes.created) != 1 || data["state"] != "deployed" {
 					t.Fatalf("move: %+v", data)
 				}
 				got, err := os.ReadFile(filepath.Join(m.volumes.dir(m.volumes.created[0]), "PG_VERSION"))
@@ -159,7 +164,7 @@ func TestExactRestoreDrillAndPromotion(t *testing.T) {
 }
 
 func TestExactRestoreFailureCannotPromote(t *testing.T) {
-	for _, fail := range []string{"receipt", "manifest", "coverage", "clock", "contents", "health", "cleanup", "replaced", "corrupt"} {
+	for _, fail := range []string{"receipt", "manifest", "template", "missing template", "coverage", "clock", "contents", "health", "cleanup", "replaced", "corrupt"} {
 		t.Run(fail, func(t *testing.T) {
 			m := newMoveBench(t)
 			m.fail = fail
@@ -169,6 +174,23 @@ func TestExactRestoreFailureCannotPromote(t *testing.T) {
 				m.receipt.Archive.RunID++
 			case "manifest":
 				m.receipt.ManifestDigest = "sha256:" + strings.Repeat("0", 64)
+			case "template":
+				// A different production command with identical image and
+				// mounts still invalidates the previously exported template.
+				current, err := decodeHubTemplate(m.argsExact.Template)
+				if err != nil {
+					t.Fatal(err)
+				}
+				current.Image.Command = []string{"serve", "--new-mode"}
+				if _, err := blueprint.PrepareUserTemplate(current); err != nil {
+					t.Fatal(err)
+				}
+				m.receipt.TemplateDigest, err = moveTemplateDigest(current)
+				if err != nil {
+					t.Fatal(err)
+				}
+			case "missing template":
+				m.receipt.TemplateDigest = ""
 			case "coverage":
 				m.receipt.Volumes[senderVolume] = "/other"
 			case "clock":
@@ -196,6 +218,9 @@ func TestExactRestoreFailureCannotPromote(t *testing.T) {
 			}
 			if (fail == "health" || fail == "replaced" || fail == "cleanup") && m.health != 1 {
 				t.Fatal("failed before reaching health")
+			}
+			if (fail == "template" || fail == "missing template") && (m.checks != 0 || countRows(t, m.target, "SELECT count(*) FROM backup_jobs WHERE imported=1") != 0) {
+				t.Fatal("imported or checked an archive for a different template")
 			}
 		})
 	}

@@ -133,8 +133,9 @@ type hubRestoreResume struct {
 	Drill bool                 `json:"drill,omitempty"`
 	// Once the job can touch production a restart requires reconciliation.
 	// No persisted result or phase substitutes for a fresh successful test.
-	Promoting bool `json:"promoting,omitempty"`
-	spare     backups.MoveSpare
+	Promoting    bool `json:"promoting,omitempty"`
+	spare        backups.MoveSpare
+	planRevision int // verified promotions never resume past the commit
 	// Actor is the hub the command came on, "hub:<name>": who the work is
 	// recorded as after a restart too.
 	Actor     string `json:"actor"`
@@ -157,6 +158,52 @@ type hubRestoreResume struct {
 	Restored      bool                `json:"restored,omitempty"`
 	Bytes         int64               `json:"bytes,omitempty"`
 	RunID         int64               `json:"runId,omitempty"`
+}
+
+// A 0.9.23 reader ignores unknown fields and would otherwise resume an
+// imported drill as a supervised production restore. Keep *every* legacy
+// field inside the versioned envelope for verified jobs, from StartJob
+// through the last checkpoint. Supervised jobs keep their original format.
+type restoreCheckpoint hubRestoreResume
+
+type verifiedCheckpoint struct {
+	State *restoreCheckpoint `json:"verifiedRestoreV1"`
+}
+
+func (st hubRestoreResume) MarshalJSON() ([]byte, error) {
+	state := restoreCheckpoint(st)
+	if st.Exact == nil {
+		if st.Drill || st.Promoting {
+			return nil, errors.New("verified restore checkpoint lacks its archive")
+		}
+		return json.Marshal(state)
+	}
+	return json.Marshal(verifiedCheckpoint{State: &state})
+}
+
+func (st *hubRestoreResume) UnmarshalJSON(data []byte) error {
+	var envelope struct {
+		State json.RawMessage `json:"verifiedRestoreV1"`
+	}
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return err
+	}
+	var state restoreCheckpoint
+	if envelope.State != nil {
+		if err := json.Unmarshal(envelope.State, &state); err != nil || state.Exact == nil || state.NotBefore != 0 {
+			return errors.New("invalid verified restore checkpoint")
+		}
+		*st = hubRestoreResume(state)
+		return nil
+	}
+	if err := json.Unmarshal(data, &state); err != nil {
+		return err
+	}
+	if state.Exact != nil || state.Drill || state.Promoting {
+		return errors.New("unversioned verified restore checkpoint")
+	}
+	*st = hubRestoreResume(state)
+	return nil
 }
 
 // restoreKeys is what the kinds need of the backup key and the partner jobs
@@ -1049,7 +1096,9 @@ func (h *hubApps) ResumeRestore(ctx context.Context, j *hublink.Job) error {
 	if !state.KeyImported {
 		return errors.New("the sender's archive key was not imported yet; ask for the restore again")
 	}
-	if state.Promoting || (state.Exact == nil && (state.Drill || state.NotBefore <= 0)) {
+	if state.Promoting || (state.Exact == nil && (state.Drill || state.NotBefore <= 0)) ||
+		(state.Exact != nil && (state.ProjectID != 0 || state.EnvironmentID != 0 || state.RunID != 0 ||
+			state.Defined || state.Restored || state.Draft != nil || state.DraftID != "")) {
 		return errors.New("the pinned restore was interrupted and needs reconciliation on the keeper")
 	}
 	var naming func()
@@ -1438,6 +1487,15 @@ func holdingIn(archive backups.CatalogueArchive, v blueprint.Volume, definition 
 		"the sender's final backup holds more than one volume that could be %s; restore it from the Backups page", v.Name)
 }
 
+func verifiedRestoreSource(source *deploy.DraftSourceConfig, req appRequest) bool {
+	if source == nil || req.Definition == nil || !sameAsk(*source, req) || source.Kind != req.Source.Kind {
+		return false
+	}
+	expected, err := json.Marshal(req.Definition)
+	var frozen bytes.Buffer
+	return err == nil && json.Compact(&frozen, source.BlueprintDefinition) == nil && bytes.Equal(expected, frozen.Bytes())
+}
+
 // restoreDefine keeps the template and opens the project from it, committed
 // without its first deployment, or a draft left for a person. Either way the
 // volumes it will mount are named. A project of the name the record did not
@@ -1549,11 +1607,15 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 				"a project named %s was made on this server while the restore ran, and no restore made it; nothing was written to it", st.Project)
 		}
 		st.Draft, st.DraftID = nil, ""
+		if st.Exact != nil && (!out.Deployed || opened.PlanRevision <= 0) {
+			return failRestore(accountlink.ReasonUnsafe, "verified recovery requires a new committed project")
+		}
 		if !out.Deployed {
 			st.Draft = &hublink.AppOutcome{Path: out.Path, Why: out.Why}
 			st.DraftID = strings.TrimPrefix(out.Path, draftPath(""))
 		} else {
 			st.ProjectID, st.EnvironmentID = opened.ProjectID, opened.EnvironmentID
+			st.planRevision = opened.PlanRevision
 		}
 	}
 	if err := h.setRestoreRecord(ctx, st.Project, func(r *hubRestoreRecord) {
@@ -1565,6 +1627,9 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 	mounts, err := h.plannedMounts(ctx, st.EnvironmentID)
 	if err != nil {
 		return err
+	}
+	if st.Exact != nil && len(mounts) != len(st.Volumes) {
+		return failRestore(accountlink.ReasonUnsafe, "the committed volume list differs from the verified template")
 	}
 	for i := range st.Volumes {
 		v := &st.Volumes[i]
@@ -1578,6 +1643,9 @@ func (h *hubApps) restoreDefine(ctx context.Context, c accountlink.CommandContex
 			return failRestore(accountlink.ReasonInvalid,
 				"%s no longer mounts a volume at %s, where the moved app keeps %s; nothing was written. Delete %s on this server to restore it again, or choose another name",
 				st.Project, v.Target, v.Name, st.Project)
+		}
+		if st.Exact != nil && source != v.Volume {
+			return failRestore(accountlink.ReasonUnsafe, "the committed volume identity differs from the verified template")
 		}
 		if mounted && source != v.Volume {
 			// The committed plan is what the deployment mounts.
@@ -1703,6 +1771,15 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 	if st.Exact != nil {
 		labels["io.just-dashboard.hub-restore.command"] = c.ID
 	}
+	verifyOwner := func(name, mountpoint string) error {
+		vol, ok, err := d.volumes.Volume(ctx, name)
+		if err != nil || !ok || vol.Mountpoint != mountpoint || vol.Users != 0 || vol.Options ||
+			vol.Labels["io.just-dashboard.hub-restore.command"] != c.ID || vol.Labels[restoreLabelFor] != owner ||
+			vol.Labels[restoreLabelSender] != st.Sender || vol.Labels[restoreLabelProject] != st.Project {
+			return failRestore(accountlink.ReasonUnsafe, "the new volume does not belong to this restore")
+		}
+		return nil
+	}
 	roots := map[string]string{}
 	run := int64(0)
 	var names []string
@@ -1715,12 +1792,10 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 		}
 		if st.Exact != nil {
 			// Docker may hand back an existing volume on a concurrent create.
-			vol, ok, err := d.volumes.Volume(ctx, v.Volume)
-			if err != nil || !ok || vol.Mountpoint != mountpoint || vol.Users != 0 || vol.Options ||
-				vol.Labels["io.just-dashboard.hub-restore.command"] != c.ID || vol.Labels[restoreLabelFor] != owner ||
-				vol.Labels[restoreLabelSender] != st.Sender || vol.Labels[restoreLabelProject] != st.Project {
-				return failRestore(accountlink.ReasonUnsafe, "the new volume does not belong to this restore")
+			if err := verifyOwner(v.Volume, mountpoint); err != nil {
+				return err
 			}
+			found[i].Mountpoint = mountpoint
 		}
 		// Held to the file roots before anything in it is removed.
 		resolved, err := d.resolve(mountpoint)
@@ -1754,6 +1829,14 @@ func (h *hubApps) restoreVolumes(ctx context.Context, c accountlink.CommandConte
 	if err != nil {
 		return fmt.Errorf("%s could not be restored into %s: %w", st.Project, strings.Join(names, ", "), err)
 	}
+	if st.Exact != nil {
+		// A host-side volume change during the write invalidates promotion.
+		for i, v := range st.Volumes {
+			if err := verifyOwner(v.Volume, found[i].Mountpoint); err != nil {
+				return err
+			}
+		}
+	}
 	st.Bytes = res.Bytes
 	h.record(ctx, c, "backup.restore", fmt.Sprint(run), map[string]any{"volumes": names, "bytes": res.Bytes, "entries": res.Entries})
 	return nil
@@ -1778,8 +1861,19 @@ func emptyDir(dir string) error {
 // is live already, and waits for it.
 func (h *hubApps) restoreDeploy(ctx context.Context, c accountlink.CommandContext, st *hubRestoreResume, keep func() error) error {
 	runs := h.s.modules.deployRuns
+	revision := 0
+	if st.Exact != nil {
+		if !st.Promoting || !st.Restored || st.Drill || st.RunID != 0 || st.planRevision <= 0 {
+			return failRestore(accountlink.ReasonUnsafe, "verified deployment lacks a fresh commit")
+		}
+		revision = st.planRevision
+		ctx = deploy.WithHubRestore(ctx, c.ID, st.Project)
+	}
 	if st.RunID == 0 {
 		if _, err := runs.LiveRelease(ctx, st.EnvironmentID); err == nil {
+			if st.Exact != nil {
+				return failRestore(accountlink.ReasonUnsafe, "a release is already live")
+			}
 			return nil
 		} else if !errors.Is(err, deploy.ErrArtifactMissing) {
 			return err
@@ -1789,9 +1883,13 @@ func (h *hubApps) restoreDeploy(ctx context.Context, c accountlink.CommandContex
 			return err
 		}
 		run, err := h.s.enqueueNormalizedDeploymentAtSource(ctx, project, st.EnvironmentID, deploy.OperationDeploy, 0,
-			deploy.TriggerManual, c.Actor, "hub-"+c.ID, nil, "", "", 0)
+			deploy.TriggerManual, c.Actor, "hub-"+c.ID, nil, "", "", revision)
 		if err != nil {
 			return fmt.Errorf("%s is restored, but its first deployment could not be queued: %s; deploy it from its page", st.Project, deployRefusal(err))
+		}
+		if st.Exact != nil && (run.EnvironmentID != st.EnvironmentID || run.ProjectID != st.ProjectID || run.PlanRevision != revision ||
+			run.Operation != deploy.OperationDeploy || run.Actor != c.Actor || run.IdempotencyKey != "hub-"+c.ID) {
+			return failRestore(accountlink.ReasonUnsafe, "the deployment does not belong to the verified restore")
 		}
 		st.RunID = run.ID
 		if err := keep(); err != nil {
@@ -1809,6 +1907,13 @@ func (h *hubApps) restoreDeploy(ctx context.Context, c accountlink.CommandContex
 	}
 	if state != deploy.RunSucceeded {
 		return fmt.Errorf("%s is restored, but its first deployment ended %s; see its page", st.Project, state)
+	}
+	if st.Exact != nil {
+		live, err := runs.LiveRelease(ctx, st.EnvironmentID)
+		if err != nil || live.Release.RunID != st.RunID || live.Release.ProjectID != st.ProjectID || live.Release.EnvironmentID != st.EnvironmentID ||
+			live.Release.PlanRevision != revision || live.Release.State != "live" {
+			return failRestore(accountlink.ReasonUnsafe, "the live release does not match the verified restore")
+		}
 	}
 	return nil
 }

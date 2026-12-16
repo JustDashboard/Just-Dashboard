@@ -1749,7 +1749,7 @@ CREATE INDEX IF NOT EXISTS idx_stack_deployments_project
 // them in schema makes an upgrade fail before the ALTERs can add those columns
 // to a 0.6.6 deploy_runs table; a fresh database reaches the same final shape
 // through this second block.
-const postColumnSchema = `
+const postColumnSchema = hubRestoreSchema + `
 CREATE TRIGGER IF NOT EXISTS deploy_run_source_revision_immutable
 BEFORE UPDATE OF source_revision ON deploy_runs
 BEGIN

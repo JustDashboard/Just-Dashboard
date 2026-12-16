@@ -433,6 +433,7 @@ type appRequest struct {
 // openedApp is the committed project an appRequest made or found.
 type openedApp struct {
 	ProjectID, EnvironmentID int64
+	PlanRevision             int
 }
 
 // draftOwner is the account a draft the hub leaves belongs to: the oldest
@@ -561,7 +562,16 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 			return hublink.AppOutcome{}, err
 		}
 	}
-	result, err := planning.Commit(ctx, draft.ID, owner, true,
+	commitCtx := ctx
+	if req.Fresh {
+		// The local template may have been edited or replaced since import.
+		// Compare the actual frozen source that the commit will persist.
+		if !verifiedRestoreSource(draft.Data.Source, req) {
+			return hublink.AppOutcome{}, accountlink.RefuseWith(accountlink.ReasonUnsafe, "the verified template changed before commit")
+		}
+		commitCtx = deploy.WithHubRestore(ctx, c.ID, req.Name)
+	}
+	result, err := planning.Commit(commitCtx, draft.ID, owner, true,
 		deploy.DraftCommitRequest{Revision: draft.Revision, AcknowledgedWarnings: acknowledged})
 	if errors.Is(err, deploy.ErrPreflightBlocked) {
 		return left(hublink.DraftBlocked)
@@ -577,7 +587,7 @@ func (h *hubApps) openApp(ctx context.Context, c accountlink.CommandContext, req
 	})
 	out := hublink.AppOutcome{Deployed: true, Project: req.Name, Path: projectPath(result.ProjectID)}
 	if req.Opened != nil {
-		*req.Opened = openedApp{ProjectID: result.ProjectID, EnvironmentID: result.EnvironmentID}
+		*req.Opened = openedApp{ProjectID: result.ProjectID, EnvironmentID: result.EnvironmentID, PlanRevision: result.PlanRevision}
 	}
 	if req.NoDeploy {
 		return out, nil
