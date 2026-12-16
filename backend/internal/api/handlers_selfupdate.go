@@ -39,6 +39,11 @@ func (s *Server) mountSelfUpdateRoutes(r chi.Router) {
 		r.Method(http.MethodGet, "/update/log", s.handle(s.handleSelfUpdateLog))
 		// What the dashboard reads of itself (handlers_self.go).
 		s.mountSelfRoutes(r)
+		// First sign-in reads the defaults. Only a local administrator in a
+		// full session may change what the server does between searches.
+		r.Method(http.MethodGet, "/features", s.handle(s.handleFeatures))
+		r.With(httpx.RequireCapability(auth.CapSystemAdmin), httpx.RequireSession, httpx.RefuseHubSession).
+			Method(http.MethodPut, "/features", s.handle(s.handleSetFeatures))
 		// Where this server stands with Just Hub, and the hub's fleet and
 		// notices for the server switcher: every role reads it; only an
 		// administrator is sent the admin part (handlers_hublink.go).

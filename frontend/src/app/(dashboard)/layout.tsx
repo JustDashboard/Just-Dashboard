@@ -6,6 +6,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { MetricsStream, useHostName } from "@/hooks/use-metrics"
 import { SelfUpdateProvider } from "@/hooks/use-self-update"
 import { IconAction } from "@/components/icon-action"
+import { CompactViews } from "@/components/tabs"
+import { EXTRA_VIEWS } from "@/lib/features"
 import { AppSidebar } from "@/components/shell/app-sidebar"
 import { Logo, LogoStacked } from "@/components/logo"
 import { tabTitle } from "@/components/shell/nav"
@@ -167,7 +169,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                       {/* A folder coloured in Files is that colour on every page
                   that draws it, not only on the one that coloured it. */}
                       <NetworkChangeConfirmation />
-                      <SavedFolderColours>{children}</SavedFolderColours>
+                      <CompactViews.Provider
+                        value={status.user?.hiddenSections?.includes(EXTRA_VIEWS) ?? false}
+                      >
+                        <SavedFolderColours>{children}</SavedFolderColours>
+                      </CompactViews.Provider>
                       <HeldSessionsHost />
                       {/* The way back to a conversation with the assistant, from
                       whatever page a shortcut of its led to. */}

@@ -13,6 +13,7 @@
 #
 # Flags (all optional; with none, it asks):
 #
+#   --profile P        essentials (default), full, or custom with --features
 #   --link             link this server to your just-dashboard.com account once it
 #                      is running, without asking
 #   --no-link          do not link it, and do not ask
@@ -100,13 +101,22 @@ version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' backend/internal/version/v
 # LINK_FLAG is 1 for --link, 0 for --no-link, empty when the question is to be asked.
 LINK_FLAG=""
 LINK_SCOPE="observe"
+PROFILE=""
+FEATURES=""
+FEATURE_KEYS="deploy databases proxy backups git github network remote-desktop excalidraw map assistant"
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--help|-h)
 		cat <<'EOF'
 Just Dashboard · setup
 
-Usage: sudo ./install.sh [--link | --no-link] [--link-scope observe|operate|maintain]
+Usage: sudo ./install.sh [--profile essentials|full|custom] [--features LIST]
+                         [--link | --no-link] [--link-scope observe|operate|maintain]
+
+Essentials keeps the host shell and skips extra tools. Full includes them.
+Custom adds a comma-separated list to Essentials, e.g. --profile custom --features deploy,proxy
+Choose from deploy, databases, proxy, backups, git, github, network,
+remote-desktop, excalidraw, map and assistant. Existing installs keep their profile.
 
   1. Prepare the host and required tools
   2. Configure private access and your administrator account
@@ -122,6 +132,24 @@ Re-running keeps existing configuration by default. Set NO_COLOR=1 for
 plain output. Run ./scripts/manage.sh --help for terminal admin tools.
 EOF
 		exit 0
+		;;
+	--profile|--features|--profile=*|--features=*)
+		option="${1%%=*}"
+		if [[ "$1" == *=* ]]; then
+			value="${1#*=}"
+		else
+			[ "$#" -ge 2 ] || die "$option needs a value."
+			value="$2"
+			shift
+		fi
+		[ -n "$value" ] || die "$option needs a value."
+		if [ "$option" = --profile ]; then
+			[ -z "$PROFILE" ] || die "Choose one --profile."
+			PROFILE="$value"
+		else
+			[ -z "$FEATURES" ] || die "Pass --features once."
+			FEATURES="$value"
+		fi
 		;;
 	--link)
 		[ "$LINK_FLAG" != "0" ] || die "--link and --no-link contradict each other."
@@ -193,21 +221,68 @@ source scripts/dotenv.sh
 source scripts/password.sh
 # shellcheck source=scripts/build-stamp.sh
 source scripts/build-stamp.sh
-jd_install_dependencies || die "Required host tools could not be provisioned. See the package-manager error above; re-run setup after resolving it."
+# A kept .env may be restored later. Read just the profile, without sourcing
+# either file or moving the recovery questions ahead of their safeguards.
+profile_file=.env
+if [ ! -f "$profile_file" ]; then
+	profile_file=/var/lib/just-dashboard/install.env
+fi
+if [ -f "$profile_file" ]; then
+	saved="$(sed -n 's/^JD_INSTALL_PROFILE=//p' "$profile_file" | tail -1)"
+	saved="${saved:-full}"
+	if [ -n "$PROFILE" ] && [ "$PROFILE${FEATURES:+:$FEATURES}" != "$saved" ]; then
+		die "This install already has a profile. Omit --profile and use Settings → Features after signing in."
+	fi
+	PROFILE="${saved%%:*}"
+	FEATURES=""
+	if [[ "$saved" == *:* ]]; then FEATURES="${saved#*:}"; fi
+elif [ -z "$PROFILE" ]; then
+	if [ -s /var/lib/just-dashboard/vpsd.db ] || [ -s /var/lib/vps-dashboard/vpsd.db ]; then
+		PROFILE=full
+	elif [ -t 0 ]; then
+		step "Choose a setup"
+		say "  1  Essentials (recommended)  Server, Docker, files, terminal and security"
+		say "  2  Full                      All pages, extra host tools and zsh"
+		say "  3  Custom                    Essentials plus the features you choose"
+		case "$(ask "Setup" 1)" in
+			1|essentials) PROFILE=essentials ;;
+			2|full) PROFILE=full ;;
+			3|custom) PROFILE=custom ;;
+			*) die "Choose 1, 2 or 3." ;;
+		esac
+	else
+		# Keep the answer order of existing piped installations.
+		PROFILE=essentials
+	fi
+fi
 
-# The web terminal is a shell on this host, not in the dashboard's image, so
-# the git, gh and network tools it and the dashboard's pages reach for have to
-# be host packages. Missing ones are a warning: the dashboard itself runs
-# without them, and a re-run installs whatever is still missing.
+case "$PROFILE" in
+	essentials|full) [ -z "$FEATURES" ] || die "--features requires --profile custom." ;;
+	custom)
+		if [ -z "$FEATURES" ] && [ -t 0 ]; then
+			say "  Available features: $FEATURE_KEYS"
+			FEATURES="$(ask "Add features (comma-separated)" "")"
+		fi
+		[[ "$FEATURES" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || die "Custom needs --features with a comma-separated list."
+		IFS=, read -ra choices <<< "$FEATURES"
+		seen=","
+		for choice in "${choices[@]}"; do
+			[[ "$seen" != *",$choice,"* ]] || die "Pass each feature once."
+			seen+="$choice,"
+			[[ " $FEATURE_KEYS " == *" $choice "* ]] || die "Unknown feature. Choose from $FEATURE_KEYS."
+		done
+		;;
+	*) die "--profile must be essentials, full or custom." ;;
+esac
+INSTALL_PROFILE="$PROFILE${FEATURES:+:$FEATURES}"
+ok "Installation profile: $INSTALL_PROFILE"
+
+jd_install_dependencies "$INSTALL_PROFILE" || die "Required host tools could not be provisioned. See the package-manager error above; re-run setup after resolving it."
 step "Dashboard host tools"
-if jd_install_host_tools; then
-	ok "git, git-lfs, gh, whois, traceroute, ip, ss, tc, tcpdump and last are ready"
+if jd_install_host_tools "$INSTALL_PROFILE"; then
+	ok "Host tools for $PROFILE are ready"
 else
-	warn "Some host tools could not be installed (named above). The dashboard runs without them,"
-	warn "but a push from the web terminal or ssh over HTTPS needs gh for the Git page's GitHub"
-	warn "sign-in, Security → Tools needs whois and traceroute, the Network pages need ip, ss"
-	warn "and tc, a packet capture needs tcpdump and the login history needs last. Re-run this"
-	warn "to try again."
+	warn "Some host tools could not be installed (named above). Re-run setup to try again."
 fi
 
 step "Docker and Compose"
@@ -613,6 +688,10 @@ cat > .env <<EOF
 # Written by install.sh on $(date -u +%Y-%m-%dT%H:%M:%SZ).
 # This file contains secrets. Keep it at mode 600 and never commit it.
 
+# Initial workspace and host tool selection. Settings → Features can override
+# the defaults for new accounts without changing existing workspaces.
+JD_INSTALL_PROFILE=$INSTALL_PROFILE
+
 # Encrypts TOTP seeds, database connection strings, deploy env vars and backup
 # credentials at rest. Losing it loses every stored secret.
 JD_MASTER_KEY=$MASTER_KEY
@@ -774,7 +853,7 @@ fi
 # asked rather than assumed, and a .env that already names a shell — even an
 # empty one — is a decision that stands.
 TERMINAL_ON="$(grep -E '^JD_TERMINAL_ENABLED=' .env 2>/dev/null | cut -d= -f2- | tr -d '[:space:]' || true)"
-if [ "${TERMINAL_ON:-true}" != "false" ]; then
+if [ "$PROFILE" = full ] && [ "${TERMINAL_ON:-true}" != "false" ]; then
 	WANT_ZSH=1
 	if [ "$KEEP_ENV" -eq 1 ]; then
 		if grep -qE '^JD_TERMINAL_SHELL=' .env; then

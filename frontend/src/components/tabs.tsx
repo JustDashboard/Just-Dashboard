@@ -1,10 +1,11 @@
 "use client"
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { createContext, useContext, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { Slot, Tabs as TabsPrimitive } from "radix-ui"
 import { cn } from "@/lib/utils"
 import { ChipCount } from "@/components/chips"
 import { StatusDot, type DotTone } from "@/components/status-dot"
+import { Button } from "@/components/ui/button"
 import { LoneView } from "@/components/ui/tabs"
 
 /**
@@ -207,7 +208,12 @@ export function useEdgeFade<T extends HTMLElement>() {
   return { ref, onScroll: measure, onFocus, className: FADE[fade] }
 }
 
+/** With no preference (including existing accounts), every tab stays in place. */
+export const CompactViews = createContext(false)
+
 type StripProps<T extends string> = {
+  /** Main views when the page has a better choice than its first four. */
+  primary?: readonly T[]
   /** The strip's accessible name: "Views of nginx.service". */
   label: string
   views: TabView<T>[]
@@ -230,6 +236,7 @@ type StripProps<T extends string> = {
  * `onValueChange` holds the `Tabs` itself.
  */
 export function ViewTabList<T extends string>({
+  primary,
   label,
   views,
   value,
@@ -239,6 +246,18 @@ export function ViewTabList<T extends string>({
   trailing,
   className,
 }: StripProps<T>) {
+  const compact = useContext(CompactViews)
+  const [expanded, setExpanded] = useState(false)
+  // Keep deep links, remembered views, unsaved edits and failures in sight.
+  // A pane's own small strip and any short list need no extra control.
+  const main =
+    compact && size === "md" && views.length > 5
+      ? views.filter(
+          (view, i) =>
+            view.key === value || view.dot || (primary ? primary.includes(view.key) : i < 4),
+        )
+      : views
+  const shown = expanded ? views : main
   const list = useRef<HTMLDivElement>(null)
   const [fade, setFade] = useState<Fade>("none")
 
@@ -257,7 +276,7 @@ export function ViewTabList<T extends string>({
     observer.observe(node)
     for (const child of node.children) observer.observe(child)
     return () => observer.disconnect()
-  }, [measure, views.length])
+  }, [measure, shown.length])
 
   // The chosen tab is brought into view at mount and on every change: a
   // `?tab=` link to the fifth view opened with it off the screen.
@@ -268,7 +287,7 @@ export function ViewTabList<T extends string>({
       reveal(node, tab)
       setFade(fadeOf(node))
     }
-  }, [value, views.length])
+  }, [value, shown.length])
 
   return (
     <div
@@ -288,7 +307,7 @@ export function ViewTabList<T extends string>({
           FADE[fade],
         )}
       >
-        {views.map((view) => (
+        {shown.map((view) => (
           <TabsPrimitive.Trigger
             key={view.key}
             value={view.key}
@@ -306,6 +325,17 @@ export function ViewTabList<T extends string>({
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
+      {main.length < views.length && (
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={expanded}
+          className="ml-1 self-center"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Fewer tabs" : "More tabs"}
+        </Button>
+      )}
       {trailing && <div className="flex shrink-0 items-center gap-1.5 pl-2">{trailing}</div>}
     </div>
   )

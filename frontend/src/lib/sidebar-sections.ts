@@ -18,6 +18,8 @@
  */
 
 export const SECTION_KEYS = [
+  "map",
+  "assistant",
   "deploy",
   "databases",
   "docker",
@@ -54,7 +56,8 @@ export function sectionOf(pathname: string): SectionKey | null {
  * the network and Secure the server brought the same two rows. Now every card
  * turns on something no other card does.
  *
- * The stable five come first and a new account starts with them chosen.
+ * These shortcuts belong to the account workspace editor. New accounts use
+ * the installation profile and the individual choices in features.ts.
  * Route the network works but is still being tested, so it comes last, says
  * so on its card, and is taken only by somebody who presses it.
  */
@@ -113,33 +116,6 @@ export const PURPOSES = [
 export type PurposeStage = "stable" | "experimental"
 
 export type PurposeKey = (typeof PURPOSES)[number]["key"]
-
-/** What the question starts with chosen: every purpose that is finished. */
-export const STABLE_PURPOSES: PurposeKey[] = PURPOSES.filter(
-  (purpose) => purpose.stage === "stable",
-).map((purpose) => purpose.key)
-
-/**
- * The sections every answer keeps, whatever the server is for: the packages,
- * the system accounts and the audit trail are how the machine itself is
- * changed and checked. They stay the account's to switch off afterwards.
- */
-export const BASE_SECTIONS = [
-  "packages",
-  "system-users",
-  "audit",
-] as const satisfies readonly SectionKey[]
-
-/** Every section the chosen purposes do not use, in the rail's order. */
-export function hiddenFor(purposes: readonly PurposeKey[]): SectionKey[] {
-  const used = new Set<SectionKey>([
-    ...BASE_SECTIONS,
-    ...PURPOSES.filter((purpose) => purposes.includes(purpose.key)).flatMap(
-      (purpose) => purpose.sections,
-    ),
-  ])
-  return SECTION_KEYS.filter((key) => !used.has(key))
-}
 
 /**
  * Whether every section of a purpose that the account is offered is in its

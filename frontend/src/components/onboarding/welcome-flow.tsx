@@ -1,89 +1,45 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Logout } from "@/components/icons"
+import { ArrowRight, Check, Logout } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DbConnection, DeploymentFleet } from "@/lib/types"
-import { PURPOSES, STABLE_PURPOSES, hiddenFor, type PurposeKey } from "@/lib/sidebar-sections"
+import {
+  FEATURES,
+  profileHidden,
+  profileName,
+  toggleFeature,
+  type FeatureKey,
+  type ServerFeatures,
+} from "@/lib/features"
 import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
 import { Page } from "@/components/page"
 import { Status } from "@/components/status-dot"
 import { displayNameOf } from "@/components/user-avatar"
-import { useSectionCount } from "@/components/account/workspace"
-import { PurposeCard } from "@/components/onboarding/purpose-card"
+import { hideableSections } from "@/components/shell/nav"
+import { ChoiceCard } from "@/components/choice-card"
 import { Logo } from "@/components/logo"
-import { ServerReady } from "@/components/onboarding/server-ready"
-import { BlurFade } from "@/components/ui/blur-fade"
 import { Button } from "@/components/ui/button"
-import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
+import { ErrorState } from "@/components/state"
+import { useProxyStatusRead } from "@/components/proxy/proxy-context"
+import { Skeleton } from "@/components/ui/skeleton"
 
-/**
- * The first thing a new account sees after signing in: one question and its
- * answer, on two screens.
- *
- * The question is the purposes as big cards and nothing beside them: the five
- * stable ones first and chosen to begin with, and Route the network last,
- * marked as working but still being tested. Continue
- * saves the sidebar those purposes keep and opens the answer: this server by
- * name and what it is now for, in words, with one command under it. The
- * sections themselves are not asked about here — they were a second screen of
- * fifteen tiles beside a preview of the rail, which made a first sign-in three
- * steps long — and are Account → Workspace's to change afterwards.
- *
- * A flow page (§16) on plain Ground, the one sign-in stands on. Nothing is
- * saved until Continue or Show me everything, and either one ends the
- * question for good.
- */
+// The installer's choice is already a complete answer. A new account can
+// accept it in one press. Reopening the question starts from the saved rail.
 export function WelcomeFlow() {
-  const router = useRouter()
   const { status, logout } = useAuth()
-  const { save } = useHiddenSections()
-  const [answered, setAnswered] = useState(false)
-  // Null until the reader presses a purpose: until then the choice is the
-  // stable five, which is what most servers are for.
-  const [picked, setPicked] = useState<PurposeKey[] | null>(null)
-  const [saving, setSaving] = useState<"continue" | "skip" | null>(null)
-  const confetti = useRef<ConfettiRef>(null)
-  const page = useRef<HTMLDivElement>(null)
+  const defaults = usePoll(
+    (signal) => get<ServerFeatures>("/dashboard/features", undefined, signal),
+    0,
+  )
   const name = status?.user ? displayNameOf(status.user) : ""
-  const readings = useReadings()
-  const purposes = picked ?? STABLE_PURPOSES
-  const { shown } = useSectionCount(new Set(hiddenFor(purposes)))
-
-  // The answer is a new screen. On a phone Continue is pressed at the foot of
-  // six cards, and the answer would otherwise open scrolled to wherever that was.
-  useEffect(() => {
-    page.current?.parentElement?.scrollTo({ top: 0 })
-  }, [answered])
-
-  const commit = async (how: "continue" | "skip") => {
-    setSaving(how)
-    try {
-      await save(how === "skip" ? [] : hiddenFor(purposes))
-      if (how === "skip") {
-        router.replace("/")
-        return
-      }
-      setAnswered(true)
-      // The outcome landing in front of the reader, once (§17 pass 7).
-      confetti.current?.fire()
-    } catch (err) {
-      notify.error("Could not save your sidebar", err)
-    } finally {
-      setSaving(null)
-    }
-  }
-
   return (
-    <Page rise ref={page} register="flow" className="min-h-full px-4 md:px-8">
-      <Confetti ref={confetti} className="pointer-events-none fixed inset-0 z-overlay size-full" />
-      {/* There is no rail on this screen — the rail is what it decides — so
-          the mark and the one way out that is not an answer sit above it. */}
+    <Page rise register="flow" className="min-h-full px-4 md:px-8">
       <div className="flex shrink-0 items-center justify-between gap-4">
         <Logo />
         <Button variant="ghost" size="sm" onClick={() => logout()}>
@@ -91,123 +47,136 @@ export function WelcomeFlow() {
           Sign out
         </Button>
       </div>
-
-      {/* Keyed, so the answer rises in as the question leaves. */}
-      <div
-        key={answered ? "answer" : "question"}
-        className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 animate-rise flex-col justify-center gap-8 md:gap-10"
-      >
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col justify-center gap-6 py-6 md:gap-8">
         <header className="space-y-2 text-center">
           <p className="eyebrow">Welcome{name ? `, ${name}` : ""}</p>
           <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
-            {answered ? "Your server is ready" : "What will you use this server for?"}
+            What would you like in your dashboard?
           </h1>
         </header>
-
-        {answered ? (
-          <>
-            <ServerReady purposes={purposes} />
-            <div className="flex flex-col items-center gap-3">
-              <Button size="lg" className="min-w-56" onClick={() => router.replace("/")}>
-                Go to dashboard
-                <ArrowRight className="size-4" />
-              </Button>
-              <p className="text-center text-hint text-muted-foreground">
-                {plural(shown, "section")} in your sidebar. Change them any time in Account →
-                Workspace.
-              </p>
-            </div>
-          </>
+        {defaults.data ? (
+          <Setup profile={defaults.data.profile} />
+        ) : defaults.error ? (
+          <ErrorState error={defaults.error} onRetry={defaults.refresh} />
         ) : (
-          <>
-            <Purposes chosen={purposes} readings={readings} onPick={setPicked} />
-            {/* Under the cards on every screen. A phone held them in a dark
-                bar stuck to the foot of the window, which the wide screen
-                does not have and which read as a second surface; six cards as
-                rows fit a phone with the command under them anyway. */}
-            <div className="flex items-center justify-center gap-3">
-              <Button
-                variant="ghost"
-                size="lg"
-                onClick={() => commit("skip")}
-                pending={saving === "skip"}
-                disabled={saving === "continue"}
-              >
-                Show me everything
-              </Button>
-              <Button
-                size="lg"
-                className="min-w-40"
-                disabled={purposes.length === 0 || saving === "skip"}
-                pending={saving === "continue"}
-                onClick={() => commit("continue")}
-              >
-                Continue
-                {saving !== "continue" && <ArrowRight className="size-4" />}
-              </Button>
-            </div>
-          </>
+          <Skeleton className="h-64 w-full" />
         )}
       </div>
     </Page>
   )
 }
 
-/**
- * What the server already runs, read once: its deployment projects and saved
- * databases, as a count on the card each belongs to. An account made for a
- * second person on a working machine sees why those cards matter; a fresh
- * install has neither and its cards say nothing.
- */
-function useReadings() {
-  const fleet = usePoll((signal) => get<DeploymentFleet>("/deploy/", { view: "fleet" }, signal), 0)
-  const databases = usePoll((signal) => get<DbConnection[]>("/databases/", undefined, signal), 0)
-  const projects = fleet.data?.deployments.length ?? 0
-  const connections = databases.data?.length ?? 0
-  const readings: Partial<Record<PurposeKey, string>> = {
-    ...(projects > 0 && { ship: `${plural(projects, "project")} here` }),
-    ...(connections > 0 && { databases: `${plural(connections, "database")} here` }),
+function Setup({ profile }: { profile: string }) {
+  const { status, can } = useAuth()
+  const { hidden, save } = useHiddenSections()
+  const router = useRouter()
+  const fresh = status?.user?.needsOnboarding
+  const [draft, setDraft] = useState(() => (fresh ? profileHidden(profile) : new Set(hidden)))
+  const [more, setMore] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const readings = useReadings()
+  const offered = hideableSections(can).flatMap((group) => group.sections)
+  const choices = FEATURES.filter((feature) => offered.some((item) => item.key === feature.key))
+  const toggle = (key: FeatureKey) => setDraft((current) => toggleFeature(current, key))
+  async function commit() {
+    setSaving(true)
+    try {
+      await save([...draft])
+      router.replace("/")
+    } catch (err) {
+      setSaving(false)
+      notify.error("Could not save your workspace", err)
+    }
   }
-  return readings
-}
-
-/**
- * What the server is for, as big cards you pick any number of, each drawn as
- * the products it means. A tile on a wide screen and a row on a phone, where
- * six tiles stacked were five screens of logos.
- */
-function Purposes({
-  chosen,
-  readings,
-  onPick,
-}: {
-  chosen: PurposeKey[]
-  readings: Partial<Record<PurposeKey, string>>
-  onPick: (purposes: PurposeKey[]) => void
-}) {
-  const toggle = (key: PurposeKey) =>
-    onPick(chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key])
 
   return (
-    <div
-      role="group"
-      aria-label="Purposes"
-      className="grid min-w-0 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3"
-    >
-      {PURPOSES.map((purpose, index) => {
-        const reading = readings[purpose.key]
-        return (
-          <BlurFade key={purpose.key} delay={index * 0.04} className="h-full">
-            <PurposeCard
-              size="hero"
-              purpose={purpose}
-              selected={chosen.includes(purpose.key)}
-              onSelect={() => toggle(purpose.key)}
-              reading={reading && <Status tone="running" label={reading} className="text-hint" />}
-            />
-          </BlurFade>
-        )
-      })}
-    </div>
+    <>
+      <div className="space-y-2 text-center">
+        <p className="font-semibold">
+          {fresh ? profileName(profile) + " is ready" : "Your saved workspace"}
+        </p>
+        <p className="text-body text-balance text-muted-foreground">
+          {fresh
+            ? "Server tools are included. Choose any extras you use."
+            : "Choose which tools to show in your sidebar."}{" "}
+          You can change these later in Settings → Features.
+        </p>
+      </div>
+      <div
+        role="group"
+        aria-label="Optional features"
+        className="grid min-w-0 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {choices.slice(0, more ? choices.length : 6).map(({ key, title, detail }) => {
+          const Icon = offered.find((item) => item.key === key)!.entry.icon
+          const on = !draft.has(key)
+          const reading = readings[key]
+          return (
+            <ChoiceCard
+              key={key}
+              selected={on}
+              onClick={() => toggle(key)}
+              disabled={saving}
+              className="flex-row items-center gap-3 p-3.5 sm:min-h-28 sm:items-start sm:p-4"
+            >
+              <Icon className="size-5 shrink-0 text-muted-foreground" />
+              <span className="grid min-w-0 flex-1 gap-1">
+                <span className="text-body font-semibold">{title}</span>
+                {reading ? (
+                  <Status tone="running" label={reading} className="text-hint" />
+                ) : (
+                  <span className="text-hint text-muted-foreground">{detail}</span>
+                )}
+              </span>
+              <Check
+                aria-hidden
+                className={on ? "size-4 shrink-0 text-brand" : "invisible size-4 shrink-0"}
+              />
+            </ChoiceCard>
+          )
+        })}
+      </div>
+      <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button
+            variant="ghost"
+            disabled={saving}
+            aria-expanded={more}
+            onClick={() => setMore(!more)}
+          >
+            {more ? "Show fewer" : "All features"}
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={saving}
+            onClick={() => setDraft(profileHidden(draft.size === 0 ? "essentials" : "full"))}
+          >
+            {draft.size === 0 ? "Use Essentials" : "Show everything"}
+          </Button>
+        </div>
+        <Button size="lg" className="min-w-48" pending={saving} onClick={commit}>
+          Continue <ArrowRight className="size-4" />
+        </Button>
+        <p className="text-hint text-muted-foreground">
+          Only your workspace changes. No software is installed.
+        </p>
+      </div>
+    </>
   )
+}
+
+// A suggestion is evidence of an existing workload, never permission to
+// configure one. These reads run only on the one-time question.
+function useReadings(): Partial<Record<FeatureKey, string>> {
+  const { can } = useAuth()
+  const fleet = usePoll((signal) => get<DeploymentFleet>("/deploy/", { view: "fleet" }, signal), 0)
+  const databases = usePoll((signal) => get<DbConnection[]>("/databases/", undefined, signal), 0)
+  const proxy = useProxyStatusRead(0, can("read")).data?.value
+  const projects = fleet.data?.deployments.length ?? 0
+  const connections = databases.data?.length ?? 0
+  return {
+    ...(projects > 0 && { deploy: `${plural(projects, "project")} here` }),
+    ...(connections > 0 && { databases: `${plural(connections, "database")} here` }),
+    ...(proxy?.nginx && { proxy: "nginx detected" }),
+  }
 }

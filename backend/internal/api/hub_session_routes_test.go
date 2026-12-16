@@ -178,6 +178,7 @@ var hubSessionRefused = []string{
 	// a credential would, and turning JD_REQUIRE_2FA off would widen the very
 	// exception the hub session was opened under.
 	"PUT /api/v1/dashboard/config",
+	"PUT /api/v1/dashboard/features",
 }
 
 // hubSessionCarriers is every route of the router that carries

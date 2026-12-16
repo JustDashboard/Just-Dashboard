@@ -1153,6 +1153,29 @@ JD_FRONTEND_PORT=42002
     def link_calls(self):
         return [c for c in self.read_calls() if "--admin" in c["args"]]
 
+    def test_profiles_seed_fresh_installs_and_survive_rebuilds(self):
+        for args, expected in [((), "essentials"), (("--profile", "full"), "full"),
+                               (("--profile=custom", "--features", "deploy,proxy"), "custom:deploy,proxy")]:
+            with self.subTest(profile=expected):
+                result = self.run_installer(env_file=False, answers=self.FRESH, args=args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                body = (self.root / ".env").read_text()
+                self.assertIn("JD_INSTALL_PROFILE=" + expected + "\n", body)
+                kept = self.run_installer(env_body=body)
+                self.assertEqual(kept.returncode, 0, kept.stderr)
+                self.assertIn("Installation profile: " + expected, kept.stdout)
+                self.assertIn("JD_INSTALL_PROFILE=" + expected + "\n", (self.root / ".env").read_text())
+
+    def test_invalid_profiles_stop_before_installing(self):
+        for args in [("--profile", "basic"), ("--profile", "custom"),
+                     ("--features", "git"), ("--profile", "custom", "--features", "git,git"),
+                     ("--profile", "custom", "--features", "git\nJD_REQUIRE_2FA=false")]:
+            with self.subTest(args=args):
+                result = self.run_installer(env_file=False, args=args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.root / ".env").exists())
+                self.assertTrue(all(c["args"][0] == "info" for c in self.read_calls()))
+
     def test_installer_does_not_link_unless_told_to_and_says_how_to_later(self):
         for answers in (self.FRESH + "n\n", self.FRESH, self.FRESH + "\n"):
             with self.subTest(answers=answers):

@@ -267,6 +267,7 @@ function ContainerBody({
         >
           <ViewTabList
             label={`Views of ${detail.name}`}
+            primary={["overview", "logs", "configure", "shell"]}
             views={views}
             value={tab}
             className={cn("mt-3", GUTTER)}

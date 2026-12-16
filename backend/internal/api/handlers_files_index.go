@@ -37,7 +37,7 @@ type findResponse struct {
 // live walk of here (the folder on screen) or of the search's root.
 func (s *Server) findNames(ctx context.Context, opts files.FindOptions, here string) (*findResponse, error) {
 	index := s.modules.fileIndex
-	if index == nil {
+	if !s.indexEnabled(ctx) {
 		result, err := s.modules.hostFiles.Find(ctx, opts)
 		if err != nil {
 			return nil, err
@@ -102,7 +102,7 @@ func (s *Server) keepFileIndex(ctx context.Context) {
 			return
 		case <-timer.C:
 		}
-		if info := s.modules.fileIndex.Info(); info == nil || info.AgeSeconds > int(fileIndexEvery.Seconds()) {
+		if info := s.modules.fileIndex.Info(); (info == nil || info.AgeSeconds > int(fileIndexEvery.Seconds())) && s.indexEnabled(ctx) {
 			s.refreshFileIndex()
 		}
 		timer.Reset(30 * time.Minute)

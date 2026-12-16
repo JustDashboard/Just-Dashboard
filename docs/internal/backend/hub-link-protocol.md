@@ -3817,7 +3817,7 @@ route that carries it and fails when one in the table does not.
 | The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
 | The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}`, `GET /dashboard/hub/scripts`, `PUT /dashboard/hub/scripts/{id}`, `DELETE /dashboard/hub/scripts/{id}` |
 | Hub sign-in | `PUT /account/hub-signin` |
-| The dashboard's own settings | `PUT /dashboard/config` |
+| The dashboard's own settings | `PUT /dashboard/config`, `PUT /dashboard/features` |
 
 Where the table and the rule differ, the rule wins. The change that added the middleware (JD-SIGNIN, M7) walked
 every write route of the router, applied the middleware to each one the rule covers, listed them all in

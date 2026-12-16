@@ -4,6 +4,24 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.25 — 17 December 2026
+
+**Start with Essentials and add features as you go**
+
+New installs start with a shorter sidebar and fewer host packages. Pick Full or Custom during setup, or change what you see later in Settings → Features. Upgrades keep your workspace.
+
+### Added
+
+- Choose Essentials, Full or Custom during installation
+  - Essentials uses the existing shell and skips optional tools including certbot, GitHub CLI and packet capture. Custom adds the tools for the features you pick. Full keeps the previous package selection. All three use the same dashboard images.
+- Choose server defaults without changing other accounts
+  - A local administrator can change the starting workspace for new accounts and turn background file indexing on or off. Essentials and Custom start with on-demand file searches. Existing backups, deployment schedules and certificate renewals keep running.
+
+### Changed
+
+- Start with the server’s selection and add individual features
+  - First sign-in suggests tools for existing projects, databases and nginx sites. Settings → Features controls your sidebar, Overview and how many tabs you see. Search and saved links can still open the other pages your role permits.
+
 ## 0.9.24 — 16 December 2026
 
 **Server outage alerts and on-demand wake sockets**

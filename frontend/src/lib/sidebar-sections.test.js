@@ -1,14 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import {
-  BASE_SECTIONS,
-  PURPOSES,
-  SECTION_KEYS,
-  STABLE_PURPOSES,
-  hiddenFor,
-  pressPurpose,
-  purposeShown,
-  sectionOf,
-} from "./sidebar-sections"
+import { PURPOSES, SECTION_KEYS, pressPurpose, purposeShown, sectionOf } from "./sidebar-sections"
 
 describe("sectionOf", () => {
   test("names the section a page is inside, at any depth and with a query", () => {
@@ -33,53 +24,12 @@ describe("sectionOf", () => {
   })
 })
 
-describe("hiddenFor", () => {
-  test("hides every section no chosen purpose brings, in the rail's order", () => {
-    expect(hiddenFor(["databases"])).toEqual(
-      SECTION_KEYS.filter((key) => ![...BASE_SECTIONS, "databases", "backups"].includes(key)),
-    )
-  })
-
-  test("keeps packages, system users and the audit log in every answer", () => {
-    for (const purposes of [[], ["databases"], ["ship", "workspace"]]) {
-      for (const key of BASE_SECTIONS) expect(hiddenFor(purposes)).not.toContain(key)
-    }
-  })
-
-  // The answer a new account gets if it only presses Continue.
-  test("the stable five leave out exactly what the experimental one brings", () => {
-    expect(hiddenFor(STABLE_PURPOSES)).toEqual(["network"])
-  })
-
-  test("hides all but the base when nothing is chosen, and nothing when everything is", () => {
-    expect(hiddenFor([])).toEqual(SECTION_KEYS.filter((key) => !BASE_SECTIONS.includes(key)))
-    expect(hiddenFor(PURPOSES.map((purpose) => purpose.key))).toEqual([])
-  })
-
-  // The server stores what this sends and refuses a name that is not one.
-  test("only ever names sections the server will accept", () => {
-    for (const key of SECTION_KEYS) expect(key).toMatch(/^[a-z][a-z0-9-]{0,31}$/)
-    for (const purpose of PURPOSES) {
-      for (const key of purpose.sections) expect(SECTION_KEYS).toContain(key)
-    }
-  })
-})
-
 describe("categories", () => {
-  // A section two cards shared made one of them a press that changed nothing.
-  test("every section is one purpose's or the base's, and only one", () => {
-    const owners = SECTION_KEYS.map((key) => [
-      ...PURPOSES.filter((purpose) => purpose.sections.includes(key)).map((purpose) => purpose.key),
-      ...(BASE_SECTIONS.includes(key) ? ["base"] : []),
-    ])
-    for (const [index, owner] of owners.entries()) {
-      expect(owner, SECTION_KEYS[index]).toHaveLength(1)
-    }
-  })
-
-  test("a new account starts with the five finished purposes, and they come first", () => {
-    expect(STABLE_PURPOSES).toEqual(["ship", "databases", "workspace", "containers", "secure"])
-    expect(PURPOSES.slice(0, 5).map((purpose) => purpose.key)).toEqual(STABLE_PURPOSES)
+  test("workspace shortcuts only control known, independent sections", () => {
+    const assigned = PURPOSES.flatMap((purpose) => purpose.sections)
+    expect(new Set(assigned).size).toBe(assigned.length)
+    for (const key of assigned) expect(SECTION_KEYS).toContain(key)
+    for (const key of SECTION_KEYS) expect(key).toMatch(/^[a-z][a-z0-9-]{0,31}$/)
   })
 
   test("only routing the network is experimental, and it comes last", () => {
@@ -102,7 +52,7 @@ describe("pressPurpose", () => {
   })
 
   test("takes a shown purpose out and leaves every other card as it was", () => {
-    const shown = new Set(hiddenFor(STABLE_PURPOSES))
+    const shown = new Set(["network"])
     const next = pressPurpose("databases", shown, all)
     expect([...next].sort()).toEqual(["backups", "databases", "network"])
     expect(purposeShown("ship", next, all)).toBe(true)

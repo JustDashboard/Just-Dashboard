@@ -8,7 +8,7 @@ SCRIPT = pathlib.Path(__file__).with_name("install-dependencies.sh").resolve()
 
 
 class DependenciesTest(unittest.TestCase):
-    def run_setup(self, present, manager=True, fail=False):
+    def run_setup(self, present, manager=True, fail=False, profile="full"):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             tool_script = '#!/bin/bash\nif [[ "$1" == plugins ]]; then echo "standalone webroot"; fi\n'
@@ -28,10 +28,24 @@ done
 fi
 '''))
                 path.chmod(0o755)
-            result = subprocess.run(['/bin/bash', '-c', 'source "$1"; jd_install_dependencies', 'test', str(SCRIPT)],
+            result = subprocess.run(['/bin/bash', '-c', 'source "$1"; jd_install_dependencies "$2"', 'test', str(SCRIPT), profile],
                                     env={**os.environ, 'PATH': directory, 'TEST_ROOT': directory}, capture_output=True, text=True)
             calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
             return result, calls
+
+    def test_profiles_install_only_their_host_tools(self):
+        for profile in ("essentials", "custom:databases,backups", "custom:git", "custom:network", "custom:proxy"):
+            with self.subTest(profile=profile):
+                result, deps = self.run_setup(["curl", "openssl"], profile=profile)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual("certbot" in deps, profile == "custom:proxy")
+                result, calls, _ = self.run_host_tools(["git", "ip", "ss", "last"], profile=profile)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual("tcpdump" in calls, profile == "custom:network")
+                self.assertEqual("git-lfs" in calls, profile == "custom:git")
+                self.assertEqual("github" in calls, profile == "custom:git")
+                if profile == "essentials":
+                    self.assertEqual(calls, "")
 
     def test_installs_only_missing_tools(self):
         result, calls = self.run_setup(['curl', 'openssl'])
@@ -154,7 +168,7 @@ fi
     # Host tools go through the same manager into a fake root: /etc/apt is
     # substituted like /usr/share above, and the two coreutils the gh
     # repository setup needs are linked in beside the fake commands.
-    def run_host_tools(self, present, fail=()):
+    def run_host_tools(self, present, fail=(), profile="full"):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             etc = root / 'etc-apt'
@@ -186,7 +200,7 @@ fi
                 (root / name).chmod(0o755)
             script = SCRIPT.read_text().replace('/etc/apt/', str(etc) + '/')
             env = {**os.environ, 'PATH': directory, 'TEST_ROOT': directory, 'TEST_FAIL': ' '.join(fail)}
-            result = subprocess.run(['/bin/bash', '-c', 'eval "$1"; jd_install_host_tools', 'test', script],
+            result = subprocess.run(['/bin/bash', '-c', 'eval "$1"; jd_install_host_tools "$2"', 'test', script, profile],
                                     env=env, capture_output=True, text=True)
             calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
             source = etc / 'sources.list.d' / 'github-cli.list'

@@ -165,7 +165,8 @@ type Config struct {
 	FilesTrashDays int
 	// FilesIndex is JD_FILES_INDEX: whether Find answers from the on-disk
 	// index of names, built in the background, or walks the disk each time.
-	FilesIndex bool
+	FilesIndex     bool
+	InstallProfile string
 }
 
 func Load() (*Config, error) {
@@ -222,6 +223,10 @@ func Load() (*Config, error) {
 	c.FileVersionsMB = l.integer("JD_FILE_VERSIONS_MB", 512, 1, 1<<20)
 	c.FilesTrashDays = l.integer("JD_FILES_TRASH_DAYS", 30, 0, 3650)
 	c.FilesIndex = l.boolean("JD_FILES_INDEX", true)
+	c.InstallProfile = env("JD_INSTALL_PROFILE", "full")
+	if !ValidProfile(c.InstallProfile) {
+		l.errs = append(l.errs, "JD_INSTALL_PROFILE must be essentials, full or custom with a list of features")
+	}
 	c.AccountURL = l.accountURL()
 	c.HubLinkTestOrigin = l.hubLinkTestOrigin()
 	if c.HubSignIn && c.HubLinkTestOrigin != "" && !hubSignInTestOriginAllowed {

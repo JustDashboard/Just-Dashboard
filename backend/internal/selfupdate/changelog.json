@@ -1,6 +1,30 @@
 {
-  "latest": "0.9.24",
+  "latest": "0.9.25",
   "releases": [
+    {
+      "version": "0.9.25",
+      "date": "2026-12-17",
+      "title": "Start with Essentials and add features as you go",
+      "summary": "New installs start with a shorter sidebar and fewer host packages. Pick Full or Custom during setup, or change what you see later in Settings → Features. Upgrades keep your workspace.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "added",
+          "text": "Choose Essentials, Full or Custom during installation",
+          "detail": "Essentials uses the existing shell and skips optional tools including certbot, GitHub CLI and packet capture. Custom adds the tools for the features you pick. Full keeps the previous package selection. All three use the same dashboard images."
+        },
+        {
+          "kind": "changed",
+          "text": "Start with the server’s selection and add individual features",
+          "detail": "First sign-in suggests tools for existing projects, databases and nginx sites. Settings → Features controls your sidebar, Overview and how many tabs you see. Search and saved links can still open the other pages your role permits."
+        },
+        {
+          "kind": "added",
+          "text": "Choose server defaults without changing other accounts",
+          "detail": "A local administrator can change the starting workspace for new accounts and turn background file indexing on or off. Essentials and Custom start with on-demand file searches. Existing backups, deployment schedules and certificate renewals keep running."
+        }
+      ]
+    },
     {
       "version": "0.9.24",
       "date": "2026-12-16",
