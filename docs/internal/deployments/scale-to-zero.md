@@ -192,6 +192,11 @@ prevents new sleeps. The next pass retries outstanding routes, including after a
 the write and reload when the file already names the new socket. Once nginx's new workers serve
 all those routes the old listener retires. A request already accepted can finish.
 
+Versions before 0.9.24 listen only on the legacy nginx socket. Restoring the old images leaves
+the host's site files in place. The [rollback guide](../../guides/administration.md#if-an-update-fails)
+uses the same migration in reverse before a downgrade. After an automatic rollback, **Wake now**
+can start the app directly and a redeploy on the restored version renders its route again.
+
 The startup sweep recognises pre-upgrade leftovers even on installs that never enabled sleep.
 It checks the socket type, owner, single link, mode and a refused connection before unlinking,
 and the saved identity for a configured runtime path. It removes the old `jd-wake` directory
