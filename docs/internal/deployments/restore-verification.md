@@ -155,7 +155,11 @@ also boots a private spare. Each container create records an empty
 `.creating-<container-name>` directory beside the extracted data under
 `staging/restore-check-<owner-key>/`. A timeout or interrupted response can
 precede a successful daemon create. Startup and subsequent checks retry cleanup.
-Keep the workspace while an operation may still be in flight.
+Keep the workspace while an operation may still be in flight. Exact checks
+store the owner in a versioned envelope (`move.v1:<nonce>`) while paths and
+Docker labels use the bare nonce. A 0.9.23 downgrade cannot clear this
+workspace. Return to a compatible build to settle pending cleanup before
+running another test.
 
 If cleanup stays pending, examine the daemon and match the verification ID and
 owner labels to this workspace. Leave unrelated containers untouched. Only after

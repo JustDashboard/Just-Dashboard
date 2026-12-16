@@ -60,6 +60,9 @@ func TestExactExportChecksSelectedPartnerBeforeStop(t *testing.T) {
 	if err := os.MkdirAll(source, 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(source, "data"), []byte("state"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/_ping":
@@ -106,6 +109,23 @@ func TestExactExportChecksSelectedPartnerBeforeStop(t *testing.T) {
 	def, err := decodeHubTemplate(exported.Template)
 	if err != nil || len(def.Inputs) != 1 || def.Inputs[0].Default != "shop.example.com" {
 		t.Fatalf("production domain missing: %v", err)
+	}
+	var plan deploy.StoredExecutionPlan
+	plan.SourceConfig.Mode = deploy.SourceModeBlueprint
+	plan.Runtime.Image = image
+	plan.Runtime.Command = def.Image.Command
+	plan.Runtime.Mounts = []deploy.RuntimeMount{{Source: senderVolume, Target: "/data", Ownership: deploy.OwnershipManaged}}
+	if !exactRuntimeMatches(&plan, def) {
+		t.Fatal("matching blueprint rejected")
+	}
+	plan.Runtime.Command = []string{"new-command"}
+	if exactRuntimeMatches(&plan, def) {
+		t.Fatal("accepted original blueprint after runtime override")
+	}
+	plan.Runtime.Command = def.Image.Command
+	plan.Runtime.Image = "other@sha256:" + strings.Repeat("2", 64)
+	if exactRuntimeMatches(&plan, def) {
+		t.Fatal("accepted new runtime image")
 	}
 	def.Provenance.ReviewedAt = "2024-01-01"
 	digest, err := moveTemplateDigest(def)

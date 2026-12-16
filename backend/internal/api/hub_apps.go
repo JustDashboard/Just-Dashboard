@@ -137,6 +137,11 @@ func (e *exportRefusal) Unwrap() error { return e.err }
 // carrying the apps key's word and project.export's refusal; anything else
 // is a failure.
 func (h *hubApps) exportTemplate(ctx context.Context, p *deploy.Project, env hubAppEnvironment, keepDomain bool, actor string) (*blueprint.Blueprint, []byte, error) {
+	return h.exportRelease(ctx, p, env, keepDomain, actor, 0)
+}
+
+// A nonzero release pins the production plan being checked for exact recovery.
+func (h *hubApps) exportRelease(ctx context.Context, p *deploy.Project, env hubAppEnvironment, keepDomain bool, actor string, release int64) (*blueprint.Blueprint, []byte, error) {
 	runs := h.s.modules.deployRuns
 	live, err := runs.LiveRelease(ctx, env.ID)
 	if errors.Is(err, deploy.ErrArtifactMissing) || errors.Is(err, deploy.ErrEnvironmentNotFound) {
@@ -168,6 +173,9 @@ func (h *hubApps) exportTemplate(ctx context.Context, p *deploy.Project, env hub
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	if release != 0 && (live.Release.ID != release || !exactRuntimeMatches(plan, definition)) {
+		return nil, nil, accountlink.RefuseWith(accountlink.ReasonNotSupported, "the exported definition differs from the production runtime")
 	}
 	if keepDomain {
 		if definition, raw, err = keepTheDomain(plan, definition, raw); err != nil {

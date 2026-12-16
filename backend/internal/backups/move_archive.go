@@ -13,10 +13,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"path"
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -118,6 +120,26 @@ func (r *Runner) JobBusy(job *Job) bool {
 	return busy || r.moving[job.Peer]
 }
 
+// MoveBusy checks sibling jobs at export. The worker still needs to
+// reserve the keeper atomically when a backup is actually requested.
+func (r *Runner) MoveBusy(keeper string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.moveBusyLocked(keeper)
+}
+
+func (r *Runner) moveBusyLocked(keeper string) bool {
+	if r.moving[keeper] {
+		return true
+	}
+	for _, peer := range r.running {
+		if peer == keeper {
+			return true
+		}
+	}
+	return false
+}
+
 // An exact run is exclusive across every job for this keeper. Two ordinary
 // jobs sharing a schedule retain their existing independent slots.
 func (r *Runner) reserveJob(job *Job, exact bool) (func(), error) {
@@ -127,10 +149,8 @@ func (r *Runner) reserveJob(job *Job, exact bool) (func(), error) {
 		return nil, ErrAlreadyRunning
 	}
 	if exact {
-		for _, peer := range r.running {
-			if peer == job.Peer {
-				return nil, ErrAlreadyRunning
-			}
+		if r.moveBusyLocked(job.Peer) {
+			return nil, ErrAlreadyRunning
 		}
 		r.moving[job.Peer] = true
 	}
@@ -174,6 +194,16 @@ func (r *Runner) CheckMoveJob(ctx context.Context, job *Job, template MoveTempla
 	for _, source := range job.Sources {
 		v, ok, err := r.volumes.VolumeAt(ctx, source)
 		if err != nil || !ok || template.Volumes[v.Name] == "" || seen[v.Name] {
+			return ErrMoveArchive
+		}
+		// A named Docker volume can be filled from the image if empty.
+		// Refuse before downtime and repeat on the archive and restored copy.
+		dir, err := os.OpenFile(source, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+		if err != nil {
+			return ErrMoveArchive
+		}
+		entries, readErr := dir.Readdirnames(1)
+		if errors.Join(readErr, dir.Close()) != nil || len(entries) == 0 {
 			return ErrMoveArchive
 		}
 		seen[v.Name] = true
@@ -308,6 +338,7 @@ func (r *Runner) verifyMoveRoots(ctx context.Context, manifest *Manifest, m *mov
 		return err
 	}
 	defer close()
+	populated := map[string]bool{}
 	hasData := false
 	for {
 		header, err := reader.Next()
@@ -328,10 +359,12 @@ func (r *Runner) verifyMoveRoots(ctx context.Context, manifest *Manifest, m *mov
 				return ErrMoveArchive
 			}
 			wanted[root] = true
+		} else {
+			populated[root] = true
 		}
 		hasData = hasData || (header.Typeflag == tar.TypeReg && header.Size > 0)
 	}
-	if !hasData {
+	if !hasData || len(populated) != len(wanted) {
 		return ErrMoveArchive
 	}
 	for _, seen := range wanted {

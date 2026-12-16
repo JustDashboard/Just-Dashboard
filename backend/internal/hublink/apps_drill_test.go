@@ -105,16 +105,29 @@ func TestExactRestoreSignedFreshInventory(t *testing.T) {
 		}
 		bodies := e.hub.heartbeatBodies()
 		var body struct {
-			Apps appsValue
-			Jobs []wireJob
+			Apps     appsValue
+			Jobs     []wireJob
+			JobsMore int
 		}
 		raw := bodies[len(bodies)-1]
 		if err := json.Unmarshal(raw, &body); err != nil || !body.Apps.ExactRecovery || body.Apps.AfterRestore != j.ID ||
-			len(body.Apps.List) != 1 || body.Apps.List[0].Name != name || len(body.Jobs) != 1 || body.Jobs[0].State != JobSucceeded || body.Jobs[0].CommandID != j.ID {
+			len(body.Apps.List) != 1 || body.Apps.List[0].Name != name {
+			t.Fatalf("inventory in signed heartbeat: %s, %v", raw, err)
+		}
+		if name == "shop" {
+			if len(body.Jobs) != 0 || body.JobsMore != 1 {
+				t.Fatal("reported success despite keeper project")
+			}
+		} else if len(body.Jobs) != 1 || body.Jobs[0].State != JobSucceeded || body.Jobs[0].CommandID != j.ID {
 			t.Fatalf("signed heartbeat: %s, %v", raw, err)
 		}
 	}
-	check("after")
+	// A local rename or unarchive can happen between the cleanup read
+	// and the heartbeat, without a change notification.
+	f.apps = []AppFact{{Name: "renamed", Copy: CopyOK, Data: DataNone}}
+	check("renamed")
+	f.apps = []AppFact{{Name: "shop", Copy: CopyOK, Data: DataNone}}
+	check("shop")
 	f.apps = []AppFact{{Name: "restarted", Copy: CopyOK, Data: DataNone}}
 	e.restart()
 	check("restarted")

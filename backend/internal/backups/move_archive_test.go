@@ -371,3 +371,57 @@ func TestMoveArchiveLedgerRejectsRebindingAndRollback(t *testing.T) {
 		}
 	}
 }
+
+func TestMoveRequiresAnIdleKeeperAndNonemptyRoots(t *testing.T) {
+	s, r, job, _ := sealedFixture(t, true)
+	job, docker, template := moveJobFixture(t, s, job)
+	r.WithVolumeProvisioner(docker)
+	_, _, paired := partnerFixture(t)
+	other := *paired
+	other.ID++
+	release, err := r.reserveJob(&other, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.MoveBusy(paired.Peer) || r.MoveBusy("another") || r.JobBusy(paired) {
+		t.Fatal("mixed keeper preflight")
+	}
+	if _, err := r.reserveJob(paired, true); !errors.Is(err, ErrAlreadyRunning) {
+		t.Fatal("paired sibling did not block reservation")
+	}
+	release()
+	if r.MoveBusy(paired.Peer) {
+		t.Fatal("keeper still blocked")
+	}
+	docker.volumes["shop-new"] = map[string]string{}
+	dir := docker.mountpoint("shop-new")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	job.Sources = append(job.Sources, dir)
+	template.Volumes["shop-new"] = "/new"
+	job, err = s.Update(t.Context(), job.ID, job, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paired.Sources, paired.Recovery = job.Sources, job.Recovery
+	if err := r.CheckMoveJob(t.Context(), paired, template); !errors.Is(err, ErrMoveArchive) {
+		t.Fatal("empty volume accepted before stop")
+	}
+	run := runJob(t, r, job)
+	m := &moveRun{moveStatement: moveStatement{Archive: ProjectArchive{JobID: job.ID, RunID: run.ID}, Volumes: template.Volumes, TemplateDigest: template.Digest}, planDigest: job.Recovery.Digest()}
+	if err := r.verifyMoveRoots(t.Context(), run.Manifest, m, run.Artifact); !errors.Is(err, ErrMoveArchive) {
+		t.Fatal("empty volume accepted at publication")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "state"), []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.CheckMoveJob(t.Context(), paired, template); err != nil {
+		t.Fatal(err)
+	}
+	run = runJob(t, r, job)
+	m.Archive.RunID = run.ID
+	if err := r.verifyMoveRoots(t.Context(), run.Manifest, m, run.Artifact); err != nil {
+		t.Fatal(err)
+	}
+}

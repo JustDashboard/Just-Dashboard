@@ -102,7 +102,9 @@ func (a *appsReport) readMarked(ctx context.Context, marker appsMarkers, force b
 		generation := a.generation
 		at := a.now()
 		r := a.last
-		cached := !force && r != nil && a.marker == marker && !at.Before(a.at) && at.Sub(a.at) < appsEvery
+		// The keeper signs absence. Never reuse a reading across heartbeats
+		// carrying that proof, even for an unreported local change.
+		cached := !force && marker.restore == "" && r != nil && a.marker == marker && !at.Before(a.at) && at.Sub(a.at) < appsEvery
 		a.mu.Unlock()
 		if !cached {
 			var err error

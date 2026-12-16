@@ -113,7 +113,7 @@ func verifyMovedFiles(ctx context.Context, archive ArchiveFile, roots map[string
 		return err
 	}
 	defer closeArchive()
-	seen, dirs := map[string]bool{}, map[string]bool{}
+	seen, dirs, populated := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	var total int64
 	buf := make([]byte, 128<<10)
 	for {
@@ -137,6 +137,8 @@ func verifyMovedFiles(ctx context.Context, archive ArchiveFile, roots map[string
 		seen[name] = true
 		if rel == "" {
 			dirs[root] = true
+		} else {
+			populated[root] = true
 		}
 		file := filepath.Join(base, rel)
 		info, err := os.Lstat(file)
@@ -166,7 +168,7 @@ func verifyMovedFiles(ctx context.Context, archive ArchiveFile, roots map[string
 		}
 		total += n
 	}
-	if len(dirs) != len(roots) || len(seen) != restored.Entries || total != restored.Bytes {
+	if len(populated) != len(roots) || len(dirs) != len(roots) || len(seen) != restored.Entries || total != restored.Bytes {
 		return invalid
 	}
 	return nil

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/accountlink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backuppeers"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/blueprint"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hublink"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
@@ -50,6 +52,9 @@ func (h *hubApps) ExportExactProject(ctx context.Context, c accountlink.CommandC
 	source, err := h.s.moveBackupSource(ctx, job, c.Actor, a.Project, a.Environment)
 	if err != nil {
 		return hublink.ProjectTemplate{}, err
+	}
+	if h.s.modules.backupRunner.MoveBusy(job.Peer) {
+		return hublink.ProjectTemplate{}, accountlink.Refuse("a backup to this keeper is running")
 	}
 	return hublink.ProjectTemplate{Template: source.raw}, nil
 }
@@ -168,7 +173,7 @@ func (s *Server) moveBackupSource(ctx context.Context, job *backups.Job, actor, 
 		if err != nil || !data.known || data.data != hublink.DataVolumes || len(data.databases) > 0 {
 			return nil, invalid
 		}
-		def, raw, err := h.exportTemplate(ctx, p, env, true, actor)
+		def, raw, err := h.exportRelease(ctx, p, env, true, actor, release)
 		if err != nil || h.CheckExactTemplate(project, string(raw)) != nil || len(def.Volumes) != len(data.persistent) {
 			return nil, invalid
 		}
@@ -201,6 +206,36 @@ func (s *Server) moveBackupSource(ctx context.Context, job *backups.Job, actor, 
 		return &moveBackupSource{release: release, raw: string(raw), template: template}, nil
 	}
 	return nil, invalid
+}
+
+// A blueprint export can describe the original definition even when an
+// operator changed the command in the runtime settings of a later revision.
+// Never attest to a different image, command or set of writable mounts.
+func exactRuntimeMatches(plan *deploy.StoredExecutionPlan, b *blueprint.Blueprint) bool {
+	r := plan.Runtime
+	normalize := func(s string) string {
+		return strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(s), "docker.io/"), "library/")
+	}
+	image := r.Image
+	if image == "" && plan.SourceConfig.Mode == deploy.SourceModeImageReference {
+		image = plan.SourceConfig.Image
+	}
+	if image == "" || normalize(image) != normalize(b.Image.Reference) || !slices.Equal(r.Command, b.Image.Command) ||
+		r.Privileged || r.HostNetwork || r.ReadOnlyRootfs || r.User != "" || r.GPUs != nil || r.Replicas > 1 ||
+		len(r.Capabilities)+len(r.Devices)+len(r.Seeds)+len(r.Tmpfs)+len(r.Sysctls)+len(r.Ulimits) > 0 || len(r.Mounts) != len(b.Volumes) {
+		return false
+	}
+	expected := map[string]string{}
+	for _, v := range b.Volumes {
+		expected[v.Target] = v.From
+	}
+	for _, m := range r.Mounts {
+		if m.ReadOnly || m.Ownership != deploy.OwnershipManaged || m.Source == "" || expected[m.Target] != m.Source {
+			return false
+		}
+		delete(expected, m.Target)
+	}
+	return len(expected) == 0
 }
 
 type collectedArchive struct {

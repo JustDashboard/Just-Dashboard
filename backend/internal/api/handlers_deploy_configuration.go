@@ -56,6 +56,7 @@ func (s *Server) handleDeploymentUnarchive(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return mapDeployError(err)
 	}
+	s.hubAppsChanged()
 	s.enrichProject(r, project)
 	httpx.SetAudit(r, "deploy.unarchive", project.Name, map[string]any{"deploymentId": projectID})
 	httpx.JSON(w, http.StatusOK, project)

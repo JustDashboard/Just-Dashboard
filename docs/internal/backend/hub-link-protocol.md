@@ -2113,6 +2113,10 @@ When both peers advertise exact recovery (7.10.7), the signed move or drill
 request at maintain scope is exactly
 `{project, environment, keepDomain: true, exactRecovery: true, jobId, keeper}`.
 The source checks the selected partner job and keeper before downtime.
+It refuses an existing competing backup to the same keeper. A new backup can
+still win the race before capture, so the runner reserves the keeper atomically.
+The exported image, command and managed writable mounts must match the frozen
+production runtime, including deployments originally made from a blueprint.
 It decodes the final exported bytes and applies the keeper's
 exact template rules. On success it returns `secrets: 0` and adds
 `exactTemplateSha256` matching the template's `sha256`. Hub checks both
@@ -2513,6 +2517,8 @@ The encrypted, unfiltered partner job must include each writable production volu
 exactly once, without other sources or native dumps. It must have a recovery plan
 with the same image. Recheck the job, production release and actual archive at capture
 and publication. Empty data, unsupported file types and incomplete manifests fail.
+Every volume must have content. Docker can seed an empty named volume from
+image files on deployment, unlike a private staging bind mount.
 The sender signs the identity, the digest of the authenticated manifest, a keeper-clock
 capture bound and the source volumes with their mount targets. Its signed partner
 marker also binds `templateDigest`, the prefix `sha256:` and lowercase hex digest
@@ -2559,6 +2565,7 @@ A successful job returns `project`, `state` and `recovery`. The recovery object 
 the health check. An unknown clock basis or a restore over three hours fails. A drill creates no project,
 draft or permanent volume. Its `verified` result and the marker in `hub.apps.after-restore` commit
 together after a fresh inventory has confirmed absence. Earlier background reads are discarded.
+Sample the keeper again for each marked heartbeat, even if no change was reported.
 If the app list changes during collection, sample again. Defer reporting a verified
 drill job until the same signed body contains the matching complete inventory.
 Timestamp the report after collection. A restart collects again before sending the
@@ -2581,6 +2588,8 @@ and checks the keeper's isolation again before reporting a successful drill.
 
 For a move, only after successful cleanup can the keeper open a new draft or project and restore the
 same pinned bytes again to its new volumes. It checks their contents before the first deployment.
+A held promotion blocks supervised rewrites as well as competing deployments.
+Its volumes carry a separate owner label that precludes reuse by older readers.
 The project is reserved until the restore queues its own deployment of the committed plan
 revision. No other deployment can satisfy the result. A separate checkpoint envelope
 prevents old supervised readers from promoting an interrupted drill.
