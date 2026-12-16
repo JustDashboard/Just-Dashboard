@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -151,6 +150,11 @@ func stopHubScript(unit hublink.ScriptUnit) bool {
 }
 
 func launchHubScript(ctx context.Context, id hublink.ScriptUnit, source string) (func() error, error) {
+	// systemd-run can start as a process even on a host without a manager.
+	// Refuse before launch there, as no manager can confirm cleanup.
+	if dir, err := os.Stat("/run/systemd/system"); err != nil || !dir.IsDir() {
+		return nil, errors.New("the host is not running systemd")
+	}
 	unit := scriptUnitName(id)
 	args := append([]string{"--unit=" + unit}, scriptPolicy[1:]...)
 	cmd := hostexec.CommandOnHost(ctx, scriptPolicy[0], args...)

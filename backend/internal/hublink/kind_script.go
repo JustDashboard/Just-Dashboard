@@ -79,10 +79,9 @@ type scriptResume struct {
 // the exact unit, even on a non-zero exit. The cleanup uses the connector
 // lifetime, independent of the script deadline. Shutdown leaves the durable
 // slot for startup recovery if the manager could not confirm the stop.
-func (s *Service) stopScript(ctx context.Context, j *Job, unit ScriptUnit) bool {
-	remaining := j.StartedAt.Add(ScriptDeadline + 10*time.Second).Sub(s.now())
-	grace := time.NewTimer(remaining)
-	defer grace.Stop()
+func (s *Service) stopScript(ctx context.Context, unit ScriptUnit) bool {
+	// The reservation precedes unit activation. Its age cannot tell us
+	// whether systemd's runtime limit has actually elapsed.
 	for {
 		if s.scripts.Stop != nil && s.scripts.Stop(unit) {
 			return true
@@ -90,12 +89,22 @@ func (s *Service) stopScript(ctx context.Context, j *Job, unit ScriptUnit) bool 
 		select {
 		case <-ctx.Done():
 			return false
-		case <-grace.C:
-			// RuntimeMaxSec and TimeoutStopSec are enforced by PID 1.
-			return true
 		case <-time.After(5 * time.Second):
 		}
 	}
+}
+
+// A crash can leave a reservation before the launcher even started.
+// Only an accepted job may acquire a terminal state in the heartbeat.
+func (s *Service) dropScriptReservation(ctx context.Context, id string) (bool, error) {
+	result, err := s.st.DB.ExecContext(context.WithoutCancel(ctx),
+		`DELETE FROM hub_link_jobs WHERE command_id = ? AND kind = ? AND state = 'running' AND phase = ?`,
+		id, KindScriptRun, scriptReserved)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 // A restart cannot recover the exit status. Stop the original service
@@ -113,9 +122,19 @@ func (s *Service) interruptScript(ctx context.Context, j *Job) error {
 	}
 	safego.Once(s.log, "stop interrupted hub script", func() {
 		defer release()
-		if s.stopScript(life, j, saved.Unit) {
-			s.finishScript(life, j, saved, accountlink.ReasonUnsafe)
+		if !s.stopScript(life, saved.Unit) {
+			return
 		}
+		dropped, err := s.dropScriptReservation(life, j.ID)
+		if err != nil {
+			s.log.Warn("could not resolve interrupted script", "command", j.ID, "err", err)
+			return
+		}
+		if dropped {
+			s.auditScriptFinish(life, j, saved, accountlink.ReasonUnsafe)
+			return
+		}
+		s.finishScript(life, j, saved, accountlink.ReasonUnsafe)
 	})
 	return nil
 }
@@ -196,9 +215,7 @@ func (s *Service) runScript(ctx context.Context, c accountlink.CommandContext, v
 			reason = accountlink.ReasonNotSupported
 			err = accountlink.FailWith(reason, "this server could not start the isolated script")
 		}
-		if _, dropErr := s.st.DB.ExecContext(context.WithoutCancel(ctx),
-			`DELETE FROM hub_link_jobs WHERE command_id = ? AND kind = ? AND state = 'running' AND phase = ?`,
-			job.ID, KindScriptRun, scriptReserved); dropErr != nil {
+		if _, dropErr := s.dropScriptReservation(ctx, job.ID); dropErr != nil {
 			s.log.Warn("could not clear unstarted script", "command", job.ID, "err", dropErr)
 		}
 		return accountlink.Answer{}, err
@@ -221,7 +238,7 @@ func (s *Service) runScript(ctx context.Context, c accountlink.CommandContext, v
 		case err != nil:
 			reason = accountlink.ReasonInvalid
 		}
-		if reason != "" && !s.stopScript(life, job, saved.Unit) {
+		if reason != "" && !s.stopScript(life, saved.Unit) {
 			return
 		}
 		s.finishScript(life, job, saved, reason)
@@ -233,6 +250,10 @@ func (s *Service) finishScript(ctx context.Context, job *Job, saved scriptResume
 	if err := recordScriptResult(ctx, job, reason); err != nil {
 		s.log.Warn("could not finish a script job", "command", job.ID, "err", err)
 	}
+	s.auditScriptFinish(ctx, job, saved, reason)
+}
+
+func (s *Service) auditScriptFinish(ctx context.Context, job *Job, saved scriptResume, reason string) {
 	if s.audit != nil {
 		s.audit.Record(context.WithoutCancel(ctx), audit.Entry{
 			Actor: saved.Actor, Username: saved.Actor, Method: "LINK", Action: "hub.script.finish", Target: saved.Ref.ID,

@@ -381,12 +381,20 @@ func TestScriptLosingTheLauncherKeepsTheSlotUntilStopIsConfirmed(t *testing.T) {
 	if _, running, err := e.svc.RunningJob(ctx, KindScriptRun); err != nil || !running {
 		t.Fatalf("slot released at shutdown: %v", err)
 	}
+	e.advance(2 * ScriptDeadline)
+	e.svc.scriptRuns.begin(ctx)
+	e.svc.settleJobs(ctx)
+	waitFor(t, "stop after clock change", func() bool { return attempts.Load() >= 2 })
+	e.svc.scriptRuns.stop()
+	if _, running, err := e.svc.RunningJob(ctx, KindScriptRun); err != nil || !running {
+		t.Fatalf("elapsed reservation released the slot: %v", err)
+	}
 	stopped.Store(true)
 	e.svc.scriptRuns.begin(ctx)
 	e.svc.settleJobs(ctx)
 	waitFor(t, "stop after restart", func() bool {
 		_, running, err := e.svc.RunningJob(ctx, KindScriptRun)
-		return !running && err == nil && attempts.Load() >= 2
+		return !running && err == nil && attempts.Load() >= 3
 	})
 }
 
@@ -405,5 +413,24 @@ func TestScriptReservationStaysOutOfHeartbeat(t *testing.T) {
 	}
 	if jobs, err := e.svc.jobsFor(t.Context(), link); err != nil || len(jobs) != 1 || jobs[0].Phase != "running" {
 		t.Fatalf("started: %+v %v", jobs, err)
+	}
+}
+
+func TestScriptInterruptedReservationIsAuditedButNeverAdvertised(t *testing.T) {
+	e, link, ref := scriptEnv(t, &ScriptHost{})
+	ctx := t.Context()
+	c := accountlink.CommandContext{Kind: KindScriptRun, ID: ulid(1), Scope: accountlink.ScopeMaintain, ServerID: link}
+	if _, err := e.svc.StartJob(ctx, c, scriptReserved, scriptResume{Ref: ref, Actor: "hub:linked"}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.scriptRuns.begin(ctx)
+	defer e.svc.scriptRuns.stop()
+	e.svc.settleJobs(ctx)
+	waitFor(t, "interrupted reservation audit", func() bool { return len(e.auditRows("hub.script.finish")) == 1 })
+	if jobs, err := e.svc.jobsFor(ctx, link); err != nil || len(jobs) != 0 {
+		t.Fatalf("unstarted job: %+v %v", jobs, err)
+	}
+	if _, running, err := e.svc.RunningJob(ctx, KindScriptRun); err != nil || running {
+		t.Fatalf("stale reservation: %v", err)
 	}
 }

@@ -315,9 +315,10 @@ reserves the durable slot and checks them again in a write transaction shared wi
 The reservation stays out of heartbeats until launch. A refusal drops it. The job keeps the random
 unit ID, actor, script ID and revision for recovery and the completion audit. It never stores source.
 Losing the launcher can leave the service running. After an abnormal exit or restart the connector
-asks systemd to stop that unit and holds the slot until it confirms the stop or the runtime and stop
-grace have elapsed. Shutdown keeps an unconfirmed job for startup recovery. An interrupted command
-is never replayed.
+asks systemd to stop that unit and holds the slot until the manager confirms the unit has stopped
+or disappeared. A clock change cannot release the slot. Shutdown keeps an unconfirmed job for startup
+recovery. Recovery audits an interrupted reservation without publishing it. An interrupted command
+is never replayed. Hosts without a systemd manager refuse launch.
 `TestScriptContractMatchesHubFixture` uses the pair in Just Hub's `docs/approved-scripts.md`.
 `TestLiveHubScriptIsolation` exercises the real launcher on a systemd test host as root when
 `JD_LIVE_HUB_SCRIPT=1`. The regular tests use local files and a stand-in launcher.

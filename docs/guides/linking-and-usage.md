@@ -283,7 +283,9 @@ Approval covers the script and the execution settings. It cannot freeze the cont
 Dashboard runs one script at a time with `/bin/sh` as a temporary unprivileged systemd user. It sets
 `PATH=/usr/bin:/bin`, uses a private network and temporary space, hides home directories and makes
 the system read-only. A run gets at most 25 minutes, 32 tasks, 256 MiB and half a CPU. If the host
-cannot start the isolated service, the job fails.
+has no systemd manager, Dashboard refuses to launch the script. If Dashboard loses contact with
+the manager during a run, it waits for confirmation that the unit has stopped before allowing
+another run. It checks again after a restart.
 
 **Revoke** prevents future runs, including queued requests, and leaves the file on disk. Editing or
 replacing the file requires another review. Turning off the switch or disconnecting clears all saved
