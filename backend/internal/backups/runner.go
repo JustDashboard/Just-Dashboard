@@ -115,7 +115,16 @@ func (r *Runner) RecoverInterruptedRuns(ctx context.Context) error {
 	if len(r.running) != 0 {
 		return ErrAlreadyRunning
 	}
-	_, err := r.store.st.DB.ExecContext(ctx, `UPDATE backup_runs SET status='failed',ended_at=?,log=substr(log || ?, -16000) WHERE status='running'`, time.Now().UTC().Unix(), "\nFAILED: backup was interrupted before completion\n")
+	return r.markInterrupted(ctx, 0)
+}
+
+// Only startup can interrupt every unfinished run. A worker fault must
+// preserve concurrent jobs and an archive already completed before pruning.
+func (r *Runner) markInterrupted(ctx context.Context, runID int64) error {
+	_, err := r.store.st.DB.ExecContext(ctx, `UPDATE backup_runs
+		SET status='failed',ended_at=?,log=substr(log || ?, -16000)
+		WHERE status='running' AND (?=0 OR id=?)`,
+		time.Now().UTC().Unix(), "\nFAILED: backup was interrupted before completion\n", runID, runID)
 	return err
 }
 
@@ -158,6 +167,19 @@ func (r *Runner) execute(ctx context.Context, jobID int64, trigger, serverID, co
 	if err != nil {
 		return nil, err
 	}
+
+	// The supervisor keeps the server alive, so there may be no restart
+	// to settle this row. Let it report the fault after the row is safe.
+	defer func() {
+		if fault := recover(); fault != nil {
+			finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			if err := r.markInterrupted(finishCtx, runID); err != nil {
+				r.log.Error("could not mark an interrupted backup", "run", runID, "err", err)
+			}
+			panic(fault)
+		}
+	}()
 
 	var logBuf bytes.Buffer
 	artifact, size, manifest, err := r.performWithManifest(ctx, job, runID, &logBuf)

@@ -255,3 +255,31 @@ func TestInterruptedBackupCannotRemainSuccessfulOrBlockDeletionForever(t *testin
 		t.Fatalf("interrupted backup permanently blocked job deletion: %v", err)
 	}
 }
+
+func TestAutomaticRestoreFaultKeepsTheArchiveButCannotPassOrIssueAReceipt(t *testing.T) {
+	s, runner, job, previous, checker, _ := recoveryFixture(t)
+	ctx := t.Context()
+	job.Recovery.Automatic = true
+	if _, err := s.Update(ctx, job.ID, job, nil); err != nil {
+		t.Fatal(err)
+	}
+	checker.check = func(RecoveryCheckRequest) error { panic("canary fault fixture") }
+	func() {
+		defer func() {
+			if fault := recover(); fault != "canary fault fixture" {
+				t.Fatalf("the supervisor would receive %v", fault)
+			}
+		}()
+		_, _ = runner.ExecuteForHub(ctx, job.ID, "test-link", "01J0ZZZZZZZZZZZZZZZZZZZZZZ")
+	}()
+	run, err := s.LastRun(ctx, job.ID)
+	if err != nil || run == nil || run.ID == previous.ID || run.Status != StatusSuccess || runner.IsRunning(job.ID) ||
+		run.HubCommandID != "" || run.HubServerID != "" {
+		t.Fatalf("unexpected archive after a restore fault: %+v %v", run, err)
+	}
+	check, err := s.RestoreVerification(ctx, run.ID)
+	if err != nil || check == nil || check.State != "failed" || !check.CleanupComplete || check.EndedAt == nil ||
+		check.Matches(run, job.Recovery) || strings.Contains(check.Detail, "canary fault fixture") {
+		t.Fatalf("restore fault was not recorded safely: %+v %v", check, err)
+	}
+}

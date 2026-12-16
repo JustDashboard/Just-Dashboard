@@ -186,6 +186,12 @@ per checkout, with Git's native locks still protecting against terminal clients.
 
 ## Backups
 
+The dashboard, linked account and Hub start a requested backup with `safego.Once`. The detached
+worker runs once and keeps its twelve-hour limit. If it panics, the runner marks only its own
+unfinished archive as interrupted and passes the panic to the supervisor. An archive already
+completed before a later fault keeps its status. The supervisor records the fault without retrying
+the request. Startup still marks all runs left unfinished by a previous process as interrupted.
+
 After the archive worker finishes any automatic restore check and pruning, it records the verified
 command and issuing link in `backup_runs.hub_command_id` and `backup_runs.hub_server_id` together.
 A restart before this write leaves the run without a receipt. The status still describes the archive.

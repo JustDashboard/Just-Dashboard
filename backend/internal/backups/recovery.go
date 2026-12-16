@@ -473,7 +473,13 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if err != nil {
 		return nil, err
 	}
+	verified := false
 	defer func() {
+		// A panic also runs this cleanup, with no return error assigned.
+		// Only a completed image and canary check can pass.
+		if !verified && returnedErr == nil {
+			returnedErr = errors.New("the restore check was interrupted")
+		}
 		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		cleanupErr := r.recovery.CleanupRecovery(finishCtx, record.ID, ownerKey)
@@ -577,6 +583,7 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 		record.Detail = "the restored application did not return the expected canary"
 		return record, errors.New(record.Detail)
 	}
+	verified = true
 	return record, nil
 }
 

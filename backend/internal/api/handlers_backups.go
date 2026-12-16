@@ -18,6 +18,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -621,7 +622,7 @@ func (s *Server) startBackupRunForCommand(ctx context.Context, actor string, id 
 	case strings.HasPrefix(actor, "hub:"):
 		trigger, failure = "hub_link", "backup started by Just Hub failed"
 	}
-	go func() {
+	safego.Once(s.Log, "requested backup", func() {
 		ctx, cancel := detachedContext(12 * 60 * 60)
 		defer cancel()
 		var runErr error
@@ -633,7 +634,7 @@ func (s *Server) startBackupRunForCommand(ctx context.Context, actor string, id 
 		if runErr != nil {
 			s.Log.Error(failure, "job", job.Name, "err", runErr)
 		}
-	}()
+	})
 	return job, nil
 }
 
