@@ -43,7 +43,9 @@ shared logo/state/controls; [shell](../shell.md#signing-in); checked by
 ## `/welcome`
 
 The [first-run question](../shell.md#the-first-run-question) accepts the starting profile or any
-selection of permitted extras in one step. `components/onboarding/welcome-flow.tsx` and
+selection of permitted extras in one step. It offers three suggestions on a phone and six on
+wider screens. **All features** reveals the rest and counts any hidden custom selections.
+`components/onboarding/welcome-flow.tsx` and
 `lib/features.ts` drive the page. `tests/browser/onboarding.spec.ts` covers the choice, personal
 and server saves, and the links into sections left out of the sidebar.
 

@@ -111,9 +111,11 @@ test("Custom on a phone keeps each feature independent", async ({ page }) => {
     "aria-pressed",
     "false",
   )
+  await expect(extras.getByRole("button")).toHaveCount(3)
+  await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 })
+  await page.getByRole("button", { name: "All features · 1 more selected" }).click()
   await extras.getByRole("button", { name: /Backups/ }).click()
   await expect(page.getByText("Custom · 3 optional features selected")).toBeVisible()
-  await page.getByRole("button", { name: "All features · 1 more selected" }).click()
   await expect(extras.getByRole("button", { name: /GitHub/ })).toHaveAttribute(
     "aria-pressed",
     "true",

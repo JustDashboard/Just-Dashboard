@@ -15,6 +15,7 @@ import {
   type FeatureKey,
   type ServerFeatures,
 } from "@/lib/features"
+import { useIsPhone } from "@/hooks/use-mobile"
 import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
@@ -77,6 +78,8 @@ function Setup({ profile }: { profile: string }) {
   const readings = useReadings()
   const offered = hideableSections(can).flatMap((group) => group.sections)
   const choices = FEATURES.filter((feature) => offered.some((item) => item.key === feature.key))
+  const limit = useIsPhone() ? 3 : 6
+  const hiddenSelections = choices.slice(limit).filter(({ key }) => !draft.has(key)).length
   const selected = choices.filter(({ key }) => !draft.has(key)).length
   const setup = workspaceName(draft)
   const toggle = (key: FeatureKey) => setDraft((current) => toggleFeature(current, key))
@@ -111,7 +114,7 @@ function Setup({ profile }: { profile: string }) {
         aria-label="Optional features"
         className="grid min-w-0 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
       >
-        {choices.slice(0, more ? choices.length : 6).map(({ key, title, detail }) => {
+        {choices.slice(0, more ? choices.length : limit).map(({ key, title, detail }) => {
           const Icon = offered.find((item) => item.key === key)!.entry.icon
           const on = !draft.has(key)
           const reading = readings[key]
@@ -142,7 +145,7 @@ function Setup({ profile }: { profile: string }) {
       </div>
       <div className="flex flex-col items-center gap-3">
         <div className="flex flex-wrap justify-center gap-2">
-          {choices.length > 6 && (
+          {choices.length > limit && (
             <Button
               variant="ghost"
               disabled={saving}
@@ -152,10 +155,8 @@ function Setup({ profile }: { profile: string }) {
               {more ? "Show fewer" : "All features"}
               {!more &&
                 setup === "Custom" &&
-                choices.slice(6).some(({ key }) => !draft.has(key)) &&
-                " · " +
-                  choices.slice(6).filter(({ key }) => !draft.has(key)).length +
-                  " more selected"}
+                hiddenSelections > 0 &&
+                ` · ${hiddenSelections} more selected`}
             </Button>
           )}
           <Button
