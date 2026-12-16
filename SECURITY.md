@@ -173,6 +173,13 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   host-equivalent access (privileged, the host's network, the Docker socket, added capabilities, devices or
   GPUs), nor this dashboard's own address or a domain another project here uses, without a person. With a hub connected at `operate` or above, it also sees each backup job's target, whether it is
   encrypted, the size of its newest backup and its last restore test.
+- [Approved scripts](docs/guides/linking-and-usage.md#approving-a-local-script-for-just-hub) require
+  a separate switch, Maintain scope and the original administrator's local approval for this link.
+  A compromised Hub can repeat an approved revision within the server's limits. It cannot supply
+  source, arguments, a path, an account or environment variables. Dashboard checks the root-owned
+  file and execution policy again before starting a restricted systemd service. Editing the file
+  invalidates approval. Turning off the switch or unlinking clears approvals. Only the ID, digest
+  and job status go to Hub. Review dependencies too, since local programs and data can change.
 - Backup partners (*Keep this server's backups on another server*) let a hub pair two of your servers. The
   server that keeps the backups makes one account per sender, `jdpeer-…`, with no password, no shell and
   exactly one key, which its own SSH rule holds to SFTP inside a folder of its own: no shell, no forwarding,

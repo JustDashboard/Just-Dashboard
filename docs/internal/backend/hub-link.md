@@ -79,13 +79,14 @@ The hooks the hub link uses:
 | `redeem.go` | `Redeem`: section 9.7 from the switches to the session, and its `hub.signin` audit entry |
 | `signin.go` | Grants (`Allow`, `Revoke`, `Grants`), the heartbeat's `signIn`, the hub-session check auth asks on every use, and every link and switch event that ends grants or hub sessions |
 | `kinds.go` | Protocol 2's kinds (7.6): `Kind` (the engine's `accountlink.Kind` and an optional `Resume`), `registry` (one line per feature; a method, so a long kind can start its job on the `Service`), `BudgetSpent`, `ResultSent` |
-| `capabilities.go` | The closed table of seven capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
+| `capabilities.go` | The closed table of capabilities with their words and honest sentences (7.5), what is offered, `SetCapability`, `CapabilitiesOn`, the status's list |
 | `jobs.go` | Jobs (7.7): `StartJob`, `Job.Phase`, `Succeed`, `Fail`, `ResumeState`/`SetResume`, `SucceedAfterFailing`/`KeepAfterEnd`, settling and reconsidering at start, the heartbeat's `jobs` |
 | `keys.go` | Protocol 2's heartbeat keys (7.8): `HeartbeatKey`, `keyRegistry` (one line per key), the shared 16 KiB budget |
 | `backup_jobs.go` | `backupJobs` (7.8.2): `BackupJobFact` and its rules; the facts come from `Options.BackupJobs` |
 | `kind_ssh.go` | `ssh.key.add`, `ssh.key.remove` and the `ssh` key (7.9.2, 7.8.5): `SSHHost`, `SSHKeys` (`Options.SSH`, one per Service) holding the last reading, refreshed in the background each minute and again by each command before its result, a reading started before a command's being dropped as older; the step-12 checks, the reason words, the 20-account and 50-key limits and the halving that cuts whole accounts before keys. The rules of a key line and of whose keys these are live in `linuxusers/keyholders.go` (`ParseStrictKey`, `KeyHolders`, `AddHolderKey`, `RevokeHolderKey` and what counts as another way in), so the write checks them again whoever calls |
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
+| `scripts.go`, `kind_script.go` | Owner approvals for `script.run`, the `approvedScripts` key and the job (7.13). `api/handlers_hub_scripts.go` gates local review and `api/hub_scripts.go` opens and runs the definition |
 | `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
 | `kind_backup_peers.go` | Backup partners (7.9.3): the four `backup.peer.*` kinds, their argument rules, the `BackupPeersHost` they call (`Options.BackupPeers`, from `api/hub_backup_peers.go`), `backupPeers` (7.8.4), and `ServerName`, the keeper's name from the fleet. The host's half is the `backuppeers` package (the sender's sealed key, the keeper's accounts, folders and usage) and `netsec/sshd_peers.go` (the Match blocks' drop-in) |
 | `kind_apps.go` | The kinds of hub 0.8 (7.10): `AppsHost`, their arguments, their `data`, the 48 KiB checks; the host is `Options.Apps` |
@@ -240,12 +241,12 @@ unchosen after a `?connect=` link ([feature map](../frontend/features/README.md)
 
 ## Protocol 2: what a hub may ask of this server
 
-Protocol 2 (protocol 7.3 to 7.10) is the foundation the kinds of hub 0.6 and 0.8 build on. The machinery is proven
+Protocol 2 (protocol 7.3 onward) adds kinds specific to Just Hub. The machinery is proven
 with kinds only tests register (`Options.TestKinds`), and each kind arrives in the pull request that defines it:
 `ssh.key.add` and `ssh.key.remove` with the `ssh` key (7.9.2, `kind_ssh.go`); `packages.upgrade` and `host.reboot`
 (7.9.1, `kind_patch.go`, `kind_reboot.go`); `backup.verify` (7.9.4, `kind_backup_verify.go`); the four
 `backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`); and the kinds of hub 0.8 that are
-built (below, protocol 7.10, `kind_apps.go`).
+built (below, protocol 7.10, `kind_apps.go`). Approved scripts use `kind_script.go` and `scripts.go` (7.13).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
@@ -307,6 +308,16 @@ that names no boot: the boot time moves when the clock is set. A job failed as s
 state; `reconsiderReboot` (the kind's `Reconsider`) takes the mark off at the next start and, when the host came up
 since the job began by the same rule and within `rebootCredit` (an hour) of `askedAt`, gives the job its real end,
 succeeded with `bootedAt`.
+
+**`script.run`** (7.13) stores only a revision, inode/change stamp and approval flag under the link's
+capability grant. `scriptGrants` reads the live link, original administrator and scope. `runScript`
+claims a durable job and checks them again in a write transaction shared with revocation. The script
+gets a service lifetime separate from the command response. Shutdown cancels and waits for it.
+The job records the random service ID so restart cleanup can stop that unit before giving up the slot.
+The interrupted command is never replayed.
+`TestScriptContractMatchesHubFixture` uses the pair in Just Hub's `docs/approved-scripts.md`.
+`TestLiveHubScriptIsolation` exercises the real launcher on a systemd test host as root when
+`JD_LIVE_HUB_SCRIPT=1`. The regular tests use local files and a stand-in launcher.
 
 **`backup.verify`** (`kind_backup_verify.go`, host `api/hub_backup_verify.go`, protocol 7.9.4) is the Backups
 page's restore test of a job's newest successful run (`backups.Store.NewestSuccessfulRun`). The host refuses a

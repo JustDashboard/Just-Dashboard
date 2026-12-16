@@ -1073,11 +1073,12 @@ dashboard's own containers; restart the dashboard itself with dashboard.restart,
 scope". The snapshot leaves those rows out of its lists, so the hub is not shown a row it would be refused on.
 
 **Protocol 2's kinds.** Each is defined, with its arguments, its `data` and its job, by the pull request that
-adds it, in a section of its own: those of hub 0.6 in 7.9, those of hub 0.8 in 7.10. Until a build registers
+adds it. The table links each kind to its own section. Until a build registers
 a kind it is refused at step 10 like any unknown kind, and its capability is not offered (7.5).
 
 | Kind | Capability | Scope | Long | Defined in |
 | --- | --- | --- | --- | --- |
+| `script.run` | `script.run` | maintain | yes | 7.13 |
 | `packages.upgrade`, `host.reboot` | `packages`, `reboot` | maintain | yes | 7.9.1 |
 | `ssh.key.add`, `ssh.key.remove` | `ssh.keys` | maintain | no | 7.9.2 |
 | `backup.peer.offer`, `backup.peer.accept`, `backup.peer.connect`, `backup.peer.remove` | `backups.partner` | maintain | no | 7.9.3 |
@@ -1230,6 +1231,7 @@ assistant. Each switch carries an honest sentence: what someone who took over th
 
 | Capability | The switch says | Someone who took over the hub could |
 | --- | --- | --- |
+| `script.run` | Run scripts approved on this server | Repeat any locally approved script revision at maintain scope |
 | `packages` | Install system updates on this server | Upgrade the server at a time the owner did not choose |
 | `reboot` | Reboot this server | Reboot it at any moment |
 | `ssh.keys` | Add and remove SSH keys of this server's users | Add a key of its own to an account, root included: **a shell on the server**. The strongest of these, and its switch says so |
@@ -1302,6 +1304,7 @@ not be read is absent ("not known"); an empty list says "none".
 | --- | --- | --- | --- |
 | `protocolVersions` | every | Always | 7.4 |
 | `capabilities` | every | Always | 7.5 |
+| `approvedScripts` | maintain | While `script.run` is on | 7.13 |
 | `jobs` | every | Always; `[]` with none | 7.8.3 |
 | `backupJobs` | operate | Always; `[]` with none | 7.8.2 |
 | `backupPeers` | operate | While `backups.partner` is on | 7.8.4 |
@@ -2714,6 +2717,42 @@ take a restore that commits and never deploys, which the hub's move is not built
 - The hub's text refuses any project named `name`. Here a project this sender's restore made, which the record
   still holds, is not refused, so an ask after a failure can go on.
 
+### 7.13 Approved scripts
+
+The original Dashboard administrator (user 1, enabled and still an administrator) turns on
+`script.run` in a local session and separately saves and approves each definition for this link.
+The root heartbeat key `approvedScripts` is a sorted list of at most 32 unique IDs at `maintain`,
+outside the shared budget. An empty list withdraws all approvals. Missing or unreadable means no
+authority. Each entry is exactly the signed command's `args`. The shared example from Just Hub's
+`docs/approved-scripts.md` is
+
+```json
+{"id":"check-storage","revision":"7ca203167ca203167ca203167ca203167ca203167ca203167ca203167ca20316"}
+```
+
+The ID matches `^[a-z][a-z0-9._-]{0,63}$` and names one locally installed `.sh` file. The revision
+is lowercase hex SHA-256 of the NUL-separated sequence `jd-script-v1`, ID, `25m0s`, every element
+of `api.scriptPolicy` in order, and the exact UTF-8 file contents, with no added terminator. That
+policy includes the interpreter, environment, execution identity and systemd limits. A random unit
+name identifies an invocation. The local pin also checks device, inode and change time. Edits,
+replacement or policy changes invalidate the approval. Disabling or unlinking deletes the pins.
+
+Only files in `/etc/just-dashboard/hub-scripts` are considered. The host checks each directory and
+file for root ownership, no group or other writes and no symbolic links. It accepts regular files
+with one link, 1 to 65536 bytes, no control or formatting characters except LF and tab, at most
+128 directory entries in total. The dashboard rechecks link, switch, scope, account, pin and file
+after claiming the job and launches from the checked bytes. There are no parameter overrides.
+The transient systemd service runs `/bin/sh -s` as a dynamic user with a fixed PATH, private network
+and temporary storage, protected system and home paths, at most 32 tasks, 256 MiB and 50% of a CPU.
+
+`script.run` spends the destructive budget, allows one running job, and uses the standard command
+replay record. A disabled switch gives `capability_off`. A missing, changed or revoked definition gives
+`not_found`. Acceptance returns `succeeded` with `data: {"job":true}`. The `jobs` entry for that command
+uses `running` as its phase. Success has no payload. Failure reports only `data.reason`, including
+`budget` at the local deadline of 25 minutes (Hub waits 30), `invalid` on unsuccessful exit and
+`unsafe` on interruption. A restart stops the recorded unit and fails the job without replay. Output is discarded. The audit
+records `hub.command.script.run` and `hub.script.finish` by command and revision.
+
 ## 8. The dashboard side
 
 ### 8.1 `GET /api/v1/hub/hello`
@@ -2764,6 +2803,9 @@ else).
 | `DELETE /dashboard/hub` | `system.admin`, session only, `s.destructive` | Disconnect. `200 {"hubNotified": bool}`: whether the hub was told, since the link is cleared either way and a hub that was not still lists the server until it is removed there. Audited `hub.unlink` with `hubNotified` |
 | `POST /dashboard/hub/sync` | `system.admin` (an API key may) | A heartbeat now, then the status |
 | `DELETE /dashboard/hub/signin/{userId}` | `system.admin`, session only | Remove one account's sign-in grant (`204`). Audited `hub.signin.revoke` (section 9) |
+| `GET /dashboard/hub/scripts?serverId=…` | Local owner session, `maintain`, `script.run` on | Uncached `{serverId, identity, limits, scripts}`. Each script has `id`, `revision`, `source`, `saved` and `approved`. Audited `hub.script.review` |
+| `PUT /dashboard/hub/scripts/{id}` | Same | `{serverId, revision, approved}`. Save with false, approve a saved revision with true. `204`, or `409` on a stale review. Audited `hub.script.save` or `hub.script.approve` |
+| `DELETE /dashboard/hub/scripts/{id}?serverId=…&revision=…` | Same | Forget the matching pin, leaving the file alone. `204`. Audited `hub.script.revoke` |
 | `PUT /dashboard/hub/capabilities/{name}` `{"on": bool}` | `system.admin`, session only, never a hub session, never the assistant | Turn one capability of protocol 2 on or off for the stored link (7.5), then the status. `404 not_found` for a name this build does not offer, `409 not_linked` with no link, `403 hub_link_disabled` with `JD_HUB_LINK=false`. Audited `hub.capability.on` or `hub.capability.off`, the name as the target, `changed` in the detail |
 
 "Session only" means an API key is refused with `403 session_required` (`httpx.RequireSession`): an API key
@@ -2899,6 +2941,7 @@ only the ones its state allows, as the table after it says.
 | `admin.fingerprint` | | The hub link identity's fingerprint, once it exists |
 | `admin.testOrigin` | | Only when `JD_HUB_LINK_TEST_ORIGIN` is set |
 | `admin.request` | | When pending. `hubMachine` is the hub node 2.2 step 8 found, left out when it was not checked |
+| `admin.link.canManageScripts` | | True only for the original administrator in a local session when this build offers `script.run`. Only this session may also change its switch |
 | `admin.link.capabilities` | | Protocol 2 (7.5): every capability this build offers, in the table's order, as `{"name", "words", "honest", "on", "by"?, "since"?}`, with who turned it on and when while it is on. Absent when the build offers none |
 | `admin.link` | | When linked. `lastSnapshot` is the exact body of the last heartbeat sent, so the page shows what is shared and not a description of it. `linkedBy` is the account that connected, or `cli`. `hubMachine` is the pinned hub node (2.4), left out until one is recorded. The page shows each `hubKeys[].fingerprint` with "compare with the key fingerprint on the hub's Settings page". `lastError` is the last heartbeat's failure, else the last command poll's; a poll's failure is cleared once a poll has been held 2 seconds, since the hub answers a failure at once and holds only a poll it took (4.4) |
 | `admin.lastOutcome` | | When unlinked and the last request ended without a link: `denied`, `expired` or `failed`; or the last link was removed in the hub (8.9): `removed`, with the message "the server was removed in the hub" |
@@ -2983,7 +3026,7 @@ All link state is in the `settings` table, under `hub.link.*`. Only the identity
 | `hub.link.sequence` | The request counter. One for the life of the identity, never reset, raised to `max(stored + 1, unix milliseconds)` (3.1) |
 | `hub.link.update-policy`, `hub.link.update-attempt` | The update policy the hub set, and the last version it was tried for |
 | `hub.link.outcome`, `hub.link.status` | Why the last request ended; the last heartbeat time and the last heartbeat and poll errors |
-| `hub.link.capabilities` | Protocol 2: the link's server id and the capabilities that are on for it, each with who turned it on and when (7.5). Deleted in the transaction that ends the link, and ignored for any other link |
+| `hub.link.capabilities` | Protocol 2: the link's server id and the capabilities that are on for it, each with who turned it on and when (7.5), and for `script.run` the local revision pins (7.13). Deleted in the transaction that ends the link, and ignored for any other link |
 | `hub.link.view` | The last heartbeat reply's `fleet`, `notices` and `signIn`, with the time received. Not secret, cleared with the link. Written only inside the transaction that checks the link is still the one the heartbeat was sent for (8.9) |
 
 Three keys of protocol 2 are the server's rather than the link's. They are kept outside `hub.link.*` on purpose, so
@@ -3502,7 +3545,7 @@ route that carries it and fails when one in the table does not.
 | The assistant's provider keys | `PUT /assistant/providers/{preset}` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
 | The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
-| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}` |
+| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}`, `GET /dashboard/hub/scripts`, `PUT /dashboard/hub/scripts/{id}`, `DELETE /dashboard/hub/scripts/{id}` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config` |
 

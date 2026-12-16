@@ -281,7 +281,12 @@ A change that weakens any of these has to say so explicitly.
    typed into that window instead (`commandForTerminal`), so that an upgrade restarting Docker does not stop it
    halfway; its kind, and the Allow that kind needs, are still the line's own. A password a command asks for is never the model's to type: the person types it into the
    window from the chat (`POST /assistant/chats/{chat}/terminal`), and it reaches no provider, saved line or audit
-   entry. Do not add a third kind of request-defined shell or a stored shell this list does not name, and do not
+   entry. Hub's `script.run` accepts only a local ID and a digest. The host reads a root-installed file
+   under a fixed directory with ownership and link checks on each component, then sends its approved
+   bytes to a fixed `/bin/sh -s` by stdin in a restricted transient service. The approval store contains
+   only pins. Neither route nor command accepts shell source, an interpreter, a path, arguments or an
+   environment. See [protocol 7.13](../backend/hub-link-protocol.md#713-approved-scripts).
+   Do not add a third kind of request-defined shell or a stored shell this list does not name, and do not
    "fix" one of them into an argv. A git clone's parent and an
    `init` target go through `gitx.ResolveDir` against `JD_GIT_ROOTS` — the Git page's own boundary — and a
    clone can only create a directory that does not exist. Terminal startup also uses
@@ -571,12 +576,17 @@ A change that weakens any of these has to say so explicitly.
     scope chosen and enforced on this server; each is audited as `hub:<hub name>` whatever its outcome, and
     draws on its own destructive budget. **Protocol 2 is a deliberate widening, approved by the owner** (the
     hub's Decision D10 of 4 December 2026): it lets a hub ask for what protocol 1 promised it never touches,
-    each behind one of seven capabilities, `packages`, `reboot`, `ssh.keys` (which amounts to a shell on the
-    server, and its switch says so), `backups.partner`, `backups.verify`, `apps.transfer` and `apps.deploy`
+    each behind one of the named capabilities, `packages`, `reboot`, `ssh.keys` (which amounts to a shell on the
+    server, and its switch says so), `backups.partner`, `backups.verify`, `apps.transfer`, `apps.deploy` and `script.run`
     (protocol 7.5). Each is off on every server until an administrator turns it on in a browser session of
     this dashboard (never an API key, a hub sign-in session or the assistant), audited `hub.capability.on` and
     `hub.capability.off`; a kind of protocol 2 whose capability is off is refused before its arguments are
-    read; turning one off never undoes what was done, and unlinking turns every one off. `ssh.keys` reaches only
+    read; turning one off never undoes what was done, and unlinking turns every one off.
+    `script.run` also requires the enabled bootstrap administrator (user 1) for approval, a local session
+    for its switch and every review, `maintain` for every run, and a separate save and approval on the
+    same link. The destructive budget, one running job, a 25-minute deadline and the unprivileged systemd
+    policy bound execution. A file or policy change invalidates the pin. Disable or unlink deletes it.
+    No script body, command output or raw error is sent to the hub. `ssh.keys` reaches only
     `root` and accounts with a login shell and a UID of 1000 or more, never the dashboard's own (`jdpeer-*`, the
     account it runs as), writes a public key line held to exact rules with no options, and refuses to remove a
     key that would leave an account no other way in over SSH (protocol 7.9.2). No secret passes
@@ -762,7 +772,7 @@ either names a route the router does not refuse, or leaves one out:
 | The assistant's provider keys | `PUT /assistant/providers/{preset}` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
 | The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
-| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}` |
+| The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}`, `GET /dashboard/hub/scripts`, `PUT /dashboard/hub/scripts/{id}`, `DELETE /dashboard/hub/scripts/{id}` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config` |
 
