@@ -147,7 +147,9 @@ entry with no version bump is every install permanently offering itself an updat
 Use the compiler in the release Dockerfile for local builds and dependency reports. The module
 minimum is Go 1.26.11. The shipping build uses Go 1.26.12 for its HTTP and multipart fixes.
 Use `export GOTOOLCHAIN=go1.26.12` with an older local Go installation. The dependency check
-reads the compiler version directly from the backend Dockerfile.
+reads the compiler version directly from the backend Dockerfile. It stops if the file does not
+name exactly one Go build image with a full version. The Docker import check uses the production
+Linux target with cgo disabled.
 
 Before the release is cut, run `scripts/deps-check.sh` (it needs the network): `govulncheck` over the
 backend, `bun audit` over the frontend, and the direct modules and packages that are behind. It fails on

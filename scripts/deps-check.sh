@@ -34,8 +34,12 @@ section() { printf '\n== %s ==\n' "$*"; }
 
 # Check the standard library in the production compiler even when the
 # developer's Go is the older minimum the module accepts.
-compiler=$(sed -nE 's/^FROM golang:([0-9.]+)-.*/go\1/p' backend/Dockerfile)
-if [ -n "$compiler" ]; then export GOTOOLCHAIN="$compiler"; fi
+compiler=$(sed -nE 's/^FROM[[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?golang:([0-9]+\.[0-9]+\.[0-9]+)([-@[:space:]].*)?$/go\2/p' backend/Dockerfile)
+if ! [[ "$compiler" =~ ^go[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	echo "Expected one fully versioned Go build image in backend/Dockerfile." >&2
+	exit 1
+fi
+export GOTOOLCHAIN="$compiler"
 
 section "Advisories that reach the backend (govulncheck)"
 report=$(cd backend && go run golang.org/x/vuln/cmd/govulncheck@latest ./... 2>&1)
@@ -57,7 +61,7 @@ client_only_overlay_report() {
 		selected && $1 == "Fixed" && $2 == "in:" { fixed++; if ($3 != "N/A") bad=1 }
 		END { exit !(found == 1 && fixed == 1 && !bad) }
 	' <<<"$report" || return 1
-	deps=$(cd backend && go list -deps ./...) || return 1
+	deps=$(cd backend && GOOS=linux CGO_ENABLED=0 go list -deps ./...) || return 1
 	awk '
 		$0 == "github.com/docker/docker/client" { client=1 }
 		/^github[.]com\/docker\/docker\/(api(\/|$)|client$|pkg\/stdcopy$)/ { next }
