@@ -156,6 +156,12 @@ def problems(text):
 
 
 class ComposeBindsTest(unittest.TestCase):
+    def test_nginx_and_the_backend_share_the_configured_wake_directory(self):
+        backend = services(COMPOSE.read_text())["backend"]
+        directory = environment(backend)["JD_WAKE_SOCKET_DIR"]
+        self.assertEqual(directory, "${JD_WAKE_SOCKET_DIR:-/run/just-dashboard}")
+        self.assertIn(f"{directory}:{directory}", items(section(backend, "volumes")[1]))
+
     def test_the_shipped_stack_binds_nothing_but_caddy_on_a_routable_address(self):
         self.assertEqual(problems(COMPOSE.read_text()), [])
 

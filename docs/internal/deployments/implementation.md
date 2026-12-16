@@ -1452,8 +1452,8 @@ only renderer/executor/validation authority for their feature.
   the runtime was stopped by hand, or the wake is not listening; the stretch is a row of
   `deploy_sleep_spans`, written before the route's `sleeping.on` switch and the stop. A release that
   sleeps has a route that wakes it (`DeploymentRoute.Sleep`): a request meeting the switch, or the
-  application not answering, is held by the proxy while the dashboard — asked over a Unix socket only the
-  proxy reaches, answering only a peer that is nginx or Caddy — starts the container, waits for its own
+  application not answering, is held by the proxy while the dashboard — asked over the
+  [on-demand Unix socket](scale-to-zero.md#the-wake-socket) by nginx or Caddy — starts the container, waits for its own
   readiness checks and answers with its address; the proxy then sends the request on as it came, or
   serves the waking page past the hold (`min(wakeTimeoutSeconds, 30)`). Every run wakes a sleeping
   environment at its first step (`endSleep`), a stop only ends the stretch. The idle decision, the sleep

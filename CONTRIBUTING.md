@@ -868,12 +868,14 @@ never into `docs/audits/`.
   every page, its own container gone and the record holding only the test's requests (the replay never
   passes through the ingress); then a release that answers like the first and goes live. It numbers
   its environment far from any other and removes its containers.
-- Changes to scale-to-zero (`deploy/sleep.go`, `deploy/sleep_wake.go`, `proxysvc/deployment_sleep.go`,
+- Changes to scale-to-zero (`deploy/sleep.go`, `deploy/sleep_wake.go`, `deploy/sleep_socket.go`,
+  `proxysvc/deployment_sleep.go`, `proxysvc/deployment_wake.go`,
   `runtime.sleep`, or a route's wake) also run, as root on a Docker host,
   `JD_DEPLOY_LIVE=1 go test ./internal/proxysvc -run 'TestLiveDeploymentRouteWakesOnNginx|TestLiveDockerCaddyRouteWakes' -count=1 -v`
   — a real `traefik/whoami` behind the host's real nginx (a private prefix, its workers reading the
   test's folder) and behind a real `caddy:2-alpine`, with a wake socket of the test's: the first request
-  after a stop is answered by the application, a POST through the switch keeps its body, a visitor
+  after a stop is answered by the application (on nginx immediately after migrating the old
+  socket path), a POST through the switch keeps its body, a visitor
   without the route's password wakes nothing, a wake still starting is the waking page and nothing to
   wake is the route's 502 — and
   `JD_DEPLOY_LIVE=1 go test ./internal/api -run TestLiveSleepingDeploymentWakesOnTheFirstRequest -count=1 -v`,

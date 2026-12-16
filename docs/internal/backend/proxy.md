@@ -186,8 +186,9 @@
   - **The link is left as it was unless the save asks to enable.** The site form used to post
     `enable: true` for every save, so fixing one field of a disabled site put it back on the internet.
     `POST /proxy/sites/` takes `enable: "enable" | "keep"`; the old `true`/`false` still parse, and
-    `false` always meant keep (it declined to make a link and never removed one). A site that has a link
-    keeps it, relinked to the file being saved, and `SiteResult.enabled` says which it is.
+    `false` always meant keep (it declined to make a link and never removed one). A link resolving
+    to the file being saved stays in place, including a relative link. `SiteResult.enabled` reports
+    whether the site is enabled.
     `GET /proxy/sites/{name}` and every preview say whether nginx reads the file (`enabled`, from
     `SiteFile`: linked into sites-enabled under its own name or any other — a site linked as
     `sites-enabled/010-app` is enabled, and a save neither stages nor makes a second link for it, which

@@ -329,6 +329,9 @@ type SleepProxy interface {
 	RefreshDeploymentRoute(context.Context, string) (string, error)
 	WakeSockets(context.Context) ([]proxysvc.WakeSocket, error)
 	WakeSocketReached(context.Context, proxysvc.WakeSocket) bool
+	LegacyWakeSocket() string
+	NginxRouteWake(string) (string, error)
+	MigrateNginxWake(context.Context, string) error
 }
 
 // Sleeper puts idle environments to sleep and wakes them.
@@ -406,14 +409,13 @@ func (s *Sleeper) Start(ctx context.Context) {
 	safego.Go(ctx, nil, "deployment sleep", func(ctx context.Context) {
 		ticker := time.NewTicker(s.interval)
 		defer ticker.Stop()
+		defer s.Close()
 		for {
 			pass, cancel := context.WithTimeout(ctx, 5*time.Minute)
-			s.sockets.ensure(pass)
 			s.Tick(pass)
 			cancel()
 			select {
 			case <-ctx.Done():
-				s.sockets.close()
 				return
 			case <-ticker.C:
 			}
@@ -448,17 +450,21 @@ func (s *Sleeper) warmer() RuntimeWarmer {
 	return warmer
 }
 
-// sleepCandidate is an environment with a live release.
+// sleepCandidate has a live release or an open stretch to reconcile.
 type sleepCandidate struct {
 	SleepEnvironment
 	Kind      EnvironmentKind
 	ReleaseID int64
+	SpanID    int64
+	Archived  bool
 }
 
 func (s *Sleeper) candidates(ctx context.Context) ([]sleepCandidate, error) {
-	rows, err := s.executor.store.db.QueryContext(ctx, `SELECT e.id, e.project_id, p.name, e.kind, e.live_release_id
+	rows, err := s.executor.store.db.QueryContext(ctx, `SELECT e.id, e.project_id, p.name, e.kind, e.live_release_id,
+		COALESCE(span.id, 0), e.archived_at != 0 OR p.archived_at != 0
 		FROM deploy_environments e JOIN deploy_projects p ON p.id = e.project_id
-		WHERE e.archived_at = 0 AND p.archived_at = 0 AND e.live_release_id > 0 ORDER BY e.id`)
+		LEFT JOIN deploy_sleep_spans span ON span.environment_id = e.id AND span.woke_at = 0
+		WHERE e.live_release_id > 0 OR span.id IS NOT NULL ORDER BY e.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -466,7 +472,7 @@ func (s *Sleeper) candidates(ctx context.Context) ([]sleepCandidate, error) {
 	out := []sleepCandidate{}
 	for rows.Next() {
 		var c sleepCandidate
-		if err := rows.Scan(&c.EnvironmentID, &c.ProjectID, &c.Project, &c.Kind, &c.ReleaseID); err != nil {
+		if err := rows.Scan(&c.EnvironmentID, &c.ProjectID, &c.Project, &c.Kind, &c.ReleaseID, &c.SpanID, &c.Archived); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -498,14 +504,19 @@ func (s *Sleeper) planFor(ctx context.Context, releaseID int64) (*SleepPlan, run
 }
 
 func (s *Sleeper) cachedPlan(ctx context.Context, releaseID int64) *SleepPlan {
+	plan, _ := s.readPlan(ctx, releaseID)
+	return plan
+}
+
+func (s *Sleeper) readPlan(ctx context.Context, releaseID int64) (*SleepPlan, error) {
 	s.mu.Lock()
 	plan, ok := s.plans[releaseID]
 	s.mu.Unlock()
 	if ok {
-		return plan
+		return plan, nil
 	}
-	plan, _, _ = s.planFor(ctx, releaseID)
-	return plan
+	plan, _, err := s.planFor(ctx, releaseID)
+	return plan, err
 }
 
 func (s *Sleeper) decide(environmentID int64, decision SleepDecision) {
@@ -525,28 +536,50 @@ func (s *Sleeper) Decision(environmentID int64) (SleepDecision, bool) {
 	return decision, ok
 }
 
-// Tick is one pass over every environment with a live release.
-func (s *Sleeper) Tick(ctx context.Context) {
+// An open stretch needs its wake even if sleep was switched off or the
+// project archived. Never retire a listener on an incomplete reading.
+func (s *Sleeper) listen(ctx context.Context) []sleepCandidate {
+	if s == nil || s.executor == nil || s.executor.store == nil {
+		return nil
+	}
 	candidates, err := s.candidates(ctx)
 	if err != nil {
 		s.log.Warn("environments that sleep could not be read", "error", err)
-		return
+		return nil
 	}
+	var routes []SleepEnvironment
+	complete := true
+	for _, candidate := range candidates {
+		if candidate.SpanID == 0 {
+			plan, err := s.readPlan(ctx, candidate.ReleaseID)
+			if err != nil {
+				complete = false
+				s.log.Warn("a live release's sleep plan could not be read", "release", candidate.ReleaseID, "error", err)
+				continue
+			}
+			if !plan.on() {
+				continue
+			}
+		}
+		routes = append(routes, candidate.SleepEnvironment)
+	}
+	s.sockets.ensure(ctx, routes, complete)
+	return candidates
+}
+
+// Tick opens the required listeners before any idle decision.
+func (s *Sleeper) Tick(ctx context.Context) {
+	candidates := s.listen(ctx)
 	for _, candidate := range candidates {
 		if ctx.Err() != nil {
 			return
 		}
+		if candidate.SpanID != 0 {
+			s.reconcileAsleep(ctx, candidate)
+			continue
+		}
 		plan := s.cachedPlan(ctx, candidate.ReleaseID)
-		span, err := s.executor.store.OpenSleepSpan(ctx, candidate.EnvironmentID)
-		if err != nil {
-			s.log.Warn("an environment's sleep could not be read", "environment", candidate.EnvironmentID, "error", err)
-			continue
-		}
-		if span != nil {
-			s.reconcileAsleep(ctx, candidate, *span)
-			continue
-		}
-		if !plan.on() {
+		if candidate.Archived || !plan.on() {
 			continue
 		}
 		s.consider(ctx, candidate, plan)
@@ -556,13 +589,13 @@ func (s *Sleeper) Tick(ctx context.Context) {
 // reconcileAsleep closes a stretch the environment is no longer in: its
 // release is no longer the live one, or its container is running again —
 // started by hand, or by a Docker restart policy after a daemon restart.
-func (s *Sleeper) reconcileAsleep(ctx context.Context, candidate sleepCandidate, span SleepSpan) {
+func (s *Sleeper) reconcileAsleep(ctx context.Context, candidate sleepCandidate) {
 	lock := s.environmentLock(candidate.EnvironmentID)
 	lock.Lock()
 	defer lock.Unlock()
 	route := deploymentRouteName(candidate.EnvironmentID)
-	current, err := s.executor.store.OpenSleepSpan(ctx, candidate.EnvironmentID)
-	if err != nil || current == nil || current.ID != span.ID {
+	span, err := s.executor.store.OpenSleepSpan(ctx, candidate.EnvironmentID)
+	if err != nil || span == nil || span.ID != candidate.SpanID {
 		return
 	}
 	reason := ""

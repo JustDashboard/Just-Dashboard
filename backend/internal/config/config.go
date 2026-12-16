@@ -70,6 +70,7 @@ type Config struct {
 	FileRoots     []string
 	LogRoots      []string
 	NginxDir      string
+	WakeSocketDir string
 	CaddyFile     string
 	// IngressContainer names the Caddy container deployment domains are
 	// served through when discovery cannot choose it: one bound to a single
@@ -192,6 +193,7 @@ func Load() (*Config, error) {
 		FileRoots:        envList("JD_FILE_ROOTS", "/"),
 		LogRoots:         envList("JD_LOG_ROOTS", "/var/log"),
 		NginxDir:         env("JD_NGINX_DIR", "/etc/nginx"),
+		WakeSocketDir:    env("JD_WAKE_SOCKET_DIR", "/run/just-dashboard"),
 		CaddyFile:        env("JD_CADDYFILE", "/etc/caddy/Caddyfile"),
 		IngressContainer: env("JD_INGRESS_CONTAINER", ""),
 		ComposeRoots:     envList("JD_COMPOSE_ROOTS", "/opt,/srv,/home"),

@@ -121,6 +121,11 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   publishes on its own tailnet name, or a deployment on the dashboard's own domain, are never sent it: browsers send
   a cookie to every port of its name, so the dashboard's proxy takes it out before the app sees the
   request. Upgrading signs nobody out.
+- **Sleep when idle** opens a Unix socket only while a live release can sleep or an app is asleep.
+  Host nginx uses `/run/just-dashboard/wake.sock` by default. Docker Caddy uses its own volume.
+  The socket allows local connections so an unprivileged worker can use it. The dashboard checks
+  the peer process name for nginx or Caddy. A wake can only start an app asleep by design, the
+  same action a visit to its domain triggers.
 - A container port bound to `127.0.0.1` stays on this server unless an administrator shares it on the
   tailnet from the Docker pages. A share is served by Tailscale on this server's tailnet name alone,
   never funnelled to the internet, is audited, and is withdrawn while the container it follows is not

@@ -324,7 +324,9 @@ wakes anything past the sign-in. A 401 from the wake is the route's `waking.html
 else its 502 page or Caddy's. The switch is a file like maintenance's, written and removed with `docker
 exec`, and the socket is the dashboard's, created at the host path of this container's own `/config`
 mount (`dockerCaddy.ConfigSource`) and checked from inside the container (`test -S`) before anything is
-put to sleep behind it. After a wake the route is brought to the container's address
+put to sleep behind it. The sleeper needs the socket only while a live plan enables sleep or a
+stretch is open. `JD_WAKE_SOCKET_DIR` and the route migration apply only to host nginx.
+After a wake the route is brought to the container's address
 (`RefreshDeploymentRoute`: the two containers inspected, the network joined if Caddy left it, the route
 rewritten and reloaded only when the address changed). The reconcile pass skips a stopped target, as
 before, so a sleeping route is left as it is.
