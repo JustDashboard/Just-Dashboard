@@ -356,6 +356,10 @@ anywhere reads *Sign in on this server itself to do this* (`HUB_SESSION_REFUSED`
 `admin.link.capabilities` as a switch with the server's label and explanation. The public site check
 uses `PUT /dashboard/hub/capabilities/{name}` with `site.check`. It starts off and the command
 also needs the `operate` or `maintain` scope ([protocol](../../backend/hub-link-protocol.md) §7.11).
+The same route and scopes apply to `logs.drain`. Its explanation says that turning the switch off
+leaves [the managed drain](../../deployments/log-drains.md#the-linked-hubs-drain) running.
+The scope preview lists log drain status from `operate` up. The hub's *Never sent in the heartbeat*
+list excludes log records from that report. The drain sends records in separate requests.
 
 Only `admin.link.canManageScripts` lets the original administrator control `script.run`. On a live
 Maintain link with that switch on, `components/hub-link/scripts-panel.tsx` fetches the local definitions

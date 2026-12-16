@@ -257,6 +257,13 @@ const CAPABILITIES: HubLinkCapability[] = [
     since: ago(3_600_000),
   },
   {
+    name: "logs.drain",
+    words: "Send this server's deployment logs to the hub",
+    honest:
+      "The hub can collect every project's output and HTTP requests, including any secrets in them. Turning this off leaves the drain running. Pause or remove it in Deployments, Log drains, or disconnect the hub.",
+    on: false,
+  },
+  {
     name: "site.check",
     words: "Check public sites for the hub",
     honest:
@@ -598,12 +605,14 @@ test("?connect= fills in the hub, says so, shows its machine, chooses no scope, 
   await expect(sends.getByText(/project names/)).toBeVisible()
   // A hub is also told what each server needs: names from operate up, counts at every scope.
   await expect(sends.getByText("Certificate names, days left and issuers")).toBeVisible()
+  await expect(sends.getByText("Log drain status when its switch is on")).toBeVisible()
   await scopeCard(page, "Observe").click()
   await expect(sends.getByText("At Observe")).toBeVisible()
   await expect(sends.getByText(/project names/)).toHaveCount(0)
   await expect(sends.getByText("Certificate names, days left and issuers")).toHaveCount(0)
   await expect(sends.getByText("Sign-in counts for the last day, never who")).toBeVisible()
-  await expect(sends.getByText("Never sent")).toBeVisible()
+  await expect(sends.getByText("Log drain status when its switch is on")).toHaveCount(0)
+  await expect(sends.getByText("Never sent in the heartbeat")).toBeVisible()
   await expect(
     page.getByText("sudo ./scripts/manage.sh hub connect https://hub.tailed39ba.ts.net"),
   ).toBeVisible()
@@ -1551,6 +1560,9 @@ test("linked: each capability the build offers is a switch, said in its own word
   const reboot = panel.getByRole("switch", { name: "Reboot this server" })
   const keys = panel.getByRole("switch", { name: "Add and remove SSH keys of this server's users" })
   const sites = panel.getByRole("switch", { name: "Check public sites for the hub" })
+  const logs = panel.getByRole("switch", { name: "Send this server's deployment logs to the hub" })
+  await expect(logs).not.toBeChecked()
+  await expect(panel).toContainText("Turning this off leaves the drain running.")
   await expect(sites).not.toBeChecked()
   await expect(panel).toContainText("It never opens a private, loopback or tailnet address.")
   await expect(reboot).not.toBeChecked()
@@ -1569,6 +1581,8 @@ test("linked: each capability the build offers is a switch, said in its own word
   await expect(keys).not.toBeChecked()
   await sites.click()
   await expect(sites).toBeChecked()
+  await logs.click()
+  await expect(logs).toBeChecked()
   expect(await height()).toBe(before)
   expect(
     world.calls.map((call) => `${call.method} ${call.path} ${JSON.stringify(call.body)}`),
@@ -1576,6 +1590,7 @@ test("linked: each capability the build offers is a switch, said in its own word
     'PUT /dashboard/hub/capabilities/reboot {"on":true}',
     'PUT /dashboard/hub/capabilities/ssh.keys {"on":false}',
     'PUT /dashboard/hub/capabilities/site.check {"on":true}',
+    'PUT /dashboard/hub/capabilities/logs.drain {"on":true}',
   ])
   expect(await unnamedControls(page)).toEqual([])
   expect(await scrollsSideways(page)).toBe(false)

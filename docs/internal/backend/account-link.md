@@ -179,6 +179,9 @@ Rows from before the columns existed have no result and are never sent. A result
 **Each link's kinds.** `Options.Kinds` gives an instance kinds of its own beside the nine; the account link passes
 none, so a kind of the hub link's protocol 2, however correctly the site signs it, is refused at step 10 as a kind
 this dashboard does not run (`TestAProtocol2KindIsNotOneTheAccountLinkRuns`, invariant 12).
+The shared canonical format allows the hub drain's one ordered stream pair, but no account command
+accepts that shape. The audit withholds arguments until verification and parsing succeed. Kinds marked
+`SensitiveArgs` omit arguments even then. This also protects a hub token in a misdirected command.
 
 ## Configuration
 

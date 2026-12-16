@@ -49,6 +49,7 @@ const HUB_NAMED: SharedItem[] = [
   { key: "certificates", label: "certificate names, days left and issuers" },
   { key: "scans", label: "image scan findings you can fix, per deployment" },
   { key: "backupJobs", label: "each backup job's target, encryption, size and last restore test" },
+  { key: "logDrain", label: "log drain status when its switch is on" },
 ]
 
 /**
@@ -106,6 +107,8 @@ const COMMAND_WORDS: Record<string, string> = {
   "stack.restart": "Restart a stack",
   "backup.run": "Run a backup job",
   "script.run": "Run an approved script",
+  "logs.drain.set": "Set up the hub's log drain",
+  "logs.drain.remove": "Remove the hub's log drain",
   "dashboard.update.install": "Install a dashboard update",
   "dashboard.update.policy": "Set the automatic-update policy",
   "dashboard.restart": "Restart the dashboard",

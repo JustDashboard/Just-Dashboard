@@ -62,8 +62,8 @@ The hooks the hub link uses:
 | `Admit` | Before anything is sent on a stored link: an idle link sends nothing, the URL rule as it applies to a stored link, and the hub node check (both below). It replaces the account link's "still `JD_ACCOUNT_URL`" check everywhere that check ran (the top loop, the heartbeat, a manual sync, whether an unlink tells anyone) and also runs before every command poll and every result. Its refusals (an idle link) wrap `accountlink.ErrIdle` as well as `hublink.ErrURLRefused`; any other error is a check that failed this time, which the engine counts as a failed exchange. A manual sync (`SyncNow`) answers with a refusal and puts any other error on the status as a failed heartbeat. Hub sign-in asks `admitRule`, the same without the node check, on every use of a hub session |
 | `BeforePoll` | The hub node check before every poll of a pending request, in whichever process polls it. A `*RequestEndedError` ends the request as failed and nothing is sent |
 | `OnReply` | Decodes and checks `fleet`, `notices` and `signIn`, and returns the write the engine runs inside the heartbeat's own transaction, only while the link is still the one it was sent for: it caches them in `hub.link.view` and ends every sign-in grant whose hub user the reply no longer offers, and audits those ends once that transaction commits. A reply that does not decode strictly fails the heartbeat and nothing in it is used |
-| `OnClear` | In the same transaction that ends a link (disconnect, removal in the hub) or stores a new one: deletes `hub.link.view`, `hub.link.capabilities` (every capability off), every sign-in grant and ticket record, and every hub session. What it returns runs after the commit (the audit entries) |
-| `HeartbeatExtra` | Adds protocol 2's keys (`keys.go`: `protocolVersions`, `capabilities`, `jobs`, from `operate` up `backupJobs` and, while `backups.partner` is on, `backupPeers`, and at `maintain` while `ssh.keys` is on `ssh`), then the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
+| `OnClear` | In the same transaction that ends a link (disconnect, removal in the hub) or stores a new one: deletes `hub.link.view`, `hub.link.capabilities` (every capability off), the hub's log drain, every sign-in grant and ticket record, and every hub session. After commit the dashboard reloads the drains if needed and writes the audit entries |
+| `HeartbeatExtra` | Adds protocol 2's keys (`keys.go`: `protocolVersions`, `capabilities`, `jobs`, from `operate` up `backupJobs` and the enabled features' `backupPeers`, `apps` and `logDrain`, and at `maintain` the enabled features' `ssh` and `approvedScripts`), then the fleet fields `os`, `signins` and, from `operate` up, `certificates` and `imageScans` (protocol 5.4, `fleet.go`), and with `JD_HUB_SIGNIN=true` `signIn: {grants: [...]}`; the engine keeps such keys whole and cuts the snapshot's lists to make room. None of them is in `accountlink.Snapshot`, so the account link never sends them |
 
 ## Files
 
@@ -89,6 +89,7 @@ The hooks the hub link uses:
 | `kind_patch.go` | `packages.upgrade` (7.9.1): `PatchHost`, the plan, the job that follows the Packages page's job and re-attaches after a restart, `refreshOSUpdates` |
 | `kind_reboot.go` | `host.reboot` (7.9.1): the order before the reboot (`rebootInTurn`), and the checks right before it, and the settling after the boot by the boot's name |
 | `scripts.go`, `kind_script.go` | Owner approvals for `script.run`, the `approvedScripts` key and the job (7.13). `api/handlers_hub_scripts.go` gates local review and `api/hub_scripts.go` opens and runs the definition |
+| `kind_log_drain.go` | The two `logs.drain.*` commands, `logDrain` status and the delivery checks shared with `logdrain/hub.go` via `api/hub_log_drain.go` |
 | `kind_backup_verify.go` | `backup.verify` (7.9.4): its argument check and `BackupVerifyHost`, which `api/hub_backup_verify.go` implements |
 | `kind_backup_peers.go` | Backup partners (7.9.3): the four `backup.peer.*` kinds, their argument rules, the `BackupPeersHost` they call (`Options.BackupPeers`, from `api/hub_backup_peers.go`), `backupPeers` (7.8.4), and `ServerName`, the keeper's name from the fleet. The host's half is the `backuppeers` package (the sender's sealed key, the keeper's accounts, folders and usage) and `netsec/sshd_peers.go` (the Match blocks' drop-in) |
 | `kind_apps.go` | The kinds of hub 0.8 (7.10): `AppsHost`, their arguments, their `data`, the 48 KiB checks; the host is `Options.Apps` |
@@ -255,6 +256,7 @@ with kinds only tests register (`Options.TestKinds`), and each kind arrives in t
 `backup.peer.*` kinds with the `backupPeers` key (7.9.3, `kind_backup_peers.go`); and the kinds of hub 0.8 that are
 built (below, protocol 7.10, `kind_apps.go`). Hub 1.4 adds `site.check` (7.11).
 Approved scripts use `kind_script.go` and `scripts.go` (7.13).
+The `logs.drain.*` kinds add the `logDrain` key (7.12, `kind_log_drain.go`).
 
 **The kind set is each link's own.** `accountlink.Options.Kinds` is the instance's own kinds beside the nine of
 7.1; the account link passes none, so `verify` refuses any other kind at step 10 whoever signed it
@@ -299,8 +301,17 @@ to dialing, the TLS handshake and reading the final body. The URL's hostname rem
 host and TLS name. Only a matching status and a nonempty word cause a body read, capped at 1 MiB.
 A blocked address, a network error and a failed expectation are observations in `data`. No response
 body, headers, resolved addresses or raw network error travel back. The audit action is
-`hub.command.site.check`. Like other commands, the local audit includes the supplied arguments,
+`hub.command.site.check`. For verified checks the local audit includes the arguments,
 so use public URLs without secrets.
+
+**Deployment logs.** The [wire contract](hub-link-protocol.md#712-deployment-log-drain) allows only
+the linked hub's HTTPS log ingest address and its fixed pair of streams. The command transaction
+checks the link id, link time, scope and switch again. The manager reloads after commit.
+`SendLogs` applies the link's admission checks even to a reused connection. A test or batch gets
+only an HTTP status back so a peer cannot echo a header into the page, heartbeat or audit.
+The switch controls setup, removal and status reporting. It can be turned off while the
+[drain](../deployments/log-drains.md#the-linked-hubs-drain) keeps delivering.
+`kind_log_drain_test.go` covers signed commands, status, refusals, the node pin and all unlink paths.
 
 **Patch in turn** (7.9.1, `kind_patch.go`, `kind_reboot.go`, `api/hub_patch.go`). `packages.upgrade` plans with
 the Packages page's check and `UpgradeCommand` (refusing `not_supported` and `busy`, including while a person's
@@ -503,6 +514,8 @@ type Kind struct {
 	Parse      func(args map[string]any) (any, error)
 	Run        func(ctx context.Context, c CommandContext, args any) (Answer, error)
 	Target     func(args any) string // the audit target; nil leaves it empty
+	AuditAction string // optional build-defined action name
+	SensitiveArgs bool // omit arguments on every outcome
 	LargeData  bool                  // data may be 48 KiB
 }
 type Answer struct{ Output string; Data map[string]any }

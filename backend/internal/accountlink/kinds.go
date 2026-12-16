@@ -37,6 +37,10 @@ type Kind struct {
 	// Target is the audit entry's target: a job, a user, a key. Nil leaves it
 	// empty.
 	Target func(args any) string
+	// AuditAction overrides the default action with a build-defined name.
+	AuditAction string
+	// SensitiveArgs omits even malformed or unsigned arguments from audit.
+	SensitiveArgs bool
 	// LargeData lets a result's data use 48 KiB rather than 8 (section 7.3.1).
 	LargeData bool
 }
@@ -53,6 +57,7 @@ type CommandContext struct {
 	IssuedBy string
 	// ServerID is the link's server id, and Scope the scope held now.
 	ServerID string
+	LinkedAt time.Time
 	Scope    Scope
 	// Received is when the command arrived, on the protocol's clock.
 	Received time.Time

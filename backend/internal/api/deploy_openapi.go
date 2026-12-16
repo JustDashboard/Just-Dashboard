@@ -461,7 +461,7 @@ var deployOperations = map[string]deployOperation{
 	// Log drains.
 	"GET /deploy/log-drains":                 {Tag: "log drains", Summary: "List the log drains with what each has shipped.", Response: []logdrain.Drain(nil)},
 	"POST /deploy/log-drains":                {Tag: "log drains", Summary: "Add a log drain: an OTLP, Loki or JSON-lines endpoint with sealed headers.", Request: logdrain.Write{}, Response: logdrain.Drain{}, Status: http.StatusCreated},
-	"PUT /deploy/log-drains/{drain}":         {Tag: "log drains", Summary: "Update a log drain; headers left out are kept.", Request: logdrain.Write{}, Response: logdrain.Drain{}},
+	"PUT /deploy/log-drains/{drain}":         {Tag: "log drains", Summary: "Update a manual log drain. Headers left out are kept. Just Hub manages its own drain.", Request: logdrain.Write{}, Response: logdrain.Drain{}},
 	"PUT /deploy/log-drains/{drain}/enabled": {Tag: "log drains", Summary: "Switch a log drain on or off.", Request: enabledRequest{}, Response: logdrain.Drain{}},
 	"POST /deploy/log-drains/{drain}/test":   {Tag: "log drains", Summary: "Send a test batch to a log drain.", Response: shape{"ok": false}},
 	"DELETE /deploy/log-drains/{drain}":      {Tag: "log drains", Summary: "Remove a log drain.", Status: http.StatusNoContent},

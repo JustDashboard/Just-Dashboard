@@ -2095,6 +2095,9 @@ var addedColumns = []struct{ table, column, spec string }{
 	// link the request console draws beside a request's trace id. Drains
 	// made before had no traces to link to.
 	{"deploy_log_drains", "trace_url", "TEXT NOT NULL DEFAULT ''"},
+	// Only a signed setup command owns a drain. A matching name or
+	// endpoint on a drain a person made never grants the hub control.
+	{"deploy_log_drains", "hub_server_id", "TEXT NOT NULL DEFAULT ''"},
 	// A chat may be about a database connection, and one about the whole server
 	// may say which page it was opened from (sealed, as its title is). Chats
 	// saved before were neither.

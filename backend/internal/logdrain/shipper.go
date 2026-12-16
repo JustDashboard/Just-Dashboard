@@ -32,6 +32,7 @@ const (
 type shipper struct {
 	drain   Drain
 	headers []Header
+	sealed  string
 	store   *Store
 	client  *http.Client
 	host    string
@@ -47,7 +48,7 @@ type shipper struct {
 }
 
 func newShipper(row *drainRow, store *Store, client *http.Client, host string, log *slog.Logger) *shipper {
-	return &shipper{drain: row.Drain, headers: row.headers, store: store, client: client, host: host, log: log, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	return &shipper{drain: row.Drain, headers: row.headers, sealed: row.sealed, store: store, client: client, host: host, log: log, wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
 // wants says whether a record of this stream and project goes to the drain.
@@ -306,6 +307,9 @@ func post(ctx context.Context, client *http.Client, address string, headers []He
 	raw, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		message := strings.Join(strings.Fields(string(raw)), " ")
+		if _, managed := client.Transport.(hubTransport); managed {
+			return fmt.Errorf("the destination answered %d", response.StatusCode)
+		}
 		if len(message) > 200 {
 			message = message[:200] + "…"
 		}
