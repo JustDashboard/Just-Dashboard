@@ -144,11 +144,22 @@ version, and prints the skeleton. **`CHANGELOG.md` is generated — never edit i
 is the point: a version bumped with no changelog entry is a release nobody is told about, and a changelog
 entry with no version bump is every install permanently offering itself an update it already has.
 
+Use the compiler in the release Dockerfile for local builds and dependency reports. The module
+minimum is Go 1.26.11. The shipping build uses Go 1.26.12 for its HTTP and multipart fixes.
+Use `export GOTOOLCHAIN=go1.26.12` with an older local Go installation. The dependency check
+reads the compiler version directly from the backend Dockerfile.
+
 Before the release is cut, run `scripts/deps-check.sh` (it needs the network): `govulncheck` over the
 backend, `bun audit` over the frontend, and the direct modules and packages that are behind. It fails on
 an advisory that reaches the code unless the script lists it as accepted with the reason, which is only
 for an advisory with no fixed version (today the two daemon-side ones in `github.com/docker/docker`,
-which end when `internal/dockerx` moves to `github.com/moby/moby/client`). `release.sh` names it in the
+which end when `internal/dockerx` moves to `github.com/moby/moby/client`). The separate
+[Swarm overlay advisory](https://github.com/moby/moby/security/advisories/GHSA-6m9p-4h64-m6vh)
+is reported for the entire legacy Docker module. The check treats it as a host Engine finding only
+for v28.5.2+incompatible with no listed fix and a confirmed import graph confined to the client, API
+and stdcopy. A different version, any additional Docker package, a listed fix or a failed import
+check requires another review. Operators must patch their host Engine separately.
+`release.sh` names the dependency check in the
 steps it prints and does not run it, because a release must be cuttable offline;
 `scripts/test_deps_check.py` checks what it makes of a report.
 

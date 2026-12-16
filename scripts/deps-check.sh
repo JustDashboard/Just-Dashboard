@@ -32,6 +32,11 @@ accepted="GO-2026-4887 GO-2026-4883"
 status=0
 section() { printf '\n== %s ==\n' "$*"; }
 
+# Check the standard library in the production compiler even when the
+# developer's Go is the older minimum the module accepts.
+compiler=$(sed -nE 's/^FROM golang:([0-9.]+)-.*/go\1/p' backend/Dockerfile)
+if [ -n "$compiler" ]; then export GOTOOLCHAIN="$compiler"; fi
+
 section "Advisories that reach the backend (govulncheck)"
 report=$(cd backend && go run golang.org/x/vuln/cmd/govulncheck@latest ./... 2>&1)
 ran=$?
@@ -40,8 +45,33 @@ if [ "$ran" -ne 0 ] && ! grep -q '^Vulnerability #' <<<"$report"; then
 	echo "govulncheck did not run, so nothing is known about the backend." >&2
 	status=1
 fi
+# GO-2026-7067 is in the Engine's Swarm overlay driver. The Go database
+# reports the entire legacy module, whose last release contains the client
+# we use and has no fixed version. Do not carry this decision to a new
+# dependency graph, another version or a report that names a fix.
+client_only_overlay_report() {
+	local deps
+	awk '
+		/^Vulnerability #/ { selected = ($3 == "GO-2026-7067") }
+		selected && $1 == "Found" && $2 == "in:" { found++; if ($3 != "github.com/docker/docker@v28.5.2+incompatible") bad=1 }
+		selected && $1 == "Fixed" && $2 == "in:" { fixed++; if ($3 != "N/A") bad=1 }
+		END { exit !(found == 1 && fixed == 1 && !bad) }
+	' <<<"$report" || return 1
+	deps=$(cd backend && go list -deps ./...) || return 1
+	awk '
+		$0 == "github.com/docker/docker/client" { client=1 }
+		/^github[.]com\/docker\/docker\/(api(\/|$)|client$|pkg\/stdcopy$)/ { next }
+		/^github[.]com\/(docker\/docker|moby\/moby)(\/|$)/ { bad=1 }
+		END { exit !(client && !bad) }
+	' <<<"$deps"
+}
+
 unlisted=
 for id in $(grep -E '^Vulnerability #[0-9]+: ' <<<"$report" | grep -oE 'GO-[0-9]+-[0-9]+' | sort -u); do
+	if [ "$id" = GO-2026-7067 ] && client_only_overlay_report; then
+		echo "$id affects the Docker daemon. The dashboard uses this module as a client. Check the host Engine separately."
+		continue
+	fi
 	case " $accepted " in
 	*" $id "*) ;;
 	*) unlisted="$unlisted $id" ;;

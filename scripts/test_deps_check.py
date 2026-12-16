@@ -28,14 +28,15 @@ class DependencyCheckTest(unittest.TestCase):
         path.write_text("#!/bin/sh\n" + body)
         path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
-    def check(self, govulncheck, status=3, audit="exit 0"):
+    def check(self, govulncheck, status=3, audit="exit 0", deps=""):
         """Run the script with a go that reports this and a bun that audits so."""
         (self.bin / "report").write_text(govulncheck)
         self.tool(
             "go",
             'case "$1" in\n'
             f'run) cat "{self.bin}/report"; exit {status} ;;\n'
-            "list) echo example.com/module v1.0.0 '->' v1.1.0 ;;\n"
+            f'list) if [ "$2" = -deps ]; then echo "{deps}"; exit 0; fi; '
+            "echo example.com/module v1.0.0 '->' v1.1.0 ;;\n"
             "esac\n",
         )
         self.tool("bun", f'case "$1" in audit) {audit} ;; esac\n')
@@ -48,6 +49,24 @@ class DependencyCheckTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("example.com/module v1.0.0 -> v1.1.0", result.stdout)
+
+    def test_overlay_report_needs_the_legacy_client_and_no_fixed_version(self):
+        client = "github.com/docker/docker/client"
+        report = ADVISORY.format(id="GO-2026-7067", fixed="N/A").replace(
+            "example.com/module@v1.0.0", "github.com/docker/docker@v28.5.2+incompatible"
+        )
+        result = self.check(report, deps=client)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Check the host Engine", result.stdout)
+        for findings, deps in [
+            (report, ""),
+            (report, client + "\ngithub.com/docker/docker/libnetwork/drivers/overlay"),
+            (report, client + "\ngithub.com/moby/moby/v2/daemon"),
+            (report, client + "\ngithub.com/docker/docker/pkg/newsurface"),
+            (report.replace("N/A", "v28.5.3"), client),
+            (report.replace("v28.5.2", "v28.5.3"), client),
+        ]:
+            self.assertEqual(self.check(findings, deps=deps).returncode, 1)
 
     def test_an_advisory_that_is_not_listed_fails_and_is_named(self):
         result = self.check(
