@@ -138,11 +138,13 @@ func (o *backupRecoveryChecker) RecoveryReachable(ctx context.Context) error {
 }
 
 func moveContainerName(id int64, key string, checker bool) string {
-	role := "spare"
+	suffix := strings.ToLower(key[:12])
+	// The Docker page also recognises the checker by its name when
+	// labels are missing. Keep both name formats explicit.
 	if checker {
-		role = "restore"
+		return fmt.Sprintf("jd-restore-%d-%s", id, suffix)
 	}
-	return fmt.Sprintf("jd-%s-%d-%s", role, id, strings.ToLower(key[:12]))
+	return fmt.Sprintf("jd-spare-%d-%s", id, suffix)
 }
 
 // The marker is an empty directory beside the private archive, outside
