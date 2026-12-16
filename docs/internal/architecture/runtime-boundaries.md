@@ -157,7 +157,7 @@ there after Compose restarted the container, it went down again.
   Because `fn` runs more than once it must not do on its way out what can only be done once; the channel
   a `Stop` waits on is closed in `after`, which runs when the task has returned for good.
 - `safego.Once` is the same for work that is finished when it returns (a reconcile at boot, the
-  Remote Desktop and database upgrade recoveries), without the restart.
+  Remote Desktop and database upgrade recoveries and each requested backup), without the restart.
 - `defer safego.Recover(log, name)` is for a goroutine that must not be started twice or is one of
   many: a deployment worker (its lease lapses and the schedule's sweep reclaims the run, as for any
   worker that died), the kernel socket observer, the fan-out inside a loop's pass (one repository's

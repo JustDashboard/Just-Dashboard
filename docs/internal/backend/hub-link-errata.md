@@ -790,7 +790,7 @@ key-case, repeated-key and `next: null` cases that a struct decoder accepts.
   1.3. **Hub must (HUB httpx):** as stated. Test: a page load with `Sec-Fetch-Site: same-site` gets the page; an
   `/api/v1` POST with it gets `403 cross_site`.
 - **f. Backups started by the hub.** Protocol 7.1 `backup.run`: the trigger is `hub_link`. **JD must (JD-LINK):**
-  in `startBackupRun`, an actor starting `hub:` gives trigger `hub_link` and the failure log "backup started by
+  in `startBackupRunForCommand`, an actor starting `hub:` gives trigger `hub_link` and the failure log "backup started by
   Just Hub failed".
 - **g. `approveUrl` example.** Protocol 4.1 and 8.2 now show `/servers/add/?request=<id>`, and 4.2 says Just Hub
   sends its configured heartbeat interval (reconciliation.md errata E1 and E2, applied). Architecture 22 marks it

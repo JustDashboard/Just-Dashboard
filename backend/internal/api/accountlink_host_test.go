@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -887,5 +888,41 @@ func TestHubBackupReceiptBelongsToTheExactRun(t *testing.T) {
 	}
 	if b := backupsInfo(jobs, "original-link"); b.List[0].LastCommandID != "" {
 		t.Fatal("a subsequent run inherited a stale receipt")
+	}
+}
+
+func TestHubBackupFaultFailsOnlyItsOwnRunWithoutAReceipt(t *testing.T) {
+	// A real supervisor remembers the fault for half an hour, including
+	// for health checks in other tests run by this process.
+	if os.Getenv("JD_TEST_BACKUP_WORKER_FAULT") != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), "JD_TEST_BACKUP_WORKER_FAULT=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("backup fault test: %v\n%s", err, out)
+		}
+		return
+	}
+
+	s := testServer(t)
+	ctx := t.Context()
+	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "backupfault", auth.RoleAdmin)}
+	job, _ := fileBackupJob(t, s, admin, "interrupted", nil)
+	other, _ := fileBackupJob(t, s, admin, "unrelated", nil)
+	otherID, err := s.modules.backupStore.StartRun(ctx, other.ID, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.modules.backupRunner.WithLiveSQLite(func() []string { panic("snapshot fault fixture") })
+	if _, err := newHubAccountHost(s).RunHubBackup(ctx, "hub:ops", job.ID, "original-link", "01J0ZZZZZZZZZZZZZZZZZZZZZZ"); err != nil {
+		t.Fatal(err)
+	}
+	run := settledBackupRuns(t, s, job.ID, 1)[0]
+	if run.Status != backups.StatusFailed || run.EndedAt == nil || run.HubCommandID != "" || run.HubServerID != "" ||
+		strings.Contains(run.Log, "snapshot fault fixture") {
+		t.Fatalf("unexpected interrupted run: %+v", run)
+	}
+	live, err := s.modules.backupStore.Run(ctx, otherID)
+	if err != nil || live.Status != backups.StatusRunning {
+		t.Fatalf("unrelated backup affected: %+v (%v)", live, err)
 	}
 }
