@@ -151,7 +151,10 @@ coverage saves the profile, exposes a failed check, and retries to display succe
 ## Interrupted isolated Hub tests
 
 The [experimental Hub profile](../backend/hub-link.md#testing-exact-archive-recovery)
-also boots a private spare. Each container create records an empty
+also boots a private spare. The checker uses `jd-restore-<id>-<suffix>` and the spare uses
+`jd-spare-<id>-<suffix>`, with the verification ID and the first twelve characters of the
+owner key in lowercase. The Docker page also recognises the checker by its name when labels
+are missing. Each container create records an empty
 `.creating-<container-name>` directory beside the extracted data under
 `staging/restore-check-<owner-key>/`. A timeout or interrupted response can
 precede a successful daemon create. Startup and subsequent checks retry cleanup.

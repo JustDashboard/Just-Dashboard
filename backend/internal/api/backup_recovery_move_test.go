@@ -19,8 +19,9 @@ import (
 // receives an ID. A fresh recovery checker sees only the persisted owner,
 // row and workspace. The object becomes listable later on a second retry.
 func TestMoveRecoveryReconcilesDelayedCreateAcrossRestart(t *testing.T) {
-	for _, checker := range []bool{true, false} {
-		t.Run(moveContainerName(1, "ABC234567890", checker), func(t *testing.T) {
+	for _, role := range []string{"restore", "spare"} {
+		t.Run(role, func(t *testing.T) {
+			checker := role == "restore"
 			f := newVerifyFixture(t)
 			s := f.s
 			const key = "ABC234567890MORE"
@@ -37,7 +38,9 @@ func TestMoveRecoveryReconcilesDelayedCreateAcrossRestart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			name := moveContainerName(id, key, checker)
+			// Check the name sent to Docker and used on disk independently
+			// of the helper shared by creation and recovery.
+			name := fmt.Sprintf("jd-%s-%d-abc234567890", role, id)
 			marker := filepath.Join(workspace, ".creating-"+name)
 			image := "sha256:" + strings.Repeat("a", 64)
 			start, cancel := context.WithCancel(t.Context())
