@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import type { SiteSpec } from "@/lib/types"
 import { Page } from "@/components/page"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Tag } from "@/components/tag"
-import { newSiteHref, SITE_STEPS, target, type SiteStep } from "./validation"
+import { newSiteHref, SITE_STEPS, siteStep, target, type SiteStep } from "./validation"
 
 export const SITES = { href: "/proxy/sites", label: "Sites" }
 
@@ -170,10 +170,17 @@ export function CreateSiteFlow({
   )
 }
 
-/** Return from a failed check to its input, including a field in a closed fold. */
-export function useCheckRepair(step: SiteStep, copyFrom: string | null) {
+/** Review owns the certbot job and, after the HTTP save, its retry. Keep
+ * that step mounted even when browser history asks for an earlier one. */
+export function useSiteStep(locked: boolean, copyFrom: string | null) {
   const field = useRef<string | null>(null)
   const router = useRouter()
+  const requested = siteStep(useSearchParams().get("step"))
+  const step = locked ? "review" : requested
+  useEffect(() => {
+    if (requested !== step) router.replace(newSiteHref(step, copyFrom), { scroll: false })
+  }, [requested, step, copyFrom, router])
+  // Return from a failed check to its input, including a field in a closed fold.
   useEffect(() => {
     if (step !== "routing" || !field.current) return
     const input = document.getElementById(field.current)
@@ -187,8 +194,9 @@ export function useCheckRepair(step: SiteStep, copyFrom: string | null) {
     input.focus({ preventScroll: true })
     input.scrollIntoView({ block: "center" })
   }, [step])
-  return (id: string) => {
+  const repair = (id: string) => {
     field.current = id
     router.push(newSiteHref("routing", copyFrom))
   }
+  return { step, repair: locked ? undefined : repair }
 }

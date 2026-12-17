@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import Link from "next/link"
 import { ArrowRight, Code, FolderOpen, Globe, Warning, type Icon } from "@/components/icons"
@@ -69,8 +69,8 @@ import {
 } from "@/components/proxy/site-draft"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { useSiteReview, useSiteSaveKey } from "@/components/proxy/site-form/use-site-review"
-import { CreateSiteFlow, SITES, useCheckRepair } from "@/components/proxy/site-form/create"
-import { checkField, routeProblem, siteStep } from "@/components/proxy/site-form/validation"
+import { CreateSiteFlow, SITES, useSiteStep } from "@/components/proxy/site-form/create"
+import { checkField, routeProblem } from "@/components/proxy/site-form/validation"
 import { NEW_SITE_DRAFT } from "@/components/proxy/site-link"
 import { changedFields, changedViews } from "@/components/proxy/site-sections"
 import {
@@ -228,8 +228,6 @@ function SiteFormBody({
   const page = editing !== null
   const router = useRouter()
   const source = editing ?? copyFrom
-  const step = siteStep(useSearchParams().get("step"))
-  const repair = useCheckRepair(step, copyFrom)
   // Isolate each copy from both its source's Settings and the blank draft.
   // Encode dots so clearing a copy of "app" keeps a copy of "app.test".
   const draft = page
@@ -280,6 +278,9 @@ function SiteFormBody({
   const [base, setBase] = useSessionState<DraftBase | null>(`${draft}.base`, null)
   // The file as last read, for an edit: what the Changes tab compares with.
   const [disk, setDisk] = useState<SiteRead | null>(null)
+  const active = busy !== null || issuing
+  const locked = !page && (active || !!disk)
+  const { step, repair } = useSiteStep(locked, copyFrom)
   // Bumped to read the file again: after the raw editor saved it, after a
   // save refused because it changed, or when a preview found a newer one.
   const [reads, setReads] = useState(0)
@@ -784,6 +785,15 @@ function SiteFormBody({
       )}
     </>
   )
+  const checkError = previewError || preflightError
+  const checkNotice = checkError && (
+    <Notice live="alert" tone="danger" icon={Warning} title="Could not check the site">
+      <p className="wrap-anywhere">{checkError}</p>
+      <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
+        Try again
+      </Button>
+    </Notice>
+  )
   const staleNotice = (
     <>
       {stale && (
@@ -1248,7 +1258,7 @@ function SiteFormBody({
       )}
     </>
   )
-  const certificate = spec.domains.length > 0 && (
+  const certificate = (issuing || spec.domains.length > 0) && (
     <SiteCertificate
       mode={page ? "all" : step === "review" ? "issue" : "pick"}
       onIssuing={setIssuing}
@@ -1669,7 +1679,7 @@ function SiteFormBody({
                         {check.detail}
                       </span>
                     )}
-                    {field && (
+                    {field && repair && (
                       <button
                         type="button"
                         className="block min-h-11 underline underline-offset-2 focus-ring"
@@ -1727,6 +1737,11 @@ function SiteFormBody({
 
   if (page) {
     const name = editing ?? ""
+    const command = ({ label, mode }: typeof saves.primary) => ({
+      label,
+      run: () => void save(mode),
+      pending: busy === mode,
+    })
     // The File part carries what would hold or qualify a save: the checks
     // that failed, or the ones that caution, or the preview's notes.
     const fileMark: PartMark | undefined =
@@ -1757,6 +1772,7 @@ function SiteFormBody({
           )}
           {conflictNotice}
           {staleNotice}
+          {checkNotice}
           {(view === "general" || view === "file") && fileNotice}
           {!loaded ? (
             // The column's own silhouette while the file is read, so the
@@ -1775,7 +1791,15 @@ function SiteFormBody({
                   {spec.kind === "proxy" && <Part title="Behaviour">{behaviour}</Part>}
                 </>
               )}
-              {view === "https" && <Part title="Encryption">{encryption}</Part>}
+              {/* The job console must hear certbot finish even in another part of Settings. */}
+              {(view === "https" || issuing) && (
+                <SettingSection
+                  title="Encryption"
+                  className={view === "https" ? undefined : "hidden"}
+                >
+                  {encryption}
+                </SettingSection>
+              )}
               {view === "access" && access}
               {view === "hardening" && (
                 <>
@@ -1815,31 +1839,11 @@ function SiteFormBody({
                   ? `Saving rewrites ${plural(changed, "line")} of the file`
                   : "Disabled"
             }
-            note={saves.note}
-            primary={
-              enableOnly && saves.secondary
-                ? {
-                    label: saves.secondary.label,
-                    run: () => void save(saves.secondary!.mode),
-                    pending: busy === saves.secondary.mode,
-                  }
-                : {
-                    label: saves.primary.label,
-                    run: () => void save(saves.primary.mode),
-                    pending: busy === saves.primary.mode,
-                  }
-            }
-            secondary={
-              !enableOnly && saves.secondary
-                ? {
-                    label: saves.secondary.label,
-                    run: () => void save(saves.secondary!.mode),
-                    pending: busy === saves.secondary.mode,
-                  }
-                : undefined
-            }
-            onDiscard={dirty ? resetDraft : undefined}
-            disabled={!ready || !preflight || held}
+            note={checkError ? "Site checks failed. Try again above." : saves.note}
+            primary={command(enableOnly && saves.secondary ? saves.secondary : saves.primary)}
+            secondary={!enableOnly && saves.secondary ? command(saves.secondary) : undefined}
+            onDiscard={dirty && !issuing ? resetDraft : undefined}
+            disabled={!ready || !preflight || held || issuing}
             saving={busy !== null}
           />
         )}
@@ -1861,8 +1865,6 @@ function SiteFormBody({
   }
 
   const close = () => askToLeave(finish)
-  const checkError = previewError || preflightError
-  const active = busy !== null || issuing
   const note = saveError ? (
     <span role="alert" className="text-destructive">
       {saveError}
@@ -1893,7 +1895,7 @@ function SiteFormBody({
           problem ??
           (previewError ? "Check the file error below." : !file ? "Checking the file…" : undefined)
         }
-        busy={active || !!disk}
+        busy={locked}
         onCancel={close}
         note={note}
         saves={
@@ -1972,14 +1974,7 @@ function SiteFormBody({
             )}
           </>
         )}
-        {step !== "kind" && checkError && (
-          <Notice tone="danger" icon={Warning} title="Could not check the site">
-            <p className="wrap-anywhere">{checkError}</p>
-            <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
-              Try again
-            </Button>
-          </Notice>
-        )}
+        {step !== "kind" && checkNotice}
       </CreateSiteFlow>
       <DiscardDialog
         open={leaving !== null}

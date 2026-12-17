@@ -128,7 +128,10 @@ edits. `site-link.ts` still takes `/proxy/sites?new=1` and strips its one-use pa
 Routing if a port, container or domain supplied values. Each copy keeps its own draft and
 starts without the source's name, domains or certificate paths. `site-form/use-site-review.ts`
 accepts previews and preflight checks only for the draft that requested them. A failed check
-can take the operator to its field, including a field inside a closed disclosure.
+can take the operator to its field, including a field inside a closed disclosure. Once saving starts,
+Review stays open during issuance and after an HTTP save so a failed challenge can be retried.
+Settings keeps the certificate job mounted while other sections are open. A preview or preflight
+read that fails offers **Try again** in both creation and Settings, preserving the draft.
 In an existing site's Settings, Ctrl+S or Cmd+S during the preview waits for that draft's
 file and checks. Changing the draft, a blocking check or a failed read cancels the pending
 shortcut. Creation accepts the shortcut only on Review once the form is ready.

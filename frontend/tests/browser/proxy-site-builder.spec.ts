@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from "@playwright/test"
+import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
+import { certbotJob } from "./fixtures/proxy/certs"
 import {
   LINKED_ELSEWHERE,
   legacySpec,
@@ -1538,6 +1539,69 @@ test("an early save shortcut never carries over to a later draft or past a faile
   expect(saved[0]).toMatchObject({ spec: { upstream: "http://127.0.0.1:4003" } })
 })
 
+test("Settings retries a failed preflight without losing the draft or replaying Ctrl+S", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await appOnDisk(page, { digest: "d1" })
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  const sheet = await openApp(page)
+  const target = sheet.getByLabel("Send it to")
+  const save = sheet.getByRole("button", { name: "Save and reload" })
+  await expect(save).toBeEnabled()
+  await page.route(
+    "**/api/v1/proxy/sites/preflight",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Cannot reach the resolver" } },
+      }),
+    { times: 1 },
+  )
+  const upstream = "http://127.0.0.1:4001"
+  await target.fill(upstream)
+  await page.keyboard.press("Control+s")
+  const notice = sheet.getByRole("alert")
+  await expect(notice).toContainText("Cannot reach the resolver")
+  await expect(save).toBeDisabled()
+  await notice.getByRole("button", { name: "Try again" }).click()
+  await expect(save).toBeEnabled()
+  await expect(target).toHaveValue(upstream)
+  expect(saved).toHaveLength(0)
+  await page.keyboard.press("Control+s")
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({ baseDigest: "d1", spec: { upstream } })
+})
+
+test("a disabled site's preview can be retried before there is a save bar", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await disableLegacy(page, {}, { content: sitePreview(legacySpec).content })
+  await page.route(
+    "**/api/v1/proxy/sites/preview",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Could not read the nginx file" } },
+      }),
+    { times: 1 },
+  )
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
+    json(route, siteResult(LEGACY)),
+  )
+  const sheet = await openLegacy(page)
+  const notice = sheet.getByRole("alert")
+  await expect(notice).toContainText("Could not read the nginx file")
+  await expect(sheet.getByRole("region", { name: "Save changes" })).toHaveCount(0)
+  await notice.getByRole("button", { name: "Try again" }).click()
+  const enable = sheet.getByRole("button", { name: "Save and enable" })
+  await expect(enable).toBeEnabled()
+  await expect(sheet.getByRole("button", { name: "Save (stays disabled)" })).toHaveCount(0)
+  expect(saved).toHaveLength(0)
+  await enable.click()
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({ overwrite: true, enable: "enable", reload: true })
+})
+
 test("a save is live only when nginx's master was seen loading it", async ({ page }) => {
   await mockProxy(page, { included: true })
   await appOnDisk(page, { digest: "d1" })
@@ -1728,6 +1792,118 @@ test("Review waits for the new draft’s checks and a failed check request can b
   await expect(builder.getByRole("region", { name: "Site plan" })).toContainText(
     "http://127.0.0.1:9000",
   )
+})
+
+/** Hold certbot on its socket until the reader has changed the address. */
+async function siteCertificate(page: Page, name: string) {
+  const sockets: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/api\/v1\/jobs\/[^/]+\/stream/, (socket) => {
+    sockets.push(socket)
+  })
+  const job = certbotJob({ kind: "certbot.issue", title: `Issuing for ${name}`, target: name })
+  const orders = await capture(page, "**/api/v1/certificates/issue", (route, _, index) =>
+    json(route, index === 0 ? job : { ...job, id: "retry", status: "succeeded" }),
+  )
+  const pair = {
+    name,
+    domains: [name],
+    path: `/etc/letsencrypt/live/${name}/fullchain.pem`,
+    keyPath: `/etc/letsencrypt/live/${name}/privkey.pem`,
+    daysLeft: 90,
+    issuer: "R11",
+  }
+  let issued = false
+  await page.route("**/api/v1/certificates/covering**", (route) =>
+    json(route, {
+      email: "ops@example.com",
+      webRoot: "/srv/acme",
+      certificates: issued || orders.length > 1 ? [pair] : [],
+    }),
+  )
+  const button = page
+    .getByRole("button", { name: "Get a certificate", exact: true })
+    .and(page.locator("button"))
+  return {
+    pair,
+    button,
+    start: async () => {
+      await page.getByRole("switch", { name: "Dry run first" }).click()
+      await button.click()
+      await expect.poll(() => sockets.length).toBe(1)
+    },
+    finish: (status: "failed" | "succeeded") => {
+      issued = status === "succeeded"
+      sockets[0].send(JSON.stringify({ type: "job", data: { ...job, status }, ts: Date.now() }))
+    },
+  }
+}
+
+test("Review keeps the certificate job and its retry after saving over HTTP", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const name = "secure.example.com"
+  const order = await siteCertificate(page, name)
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
+    json(route, siteResult({ name })),
+  )
+  await page.route(`**/api/v1/proxy/sites/${name}`, (route) =>
+    json(route, { spec: saved[0].spec, digest: "http", enabled: true, managed: true }),
+  )
+  await page.route("**/api/v1/proxy/sites/preflight", (route) =>
+    json(route, { checks: [{ id: "dns:" + name, level: "warning", title: "Check DNS" }] }),
+  )
+  await page.goto("/proxy/new?step=routing")
+  const builder = flow(page)
+  await builder.getByRole("textbox", { name: "Domains" }).fill(name)
+  await review(page)
+  const edit = builder.getByRole("button", { name: "Edit field for Check DNS" })
+  await expect(edit).toBeVisible()
+  await builder.getByRole("button", { name: /^Get a certificate/ }).click()
+  await order.start()
+  expect(saved[0]).toMatchObject({
+    overwrite: false,
+    spec: { name, tls: false, managedAcme: true },
+  })
+  await expect(edit).toHaveCount(0)
+  await expect(action(page, "Back")).toBeDisabled()
+  await page.goBack()
+  await expect(page).toHaveURL(/step=review$/)
+  await expect(order.button).toBeDisabled()
+  order.finish("failed")
+  await expect(builder.getByRole("link", { name: "open its HTTPS settings" })).toBeVisible()
+  await expect(edit).toHaveCount(0)
+  await page.evaluate(() => window.history.pushState(null, "", "?step=kind"))
+  await expect(page).toHaveURL(/step=review$/)
+  await order.button.click()
+  await expect(page).toHaveURL(/\/proxy\/sites$/)
+  expect(saved).toHaveLength(2)
+  expect(saved[1]).toMatchObject({
+    overwrite: true,
+    baseDigest: "http",
+    spec: { name, tls: true, certPath: order.pair.path, keyPath: order.pair.keyPath },
+  })
+})
+
+test("certbot can finish while another part of Settings is open", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await appOnDisk(page, {
+    spec: siteSpec({ managedAcme: true, tls: false, certPath: undefined, keyPath: undefined }),
+    digest: "http",
+  })
+  const order = await siteCertificate(page, "app.example.com")
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  const sheet = await openApp(page)
+  await part(page, "HTTPS")
+  await order.start()
+  await part(page, "General")
+  await expect(sheet.getByRole("textbox", { name: "Domains" })).toBeVisible()
+  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeDisabled()
+  order.finish("succeeded")
+  await expect(unsaved(page)).toBeVisible()
+  await part(page, "HTTPS")
+  await expect(sheet.getByLabel("Certificate", { exact: true })).toHaveValue(order.pair.path)
+  await expect(sheet.getByLabel("Private key", { exact: true })).toHaveValue(order.pair.keyPath)
+  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeEnabled()
+  expect(saved).toHaveLength(0)
 })
 
 test("direct creation and copy links require an administrator and an editable source", async ({
