@@ -250,6 +250,9 @@ test("a first read that fails says so on the line and offers it again", async ({
 test("one engine keeps the whole page and only reads its own inventory", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const control = await mockDNSServicePage(page)
+  // The fixture first opens Services. Wait for that list to finish before
+  // recording the requests made by the engine's own page.
+  await expect(page.getByRole("link", { name: "Inspect Fixture DNS", exact: true })).toBeVisible()
   control.connections = [
     control.view.connection,
     { ...dnsConnection(false, "pihole"), id: "dns-second", name: "Second DNS" },

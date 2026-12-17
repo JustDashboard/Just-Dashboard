@@ -212,7 +212,7 @@ for (const width of [1280, 390]) {
       })
       await page.route("**/api/v1/connections/*", async (route) => {
         await held
-        return json(route, peerDetail)
+        return json(route, peerDetail())
       })
       await page.goto("/network/connections/198.51.100.23")
       const identity = page.locator("[data-slot=host-identity]").first()
@@ -576,7 +576,7 @@ test("an IPv6 address has a page, and narrow columns keep both of its ends", asy
   const asked: string[] = []
   await page.route("**/api/v1/connections/*", (route) => {
     asked.push(new URL(route.request().url()).pathname)
-    return json(route, { ...peerDetail, address: v6 })
+    return json(route, { ...peerDetail(), address: v6 })
   })
   await page.setViewportSize({ width: 390, height: 900 })
   await visit(page, "/network/connections")

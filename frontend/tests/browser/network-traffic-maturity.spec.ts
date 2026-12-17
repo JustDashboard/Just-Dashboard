@@ -381,7 +381,6 @@ test("a peer opens its own page with its tuples, closes and the layers it crosse
   const tuples = page.getByLabel("Connections with 198.51.100.23", { exact: true })
   await expect(tuples).toContainText("203.0.113.10:443")
   await expect(tuples).toContainText("51022")
-  // The fixture's ages are fixed when it loads, so a long run reads a little older.
   await expect(tuples).toContainText(/≥ 1h \d+m/)
   await expect(tuples).toContainText("2.0 GB")
   await expect(tuples).toContainText("no counters")
