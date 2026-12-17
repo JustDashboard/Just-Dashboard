@@ -609,7 +609,7 @@ test("a comparison returns to the older deployment that opened it", async ({ pag
   await page.getByRole("button", { name: "Actions for #1 Deploy", exact: true }).click()
   await page.getByRole("menuitem", { name: "Compare with live" }).click()
   await expect(page.getByTitle("Release #1 compared with release #2")).toBeVisible()
-  await page.getByRole("link", { name: "Back to Deployments" }).click()
+  await page.getByRole("main").getByRole("link", { name: "Deployments", exact: true }).click()
   await expect(filter).toHaveAttribute("aria-pressed", "true")
   await expect(row).toBeFocused()
   await expect(row).toBeInViewport()
