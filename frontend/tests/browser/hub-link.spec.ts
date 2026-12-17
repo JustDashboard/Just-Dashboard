@@ -1488,6 +1488,9 @@ test("linked: the page reads the link, changes its scope and disconnects after a
     activity.getByRole("link", { name: /Every command in the audit log/ }),
   ).toHaveAttribute("href", "/audit?action=hub.command.")
 
+  await page.getByRole("tab", { name: "Shared data" }).click()
+  await expect(page).toHaveURL(/hub\?tab=shared$/)
+  await page.reload()
   // The last report, as it was sent.
   const shared = page.locator("section", { hasText: "What this server shares" }).first()
   await expect(shared.getByRole("heading", { name: "Server", exact: true })).toBeVisible()
@@ -1507,6 +1510,7 @@ test("linked: the page reads the link, changes its scope and disconnects after a
   ).toBeVisible()
   await expect(page.locator("[data-slot=hub-link-machine]")).toHaveText(MACHINE_LINE)
 
+  await page.getByRole("tab", { name: "Permissions" }).click()
   // A scope change is a choice and then a command.
   await scopeCard(page, "Observe").click()
   expect(world.calls).toEqual([])
@@ -1555,6 +1559,9 @@ test("linked: each capability the build offers is a switch, said in its own word
 }) => {
   const world = await mock(page, withCapabilities(linked("maintain"), CAPABILITIES))
   await page.goto("/dashboard/hub")
+  await expect(page.getByText("1 of 4 permissions on")).toBeVisible()
+  await page.getByRole("tab", { name: "Permissions" }).click()
+  await expect(page).toHaveURL(/hub\?tab=permissions$/)
   const panel = page.locator("[data-slot=hub-capabilities]")
   await expect(panel).toContainText("it never undoes what was already done")
   const reboot = panel.getByRole("switch", { name: "Reboot this server" })
@@ -1582,6 +1589,7 @@ test("linked: each capability the build offers is a switch, said in its own word
   await sites.click()
   await expect(sites).toBeChecked()
   await logs.click()
+  await expect(page.getByText("3 of 4 permissions on")).toBeVisible()
   await expect(logs).toBeChecked()
   expect(await height()).toBe(before)
   expect(
@@ -1596,17 +1604,35 @@ test("linked: each capability the build offers is a switch, said in its own word
   expect(await scrollsSideways(page)).toBe(false)
 })
 
+test("on a phone an idle link keeps its warning across all four views", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mock(page, { ...withCapabilities(linked("maintain"), CAPABILITIES), idle: true })
+  await page.goto("/dashboard/hub")
+  for (const name of ["Permissions", "My sign-in", "Shared data", "Activity"]) {
+    const tab = page.getByRole("tab", { name, exact: true })
+    await tab.click()
+    await expect(tab).toHaveAttribute("aria-selected", "true")
+    await expect(page.locator("[data-slot=hub-link-idle]")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0)
+    expect(await scrollsSideways(page)).toBe(false)
+  }
+  await expect(page).toHaveURL(/\/dashboard\/hub$/)
+})
+
 test("a build that offers no capability draws no switches, and a reader sees none", async ({
   page,
 }) => {
   await mock(page, linked("maintain"))
-  await page.goto("/dashboard/hub")
+  await page.goto("/dashboard/hub?tab=permissions")
   await expect(page.getByText("Maintain scope")).toBeVisible()
   await expect(page.locator("[data-slot=hub-capabilities]")).toHaveCount(0)
   await page.unrouteAll({ behavior: "ignoreErrors" })
   await mock(page, withCapabilities(linked("maintain"), CAPABILITIES), reader)
   await page.reload()
   await expect(page.getByText("Maintain scope")).toBeVisible()
+  await expect(page.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("tab", { name: /Permissions|Shared data/ })).toHaveCount(0)
+  await expect(page.getByText("1 of 4 permissions on")).toHaveCount(0)
   await expect(page.locator("[data-slot=hub-capabilities]")).toHaveCount(0)
 })
 
@@ -1674,7 +1700,7 @@ test("script approval pins the reviewed revision in a separate step and can be r
     return route.fulfill({ status: 204 })
   })
 
-  await page.goto("/dashboard/hub")
+  await page.goto("/dashboard/hub?tab=permissions")
   const toggle = page.getByRole("switch", { name: scriptSwitch })
   await expect(toggle).not.toBeChecked()
   const title = page.getByRole("heading", { name: "Local scripts" })
@@ -1717,7 +1743,7 @@ test("a different administrator or a hub sign-in cannot see script source or cha
 }) => {
   // The backend omits canManageScripts even for the owner's account when signed in by the hub.
   const world = await mock(page, scriptLink("maintain", false, true))
-  await page.goto("/dashboard/hub")
+  await page.goto("/dashboard/hub?tab=permissions")
   await expect(page.getByRole("switch", { name: scriptSwitch })).toBeDisabled()
   await expect(page.getByText(/Only the owner signed in on this server/)).toBeVisible()
   await expect(page.getByRole("heading", { name: "Local scripts" })).toHaveCount(0)
@@ -1728,7 +1754,7 @@ test("downgrading still lets the owner revoke script access without loading any 
   page,
 }) => {
   const world = await mock(page, scriptLink("operate", true, true))
-  await page.goto("/dashboard/hub")
+  await page.goto("/dashboard/hub?tab=permissions")
   const toggle = page.getByRole("switch", { name: scriptSwitch })
   await expect(toggle).toBeChecked()
   await toggle.click()
@@ -1763,7 +1789,7 @@ test("a changed script must be reviewed again, and a different hub never receive
       json: { error: { code: "script_changed", message: "Review the script again" } },
     })
   })
-  await page.goto("/dashboard/hub")
+  await page.goto("/dashboard/hub?tab=permissions")
   const review = page.getByRole("button", { name: "Review weekly-check" })
   await review.click()
   await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click()

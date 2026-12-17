@@ -5,7 +5,7 @@ import type {
   SitesTraffic,
   VHost,
 } from "@/lib/types"
-import { isLeftover } from "./site-details"
+import { isLeftover, upstreamTargets } from "./site-details"
 import { byTitle, byUrgency, isBroken, isDisabled, isPlain } from "./site-order"
 import { isDown, upstreamsOf } from "./upstream-health"
 
@@ -208,4 +208,11 @@ export function exportBundle(files: { path: string; content: string }[], at: Dat
       )
       .join("")
   )
+}
+
+/** Where a site's requests end up, as one mono line; empty where its file says none of these. */
+export function siteDestination(vhost: VHost): string {
+  if (isRedirect(vhost)) return redirectTargets(vhost).join(", ")
+  if (isStatic(vhost)) return (vhost.roots ?? []).join(", ")
+  return upstreamTargets(vhost).join(", ")
 }

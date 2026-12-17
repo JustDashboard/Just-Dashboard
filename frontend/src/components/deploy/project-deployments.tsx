@@ -75,7 +75,6 @@ import { RollbackDialog } from "@/components/deploy/rollback-dialog"
 import { useReleaseWatch } from "@/components/deploy/release-watch"
 import { watchOpen } from "@/components/deploy/rollback-watch-model"
 import { PromoteDialog } from "@/components/deploy/promote-dialog"
-import { ReleaseComparisonSheet } from "@/components/deploy/release-comparison-sheet"
 import { RunRow } from "@/components/deploy/run-row"
 import { DeploymentRuns } from "@/components/deploy/run-marks"
 import { releaseVerbs, runVerbs, type RunVerbKey } from "@/components/deploy/run-verbs"
@@ -175,7 +174,7 @@ function slowRuns(runs: DeploymentEngineRun[]) {
  *
  * Each run's verbs are declared once (`run-verbs.tsx`) and drawn behind its
  * menu; rolling back and comparing open their own surfaces
- * (`RollbackDialog`, `ReleaseComparisonSheet`), and a verb in flight is said
+ * (`RollbackDialog`, `ReleaseComparisonPage`), and a verb in flight is said
  * on its row in the present participle until the poll shows what it changed
  * (§13).
  */
@@ -213,11 +212,6 @@ export function ProjectDeployments() {
     environmentId: project.environmentId,
     enabled: project.normalized && !project.archived,
   })
-  const [compare, setCompare] = useState<{
-    open: boolean
-    releaseId?: number
-    fromReleaseId?: number
-  }>({ open: false })
   // Keyed by run, so a verb on one row neither replaces nor clears another's.
   const [working, setWorking] = useState<Record<number, Working>>({})
   const list = useRef<HTMLDivElement>(null)
@@ -488,17 +482,10 @@ export function ProjectDeployments() {
       }),
       ...releaseVerbs({
         release: releaseOf(run),
-        liveReleaseId: deployment.liveReleaseId,
+        liveReleaseId: standing.liveReleaseId,
         can,
         working: busy,
         on: {
-          changes: (release) => setCompare({ open: true, releaseId: release.id }),
-          compare: (release) =>
-            setCompare({
-              open: true,
-              releaseId: deployment.liveReleaseId,
-              fromReleaseId: release.id,
-            }),
           rollback: (release) => setRollback({ open: true, releaseId: release.id }),
           pin: (release) => void togglePin(run, release),
           restoreData: (release) => setRestoreData({ open: true, releaseId: release.id }),
@@ -757,15 +744,6 @@ export function ProjectDeployments() {
         environmentId={project.environmentId}
         release={project.releases.find((release) => release.id === restoreData.releaseId)}
         onStarted={dataCopies.refresh}
-      />
-      <ReleaseComparisonSheet
-        open={compare.open}
-        onOpenChange={(open) => setCompare((current) => ({ ...current, open }))}
-        projectId={project.projectId}
-        environmentId={project.environmentId}
-        releaseId={compare.releaseId}
-        fromReleaseId={compare.fromReleaseId}
-        releases={project.releases}
       />
     </div>
   )

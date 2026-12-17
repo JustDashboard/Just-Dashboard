@@ -469,9 +469,11 @@ test("what changed names each release's data point", async ({ page }) => {
   const liveRow = page.getByRole("listitem").filter({ hasText: "#2 Deploy" }).first()
   await liveRow.getByRole("button", { name: "Actions for #2 Deploy", exact: true }).click()
   await page.getByRole("menuitem", { name: /What changed in this release/ }).click()
-  const section = page.getByRole("dialog", { name: "What changed" }).getByRole("region", {
-    name: "Data point",
-  })
+  const section = page
+    .getByRole("region", { name: "What changed", exact: true })
+    .getByRole("region", {
+      name: "Data point",
+    })
   await expect(section.getByText("orders-db")).toBeVisible()
   await expect(
     section.getByText(
@@ -572,11 +574,11 @@ test("every surface of data-aware rollback @shots", async ({ page }) => {
     .getByRole("button", { name: "Actions for #2 Deploy", exact: true })
     .click()
   await page.getByRole("menuitem", { name: /What changed in this release/ }).click()
-  const changed = page.getByRole("dialog", { name: "What changed" })
+  const changed = page.getByRole("region", { name: "What changed", exact: true })
   await expect(changed.getByRole("region", { name: "Data point" })).toBeVisible()
   await settled()
   await page.screenshot({ path: `${out}/05-what-changed-data-point.png` })
-  await page.keyboard.press("Escape")
+  await page.goBack()
 
   await retainedRow(page)
     .getByRole("button", { name: "Actions for #1 Deploy", exact: true })

@@ -7,10 +7,12 @@ import { get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { EBPFView } from "@/lib/types"
 import type { EBPFPlatform } from "@/lib/network/traffic"
+import { useSessionState } from "@/lib/view-state"
 
 import { usePoll } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { RowList, Row } from "@/components/row-list"
+import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
 import { ErrorState, Notice } from "@/components/state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
@@ -26,6 +28,7 @@ import {
 import { InstallHandoff, InstallFollowUp } from "@/components/install-handoff"
 import { LinkGlyph } from "@/components/network/marks"
 import { programHref } from "./address"
+import { spanFromParams } from "./span"
 import { ebpfWords } from "./words"
 
 const num = (value: number) => value.toLocaleString()
@@ -56,6 +59,8 @@ const num = (value: number) => value.toLocaleString()
 export function EBPFPrograms() {
   const ebpf = usePoll<EBPFView>((signal) => get("/network/ebpf", undefined, signal), 30_000)
   const params = useSearchParams()
+  const span = spanFromParams(params)
+  const [query, setQuery] = useSessionState("network.traffic.programs.query", "")
   const type = params.get("type") ?? undefined
   const setType = (next: string | undefined) => {
     const url = new URL(window.location.href)
@@ -76,6 +81,9 @@ export function EBPFPrograms() {
             <Skeleton className="my-0.5 h-3 w-1/2" />
           </span>
           <div aria-hidden className={FRAME}>
+            <div className="border-b border-hairline px-4 py-2.5">
+              <SearchInputSkeleton />
+            </div>
             {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="flex h-10 items-center gap-6 border-b border-hairline px-4">
                 <Skeleton className="h-3 w-10" />
@@ -112,7 +120,15 @@ export function EBPFPrograms() {
     )
   }
   const known = view.byType.some((t) => t.type === type) ? type : undefined
-  const programs = known ? view.programs.filter((p) => p.type === known) : view.programs
+  const needle = query.trim().toLowerCase()
+  const programs = view.programs.filter(
+    (p) =>
+      (!known || p.type === known) &&
+      (!needle ||
+        (p.name ?? "").toLowerCase().includes(needle) ||
+        p.type.toLowerCase().includes(needle) ||
+        String(p.id).includes(needle)),
+  )
   const stats = view.bpfStatsEnabled
   const observer = new Set(view.observerProgramIds ?? [])
 
@@ -123,7 +139,9 @@ export function EBPFPrograms() {
           title="Programs"
           actions={
             <span className="numeric text-hint text-muted-foreground">
-              {known ? `${programs.length} of ${view.total}` : plural(view.total, "program")}
+              {known || needle
+                ? `${programs.length} of ${view.total}`
+                : plural(view.total, "program")}
             </span>
           }
         />
@@ -138,9 +156,16 @@ export function EBPFPrograms() {
             {view.platform && <PlatformFacts platform={view.platform} />}
           </div>
           <div className={FRAME}>
-            {view.byType.length > 1 && (
-              <div className="border-b border-hairline px-4 py-2.5">
-                <ChipStrip>
+            <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-hairline px-4 py-2.5">
+              <SearchInput
+                clearable
+                aria-label="Search eBPF programs"
+                placeholder="Name, type or ID"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {view.byType.length > 1 && (
+                <ChipStrip bleed={false}>
                   <FilterChip selected={known === undefined} onClick={() => setType(undefined)}>
                     All <ChipCount>{view.total}</ChipCount>
                   </FilterChip>
@@ -154,8 +179,8 @@ export function EBPFPrograms() {
                     </FilterChip>
                   ))}
                 </ChipStrip>
-              </div>
-            )}
+              )}
+            </div>
             <Table containerClassName="max-h-[32rem]" aria-label="Loaded eBPF programs">
               <TableHeader>
                 <TableRow>
@@ -168,6 +193,13 @@ export function EBPFPrograms() {
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {needle && programs.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={stats ? 6 : 5} className="text-muted-foreground">
+                      No program matches.
+                    </TableCell>
+                  </TableRow>
+                )}
                 {programs.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell className="numeric text-right font-mono text-muted-foreground">
@@ -179,7 +211,8 @@ export function EBPFPrograms() {
                     <TableCell className="w-full max-w-0">
                       <span className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
                         <Link
-                          href={programHref(p.id, known)}
+                          href={programHref(p.id, known, span)}
+                          data-workspace-item={`program:${p.id}`}
                           aria-label={`${p.name || "unnamed"}, program ${p.id}`}
                           className="min-w-0 truncate rounded-sm underline-offset-4 focus-ring hover:underline"
                         >
@@ -254,7 +287,8 @@ export function EBPFPrograms() {
                   subtitle={
                     <>
                       <Link
-                        href={programHref(a.programId)}
+                        href={programHref(a.programId, known, span)}
+                        data-workspace-item={`attachment:${a.device}:${a.kind}:${a.programId}`}
                         className="underline-offset-4 hover:underline"
                       >
                         {a.name ?? "unnamed"} · program{" "}

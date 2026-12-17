@@ -47,11 +47,9 @@ import { CaptureCreate } from "./capture-create"
 import { PhoneState, interfaceMark } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
 
-/** The list's search, shared with the rail on a capture's page. */
-export const CAPTURE_QUERY_KEY = "network.captures.query"
+const CAPTURE_QUERY_KEY = "network.captures.query"
 
-export const captureHref = (id: string, tab?: string) =>
-  `/network/captures/${encodeURIComponent(id)}${tab && tab !== "overview" ? `?tab=${tab}` : ""}`
+const captureHref = (id: string) => `/network/captures/${encodeURIComponent(id)}`
 
 /**
  * The server's devices, read for their marks: a capture is drawn as the

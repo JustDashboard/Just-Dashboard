@@ -109,7 +109,7 @@ test("a domain's menu opens its DNS record, which is created in its zone and the
   await page.getByRole("button", { name: "Actions for api.example.test" }).click()
   await page.getByRole("menuitem", { name: "Open the DNS record" }).click()
 
-  // The record is a page of its own, the project's other names its rail from xl.
+  // The record opens as a page of its own.
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains\/record\/api\.example\.test$/)
   await expect(page.getByRole("dialog")).toHaveCount(0)
   const sheet = page.getByRole("region", { name: "DNS record for api.example.test" })
@@ -135,10 +135,11 @@ test("a domain's menu opens its DNS record, which is created in its zone and the
   expect(posts).toEqual([null])
   await page.screenshot({ path: test.info().outputPath("dns-record-written.png") })
   await page.setViewportSize({ width: 1440, height: 900 })
-  const rail = page.getByRole("navigation", { name: "Domains" })
-  await expect(rail.getByRole("link", { name: "api.example.test" })).toHaveAttribute(
-    "aria-current",
-    "page",
+  await expect(page.getByRole("navigation", { name: "Domains" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) domain$/ })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Domains", exact: true }).last()).toHaveAttribute(
+    "href",
+    "/deploy/7/settings/domains",
   )
 })
 
@@ -222,7 +223,7 @@ test("a record no saved credential reaches says so and leads to Certificates", a
   ).toBeLessThanOrEqual(1)
 })
 
-test("the arrows walk the project's names, and a name it does not serve says so with the way back", async ({
+test("each record keeps its address and a missing name gives the way back to Domains", async ({
   page,
 }) => {
   // The showcase's project serves three names.
@@ -237,22 +238,20 @@ test("the arrows walk the project's names, and a name it does not serve says so 
       }),
     }),
   )
-  // On a phone there is no rail: the arrows are the way to the next name.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/deploy/7/settings/domains/record/api.example.test")
   await expect(page.getByRole("navigation", { name: "Domains" })).toBeHidden()
-  await expect(page.getByRole("button", { name: "Previous domain" })).toBeDisabled()
-  await page.getByRole("button", { name: "Next domain" }).click()
-  await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains\/record\/www\.example\.test$/)
+  await expect(page.getByRole("region", { name: "DNS record for api.example.test" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^(Previous|Next) domain$/ })).toHaveCount(0)
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(page).toHaveURL(/\/record\/api\.example\.test$/)
 
   await page.goto("/deploy/7/settings/domains/record/gone.example.test")
   await expect(page.getByText("No domain named gone.example.test")).toBeVisible()
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0)
   // The name is said once, in the empty state, not as a heading above it too.
   await expect(page.getByRole("heading", { name: "gone.example.test", exact: true })).toHaveCount(0)
-  // A name the list does not hold steps onto the list's ends, both ways.
-  await expect(page.getByRole("button", { name: "Previous domain" })).toBeEnabled()
-  await expect(page.getByRole("button", { name: "Next domain" })).toBeEnabled()
+  await expect(page.getByRole("button", { name: /^(Previous|Next) domain$/ })).toHaveCount(0)
   await page.getByRole("link", { name: "Back to Domains" }).click()
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/domains$/)
 })

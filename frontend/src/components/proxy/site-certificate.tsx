@@ -46,6 +46,8 @@ function servesChallenge(spec: SiteSpec | undefined): boolean {
  * was needed the paths are only filled in, and Save is the operator's.
  */
 export function SiteCertificate({
+  mode = "all",
+  onIssuing,
   spec,
   disk,
   existing,
@@ -55,6 +57,9 @@ export function SiteCertificate({
   onRebased,
   onDone,
 }: {
+  /** Issuing can save and reload a new site. Offer it only on Review. */
+  mode?: "all" | "pick" | "issue"
+  onIssuing?: (active: boolean) => void
   spec: SiteSpec
   /** The file as last read, for an edit. */
   disk: SiteRead | null
@@ -126,6 +131,7 @@ export function SiteCertificate({
     ].map((s) => ({ ...s, state: "waiting" as const }))
     setSteps(plan)
     setBusy(true)
+    onIssuing?.(true)
     let step = plan[0].key
     try {
       let file = saved
@@ -190,6 +196,7 @@ export function SiteCertificate({
       notify.error(step === "http" || step === "https" ? "Not applied" : "No certificate", err)
     } finally {
       setBusy(false)
+      onIssuing?.(false)
     }
   }
 
@@ -205,42 +212,49 @@ export function SiteCertificate({
 
   return (
     <div className="space-y-3">
-      <Field label="Installed certificates" hint="Only those covering every domain are listed.">
-        {covering.loading && !covering.data ? (
-          <FormNote>Looking for a certificate…</FormNote>
-        ) : certificates.length === 0 ? (
-          <FormNote>None covers every domain yet.</FormNote>
-        ) : (
-          <ul className="divide-y divide-hairline">
-            {certificates.map((c) => (
-              <li key={c.path} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                <div className="min-w-0 flex-1 basis-48">
-                  <p className="truncate text-xs font-medium" title={c.path}>
-                    {c.name}
-                  </p>
-                  <p className="text-hint break-all text-muted-foreground">
-                    {c.domains.join(", ")} · {c.issuer}
-                  </p>
-                </div>
-                <Status
-                  verdict={c.daysLeft <= 7 ? "critical" : c.daysLeft <= 30 ? "warning" : "ok"}
-                  label={`${c.daysLeft}d left`}
-                />
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={spec.certPath === c.path && spec.keyPath === c.keyPath}
-                  onClick={() => onUse({ certPath: c.path, keyPath: c.keyPath })}
+      {mode !== "issue" && (
+        <Field label="Installed certificates" hint="Only those covering every domain are listed.">
+          {covering.loading && !covering.data ? (
+            <FormNote>Looking for a certificate…</FormNote>
+          ) : certificates.length === 0 ? (
+            <FormNote>None covers every domain yet.</FormNote>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {certificates.map((c) => (
+                <li
+                  key={c.path}
+                  className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2"
                 >
-                  Use
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Field>
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="truncate text-xs font-medium" title={c.path}>
+                      {c.name}
+                    </p>
+                    <p className="text-hint break-all text-muted-foreground">
+                      {c.domains.join(", ")} · {c.issuer}
+                    </p>
+                  </div>
+                  <Status
+                    verdict={c.daysLeft <= 7 ? "critical" : c.daysLeft <= 30 ? "warning" : "ok"}
+                    label={`${c.daysLeft}d left`}
+                  />
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    disabled={spec.certPath === c.path && spec.keyPath === c.keyPath}
+                    onClick={() => onUse({ certPath: c.path, keyPath: c.keyPath })}
+                  >
+                    Use
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Field>
+      )}
 
-      {blocked ? (
+      {mode === "pick" ? (
+        <FormNote>You can also get a certificate at Review.</FormNote>
+      ) : blocked ? (
         <FormNote>{blocked}</FormNote>
       ) : (
         <div className="space-y-3">

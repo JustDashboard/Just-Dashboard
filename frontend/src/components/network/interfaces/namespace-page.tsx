@@ -1,9 +1,9 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useCallback, useMemo, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter, useSearchParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import { Box, Layers, Trash } from "@/components/icons"
 import { del, errorMessage, get } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -17,16 +17,15 @@ import type {
 } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { DetailPage, useDetailTab, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Detail, DetailList } from "@/components/detail-list"
 import { LoadingRows } from "@/components/loading"
-import { ProductLogo, imageProduct } from "@/components/product-logo"
-import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
+import { imageProduct } from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
-import { Status, StatusDot } from "@/components/status-dot"
+import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { ViewTabList } from "@/components/tabs"
 import { Field, FieldRow } from "@/components/form"
@@ -46,7 +45,7 @@ import type { Verb } from "@/components/verbs"
 import { Cidr } from "@/components/address"
 
 import { ReadingWords } from "./device-detail"
-import { NAMESPACE_TABS, deviceHref, namespaceHref, type NamespaceTab } from "./device-facts"
+import { NAMESPACE_TABS, deviceHref, type NamespaceTab } from "./device-facts"
 import { useDevices } from "./use-devices"
 
 const BACK = { href: "/network/interfaces", label: "Interfaces" }
@@ -58,8 +57,6 @@ const VIEW = "pt-6"
 
 type Kind = NetworkNamespace["kind"]
 
-const keyOf = (ns: Pick<NetworkNamespace, "kind" | "name">) => `${ns.kind}:${ns.name}`
-
 /**
  * One network namespace, read as the separate network it is, as a place of
  * its own.
@@ -68,10 +65,7 @@ const keyOf = (ns: Pick<NetworkNamespace, "kind" | "name">) => `${ns.kind}:${ns.
  * resolver and listeners in a drawer's width, over a list nobody could read
  * behind it, and with no address to send anybody. It is a destination with a
  * way back now, on the shape a device has (`device-page`): the line it opens
- * on, its views in the address (`?tab=`), and from `xl` the namespaces beside
- * it, named ones first and then each container's, so the next one is one
- * press away and Alt+↑ and Alt+↓ walk them. On a phone the page is the one
- * pane.
+ * on, its views in the address (`?tab=`).
  *
  * - **Overview**: the devices on this host that lead into it, its own
  *   devices, the resolver its processes are told to use, and what listens
@@ -94,43 +88,16 @@ export function NamespacePage() {
     30_000,
   )
   const { links, devices } = useDevices()
-  const rows = useMemo(
-    () => [
-      ...(list.data ?? []).filter((ns) => ns.kind === "named"),
-      ...(list.data ?? []).filter((ns) => ns.kind === "container"),
-    ],
-    [list.data],
-  )
-  const listed = rows.find((ns) => ns.kind === kind && ns.name === name)
-  const current = `${kind ?? params.kind}:${name}`
-  const open = useCallback(
-    (key: string) => {
-      const next = rows.find((ns) => keyOf(ns) === key)
-      if (next) router.push(namespaceHref(next.kind, next.name, tab))
-    },
-    [rows, router, tab],
-  )
-  const steps = useSiblingSteps(rows.map(keyOf), current, open)
+  const listed = list.data?.find((ns) => ns.kind === kind && ns.name === name)
 
   return (
     <DetailPage
       name="Namespace"
-      what="namespace"
       stateKey="network.namespace.page"
       refresh={() => {
         list.refresh()
         links.refresh()
       }}
-      steps={steps}
-      rail={
-        <NamespaceRail
-          rows={rows}
-          current={current}
-          loading={!list.data && !list.error}
-          error={!list.data ? list.error : undefined}
-          onRetry={list.refresh}
-        />
-      }
       back={BACK}
       title={name || "Namespace"}
       identity={
@@ -153,7 +120,7 @@ export function NamespacePage() {
       ) : (
         <NamespaceViews
           // A namespace's readings and its route question are its own.
-          key={current}
+          key={`${kind}:${name}`}
           kind={kind}
           name={name}
           listed={listed}
@@ -180,75 +147,6 @@ function Missing({ name }: { name: string }) {
           Back to the interfaces
         </Link>
       }
-    />
-  )
-}
-
-/**
- * The namespaces beside the one that is open, in the Interfaces page's order:
- * the named ones, then each running container's. Each row is a link to the
- * namespace on the view on screen, with how many devices it holds.
- */
-function NamespaceRail({
-  rows,
-  current,
-  loading,
-  error,
-  onRetry,
-}: {
-  rows: NetworkNamespace[]
-  current: string
-  loading: boolean
-  error?: Error
-  onRetry?: () => void
-}) {
-  const tab = useSearchParams().get("tab") ?? undefined
-  return (
-    <Rail
-      slot="namespace-rail"
-      label="Namespaces"
-      caption={
-        loading && rows.length === 0 ? "Reading the namespaces…" : plural(rows.length, "namespace")
-      }
-      rows={rows}
-      keyOf={keyOf}
-      current={(ns) => keyOf(ns) === current}
-      divideBefore={(ns, index) =>
-        index === 0
-          ? ns.kind === "named"
-            ? "Named"
-            : "Containers"
-          : ns.kind === "container" && rows[index - 1]?.kind === "named"
-            ? "Containers"
-            : undefined
-      }
-      row={(ns, on) => (
-        <RailRow
-          item={keyOf(ns)}
-          name={ns.name}
-          current={on}
-          href={namespaceHref(ns.kind, ns.name, tab)}
-          mark={
-            <ProductLogo
-              id={ns.image ? imageProduct(ns.image) : undefined}
-              fallback={ns.kind === "named" ? Layers : Box}
-              className="size-7 rounded-md [&_img]:size-4 [&>svg]:size-3.5"
-            />
-          }
-          dot={<StatusDot tone={ns.readError ? "warning" : "running"} className="size-1.5" />}
-        >
-          <RailName current={on} mono>
-            {ns.name}
-          </RailName>
-          <RailLine>
-            {ns.readError ? "devices unknown" : plural(ns.devices.length, "device")}
-          </RailLine>
-        </RailRow>
-      )}
-      loading={loading}
-      loadingRows={6}
-      error={error}
-      onRetry={onRetry}
     />
   )
 }

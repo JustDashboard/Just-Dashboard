@@ -95,8 +95,7 @@ type Query = { get: (name: string) => string | null }
  * `?view=statements&statement=…`, `?view=history&statement=…`,
  * `?view=tables&object=<schema>/<name>` and `?view=sessions&session=…`. Those
  * are in bookmarks, in boards and in what the assistant was told, so each
- * still lands on what it named. What narrowed or ordered the list goes with
- * it, since the page's rail is that list.
+ * still lands on what it named. Carry the sort or filter for the link back.
  */
 export function formerSheetHref(
   id: number | string,

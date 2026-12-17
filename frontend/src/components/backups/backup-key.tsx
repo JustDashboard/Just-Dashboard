@@ -210,16 +210,19 @@ export function BackupKeyPanel({
  */
 export function KeyImport({
   wanted = [],
+  onBusyChange,
   onImported,
 }: {
   /** The keys the archives in view were sealed to, by their public half. */
   wanted?: string[]
+  onBusyChange?: (busy: boolean) => void
   onImported: (recipient: string) => void
 }) {
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
   const submit = async () => {
     setBusy(true)
+    onBusyChange?.(true)
     try {
       const res = await post<{ recipient: string; became: "own" | "opens" | "held" }>(
         "/backups/key/import",
@@ -239,6 +242,7 @@ export function KeyImport({
       notify.error("Could not import the key", err)
     } finally {
       setBusy(false)
+      onBusyChange?.(false)
     }
   }
   return (

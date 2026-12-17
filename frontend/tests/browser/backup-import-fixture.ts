@@ -191,12 +191,13 @@ export async function mockImport(page: Page) {
   await page.route(
     (url) => url.pathname === "/api/v1/backups/import",
     (route) => {
-      state.importBodies.push(route.request().postDataJSON())
+      const body = route.request().postDataJSON()
+      state.importBodies.push(body)
       state.imported = true
       return json(route, {
         destination: "operator-backups/db",
         jobs: [importedJob],
-        runs: importedRuns,
+        runs: body.keys?.length === 1 ? importedRuns.slice(0, 1) : importedRuns,
         skipped: [],
       })
     },

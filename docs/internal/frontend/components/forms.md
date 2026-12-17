@@ -327,11 +327,9 @@ choice, the file's own key on the label's hover and in the folded file view, wha
 was at the far end of its own label line so an edit moves nothing, and *Applies when the server
 restarts* on the save bar (`SettingApplies` `"restart"`).
 
-**A settings column beside a rail or an index keeps the bar at its own foot.** The bar is centred on
-the content area, which is the column's centre only while the column is alone in it. An account of a
-database (`database/ops/access-account.tsx`, `access-redis-account.tsx`) has its settings as one
-view of a page that stands beside a rail of its siblings, so its `SaveBarProvider` is `inline`: the
-same bar, held to the foot of the column it saves rather than floated over the area. The grants
+**A settings view can hold its save bar at its own foot.** A database account
+(`database/ops/access-account.tsx`, `access-redis-account.tsx`) keeps its `SaveBarProvider`
+`inline` within the view that owns the draft. The grants
 staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
 *Review…* rather than *Save*, because what it sends is read as the server's statements first.
 sshd's Settings (`security/ssh-settings.tsx`, 13 Dec 2026) are the second case: the form stands at

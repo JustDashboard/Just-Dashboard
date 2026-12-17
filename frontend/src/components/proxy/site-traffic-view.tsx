@@ -613,7 +613,7 @@ function NothingToCount({
         title="No sites to count"
         action={
           <Button asChild size="xs" variant="outline">
-            <Link href={!admin ? "/proxy/sites" : nginx ? "/proxy/sites?new=1" : "/deploy"}>
+            <Link href={!admin ? "/proxy/sites" : nginx ? "/proxy/new" : "/deploy"}>
               {!admin ? "Open Sites" : nginx ? "New site" : "Add a domain to a project"}
               <ArrowRight />
             </Link>

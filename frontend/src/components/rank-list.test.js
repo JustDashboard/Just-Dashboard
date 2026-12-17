@@ -85,6 +85,25 @@ describe("SplitBar", () => {
 })
 
 describe("RankList", () => {
+  test("only the actual press remembers a place in a workspace", () => {
+    const row = { label: "caddy", value: "4%" }
+    const html = renderToStaticMarkup(
+      createElement(RankList, {
+        items: [
+          { ...row, key: "a", workspaceItem: "a", href: "/processes/3301" },
+          { ...row, key: "b", workspaceItem: "b", href: "/processes/3302", title: "Open caddy" },
+          { ...row, key: "c", workspaceItem: "c", onClick: () => {}, title: "Find caddy" },
+          { ...row, key: "d", workspaceItem: "d" },
+          { ...row, key: "e", href: "/processes/3303" },
+        ],
+      }),
+    )
+    expect(html.match(/data-workspace-item=/g)).toHaveLength(3)
+    expect(html).toMatch(/<a [^>]*data-workspace-item="a"/)
+    expect(html).toMatch(/<a [^>]*data-workspace-item="b"/)
+    expect(html).toMatch(/<button [^>]*data-workspace-item="c"/)
+  })
+
   test("a row's share is said the way lib/format says one, and the old name still says it", () => {
     const html = renderToStaticMarkup(
       createElement(RankList, {

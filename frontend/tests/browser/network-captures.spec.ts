@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, mockNetwork } from "./network-fixture"
 import { risen } from "./risen"
@@ -334,18 +335,19 @@ test("on a phone a capture's line is as tall while it is read as once it is", as
   expect(loaded.y).toBeCloseTo(loading.y, 0)
 })
 
-test("the rail walks the captures with Alt+arrows and keeps the open view", async ({ page }) => {
+test("the capture keeps the full width and reads only its own facts", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await setup(page, () => run, [second])
+  const lists: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/network/captures/") lists.push(request.url())
+  })
   await page.goto(`/network/captures/${id}?tab=facts`)
-  const rail = page.getByRole("navigation", { name: "Packet captures" })
-  await expect(rail.getByRole("link", { name: run.name })).toHaveAttribute("aria-current", "page")
   await expect(detail(page)).toContainText("Omitted from the artifact")
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(new RegExp(`/network/captures/${second.id}\\?tab=facts$`))
-  await expect(rail.getByRole("link", { name: second.name })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
+  const back = await expectNetworkDetail(page, "capture", "Packet captures")
+  expect(lists).toEqual([])
+  await back.click()
+  await expect(page).toHaveURL(/\/network\/captures$/)
+  await page.goto(`/network/captures/${second.id}?tab=facts`)
   await expect(detail(page)).toContainText("docker0")
 })

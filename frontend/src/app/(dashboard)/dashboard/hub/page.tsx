@@ -22,6 +22,9 @@ import { notify } from "@/lib/toast"
 import type { HubLinkScope, HubLinkStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
+import { useViewTab } from "@/hooks/use-view-tab"
+import { ViewTabs, type TabView } from "@/components/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 import { useAuth } from "@/hooks/use-auth"
 import { useHubLink, useShellHub } from "@/hooks/use-hub-link"
 import { Policy } from "@/components/account-link/policy"
@@ -54,7 +57,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
  * flow page and the connect form is not a `FlowPanel`. Its passes are §15's with Connect as the
  * reference: an identity line whose far end is the link's state and the two things done to a link
  * that exists (laid out as a project's header: the state beside the hub's name, the facts under
- * it); then one section at a time under hairlines. §15 pass 2 is dropped as Connect drops it.
+ * it). A linked account opens on Activity, with its own sign-in and the views it can manage.
  *
  * Nothing connects by itself. `?connect=` only fills the address in and says so, no scope is
  * chosen for the person (what each scope sees and can do is beside it), and a server
@@ -84,6 +87,15 @@ export default function HubLinkPage() {
   const { status: auth, refresh: refreshAuth, can } = useAuth()
   const shell = useShellHub()
   const params = useSearchParams()
+  // A reader can open their own sign-in, even when a copied address
+  // names an administrator's view. Never mount privileged panels for them.
+  const views: TabView<string>[] = [{ key: "activity", label: "Activity" }]
+  if (status?.admin && (status.scope || status.admin.link?.capabilities?.length)) {
+    views.push({ key: "permissions", label: "Permissions" })
+  }
+  views.push({ key: "signin", label: "My sign-in" })
+  if (status?.admin?.link) views.push({ key: "shared", label: "Shared data" })
+  const [view, choose] = useViewTab(views)
   // Null follows the link the person arrived by; typing takes over from it.
   const [typed, setTyped] = useState<string | null>(null)
   // A link someone else wrote leaves the scope for the person to choose (§8.1).
@@ -240,57 +252,74 @@ export default function HubLinkPage() {
           )}
           <div className="flex min-w-0 flex-col divide-y divide-hairline">
             {linked ? (
-              <>
-                {link && (
-                  <HubActivity
-                    status={status}
-                    link={link}
-                    host={host}
-                    idle={stopped}
-                    className={BLOCK}
-                  />
-                )}
-                {notices.length > 0 && (
-                  <HubNotices
-                    notices={notices}
-                    hubUrl={stopped ? undefined : url}
-                    hubName={status.hubName}
-                    className={BLOCK}
-                  />
-                )}
-                {admin && status.scope && (
-                  <ScopeSection scope={status.scope} onChange={hub.changeScope} className={BLOCK} />
-                )}
-                {link?.capabilities && (
-                  <CapabilitiesPanel
-                    capabilities={link.capabilities}
-                    canManageScripts={canManageScripts}
-                    canRunScripts={canRunScripts}
-                    onChange={hub.setCapability}
-                    className={BLOCK}
-                  />
-                )}
-                {canManageScripts &&
-                  canRunScripts &&
-                  link?.capabilities?.some((c) => c.name === "script.run" && c.on) && (
-                    <ScriptsPanel
-                      key={link.serverId}
-                      serverId={link.serverId}
+              <ViewTabs label="Hub settings" views={views} value={view} onValueChange={choose}>
+                <TabsContent value="activity" className={PANES}>
+                  {link && (
+                    <HubActivity
+                      status={status}
+                      link={link}
                       host={host}
+                      idle={stopped}
                       className={BLOCK}
                     />
                   )}
-                <SignInPanel
-                  status={status}
-                  hubName={status.hubName ? hubLabel(status.hubName) : host}
-                  idle={stopped}
-                  onAllow={hub.allowSignIn}
-                  onRevoke={hub.revokeSignIn}
-                  onRemove={hub.removeGrant}
-                  className={BLOCK}
-                />
+                  {notices.length > 0 && (
+                    <HubNotices
+                      notices={notices}
+                      hubUrl={stopped ? undefined : url}
+                      hubName={status.hubName}
+                      className={BLOCK}
+                    />
+                  )}
+                  {!link && notices.length === 0 && (
+                    <p className="py-4 text-body text-muted-foreground">
+                      No notices from Just Hub.
+                    </p>
+                  )}
+                </TabsContent>
+                {admin && (
+                  <TabsContent value="permissions" className={PANES}>
+                    {status.scope && (
+                      <ScopeSection
+                        scope={status.scope}
+                        onChange={hub.changeScope}
+                        className={BLOCK}
+                      />
+                    )}
+                    {link?.capabilities && (
+                      <CapabilitiesPanel
+                        capabilities={link.capabilities}
+                        canManageScripts={canManageScripts}
+                        canRunScripts={canRunScripts}
+                        onChange={hub.setCapability}
+                        className={BLOCK}
+                      />
+                    )}
+                    {canManageScripts &&
+                      canRunScripts &&
+                      link?.capabilities?.some((c) => c.name === "script.run" && c.on) && (
+                        <ScriptsPanel
+                          key={link.serverId}
+                          serverId={link.serverId}
+                          host={host}
+                          className={BLOCK}
+                        />
+                      )}
+                  </TabsContent>
+                )}
+                <TabsContent value="signin">
+                  <SignInPanel
+                    status={status}
+                    hubName={status.hubName ? hubLabel(status.hubName) : host}
+                    idle={stopped}
+                    onAllow={hub.allowSignIn}
+                    onRevoke={hub.revokeSignIn}
+                    onRemove={hub.removeGrant}
+                    className={BLOCK}
+                  />
+                </TabsContent>
                 {link && (
-                  <>
+                  <TabsContent value="shared" className={PANES}>
                     <SharedFields
                       scope={status.scope ?? scope ?? "observe"}
                       peer="hub"
@@ -318,9 +347,9 @@ export default function HubLinkPage() {
                         <MachineFact machine={link.hubMachine} testOrigin={testOrigin} />
                       </div>
                     </div>
-                  </>
+                  </TabsContent>
                 )}
-              </>
+              </ViewTabs>
             ) : admin ? (
               <>
                 {request ? (
@@ -354,6 +383,7 @@ export default function HubLinkPage() {
 }
 
 /** Each section stands alone under a hairline, at the deploy settings pages' rhythm. */
+const PANES = "min-w-0 divide-y divide-hairline"
 const BLOCK = "py-8 first:pt-4 last:pb-2"
 
 /**
@@ -370,8 +400,14 @@ function hubFacts(status: HubLinkStatus) {
   if (status.state === "linked") {
     return (
       <>
-        {status.hubName && <Fact className="truncate">{hubLabel(status.hubName)}</Fact>}
         {status.scope && <Fact>{scopeName(status.scope)} scope</Fact>}
+        {link?.capabilities?.length ? (
+          <Fact>
+            {link.capabilities.filter((capability) => capability.on).length} of{" "}
+            {link.capabilities.length} permissions on
+          </Fact>
+        ) : null}
+        {status.hubName && <Fact className="truncate">{hubLabel(status.hubName)}</Fact>}
         {status.lastHeartbeatAt && <Fact>{serverCount(status.fleet?.length ?? 0)}</Fact>}
         {link && (
           <Fact>

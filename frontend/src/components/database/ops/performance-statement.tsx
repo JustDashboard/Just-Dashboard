@@ -16,7 +16,6 @@ import {
 import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
 import { compactCount, percent, plural, relativeTime } from "@/lib/format"
-import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { WireMark } from "@/components/wire/wire"
@@ -32,17 +31,14 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 import { statementVerb } from "@/components/database/home/kinds"
 import { CodeView, EngineMark } from "@/components/database/kit"
 import { oneLine } from "@/components/database/ops/queries"
-import { statementHref, unsegment } from "@/components/database/ops/performance-address"
+import { unsegment } from "@/components/database/ops/performance-address"
 import { readStatementHistoryOf, readStatements } from "@/components/database/ops/performance-api"
 import {
   DetailFrame,
   DetailGate,
-  DetailRail,
   DetailTabs,
-  stepOf,
   useDetailTab,
   type DetailView,
-  type RailRow,
 } from "@/components/database/ops/performance-detail"
 import {
   hasPlaceholder,
@@ -53,14 +49,12 @@ import {
   statementAt,
   statementIdOf,
   statementKeys,
-  statementSorts,
 } from "@/components/database/ops/performance-figures"
 import {
   HISTORY_EVERY_MS,
   StatementRecorded,
   useHistoryHours,
 } from "@/components/database/ops/performance-history"
-import { statementsFilterKey } from "@/components/database/ops/performance-lists"
 import { StatementLine } from "@/components/database/ops/performance-parts"
 import { StatementPlan } from "@/components/database/ops/performance-plan"
 import { historyRows, windowWords } from "@/components/database/ops/performance-recorded"
@@ -71,9 +65,8 @@ import type {
   DbStatements,
 } from "@/components/database/ops/performance-types"
 import { useDatabase } from "@/components/database/shell/database-context"
-import { counted, agree } from "@/components/database/kit/figures"
 
-/** How many statements the page reads to find its own among, and lists beside it. The server's cap. */
+/** The server's cap on the statements the page can search for its own. */
 const LISTED = 200
 
 type Tab = "figures" | "text" | "plan" | "history"
@@ -85,7 +78,7 @@ type Tab = "figures" | "text" | "plan" | "history"
  * history, and a third over the top statements on Logs — three details of
  * one thing, each with its own strip of tiles. Here it is one page: what it
  * costs said as readings, the whole of its text, its plan, and what it has
- * cost over the recorded window, with the list it came from beside it.
+ * cost over the recorded window.
  */
 export function StatementPage() {
   const { engine } = useDatabase()
@@ -107,7 +100,6 @@ function Statement({ address }: { address: string | null }) {
   const { can } = useAuth()
   const asked = param("sort")
   const sort: DbStatementSort = isStatementSort(asked) ? asked : "total"
-  const [filter, setFilter] = useSessionState(statementsFilterKey(id), "")
   const statements = usePoll(
     (signal) => readStatements(id, { sort, limit: LISTED }, signal),
     30_000,
@@ -125,8 +117,6 @@ function Statement({ address }: { address: string | null }) {
   }, [data])
   const at = useMemo(() => statementAt(keyed, address), [keyed, address])
   const found = at?.statement
-  // The rail's row for it: an id-alone address names a row by another key.
-  const current = at?.key ?? address
   // Held as last seen: a statement that drops out of the top of the list
   // while its page is open is still the one being read.
   const [kept, setKept] = useState<DbStatement | null>(null)
@@ -157,68 +147,24 @@ function Statement({ address }: { address: string | null }) {
   const recorded = detail.data?.statement
   const text = listed?.query ?? recorded?.query
 
-  const carried = { tab: tab === "figures" ? null : tab, sort: sort === "total" ? null : sort }
-  const rows = useMemo<RailRow[]>(() => {
-    const needle = filter.trim().toLowerCase()
-    return keyed
-      .filter((row) => !needle || oneLine(row.statement.query).toLowerCase().includes(needle))
-      .map(({ key, statement }) => railRow(id, key, statement, carried))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- carried is two strings, held by what they are
-  }, [keyed, filter, id, carried.tab, carried.sort])
-  const pinned =
-    address !== null && text !== undefined && !found
-      ? railRow(id, address, listed ?? { query: text }, carried)
-      : undefined
-  const order = statementSorts(data?.statements).find((entry) => entry.id === sort)?.label
-  const caption = !data
-    ? statements.error
-      ? "The statements could not be read"
-      : "Reading the statements…"
-    : !data.supported
-      ? "This server is not counting its statements"
-      : `${rows.length === keyed.length ? keyed.length : `${rows.length} of ${keyed.length}`} ${agree(keyed.length, "statement", "statements")} · by ${(order ?? "total time").toLowerCase()}`
-
   const fromHistory = tab === "history"
   const back = fromHistory
     ? { href: href("performance", { view: "history" }), label: "Statement history" }
-    : { href: href("performance", { view: "statements", sort: carried.sort }), label: "Statements" }
+    : {
+        href: href("performance", { view: "statements", sort: sort === "total" ? null : sort }),
+        label: "Statements",
+      }
   const head = {
     title: `${conn.name} · Statement`,
     back,
     noun: "statement",
-    step: stepOf(rows, current),
   }
-  const rail = (
-    <DetailRail
-      label="Statements"
-      placeholder="Filter by text"
-      query={filter}
-      onQuery={setFilter}
-      caption={caption}
-      rows={rows}
-      current={current}
-      pinned={pinned}
-      loading={!data && !statements.error}
-      error={statements.data ? undefined : statements.error}
-      onRetry={statements.refresh}
-      empty={
-        // The caption has already said why there is nothing under it.
-        (statements.error && !data) || (data && !data.supported)
-          ? ""
-          : filter.trim()
-            ? `No statement matches ${filter.trim()}.`
-            : "No statement is listed."
-      }
-    />
-  )
-
   const settled =
     (data !== undefined || statements.error !== undefined) &&
     (!recorder || engineId === "" || detail.data !== undefined || detail.error !== undefined)
   if (text === undefined) {
     return (
       <DetailFrame
-        rail={rail}
         head={head}
         identity={
           address !== null && !settled ? (
@@ -263,7 +209,6 @@ function Statement({ address }: { address: string | null }) {
 
   return (
     <DetailFrame
-      rail={rail}
       head={head}
       identity={
         <IdentityHeader
@@ -373,33 +318,6 @@ function heightFor(text: string): string {
   return lines <= 2 ? "h-28" : lines <= 5 ? "h-44" : lines <= 12 ? "h-72" : "h-96"
 }
 
-/** How much of a statement a rail row's name holds. */
-const LABELLED = 80
-
-function railRow(
-  id: number,
-  key: string,
-  statement: Pick<DbStatement, "query"> & Partial<DbStatement>,
-  carried: { tab: string | null; sort: string | null },
-): RailRow {
-  const line = oneLine(statement.query)
-  return {
-    key,
-    href: statementHref(id, key, carried),
-    label: `Statement: ${line.slice(0, LABELLED)}`,
-    // A statement the name holds whole is not read again after it; one cut
-    // short keeps its line readable, as the name does not say the rest.
-    shows: line.length <= LABELLED ? line : undefined,
-    mark: <StatementTile text={statement.query} small />,
-    title: <StatementLine text={statement.query} className="font-[inherit]" />,
-    sub:
-      statement.calls === undefined || statement.meanMs === undefined
-        ? "not among the top statements"
-        : `${counted(statement.calls, "call")} · ${millis(statement.meanMs)} each`,
-    figure: statement.share === undefined ? undefined : shareWords(statement.share),
-  }
-}
-
 /**
  * A statement's mark: what it does, as the hue the lists give its first word
  * (`statementVerb`), on the tile every identity line stands its thing on.
@@ -479,9 +397,7 @@ function Figures({
   const each = rowsPerCall(statement)
   const missed = statement.hitRatio >= 0 && statement.hitRatio < 0.9
   return (
-    // Two across where the view itself has the width for two: beside the
-    // rail on a laptop it has not, and a reading cut to "60% of all stateme…"
-    // is not a reading.
+    // Only split the figures when each reading has room for its full value.
     <div className="@container" data-slot="statement-figures">
       <div className="-mx-2 grid min-w-0 gap-x-6 @5xl:grid-cols-2">
         <ReadingLine

@@ -17,8 +17,8 @@ const INDEX_RETRY = 30_000
 /**
  * Everything that runs on a clock, read once for the Scheduled page and for
  * the page of one schedule opened from it: one account's crontab, the host's
- * timers, the package-owned cron files and where cron's log is. The page's
- * band and the detail pages' rail are both made of the lanes this returns.
+ * timers, the package-owned cron files and where cron's log is. The lanes
+ * supply the Scheduled page's band and identify the selected schedule.
  *
  * `user` is whose crontab is read; left out, it is the account the Scheduled
  * page was left on.

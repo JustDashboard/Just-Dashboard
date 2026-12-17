@@ -77,10 +77,10 @@ test("the identity line says how the jobs stand and carries the page's commands"
   // Import is the menu's.
   await identity.getByRole("button", { name: "Backup actions" }).click()
   await page.getByRole("menuitem", { name: "Import from a destination…" }).click()
-  const importing = page.getByRole("dialog", { name: "Import from a destination" })
-  await expect(importing).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(importing).toHaveCount(0)
+  await expect(page).toHaveURL(/\/backups\/import$/)
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where are the backups?")
+  await page.goBack()
+  await expect(page).toHaveURL(/\/backups$/)
   await command.click()
   await expect(page).toHaveURL(/\/backups\/new$/)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to back up?")
@@ -439,6 +439,10 @@ test("a server with no jobs says nothing is backed up yet, and offers the way to
   const links = page.getByRole("link", { name: "New backup", exact: true })
   await expect(links).toHaveCount(2)
   for (const link of await links.all()) await expect(link).toHaveAttribute("href", "/backups/new")
+  const importing = page.getByRole("link", { name: "Import from a destination…" })
+  await expect(importing).toHaveAttribute("href", "/backups/import")
+  await importing.click()
+  await expect(page.getByRole("button", { name: "Read destination", exact: true })).toBeDisabled()
 })
 
 test("a thing nothing covers opens a new backup with it picked and named", async ({ page }) => {
@@ -953,6 +957,11 @@ test("a job's page opens on its identity, what it takes and the run it last took
   await expect(page.getByText(/^next \d+h/)).toHaveCount(1)
   await expect(page.getByText("14 runs · 2 failed")).toBeVisible()
 
+  await expect(page.getByRole("navigation", { name: "Backup jobs" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) backup job$/ })).toHaveCount(0)
+  const jobUrl = page.url()
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(page).toHaveURL(jobUrl)
   // A run is one line of the rail, its archive's size a figure and no bar.
   const rail = page.getByRole("list", { name: "Runs" })
   await expect(rail.locator("[data-slot=run-size]")).toHaveCount(14)

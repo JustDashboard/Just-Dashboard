@@ -193,7 +193,7 @@
     `SiteFile`: linked into sites-enabled under its own name or any other — a site linked as
     `sites-enabled/010-app` is enabled, and a save neither stages nor makes a second link for it, which
     had nginx read the file twice and report it conflicting with itself — or in conf.d with a name ending
-    in `.conf`) and whether it is in conf.d (`confd`). The form's saves — the sheet's footer for a new
+    in `.conf`) and whether it is in conf.d (`confd`). The form's saves — the Review step for a new
     site, the floating bar of a site's Settings — follow them: a disabled site
     offers **Save (stays disabled)** (`keep`, no reload) and **Save and enable** (`enable`, reload)
     instead of a "Save and reload" that did neither, and only the first when its name's link is another
@@ -550,11 +550,12 @@
   Unsaved changes are the draft against the spec it started from, compared as sent. An existing site
   is edited on its own page since 0.8.7 (`/proxy/sites/<name>?tab=settings`, `SiteSettings`): they draw
   a strip naming the parts of Settings they are in (`site-sections.ts`) and bring up the floating bar,
-  and leaving Settings with them — another view of the site, the next site in the rail, a link off the
-  page — asks **Discard changes?**; a link inside the form is a trip that keeps them, under
-  `proxy.site.settings.<name>` so the sheet's own drafts cannot take them. A new site is still made in
-  the sheet, where they draw an "unsaved" tag and closing it — Escape, the overlay, the close button,
-  one funnel — asks the same. Ctrl/Cmd+S runs the primary save. The dropped lines are drawn as a diff at their own line numbers, with the reason beneath for
+  and leaving Settings for another view or page asks **Discard changes?** A link inside the form
+  keeps edits under `proxy.site.settings.<name>`. New site and Duplicate open `/proxy/new` and keep
+  separate drafts for the tab. Back keeps the answers and an unsaved tag marks changes. Cancel and
+  the link back to Sites ask before discarding edits. Ctrl/Cmd+S runs the primary save in Settings
+  or on Review once the current draft's checks arrive. A failed check links back to its field in
+  Routing. The dropped lines are drawn as a diff at their own line numbers, with the reason beneath for
   a line of the server block that cannot move, **Move N lines into Extra configuration** and **Edit the
   raw file** (the config editor over the form, at the first dropped line; saving there reads the file
   again). A hand-written file the form reads whole says so and that it is kept as `<file>.bak`. A
@@ -596,10 +597,10 @@
   than HTTP (SSH, mail, databases, Docker's API) are left out. A loopback upstream nothing listens on is
   warned about under the field, not refused: nginx answers 502 until the application starts. The blank
   form's own default (`127.0.0.1:3000`) is not warned about until somebody sets the upstream — by
-  typing, picking, a preset or a link — or the site already had it. Both lists are polled while the form
-  is open, so an application started half-way through appears.
+  typing, picking, a preset or a link — or the site already had it. Both lists are polled while the field
+  is in play, so an application started half-way through appears.
 
-  **`/proxy/sites?new=1&upstream=<url>&domain=<name>`** opens the form on a new site from elsewhere in
+  **`/proxy/sites?new=1&upstream=<url>&domain=<name>`** opens the Routing step for a new site from elsewhere in
   the dashboard (`site-link.ts`, called from the Sites page). It is read once, taken off the address, and
   only for `system.admin` on a host with nginx; the values go in as the link spelled them, so the form and
   preview say what is wrong with either. `tests/browser/proxy-site-builder.spec.ts` checks each state

@@ -136,6 +136,30 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("the page scrolls the audit records and pager under one sticky heading", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const sample = trail()[0]
+  await mockAudit(page, {
+    entries: Array.from({ length: 120 }, (_, i) => ({ ...sample, id: 120 - i })),
+  })
+  await page.goto("/audit")
+  const table = page
+    .locator("[data-slot=table-container]")
+    .filter({ has: page.getByRole("columnheader", { name: "Result" }) })
+  const heading = table.locator("thead")
+  await expect(heading).toBeVisible()
+  await risen(page)
+  expect(await table.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(
+    1,
+  )
+  await rows(page).nth(22).scrollIntoViewIfNeeded()
+  await expect(heading).toBeInViewport()
+  const next = page.getByRole("button", { name: "Next", exact: true })
+  await next.scrollIntoViewIfNeeded()
+  await expect(next).toBeInViewport()
+  await expect(heading).toBeInViewport()
+})
+
 test("the action is the row's button and opens the entry whole", async ({ page }) => {
   await mockAudit(page)
   await page.goto("/audit")

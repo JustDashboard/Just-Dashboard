@@ -131,7 +131,7 @@ press sizes, and the checks that hold them (lint, the shell and field specs, the
 | [`foundations/`](foundations/README.md) | Tokens and scales: colour, surfaces, type, spacing, motion, words, layout and the phone |
 | [`components/`](components/README.md) | The component catalogue, one page per family |
 | [`patterns/`](patterns/README.md) | Rules that span components: identity line, identity and facts first, readings in words, sections, the page holds still, rows never grow, settings, confirmations, live data, registers, data flow, keyboard and place, accessibility |
-| [`recipes/`](recipes/README.md) | One recipe per page shape: reading, list, detail with a rail, settings, flow, workbench |
+| [`recipes/`](recipes/README.md) | One recipe per page shape: reading, list, full-width detail, settings, flow, workbench |
 | [`decisions/`](decisions/README.md) | Why each page looks as it does: the dated stories, by section |
 | [`shell.md`](shell.md) | The shell: routing, the rail, sign-in, the hub link, command search, the editor |
 | [`features/`](features/README.md) | Every route area, its files and its specs |

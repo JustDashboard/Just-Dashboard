@@ -8,7 +8,7 @@ import type { Peer } from "@/lib/types"
  * folded peer and a block are given.
  */
 
-/** The list's view in the address bar and its tab's session: one key, so the rail reads it too. */
+/** The list's view in the address bar and its tab's session: retained across visits to an address. */
 export const CONNECTIONS_FILTER_KEY = "security.connections.filters"
 export const CONNECTIONS_FILTER_DEFAULTS = { q: "", scope: "all", when: "live", hour: "" }
 export type ConnectionsFilters = typeof CONNECTIONS_FILTER_DEFAULTS
@@ -192,14 +192,4 @@ export function foldPeers(peers: Peer[]): { places: Place[]; programs: Program[]
     .map((s) => ({ ...s, ports: s.ports.sort((a, b) => a - b) }))
     .sort((a, b) => b.sockets - a.sockets)
   return { places, programs }
-}
-
-/**
- * The address a step of Alt+↑ or Alt+↓ opens: the next row of the list, or
- * from an address the list no longer holds, its first or last.
- */
-export function stepAddress(rows: string[], current: string, direction: 1 | -1) {
-  const at = rows.indexOf(current)
-  if (at < 0) return rows.at(direction > 0 ? 0 : -1)
-  return rows[at + direction]
 }

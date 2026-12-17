@@ -109,8 +109,7 @@ export function TablesView() {
     key: tableStatsKey(id),
   })
   const maintenance = useMaintenance(stats.refresh)
-  // The filter and the order are kept under the keys a table's page reads:
-  // the rail beside a table is this list as it was left.
+  // Keep this tab's search and the preferred order on return from a table.
   const [filter, setFilter] = useSessionState(tablesFilterKey(id), "")
   const [order, setOrder] = useViewState<{ by: string; descending: boolean }>(tablesOrderKey(id), {
     by: "size",

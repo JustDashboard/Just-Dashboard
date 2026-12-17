@@ -1,25 +1,21 @@
 "use client"
 
-import { useCallback, useMemo } from "react"
+import { useMemo } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { ArrowUpRight, Router } from "@/components/icons"
 import { get } from "@/lib/api"
-import { plural, timestamp } from "@/lib/format"
-import type { PortsFirewall, PortsMeta, SeenListener } from "@/lib/types"
-import { useSessionState, useViewState } from "@/lib/view-state"
+import { timestamp } from "@/lib/format"
+import type { PortsFirewall, SeenListener } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, siblingSteps, useDetailTab, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { StatusDot } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
-import { VERDICT_TONE } from "@/components/tone"
 import { Tag } from "@/components/tag"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
@@ -33,24 +29,10 @@ import {
   ownerLinks,
   ownerTitle,
   parsePortKey,
-  portHref,
-  PORTS_VIEW_KEYS,
   socketClients,
-  dangerousService,
-  networkWords,
-  reachVerdict,
   socketPids,
   type Socket,
 } from "@/components/proxy/ports"
-import {
-  DEFAULT_SORT,
-  parseProtoFilter,
-  parseQuery,
-  parseReachFilter,
-  parseSort,
-  sortSockets,
-  visibleSockets,
-} from "@/components/proxy/ports-list"
 import { firstSeen, isNew } from "@/components/proxy/ports-history"
 import { NewMark, PortChanges } from "@/components/proxy/port-changes"
 import { addressLine, ProcessMark, ReachWord } from "@/components/proxy/port-marks"
@@ -73,23 +55,17 @@ const BACK = { href: "/proxy/ports", label: "Ports" }
  * firewall, the clients, the proof from outside and the identify form in a
  * sheet's width, over a list nobody could read behind it, and no history at
  * all. So a port is a destination on the detail frame every item page shares
- * (`DetailPage`): the way back with the arrows, the identity line — the
+ * (`DetailPage`): the way back, the identity line — the
  * owner as its product, the port and who holds it, where it answers as the
  * state, the socket's verbs at its end (`IdentityVerbs`) — and its views as
  * the view strip under it: Reach (where it answers and why; the path to it
  * was a wiring picture until 0.9.22, #721), Owner, Clients, History.
- *
- * What the sheet did well, the list beside the thing being read, is the rail
- * from `xl`: the list's own search, reach, protocol and sort, so the next
- * port is one press away, Alt+↑ and Alt+↓ walk it, and the view on screen
- * goes with you. On a phone the page is one pane that scrolls as a whole.
  *
  * A port that stops listening keeps its page: it says so, and its history
  * says when.
  */
 export function PortPage() {
   const params = useParams<{ port: string }>()
-  const router = useRouter()
   const key = useMemo(() => parsePortKey(decodeSegment(params.port)), [params.port])
   const [tab, setTab] = useDetailTab(TABS, { remember: "proxy.port.tab" })
 
@@ -98,11 +74,6 @@ export function PortPage() {
   const reading = shared.data as Reading<SeenListener[]> | undefined
   const all = useMemo(() => foldDualStack(reading?.value ?? []), [reading])
   const socket = key ? findPort(all, key) : undefined
-  const rail = useRail(all)
-  const hrefFor = useCallback((next: Socket) => portHref(next, all, tab), [all, tab])
-  const steps = siblingSteps(rail.rows, socket, (next) => router.push(hrefFor(next)))
-  // A first read that failed is an error, not a read still under way: below
-  // `xl` the rail and its retry are hidden, and the page is all there is.
   const error = reading ? undefined : shared.error
   const loading = !reading && !error
 
@@ -117,62 +88,8 @@ export function PortPage() {
       onRetry={shared.refresh}
       tab={tab}
       setTab={setTab}
-      steps={steps}
-      rail={
-        <PortRail
-          rows={rail.rows}
-          all={all}
-          current={socket}
-          loading={loading}
-          error={error}
-          onRetry={shared.refresh}
-          query={rail.query}
-          onQuery={rail.setQuery}
-          filtered={rail.filtered}
-          onClearFilters={rail.clearFilters}
-          hrefFor={hrefFor}
-        />
-      }
     />
   )
-}
-
-/**
- * The list's rows, read for the rail: the same search, reach, protocol and
- * sort the list was left on (they are its session's), over the same reading.
- */
-function useRail(all: Socket[]) {
-  const [query, setQuery] = useSessionState(PORTS_VIEW_KEYS.query, "")
-  const [reachValue, setReach] = useSessionState<string>(PORTS_VIEW_KEYS.reach, "all")
-  const [protoValue, setProto] = useSessionState<string>(PORTS_VIEW_KEYS.proto, "all")
-  const [sortValue] = useSessionState(PORTS_VIEW_KEYS.sort, "")
-  const [hideEphemeral] = useViewState(PORTS_VIEW_KEYS.hideEphemeral, false)
-  const meta = usePoll((signal) => get<PortsMeta>("/ports/meta", undefined, signal), 0, [], {
-    enabled: hideEphemeral,
-  })
-  const reach = parseReachFilter(reachValue) ?? "all"
-  const proto = parseProtoFilter(protoValue) ?? "all"
-  const sort = parseSort(sortValue) ?? DEFAULT_SORT
-  const range = hideEphemeral ? (meta.data?.ephemeralRange ?? null) : null
-  const rows = useMemo(
-    () =>
-      sortSockets(
-        visibleSockets(all, { terms: parseQuery(query), reach, proto, hide: range }),
-        sort,
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sort is rebuilt each render from sortValue, which is listed
-    [all, query, reach, proto, range, sortValue],
-  )
-  return {
-    rows,
-    query,
-    setQuery,
-    filtered: reach !== "all" || proto !== "all",
-    clearFilters: () => {
-      setReach("all")
-      setProto("all")
-    },
-  }
 }
 
 /**
@@ -200,8 +117,6 @@ function PortMain({
   onRetry,
   tab,
   setTab,
-  steps,
-  rail,
 }: {
   portKey: ReturnType<typeof parsePortKey>
   socket: Socket | undefined
@@ -211,8 +126,6 @@ function PortMain({
   onRetry: () => void
   tab: Tab
   setTab: (tab: string) => void
-  steps: { previous: Step; next: Step }
-  rail: React.ReactNode
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -231,16 +144,11 @@ function PortMain({
   })
   const name = portKey ? `${portKey.port}/${portKey.protocol}` : "Port"
 
-  // The frame every detail page has (D9): the way back with the arrows, the
-  // rail from `xl`, and the identity line held still over the views.
   const frame = (title: string, identity: React.ReactNode, body: React.ReactNode) => (
     <DetailPage
       name="Port"
-      what="port"
       stateKey="proxy.port.page"
       refresh={onRetry}
-      steps={steps}
-      rail={rail}
       back={BACK}
       title={title}
       identity={identity}
@@ -445,109 +353,5 @@ function PortIdentity({
         </>
       }
     />
-  )
-}
-
-/**
- * The list, folded into a column beside the port it opened (`Rail`): the
- * same search, reach, protocol and sort, so the next port is one press away.
- * Each row is the owner as its product with where it answers as the dot in
- * its corner, the port, protocol and owner, and where it answers in words.
- * The words keep the muted ink on every row: in the danger ink they failed
- * contrast on the filled row (PGP-20), and the dot already carries the tone.
- */
-function PortRail({
-  rows,
-  all,
-  current,
-  loading,
-  error,
-  onRetry,
-  query,
-  onQuery,
-  filtered,
-  onClearFilters,
-  hrefFor,
-}: {
-  rows: Socket[]
-  all: Socket[]
-  current: Socket | undefined
-  loading: boolean
-  error?: Error
-  onRetry?: () => void
-  query: string
-  onQuery: (value: string) => void
-  filtered: boolean
-  onClearFilters: () => void
-  hrefFor: (socket: Socket) => string
-}) {
-  const caption =
-    rows.length === all.length
-      ? plural(all.length, "socket")
-      : `${rows.length} of ${plural(all.length, "socket")}`
-  return (
-    <Rail
-      slot="port-rail"
-      label="Ports"
-      search={{
-        label: "Search the ports",
-        placeholder: "Port, process, user or address",
-        query,
-        onQuery,
-      }}
-      caption={loading ? "Reading the sockets…" : error ? undefined : caption}
-      rows={rows}
-      keyOf={railKey}
-      current={(socket) => socket === current}
-      pinned={current}
-      row={(socket, on) => <PortRailRow socket={socket} current={on} href={hrefFor(socket)} />}
-      loading={loading}
-      loadingRows={8}
-      error={error}
-      onRetry={onRetry}
-      empty="No socket matches."
-      filtered={filtered}
-      onClearFilters={onClearFilters}
-    />
-  )
-}
-
-function railKey(socket: Socket) {
-  return `${socket.protocol}-${socket.family}-${socket.address}-${socket.port}`
-}
-
-function PortRailRow({
-  socket,
-  current,
-  href,
-}: {
-  socket: Socket
-  current: boolean
-  href: string
-}) {
-  const verdict = reachVerdict(socket)
-  const service = dangerousService(socket)
-  return (
-    <RailRow
-      item={`${socket.protocol}-${socket.address}-${socket.port}`}
-      name={`${socket.port} ${ownerTitle(socket)}`}
-      label={`${socket.port}/${socket.protocol}, ${ownerTitle(socket)}`}
-      current={current}
-      href={href}
-      mark={<ProcessMark listener={socket} className="size-7 rounded-md [&_img]:size-4" />}
-      dot={verdict ? <StatusDot tone={VERDICT_TONE[verdict]} className="size-1.5" /> : null}
-    >
-      <RailName current={current}>
-        <span className="numeric font-mono">{socket.port}</span>{" "}
-        <span className="text-micro font-normal text-muted-foreground uppercase">
-          {socket.protocol}
-        </span>{" "}
-        {ownerTitle(socket)}
-      </RailName>
-      <RailLine>
-        {service ? `${service} · ` : ""}
-        {networkWords(socket)}
-      </RailLine>
-    </RailRow>
   )
 }

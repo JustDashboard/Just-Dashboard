@@ -1,4 +1,4 @@
-import { isRecordedWindow, writeSpan, type RecordedWindow, type TrafficSpan } from "./span"
+import { isRange, isRecordedWindow, writeSpan, type RecordedWindow, type TrafficSpan } from "./span"
 
 /**
  * The Traffic page's addresses. The page was one scroll of four subjects with
@@ -46,16 +46,27 @@ export function containerWindow(params: Query): RecordedWindow {
   return isRecordedWindow(asked) ? asked : "1h"
 }
 
-/** One container's traffic over a window. */
-export function containerHref(name: string, window: RecordedWindow = "1h"): string {
+/**
+ * The container API only takes a named window. Keep the charts' narrower
+ * range too, for Back, and distinguish the recorded hour from a live chart.
+ */
+export function containerHref(
+  name: string,
+  window?: RecordedWindow,
+  span: TrafficSpan = window ?? "live",
+): string {
   const path = `/network/traffic/containers/${encodeURIComponent(name)}`
-  return window === "1h" ? path : `${path}?window=${window}`
+  const params = writeSpan(new URLSearchParams(), span)
+  if (isRange(span) && window) params.set("window", window)
+  return params.size ? `${path}?${params}` : path
 }
 
-/** One loaded eBPF program, with the type its list was narrowed to. */
-export function programHref(id: number, type?: string): string {
+/** One loaded eBPF program, with the type and chart span to return to. */
+export function programHref(id: number, type?: string, span: TrafficSpan = "live"): string {
   const path = `/network/traffic/ebpf/${id}`
-  return type ? `${path}?type=${encodeURIComponent(type)}` : path
+  const params = writeSpan(new URLSearchParams(), span)
+  if (type) params.set("type", type)
+  return params.size ? `${path}?${params}` : path
 }
 
 /** A program's id from its address, or null where it is not one. */

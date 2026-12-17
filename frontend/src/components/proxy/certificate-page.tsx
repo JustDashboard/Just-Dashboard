@@ -12,7 +12,7 @@ import {
 } from "@/lib/certificates"
 import { calendarDate } from "@/lib/format"
 import type { Certificate } from "@/lib/types"
-import { DetailPage, siblingSteps, useDetailTab, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -37,15 +37,13 @@ import {
   useCertificateDetail,
 } from "@/components/proxy/cert-detail"
 import { CertbotBusy } from "@/components/proxy/certbot-panel"
-import { originWord, UsedBy, useCertificateFilters } from "@/components/proxy/certificate-inventory"
+import { originWord, UsedBy } from "@/components/proxy/certificate-inventory"
 import {
   CERTIFICATE_TABS,
-  certificateHref,
   certificatesHref,
   findCertificate,
   type CertificateTab,
 } from "@/components/proxy/certificate-paths"
-import { CertificateRail } from "@/components/proxy/certificate-rail"
 import { CertificateRun, useCertificateWork } from "@/components/proxy/certificate-work"
 import { CertLife, ExpiryStatus } from "@/components/proxy/expiry-status"
 import { PrivateTrustNote } from "@/components/proxy/local-ca-panel"
@@ -63,20 +61,13 @@ const BACK = { href: "/proxy/certificates", label: "Certificates" }
  * width over a list nobody could read behind it, and a certificate nothing
  * could link to by name — a deployment's "Open the certificate" landed on the
  * list. It is a destination now, on the detail frame every item page shares
- * (`DetailPage`): the way back with the arrows, the identity line with the
+ * (`DetailPage`): the way back, the identity line with the
  * certificate's verbs on it (`IdentityVerbs`), then its views as the
  * view strip, with `?tab=` in the address.
- *
- * What the sheet did well — the list beside the thing being read — is the
- * column on the left from `xl` (`CertificateRail`): the list's own search,
- * source and order, the one on screen filled, Alt+↑ and Alt+↓ to walk it, the
- * view on screen carried to the next. On a phone the page is one pane that
- * scrolls as a whole.
  */
 export function CertificatePage() {
   const params = useParams<{ name: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const name = decodeSegment(params.name)
   const path = search.get("path")
   const work = useCertificateWork()
@@ -87,39 +78,8 @@ export function CertificatePage() {
   // site's, a stream's and a port's are.
   const [tab, setTab] = useDetailTab(CERTIFICATE_TABS, { remember: "proxy.certificate.tab" })
 
-  const filters = useCertificateFilters()
-  const rows = certs.data ? filters.apply(certs.data) : []
-  const hrefFor = (target: Certificate) => certificateHref(target, certs.data, tab)
-  const steps = siblingSteps(
-    rows.map((row) => row.path),
-    cert?.path,
-    (key) => {
-      const next = rows.find((row) => row.path === key)
-      if (next) router.push(hrefFor(next))
-    },
-  )
-
   return (
-    <CertificateMain
-      key={cert?.path ?? name}
-      name={name}
-      cert={cert}
-      tab={tab}
-      setTab={setTab}
-      steps={steps}
-      rail={
-        <CertificateRail
-          certs={certs.data}
-          rows={rows}
-          current={cert}
-          loading={certs.loading}
-          error={certs.error}
-          onRetry={certs.refresh}
-          filters={filters}
-          hrefFor={hrefFor}
-        />
-      }
-    />
+    <CertificateMain key={cert?.path ?? name} name={name} cert={cert} tab={tab} setTab={setTab} />
   )
 }
 
@@ -128,31 +88,22 @@ function CertificateMain({
   cert,
   tab,
   setTab,
-  steps,
-  rail,
 }: {
   name: string
   cert: Certificate | undefined
   tab: CertificateTab
   setTab: (tab: string) => void
-  steps: { previous: Step; next: Step }
-  rail: React.ReactNode
 }) {
   const work = useCertificateWork()
   const router = useRouter()
   const { admin, certs } = work
   const detail = useCertificateDetail(cert)
 
-  // The frame every detail page has (D9): the way back with the arrows, the
-  // rail from `xl`, and the identity line held still over the views.
   const frame = (identity: React.ReactNode, body: React.ReactNode) => (
     <DetailPage
       name="Certificate"
-      what="certificate"
       stateKey="proxy.certificate.page"
       refresh={certs.refresh}
-      steps={steps}
-      rail={rail}
       back={BACK}
       title={cert?.name ?? name}
       identity={identity}

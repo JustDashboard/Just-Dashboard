@@ -101,7 +101,7 @@ kind's boxes
 
 ## `/backups`
 
-Routes: `/backups`, `/backups/new`, `/backups/[job]`, `/backups/[job]/edit`
+Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
 
 Backup coverage, jobs, destinations, schedules, next runs and recorded outcomes. The page opens on
 an identity line: how the jobs stand as its state (a job that failed, one being taken, every job
@@ -161,25 +161,30 @@ refuses because somebody else saved first keeps the draft and compares the two s
 Save is held, since it could only be refused again. The edit's draft and keys are held in memory
 only, under `editDraftKey(id)`. A job may encrypt its
 archives (on by default for S3 and B2): its card and identity line say so, an encrypted run carries
-a lock on the rail and an Encryption block in its inspector, and the Backup key panel under the jobs
+a lock in the run list and an Encryption block in its inspector, and the Backup key panel under the jobs
 shows the server's key, what depends on it and whether a copy has been exported, with a confirmed
 Export key… for an administrator (`components/backups/backup-key.tsx`, `encryption.ts`), and Import
-key… for one exported elsewhere, listed beside it. The menu's Import opens Import from a destination
-(`components/backups/import-dialog.tsx`, words in the unit-tested `import-model.ts`): this server's
-destinations as choices or another typed in with its keys, then the archives it did not write
-grouped by server and job, each with what it covers, its size, time and whether a key here opens it,
-imported one at a time or a job's whole history, a missing key brought in place, and an optional
-copy kept here; an imported job's card and page say where it came from rather than when it next
-runs, offer only Test destination and Remove imported job, and its runs restore through the same
-dialogs, the in-place one saying per source what it overwrites and what it makes first (a volume
-through Docker, a directory) (`tests/browser/backup-import.spec.ts`). A job opens on its own page
+key… for one exported elsewhere, listed beside it.
+
+**Import from a destination** opens `/backups/import` for an administrator
+(`components/backups/import-backup.tsx`, `import-destination.tsx`, `import-catalogue.tsx` and the
+unit-tested `import-model.ts`). Pick a saved destination or enter one with its keys. The catalogue
+groups archives by server and job, showing what each covers, when it ran, its size and which key
+opens it. Import a missing key here to read the catalogue again. Review one archive or all eligible
+archives of a job, then choose whether to keep a local copy before importing. The review names
+the destination, archive count, bytes and exclusions. Only reviewed keys are submitted. The page
+holds credentials, the SFTP host key and the selection in memory. Reload starts at Destination.
+
+An imported job's card and page show its origin and offer only Test destination and Remove
+imported job. Its runs restore through the same dialogs. An in-place restore says what it
+overwrites and what it creates first for each source, including Docker volumes and directories
+(`tests/browser/backup-import.spec.ts`). A job opens on its own page
 (`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line (where it writes and
 when it runs among its facts), what it takes one line each (`job-takes.tsx`: each path as the thing
 it is, each dump as its engine, named from the resources report once it lands), one reading as a sentence (what it holds
-over how much is kept, with the archive sizes as its trend), the other jobs as a rail from `xl`
-(the shared detail frame), and its runs as a list beside the run
-they show, each run one height with its archive's size as a figure, with each run's log, archive
-and restores. Automatic overdue/attention recommendations were removed in 0.7.5
+over how much is kept, with the archive sizes as its trend), and a list of its runs beside the
+selected run's log, archive and restore actions. Backups returns to the list of jobs.
+Automatic overdue/attention recommendations were removed in 0.7.5
 
 A volume in the coverage is backed up from where its files always are: a bind volume's card names
 the folder it binds, and its Back up opens New backup with that folder as the source. A share's,
@@ -244,8 +249,8 @@ scaled service is read the same way on the list as on the page: by the replica t
 (failing, starting, running, stopped, finished), whatever order Docker lists them in, and up while
 any replica is. The page reads it from the stack's newest 300 events
 and, where they hold no exit of the job (a sibling's restart loop pushed it out), takes the server's
-`finished`, read from the whole log as the list's is (`stack-service-readings.ts`). An image's, a volume's and a network's pages have had none since 0.9.22 either, so no Docker
-page draws the shared `Rail` (`components/rail.tsx`) any more.
+`finished`, read from the whole log as the list's is (`stack-service-readings.ts`). Since 0.9.22, Docker gives each
+container, stack, image, volume and network the full page.
 
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
 redirects there): its identity line with Pull or Tag and the rest in a menu, and three views in
@@ -595,7 +600,7 @@ verbs, pending searches hiding obsolete results, and `?q=` opening Add software 
 over from another page; **Log** reads the manager's logs through its lens and stays available after
 an inventory failure; unreadable updates report errors, missing sizes/advisory coverage say so. The
 list's search, scope, software group and order are one filter (`use-package-filter.ts`, the pure
-part in `inventory.ts`) shared with the rail beside a package
+part in `inventory.ts`) held when returning from a package.
 
 **Implementation:** packages page, `components/packages/` (`marks.tsx` and `inventory.ts`
 unit-tested), shared job console; checked by `tests/browser/packages-ui.spec.ts`, mocks in
@@ -605,15 +610,15 @@ unit-tested), shared job console; checked by `tests/browser/packages-ui.spec.ts`
 
 A package's own page (`package-page.tsx`; the old `?package=` address that opened its sheet
 redirects there, and the name is one encoded path segment, so `g++` and `libc6:amd64` open): a way
-back and two arrows, then the identity line, two rows in every state: the package as the software it
+back to Packages, then the identity line, two rows in every state: the package as the software it
 is, its name and its state (installed or not, an update or a security update waiting, or what the
 manager is doing to it), then the version it is at, the one an update lands on with its changed part
 in ink and amber for a security fix, its size and its description, **Install** or **Update** as the
 one command and Remove and Remove and purge behind the menu and their confirmations (for an account
 with both `system.admin` and `destructive`, and never for a protected package). The job console
 opens under the line, a run started elsewhere for the same package is attached rather than offered
-again, and the package is read again when the run ends. Views in the address (`?tab=`), carried to
-the next package (`package-views.tsx`): **Overview**, what it needs and what it gives the server
+again, and the package is read again when the run ends. Views in the address (`?tab=`,
+`package-views.tsx`): **Overview**, what it needs and what it gives the server
 as two lists side by side (`Neighbours`: dependencies as links to their pages, one not installed
 said so; its commands, its service or services, its configuration and its manual as ways into the
 views or the unit's page; at most four rows each, held to that height for every package and while
@@ -625,19 +630,17 @@ configuration and documentation opening in Files); **Manual**, its man page and 
 **Depends**, everything it needs one line each with the version on the host or "not installed" and
 what was asked of it; **Log**, the package manager's logs searched for its name, dpkg's per-package
 record first, kept apart from the list's own Log view (`log-view.tsx`'s `about`). No changelog view:
-no manager is asked for one. From `xl` the installed list is a rail beside it (`package-rail.tsx`:
-the list's own search, scope and order, the first 300 drawn, the package on screen filled and drawn
-first when the filter does not hold it, a dot in a logo's corner for one that is behind), walked
-with Alt+↑/↓; on a phone the page is the one pane. Not installed, a library with nothing to run, a
-name nothing knows (with a search for it) and a failed read are each said in place
+no manager is asked for one. The package and its views use the full width. The page explains when
+a package is missing, a library has nothing to run or a read failed. For an unknown name it offers a
+link to search for it.
 
 **Implementation:** `app/(dashboard)/packages/[name]/page.tsx`, `components/packages/package-page.tsx`,
-`package-rail.tsx`, `package-views.tsx`, `use-package-filter.ts`; checked by
+`package-views.tsx`; checked by
 `tests/browser/package-page.spec.ts`
 
 ## `/processes/*`
 
-Four routed pages listed on the rail's Processes panel, every row drawn as the product it is where
+Four routed pages listed in the Processes navigation, every row drawn as the product it is where
 it is one (`product-logo.tsx`: `processProduct`, `unitProduct`, `pm2Product`, `programProduct`) and
 a glyph where it is not. Live: the machine's identity line (its distribution as its mark, CPU, load,
 available memory and uptime as facts gliding to each socket frame, the process count, and the
@@ -645,9 +648,8 @@ table's refresh cadence and row cap, Pause and the shortcuts at its right end), 
 the machine, over time (`procs/activity-picture.tsx`): one control picks the resource (Automatic,
 which names what it chose and why and follows a new pick only once it has been the pick in four
 frames of five over thirty seconds of the snapshots' clock, `settleFocus`, because one blocked task
-makes it Disk for a single frame; the hold is one for the tab, so the process page's rail keeps the
-table's order, and after a gap in the frames or a clock going back it starts again on the frame's own
-pick; then CPU, Memory, Disk, and Network where the inventory's
+makes it Disk for a single frame. The hold lasts for the tab, and after a gap in the frames or
+a clock going back it starts again on the frame's own pick. Then CPU, Memory, Disk, and Network where the inventory's
 `netCoverage` is not `unavailable` and never Automatic's pick; `RESOURCES` in
 `lib/metrics/workloads.ts`) beside the range (Live, 1h, 24h, 7d,
 the Metrics page's `RangePicker`), and under it one stacked chart of the five heaviest workloads —
@@ -657,8 +659,7 @@ has one (cores, memory). Live opens on the fifteen minutes the recorder kept and
 table's polls; with recording off it is the polls alone and one sentence says history is not kept.
 Once a poll has measured the network, an unavailable answer later in the page's life (one socket
 read that failed or ran past its deadline) leaves Network offered and chosen rather than turning
-the picture and the order to Automatic and back for one poll. The process page's rail keeps the same
-rule from its own polls (`useNetworkOffer`), so it ranks and captions its list as the table would.
+the picture and the order to Automatic and back for one poll.
 Network chosen, one sentence beside
 the control says what the figure covers (open TCP connections
 only, so short ones read low; a container measured at its network; `NETWORK_COVERS`), the server's
@@ -696,10 +697,8 @@ rising into place; a row's verbs (open, terminate, kill, pause/resume, hang up, 
 SIGUSR1/SIGUSR2, open its supervisor, copy) in one menu, none of the signals offered to a kernel
 thread or a zombie, whose menu opens its parent instead; a row opens the process's own page. **A
 process's page** (`/processes/[pid]`, `process-page.tsx`; the old `?pid=` address redirects there):
-from `xl` the table folded into a rail beside it (`process-rail.tsx`: the table's own filters,
-search and ranking, held while the pointer is in it, the process on screen filled), Alt+↑/↓ and two
-arrows to walk it, the view on screen carried to the next process; the identity line (the process as
-its product with its state in the corner, the PID to copy, its user, its supervisor with that
+the process uses the full width. A link back to Processes sits above the identity line (the
+process as its product with its state in the corner, the PID to copy, its user, its supervisor with that
 supervisor's mark as a link, uptime ticking, its parent, its threads, and its state and wait channel
 at the end) with its logs as the one command where its owner keeps any (a zombie's parent before
 them) and every signal in its `⋯`, Terminate, Kill and "with its children" last in the destructive
@@ -710,7 +709,7 @@ notices for an exit or a reused PID, a zombie, a kernel thread, a paused process
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal; four live readings as reading lines over the recent windows (a row of `StatTile`s until
 14 Dec 2026, #724), and a fifth, Network (received plus sent, its trend the windows that measured
-it), once the server has measured the process (`showsNetwork`), one line to a row even beside the rail, each line one height with every
+it), once the server has measured the process (`showsNetwork`), one line to a row, each line one height with every
 figure whole (the address space is the Memory section's); memory a process holds on a GPU leads the Memory line's detail ("23.9 GB on the GPU",
 only where it holds some) rather than a sixth line, which the five chart hues could not key apart,
 and Open files ends on a meter against its limit; *Where it runs*, two lists side by side (`Neighbours`): what
@@ -744,10 +743,8 @@ drawn while the list is read; a server without PM2, one where PM2 is installed a
 and a PM2 that does not answer each say so under PM2's mark with the next step
 (`pm2-missing.tsx`, a `MissingThing` with the install line to copy). **An application's page** (`/processes/pm2/[app]`, `pm2-app-page.tsx`; the
 name is the address, `?account=` only where two accounts run the same name, and the old `?app=`
-address — an exact `account:id` or a bare name — redirects there): from `xl` the list folded into
-a rail beside it (`pm2-app-rail.tsx`: the list's own search, state chip, application and order, the Order menu's included, a cluster one
-row, held while the pointer is in it), Alt+↑/↓ and two arrows to walk it with the view carried
-along; the identity line (the application as its interpreter, its name and state, its script, fork
+address — an exact `account:id` or a bare name — redirects there). The application uses the full width, with a link
+back to PM2 above the identity line (the application as its interpreter, its name and state, its script, fork
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
 worker is down, otherwise Reload — and the rest in a menu; then the views as the view strip,
 `?tab=` in the address — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
@@ -780,11 +777,8 @@ its state (up for, failed since and why, its restarts) and its CPU and memory as
 bar, a unit no file defines counted in the footer rather than listed, and new units rising while
 existing units update state in place; clear-failed and enable/disable on a row, and a row opens the
 unit's own page. **A unit's page** (`/processes/services/[unit]`, `service-page.tsx`; the old
-`?unit=` address redirects there): from `xl` the table folded into a rail beside it
-(`service-rail.tsx`: the table's own filters and search, in its order (failed first unless the Order menu names another), held while the pointer is in
-it, the unit on screen filled, each row its state in words — up for, why it failed, restarting — and
-while it runs its CPU and memory), Alt+↑/↓ and two arrows to walk it, the view on screen carried to
-the next unit; the identity line (the unit as what it runs with its state in the corner, its name to
+`?unit=` address redirects there). The unit uses the full width, with a link back to Services
+above the identity line (the unit as what it runs with its state in the corner, its name to
 copy, its description, who it runs as, whether it starts on boot, uptime ticking, its main PID as a
 link to that process's page and its tasks, and at the end its state and its exposure score in its
 tone, opening Limits and security) under Start/Restart/Stop and a menu of reload, clear failed,
@@ -850,7 +844,7 @@ for a cron line (the id is the account and the line, or "system", the file and t
 that adds or removes the note above a job moves its line, and the page replaces its address with the
 saved job's, `replaceJobAt` in `lib/crontab.ts`), and
 `/processes/scheduled/timers/[unit]` for a timer. Each page sits on the shared
-detail frame with every schedule as a rail, soonest first (`schedule-rail.tsx`). Its Overview is
+detail frame at full width with a link back to Scheduled. Its Overview is
 built from one set of parts (`procs/schedule-sheet.tsx`): the schedule in a sentence over its
 expression, its figures, **When it runs** — the next five runs listed beside the week drawn as
 seven days with a mark per run and a count per day, a timer's random delay a wash after each mark
@@ -869,13 +863,13 @@ is behind *What the server said*; on Scheduled it is one block under Timers and 
 above it are drawn as usual
 
 **Implementation:** processes layout and pages, `components/procs/` (`process-page.tsx`,
-`process-rail.tsx`, `process-overview.tsx`, `process-views.tsx`, `process-detail.tsx`,
-`process-facts.ts`, `services.tsx`, `service-page.tsx`, `service-rail.tsx`,
+`process-overview.tsx`, `process-views.tsx`, `process-detail.tsx`,
+`process-facts.ts`, `services.tsx`, `service-page.tsx`,
 `service-overview.tsx`, `service-views.tsx`, `service-facts.ts`, `pm2-shared.ts`, `pm2-facts.ts`,
-`pm2-app-page.tsx`, `pm2-app-rail.tsx`, `pm2-app-overview.tsx`,
+`pm2-app-page.tsx`, `pm2-app-overview.tsx`,
 `pm2-app-views.tsx`, `pm2-app-actions.tsx`, `pm2-scale-dialog.tsx`, `pm2-start-dialog.tsx`,
 `pm2-missing.tsx`, `unit-runs.tsx`, `units.ts`, `schedule-band.tsx`, `schedule-page.tsx`,
-`schedule-rail.tsx`, `schedule-data.ts`, `schedule-links.ts`, `schedule-sheet.tsx`,
+`schedule-data.ts`, `schedule-links.ts`, `schedule-sheet.tsx`,
 `cron-job-parts.tsx`, `timer-parts.tsx`), `components/verbs.tsx`, `lib/cron.ts`, `lib/crontab.ts`, `lib/schedule.ts`,
 `lib/unit-runs.ts` (`units.ts`, `pm2-shared.ts`, `pm2-facts.ts`, `process-facts.ts`,
 `service-facts.ts` and these unit-tested); checked by `tests/browser/processes-ui.spec.ts`,
@@ -920,11 +914,10 @@ sections under one floating save bar; they are still three writes, and the bar s
 holds an edit. A disabled account's expiry is not offered and not sent, since an empty one is how an
 account is enabled. **History**: sign-ins, refusals, sudo commands and dashboard changes on one line
 of time, narrowed by chips; an account with nothing on record is drawn as itself with one sentence.
-From `xl` the accounts stand in a column beside it (`AccountRail`) with the list's own search, filter
-and order; Alt+↑ and Alt+↓ walk them and the view on screen goes along. A system account is read-only
+The account uses the full width with a link back to System users. A system account is read-only
 until `Allow changes` is pressed.
 
-**Implementation:** `components/system-users/account-page.tsx`, `account-rail.tsx` and the
+**Implementation:** `components/system-users/account-page.tsx` and the
 `account-*.tsx` views
 
 ## `/system-users/new`
@@ -953,18 +946,17 @@ behind a chip. A row opens the group's page; `?group=<name>` lands there too.
 ## `/system-users/groups/[name]`
 
 One group, on the same shape as an account: its identity line (what it hands over as its state, its
-number, how many are in it, whether a package made it), three views in the address and from `xl` the
-groups in a column beside it (`GroupRail`) with the list's search and switch, walked by Alt+↑ and
-Alt+↓. **Overview**: what the group is for, in words — what being in it reaches and by which way (sudo,
-or a group that is root without it) — and who is in it, then the
-sudo rules that say so, each with its file and line. **Members**: a switch per account (those already
+number, how many are in it, whether a package made it), three views in the address and a
+link back to Groups. All three views use the full width. **Overview** explains what group
+membership grants through sudo or direct access to root. It lists the members and the sudo
+rules, each with its file and line. **Members**: a switch per account (those already
 in it that the people's list does not hold as well); an account it is the main group of is said, not
 offered. **Settings**: name and number, held for a package's group until `Allow changes` and never
 offered for one the system depends on, and deletion. Membership, name and number are one write, saved
 by the one floating bar whichever view the edit was made in. It was a sheet over the list until
 0.8.7.
 
-**Implementation:** `components/system-users/group-page.tsx`, `group-rail.tsx`, `group-parts.tsx`
+**Implementation:** `components/system-users/group-page.tsx`, `group-parts.tsx`
 
 ## `/system-users/defaults`
 
@@ -1047,8 +1039,7 @@ tester run on the page and draw no working bar.
   the containers…" wait under it. A Refresh that succeeds clears a standing socket error. Once a
   list has come the feed is read as the overview reads it (`useFeedDropped`): a running row's dot
   breathes only while frames arrive, and the toolbar says *Not updating* in place of Live once the
-  socket has been down a moment, or open and silent past the feed's own pace (`lib/feed-pace.ts`);
-  the rail's caption says it too.
+  socket has been down a moment, or open and silent past the feed's own pace (`lib/feed-pace.ts`).
   `container-bulk.tsx` (`useContainerChoice`) is choosing from `xl`: a box on every row, one for
   everything shown and one per group, and a `FloatingBar` while any are chosen with Start, Restart,
   Stop and Remove, each saying how many it reaches, the same verbs in the palette's This page group,
@@ -1144,9 +1135,7 @@ tester run on the page and draw no working bar.
   longer than that reads as a crash, there too), what a bulk verb reaches
   (`bulkPlan`: Start what is stopped but not dead or being removed, Stop and Restart what runs,
   Remove anything not already being removed, the dashboard's own left out of the last three and its
-  siblings out of all four), and the toast's words. The rail beside a container's page reads the
-  same owners through the same hook over every container, so it names and marks a project as the
-  list does (staging and previews included) and a project chosen on the list narrows it too.
+  siblings out of all four), and the toast's words.
 - `tabs.tsx` gives selection, hover and focus three different mechanisms. They had two: the accent
   outline meant both "this filter is on" and "the keyboard is here", so a keyboard user could not tell
   which filters were applied and tabbing looked like the selection moving.
@@ -1276,8 +1265,7 @@ that does something.
   shown, Live or Not updating, the state chips (Running, Failing in red, Stopped, Not deployed) and,
   while there is more than one kind, a Kind menu (Deployments, Compose projects, This dashboard).
   Who owns a stack is known from the containers socket's first frame, so a remembered kind is held,
-  the list in its ghosts and the stack rail with only the stack on screen, until that frame, the
-  feed's drop or six seconds (`OWNERS_WAIT_MS`).
+  the list in its ghosts until that frame, the feed's drop or six seconds (`OWNERS_WAIT_MS`).
   `stack-list.tsx` is a grid read as a table whose heading holds to the top of the sheet, on
   hairlines with no frame. A row is: a box from `xl` (`stack-bulk.tsx`); the stack's marks and
   name, a deployment's stack named by its project from the fleet with "Deployment · jd-e…" under
@@ -1643,8 +1631,8 @@ documentation links into Files; Manual the man page in a well; Depends every dep
 opening that package on the same view; Log the manager's logs searched for the package's name. A usage
 read that fails reports its reason with Try again, instead of leaving a loader. The page keeps package
 protection and the resumable job: its console opens under the identity line, and the package is read
-again when the run ends. The installed list is a rail beside it from 1280 pixels, with the list's own
-filter. The installed table is one line a row from 1024 pixels, with the size as a figure in its
+again when the run ends. The Packages link returns to the filtered list.
+The installed table is one line a row from 1024 pixels, with the size as a figure in its
 column, and a card a package below; a 400-row cap has the count said plainly underneath. The fourth view, **Log**
 (`components/packages/log-view.tsx`), reads what the package manager did from its own logs — apt's
 history with each transaction's command and who asked, dpkg's record, the unattended runs, dnf's — in

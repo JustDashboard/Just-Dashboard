@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, type Mutation } from "./network-fixture"
 import {
@@ -331,25 +332,17 @@ test("the address page holds what the sheet held, and its views are in the addre
   )
 })
 
-test("the rail walks the list with the open view, and the arrows say where they go", async ({
-  page,
-}) => {
+test("an address keeps the whole page and returns to the narrowed list", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openMaturity(page, [])
-  await page.goto("/network/connections/198.51.100.23?tab=past")
-  const rail = page.getByRole("navigation", { name: "Remote addresses" })
-  await expect(rail.getByRole("link", { name: "198.51.100.23" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/network\/connections\/203\.0\.113\.77\?tab=past/)
-  await page.getByRole("button", { name: "Previous address" }).click()
+  await visit(page, "/network/connections")
+  await page.getByRole("button", { name: /From the internet/ }).click()
+  await card(page, "198.51.100.23").getByRole("link", { name: "Open 198.51.100.23" }).click()
+  await expect(page).toHaveURL(/\/network\/connections\/198\.51\.100\.23$/)
+  await page.getByRole("tab", { name: "A past hour" }).click()
   await expect(page).toHaveURL(/\/network\/connections\/198\.51\.100\.23\?tab=past/)
-  // The rail's chip is the list's: the next address from the internet skips the tailnet.
-  await rail.getByRole("radio", { name: /From the internet/ }).click()
-  await expect(rail.getByRole("link", { name: "100.110.34.9" })).toHaveCount(0)
-  await page.goto("/network/connections")
+  const back = await expectNetworkDetail(page, "address", "Connections")
+  await back.click()
   await expect(page.getByRole("button", { name: /From the internet/ })).toHaveAttribute(
     "aria-pressed",
     "true",

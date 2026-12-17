@@ -219,7 +219,7 @@ shape while it loads and nothing under the line moves when the words land (D11).
 ## Related
 
 - [`values-facts.md`](values-facts.md): the facts line.
-- [`rail.md`](rail.md): the sibling rail beside a detail page.
+- [`rail.md`](rail.md) describes the frame and the separate catalogue pattern.
 - [`../patterns/identity-line.md`](../patterns/identity-line.md): why a page opens on what it is.
-- [`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md): the detail page these headers
+- [`../recipes/detail-page.md`](../recipes/detail-page.md): the detail page these headers
   open.

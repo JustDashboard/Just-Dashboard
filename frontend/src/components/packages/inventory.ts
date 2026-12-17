@@ -60,10 +60,10 @@ export function softwareGroups(packages: InstalledPackage[]) {
   return [...groups.values()].sort((a, b) => b.size - a.size || a.name.localeCompare(b.name))
 }
 
-/** How the installed list is narrowed; the list page and a package's rail share it. */
+/** Which installed packages the list includes. */
 export type PackageScope = "explicit" | "all" | "dependencies" | "upgradable" | "security"
 
-/** Where the list's filter is kept, so the rail beside a package reads the one the list was left on. */
+/** Where the installed list remembers its filters and order. */
 export const PACKAGE_FILTER_KEYS = {
   query: "packages.query",
   scope: "packages.scope",

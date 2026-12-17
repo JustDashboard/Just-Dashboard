@@ -8,15 +8,14 @@ import { ArrowUpRight, Copy, Cpu, Logs } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { duration, plural, timestamp } from "@/lib/format"
-import type { ProcessList, ProcessRow, ProcessTree } from "@/lib/types"
+import type { ProcessRow, ProcessTree } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useSessionState, useViewState } from "@/lib/view-state"
 import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
 import { rowReveal } from "@/components/icon-action"
-import { DetailPage, useDetailTab, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerbMenu, type Verb } from "@/components/verbs"
@@ -36,7 +35,6 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useProcessInspect, useProcessReading } from "@/components/procs/process-detail"
 import { processHref } from "@/components/procs/process-facts"
 import { ProcessOverview } from "@/components/procs/process-overview"
-import { ProcessRail } from "@/components/procs/process-rail"
 import {
   ProcessControl,
   ProcessEnvironment,
@@ -48,24 +46,15 @@ import {
   useOwner,
 } from "@/components/procs/process-views"
 import { useProcessControl, useProcessVerbs } from "@/components/procs/process-actions"
-import { useInspectionOrder } from "@/components/procs/inspection-order"
-import {
-  PROCESS_FILTER_KEYS,
-  SORT_LABEL,
-  useNetworkOffer,
-  useProcessRanking,
-} from "@/components/procs/process-table"
 import {
   managerHref,
   managerName,
   ownerKeepsLogs,
   ownerName,
-  processHasCommand,
   processKey,
   processStateTone,
   uncontrollable,
 } from "@/components/procs/shared"
-import { useDebounced } from "@/hooks/use-debounced"
 
 const TABS = [
   "overview",
@@ -94,11 +83,6 @@ const BACK = { href: "/processes", label: "Processes" }
  * (`DetailPage`), and its views are the view strip under its identity
  * line.
  *
- * What the sheet did well — the table beside the thing being read — is the
- * column on the left from `xl` (`ProcessRail`): the table's own ranking,
- * filters and search folded into a list, so checking the next worker is one
- * press, Alt+↑ and Alt+↓ walk it, and the view on screen goes with you. On a
- * phone the page is the one pane, with the way back and the same two arrows.
  * The view is remembered, as on every detail page: a reader checking each
  * worker's files opens the next one on its files.
  */
@@ -109,14 +93,7 @@ export function ProcessPage() {
   const [tab, setTab] = useDetailTab(TABS, { remember: "processes.process.tab" })
   const open = useCallback((next: number) => router.push(processHref(next, tab)), [router, tab])
 
-  const rail = useRail()
-  const steps = useSiblingSteps(
-    rail.rows.map((row) => row.pid),
-    pid,
-    open,
-  )
   const reading = useProcessReading(pid)
-  const railRow = rail.rows.find((candidate) => candidate.pid === pid)
   const { confirm, dialog } = useConfirm()
   const { snapshot } = useMetrics()
   const memTotal = snapshot?.memory?.total ?? 0
@@ -124,7 +101,7 @@ export function ProcessPage() {
   const live = Boolean(row) && !gone
   const inspect = useProcessInspect(row, live)
   // usePoll never lends one resource's answer to another, so a process
-  // opened from the rail never draws the last one's lineage while its own loads.
+  // opened from its parent never shows the previous process’s lineage.
   const tree = usePoll(
     (signal) => get<ProcessTree>(`/processes/${pid}/tree`, undefined, signal),
     6000,
@@ -170,29 +147,10 @@ export function ProcessPage() {
   return (
     <DetailPage
       name="Process"
-      what="process"
       stateKey="process.page"
       refresh={reading.refresh}
-      steps={steps}
       back={BACK}
       title={missing ? "Process" : (row?.name ?? `Process ${pid}`)}
-      rail={
-        <ProcessRail
-          rows={rail.rows}
-          current={pid}
-          currentRow={row}
-          loading={rail.loading}
-          error={rail.error}
-          onRetry={rail.retry}
-          query={rail.query}
-          onQuery={rail.setQuery}
-          filtered={rail.filtered}
-          onClearFilters={rail.clearFilters}
-          caption={rail.caption}
-          onOpen={open}
-          bindings={rail.bindings}
-        />
-      }
       identity={
         missing ? undefined : row ? (
           <ProcessIdentity
@@ -215,9 +173,7 @@ export function ProcessPage() {
             className="border-b-0 pb-0"
             title={<TextShimmer>{`Reading PID ${pid}…`}</TextShimmer>}
             state
-            // The rail's row, when it is in, says whether this process will
-            // have a command; the slot is held only for one that will.
-            command={railRow ? processHasCommand(railRow) : true}
+            command
             menu={false}
           />
         )
@@ -295,68 +251,6 @@ export function ProcessPage() {
       {dialog}
     </DetailPage>
   )
-}
-
-/**
- * The table's list, read for the rail: the same filters, search and ranking
- * the table was left on (they are its session's), at the table's cadence.
- */
-function useRail() {
-  const [query, setQuery] = useSessionState(PROCESS_FILTER_KEYS.query, "")
-  const [user, setUser] = useSessionState(PROCESS_FILTER_KEYS.user, "")
-  const [state, setState] = useSessionState(PROCESS_FILTER_KEYS.state, "")
-  const [manager, setManager] = useSessionState(PROCESS_FILTER_KEYS.manager, "")
-  const [group, setGroup] = useSessionState(PROCESS_FILTER_KEYS.group, "")
-  const [refreshSeconds] = useViewState(PROCESS_FILTER_KEYS.refresh, 4)
-  // Its own polls say whether the server reads the network, as the table's
-  // do, so a stored Network the server cannot answer ranks the rail by what
-  // the table falls back to rather than by a column nobody measured.
-  const offer = useNetworkOffer()
-  const effective = useProcessRanking(offer.coverage, offer.read).sort
-  const applied = useDebounced(query, 250)
-  const list = usePoll(
-    (signal) =>
-      get<ProcessList>(
-        "/processes/inventory",
-        {
-          limit: 100,
-          q: applied,
-          sort: effective,
-          user: user || undefined,
-          state: state || undefined,
-          manager: manager || undefined,
-          group: group || undefined,
-        },
-        signal,
-      ),
-    Math.max(refreshSeconds, 4) * 1000,
-    [applied, user, state, manager, group, effective],
-  )
-  const listKey = [applied, user, state, manager, group, effective].join("\u0000")
-  const inspection = useInspectionOrder(list.data?.processes ?? [], processKey, listKey)
-  const filtered = Boolean(user || state || manager || group)
-  const data = list.data
-  offer.observe(data)
-  const caption = data
-    ? `${data.truncated ? `${data.processes.length} of ${plural(data.total, "process", "processes")}` : plural(data.total, "process", "processes")} · ${SORT_LABEL[effective]}`
-    : "Reading the processes…"
-  return {
-    rows: inspection.rows,
-    bindings: inspection.bindings,
-    loading: list.loading,
-    error: list.data ? undefined : list.error,
-    retry: list.refresh,
-    query,
-    setQuery,
-    filtered,
-    clearFilters: () => {
-      setUser("")
-      setState("")
-      setManager("")
-      setGroup("")
-    },
-    caption,
-  }
 }
 
 /**

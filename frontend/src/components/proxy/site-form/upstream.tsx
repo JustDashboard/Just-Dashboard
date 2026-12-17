@@ -258,6 +258,7 @@ export function PoolField({
         <Group key={i} className="space-y-2">
           <div className="flex items-center gap-2">
             <Input
+              id={`site-pool-${i}-address`}
               value={server.address}
               onChange={(e) => update(i, { address: e.target.value })}
               placeholder="127.0.0.1:3000"

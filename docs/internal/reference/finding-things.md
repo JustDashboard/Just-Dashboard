@@ -29,8 +29,8 @@ the route every other feature takes.
 | Layer | File | What is there |
 | --- | --- | --- |
 | Sidebar entry | `frontend/src/components/shell/nav.ts` | `NAV`, group "Protection": `{ title: "Backups", href: "/backups" }`. `SECTION_KEYS` in `frontend/src/lib/sidebar-sections.ts` is what lets an account hide it |
-| Page route | `frontend/src/app/(dashboard)/backups/page.tsx` | The list page; `[job]/page.tsx` beside it is one job. A page file holds state, polling and composition |
-| Components | `frontend/src/components/backups/` | `new-backup.tsx` (the three-step flow), `edit-backup.tsx` (a job's settings), `job-what.tsx`, `job-where.tsx`, `job-when.tsx` (the fields both use), `job-card.tsx`, `import-dialog.tsx`; pure logic as `job-draft.ts` and `import-model.ts`, each with its `.test.js` beside it |
+| Page route | `frontend/src/app/(dashboard)/backups/page.tsx` | The list page. Beside it, `[job]/page.tsx` opens one job and `import/page.tsx` imports archives. A page file holds state, polling and composition |
+| Components | `frontend/src/components/backups/` | `new-backup.tsx` (the three-step flow), `edit-backup.tsx` (a job's settings), `job-what.tsx`, `job-where.tsx`, `job-when.tsx` (the fields both use), `job-card.tsx`, `import-backup.tsx`, `import-destination.tsx` and `import-catalogue.tsx`. Pure logic as `job-draft.ts` and `import-model.ts`, each with its `.test.js` beside it |
 | Types | `frontend/src/lib/types/backups.ts` | `BackupJob`, `BackupResourceReport`: the API's shapes, written by hand, imported from `@/lib/types` |
 | API call | `frontend/src/lib/api.ts` | `get<BackupJob[]>("/backups/")` inside `usePoll`; `post`, `put` and `del` for changes. Paths are relative to `/api/v1` |
 | Route mount | `backend/internal/api/routes.go` | `Routes` calls `mountBackupRoutes`, which is at the top of `handlers_backups.go` |
@@ -208,7 +208,10 @@ segment under `/api/v1`.
 
 One database's own pages (`app/databases/[id]/…`) and one project's (`app/deploy/[id]/(project)/…`)
 are not in `NAV`: `components/database/shell/nav-scope.tsx` builds the first from the engine, and
-`PROJECT_NAV` and `PROJECT_SETTINGS_NAV` in `nav.ts` list the second. A smart stack's two surfaces
+`PROJECT_NAV` and `PROJECT_SETTINGS_NAV` in `nav.ts` list the second. The release comparison
+at `app/deploy/[id]/deployments/compare/` sits outside the project layout and reads the environment
+in the link (`components/deploy/comparison-address.ts`, `release-comparison-page.tsx`).
+A smart stack's two surfaces
 are under Deployments: the Stacks tab of `/deploy/new` is
 `components/deploy/new-project/source-stack.tsx`, and a stack project's page
 (`app/deploy/[id]/(project)/stack/`) and its media sources (`stack/sources/`) are

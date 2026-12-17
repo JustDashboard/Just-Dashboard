@@ -25,10 +25,9 @@ import {
   type CardReading,
 } from "@/components/proxy/site-card"
 import { siteKind, siteTitle } from "@/components/proxy/site-details"
-import { siteCert } from "@/components/proxy/site-filters"
+import { siteCert, siteDestination } from "@/components/proxy/site-filters"
 import { RouteMark } from "@/components/proxy/site-marks"
 import { byUrgency } from "@/components/proxy/site-order"
-import { siteDestination } from "@/components/proxy/site-rail"
 import { upstreamsOf } from "@/components/proxy/upstream-health"
 
 const READING_TONE = { warning: "text-warning", danger: "text-destructive" } as const

@@ -10,11 +10,7 @@ import {
 } from "@/components/procs/pm2-shared"
 import { byBusy, type BusyOrder, type BusyWeight } from "@/components/procs/busy-order"
 
-/**
- * Where the PM2 list keeps its question. An application's page reads the
- * same keys for its rail, so the list beside an application is the table it
- * was opened from.
- */
+/** Where the PM2 list remembers its filters and order between visits. */
 export const PM2_FILTER_KEYS = {
   query: "processes.pm2.query",
   state: "processes.pm2.state.v2",
@@ -60,7 +56,7 @@ export function pm2Ordered(rows: PM2Process[], order: BusyOrder): PM2Process[] {
   return byBusy(rows, order, (p) => appWeight(totals.get(pm2AppKey(p))), pm2AppKey)
 }
 
-/** The applications in the Order menu's order, as an application's rail lists them. */
+/** Applications in the order selected on the PM2 list. */
 export function pm2AppsOrdered(apps: PM2App[], order: BusyOrder): PM2App[] {
   return byBusy(apps, order, appWeight)
 }

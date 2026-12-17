@@ -31,7 +31,7 @@ import { restoreCheckStatus } from "@/lib/restore-check"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage } from "@/components/detail-page"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
@@ -68,7 +68,6 @@ import { JobTakes } from "@/components/backups/job-takes"
 import { FileIcon } from "@/components/file-icon"
 import { useJobVerbs } from "@/components/backups/job-verbs"
 import { useQuerySelection } from "@/hooks/use-query-selection"
-import { JobRail } from "@/components/backups/job-rail"
 import { PaneBack, paneShown } from "@/components/phone-panes"
 import { useBelow } from "@/lib/breakpoints"
 import { rangeSelection } from "@/components/workspace/selection"
@@ -143,15 +142,6 @@ export function JobPage() {
   const docker = usePoll(
     (signal) => get<Container[]>("/docker/containers/", undefined, signal),
     60000,
-  )
-  // The other jobs, for the rail beside this one.
-  const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 15000)
-  const jobList = useMemo(() => jobs.data ?? [], [jobs.data])
-  const current = /^\d+$/.test(jobId) ? Number(jobId) : null
-  const steps = useSiblingSteps(
-    jobList.map((one) => one.id),
-    current,
-    (id) => router.push(`/backups/${id}`),
   )
   const containers = useMemo(() => docker.data ?? [], [docker.data])
   const resourceList = useMemo(() => resources.data?.resources ?? [], [resources.data])
@@ -310,26 +300,13 @@ export function JobPage() {
   return (
     <DetailPage
       name="Backups"
-      what="backup job"
       stateKey={`backups.${jobId}`}
       refresh={() => {
         jobPoll.refresh()
         runs.refresh()
       }}
-      steps={steps}
       back={{ href: "/backups", label: "Backups" }}
       title={job?.name ?? "Backup"}
-      rail={
-        <JobRail
-          jobs={jobList}
-          current={current}
-          resources={resourceList}
-          containers={containers}
-          loading={jobs.loading}
-          error={jobs.data ? undefined : jobs.error}
-          onRetry={jobs.refresh}
-        />
-      }
       identity={
         job && holding ? (
           <JobIdentity

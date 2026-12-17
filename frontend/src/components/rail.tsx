@@ -9,18 +9,9 @@ import { ErrorState } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
 
 /**
- * The list a detail page was opened from, folded into a column beside it from
- * `xl` (D9): a process's, a container's, a site's, an account's. Twenty-two
- * rails were written by hand, each with the same column, the same 48px row and
- * the same scroll into view, and each drifting in what it did not share: some
- * rows were buttons that could not open in a new tab, six loaded with 36px
- * bars inside a column of 48px rows, and a list that failed to load said "No
- * stack matches." This is the one column; a page's own rail file keeps only
- * where its list comes from and what its row says (`components/rail.md`).
- *
- * The head is one anatomy: the search, then the filters, then one line with
- * the count and the way out of the filters. The width is `w-rail` whatever a
- * caller asks, so sibling families keep their titles on one edge.
+ * A catalogue for choosing an input while working, as in media sources.
+ * Ordinary detail pages return to their list through Back (D9). File history
+ * also uses the accessible two-line rows without mounting a catalogue.
  */
 export function Rail<T>({
   slot,
@@ -91,8 +82,7 @@ export function Rail<T>({
   const here = rows.find(current)
   const first = !here && pinned !== undefined ? pinned : undefined
   const list = useRef<HTMLOListElement>(null)
-  // The item on screen is kept in view: opened from a link or by Alt+↓ past
-  // the column's edge, it would otherwise be off its own list.
+  // A deep link can select an item beyond the visible part of the catalogue.
   const key = here ? keyOf(here) : first !== undefined ? keyOf(first) : ""
   useEffect(() => {
     const on = list.current?.querySelector<HTMLElement>("[aria-current='page']")
@@ -156,8 +146,7 @@ export function Rail<T>({
 
 /**
  * The rail's column without its rows: the head (search, filters, the caption
- * line) and the scrolling list. `Rail` draws its rows into it; a page that
- * draws its own (the legacy `DetailRail`) hands them as children.
+ * line) and the scrolling list. `Rail` draws its rows into it.
  */
 export function RailColumn({
   slot,
@@ -299,7 +288,7 @@ export function RailRow({
   quiet,
   children,
 }: {
-  /** What Alt+↑ and Alt+↓ and the workspace's keys walk the rail by. */
+  /** Stable identifier for workspace keyboard navigation. */
   item: string
   name: string
   /** The row's accessible name, where it is not the item's name. */
@@ -477,54 +466,6 @@ export function RailLine({
       aria-hidden={labelled || undefined}
       className={cn("block truncate text-hint", ink || "text-muted-foreground", className)}
       style={style}
-    >
-      {children}
-    </span>
-  )
-}
-
-/** The two readings at a row's end, one over the other: CPU over memory. */
-export function RailFigures({
-  top,
-  bottom,
-  ink,
-}: {
-  top: React.ReactNode
-  bottom: React.ReactNode
-  /** The first figure's ink, where it is a warning. */
-  ink?: string
-}) {
-  return (
-    <span className="flex shrink-0 flex-col items-end">
-      <span className={cn("numeric font-mono text-hint", ink || "text-muted-foreground")}>
-        {top}
-      </span>
-      <span className="numeric font-mono text-micro text-muted-foreground">{bottom}</span>
-    </span>
-  )
-}
-
-/** One reading at a row's end: a size, a count, a time left. */
-export function RailFigure({
-  ink,
-  mono = true,
-  title,
-  children,
-}: {
-  ink?: string
-  /** Figures are mono; a word at the end ("unused") is not. */
-  mono?: boolean
-  title?: string
-  children: React.ReactNode
-}) {
-  return (
-    <span
-      title={title}
-      className={cn(
-        "numeric shrink-0 text-hint",
-        mono && "font-mono",
-        ink || "text-muted-foreground",
-      )}
     >
       {children}
     </span>

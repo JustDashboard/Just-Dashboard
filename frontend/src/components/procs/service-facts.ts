@@ -17,7 +17,7 @@ export function serviceHref(name: string, tab?: string): string {
   return tab && tab !== "overview" ? `${base}?tab=${encodeURIComponent(tab)}` : base
 }
 
-/** The Services table's filters, which the page's rail reads as its own. */
+/** The filters and order the Services table keeps between visits. */
 export const SERVICE_FILTER_KEYS = {
   query: "processes.services.query",
   state: "processes.services.state",
@@ -63,10 +63,9 @@ export function filterUnits(
 }
 
 /**
- * The units in the order the table's Order menu names, which the page's rail
- * keeps too: what changed in the last day newest first (`changed`, the names
- * `recentChanges` gives) then the rest as listed, or the busiest first by
- * processor or memory, or the list's own order — failed first.
+ * The Order menu can put the last day's changes first, newest first
+ * (`changed`, from `recentChanges`), leaving the rest in list order.
+ * Other choices rank by processor or memory, or keep failed units first.
  */
 export function orderUnits(
   units: SystemdUnit[],

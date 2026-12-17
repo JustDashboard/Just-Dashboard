@@ -6,8 +6,8 @@ captures are kept of the limit, their packet data in bytes and the retention, wi
 as its command; then one `ChoiceRow` per retained capture, drawn as the interface it listens on
 (`interfaceMark`: Docker's bridge, a WireGuard or Tailscale tunnel as its product, anything else as
 its kind), with its filter in mono, what it kept, when it was asked for and its state. A capture is
-a page of its own, `/network/captures/[id]` (`capture-page.tsx`, on the process page's shape, with
-the list as a rail from `xl`): its identity line carries **Download PCAP** once there is an
+a page of its own, `/network/captures/[id]` (`capture-page.tsx`). It reads the selected capture directly
+without polling the full inventory. Its identity line carries **Download PCAP** once there is an
 artifact, **Stop capture** while it runs, and Export redacted support and Delete behind the menu;
 **Overview** reads the interface, the filter and the file as three reading lines
 (`capture-readings.tsx`; a wiring picture until 0.9.22), with the related saved run under it; **Facts**

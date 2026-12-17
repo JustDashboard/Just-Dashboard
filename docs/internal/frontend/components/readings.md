@@ -241,6 +241,10 @@ A row whose press toggles something under the list (Traffic's program and who it
 `pressed`: the press says it with `aria-pressed` and the row keeps the accent wash, as `SplitBar`'s
 picked legend entry does. A row with `href` never takes it.
 
+Give a link or button a stable `workspaceItem` when its `Workspace` should restore focus to
+that row on return. Traffic uses the container name so a change in rank keeps focus on the
+same container. The key belongs to the interactive element, including a titled row's overlay.
+
 **Enforced by** `rank-list.test.js` (the share column, the laid-over press) and `format.test.js` (`sharePercent`).
 
 ## Sparkline and TileTrend

@@ -269,10 +269,7 @@ test("a log with no timing says so rather than a figure", async ({ page }) => {
 test("a host with no sites says so once, with the way to add one", async ({ page }) => {
   await open(page, [])
   await expect(page.getByText("No sites to count")).toBeVisible()
-  await expect(page.getByRole("link", { name: "New site" })).toHaveAttribute(
-    "href",
-    "/proxy/sites?new=1",
-  )
+  await expect(page.getByRole("link", { name: "New site" })).toHaveAttribute("href", "/proxy/new")
   await expect(readings(page)).toHaveCount(0)
   await expect(page.getByText("0 requests a minute")).toHaveCount(0)
   // Nothing to rank, so no empty Sites view: nginx's own log is what is left.

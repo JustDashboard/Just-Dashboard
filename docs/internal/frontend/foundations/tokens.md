@@ -432,7 +432,7 @@ The grids, widths and heights that recur, named so the layout that recurs is a w
 | `--grid-template-columns-start-main` | `auto minmax(0, 1fr)` | `grid-cols-start-main` |  |
 | `--grid-template-columns-start-main-end` | `auto minmax(0, 1fr) auto` | `grid-cols-start-main-end` |  |
 | `--grid-template-rows-fill` | `minmax(0, 1fr)` | `grid-rows-fill` |  |
-| `--width-rail` | `18rem` | `w-rail` | a page's list rail |
+| `--width-rail` | `18rem` | `w-rail` | the source catalogue |
 | `--width-inspector` | `22rem` | `w-inspector` | the column of facts beside a workbench |
 | `--height-workbench` | `min(75svh, 40rem)` | `h-workbench` |  |
 | `--max-height-rail` | `calc(100svh - 13rem)` | `max-h-rail` |  |
@@ -447,7 +447,7 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 | `--breakpoint-sm` | `40rem` | `sm:` | 640 — a field row stops stacking |
 | `--breakpoint-md` | `48rem` | `md:` | 768 — the sidebar appears |
 | `--breakpoint-lg` | `64rem` | `lg:` | 1024 — a workbench shows its side column |
-| `--breakpoint-xl` | `80rem` | `xl:` | 1280 — a detail page shows its sibling rail |
+| `--breakpoint-xl` | `80rem` | `xl:` | 1280 — a detail page holds the identity above the scrolling body |
 | `--breakpoint-2xl` | `96rem` | `2xl:` | 1536 — a second readings column |
 
 ## Classes

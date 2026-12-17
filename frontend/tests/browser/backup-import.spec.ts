@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockWorkbench } from "./workbench-fixture"
-import { OLD_KEY, ORIGIN, catalogue, mockImport } from "./backup-import-fixture"
+import { OLD_KEY, catalogue, mockImport } from "./backup-import-fixture"
 
 /**
  * Import from a destination: a fresh server reads what a bucket holds that it
@@ -10,11 +10,15 @@ import { OLD_KEY, ORIGIN, catalogue, mockImport } from "./backup-import-fixture"
  * have to make on this host.
  */
 
-const importDialog = (page: Page) => page.getByRole("dialog", { name: "Import from a destination" })
+const importPage = (page: Page) => page.locator('[data-register="flow"]')
 /** Import is behind the identity line's menu: New backup is the page's one command. */
 async function openImport(page: Page) {
   await page.getByRole("button", { name: "Backup actions" }).click()
   await page.getByRole("menuitem", { name: "Import from a destination…" }).click()
+  await expect(page).toHaveURL(/\/backups\/import$/)
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where are the backups?")
+  await expect(importPage(page).locator("[aria-current=step]")).toHaveText("Destination")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
 }
 
 test.beforeEach(async ({ page }) => {
@@ -27,16 +31,16 @@ test("a fresh server reads a destination's catalogue, grouped by server and job,
   const state = await mockImport(page)
   await page.goto("/backups")
   await openImport(page)
-  const dialog = importDialog(page)
-  await expect(dialog).toBeVisible()
+  const flow = importPage(page)
+  await expect(flow).toBeVisible()
   // This server's own destinations are the choices, a bucket's prefix apart.
   await expect(
-    dialog.getByRole("button", { name: "Read Backblaze B2 operator-backups/db" }),
+    flow.getByRole("button", { name: "Read Backblaze B2 operator-backups/db" }),
   ).toBeVisible()
-  await expect(dialog.getByRole("button", { name: "Read Amazon S3 offsite" })).toBeVisible()
-  await dialog.getByRole("button", { name: "Read Backblaze B2 operator-backups/db" }).click()
+  await expect(flow.getByRole("button", { name: "Read Amazon S3 offsite" })).toBeVisible()
+  await flow.getByRole("button", { name: "Read Backblaze B2 operator-backups/db" }).click()
 
-  const view = dialog.getByTestId("backup-catalogue")
+  const view = flow.getByTestId("backup-catalogue")
   await expect(view).toContainText(
     "4 archives this server did not write · 12 archives of this server's own left out",
   )
@@ -55,14 +59,29 @@ test("a fresh server reads a destination's catalogue, grouped by server and job,
   await expect(view).toContainText("Sealed to 1 key this server does not hold")
   expect(state.catalogueBodies).toEqual([{ jobId: 2 }])
 
-  await old.getByRole("button", { name: "Import all 2" }).click()
+  await expect(flow.locator("[aria-current=step]")).toHaveText("Archives")
+  await old.getByRole("button", { name: "Review all 2" }).click()
+  await expect(flow.locator("[aria-current=step]")).toHaveText("Review")
+  await expect(flow.getByRole("switch")).not.toBeChecked()
+  await expect(flow).toContainText("Restore reads from the destination.")
+  await expect(flow).toContainText("2 archives selected")
+  expect(state.importBodies).toHaveLength(0)
+  await flow.getByRole("button", { name: "Import 2 archives", exact: true }).click()
   await expect(page.getByText("Imported 2 archives into App files (old-vps)")).toBeVisible()
-  expect(state.importBodies).toEqual([{ jobId: 2, originId: ORIGIN, originJobId: 3 }])
+  expect(state.importBodies).toEqual([
+    { jobId: 2, keys: catalogue().origins[0].jobs[0].archives.map((item) => item.key) },
+  ])
+  await expect(flow.getByRole("link", { name: "View imported runs" })).toHaveAttribute(
+    "href",
+    "/backups/9?run=902",
+  )
+  expect(state.restoreBodies).toHaveLength(0)
+  await flow.getByRole("button", { name: "Read again" }).click()
   // The catalogue is read again and says what is here now.
   await expect(old.getByText("imported", { exact: true }).first()).toBeVisible()
   await expect(old).toContainText("imported here")
 
-  await page.keyboard.press("Escape")
+  await flow.getByRole("link", { name: "Backups", exact: true }).click()
   const card = page.locator("[data-slot=choice-row]").filter({ hasText: "App files (old-vps)" })
   await expect(card).toContainText("imported from old-vps · job App files")
   // There is nothing to run or edit on a record of another server's archives.
@@ -78,9 +97,9 @@ test("a sealed archive names the key it needs, and imports once that key is brou
   const state = await mockImport(page)
   await page.goto("/backups")
   await openImport(page)
-  const dialog = importDialog(page)
-  await dialog.getByRole("button", { name: "Read Backblaze B2 operator-backups/db" }).click()
-  const view = dialog.getByTestId("backup-catalogue")
+  const flow = importPage(page)
+  await flow.getByRole("button", { name: "Read Backblaze B2 operator-backups/db" }).click()
+  const view = flow.getByTestId("backup-catalogue")
   await view.getByRole("button", { name: "Import a key…" }).click()
   await expect(view).toContainText(OLD_KEY)
   await view
@@ -101,19 +120,20 @@ test("a destination typed in is read with its keys, and a copy can be kept here"
   page,
 }) => {
   const state = await mockImport(page)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/backups")
   await openImport(page)
-  const dialog = importDialog(page)
-  await dialog.getByRole("button", { name: "Read another destination" }).click()
-  const read = dialog.getByRole("button", { name: "Read destination" })
+  const flow = importPage(page)
+  await flow.getByRole("button", { name: "Read another destination" }).click()
+  const read = flow.getByRole("button", { name: "Read destination" })
   await expect(read).toBeDisabled()
-  await dialog.getByLabel("Bucket").fill("old-server-backups")
-  await dialog.getByLabel("Prefix").fill("nightly")
-  await dialog.getByLabel("Endpoint").fill("https://minio.example.com")
-  await dialog.getByLabel("Access key ID").fill("AKIAOLD")
-  await dialog.getByLabel("Secret access key").fill("old-secret")
+  await flow.getByLabel("Bucket").fill("old-server-backups")
+  await flow.getByLabel("Prefix").fill("nightly")
+  await flow.getByLabel("Endpoint").fill("https://minio.example.com")
+  await flow.getByLabel("Access key ID").fill("AKIAOLD")
+  await flow.getByLabel("Secret access key").fill("old-secret")
   await read.click()
-  await expect(dialog.getByTestId("backup-catalogue")).toBeVisible()
+  await expect(flow.getByTestId("backup-catalogue")).toBeVisible()
   expect(state.catalogueBodies).toEqual([
     {
       targetKind: "s3",
@@ -126,18 +146,104 @@ test("a destination typed in is read with its keys, and a copy can be kept here"
       secrets: { accessKeyId: "AKIAOLD", secretAccessKey: "old-secret" },
     },
   ])
-  await dialog.getByRole("switch", { name: "Keep a copy of each archive on this server" }).click()
-  await dialog.getByLabel("Copy into").fill("/srv/imported")
-  await dialog
-    .getByRole("button", { name: /^Import the archive of / })
-    .first()
-    .click()
-  await expect(page.getByText("Imported 2 archives into App files (old-vps)")).toBeVisible()
+  const one = flow.getByRole("button", { name: /^Review the archive of / }).first()
+  await one.click()
+  const keep = flow.getByRole("switch", { name: "Keep a copy of each archive on this server" })
+  await keep.click()
+  const folder = flow.getByLabel("Copy into")
+  await folder.fill("")
+  const submit = flow.getByRole("button", { name: "Import 1 archive", exact: true })
+  await expect(submit).toBeDisabled()
+  await folder.fill("/srv/imported")
+  await flow.getByRole("button", { name: "Back", exact: true }).click()
+  await one.click()
+  await expect(folder).toHaveValue("/srv/imported")
+  await expect(keep).toBeChecked()
+  await expect(flow).toContainText("Restore tries a verified local copy first.")
+  expect(state.importBodies).toHaveLength(0)
+  expect(page.url()).not.toContain("old-secret")
+  expect(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).not.toMatch(
+    /old-secret|AKIAOLD/,
+  )
+  const switchBox = await keep.boundingBox()
+  const submitBox = await submit.boundingBox()
+  expect(switchBox!.y).toBeLessThan(submitBox!.y)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+  await submit.click()
+  await expect(flow.getByText("Imported 1 archive into App files (old-vps)")).toBeVisible()
   expect(state.importBodies[0]).toMatchObject({
     targetKind: "s3",
     keys: [catalogue().origins[0].jobs[0].archives[0].key],
     copyTo: "/srv/imported",
   })
+})
+
+test("the SFTP key seen during the read is pinned for import and a refusal keeps the review", async ({
+  page,
+}) => {
+  await mockImport(page)
+  const flow = importPage(page)
+  const sent: unknown[] = []
+  await page.route("**/api/v1/backups/catalogue", (route) =>
+    route.fulfill({
+      json: { ...catalogue(), hostKey: "ssh-ed25519 fixture", hostKeyFingerprint: "SHA256:known" },
+    }),
+  )
+  await page.route("**/api/v1/backups/import", (route) => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: "sftp_key_changed", message: "The SFTP key changed." } },
+    })
+  })
+  await page.goto("/backups/import")
+  await flow.getByRole("button", { name: "Read another destination" }).click()
+  await flow.getByRole("combobox", { name: "Destination" }).click()
+  await page.getByRole("option", { name: "An SFTP server" }).click()
+  await flow.getByLabel("Server", { exact: true }).fill("example.test")
+  await flow.getByLabel("Account", { exact: true }).fill("backup")
+  await flow.getByLabel("Password", { exact: true }).fill("sftp-secret")
+  await expect(flow.getByRole("button", { name: "Read destination" })).toBeDisabled()
+  await flow.getByLabel("Directory", { exact: true }).fill("/srv/archive")
+  await flow.getByRole("button", { name: "Read destination" }).click()
+  await expect(flow).toContainText("SHA256:known")
+  await flow.getByRole("button", { name: "Review all 2" }).click()
+  await expect(flow).toContainText("SHA256:known")
+  const command = flow.getByRole("button", { name: "Import 2 archives" })
+  await command.click()
+  await expect(flow).toContainText("The SFTP key changed.")
+  await expect(command).toBeEnabled()
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({
+    targetKind: "sftp",
+    target: { hostKey: "ssh-ed25519 fixture", path: "/srv/archive" },
+  })
+  await page.reload()
+  await expect(flow.locator("[aria-current=step]")).toHaveText("Destination")
+  expect(sent).toHaveLength(1)
+  expect(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]))).not.toContain(
+    "sftp-secret",
+  )
+})
+
+test("a viewer cannot open the import flow directly", async ({ page }) => {
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({
+      json: {
+        authenticated: true,
+        needsTotp: false,
+        needsEnrollment: false,
+        require2fa: false,
+        capabilities: ["read"],
+        user: { id: 2, username: "viewer", role: "viewer", totpEnabled: true },
+      },
+    }),
+  )
+  await page.goto("/backups/import")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import backups")
+  await expect(importPage(page).locator("[data-slot=flow-panel]")).toHaveCount(0)
 })
 
 test("an imported run restores in place through the same dialog, which says what it makes first", async ({

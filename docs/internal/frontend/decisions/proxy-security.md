@@ -332,7 +332,7 @@ listens and where that goes, the protocol, who may connect and the hour's sessio
 columns, its state, and a menu. A test's outcome takes the hour's place on the row until the next
 test. Why a stream is not live, nginx's bind error and the way to what holds the port are a
 `Notice` on its page, which is a destination like a site's: the identity line, the views as tabs
-in the address, the list as a rail from `xl`. Its traffic is `ReadingLine`s with each window's
+in the address and the way back to Streams. Its traffic is `ReadingLine`s with each window's
 shape at their end, the session lengths in words ("half inside 2.4 s"), the outcomes and the
 clients `RankList`s; its form is a settings column with the one floating save bar.
 Every site card, the overview's route rows and a certificate's links to the sites using it open the
@@ -384,8 +384,7 @@ shape: the way back with its one command on the brand face (the real issuance fo
 certificate, a renewal for certbot's, a new pair for an import) and the rest in `⋯`, its identity
 line with its state in the tile's corner, a picture of who signed it, the certificate with its time
 left and the sites and streams that serve it (a line carries only where the certificate is accepted
-and the site is on), its facts and identity, then Key, Chain, Files and Timeline as views, and from
-`xl` the list as a rail walked with Alt+↑ and Alt+↓. The sheet's address, `?cert=<file>`, lands
+and the site is on), its facts and identity, then Key, Chain, Files and Timeline as views. The sheet's address, `?cert=<file>`, lands
 there. An unreadable certificate's error and a test certificate's sentence with its verb are Notices
 on its page. What the server makes itself is said where it is read: the local CA's certificates read
 `local CA` where the source is, and the page of one nothing trusts by default says where it is
@@ -433,7 +432,7 @@ port's page (`/proxy/ports/tcp-443`, the address added where two rows share a pr
 owner as its product, the port, addresses, account, PIDs, how it runs, and the reach as its state),
 then Reach (`port-path.tsx`: who can reach it → the firewall → the port → the program, then where it
 answers, from outside, the Docker path and Identify), Owner, Clients and History as an underlined
-strip in `?tab=`, and the list as its rail from `xl` with Alt+↑ and Alt+↓; the side sheet's
+strip in `?tab=`. The side sheet's
 `?socket=` address, in either spelling, opens it. Below the table, Changes is a plain panel of lines
 grouped under day headings — the minute, the change as a `Status` word coloured as the table colours
 that socket, the port, its addresses, the program and where it answered — with its window as
@@ -773,9 +772,9 @@ project's header: whether it is serving and its verdict beside its name, one com
 end (the deployment that writes the route, else Edit, else the file) and the rest behind `⋯`,
 where the verbs stood on a row of their own above it. Its views are an underlined strip with the
 view in the address — Overview (the picture, what its link or owner makes of it, Balancing,
-Controls), Logs (the pane, under one line where the site keeps no log of its own) and Settings —
-and the Sites list stands beside it from `xl` with the list's own search, chip and order
-(`site-rail.tsx`), Alt+↑ and Alt+↓ walking it. **Settings is the site form**, which was a sheet
+Controls), Logs (the pane, under one line where the site keeps no log of its own) and Settings. Since 0.9.26 sites, streams, certificates
+and ports each have the content width to themselves. Back returns to the list for the next
+selection, with search, chip and order kept there. **Settings is the site form**, which was a sheet
 4,280 lines long: one centred column of `SettingSection`s split across parts (`?view=`), what a
 field is for behind its ⓘ rather than under it, the file a save would write with its changes,
 checks and notes as the last part, a `PendingStrip` naming the parts that hold unsaved changes,
@@ -784,8 +783,10 @@ deployments' `SaveBar`, because a site has two saves — and reload, or only sav
 site as it is, or enabled — and drawing one Save would have hidden which. It is up only while
 there is something to save: an edit, a file the form would write differently, or a disabled site
 to enable. Leaving Settings with unsaved changes asks what closing the sheet asked; a link inside
-the form is a trip the draft is kept across. The form's fields are written once and stood in
-either layout (`SiteFormBody`): a new site is still made in the sheet. The audit
+the form is a trip the draft is kept across. `SiteFormBody` also supplies the fields on
+`/proxy/new`, the guided page for creating and copying sites (§17). Kind, Routing and Review
+replace a sheet that left a phone just 341px of height for nearly 6,000px of fields. The phone
+and tablet scroll as a single column. Review opens on checks, with the file available on demand. The audit
 log, which had no figures at all, gained four readings of
 the last day read from their own query so a filter narrows the trail without narrowing them:
 the changes with their hours as a trend, the failures, the people as their faces and the

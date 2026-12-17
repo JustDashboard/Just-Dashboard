@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { engineHref, engineSibling, engineTabOf } from "./engine-views"
+import { engineHref, engineTabOf } from "./engine-views"
 import { decodeSegment } from "@/lib/route-params"
 
 test("an engine's address opens on the overview, and names any other view", () => {
@@ -23,15 +23,4 @@ test("an id that needs escaping goes into the address escaped and comes back who
   expect(decodeSegment("a%2Fb%20c")).toBe("a/b c")
   expect(decodeSegment("%E0%A4%A")).toBe("%E0%A4%A")
   expect(decodeSegment(undefined)).toBe("")
-})
-
-test("the rail is walked one engine at a time and stops at its ends", () => {
-  const engines = [{ id: "a" }, { id: "b" }, { id: "c" }]
-  expect(engineSibling(engines, "b", 1)?.id).toBe("c")
-  expect(engineSibling(engines, "b", -1)?.id).toBe("a")
-  expect(engineSibling(engines, "c", 1)).toBeUndefined()
-  expect(engineSibling(engines, "a", -1)).toBeUndefined()
-  // An engine that is not in the list steps onto its nearest end.
-  expect(engineSibling(engines, "gone", 1)?.id).toBe("a")
-  expect(engineSibling(engines, "gone", -1)?.id).toBe("c")
 })

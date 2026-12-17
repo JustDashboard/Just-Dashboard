@@ -1783,7 +1783,7 @@ test.describe("Automation", () => {
     )
   })
 
-  test("a preview is a page of its own, the others its rail from xl, one pane on a phone", async ({
+  test("a preview fills its page and leads back to Automation on desktop and phone", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -1825,14 +1825,14 @@ test.describe("Automation", () => {
     await expect(page.locator('a[href="/deploy/7/settings/automation#previews"]')).toBeVisible()
 
     const rail = page.getByRole("navigation", { name: "Preview environments" })
-    await expect(rail.getByRole("link", { name: /^pr-42/ })).toHaveAttribute("aria-current", "page")
-    await rail.getByRole("link", { name: /^pr-40/ }).click()
+    await expect(rail).toHaveCount(0)
+    await expect(page.getByRole("button", { name: /^(Previous|Next) preview$/ })).toHaveCount(0)
+    await page.keyboard.press("Alt+ArrowDown")
+    await expect(page).toHaveURL(/\/previews\/51$/)
+    await page.locator('a[href="/deploy/7/settings/automation#previews"]').click()
+    await page.getByRole("link", { name: "Open pr-40" }).click()
     await expect(page).toHaveURL(/\/previews\/52$/)
     await expect(page.getByText("Deployments are blocked", { exact: true })).toBeVisible()
-    // Alt+↑ and the arrows walk the rail, as on every detail page.
-    await expect(page.getByRole("button", { name: "Next preview" })).toBeDisabled()
-    await page.keyboard.press("Alt+ArrowUp")
-    await expect(page).toHaveURL(/\/previews\/51$/)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto("/deploy/7/settings/automation/previews/51")
@@ -1841,9 +1841,7 @@ test.describe("Automation", () => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
-    // With no rail on a phone, the arrows are the way to the next preview.
-    await page.getByRole("button", { name: "Next preview" }).click()
-    await expect(page).toHaveURL(/\/previews\/52$/)
+    await expect(page.getByRole("button", { name: /^(Previous|Next) preview$/ })).toHaveCount(0)
 
     await page.goto("/deploy/7/settings/automation/previews/999")
     await expect(page.getByText("No such preview")).toBeVisible()

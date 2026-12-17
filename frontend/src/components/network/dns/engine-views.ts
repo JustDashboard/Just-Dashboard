@@ -46,14 +46,3 @@ export function engineHref(id: string, tab: EngineTab = "overview", change?: str
   const path = `/network/dns/services/${encodeURIComponent(id)}`
   return text ? `${path}?${text}` : path
 }
-
-/** The engine before or after one in the list, for Alt+↑ and Alt+↓. */
-export function engineSibling<T extends { id: string }>(
-  engines: T[],
-  id: string,
-  step: 1 | -1,
-): T | undefined {
-  const at = engines.findIndex((engine) => engine.id === id)
-  if (at < 0) return step > 0 ? engines[0] : engines.at(-1)
-  return engines[at + step]
-}

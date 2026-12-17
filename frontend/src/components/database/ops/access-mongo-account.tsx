@@ -30,21 +30,18 @@ import {
   userTags,
 } from "@/components/database/ops/access-mongo-parts"
 import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/ops/access-parts"
-import type { MongoRoleRef, MongoUser, MongoUsers } from "@/components/database/ops/access-types"
+import type { MongoRoleRef, MongoUsers } from "@/components/database/ops/access-types"
 import { accessHref } from "@/components/database/ops/account-address"
 import {
   AccountFacts,
   AccountFrame,
   AccountPane,
   NoSuchAccount,
-  type AccountList,
 } from "@/components/database/ops/account-frame"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ErrorState } from "@/components/state"
-
-const userKey = (user: Pick<MongoUser, "user" | "db">) => `${user.db}.${user.user}`
 
 /**
  * One user of a document database, as a page: where it is kept, how it signs
@@ -108,29 +105,6 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
     } finally {
       setBusy(undefined)
     }
-  }
-
-  const list: AccountList = {
-    label: "Users",
-    accounts: all.map((one) => ({
-      key: userKey(one),
-      name: one.user,
-      host: one.db,
-      line:
-        [one.self ? "this connection" : "", one.superuser ? "administrator" : ""]
-          .filter(Boolean)
-          .join(" · ") || (one.roles.length > 0 ? plural(one.roles.length, "role") : "no role"),
-    })),
-    loading: users.loading && !down,
-    error: users.data ? undefined : users.error,
-    onRetry: users.refresh,
-    caption: down
-      ? "The server is not running"
-      : users.data
-        ? plural(all.length, "user")
-        : "Reading the users…",
-    filtered: false,
-    onClearFilters: () => {},
   }
 
   const verbs: Verb[] =
@@ -217,8 +191,7 @@ export function MongoAccount({ name, db }: { name: string; db?: string }) {
     <AccountFrame
       name={name}
       host={home}
-      current={user ? userKey(user) : `${home ?? ""}.${name}`}
-      list={list}
+      kind="User"
       identity={identity}
       views={[{ key: "grants", label: "Roles" }]}
     >

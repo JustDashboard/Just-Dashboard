@@ -301,12 +301,9 @@ export default function AuditPage() {
           <DayStrip day={reading} error={day.error} onRetry={day.refresh} />
         </div>
 
-        {/* The table is the whole of the trail, and it is framed: a grid that
-          owns its own scrolling takes an edge (§2). On a phone the trail is a
-          list of rows and the section has no frame. The filters stay mounted
-          across a filter change so the box being typed into never loses its
-          caret to a skeleton. */}
-        <Panel framed={!phone}>
+        {/* Clip the rounded edge without making a second scroll parent.
+            The heading sticks to the page as the records and pager move. */}
+        <Panel framed={!phone} className="lg:overflow-clip">
           <PanelHeader title="Recorded requests" className="gap-x-3">
             <span className="mr-auto flex min-w-0 items-center gap-3">
               {total !== undefined && (
@@ -397,7 +394,7 @@ export default function AuditPage() {
                   so the first column starts in the title's column; the `-mx`
                   bleed that does the same on a plain panel is gated to it (§2). */}
                 <div className={cn("hidden min-w-0 lg:block", TABLE_BLEED)}>
-                  <Table containerClassName="max-h-[calc(100svh-21rem)]">
+                  <Table containerClassName="overflow-visible">
                     <TableHeader className={stickyTableHeader}>
                       <TableRow>
                         <TableHead className="w-24">When</TableHead>

@@ -6,8 +6,7 @@ import { useParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { CodeBracket, Copy, Cross, StopCircle } from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
-import { duration, plural, timestamp } from "@/lib/format"
-import { useSessionState, useViewState } from "@/lib/view-state"
+import { duration, timestamp } from "@/lib/format"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
@@ -29,8 +28,6 @@ import {
   blockedBy,
   blockersOf,
   concernOf,
-  matchesSession,
-  orderSessions,
   stateSeconds,
   statusOf,
   stopsFor,
@@ -40,18 +37,11 @@ import { readActivity } from "@/components/database/ops/performance-api"
 import {
   DetailFrame,
   DetailGate,
-  DetailRail,
   DetailTabs,
-  stepOf,
   useDetailTab,
   type DetailView,
-  type RailRow,
 } from "@/components/database/ops/performance-detail"
-import {
-  activityKey,
-  sessionsFilterKey,
-  sessionsIdleKey,
-} from "@/components/database/ops/performance-lists"
+import { activityKey } from "@/components/database/ops/performance-lists"
 import { SessionState } from "@/components/database/ops/performance-parts"
 import { ClientTile, StateFigure, Who } from "@/components/database/ops/performance-session-parts"
 import { useStops } from "@/components/database/ops/performance-stops"
@@ -65,9 +55,6 @@ type Tab = "activity" | "waits"
 
 const isState = (value: string): value is DbSessionStatus =>
   SESSION_STATES.some((state) => state.id === value)
-
-const stateWord = (session: DbActivity) =>
-  SESSION_STATES.find((state) => state.id === statusOf(session))?.label ?? statusOf(session)
 
 /**
  * One session, as a place of its own: `/databases/<id>/performance/sessions/<pid>`.
@@ -104,8 +91,6 @@ function Session({ pid }: { pid: string | null }) {
   })
   const stopping = useStops(activity.refresh)
   const known = useKnownClients()
-  const [filter, setFilter] = useSessionState(sessionsFilterKey(id), "")
-  const [idleOpen] = useViewState(sessionsIdleKey(id), false)
   const asked = param("state")
   const state = isState(asked) ? asked : null
 
@@ -131,69 +116,15 @@ function Session({ pid }: { pid: string | null }) {
   const [tab, setTab] = useDetailTab(views)
   const carried = { tab: tab === "activity" ? null : tab, state }
 
-  // The rail is the list as the view draws it: the idle sessions are in it
-  // only where the list was narrowed to them or its fold was left open.
-  const rows = useMemo<RailRow[]>(() => {
-    const matching = orderSessions(sessions ?? []).filter((session) =>
-      matchesSession(session, filter),
-    )
-    const listed = matching.filter((session) =>
-      state ? statusOf(session) === state : statusOf(session) !== "idle" || idleOpen,
-    )
-    return listed.map((session) => railRow(id, session, known, carried))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- carried is two strings, held by what they are
-  }, [sessions, filter, state, idleOpen, id, known, carried.tab, carried.state])
-  const pinned =
-    shown && !rows.some((row) => row.key === shown.pid)
-      ? railRow(id, shown, known, carried, ended)
-      : undefined
-  const total = sessions?.length ?? 0
-  const caption = !activity.data
-    ? activity.error
-      ? "The sessions could not be read"
-      : "Reading the sessions…"
-    : `${rows.length} of ${plural(total, "session")}${
-        state
-          ? ` · ${SESSION_STATES.find((entry) => entry.id === state)?.label.toLowerCase()}`
-          : idleOpen
-            ? ""
-            : " · idle folded"
-      }`
-
   const back = { href: href("performance", { view: "sessions", state }), label: "Sessions" }
   const head = {
     title: `${conn.name} · Session ${pid ?? ""}`,
     back,
     noun: "session",
-    step: stepOf(rows, pid),
   }
-  const rail = (
-    <DetailRail
-      label="Sessions"
-      placeholder="Account, application or statement"
-      query={filter}
-      onQuery={setFilter}
-      caption={caption}
-      rows={rows}
-      current={pid}
-      pinned={pinned}
-      loading={!activity.data && !activity.error}
-      error={activity.data ? undefined : activity.error}
-      onRetry={activity.refresh}
-      empty={
-        activity.error && !activity.data
-          ? ""
-          : filter.trim()
-            ? `No session matches ${filter.trim()}.`
-            : "No session is listed."
-      }
-    />
-  )
-
   if (!shown) {
     return (
       <DetailFrame
-        rail={rail}
         head={head}
         identity={
           pid !== null && !activity.data && !activity.error ? (
@@ -292,7 +223,6 @@ function Session({ pid }: { pid: string | null }) {
 
   return (
     <DetailFrame
-      rail={rail}
       head={head}
       identity={
         <IdentityHeader
@@ -376,36 +306,6 @@ function SessionTitle({ pid }: { pid: string }) {
       Session <span className="truncate code-inline">{pid}</span>
     </span>
   )
-}
-
-function railRow(
-  id: number,
-  session: DbActivity,
-  known: ReadonlyMap<string, KnownClient>,
-  carried: { tab: string | null; state: string | null },
-  ended = false,
-): RailRow {
-  const seconds = stateSeconds(session)
-  return {
-    key: session.pid,
-    href: sessionHref(id, session.pid, carried),
-    label: `Session ${session.pid}`,
-    mark: <ClientTile session={session} known={known} />,
-    title: session.user || session.application || `Session ${session.pid}`,
-    sub: (
-      <>
-        {ended ? "ended" : stateWord(session).toLowerCase()} ·{" "}
-        <span className="font-mono">{session.pid}</span>
-        {session.user && session.application ? ` · ${session.application}` : ""}
-      </>
-    ),
-    figure:
-      ended || seconds === undefined
-        ? undefined
-        : seconds < 1 && seconds > 0
-          ? "<1s"
-          : duration(seconds),
-  }
 }
 
 /**

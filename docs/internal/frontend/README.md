@@ -30,7 +30,7 @@
 | [`foundations/`](foundations/README.md) | Tokens and scales: colour, surfaces, type, spacing, motion, words, layout and the phone |
 | [`components/`](components/README.md) | The catalogue: one row per shared export, one page per family |
 | [`patterns/`](patterns/README.md) | Rules that span components, and the accessibility contract |
-| [`recipes/`](recipes/README.md) | One recipe per page shape: reading, list, detail with a rail, settings, flow, workbench |
+| [`recipes/`](recipes/README.md) | One recipe per page shape: reading, list, full-width detail, settings, flow, workbench |
 | [`decisions/`](decisions/README.md) | Why each page looks as it does: the dated stories, by section |
 | [`design-system.md`](design-system.md) | The index from each `§n` cited in the code to its page |
 | [`shell.md`](shell.md) | Routing, the shell, the rail, sign-in, the hub link, command search, the editor |

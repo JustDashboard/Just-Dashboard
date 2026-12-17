@@ -40,6 +40,7 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 - A staging environment on its own branch, promoted to production as the exact image it ran, with no rebuild
 - Migrations rehearsed on a throwaway copy of the database, restored from its backup, before production
 - Real recent requests replayed against a new release before traffic moves, so a page it broke stops it
+- Open a release comparison from Deployments or a run and share a link to the same two releases, even after another goes live
 - Each release remembers where its database stood when it went live: bring that data back into a side copy to compare or restore from
 
 <table>

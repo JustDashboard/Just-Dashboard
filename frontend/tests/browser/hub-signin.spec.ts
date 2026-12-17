@@ -378,7 +378,7 @@ async function mockSettings(
 test.describe("Settings → Hub: Sign in from Just Hub", () => {
   test("off on this server, it says how it is turned on and offers nothing", async ({ page }) => {
     await mockSettings(page, { enabled: false, offered: true, users: ["owner"] })
-    await page.goto("/dashboard/hub")
+    await page.goto("/dashboard/hub?tab=signin")
     const section = page.locator("section", {
       has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
     })
@@ -388,7 +388,7 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
 
   test("not offered by the hub, it says where it is turned on", async ({ page }) => {
     await mockSettings(page, { enabled: true, offered: false, users: [] })
-    await page.goto("/dashboard/hub")
+    await page.goto("/dashboard/hub?tab=signin")
     await expect(page.getByText("does not offer it")).toBeVisible()
   })
 
@@ -396,7 +396,7 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     page,
   }) => {
     const world = await mockSettings(page, { enabled: true, offered: true, users: ["owner"] })
-    await page.goto("/dashboard/hub")
+    await page.goto("/dashboard/hub?tab=signin")
     const section = page.locator("section", {
       has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
     })
@@ -430,7 +430,7 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
 
   test("the hub's name is the hub's own, as everywhere else on the page", async ({ page }) => {
     await mockSettings(page, { enabled: true, offered: false, users: [] })
-    await page.goto("/dashboard/hub")
+    await page.goto("/dashboard/hub?tab=signin")
     await expect(
       page.getByText("This server allows it, but Just Hub (hub) does not offer it"),
     ).toBeVisible()
@@ -442,7 +442,7 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
       { enabled: true, offered: true, users: ["owner", "maria"] },
       { grants: [{ userId: 2, username: "maria", hubUser: "maria", since: iso(now - 3_600_000) }] },
     )
-    await page.goto("/dashboard/hub")
+    await page.goto("/dashboard/hub?tab=signin")
     const section = page.locator("section", {
       has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
     })
@@ -472,7 +472,7 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
       },
       { lastError: IDLE_ERROR, idle: true },
     )
-    await page.goto("/dashboard/hub")
+    await page.goto("/dashboard/hub?tab=signin")
     const section = page.locator("section", {
       has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
     })
@@ -496,7 +496,7 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
       { enabled: true, offered: true, users: ["owner"] },
       { reader: true, idle: true },
     )
-    await page.goto("/dashboard/hub")
+    await page.goto("/dashboard/hub?tab=signin")
     const section = page.locator("section", {
       has: page.getByRole("heading", { name: "Sign in from Just Hub" }),
     })

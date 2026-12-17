@@ -53,8 +53,7 @@ import { Stale } from "@/components/database/kit/read"
  * List filters select every account, the administrators, the ones with a session open now, the ones
  * that cannot sign in. An account is a card — its initials in its name's own
  * hue, what its grants add up to, what it is as tags — and an account opens
- * on a page of its own (`access-account.tsx`), with this list beside it as a
- * rail in the filter it was left in.
+ * on a page of its own (`access-account.tsx`).
  *
  * The account this connection signs in with is marked wherever it is drawn,
  * and the controls that would lock the dashboard out of the server are not
@@ -73,8 +72,7 @@ export function SqlAccess() {
   const [password, setPassword] = useState<DbRole>()
   const [frame, width] = useColumnWidth<HTMLDivElement>()
   const show = (param("show") || "") as AccountShow
-  // The chip is the address's to say; the typing is kept for the tab, and
-  // both are what the rail beside an account's page lists by.
+  // Back restores the selected chip from the address and this tab's search.
   const { search, setSearch } = useAccessFilterFrom(id, show)
 
   const roles = usePoll(

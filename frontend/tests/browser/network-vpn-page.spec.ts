@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, vpn, type Mutation } from "./network-fixture"
 import { history, now, openMaturity } from "./network-vpn-maturity-fixture"
@@ -588,23 +589,20 @@ test.describe("a tunnel's own page", () => {
     await expect(identity(page, "Ana's phone")).toContainText("10.8.0.2/32")
   })
 
-  test("the rail lists the other tunnels, and Alt+↓ walks it with the view carried", async ({
+  test("a tunnel keeps the full width and its history even with archived tunnels", async ({
     page,
   }) => {
-    await openMaturity(page, [], {
-      "/network/vpn/archive": archived,
-      "/network/vpn/wireguard/wg1/history": { ...history(), iface: "wg1" },
-    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openMaturity(page, [], { "/network/vpn/archive": archived })
     await page.goto("/network/vpn/wg0?tab=history")
-    const rail = page.getByRole("navigation", { name: "Tunnels" })
-    await expect(rail.getByRole("link", { name: "wg0" })).toHaveAttribute("aria-current", "page")
-    await expect(rail.getByRole("link", { name: "wg1" }).locator("..")).toContainText("removed")
-    await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/network\/vpn\/wg1\?tab=history$/)
-    await expect(rail.getByRole("link", { name: "wg1" })).toHaveAttribute("aria-current", "page")
-    await expect(page.getByRole("button", { name: "Next tunnel" })).toBeDisabled()
-    await page.getByRole("button", { name: "Previous tunnel" }).click()
-    await expect(page).toHaveURL(/\/network\/vpn\/wg0\?tab=history$/)
+    await expect(identity(page, "wg0")).toContainText("2 of 5 online")
+    await expect(page.getByRole("tab", { name: /^History/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    const back = await expectNetworkDetail(page, "tunnel", "VPN")
+    await back.click()
+    await expect(page).toHaveURL(/\/network\/vpn$/)
   })
 
   test("a removed tunnel keeps its record and is restored from its page", async ({ page }) => {
@@ -669,7 +667,7 @@ test.describe("a tunnel's own page", () => {
       await page.goto("/network/vpn/wg0")
       await expect(identity(page, "wg0")).toContainText("2 of 5 online")
       await expect(page.getByRole("navigation", { name: "Tunnels" })).toBeHidden()
-      await expect(page.getByRole("button", { name: "Next tunnel" })).toBeVisible()
+      await expectNetworkDetail(page, "tunnel", "VPN")
       await expect(page.getByRole("note", { name: "Office findings" })).toBeVisible()
       expect(
         await page.evaluate(
@@ -686,33 +684,16 @@ test.describe("a tunnel's own page", () => {
 })
 
 test.describe("a peer's page", () => {
-  test("has the tunnel's peers as its rail from xl, and walks them with the view kept", async ({
-    page,
-  }) => {
+  test("one peer owns the full width and keeps the history view", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openMaturity(page, [])
     await page.goto("/network/vpn/wg0/peers/1?tab=history")
-    const rail = page.getByRole("navigation", { name: "Peers on wg0" })
-    await expect(rail).toBeVisible()
-    await expect(rail.getByRole("link", { name: "Ana's phone" })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await expect(identity(page, "Ana's phone")).toBeVisible()
+    await expect(page.getByRole("tab", { name: /^History/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
     )
-    // The picture's order: the peers with a finding first, then the file's.
-    const keys = await rail
-      .locator("[data-workspace-item]")
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-workspace-item")))
-    expect(keys).toEqual(["4", "5", "1", "2", "3"])
-    const heights = await rail
-      .locator("[data-workspace-item]")
-      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height))
-    expect(new Set(heights).size).toBe(1)
-
-    await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/2\?tab=history$/)
-    await expect(identity(page, "Work laptop")).toBeVisible()
-    await page.getByRole("button", { name: "Previous peer" }).click()
-    await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/1\?tab=history$/)
+    await expectNetworkDetail(page, "peer", "wg0")
     // The way back is the tunnel's page.
     await page.locator("[data-slot=page-context]").getByRole("link", { name: "wg0" }).click()
     await expect(page).toHaveURL(/\/network\/vpn\/wg0$/)
@@ -727,8 +708,7 @@ test.describe("a peer's page", () => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
-    await page.getByRole("button", { name: "Next peer" }).click()
-    await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/5$/)
+    await expectNetworkDetail(page, "peer", "wg0")
   })
 
   test("removing a peer asks first, then goes back to its tunnel", async ({ page }) => {

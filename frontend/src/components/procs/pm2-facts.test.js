@@ -265,11 +265,11 @@ describe("pm2Ordered and pm2AppsOrdered", () => {
     proc({ name: "queue", id: 4, cpu: 3, memory: 50 }),
   ]
   const appsOf = (rows) => [...new Set(rows.map((p) => p.name))]
-  test("the list's applications come in the rail's order, ties and all", () => {
+  test("ordering instances and applications agrees even on ties", () => {
     for (const order of ["", "cpu", "memory"]) {
       const rows = pm2Ordered(listed, order)
-      const rail = pm2AppsOrdered(pm2Apps(listed), order).map((app) => app.name)
-      expect(appsOf(rows)).toEqual(rail)
+      const applications = pm2AppsOrdered(pm2Apps(listed), order).map((app) => app.name)
+      expect(appsOf(rows)).toEqual(applications)
     }
   })
   test("ranks by the application's total, a cluster together, nothing online last", () => {

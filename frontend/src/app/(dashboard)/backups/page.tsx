@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Archive, CloudDownload, Plus, RefreshClockwise } from "@/components/icons"
@@ -22,12 +22,11 @@ import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { VerbMenu, type Verb } from "@/components/verbs"
+import { VerbMenu, type VerbSpec } from "@/components/verbs"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { CoveragePanel, type CoverageFilter } from "@/components/backups/coverage"
 import { BackupKeyPanel } from "@/components/backups/backup-key"
 import { KeptPeersPanel } from "@/components/backups/kept-peers"
-import { ImportDialog } from "@/components/backups/import-dialog"
 import { JobCard } from "@/components/backups/job-card"
 import { jobProducts, jobProject } from "@/components/backups/marks"
 import { backupFacts, backupStates } from "@/components/backups/readings"
@@ -88,7 +87,7 @@ const FACT_LINE = "max-sm:min-h-9 [&>span]:gap-y-1"
  *
  * **Import from a destination** reads what a bucket, directory, SFTP server or
  * rclone remote holds that this server did not write and takes it on as
- * imported jobs (`backups/import-dialog`): the way a fresh server, or one
+ * imported jobs (`backups/import-backup`): the way a fresh server, or one
  * rebuilt after a loss, gets back what its predecessor protected. An imported
  * job is a card like any other, saying where it came from instead of when it
  * next runs, and it sits after this server's own.
@@ -140,8 +139,6 @@ export default function BackupsPage() {
     coverage.refresh()
   }
 
-  const [importOpen, setImportOpen] = useState(false)
-
   const verbsFor = useJobVerbs({
     confirm,
     refresh,
@@ -150,14 +147,15 @@ export default function BackupsPage() {
   })
   const ordered = useMemo(() => [...list].sort((a, b) => rank(a) - rank(b)), [list])
   const facts = backupFacts(list)
-  const menu: Verb[] = [
+  const menu: VerbSpec[] = [
     ...(admin
       ? [
           {
             key: "import",
             label: "Import from a destination…",
             icon: CloudDownload,
-            run: () => setImportOpen(true),
+            href: "/backups/import",
+            internal: true,
           },
         ]
       : []),
@@ -249,9 +247,11 @@ export default function BackupsPage() {
                       New backup
                     </Link>
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
-                    <CloudDownload className="size-4" />
-                    Import from a destination…
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href="/backups/import">
+                      <CloudDownload className="size-4" />
+                      Import from a destination…
+                    </Link>
                   </Button>
                 </span>
               )
@@ -310,9 +310,6 @@ export default function BackupsPage() {
 
         <KeptPeersPanel admin={admin} confirm={confirm} />
 
-        {importOpen && admin && (
-          <ImportDialog jobs={list} onOpenChange={setImportOpen} onImported={refresh} />
-        )}
         {dialog}
       </Page>
     </Workspace>

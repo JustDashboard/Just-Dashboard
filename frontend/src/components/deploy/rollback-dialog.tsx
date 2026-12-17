@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { DeploymentEngineRun, DeploymentRelease } from "@/lib/types"
 import { RunActorMark } from "@/components/deploy/run-marks"
-import { ReleaseRevision } from "@/components/deploy/release-comparison-sheet"
+import { ReleaseRevision } from "@/components/deploy/release-revision"
 import { runCommit, runTitle, runTriggerLine } from "@/components/deploy/vocabulary"
 import { DATA_COPY_HOURS, NOT_POINTED } from "@/components/deploy/data-rollback-model"
 

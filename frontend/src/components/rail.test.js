@@ -161,22 +161,24 @@ describe("RailRow's words", () => {
   })
 })
 
-// The rails were twenty-two hand-written columns; this keeps a twenty-third
-// out. A rail row's signature is the 48px row with the selected fill.
+// D9 leaves the source catalogue beside a form, never a copy of an item's parent list.
 const SRC = join(import.meta.dir, "..")
-const ROW = /flex h-12 w-full min-w-0 items-center gap-2\.5 rounded-lg px-2/
 
 function sources(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) return sources(path)
-    return /-rail\.tsx$/.test(entry.name) ? [path] : []
+    return entry.name.endsWith(".tsx") ? [path] : []
   })
 }
 
-test("no sibling rail file draws its own row", () => {
-  const found = sources(join(SRC, "components"))
-    .filter((path) => ROW.test(readFileSync(path, "utf8")))
+test("only the source chooser imports the shared catalogue", () => {
+  const found = sources(SRC)
+    .filter((path) =>
+      /import\s*\{[^}]*\bRail\b[^}]*\}\s*from "@\/components\/rail"/.test(
+        readFileSync(path, "utf8"),
+      ),
+    )
     .map((path) => relative(SRC, path))
-  expect(found).toEqual([])
+  expect(found).toEqual([join("components", "deploy", "stack", "sources-page.tsx")])
 })

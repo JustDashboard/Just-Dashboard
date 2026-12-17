@@ -22,7 +22,7 @@ failure, not for a second line that appears on hover, and not while it loads.
 | The row wants to show | It goes |
 | --- | --- |
 | A few facts or a sample | a popover off the row (a finding's evidence, a folded run of events) |
-| Everything about the thing | its own page, with the list as a rail beside it ([`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md)) |
+| Everything about the thing | its own page with a way back to the list ([`../recipes/detail-page.md`](../recipes/detail-page.md)) |
 | A small add or edit form | a sheet (`SidePanel`) |
 | Its verbs | a `⋯` menu at the row's end, or icon actions revealed in place (`RowActions`), laid out, never overlaid |
 | A failure | the trailing state: "Failed" in the danger ink, the server's words in a popover |

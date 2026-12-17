@@ -2143,7 +2143,7 @@ test("a stream's page reads what it carried in words, with no tiles and no p-num
   const engine = lines.filter({ hasText: /^nginx/ })
   await expect(engine).toContainText("Reads it")
   await expect(engine).toContainText("/etc/nginx/streams/postgres-replica.conf")
-  // Beside the rail the readings stand in two columns, and the detail still
+  // The readings stand in two columns, and the detail still
   // fits its line rather than being cut.
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(() => length.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -2193,9 +2193,7 @@ test("a client is denied from its stream's page, ahead of every other rule", asy
   await expect(page.getByRole("button", { name: "Deny" })).toHaveCount(0)
 })
 
-test("pause, resume, duplicate, delete and the walk between streams work from the page", async ({
-  page,
-}) => {
+test("pause, resume, duplicate and delete work from the stream page", async ({ page }) => {
   test.setTimeout(60_000)
   await mockProxy(page, { included: true })
   await mockCarrying(page)
@@ -2242,13 +2240,16 @@ test("pause, resume, duplicate, delete and the walk between streams work from th
   await sheet.getByRole("button", { name: "Close" }).click()
   await expect(sheet).toHaveCount(0)
 
-  // Alt+↓ walks the list in its order, keeping the view.
   await page.goto("/proxy/streams/minecraft?tab=clients")
-  await page.locator("body").press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/proxy\/streams\/postgres-replica\?tab=clients$/)
-  await page.locator("body").press("Alt+ArrowUp")
-  await expect(page).toHaveURL(/\/proxy\/streams\/minecraft\?tab=clients$/)
-
+  await expect(page.getByRole("tab", { name: /^Clients/ })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByRole("navigation", { name: "Streams", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) stream$/ })).toHaveCount(0)
+  const before = page.url()
+  for (const key of ["Alt+ArrowDown", "Alt+ArrowUp"]) {
+    await page.locator("body").press(key)
+    await risen(page)
+    expect(page.url()).toBe(before)
+  }
   // Delete goes back to the list once the stream is gone.
   await page.goto("/proxy/streams/private-redis")
   await page.getByRole("button", { name: "More actions for private-redis" }).click()
@@ -2258,28 +2259,23 @@ test("pause, resume, duplicate, delete and the walk between streams work from th
   expect(deletes).toEqual(["/api/v1/proxy/streams/private-redis"])
 })
 
-test("from xl the list stands beside the stream, with the one on screen filled", async ({
-  page,
-}) => {
+test("a stream keeps its full width, and Back restores the list filter", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockProxy(page, { included: true })
   await mockCarrying(page)
-  await page.goto("/proxy/streams/postgres-replica?tab=connections")
-  const rail = page.getByRole("navigation", { name: "Streams" })
-  await expect(rail.getByRole("link")).toHaveCount(5)
-  await expect(rail.getByRole("link", { name: "postgres-replica" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await rail.getByRole("link", { name: "resolver" }).click()
+  await page.goto("/proxy/streams")
+  await page.getByRole("textbox", { name: "Search streams" }).fill("resolver")
+  await page.locator('main a[href="/proxy/streams/resolver"]').first().click()
+  await page.getByRole("tab", { name: /^Connected now/ }).click()
   await expect(page).toHaveURL(/\/proxy\/streams\/resolver\?tab=connections$/)
   // A UDP-only stream has no socket per client to list, and says why.
   await expect(page.getByText(/no connection per client to list/)).toBeVisible()
-  await rail.getByRole("textbox", { name: "Search the streams" }).fill("redis")
-  await expect(rail.getByRole("link")).toHaveCount(1)
+  await expect(page.getByRole("navigation", { name: "Streams" })).toHaveCount(0)
+  await page.getByRole("main").getByRole("link", { name: "Streams", exact: true }).click()
+  await expect(page.getByRole("textbox", { name: "Search streams" })).toHaveValue("resolver")
 })
 
-test("Settings opens only when asked: the rail, the arrows and a bare address open the next stream on its Overview", async ({
+test("Settings opens only when asked and bare addresses remember only reading views", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -2289,21 +2285,10 @@ test("Settings opens only when asked: the rail, the arrows and a bare address op
   await page.goto("/proxy/streams/postgres-replica")
   await tab("Settings").click()
   await expect(page).toHaveURL(/\/proxy\/streams\/postgres-replica\?tab=settings$/)
-  const rail = page.getByRole("navigation", { name: "Streams" })
-  // The rail's links lead to each stream's Overview, not into its form.
-  await expect(rail.getByRole("link", { name: "resolver" })).toHaveAttribute(
-    "href",
-    "/proxy/streams/resolver",
-  )
-  await rail.getByRole("link", { name: "resolver" }).click()
-  await expect(page).toHaveURL(/\/proxy\/streams\/resolver$/)
-  await expect(tab("Overview")).toHaveAttribute("aria-selected", "true")
-
-  // Nor do the arrows walk into the next one's form.
-  await page.goto("/proxy/streams/minecraft?tab=settings")
-  await expect(tab("Settings")).toHaveAttribute("aria-selected", "true")
   await page.locator("body").press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/proxy\/streams\/postgres-replica$/)
+  await risen(page)
+  await expect(tab("Settings")).toHaveAttribute("aria-selected", "true")
+  await page.goto("/proxy/streams/resolver")
   await expect(tab("Overview")).toHaveAttribute("aria-selected", "true")
 
   // A view that only reads is still remembered into the next stream opened.

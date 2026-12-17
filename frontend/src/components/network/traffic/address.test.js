@@ -7,6 +7,7 @@ import {
   tabFromParams,
   trafficHref,
 } from "./address"
+import { spanFromParams } from "./span"
 
 const query = (text) => new URLSearchParams(text)
 
@@ -33,6 +34,19 @@ test("a container's page reads the hour unless the address names a longer window
   expect(containerWindow(query(""))).toBe("1h")
   expect(containerWindow(query("window=7d"))).toBe("7d")
   expect(containerWindow(query("window=live"))).toBe("1h")
+})
+
+test("traffic details keep the original charts' span as well as a container's named window", () => {
+  const params = (href) => new URL(href, "https://dashboard.test").searchParams
+  for (const span of ["live", "1h", "6h", { from: 10, to: 20 }]) {
+    const window = span === "live" ? "1h" : typeof span === "string" ? span : "24h"
+    const container = params(containerHref("registry", window, span))
+    expect(containerWindow(container)).toBe(window)
+    expect(spanFromParams(container)).toEqual(span)
+    const program = params(programHref(9101, "cgroup_skb", span))
+    expect(program.get("type")).toBe("cgroup_skb")
+    expect(spanFromParams(program)).toEqual(span)
+  }
 })
 
 test("a program's address is its id", () => {

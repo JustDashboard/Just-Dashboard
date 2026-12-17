@@ -11,7 +11,7 @@ import type { DeploymentRequests, SiteSpec, UpstreamReport, VHost } from "@/lib/
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, useDetailTab, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -26,14 +26,7 @@ import { EMPTY_REQUEST_QUERY, type RequestQuery } from "@/components/deploy/requ
 import { siteProduct } from "@/components/proxy/marks"
 import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
 import { ServingStatus, SiteFeatures, SiteNotes, SiteTLS } from "@/components/proxy/site-marks"
-import {
-  CHIP_LABEL,
-  matchesChip,
-  siteCert,
-  sortSites,
-  type SiteChip,
-  type SiteSort,
-} from "@/components/proxy/site-filters"
+import { siteCert } from "@/components/proxy/site-filters"
 import { siteLogPlan } from "@/components/proxy/site-log-plan"
 import { SiteLogs, siteLogViews, type SiteLogView } from "@/components/proxy/site-logs"
 import { SiteRoute } from "@/components/proxy/site-route"
@@ -41,7 +34,6 @@ import { siteVerdict, type SiteVerdict } from "@/components/proxy/site-overview"
 import {
   activeOwner,
   isLeftover,
-  matchesSearch,
   siteKind,
   siteOrigin,
   siteTitle,
@@ -57,7 +49,6 @@ import { ConfigEditor } from "@/components/proxy/config-editor"
 import { SiteFileVerbs } from "@/components/proxy/vhosts-panel"
 import { SiteBalancing } from "@/components/proxy/site-balancing"
 import { SiteControls } from "@/components/proxy/site-controls-panel"
-import { SiteRail } from "@/components/proxy/site-rail"
 import {
   SITE_TABS,
   SITE_TAB_LABEL,
@@ -100,15 +91,6 @@ const PAGE_VERBS = [
 const BACK = { href: "/proxy/sites", label: "Sites" }
 
 /**
- * The chips the rail can answer from the listing and the certificates. Not
- * live and Upstream down need what nginx has loaded and the health check,
- * which the Sites page reads and a site's page does not: under one of those
- * the rail lists every site rather than an empty column.
- */
-const railChip = (chip: SiteChip): SiteChip =>
-  chip === "notlive" || chip === "down" ? "all" : chip
-
-/**
  * One site, as a place of its own.
  *
  * It opens on the identity line the section's other destinations open on:
@@ -127,10 +109,6 @@ const railChip = (chip: SiteChip): SiteChip =>
  *   read (`SiteSettings` in `site-form.tsx`). Until 0.8.7 this was a sheet
  *   4,280 lines long opened over the page.
  *
- * The Sites list stays beside it from `xl` (`SiteRail`), with the list's own
- * search, chip and order, so the next site is one press away; Alt+↑ and
- * Alt+↓ walk it. On a phone the page is the one pane, and scrolls as a whole.
- *
  * Which logs those are is the site's own business (`site-log-plan.ts`): an
  * nginx site's two files, wherever its directives put them; a route on the
  * shared Caddy ingress, whose requests the ingress records for it.
@@ -138,7 +116,6 @@ const railChip = (chip: SiteChip): SiteChip =>
 export function SitePage() {
   const params = useParams<{ name: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const name = decodeSegment(params.name)
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -148,10 +125,7 @@ export function SitePage() {
   // too: the page asking again on a timer of its own was a second read of
   // the same list every thirty seconds.
   const vhosts = useProxyRead("vhosts")
-  const certs = useProxyRead("certs")
-  const ports = useProxyRead("ports")
-  const hosts = useMemo(() => vhosts.data ?? [], [vhosts.data])
-  const vhost = hosts.find((v) => v.name === name)
+  const vhost = vhosts.data?.find((v) => v.name === name)
   // The form is an administrator's, for a file it saves back where it read
   // it. Until the listing says which this is, the view asked for is kept.
   const editable = admin && Boolean(vhost?.formEditable)
@@ -176,37 +150,6 @@ export function SitePage() {
     [choose, guarded],
   )
 
-  const [chip, setChip] = useSessionState<SiteChip>("proxy.sites.chip.075", "all")
-  const [query, setQuery] = useSessionState("proxy.sites.query", "")
-  const [sort] = useSessionState<SiteSort>("proxy.sites.sort", "urgency")
-  const shownChip = railChip(chip)
-  const railed = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    const readings = { notLive: () => false, certs: certs.data }
-    return sortSites(
-      hosts.filter((v) => matchesChip(v, shownChip, readings) && matchesSearch(v, needle)),
-      // The hour's traffic is the Sites page's reading; without it the order is its usual one.
-      sort === "traffic" ? "urgency" : sort,
-    )
-  }, [hosts, shownChip, query, sort, certs.data])
-  const at = railed.findIndex((v) => v.name === name)
-  const step = (direction: number) => {
-    const next = at >= 0 ? railed[at + direction] : railed[direction > 0 ? 0 : railed.length - 1]
-    // The next site opens on the view on screen, except Settings: a form is
-    // gone to on purpose, not walked through.
-    if (next) {
-      guarded(() => router.push(siteHref(next.name, tab === "settings" ? "overview" : tab)))
-    }
-  }
-  const steps: { previous: Step; next: Step } = {
-    previous: { disabled: at <= 0, run: () => step(-1) },
-    next: { disabled: railed.length === 0 || at >= railed.length - 1, run: () => step(1) },
-  }
-  const narrowed = shownChip !== "all" || query.trim() !== ""
-  const caption = vhosts.data
-    ? `${narrowed ? `${railed.length} of ${hosts.length}` : `${hosts.length} ${hosts.length === 1 ? "site" : "sites"}`}${shownChip !== "all" ? ` · ${CHIP_LABEL[shownChip]}` : sort === "urgency" ? " · worst first" : ""}`
-    : "Reading the sites…"
-
   return (
     <SiteMain
       key={name}
@@ -218,23 +161,6 @@ export function SitePage() {
       setTab={setTab}
       view={view}
       guardRef={guardRef}
-      steps={steps}
-      rail={
-        <SiteRail
-          sites={railed}
-          current={name}
-          tab={tab}
-          loading={vhosts.loading}
-          error={vhosts.data ? undefined : vhosts.error}
-          onRetry={vhosts.refresh}
-          listeners={ports.error ? undefined : ports.data}
-          query={query}
-          onQuery={setQuery}
-          filtered={shownChip !== "all"}
-          onClearFilter={() => setChip("all")}
-          caption={caption}
-        />
-      }
     />
   )
 }
@@ -248,8 +174,6 @@ function SiteMain({
   setTab,
   view,
   guardRef,
-  steps,
-  rail,
 }: {
   name: string
   admin: boolean
@@ -259,8 +183,6 @@ function SiteMain({
   setTab: (tab: string) => void
   view: ReturnType<typeof settingsView>
   guardRef: React.RefObject<LeaveGuard | null>
-  steps: { previous: Step; next: Step }
-  rail: React.ReactNode
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -364,16 +286,11 @@ function SiteMain({
   // What the page calls the site: its domain once the listing has it.
   const title = vhost ? siteTitle(vhost) : name
 
-  // The frame every detail page has (D9): the way back with the arrows, the
-  // rail from `xl`, and the identity line held still over the views.
   const frame = (identity: React.ReactNode, body: React.ReactNode) => (
     <DetailPage
       name="Site"
-      what="site"
       stateKey="proxy.site.page"
       refresh={vhosts.refresh}
-      steps={steps}
-      rail={rail}
       back={BACK}
       title={title}
       identity={identity}

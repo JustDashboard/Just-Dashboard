@@ -587,6 +587,7 @@ const ITEM_SURFACES: [path: string, mock: (page: Page) => Promise<unknown>][] = 
   ["/github", (page) => mockGitHubPage(page)],
   // A backup job's settings: three sections under the save bar, a page to read and change.
   ["/backups/1/edit", (page) => mockWorkbench(page)],
+  ["/deploy/7/deployments/compare?environment=12&from=19&to=20", (page) => mockProject(page)],
   // A stack project's page, with something for the person to do on it, so
   // its notices, its service cards and its accounts are all drawn.
   ["/deploy/7/stack", (page) => mockStackProject(page, { state: stackState("action_required") })],
@@ -707,6 +708,28 @@ for (const [label, viewport] of [
   ["", { width: 1280, height: 900 }],
   [" at a phone's width", { width: 390, height: 844 }],
 ] as const) {
+  for (const [path, mock] of [
+    ["/backups/import", mockWorkbench],
+    ["/proxy/new", mockShowcase],
+  ] as const) {
+    test(`${path} opens as a guided flow${label}`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await mock(page)
+      await page.goto(path)
+      await expect(page.locator("[data-slot=flow-panel]")).toBeVisible()
+      await page.waitForLoadState("networkidle")
+      const seen = await registers(page)
+      expectOneRegister(path, seen)
+      expect(seen.registers).toEqual(["flow"])
+      expect(await unnamedControls(page)).toEqual([])
+      expect(await offCentreText(page)).toEqual([])
+      expect(await filledPills(page)).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        viewport.width,
+      )
+    })
+  }
+
   test(`a new backup keeps the rules at every step${label}`, async ({ page }) => {
     test.setTimeout(90_000)
     await page.setViewportSize(viewport)
@@ -1694,31 +1717,33 @@ test("no page fades its words with opacity", async ({ page }) => {
   expect(clean, "clean now: take these out of FADED_TODAY").toEqual([])
 })
 
-/**
- * A rail is a list to walk (`components/rail.tsx`): rows, and its search. A
- * heading inside one put a level in the page's outline that no section
- * stands under, and split the list a screen reader reads as one.
- */
-// The detail pages with a rail: a container's page, a stack's and a jail's
-// have had none since 0.9.22.
-for (const [path, mock] of IDENTITY_SURFACES.slice(4, 8).filter(
-  ([path]) => !path.startsWith("/security/intrusion/jails/"),
-)) {
-  test(`${path}'s rail holds no heading`, async ({ page }) => {
+// D9: a detail fills the sheet even at widths that used to show a second list.
+const FULL_WIDTH_DETAILS: typeof IDENTITY_SURFACES = [
+  ["/processes/pm2/api", (page) => mockPM2(page)],
+  ["/packages/nginx", (page) => mockPackages(page)],
+  ["/network/interfaces/ens3", (page) => mockNetwork(page)],
+  ["/proxy/certificates/app.example.com", (page) => mockProxy(page, { included: true })],
+]
+for (const [path, mock] of FULL_WIDTH_DETAILS) {
+  test(`${path} gives the item the full width`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mock(page)
     await page.goto(path)
     await page.waitForLoadState("networkidle")
-    const rails = page.locator("[data-slot=page] nav").filter({ visible: true })
-    await expect(rails.first()).toBeVisible({ timeout: 15_000 })
-    const inside = await rails.evaluateAll((navs) =>
-      navs.flatMap((nav) =>
-        [...nav.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading]")].map(
-          (head) => `${nav.getAttribute("aria-label")}: ${head.textContent?.trim()}`,
-        ),
-      ),
-    )
-    expect(inside, `headings inside a rail on ${path}`).toEqual([])
+    const detail = page.locator("[data-detail-scroll]")
+    await expect(detail).toBeVisible()
+    await expect(page.locator("[data-slot=page] nav.w-rail")).toHaveCount(0)
+    const unused = await detail.evaluate((el) => {
+      const sheet = el.closest<HTMLElement>("[data-slot=page]")!
+      const style = getComputedStyle(sheet)
+      return (
+        sheet.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight) -
+        el.getBoundingClientRect().width
+      )
+    })
+    expect(Math.abs(unused)).toBeLessThanOrEqual(1)
   })
 }
 

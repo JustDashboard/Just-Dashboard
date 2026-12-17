@@ -12,7 +12,7 @@ phone, a checklist and the spec to add. The identity line's rules are the same o
 | Recipe | Shape | Reference |
 | --- | --- | --- |
 | [`reading-page.md`](reading-page.md) | A page that reports (§15) | a project's Overview, `/deploy/[id]` |
-| [`detail-with-rail.md`](detail-with-rail.md) | An item's own page with a rail (D9) | a process, `/processes/[pid]` |
+| [`detail-page.md`](detail-page.md) | One item with a way back to its list (D9) | a process, `/processes/[pid]` |
 | [`settings-page.md`](settings-page.md) | Settings in one column (D8) | `/deploy/[id]/settings/general` |
 | [`flow-page.md`](flow-page.md) | A sequence the reader decides (§17) | `/deploy/new` |
 | [`workbench.md`](workbench.md) | One surface held to the window, the sheet its frame | a database's Data, `/terminal` |

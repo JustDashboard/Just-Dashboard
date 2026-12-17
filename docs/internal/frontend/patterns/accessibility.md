@@ -24,16 +24,15 @@ The target is WCAG 2.2 AA. The numbers in brackets are its success criteria.
 | `banner` | the rail's head; on a phone the strip across the top | the shell |
 | `navigation` "Sidebar" | the rail | the shell |
 | `main` | the page. One on every screen, sign-in, the welcome page, `StandaloneState` and the starting splash included. It is never focusable | the shell |
-| `navigation` named by its list | a detail page's `Rail`; a phone's `PaneBar` | the component |
+| `navigation` named by its list | the media source catalogue and a phone’s `PaneBar` | the component |
 | `region` named "About …" | the identity line, when it is given a `label` | `IdentityHeader label` |
 | `region` | the floating save bar | `FloatingBar` |
 | `section` named by its title | a `Panel`, a `PaneSection`, a picture's column | the component |
 
 - **Bypass** (2.4.1). The first Tab on every page is "Skip to content", which lands on the page's
   `h1`.
-- **Order.** On a detail page the item comes before its rail in the document, so a keyboard reaches
-  the way back, the views and the controls before the rail's search and rows. `DetailPage` places
-  the rail on screen with `order`.
+- **Order.** A detail page starts with the way back, then the identity, views and controls.
+  In the media source chooser, the form precedes the catalogue in document order.
 - **Where you are.** `aria-current="page"` on the rail's lit row, in the account menu, on a
   `RailRow`, on a `PaneBar` stop and on a route-level link strip. A section or group you are inside,
   seen from a level above, carries `aria-current="true"`.
@@ -127,7 +126,7 @@ One mark, one model. The strips that looked like tabs once had four.
 | One of a few short words | a radio group | one tab stop; arrows move and choose | `Segments`, `WindowPicker` |
 | A menu of verbs | `menu`, `menuitem`, `menuitemcheckbox` | ↑/↓, first letters, Enter, Escape back to the trigger; a choice closes it | `DropdownMenu`, `VerbMenu` |
 | A phone's panes | buttons in a `nav`, `aria-current="page"` | Tab, Enter | `PaneBar` |
-| A rail of siblings | links in a `nav`, the one on screen `aria-current="page"` | Tab into the search and the rows; Alt+↑ and Alt+↓ walk it from anywhere on the page | `Rail`, `DetailPage` |
+| A source catalogue | links in a `nav`, the selection marked `aria-current="page"` | Tab through the search and the rows, Enter to open |
 | A list a page owns | rows marked for the page's keys | arrows, Home and End, first letters, Enter opens; Ctrl/⌘+F to its search; `?` for help | `Workspace` |
 | A card you open | a link (or a button) | Tab, Enter; inner controls are their own stops | `ChoiceRow` |
 | A table row that opens | the row's name is the control (`ROW_NAME`); the row is no stop of its own | Tab to the name, Enter | `TableRow onActivate`, `RowLink` |

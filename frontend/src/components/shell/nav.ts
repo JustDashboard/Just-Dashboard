@@ -550,6 +550,8 @@ export const PROJECT_SETTINGS_NAV: (ProjectNavEntry & { key: string })[] = [
 
 /** Whether a nav entry owns the given path. */
 export function navMatches(href: string, pathname: string) {
+  // /proxy/sites/new can identify a real site named "new".
+  if (href === "/proxy/sites" && pathname === "/proxy/new") return true
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`)
 }
 

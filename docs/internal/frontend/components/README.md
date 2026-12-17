@@ -74,12 +74,12 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |
 | `OpenCard` | [Card row](card-row.md) | `components/open-card.tsx` | The press-anywhere card shell under a repository, a drawing or a fleet card. | keep |
-| `DetailPage`, `StepArrows`, `useSiblingSteps`, `siblingSteps`, `stepCommands`, `useDetailTab`, `Step` (type) | [Rail](rail.md) | `components/detail-page.tsx` | An item's detail page: the rail, the way back, the steps to its neighbours (Alt+↑ and Alt+↓, the arrows on a phone) and the `?tab=` views. | keep |
+| `DetailPage`, `useDetailTab` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
 | `BackLink` | [Page header](page-header.md) | `components/detail-page.tsx` | The re-export where a copy was drawn; `BackLink` from `components/page.tsx` is the one. | retired (0.9.0) |
-| `Rail`, `RailColumn`, `RailRow`, `RailName`, `RailLine`, `RailFigures`, `RailFigure`, `RailAction`, `RailNote`, `RailGhosts` | [Rail](rail.md) | `components/rail.tsx` | The sibling list beside a detail page from `xl`: its column, a row and its two lines and readings, the caption line's action, the line in place of rows, and the rows it waits on. | keep |
+| `Rail`, `RailColumn`, `RailRow`, `RailName`, `RailLine`, `RailAction`, `RailNote`, `RailGhosts` | [Rail](rail.md) | `components/rail.tsx` | A source catalogue beside its form, with accessible two-line rows also used for file history. | keep |
 | `railRowClass`, `railInk` | [Rail](rail.md) | `components/rail.tsx` | A rail row's one 48px class, and a reading's tone as its ink, for a row drawn by hand. | keep |
 | `DockerRail`, `DockerRailRow` | [Rail](rail.md) | `components/docker/item-rail.tsx` | The Docker item pages' rail; `Rail` and `RailRow` draw it. | retired (0.9.0) |
-| `DetailShell`, `DetailRail`, `RailRow`, `steps` | [Rail](rail.md) | `components/network/traffic/detail-shell.tsx` | The network detail pages' old frame; `DetailPage`, `Rail`, `RailRow` and `useSiblingSteps` do its job. | retired (0.9.0) |
+| `DetailShell`, `DetailRail`, `RailRow`, `steps` | [Rail](rail.md) | `components/network/traffic/detail-shell.tsx` | The network detail pages now use `DetailPage`. | retired (0.9.0) |
 | `FilterChip`, `ChipStrip`, `ChipCount` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/chips.tsx` | A filter chip, the run chips sit in (scrolling on a phone), and a count beside a label. | keep |
 | `Segments`, `SegmentOption` (type), `SegmentsSize` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/segments.tsx` | A closed choice of two to five short words as one segmented control. | keep |
 | `ViewControl` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The view face around a link or a control with its own keyboard handling. | keep |
@@ -454,8 +454,8 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   input is its own header, hung near the top of the window rather than centred). `components/side-panel.tsx` — `SidePanel`, the right-hand detail surface.
 
   **Which detail views are sheets: a small add or edit form, and nothing else** (D9). An item's
-  detail is a page: a route of its own, its views named in `?tab=`, and from `xl` a rail of its
-  siblings ([`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md)); the address that
+  detail has its own route, a way back and views named in `?tab=`
+  ([`../recipes/detail-page.md`](../recipes/detail-page.md)). The address that
   opened a sheet redirects to the page. What follows is how the product got there. A sheet was for a
   *glance*: you open it with the list still showing, read it, and close it. A detail that holds a
   **stream, a terminal, or an editor** is not that. You stay in it for minutes, the list behind it is

@@ -101,10 +101,7 @@ import { useDebounced } from "@/hooks/use-debounced"
 /** What the table is sorted by, as the inventory route names it. */
 export type ProcessSort = "cpu" | "memory" | "io" | "network" | "uptime"
 
-/**
- * Where the table keeps its question. The process page's rail reads the same
- * keys, so the list beside a process is the table it was opened from.
- */
+/** Back from a process returns to these filters and this order. */
 export const PROCESS_FILTER_KEYS = {
   query: "processes.live.query",
   user: "processes.live.user",
@@ -129,9 +126,7 @@ export const SORT_LABEL: Record<ProcessSort, string> = {
  * What the server last said about the network, for `useProcessRanking`: the
  * last answer's coverage, and whether any answer measured it (or was about
  * to). The ranking is read before the poll that answers it, so both are kept
- * from the answers before. The table and the process page's rail each keep
- * their own, from their own polls, and so rank and say the same thing.
- * `observe` is called with each answer as it renders.
+ * from the answers before. `observe` records each answer as it renders.
  */
 export function useNetworkOffer() {
   const [coverage, setCoverage] = useState<Pick<ProcessList, "netCoverage">>()
@@ -150,7 +145,7 @@ export function useNetworkOffer() {
  * The one choice that decides both the picture and the table's order: a
  * resource, or Automatic's pick from what the host is short of. Ordering by
  * age is the table's own, from its settings menu, and leaves the picture on
- * the resource. The process page's rail reads the same keys.
+ * the resource.
  *
  * Network is offered only where the server reads it (`list`, the last
  * inventory: its coverage); a stored Network on a server that answers it is
@@ -184,12 +179,7 @@ export function useProcessRanking(list?: Pick<ProcessList, "netCoverage">, readB
 
 type Focus = ReturnType<typeof automaticFocus>
 
-/**
- * Automatic's pick as held, one for the tab: the table and the process page's
- * rail read the same hold, so a process opened from the table is listed
- * beside the order the table was in, not the one the frame it opened on
- * happened to pick.
- */
+/** Keep Automatic's last settled choice across visits to the table in this tab. */
 let held: { from?: Snapshot; focus?: HeldFocus<Focus> } = {}
 
 /**

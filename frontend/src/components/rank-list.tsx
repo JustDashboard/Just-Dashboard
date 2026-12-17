@@ -60,6 +60,8 @@ export type RankItem = {
   pressed?: boolean
   /** The page the name opens, for a row that is a way to one rather than a filter. */
   href?: string
+  /** A stable key for Workspace to restore focus to this row's link or button. */
+  workspaceItem?: string
   /** A verb for the row, drawn before the figures so they stay the last columns. */
   trailing?: React.ReactNode
 }
@@ -101,6 +103,7 @@ export function RankList({
             )}
           >
             <Name
+              data-workspace-item={pressable && !overlaid ? item.workspaceItem : undefined}
               href={overlaid ? undefined : item.href}
               type={pressable && !item.href && !overlaid ? "button" : undefined}
               aria-pressed={
@@ -163,6 +166,7 @@ export function RankList({
                 (item.href ? (
                   <Link
                     data-slot="rank-press"
+                    data-workspace-item={item.workspaceItem}
                     href={item.href}
                     onClick={item.onClick}
                     title={item.tip === undefined ? item.title : undefined}
@@ -172,6 +176,7 @@ export function RankList({
                 ) : (
                   <button
                     data-slot="rank-press"
+                    data-workspace-item={item.workspaceItem}
                     type="button"
                     aria-pressed={item.pressed}
                     onClick={item.onClick}

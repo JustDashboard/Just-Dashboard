@@ -12,9 +12,8 @@ A page owns its keys and remembers its place.
 - **Single keys can be turned off**, in every help sheet.
 - **Back returns to where the reader was**: the row, the scroll, the search and the filters. A
   filter worth sharing is in the address; a view is `?tab=`, replaced, never pushed.
-- **A detail page walks its siblings** with Alt+↑ and Alt+↓ and two arrows, the view carried —
-  where it has a rail (a container, an image, a volume and a network are the whole page, and walk
-  none).
+- **A detail page stays on one item.** Use Back to pick another on the list. The page has no
+  previous or next arrows and no Alt+↑ or Alt+↓ shortcut for changing items.
 - **On a phone a page of several panes shows one**, over a bar at the foot.
 
 The contract for a keyboard and a screen reader is in [`accessibility.md`](accessibility.md). What

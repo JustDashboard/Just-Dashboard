@@ -647,13 +647,15 @@ in the archive: `POST /backups/runs/{runID}/restore-database` takes `dump` (its 
 `connectionId` of a saved connection here of the same engine (`Runner.RestoreDatabaseDump`); without
 `dump` an imported run is refused.
 
-On `/backups`, **Import…** (and **Import from a destination…** on an empty page) opens the dialog
-(`components/backups/import-dialog.tsx`, its words and grouping in the unit-tested `import-model.ts`):
-the places this server's jobs write, each once with a bucket's prefix telling two apart, as choices, or
-another destination typed in; then the catalogue by server and job, each archive with where it stands,
-**Import all N** for a job's history or **Import** for one, the keys sealed archives need with
-**Import a key…** in place (`KeyImport` in `backup-key.tsx`, also behind **Import key…** on the Backup key
-panel, which lists imported keys), and *Keep a copy of each archive on this server*. An imported job's
+On `/backups`, **Import from a destination…** opens `/backups/import` for an administrator
+(`components/backups/import-backup.tsx`, `import-model.ts`). Pick a saved destination or enter a new
+one, read the catalogue grouped by server and job, and review one archive or all eligible archives
+of a job. **Import a key…** (`KeyImport` in `backup-key.tsx`) reads the catalogue again once a missing
+key is imported. The final step offers a local copy before submitting the reviewed `keys`, even for a
+whole job. The server still supports selection by origin and job. For a new SFTP destination the
+page carries forward the host key from the catalogue and shows the fingerprint to check.
+
+An imported job's
 card and identity line say where it came from instead of when it next runs, it sorts after this
 server's jobs, its only verbs are Test destination and Remove imported job, and its runs' inspector says
 which server, job and run each was and where it is read from. The restore dialog's in-place mode reads

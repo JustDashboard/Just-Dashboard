@@ -53,6 +53,13 @@ rare went behind a fold on the step it belongs to, and the destination's Test mo
 save, where a wrong key is cheap. Editing is the same three groups on `/backups/[job]/edit` under
 the save bar (D8), not the flow: a job that exists is a reading of its settings.
 
+**Import and job detail (17 Dec 2026).** The old import dialog put the copy option below a
+catalogue that could run for several screens. A single archive could be imported before the
+operator saw that choice. `/backups/import` gives the destination, archive selection and review a
+step each. Import is available only on Review, after the choice of where a restore reads from.
+A job opens at full width with Backups linking to the job list. The run list stays beside the
+selected run because changing runs is part of inspecting that job.
+
 0.8.7 gave the Backups page the opening every page takes now: an identity line (`HostIdentity`
 in a project's layout) with how the jobs stand as its state, the jobs, what they hold and the
 next backup as its facts, New backup as its one command and Import behind its `⋯`; both sat on
@@ -114,10 +121,9 @@ The sheet became a page in 0.8.6, at the operator's request: "when I open a proc
 a side panel … the information just gets cluttered", with everything the kernel keeps about a
 process — threads, descriptors, limits, environment, the signals it handles — left nowhere to go.
 A process is a destination now, the way a container is: `/processes/[pid]`, its identity line and
-its views as the underlined strip (`procs/process-page.tsx`). What the sheet did well, the table
-beside the thing being read, is the rail from `xl` — the table's filters and ranking folded into a
-column, the process on screen filled, Alt+↑/↓ to walk it and the view carried along — so checking
-the next worker is one press rather than a trip back. The Overview keeps the sheet's four readings
+its views as the underlined strip (`procs/process-page.tsx`). The table beside the process went on
+17 Dec 2026. A process now has the full width and a link back to Processes.
+The Overview keeps the sheet's four readings
 and replaces its lineage path and child rows with the container page's wiring picture: what
 supervises it and its parent on the left, the process as its product in the middle, what it started
 (copies of one program as one node), its sockets and its open files on the right. Since 14 Dec
@@ -175,8 +181,8 @@ state — up for, failed since and why, the restarts it has taken. Only a newly 
 (`useArrivals` keyed on its name); starting or stopping an existing unit updates it in place.
 The unit sheet became a page in 0.8.6, as the process sheet did and at the operator's request
 ("can we do the same for the /services page"): `/processes/services/[unit]`
-(`procs/service-page.tsx`), the table as a rail beside it from `xl`, failed first, with Alt+↑/↓
-and the view carried to the next unit. Its Overview keeps the sheet's readout — four live tiles
+(`procs/service-page.tsx`). The unit has the full width with a link back to Services.
+Its Overview keeps the sheet's readout — four live tiles
 (CPU over the unit's recent windows, memory against its limit or over its windows, tasks against
 theirs, automatic restarts with the policy), or the last run's counters when it is not running;
 a failure or a restart loop said first as a Notice with the way to its journal — and draws where
@@ -189,7 +195,7 @@ its drop-ins coloured as one, its `Environment=`, `systemd-analyze security`'s e
 setting most exposed first, and Control, where every verb is a row that says what it does and
 each signal says what it will do to the main process, read from that process's signal masks.
 The PM2 sheet became a page in 0.8.7 on the same shape: `/processes/pm2/[app]`
-(`procs/pm2-app-page.tsx`), the list as a rail beside it from `xl`, crashing first. It is the
+(`procs/pm2-app-page.tsx`), now at full width with a link back to PM2. It is the
 application's page rather than one worker's, which the sheet was: a cluster is one page whose
 readings are its workers summed and whose verbs reach every worker in turn, with each worker a
 one-line card under Instances that opens its process's page and keeps its own verbs. Its
@@ -300,7 +306,7 @@ No advisory data is said rather than counted as no security updates. A package's
 until 0.8.7, is its own page (`/packages/[name]`, `components/packages/package-page.tsx`): the
 identity line with its state and one command, what it needs and what it gives (a picture until
 14 Dec 2026, two lists since, `Neighbours`), its
-views in the address and the installed list as a rail. Catalogue suggestions and results, and the
+views in the address and a link back to Packages. Catalogue suggestions and results, and the
 page's service/file/dependency destinations, take the lit choice edge (pass 3). Tables retain
 their frame, one line a row with the size as a figure in its column (the bar under each size went:
 it re-drew every row when a filter changed), and are a card a package below 1024px.
@@ -467,8 +473,8 @@ A stack's page kept its list beside it from `xl` until 0.9.22, and so did a cont
 were laid out for the page's whole width, so their side-by-side blocks waited for 1600px and
 1856px where a page without a rail went at 1280px and 1536px. Both pages are the item alone now
 (*0.9.22: the container alone*, below, and the stack's whole page under *A stack's own page*), and
-their blocks answer to their own column (`useColumnWidth`) or the window. A page built with its
-rail (a process, a service) sizes its blocks for the column from the start.
+their blocks answer to their own column (`useColumnWidth`) or the window. Processes and services
+now give their views the same full width.
 
 ## Scheduled (§15 pass 2)
 
@@ -510,7 +516,7 @@ timer's are read off its calendar only where it adds no random delay (`timerRuns
 package timer that adds twelve hours fires at none of its calendar's times, and are otherwise
 the one run systemd reports. A package's cron line guarded on `/run/systemd/system` does nothing
 on a host running systemd — Debian ships it beside a timer for the same work — so it draws no
-run, and its row and its sheet say which timer does the work (`deferredToSystemd`).
+run, and its row and its page say which timer does the work (`deferredToSystemd`).
 
 The tables under the band took the same pass. A job is named the way the band names it — the
 note above the line, `run-parts`' Hourly or Daily scripts, or the program — with the command
@@ -525,8 +531,8 @@ grouped under a row per file, where they were a table per file each repeating it
 `/etc/crontab`'s worked example (a commented `* * * * * user-name command to be executed` under
 a ruler of pipes, which parsed as a switched-off job) left out.
 
-Every schedule opens a sheet built from one set of parts (`components/procs/schedule-sheet.tsx`),
-because the three sheets were tiles, a strip, a command and a log stacked at 20px with nothing
+Each cron job and timer opens a full-width page with a link back to Scheduled. The pages share
+the same parts (`components/procs/schedule-sheet.tsx`). The three old sheets were tiles, a strip, a command and a log stacked at 20px with nothing
 louder than another, and the schedule — what a schedule is opened for — was a line of mono under
 the title. Each opens on the schedule as a sentence over the expression it was written as, then
 its figures as tiles, then **When it runs**: the next five runs as a list beside the week drawn
@@ -874,6 +880,11 @@ the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`)
 shows its address and user and hides only the password.
 
 ## System users (§15 pass 2)
+
+An account and a group each have the full page (17 Dec 2026). Their views stay in the address,
+the link above them returns to System users or Groups, and the save bar stays with the edit.
+The list owns its search and filters. Removing its duplicate also removed the arrow buttons and
+Alt+↑/↓ shortcuts for switching accounts or groups while editing.
 
 System users kept its four and changed one: the Locked count became a filter chip over the
 cards beside who can sign in and who administers the host, where it also narrows the list, and

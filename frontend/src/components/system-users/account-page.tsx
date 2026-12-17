@@ -2,24 +2,18 @@
 
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { createContext, useCallback, useContext, useMemo, useState } from "react"
+import { createContext, useContext, useState } from "react"
 import { FolderOpen, LockClosed, LockOpen, Logout, Terminal, Trash } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, useDetailTab, useSiblingSteps, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { Address } from "@/components/security/marks"
 import { EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import {
-  accountHref,
-  partnerOf,
-  reachesRoot,
-  signInSummary,
-} from "@/components/system-users/access"
+import { partnerOf, signInSummary } from "@/components/system-users/access"
 import { ActivityPanel, HistoryPanel } from "@/components/system-users/account-activity"
-import { AccountRail } from "@/components/system-users/account-rail"
 import { RemoveAccountDialog } from "@/components/system-users/account-removal"
 import { RootPanel } from "@/components/system-users/account-root"
 import { AccountSettings } from "@/components/system-users/account-settings"
@@ -33,10 +27,9 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, del, get, patch } from "@/lib/api"
-import { bytes, plural, relativeTime } from "@/lib/format"
+import { bytes, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { BackupKeptPeer, SystemUser, SystemUserDetail } from "@/lib/types"
-import { useSessionState, useViewState } from "@/lib/view-state"
+import type { BackupKeptPeer, SystemUserDetail } from "@/lib/types"
 import { decodeSegment } from "@/lib/route-params"
 
 type AccountContextValue = {
@@ -60,18 +53,10 @@ export function useAccount() {
 const TABS = ["overview", "settings", "history"] as const
 type Tab = (typeof TABS)[number]
 
-type Scope = "all" | "signin" | "root" | "disabled"
-const SCOPES: Record<Scope, string> = {
-  all: "",
-  signin: "can sign in",
-  root: "reach root",
-  disabled: "disabled",
-}
-
 const BACK = { href: "/system-users", label: "System users" }
 
 /**
- * One account, as a place of its own with the list beside it.
+ * One account, from its access to its history and settings.
  *
  * It was one long page until 0.8.7: how it gets in, how far it reaches, what
  * it is doing, what it has done, and three folded boxes of settings at the
@@ -82,77 +67,30 @@ const BACK = { href: "/system-users", label: "System users" }
  * one bar, and History. The view is in the address, so a link can open an
  * account's settings.
  *
- * From `xl` the accounts stand in a column beside it (`AccountRail`) with the
- * list's own search, filter and order, so the next account is one press away,
- * Alt+↑ and Alt+↓ walk them, and the view on screen goes with you. On a phone
- * the page is the one pane, with the way back and the same two arrows.
- *
  * Deleting is a verb and not a view, because it is rare and it opens its own
  * reading of what would go.
  */
 export function AccountPage() {
   const params = useParams<{ name: string }>()
   const name = decodeSegment(params.name)
-  const router = useRouter()
   const [tab, setTab] = useDetailTab(TABS, { remember: "system-users.account.tab" })
-  const open = useCallback((next: string) => router.push(accountTabHref(next, tab)), [router, tab])
   const path = `/system-users/${encodeURIComponent(name)}`
   const account = usePoll((signal) => get<SystemUserDetail>(path, undefined, signal), 30000, [path])
-
-  const rail = useRail()
-  const steps = useSiblingSteps(
-    rail.users.map((user) => user.username),
-    name,
-    open,
-  )
-  const frame: Frame = {
-    steps,
-    refresh: account.refresh,
-    rail: (
-      <AccountRail
-        users={rail.users}
-        current={name}
-        currentUser={account.data}
-        loading={rail.loading}
-        error={rail.error}
-        onRetry={rail.refresh}
-        query={rail.query}
-        onQuery={rail.setQuery}
-        filtered={rail.filtered}
-        onClearFilters={rail.clearFilters}
-        caption={rail.caption}
-        onOpen={open}
-      />
-    ),
-  }
 
   // Keyed, so another account opens on its own state: no edit allowed on a
   // system account carries over, and its settings are read when first opened.
   return (
-    <AccountMain
-      key={name}
-      frame={frame}
-      name={name}
-      path={path}
-      account={account}
-      onChanged={rail.refresh}
-      tab={tab}
-      setTab={setTab}
-    />
+    <AccountMain key={name} name={name} path={path} account={account} tab={tab} setTab={setTab} />
   )
 }
 
-/** What every state of the page hands the shared frame. */
-type Frame = { steps: { previous: Step; next: Step }; refresh: () => void; rail: React.ReactNode }
-
-/** The account's detail frame: the way back, the walk and the rail (`DetailPage`). */
 function AccountFrame({
-  frame,
+  refresh,
   title,
   identity,
   children,
 }: {
-  frame: Frame
+  refresh: () => void
   title: string
   identity?: React.ReactNode
   children: React.ReactNode
@@ -160,13 +98,10 @@ function AccountFrame({
   return (
     <DetailPage
       name="Account"
-      what="account"
       stateKey="system-users.account.page"
-      refresh={frame.refresh}
-      steps={frame.steps}
+      refresh={refresh}
       back={BACK}
       title={title}
-      rail={frame.rail}
       identity={identity}
     >
       {children}
@@ -174,72 +109,16 @@ function AccountFrame({
   )
 }
 
-function accountTabHref(username: string, tab: string) {
-  return tab === "overview" ? accountHref(username) : `${accountHref(username)}?tab=${tab}`
-}
-
-/**
- * The accounts list, read for the rail: the same switch, filter and search
- * the list was left on (they are its session's), at its cadence and in its
- * order: root, then people, then what packages made.
- */
-function useRail() {
-  const [showSystem] = useViewState("system-users.show-system", false)
-  const [query, setQuery] = useSessionState("system-users.query", "")
-  const [scope, setScope] = useSessionState<Scope>("system-users.scope", "all")
-  const list = usePoll(
-    (signal) => get<SystemUser[]>("/system-users/", { system: showSystem }, signal),
-    30000,
-    [showSystem],
-  )
-  const users = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const matching = (list.data ?? []).filter((u) => {
-      if (scope === "signin" && !(u.signIn.password.allowed || u.signIn.key.allowed)) return false
-      if (scope === "root" && !reachesRoot(u)) return false
-      if (scope === "disabled" && !u.disabled) return false
-      if (!q) return true
-      return (
-        u.username.toLowerCase().includes(q) ||
-        u.comment.toLowerCase().includes(q) ||
-        u.groups.some((g) => g.toLowerCase().includes(q))
-      )
-    })
-    const rank = (u: SystemUser) => (u.uid === 0 ? 0 : u.system ? 2 : 1)
-    return [...matching].sort((a, b) => rank(a) - rank(b))
-  }, [list.data, query, scope])
-  const total = list.data?.length ?? 0
-  const filtered = scope !== "all" && SCOPES[scope] !== undefined
-  const caption = !list.data
-    ? "Reading the accounts…"
-    : `${filtered || query ? `${users.length} of ${total}` : plural(total, "account")}${filtered ? ` · ${SCOPES[scope]}` : ""}`
-  return {
-    users,
-    loading: list.loading,
-    error: list.data ? undefined : list.error,
-    refresh: list.refresh,
-    query,
-    setQuery,
-    filtered,
-    clearFilters: () => setScope("all"),
-    caption,
-  }
-}
-
 function AccountMain({
-  frame,
   name,
   path,
   account,
-  onChanged,
   tab,
   setTab,
 }: {
-  frame: Frame
   name: string
   path: string
   account: ReturnType<typeof usePoll<SystemUserDetail>>
-  onChanged: () => void
   tab: Tab
   setTab: (tab: string) => void
 }) {
@@ -253,22 +132,18 @@ function AccountMain({
   // is looked at.
   const [settingsOpened, setSettingsOpened] = useState(tab === "settings")
   if (tab === "settings" && !settingsOpened) setSettingsOpened(true)
-  const { data: user, error, refresh: refreshAccount } = account
+  const { data: user, error, refresh } = account
   const { data: disk } = usePoll(
     (signal) => get<{ bytes: number }>(`${path}/disk`, undefined, signal),
     0,
     [path],
     { enabled: Boolean(user) },
   )
-  const refresh = useCallback(() => {
-    refreshAccount()
-    onChanged()
-  }, [refreshAccount, onChanged])
   if (!user) {
     if (error) {
       const missing = error instanceof ApiError && [400, 404].includes(error.status)
       return (
-        <AccountFrame frame={frame} title="Account">
+        <AccountFrame refresh={refresh} title="Account">
           {missing ? (
             <EmptyState
               mark={<AccountMark user={{ username: name, system: false, uid: -1 }} size="lg" />}
@@ -284,14 +159,14 @@ function AccountMain({
               }
             />
           ) : (
-            <ReadFailed error={error} onRetry={refreshAccount} />
+            <ReadFailed error={error} onRetry={refresh} />
           )}
         </AccountFrame>
       )
     }
     return (
       <AccountFrame
-        frame={frame}
+        refresh={refresh}
         title={name}
         identity={
           // The line's final shape while the account is read, its command's
@@ -393,7 +268,7 @@ function AccountMain({
   return (
     <AccountContext.Provider value={{ user, path, query, readOnly, refresh }}>
       <AccountFrame
-        frame={frame}
+        refresh={refresh}
         title={name}
         identity={
           <>

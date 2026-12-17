@@ -14,8 +14,8 @@ and what floats at the foot of the window: the save bar and the docks.
 
 ## The rule (D9)
 
-An item's detail is a page, not a sheet: a route of its own, its views named in `?tab=`, and from
-`xl` a rail of its siblings ([`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md)).
+An item has [its own page](../recipes/detail-page.md) with a link back to its parent list.
+Its views are named in `?tab=`, and the item takes the available width.
 The address that opened a sheet redirects to the page. An overlay is for a short task that ends:
 a small add or edit form, a question, a name, a picture.
 

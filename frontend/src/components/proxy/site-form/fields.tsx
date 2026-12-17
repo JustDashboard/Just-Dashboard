@@ -17,19 +17,19 @@ import type { UpstreamOption } from "@/components/proxy/upstream-options"
 
 /*
  * Every part of the site form draws its fields through these, so a field reads the same in the
- * sheet and in a site's Settings (`PageLayout`).
+ * new-site flow and in a site's Settings (`PageLayout`).
  */
 
 /**
  * Whether the form is the Settings view of a site's page rather than the
- * sheet. A part opens as a page's section there, and the line under a field
+ * new-site flow. A part opens as a page's section there, and the line under a field
  * that only explains it goes behind the ⓘ beside its label.
  */
 export const PageLayout = createContext(false)
 
 /**
  * A field of the form. `tip` is what the field is for, in a sentence: the
- * line under it in the sheet, where a first site is being made, and the ⓘ
+ * line under it in the new-site flow, where a first site is being made, and the ⓘ
  * beside its label in Settings, where it is read once. `hint` stays under
  * the field in both: it is what the field currently says — where the file is
  * saved, that nothing listens behind an address.
@@ -43,7 +43,7 @@ export function Field({
   return <FormField {...props} hint={props.hint ?? tip} />
 }
 
-/** A titled part of the form: a section of the page in Settings, of the sheet otherwise. */
+/** A titled part of the form: a section of the page in Settings, of the new-site flow otherwise. */
 export function Part({
   title,
   hint,
@@ -72,7 +72,7 @@ export function Part({
 /**
  * Single values, added one at a time: the shared `ListField`, with the
  * form's rule for the sentence that says what it is for (`Field`'s `tip`):
- * under it in the sheet, behind the ⓘ in Settings.
+ * under it in the new-site flow, behind the ⓘ in Settings.
  */
 export function SiteListField({ hint, ...props }: React.ComponentProps<typeof SharedListField>) {
   const page = useContext(PageLayout)

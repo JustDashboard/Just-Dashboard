@@ -202,34 +202,24 @@ test("the address that opened the site's form in a sheet lands on its Settings",
   await expect(page.getByRole("dialog")).toHaveCount(0)
 })
 
-test("the Sites list stands beside a site, and the next one opens on the view on screen", async ({
-  page,
-}) => {
+test("a site keeps the full page and returns to the filtered list", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await mockProxy(page, { included: true })
-  await page.goto("/proxy/sites/app.example.com?tab=logs")
-  const rail = page.getByRole("navigation", { name: "Sites", exact: true })
-  await expect(rail.getByRole("link")).toHaveCount(3)
-  await expect(rail.getByRole("link", { name: "app.example.com" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await expect(rail.getByText("3 sites · worst first")).toBeVisible()
-  // Every row is one height, whatever its second line says.
-  const heights = await rail
-    .getByRole("link")
-    .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height))
-  expect(new Set(heights).size).toBe(1)
-
-  await rail.getByRole("link", { name: "shop.example.com" }).click()
-  await expect(page).toHaveURL(/\/proxy\/sites\/just-dashboard-shop\?tab=logs$/)
-
-  // Alt+↑ walks the list, and the list's own search narrows it.
-  await page.keyboard.press("Alt+ArrowUp")
+  await page.goto("/proxy/sites")
+  await page.getByLabel("Search sites").fill("app.example.com")
+  await page.locator('main a[href="/proxy/sites/app.example.com"]').first().click()
+  await page.getByRole("tab", { name: "Logs", exact: true }).click()
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=logs$/)
-  await rail.getByLabel("Search the sites").fill("legacy")
-  await expect(rail.getByRole("link")).toHaveCount(1)
-  await expect(rail.getByText("1 of 3")).toBeVisible()
+  await expect(page.getByRole("navigation", { name: "Sites", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) site$/ })).toHaveCount(0)
+  const before = page.url()
+  for (const key of ["Alt+ArrowDown", "Alt+ArrowUp"]) {
+    await page.locator("body").press(key)
+    await risen(page)
+    expect(page.url()).toBe(before)
+  }
+  await page.getByRole("main").getByRole("link", { name: "Sites", exact: true }).click()
+  await expect(page.getByLabel("Search sites")).toHaveValue("app.example.com")
 })
 
 for (const width of [1280, 390]) {
@@ -258,10 +248,7 @@ for (const width of [1280, 390]) {
     // The loading line keeps a place for the state and the verbs the loaded
     // one has, so nothing under it moves when the site lands, on a phone too.
     expect(loaded!.height).toBeCloseTo(loading!.height, 0)
-    // The rail is a wide screen's; on a phone the page is the one pane.
-    await expect(page.getByRole("navigation", { name: "Sites", exact: true })).toHaveCount(
-      width === 390 ? 0 : 1,
-    )
+    await expect(page.getByRole("navigation", { name: "Sites", exact: true })).toHaveCount(0)
   })
 }
 

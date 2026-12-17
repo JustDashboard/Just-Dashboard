@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Key, Trash } from "@/components/icons"
 import { ApiError, errorMessage, put } from "@/lib/api"
-import { calendarDate, plural, timestamp } from "@/lib/format"
+import { calendarDate, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -28,11 +28,9 @@ import { useAccessFilter } from "@/components/database/ops/access-filter"
 import { GrantsMatrix, ServerGrants } from "@/components/database/ops/access-grants"
 import {
   ATTRIBUTES,
-  accountCounts,
   accountKey,
   accountTags,
   attributeValue,
-  filterAccounts,
   grantSummary,
   isOwnAccount,
   lockoutReason,
@@ -46,7 +44,6 @@ import { ACCOUNT_TITLE, AccountMark, AccountName } from "@/components/database/o
 import { AccountSessions } from "@/components/database/ops/access-sessions"
 import type {
   DbPrivileges,
-  DbRole,
   DbRoleAlterRequest,
   DbRoleDetail,
   DbRoles,
@@ -57,32 +54,12 @@ import {
   AccountFrame,
   AccountPane,
   NoSuchAccount,
-  type AccountList,
   type AccountView,
 } from "@/components/database/ops/account-frame"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ErrorState } from "@/components/state"
-
-const SHOW_WORDS: Record<AccountShow, string> = {
-  "": "",
-  admins: "administrators",
-  sessions: "signed in now",
-  blocked: "cannot sign in",
-}
-
-/** What an account is, in the rail's few words. */
-function railLine(role: DbRole, own: boolean): { line: string; tone?: "warning" } {
-  if (role.locked) return { line: "locked", tone: "warning" }
-  const words = [
-    own ? "this connection" : "",
-    role.system ? "system" : "",
-    role.superuser ? "administrator" : "",
-    !role.login ? "no login" : "",
-  ].filter(Boolean)
-  return { line: words.join(" · ") || (role.connections > 0 ? "signed in" : "account") }
-}
 
 /**
  * One account of a SQL server, as a page: what it is, what it holds, who is
@@ -183,37 +160,6 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
     refreshRoles()
   }, [refreshDetail, refreshRoles])
 
-  const shown = useMemo(() => filterAccounts(all, show, filter.search), [all, show, filter.search])
-  const list: AccountList = {
-    label: "Accounts",
-    accounts: shown.map((role) => ({
-      key: accountKey(role),
-      name: role.name,
-      host: role.host,
-      ...railLine(role, isOwnAccount(role, conn)),
-      live: role.connections > 0,
-      sessions: role.connections,
-    })),
-    loading: roles.loading && !down,
-    error: roles.data ? undefined : roles.error,
-    onRetry: roles.refresh,
-    search: {
-      value: filter.search,
-      onChange: filter.setSearch,
-      placeholder: "Filter by name",
-    },
-    caption: down
-      ? "The server is not running"
-      : roles.data
-        ? show || filter.search
-          ? `${shown.length} of ${accountCounts(all).all}${show ? ` · ${SHOW_WORDS[show]}` : ""}`
-          : `${plural(accountCounts(all).all, "account")}`
-        : "Reading the accounts…",
-    filtered: Boolean(show),
-    onClearFilters: () => filter.setShow(""),
-    show,
-  }
-
   // An account that is not there, or could not be read, has nothing to show in three views.
   const unread = !data && (down || Boolean(detail.error))
   const views: AccountView[] = unread
@@ -309,8 +255,8 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
     <AccountFrame
       name={name}
       host={host}
-      current={key}
-      list={list}
+      kind="Account"
+      show={show}
       identity={identity}
       views={views}
       unsaved={staged + edited}

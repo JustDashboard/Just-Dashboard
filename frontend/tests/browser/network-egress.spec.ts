@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, type Mutation } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
@@ -917,35 +918,17 @@ test.describe("a group's page", () => {
     await expect(page.getByText("Missing: default via 198.51.100.1 table 7700.")).toBeVisible()
   })
 
-  test("the list stands beside it from xl, and Alt+↓ walks it with the view kept", async ({
-    page,
-  }) => {
+  test("the group keeps the whole page and its selected view", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openGroup(page, "providers", [], { tab: "decisions" })
-    const rail = page.locator('[data-slot="egress-rail"]')
-    await expect(rail).toBeVisible()
-    await expect(rail.getByRole("link", { name: "providers" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    )
-    await expect(rail.getByRole("link", { name: "vpn clients" }).locator("..")).toContainText(
-      "Not carrying traffic",
-    )
-    await expect(page.getByRole("button", { name: "Previous group" })).toBeDisabled()
-    await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/network\/egress\/vpn%20clients\?tab=decisions$/)
+    await expect(header(page)).toContainText("providers")
+    await expectNetworkDetail(page, "group", "Egress groups")
+    await page.goto("/network/egress/vpn%20clients?tab=decisions")
     await expect(header(page)).toContainText("vpn clients")
     await expect(page.getByText("Nothing has been decided yet.")).toBeVisible()
-    await expect(page.getByRole("button", { name: "Next group" })).toBeDisabled()
-    await page.getByRole("button", { name: "Previous group" }).click()
-    await expect(page).toHaveURL(/\/network\/egress\/providers\?tab=decisions$/)
-    await rail.getByRole("link", { name: "vpn clients" }).click()
-    await expect(page).toHaveURL(/\/network\/egress\/vpn%20clients\?tab=decisions$/)
   })
 
-  test("the rail holds every group the list does", async ({ page }) => {
-    // The first captures showed three cards on the list and two rows in the
-    // rail: they were taken from two fixtures. One read, both places.
+  test("the way back shows the complete group list", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const data = { ...view, groups: [providers, vpn, lab] }
     await openList(page, [], { data })
@@ -955,14 +938,9 @@ test.describe("a group's page", () => {
     ).toHaveCount(3)
     await page.getByRole("link", { name: `Open ${lab.name}` }).click()
     await expect(header(page)).toContainText(lab.name)
-    const rail = page.locator('[data-slot="egress-rail"]')
-    await expect(rail).toContainText("3 groups")
-    await expect(rail.locator("[data-slot=rail-row]")).toHaveText([
-      /^providers/,
-      /^vpn clients/,
-      /^lab uplinks/,
-    ])
-    await expect(rail.getByRole("link", { name: lab.name })).toHaveAttribute("aria-current", "page")
+    const back = await expectNetworkDetail(page, "group", "Egress groups")
+    await back.click()
+    await expect(cards(page)).toHaveCount(3)
   })
 
   test("a read that fails says so, with the way back", async ({ page }) => {
@@ -971,10 +949,7 @@ test.describe("a group's page", () => {
       json(route, { error: { code: "unavailable", message: "netlink is not answering" } }, 503),
     )
     await page.goto("/network/egress/providers")
-    // The rail says its own failure in place of its rows; the body says the group's.
-    await expect(
-      page.getByText("netlink is not answering").filter({ visible: true }).last(),
-    ).toBeVisible()
+    await expect(page.getByText("netlink is not answering")).toBeVisible()
     await expect(page.getByRole("link", { name: "Egress groups" }).first()).toBeVisible()
     await expect(page.getByText("Reading the group")).toHaveCount(0)
   })
@@ -1027,7 +1002,7 @@ test.describe("a group's page", () => {
   test("a phone gets one pane: no rail, every verb, nothing sideways", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 })
     await openGroup(page, "providers")
-    await expect(page.locator('[data-slot="egress-rail"]')).toBeHidden()
+    await expectNetworkDetail(page, "group", "Egress groups")
     await expect(header(page).getByRole("button", { name: "Run simulation" })).toBeVisible()
     const items = await menu(page)
     await expect(items.getByRole("menuitem", { name: "Disable", exact: true })).toBeVisible()
@@ -1088,7 +1063,7 @@ test.describe("screenshots", () => {
         await expect(page.getByText("netlink is not answering")).toBeVisible()
         await shot(page, "egress-failed")
       })
-      // The same three groups the list's capture reads, so its rail is that list.
+      // Use the same inventory as the list's capture.
       const all = { ...view, groups: [providers, vpn, lab] }
       test(`a group at ${width}`, async ({ page }) => {
         await openGroup(page, "providers", [], { data: all })

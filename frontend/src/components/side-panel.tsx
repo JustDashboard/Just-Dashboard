@@ -32,7 +32,7 @@ const WIDTHS = {
  * such as a credential, a channel, a webhook or a mount.
  *
  * It is not where an item's detail goes. Since 0.8.7 an item's detail is a page
- * of its own, with its views in `?tab=` and a rail of its siblings from `xl`
+ * of its own, with its views in `?tab=` and a way back to its list
  * (docs/internal/frontend/standard.md, D9), and the address that opened a sheet
  * redirects to that page.
  *

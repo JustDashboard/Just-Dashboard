@@ -680,6 +680,28 @@ test("a finished run's release can be rolled back to from its own page", async (
   await expect(dialog.getByRole("button", { name: "Roll back", exact: true })).toBeEnabled()
 })
 
+test("a run links to its fixed comparison, which can return directly to that run", async ({
+  page,
+}) => {
+  await mockProject(page)
+  const retained = { state: "succeeded" as const, releaseId: 19, endedAt: now }
+  await page.route("**/api/v1/deploy/7/runs/84", (route) => json(route, snapshot(retained)))
+  await page.routeWebSocket(/\/api\/v1\/deploy\/7\/runs\/84\/stream/, (socket) => {
+    socket.send(JSON.stringify({ type: "snapshot", data: snapshot(retained), ts: Date.now() }))
+  })
+  await page.goto("/deploy/7/runs/84")
+  await page.getByRole("button", { name: "More actions for Deployment #1", exact: true }).click()
+  const compare = page.getByRole("menuitem", { name: "Compare with live" })
+  await expect(compare).toHaveAttribute(
+    "href",
+    "/deploy/7/deployments/compare?environment=12&from=19&to=20&run=84",
+  )
+  await compare.click()
+  await expect(page.getByTitle("Release #1 compared with release #2")).toBeVisible()
+  await page.locator('[data-slot=page-context] a[href="/deploy/7/runs/84"]').click()
+  await expect(page).toHaveURL(/\/deploy\/7\/runs\/84$/)
+})
+
 test("visit and the ready block appear only when this run's release is the live one", async ({
   page,
 }) => {

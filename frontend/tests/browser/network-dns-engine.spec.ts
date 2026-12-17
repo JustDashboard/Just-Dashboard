@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   dnsChange,
@@ -9,7 +10,7 @@ import { admin, json } from "./network-fixture"
 import { risen } from "./risen"
 
 // A connected DNS engine as a page of its own (`/network/dns/services/<id>`): the line it
-// opens on, its views in the address, the other engines as a rail, a retained review at an
+// opens on, its views in the address, a retained review at an
 // address. What each view holds is `network-dns-services.spec.ts` and the two filter specs.
 
 const HOME = "/network/dns/services/dns-fixture"
@@ -246,36 +247,29 @@ test("a first read that fails says so on the line and offers it again", async ({
   await expect(header(page)).toContainText("Connected")
 })
 
-test("the engines stand beside it from xl, and Alt+↓ walks them with the view kept", async ({
-  page,
-}) => {
+test("one engine keeps the whole page and only reads its own inventory", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const control = await mockDNSServicePage(page)
   control.connections = [
     control.view.connection,
     { ...dnsConnection(false, "pihole"), id: "dns-second", name: "Second DNS" },
   ]
+  const lists: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/network/dns/services")
+      lists.push(request.url())
+  })
   await page.goto(`${HOME}?tab=records`)
-  const rail = page.locator("[data-slot=engine-rail]")
-  await expect(rail).toBeVisible()
-  await expect(rail.locator("[data-slot=rail-row]")).toHaveText([/^Fixture DNS/, /^Second DNS/])
-  await expect(rail.getByRole("link", { name: "Fixture DNS" })).toHaveAttribute(
-    "aria-current",
-    "page",
+  await expect(header(page)).toContainText("Fixture DNS")
+  await expect(strip(page).getByRole("tab", { name: /^Records/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
   )
-  await expect(rail.getByRole("link", { name: "Second DNS" }).locator("..")).toContainText(
-    "Pi-hole · read-only",
-  )
-  await expect(page.getByRole("button", { name: "Previous engine" })).toBeDisabled()
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/network\/dns\/services\/dns-second\?tab=records$/)
-  await expect(rail.getByRole("link", { name: "Second DNS" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await expect(page.getByRole("button", { name: "Next engine" })).toBeDisabled()
-  await page.getByRole("button", { name: "Previous engine" }).click()
-  await expect(page).toHaveURL(/\/network\/dns\/services\/dns-fixture\?tab=records$/)
+  const back = await expectNetworkDetail(page, "engine", "DNS")
+  expect(lists).toEqual([])
+  await back.click()
+  await expect(page).toHaveURL(/\/network\/dns\?tab=services$/)
+  await expect(page.getByText("Second DNS", { exact: true })).toBeVisible()
 })
 
 for (const width of [1280, 390]) {
@@ -318,7 +312,7 @@ test.describe("on a phone", () => {
 
   test("it is one pane: no rail, every verb, nothing sideways", async ({ page }) => {
     await open(page)
-    await expect(page.locator("[data-slot=engine-rail]")).toBeHidden()
+    await expectNetworkDetail(page, "engine", "DNS")
     await expect(header(page).getByRole("button", { name: "Review a change" })).toBeVisible()
     await page.getByRole("button", { name: "Engine actions", exact: true }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Update connection", "Disconnect engine"])

@@ -7,6 +7,7 @@ import type { ContainerTraffic, NetworkLink } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useNow } from "@/hooks/use-now"
 import { Page, PageContext } from "@/components/page"
+import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
@@ -80,46 +81,54 @@ export function TrafficPage() {
   const setSpan = (next: TrafficSpan) => rewrite((query) => writeSpan(query, next))
 
   return (
-    <Page rise>
-      <PageContext eyebrow="Network" title="Traffic" />
-      {/* The strip's hairline is the identity line's: one rule under the
+    <Workspace
+      name="Traffic"
+      stateKey={`network.traffic.${tab}`}
+      rows={tab === "ebpf"}
+      search={tab === "bandwidth" || tab === "ebpf"}
+    >
+      <Page rise>
+        <PageContext title="Traffic" />
+        {/* The strip's hairline is the identity line's: one rule under the
           header, as a process's page and a project's have. */}
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
-        <TrafficIdentity
-          className="border-b-0 pb-3"
-          live={live}
-          links={links.data}
-          linksError={links.error}
-          recording={containers.data?.recording}
-        />
-        <ViewTabList
-          label="Views of the traffic"
-          views={TRAFFIC_TABS.map((view) => ({ key: view.key, label: view.label }))}
-          value={tab}
-        />
-        {/* One view is mounted at a time: each polls for itself, and a view
-            nobody is looking at must not keep the server busy. */}
-        <View tab="bandwidth" shown={tab}>
-          <Bandwidth
+        <Tabs value={tab} onValueChange={setTab} className="gap-0">
+          <TrafficIdentity
+            className="border-b-0 pb-3"
             live={live}
-            links={links}
-            containers={containers}
-            range={range}
-            span={span}
-            onSpan={setSpan}
+            links={links.data}
+            linksError={links.error}
+            recording={containers.data?.recording}
           />
-        </View>
-        <View tab="budgets" shown={tab}>
-          <Budgets links={links.data} />
-        </View>
-        <View tab="shaping" shown={tab}>
-          <Queues links={links.data} />
-        </View>
-        <View tab="ebpf" shown={tab}>
-          <Programs />
-        </View>
-      </Tabs>
-    </Page>
+          <ViewTabList
+            label="Views of the traffic"
+            views={TRAFFIC_TABS.map((view) => ({ key: view.key, label: view.label }))}
+            value={tab}
+            trailing={<WorkspaceHelp />}
+          />
+          {/* One view is mounted at a time: each polls for itself, and a view
+            nobody is looking at must not keep the server busy. */}
+          <View tab="bandwidth" shown={tab}>
+            <Bandwidth
+              live={live}
+              links={links}
+              containers={containers}
+              range={range}
+              span={span}
+              onSpan={setSpan}
+            />
+          </View>
+          <View tab="budgets" shown={tab}>
+            <Budgets links={links.data} />
+          </View>
+          <View tab="shaping" shown={tab}>
+            <Queues links={links.data} />
+          </View>
+          <View tab="ebpf" shown={tab}>
+            <Programs />
+          </View>
+        </Tabs>
+      </Page>
+    </Workspace>
   )
 }
 

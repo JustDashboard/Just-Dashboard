@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { forgetSessionState, useSessionState } from "@/lib/view-state"
+import { useSessionState } from "@/lib/view-state"
 import { ArrowRight, CloudUpload, Download, Globe, Plus, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { bytes, compactCount, plural } from "@/lib/format"
@@ -67,7 +67,6 @@ import {
   type SiteApp,
   type SitesVerdict,
 } from "@/components/proxy/site-apps"
-import { SiteForm } from "@/components/proxy/site-form"
 import { SiteRenameDialog } from "@/components/proxy/site-rename"
 import { SiteImportDialog } from "@/components/proxy/site-import"
 import { SiteBackupsPanel } from "@/components/proxy/site-backups"
@@ -78,7 +77,6 @@ import {
   SiteTLS,
   UpstreamHealth,
 } from "@/components/proxy/site-marks"
-import { siteDestination } from "@/components/proxy/site-rail"
 import { siteSettingsHref } from "@/components/proxy/site-tabs"
 import { ExpiryStatus } from "@/components/proxy/expiry-status"
 import { certificateTone } from "@/lib/certificates"
@@ -91,6 +89,7 @@ import {
   isStatic,
   matchesChip,
   siteCert,
+  siteDestination,
   siteUpstreams,
   sortSites,
   stepSelection,
@@ -209,7 +208,7 @@ type OpenFile = { vhost: VHost; served?: boolean; override?: boolean }
  * The route is the row's second line now, the notes and the feature words
  * are on the site's page, and editing is that page's Settings view: Edit
  * goes there, and so does every `?site=` link that used to open the sheet.
- * The sheet stays for the one thing that is not an edit, a new site.
+ * Creation and duplication use the same three questions at /proxy/new.
  */
 export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   const { can } = useAuth()
@@ -218,15 +217,6 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   const admin = can("system.admin")
   const { status, loading: statusLoading } = useProxy()
   const [editing, setEditing] = useState<OpenFile | null>(null)
-  // The new-site form's open state and its fields are kept for the tab: a
-  // site is a long form, and checking a port or a certificate half-way
-  // through it should not mean typing it again. Closing it is what forgets
-  // it. An existing site is edited on its own page.
-  const [form, setForm] = useSessionState<{
-    open: boolean
-    copyFrom: string | null
-    session: number
-  }>("proxy.sites.newform", { open: false, copyFrom: null, session: 0 })
   const [filter, setFilter] = useSessionState("proxy.sites.query", "")
   const [chip, setChip] = useSessionState<SiteChip>("proxy.sites.chip.075", "all")
   const [sortChoice, setSort] = useSessionState<SiteSort>("proxy.sites.sort", "urgency")
@@ -376,11 +366,12 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     run?.running === false &&
     (caddyEngine ? v.kind === "caddy" && Boolean(v.path) : v.kind === "nginx")
 
-  const openNew = (copyFrom: string | null = null) => {
-    setRequested(null)
-    setForm((f) => ({ open: true, copyFrom, session: f.session + 1 }))
+  const openNew = (copyFrom?: string) => {
+    router.push(copyFrom ? `/proxy/new?copy=${encodeURIComponent(copyFrom)}` : "/proxy/new")
   }
-  useNewSiteLink(() => openNew())
+  useNewSiteLink((prefilled) =>
+    router.replace(prefilled ? "/proxy/new?step=routing" : "/proxy/new"),
+  )
   const editSite = (name: string) => router.push(siteSettingsHref(name))
 
   // A ?site= link from elsewhere in the dashboard opens that site as soon as
@@ -416,10 +407,6 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     else if (linkedPage) router.replace(sitePath(linkedPage))
   }, [linkedSettings, linkedPage, router])
 
-  const closeForm = (open: boolean) => {
-    setForm((f) => ({ ...f, open }))
-    if (!open) forgetSessionState("proxy.site.form.")
-  }
   const closeRaw = (open: boolean) => {
     if (open) return
     setEditing(null)
@@ -905,7 +892,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // cursor is on. `/` is the section's (the proxy layout's), which finds this
   // page's search by `data-page-search`. Never while typing, and never under
   // a sheet, a dialog or a menu, which have keys of their own.
-  const keysFree = !form.open && !rawSite
+  const keysFree = !rawSite
   useShortcuts(
     {
       n: admin && hasNginx && (() => openNew()),
@@ -1347,14 +1334,6 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
         />
       )}
 
-      <SiteForm
-        open={form.open}
-        editing={null}
-        copyFrom={form.copyFrom}
-        session={form.session}
-        onOpenChange={closeForm}
-        onSaved={saved}
-      />
       <ConfigEditor
         open={rawSite !== undefined}
         onOpenChange={closeRaw}

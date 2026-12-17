@@ -45,7 +45,7 @@ import { useTabTitle } from "@/components/shell/tab-title"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { StatusDot, StatusWords } from "@/components/status-dot"
-import { VerbMenu, type Verb } from "@/components/verbs"
+import { VerbMenu, type Verb, type VerbSpec } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
 import {
@@ -72,8 +72,7 @@ import { RunFailure, RunReady } from "@/components/deploy/run-outcome"
 import { RunCanary } from "@/components/deploy/run-canary"
 import { RunDiagnosis } from "@/components/deploy/run-diagnosis"
 import { useRunStream } from "@/components/deploy/run-stream"
-import { useProjectNavScope } from "@/components/deploy/project-shell"
-import { useStackState, useTemplateStack } from "@/components/deploy/stack/use-stack"
+import { useStandaloneProjectNav } from "@/components/deploy/project-shell"
 import { releaseVerbs } from "@/components/deploy/run-verbs"
 import {
   deployWithCurrentSettings,
@@ -84,7 +83,6 @@ import {
 } from "@/components/deploy/failure-cause"
 import { RollbackDialog } from "@/components/deploy/rollback-dialog"
 import { RestoreDataDialog, RunDataCopies } from "@/components/deploy/data-copies"
-import { ReleaseComparisonSheet } from "@/components/deploy/release-comparison-sheet"
 
 /**
  * The deployment's own destination — a breadcrumb back to the project, not a
@@ -155,11 +153,6 @@ export function RunPage() {
   const [focusLine, setFocusLine] = useState<{ seq: number; nonce: number }>()
   const [rollbackOpen, setRollbackOpen] = useState(false)
   const [restoreDataOpen, setRestoreDataOpen] = useState(false)
-  const [compare, setCompare] = useState<{
-    open: boolean
-    releaseId?: number
-    fromReleaseId?: number
-  }>({ open: false })
   const stream = useRunStream(projectId, runId, { enabled: validIds, initial: initial.data })
   const setLiveSnapshot = stream.setSnapshot
   const snapshot = stream.snapshot ?? initial.data
@@ -271,20 +264,7 @@ export function RunPage() {
     [projectId, runId, project.data?.deployment.desiredRevision],
     { enabled: validIds && isRetryable(snapshot?.run.state) },
   )
-  // A run is one of its project's Deployments, so the rail keeps the
-  // project's panel the reader opened it from.
-  // A stack's first run is watched from here, and the rail's Stack row is the
-  // way from it to the page that says how the setup after it is going.
-  const stackOf = useTemplateStack(project.data?.deployment.sourceTemplate)
-  const stack = useStackState(projectId, validIds && Boolean(stackOf))
-  useProjectNavScope(
-    project.data && {
-      deployment: project.data.deployment,
-      name: project.data.project.name,
-      archived: Boolean(project.data.project.archivedAt),
-      stack: Boolean(stack.data),
-    },
-  )
+  useStandaloneProjectNav(projectId, project.data)
   // Which deployment of which project, in the tab: "Deployment #42 · shop".
   useTabTitle(
     snapshot && `Deployment #${snapshot.run.runNumber}`,
@@ -522,7 +502,7 @@ export function RunPage() {
 
   // The header's buttons are the run's own verbs; the menu is the release's,
   // and the two ways out of the page.
-  const menu: Verb[] = [
+  const menu: VerbSpec[] = [
     // With the settings changed since, a retry is the exception rather than
     // the way forward, and it says what it replays.
     ...(canRun && stale
@@ -551,17 +531,11 @@ export function RunPage() {
     },
     ...releaseVerbs({
       release,
+      runId,
       liveReleaseId,
       can,
       working: working === "pin" ? "pin" : undefined,
       on: {
-        changes: (target) => setCompare({ open: true, releaseId: target.id }),
-        compare: (target) =>
-          setCompare({
-            open: true,
-            releaseId: liveReleaseId,
-            fromReleaseId: target.id,
-          }),
         rollback: () => setRollbackOpen(true),
         pin: (target) => void togglePin(target),
         restoreData: forPreview ? undefined : () => setRestoreDataOpen(true),
@@ -915,15 +889,6 @@ export function RunPage() {
         environmentId={run.environmentId}
         release={release}
         onStarted={() => router.push(`/deploy/${projectId}/deployments#data-copies`)}
-      />
-      <ReleaseComparisonSheet
-        open={compare.open}
-        onOpenChange={(open) => setCompare((current) => ({ ...current, open }))}
-        projectId={projectId}
-        environmentId={run.environmentId}
-        releaseId={compare.releaseId}
-        fromReleaseId={compare.fromReleaseId}
-        releases={releases.data}
       />
     </Page>
   )

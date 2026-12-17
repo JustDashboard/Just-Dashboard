@@ -80,7 +80,7 @@ no scope is chosen for you; pick one before **Connect**. An address the dashboar
 machine on this server's tailnet) is refused under the field, and **Connect** stays off until you correct it. You
 can also type the address there yourself. After you press **Connect**, the page shows a code and this server's
 key fingerprint; type that code into the hub's approval screen, where the fingerprint is shown too. Once
-connected, the page shows the hub key's fingerprint to compare with the one on the hub's Settings page, and
+connected, **Shared data** shows the hub key's fingerprint to compare with the one on the hub's Settings page, and
 reads *Connected, first report due* until this server's first report reaches the hub, usually within seconds. Notices and messages from the hub are always shown under
 "Just Hub (name) says", never as the dashboard's own words. Over SSH:
 
@@ -147,15 +147,17 @@ Once connected, the dashboard knows it is one of several:
 
 All of it comes from this server's own copy of the hub's last reply, so the browser never contacts the hub,
 and when the hub is down every dashboard feature keeps working and the list says *Hub unreachable*.
-**Settings → Hub** shows the scope, how often the server reports (the hub sets it, 15 seconds unless changed
-there), the last report exactly as it was sent, the last command the hub ran here, and **Disconnect**. A server
-that has never been connected looks exactly as it always did.
+On a connected server, **Settings → Hub** shows the current scope. Administrators also see how
+many permissions are enabled. **Activity** shows reports, commands and notices where available.
+Use **My sign-in** for your own account. Administrators can change the scope and individual
+grants under **Permissions**, and inspect the last report, update policy and keys under
+**Shared data**. **Sync now** and **Disconnect** stay at the top.
 
 **What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
 rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
 testing that backups restore, checking public sites, collecting deployment logs, or copying, moving and deploying apps.
 Each is a switch under **What the hub may
-do here** on **Settings → Hub**, off until you turn it on, and only an administrator signed in to this dashboard
+do here** on **Settings → Hub → Permissions**, off until you turn it on, and only an administrator signed in to this dashboard
 can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
 what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
 amounts to giving the hub a shell, and says so. With it on, the hub can put one of your public keys on `root` or
@@ -182,7 +184,7 @@ without secrets, since the audit log records command arguments under `hub.comman
 A blocked address gives the hub no verdict about the site.
 
 **Sending deployment logs.** With a link at `operate` or higher, turn on *Send this server's deployment
-logs to the hub* in **Settings → Hub**. In the hub's Logs setup for this server, choose **Set it up for me**
+logs to the hub* in **Settings → Hub → Permissions**. In the hub's Logs setup for this server, choose **Set it up for me**
 when offered. This creates the *Just Hub* drain for every project, including future ones. The hub receives
 application output and HTTP request records, which can include secrets an app prints. If a manual drain
 already uses that name, rename it before setup and check whether it is already sending the same logs.
@@ -307,7 +309,7 @@ Approval covers the script and the execution settings. It cannot freeze the cont
    with a lowercase letter and uses up to 64 lowercase letters, digits, dots, underscores or dashes.
    Use Unix line endings. Root must own the file and directories and only root may write them.
    Links, empty scripts and files over 64 KiB are refused. Keep at most 32 scripts in the directory.
-2. Sign in directly as the original Dashboard administrator. In **Settings → Hub**, check the Hub
+2. Sign in directly as the original Dashboard administrator. In **Settings → Hub → Permissions**, check the Hub
    address, select **Maintain** and turn on **Run scripts approved on this server**.
 3. Open the file under **Local scripts**. Review the source, execution account, limits and full SHA-256
    digest. Choose **Save**, reopen it, then **Approve**. Repeat on each server. Hub receives only
@@ -331,7 +333,7 @@ Removing the original account leaves no other account able to approve scripts.
 
 Off by default. With `JD_HUB_SIGNIN=true` in this server's `.env`, and sign-in turned on in the hub, opening
 this server from the hub can land you here already signed in. Each account decides for itself: in
-**Settings → Hub**, **Let Just Hub sign me in** asks for your password (and your authenticator code, if you
+**Settings → Hub → My sign-in**, **Let Just Hub sign me in** asks for your password (and your authenticator code, if you
 have one) and the hub user who may sign you in. The hub asks for that hub user's own authenticator code first,
 and the link it opens works once, for about a minute, from the device that asked.
 

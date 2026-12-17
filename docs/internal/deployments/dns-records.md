@@ -159,8 +159,8 @@ written by preflight.
 ## The Domains settings
 
 Each saved domain's menu has **Open the DNS record**, an administrator's (a name not saved yet has
-nothing on the server to ask). The record's page (`/deploy/<id>/settings/domains/record/<name>`, the project's
-domains as its rail from `xl`) asks the dry run once as it opens — never polled, since every
+nothing on the server to ask). The record's page (`/deploy/<id>/settings/domains/record/<name>`)
+links back to Domains and asks the dry run once as it opens — never polled, since every
 read is a call to the provider's API — and draws where the record stands (*Missing*, *Names another
 server*, *Points here*, *Points at the tunnel*, *Another record is in the way*, *Cannot be written from
 here*), the dry run's sentence, each set as the line to copy with its TTL, its word (*To create*, *To

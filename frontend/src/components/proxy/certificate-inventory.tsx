@@ -92,11 +92,7 @@ export function UsedBy({ cert, className }: { cert: Certificate; className?: str
   )
 }
 
-/**
- * The list's search, source and order, kept for the tab: the certificate
- * page's rail reads the same three, so the next certificate it offers is the
- * next one the list showed.
- */
+/** Keep the list in the same order and filter on return from a certificate. */
 export function useCertificateFilters() {
   const [query, setQuery] = useSessionState("proxy.certificates.query", "")
   const [source, setSource] = useSessionState<"all" | CertSource>(

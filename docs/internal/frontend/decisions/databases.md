@@ -5,6 +5,15 @@ and are moved here verbatim, under a heading per page. They are history: a rule 
 [`../standard.md`](../standard.md) or the page it links to, and where a story and the standard
 disagree, the standard wins.
 
+## The item under Access or Performance (0.9.26)
+
+A grants matrix, statement plan or session's waits have more room when the accounts, statements,
+tables and sessions stay on their respective lists. Each item now uses the full page under the
+database strip. The link above it returns to the relevant list with its filters. The item keeps
+its own views and actions, including the warning before leaving an account with unsaved changes.
+Previous, Next and Alt+↑/↓ no longer change the item. The database's section navigation and
+the object pickers in its workbenches still serve different tasks and stay in place.
+
 ## The control center (§15 pass 2)
 
 The Databases control center took it in 0.7.1, at the operator's request, because it had no

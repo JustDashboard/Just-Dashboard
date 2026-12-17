@@ -9,7 +9,6 @@ import {
   shortAddress,
   socketState,
   stateWords,
-  stepAddress,
   transportWords,
 } from "./model"
 
@@ -104,15 +103,6 @@ describe("the list", () => {
     })
     expect(socketState("FIN_WAIT_1")).toBe("fin-wait-1")
     expect(socketState("")).toBe("connected")
-  })
-
-  test("walks the rows and starts over from an address the list lost", () => {
-    const rows = ["a", "b", "c"]
-    expect(stepAddress(rows, "b", 1)).toBe("c")
-    expect(stepAddress(rows, "b", -1)).toBe("a")
-    expect(stepAddress(rows, "c", 1)).toBeUndefined()
-    expect(stepAddress(rows, "gone", 1)).toBe("a")
-    expect(stepAddress(rows, "gone", -1)).toBe("c")
   })
 })
 

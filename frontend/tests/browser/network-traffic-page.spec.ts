@@ -1,6 +1,7 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
-import { ebpf, shaping } from "./network-traffic-maturity-fixture"
+import { containerTraffic, ebpf, shaping } from "./network-traffic-maturity-fixture"
 import {
   cautious,
   ebpfAttached,
@@ -12,7 +13,7 @@ import { risen } from "./risen"
 
 // The Traffic page as the overhaul left it: an identity line, four views in
 // the address, one-line cards, sheets only for forms, and a container's
-// traffic and an eBPF program as pages with their list beside them. What each
+// traffic and an eBPF program as pages with a way back to their list. What each
 // control sends is `network-traffic-maturity.spec.ts`'s and
 // `network-sqm.spec.ts`'s; this is the page's shape and where things went.
 
@@ -318,20 +319,36 @@ test("the eBPF figures are one line, the type is in the address, and a program i
   await expect(page.getByRole("region", { name: "Maps of program 9101" })).toContainText(
     "jd_events",
   )
-  // The rail is the list it was opened from: the two cgroup_skb programs.
-  const rail = page.getByRole("navigation", { name: "Programs" })
-  await expect(rail.getByRole("listitem")).toHaveCount(2)
-  await expect(rail.getByRole("link", { name: "jd_flow_egress, program 9101" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await page.keyboard.press("Alt+ArrowUp")
-  await expect(page).toHaveURL(/\/network\/traffic\/ebpf\/4633\?type=cgroup_skb$/)
-  await rail.getByRole("link", { name: "Every type" }).click()
-  await expect(rail.getByRole("listitem")).toHaveCount(4)
-  await page.goto("/network/traffic/ebpf/9101?type=cgroup_skb")
+  await expectNetworkDetail(page, "program", "eBPF programs")
   await page.getByRole("link", { name: "eBPF programs" }).click()
   await expect(page).toHaveURL(/\/network\/traffic\?tab=ebpf&type=cgroup_skb$/)
+  await expect(table.getByRole("row")).toHaveCount(3)
+})
+
+test("a program search narrows the selected type and Back returns to its row", async ({ page }) => {
+  await openTraffic(page, { overrides: { "/network/ebpf": ebpfAttached } })
+  const list = "/network/traffic?tab=ebpf&window=1h&type=cgroup_skb"
+  await page.goto(list)
+  const search = page.getByRole("textbox", { name: "Search eBPF programs" })
+  const table = page.getByRole("table", { name: "Loaded eBPF programs" })
+  await search.fill("xdp")
+  await expect(table).toContainText("No program matches.")
+  await search.fill("CGROUP")
+  await expect(table.getByRole("link")).toHaveCount(2)
+  await search.fill("JD_FLOW")
+  await expect(table.getByRole("link")).toHaveCount(1)
+  await search.fill("9101")
+  await expect(page.getByLabel("eBPF inventory")).toContainText("4 programs of 3 types")
+  await expect(page.getByText("1 of 4", { exact: true })).toBeVisible()
+  const row = table.getByRole("link", { name: /, program 9101$/ })
+  await row.press("Enter")
+  await expect(page).toHaveURL(/\/ebpf\/9101\?window=1h&type=cgroup_skb$/)
+  await page.getByRole("link", { name: "eBPF programs" }).click()
+  await expect(page).toHaveURL(list)
+  await expect(search).toHaveValue("9101")
+  await expect(row).toBeFocused()
+  await search.press("Escape")
+  await expect(table.getByRole("link")).toHaveCount(2)
 })
 
 test("a program that is gone and an address that is no program say so", async ({ page }) => {
@@ -375,20 +392,32 @@ test("a container's traffic is a page on the window the charts were set to", asy
   await expect(page.getByRole("region", { name: "Who postgres talked to" })).toContainText(
     "198.51.100.99",
   )
-  // The rail is the band's ranking, and Alt+↓ walks it on the same window.
-  const rail = page.getByRole("navigation", { name: "Containers" })
-  await expect(rail.getByRole("listitem")).toHaveCount(7)
-  await expect(rail.getByRole("link", { name: /^postgres,/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/network\/traffic\/containers\/grafana\?window=24h$/)
+  await expectNetworkDetail(page, "container", "Traffic")
   await page.getByRole("radio", { name: "7d" }).click()
-  await expect(page).toHaveURL(/\/network\/traffic\/containers\/grafana\?window=7d$/)
+  await expect(page).toHaveURL(/\/network\/traffic\/containers\/postgres\?window=7d$/)
   await expect.poll(() => asked.at(-1)?.searchParams.get("window")).toBe("7d")
   await page.getByRole("main").getByRole("link", { name: "Traffic", exact: true }).click()
   await expect(page).toHaveURL(/\/network\/traffic\?window=7d$/)
+})
+
+test("direct traffic details read just their item, even on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openTraffic(page)
+  const lists: string[] = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
+    if (["/api/v1/network/ebpf", "/api/v1/network/traffic/containers"].includes(path))
+      lists.push(path)
+  })
+  await page.goto("/network/traffic/containers/postgres?window=24h")
+  await expect(page.getByRole("region", { name: "About postgres" })).toContainText("running")
+  await expectNetworkDetail(page, "container", "Traffic")
+  await page.goto("/network/traffic/ebpf/9101?type=cgroup_skb")
+  await expect(page.getByRole("region", { name: "About program 9101" })).toContainText(
+    "jd_flow_egress",
+  )
+  await expectNetworkDetail(page, "program", "eBPF programs")
+  expect(lists).toEqual([])
 })
 
 test("a container with nothing recorded offers a longer window, and a reader sees no peers", async ({
@@ -411,7 +440,58 @@ test("a container with nothing recorded offers a longer window, and a reader see
 test.describe("at a phone's width", () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test("a container's and a program's page are one pane with the arrows, and never scroll sideways", async ({
+  test("a container search includes quiet names, keeps the total and returns to the exact range", async ({
+    page,
+  }) => {
+    const quiet = {
+      ...containerTraffic.containers[0],
+      name: "quiet",
+      rxBytes: 0,
+      txBytes: 0,
+      rxRate: 0,
+      txRate: 0,
+    }
+    await openTraffic(page, {
+      overrides: {
+        "/network/traffic/containers": {
+          ...containerTraffic,
+          containers: [...containerTraffic.containers, quiet],
+        },
+      },
+    })
+    const to = Math.floor(Date.now() / 1000) - 600
+    const span = `from=${to - 7200}&to=${to}`
+    await page.goto(`/network/traffic?${span}`)
+    const band = page.getByRole("region", { name: "Traffic by container" })
+    const search = band.getByRole("textbox", { name: "Search containers" })
+    await expect(band.getByRole("button", { name: "Show all 8" })).toBeVisible()
+    const header = band.locator("[data-slot=panel-header]")
+    const total = await header.innerText()
+    await search.fill("missing")
+    await expect(band).toContainText("No container matches.")
+    await search.fill("QUIET")
+    await expect(band.getByRole("link", { name: /^quiet/ })).toBeVisible()
+    await search.fill("REGI")
+    const row = band.getByRole("link", { name: /^registry/ })
+    await expect(row).toHaveAttribute(
+      "href",
+      `/network/traffic/containers/registry?${span}&window=6h`,
+    )
+    await expect(band.locator("[data-slot=rank-share]")).toHaveText("4%")
+    expect(await header.innerText()).toBe(total)
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    await row.click()
+    await expect(page.getByRole("radio", { name: "6h" })).toHaveAttribute("aria-checked", "true")
+    await page.getByRole("main").getByRole("link", { name: "Traffic", exact: true }).click()
+    await expect(page).toHaveURL(`/network/traffic?${span}`)
+    await expect(search).toHaveValue("REGI")
+    await expect(row).toBeFocused()
+    await expect(row).toBeInViewport()
+    await band.getByRole("button", { name: "Clear the search" }).click()
+    await expect(band.getByRole("button", { name: "Show all 8" })).toBeVisible()
+  })
+
+  test("a container and a program each have one pane and never scroll sideways", async ({
     page,
   }) => {
     await openTraffic(page)
@@ -419,18 +499,14 @@ test.describe("at a phone's width", () => {
     await expect(page.getByRole("region", { name: "Who postgres talked to" })).toContainText(
       "198.51.100.99",
     )
-    await expect(page.getByRole("navigation", { name: "Containers" })).toBeHidden()
+    await expectNetworkDetail(page, "container", "Traffic")
     expect(await overflow(page)).toBeLessThanOrEqual(0)
-    await page.getByRole("button", { name: "Next container" }).click()
-    await expect(page).toHaveURL(/\/containers\/grafana$/)
     await page.goto("/network/traffic/ebpf/9101")
     await expect(page.getByRole("region", { name: "Maps of program 9101" })).toContainText(
       "jd_events",
     )
-    await expect(page.getByRole("navigation", { name: "Programs" })).toBeHidden()
+    await expectNetworkDetail(page, "program", "eBPF programs")
     expect(await overflow(page)).toBeLessThanOrEqual(0)
-    await page.getByRole("button", { name: "Previous program" }).click()
-    await expect(page).toHaveURL(/\/ebpf\/4633$/)
   })
 
   test("the shaping sheet shows its evidence and its form without scrolling sideways", async ({

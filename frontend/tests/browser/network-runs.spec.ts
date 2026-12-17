@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import type { DiagnosticComparison, DiagnosticRun } from "../../src/lib/network/diagnostics"
 import { admin, json, mockNetwork } from "./network-fixture"
@@ -514,7 +515,6 @@ for (const width of [375, 1280, 1720]) {
     await fixture(page)
     for (const path of ["/network/runs", "/network/runs?run=baseline"]) {
       await page.goto(path)
-      // Narrow, the rail's rows are in the page and not drawn: only what is drawn counts.
       await expect(
         page.getByText("IPv6 DNS baseline").locator("visible=true").first(),
       ).toBeVisible()
@@ -524,10 +524,8 @@ for (const width of [375, 1280, 1720]) {
       )
     }
     await expect(page).toHaveURL(/\/network\/runs\/baseline$/)
-    // The list beside the run is the wide page's; narrower, the run is the one pane.
-    await expect(page.getByRole("navigation", { name: "Saved runs" })).toHaveCount(
-      width >= 1280 ? 1 : 0,
-    )
+    await expectNetworkDetail(page, "run", "Saved runs")
+    await expect(page.getByRole("navigation", { name: "Saved runs" })).toHaveCount(0)
     await page.screenshot({ path: info.outputPath(`saved-runs-${width}.png`), fullPage: true })
   })
 }
@@ -600,9 +598,7 @@ test("the opening line stands in one place while the runs load and once they hav
   expect((await title.boundingBox())!.y).toBe(titleLoading!.y)
 })
 
-test("the chips narrow the list, and the rail walks what is left with the view kept", async ({
-  page,
-}) => {
+test("the run keeps the full width and Back restores the list filter", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await fixture(page, [
     run("first", { name: "First DNS" }),
@@ -619,22 +615,19 @@ test("the chips narrow the list, and the rail walks what is left with the view k
   await expect(rows).toHaveCount(2)
   await page.getByRole("link", { name: "Open Second DNS" }).click()
   await expect(page).toHaveURL(/\/network\/runs\/second$/)
-  // The rail is the list as it was left: the chip still narrows it.
-  const rail = page.getByRole("navigation", { name: "Saved runs" })
-  await expect(rail.getByRole("link")).toHaveCount(2)
-  await expect(rail.getByRole("link", { name: "Second DNS" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
   await page.getByRole("tab", { name: "Details", exact: true }).click()
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/network\/runs\/first\?tab=details$/)
-  await expect(detail(page)).toContainText("First DNS")
-  await expect(page.getByRole("button", { name: "Next run", exact: true })).toBeDisabled()
-  await page.getByRole("button", { name: "Previous run", exact: true }).click()
   await expect(page).toHaveURL(/\/network\/runs\/second\?tab=details$/)
-  await rail.getByRole("button", { name: /^All/ }).click()
-  await expect(rail.getByRole("link")).toHaveCount(3)
+  const back = await expectNetworkDetail(page, "run", "Saved runs")
+  await back.click()
+  await expect(rows).toHaveCount(2)
+  await chips.getByRole("button", { name: /^All/ }).click()
+  await expect(rows).toHaveCount(3)
+  await page.getByRole("link", { name: "Open First DNS" }).click()
+  await expect(page.getByRole("tab", { name: "Details", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  await expect(detail(page)).toContainText("First DNS")
 })
 
 test("on a phone a run's line is as tall while it is read as once it is", async ({ page }) => {

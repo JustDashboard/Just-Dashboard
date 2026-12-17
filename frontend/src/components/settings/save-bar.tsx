@@ -27,7 +27,7 @@ import { appliesLine, pendingLine, type SettingApplies } from "@/components/sett
  * floats — the one thing on a settings page that does — so it takes a
  * popover's surface and shadow (§2), and it is drawn over the content area
  * rather than the window, so it centres on the column it saves. A column that
- * shares the area with something beside it (a rail of siblings) asks for the
+ * shares the area with something beside it (a section index) asks for the
  * bar `inline`, and it holds to the foot of that column instead.
  *
  * The forms still save one at a time and each still answers for itself: a
@@ -116,7 +116,7 @@ export function SaveBarProvider({
   /**
    * The bar holds to the foot of the column it is in rather than floating
    * over the content area: for a settings column that shares the area with
-   * something beside it (a rail of siblings), where the area's centre is not
+   * something beside it (a section index), where the area's centre is not
    * the column's.
    */
   inline?: boolean

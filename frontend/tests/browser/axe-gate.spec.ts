@@ -226,6 +226,7 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
   ["backups", "/backups", (page) => mockWorkbench(page)],
   ["backups__job", "/backups/1", (page) => mockWorkbench(page)],
   ["backups__job__edit", "/backups/1/edit", (page) => mockWorkbench(page)],
+  ["backups__import", "/backups/import", (page) => mockWorkbench(page)],
   ["backups__new", "/backups/new", (page) => mockWorkbench(page)],
   ["backups__new--where", "/backups/new?resource=proxy%3Acaddy&step=where", mockWorkbench],
   ["backups__new--when", "/backups/new?resource=proxy%3Acaddy&step=when", mockWorkbench],
@@ -303,6 +304,11 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
     },
   ],
   ["deploy__id__deployments", "/deploy/7/deployments", SHOWCASE],
+  [
+    "deploy__id__deployments__compare",
+    "/deploy/7/deployments/compare?environment=12&from=19&to=20",
+    (page) => mockProject(page),
+  ],
   ["deploy__id__game-settings", "/deploy/7/game-settings", mockGame],
   ["deploy__id__logs", "/deploy/7/logs", SHOWCASE],
   ["deploy__id__logs--insights", "/deploy/7/logs?view=insights", SHOWCASE],
@@ -428,6 +434,7 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
   ["proxy__config", "/proxy/config", PROXY],
   ["proxy__ports", "/proxy/ports", PROXY],
   ["proxy__ports__port", "/proxy/ports/tcp-5432", PROXY],
+  ["proxy__new", "/proxy/new", (page) => mockShowcase(page)],
   ["proxy__sites", "/proxy/sites", (page) => mockShowcase(page)],
   ["proxy__sites__name", "/proxy/sites/app.example.com", (page) => mockShowcase(page)],
   ["proxy__streams", "/proxy/streams", PROXY],
@@ -457,7 +464,7 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
 
 /**
  * Read on a touch phone too: the shell, a reading page, a flow page, a detail
- * page with its rail, a settings page, and the identity lines whose verbs
+ * page with its views, a settings page, and the identity lines whose verbs
  * become icons there.
  */
 const ON_A_PHONE = new Set([
@@ -468,6 +475,9 @@ const ON_A_PHONE = new Set([
   "deploy__id",
   "deploy__new",
   "backups__new",
+  "backups__import",
+  "proxy__new",
+  "deploy__id__deployments__compare",
   "deploy__id__settings__general",
   "docker__containers__id",
   "processes__pm2__app",

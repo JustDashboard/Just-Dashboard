@@ -107,6 +107,7 @@ export const routes: ProxyRoutes = {
       lossless: true,
       dropped: [],
     }),
+  "/proxy/sites/preflight": (route) => json(route, { checks: [] }),
   "/proxy/sites/preview": (route) => json(route, sitePreview(route.request().postDataJSON().spec)),
   "/proxy/sites/": (route) => {
     const body = route.request().postDataJSON()
