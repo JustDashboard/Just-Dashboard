@@ -25,6 +25,15 @@ const client = () => true
 const server = () => false
 const visible = (node: HTMLElement) => node.getClientRects().length > 0
 const itemSelector = "[data-workspace-item]"
+// Only a box on screen: a pane hidden behind another (one pane at a time
+// below `lg`) keeps its box mounted, and Find aimed there swallowed the
+// browser's own Find and focused nothing.
+function searchBox(root: HTMLElement | null) {
+  const shown = (selector: string) =>
+    Array.from(root?.querySelectorAll<HTMLInputElement>(selector) ?? []).find(visible)
+  return shown("[data-workspace-search]") ?? shown("[data-page-search]")
+}
+
 const Help = createContext<{ name: string; show: () => void; restore: () => boolean } | null>(null)
 
 export function useWorkspaceFocus() {
@@ -93,7 +102,7 @@ export function Workspace({
   const [arrivalPath] = useState(pathname)
   const key = stateKey ?? arrivalPath
   const root = useRef<HTMLDivElement>(null)
-  const [help, setHelp] = useState(false)
+  const [help, setHelp] = useState<{ rows: boolean; search: boolean } | null>(null)
   const hydrated = useSyncExternalStore(subscribe, client, server)
   const sessionPlace = useSessionState<Place | null>(`workspace.${key}.place`, null)
   const memoryPlace = useMemoryState<Place | null>(`workspace.${key}.place`, null)
@@ -109,16 +118,15 @@ export function Workspace({
     primary.focus({ preventScroll: true })
     primary.scrollIntoView({ block: "nearest", inline: "nearest" })
   }
-  // Only a box on screen: a pane hidden behind another (one pane at a time
-  // below `lg`) keeps its box mounted, and Find aimed there swallowed the
-  // browser's own Find and focused nothing.
-  const searchBox = () => {
-    const shown = (selector: string) =>
-      Array.from(root.current?.querySelectorAll<HTMLInputElement>(selector) ?? []).find(visible)
-    return shown("[data-workspace-search]") ?? shown("[data-page-search]")
-  }
+  // A view may have its own list or filter. Check at the moment help
+  // opens so neither an old view nor a hidden pane advertises its keys.
+  const showHelp = () =>
+    setHelp({
+      rows: rows && items().length > 0,
+      search: search && !!searchBox(root.current),
+    })
   const find = () => {
-    const input = searchBox()
+    const input = searchBox(root.current)
     input?.focus()
     input?.select()
   }
@@ -135,7 +143,7 @@ export function Workspace({
     const mod = event.ctrlKey || event.metaKey
     const inEditor = !!target?.closest(".monaco-editor, .xterm, [contenteditable='true']")
     if (mod && event.key.toLowerCase() === "f" && !inEditor && !event.altKey && !event.shiftKey) {
-      if (!searchBox()) return
+      if (!searchBox(root.current)) return
       event.preventDefault()
       find()
       return
@@ -166,7 +174,7 @@ export function Workspace({
       refresh()
     } else if (!mod && !event.altKey && event.key === "?" && singleKeys) {
       event.preventDefault()
-      setHelp(true)
+      showHelp()
     } else if (!mod && !event.altKey && event.key === "Escape" && escape?.()) {
       event.preventDefault()
     } else if (!mod && !event.altKey && rows) {
@@ -202,7 +210,7 @@ export function Workspace({
   const runCommand = useEffectEvent((id: string) => {
     if (id === "find") find()
     else if (id === "refresh") refresh?.()
-    else if (id === "help") setHelp(true)
+    else if (id === "help") showHelp()
     else commands.find((command) => command.id === id && !command.disabled)?.run()
   })
   const signature = JSON.stringify(
@@ -211,11 +219,24 @@ export function Workspace({
   const hasRefresh = !!refresh
   useEffect(() => {
     const choices: WorkspaceCommand[] = [
-      ...(search ? [{ id: "find", label: `Find in ${name}`, keys: "Ctrl/⌘+F" }] : []),
       ...(hasRefresh ? [{ id: "refresh", label: `Refresh ${name}`, keys: "F5 · Ctrl/⌘+R" }] : []),
       ...JSON.parse(signature),
       { id: "help", label: `${name} shortcuts`, keys: "?" },
     ].map((command) => ({ ...command, run: () => runCommand(command.id) }))
+    if (search) {
+      const node = root.current
+      choices.unshift({
+        id: "find",
+        label: `Find in ${name}`,
+        keys: "Ctrl/⌘+F",
+        // The palette reads disabled when it opens. A tab change or a
+        // completed request may have added or removed the search box.
+        get disabled() {
+          return !searchBox(node)
+        },
+        run: () => runCommand("find"),
+      })
+    }
     return register({ name, commands: choices })
   }, [name, signature, hasRefresh, search, register])
 
@@ -384,12 +405,12 @@ export function Workspace({
   }, [key, hydrated, memory])
 
   return (
-    <Help.Provider value={{ name, show: () => setHelp(true), restore: restoreFocus }}>
+    <Help.Provider value={{ name, show: showHelp, restore: restoreFocus }}>
       <div ref={root} data-native-workspace={name} className="contents">
         {children}
         <Modal
-          open={help}
-          onOpenChange={setHelp}
+          open={!!help}
+          onOpenChange={(open) => (open ? showHelp() : setHelp(null))}
           title={`${name} shortcuts`}
           description={`Keyboard commands for ${name}.`}
           initialFocus="body"
@@ -399,9 +420,9 @@ export function Workspace({
             groups={[
               {
                 items: [
-                  ...(search ? [{ does: "Find", keys: "Ctrl/⌘+F" }] : []),
+                  ...(help?.search ? [{ does: "Find", keys: "Ctrl/⌘+F" }] : []),
                   ...(refresh ? [{ does: "Refresh data", keys: "F5 · Ctrl/⌘+R" }] : []),
-                  ...(rows
+                  ...(help?.rows
                     ? [
                         { does: "Move between items", keys: "↑ / ↓ · Home / End" },
                         { does: "Jump to a name", keys: "Type its first letters" },

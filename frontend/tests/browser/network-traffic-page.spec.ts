@@ -412,6 +412,16 @@ test("direct traffic details read just their item, even on a wide screen", async
   await page.goto("/network/traffic/containers/postgres?window=24h")
   await expect(page.getByRole("region", { name: "About postgres" })).toContainText("running")
   await expectNetworkDetail(page, "container", "Traffic")
+  await page.getByRole("button", { name: "Container traffic shortcuts" }).click()
+  const help = page.getByRole("dialog", { name: "Container traffic shortcuts" })
+  await expect(help).toContainText("Refresh data")
+  await expect(help).not.toContainText(/Move between items|Jump to a name|Open item|Find/)
+  await page.keyboard.press("Escape")
+  await expect(help).toBeHidden()
+  await page.keyboard.press("Control+k")
+  await expect(page.getByRole("option", { name: /Refresh Container traffic/ })).toBeVisible()
+  await expect(page.getByRole("option", { name: /Find in Container traffic/ })).toHaveCount(0)
+  await page.keyboard.press("Escape")
   await page.goto("/network/traffic/ebpf/9101?type=cgroup_skb")
   await expect(page.getByRole("region", { name: "About program 9101" })).toContainText(
     "jd_flow_egress",
