@@ -81,6 +81,7 @@ is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.ts
 `account-frame.tsx`; the sheet's `?account=` address redirects there). The account occupies the
 full width of `DetailPage` (`components/detail-page.tsx`). Back returns to the engine's Access list,
 keeping the selected SQL or Redis filter (`?show=`). The SQL search stays in the browser tab.
+The SQL role list has its own failure notice and retry. Reading it again preserves staged grants.
 The account's identity line shows its mark, name, session state, tags and grants, with a new
 password as its command and the drop in the `⋯` menu. Its view is in `?tab=`. A SQL
 account has Grants (memberships and the privilege matrix, staged and reviewed as the server's

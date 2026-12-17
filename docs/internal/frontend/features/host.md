@@ -172,7 +172,9 @@ unit-tested `import-model.ts`). Pick a saved destination or enter one with its k
 groups archives by server and job, showing what each covers, when it ran, its size and which key
 opens it. Import a missing key here to read the catalogue again. Review one archive or all eligible
 archives of a job, then choose whether to keep a local copy before importing. The review names
-the destination, archive count, bytes and exclusions. Only reviewed keys are submitted. The page
+the destination, archive count, bytes and exclusions. Local copies must go to a different folder
+from the originals. Only reviewed keys are submitted. Each result links to that job’s newest
+imported run. The page
 holds credentials, the SFTP host key and the selection in memory. Reload starts at Destination.
 
 An imported job's card and page show its origin and offer only Test destination and Remove
@@ -183,7 +185,9 @@ overwrites and what it creates first for each source, including Docker volumes a
 when it runs among its facts), what it takes one line each (`job-takes.tsx`: each path as the thing
 it is, each dump as its engine, named from the resources report once it lands), one reading as a sentence (what it holds
 over how much is kept, with the archive sizes as its trend), and a list of its runs beside the
-selected run's log, archive and restore actions. Backups returns to the list of jobs.
+selected run's log, archive and restore actions. If a linked run is missing from recent history,
+the page offers the available runs and leaves restore closed. Choosing another run clears the
+restore request from the link. Backups returns to the list of jobs.
 Automatic overdue/attention recommendations were removed in 0.7.5
 
 A volume in the coverage is backed up from where its files always are: a bind volume's card names
@@ -617,7 +621,10 @@ in ink and amber for a security fix, its size and its description, **Install** o
 one command and Remove and Remove and purge behind the menu and their confirmations (for an account
 with both `system.admin` and `destructive`, and never for a protected package). The job console
 opens under the line, a run started elsewhere for the same package is attached rather than offered
-again, and the package is read again when the run ends. Views in the address (`?tab=`,
+again, and the package is read again when the run ends. If the inventory read fails, the page
+keeps the package and its usage visible with a separate retry for inventory. This also covers
+a package manager reporting a failure in the response.
+Views in the address (`?tab=`,
 `package-views.tsx`): **Overview**, what it needs and what it gives the server
 as two lists side by side (`Neighbours`: dependencies as links to their pages, one not installed
 said so; its commands, its service or services, its configuration and its manual as ways into the

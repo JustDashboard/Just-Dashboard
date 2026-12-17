@@ -106,7 +106,8 @@ export function NamespacePage() {
             kind={kind}
             name={name}
             listed={listed}
-            reading={!list.data && !list.error}
+            reading={list.loading}
+            listFailed={Boolean(list.error)}
             onDeleted={() => {
               list.refresh()
               router.push(BACK.href)
@@ -115,7 +116,19 @@ export function NamespacePage() {
         )
       }
     >
-      {!kind || (list.data && !listed) ? (
+      {kind &&
+        list.error &&
+        (list.data ? (
+          <StaleNotice
+            reading="namespace list"
+            error={list.error}
+            refresh={list.refresh}
+            lastSuccess={list.lastSuccess}
+          />
+        ) : (
+          <ErrorState what="the namespace list" error={list.error} onRetry={list.refresh} />
+        ))}
+      {!kind || (list.data && !list.error && !listed) ? (
         <Missing name={name} />
       ) : (
         <NamespaceViews
@@ -162,6 +175,7 @@ function NamespaceIdentity({
   name,
   listed,
   reading,
+  listFailed,
   onDeleted,
 }: {
   kind: Kind
@@ -169,6 +183,7 @@ function NamespaceIdentity({
   listed: NetworkNamespace | undefined
   /** The list has not answered yet. */
   reading: boolean
+  listFailed: boolean
   onDeleted: () => void
 }) {
   const { can } = useAuth()
@@ -211,7 +226,7 @@ function NamespaceIdentity({
           reading ? (
             true
           ) : !listed ? (
-            <Status tone="unknown" label="Not listed" />
+            <Status tone="unknown" label={listFailed ? "List unavailable" : "Not listed"} />
           ) : listed.readError ? (
             <Status tone="warning" label="Devices unknown" />
           ) : (

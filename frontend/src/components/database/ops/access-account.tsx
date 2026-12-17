@@ -59,6 +59,7 @@ import {
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useDatabase } from "@/components/database/shell/database-context"
+import { StaleNotice } from "@/components/stale"
 import { ErrorState } from "@/components/state"
 
 /**
@@ -264,6 +265,25 @@ export function SqlAccount({ name, host }: { name: string; host?: string }) {
       {(tab) => (
         <>
           <AccountPane view="grants" keep>
+            {data &&
+              !down &&
+              roles.error &&
+              (roles.data ? (
+                <StaleNotice
+                  className="mb-6"
+                  reading="role list"
+                  error={roles.error}
+                  lastSuccess={roles.lastSuccess}
+                  refresh={roles.refresh}
+                />
+              ) : (
+                <ErrorState
+                  className="mb-6"
+                  what="the role list"
+                  error={roles.error}
+                  onRetry={roles.refresh}
+                />
+              ))}
             {down ? (
               <ServerDown what="Its accounts" />
             ) : !data ? (

@@ -160,6 +160,57 @@ test("a package's log is the manager's, searched for its name", async ({ page })
   expect(logs.searches.at(-1)!.get("q")).toBeNull()
 })
 
+test("the package stays open while its inventory is retried independently", async ({ page }) => {
+  await mockHost(page)
+  let reads = 0
+  await page.route("**/api/v1/packages/", (route) => {
+    reads++
+    if (reads === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Inventory unavailable" } },
+      })
+    }
+    if (reads === 2) {
+      return route.fulfill({
+        json: { ...inventory, packages: [], error: "Package database locked" },
+      })
+    }
+    return route.fallback()
+  })
+  let details = 0
+  await page.route("**/api/v1/packages/openssl", (route) => {
+    details++
+    return route.fallback()
+  })
+  await page.goto("/packages/openssl?tab=depends")
+  const failure = page
+    .getByRole("alert")
+    .filter({ hasText: "Could not read the package inventory" })
+  const needs = page.getByRole("list", { name: "What openssl depends on" })
+  const actions = page.getByRole("button", { name: "Actions on openssl" })
+  const purge = page.getByRole("menuitem", { name: "Remove and purge" })
+  await expect(failure).toContainText("Inventory unavailable")
+  await expect(identity(page)).toContainText("Update type unknown")
+  await expect(needs).toContainText("libc6")
+  await actions.click()
+  await expect(page.getByRole("menuitem", { name: "Remove", exact: true })).toBeVisible()
+  await expect(purge).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  const retry = failure.getByRole("button", { name: "Try again" })
+  await retry.click()
+  await expect(failure).toContainText("Package database locked")
+  await expect(needs).not.toContainText("not installed")
+  await retry.click()
+  await expect(failure).toHaveCount(0)
+  await expect(identity(page)).toContainText("Security update")
+  await expect(needs).toContainText("2.39-0ubuntu8")
+  await actions.click()
+  await expect(purge).toBeVisible()
+  expect(details).toBe(1)
+})
+
 test("a dependency opens on the view the reader was on, and a failed read says so", async ({
   page,
 }) => {

@@ -2815,6 +2815,33 @@ test("staged grants and edited attributes are kept across the views, and the pag
   expect(server.sent).toEqual([])
 })
 
+test("retrying the role list restores membership choices and keeps staged grants", async ({
+  page,
+}) => {
+  const server = await mockOperate(page, {
+    answers: {
+      "GET 1/server/roles": (call: number) =>
+        call === 0 ? refusal("query_failed", "Role lookup failed", 502) : ROLES,
+    },
+  })
+  await visit(page, "/databases/1/access/reporting")
+  const failure = page.getByRole("alert").filter({ hasText: "Could not read the role list" })
+  const add = matrix(page).getByRole("button", { name: "Add to a role" })
+  await expect(failure).toContainText("Role lookup failed")
+  await expect(identity(page)).toContainText("reporting")
+  await matrix(page).getByRole("button", { name: "UPDATE on orders" }).click()
+  await expect(pending(page)).toContainText("1 change not applied")
+  await expect(add).toHaveCount(0)
+
+  await failure.getByRole("button", { name: "Try again" }).click()
+  await expect(failure).toHaveCount(0)
+  await expect(pending(page)).toContainText("1 change not applied")
+  await add.click()
+  await expect(page.getByRole("menuitem", { name: "readers" })).toBeVisible()
+  expect(server.calls.get("GET 1/server/roles/reporting")).toBe(1)
+  expect(server.sent).toEqual([])
+})
+
 test("memberships list the roles an account is in, and another is added from a menu", async ({
   page,
 }) => {

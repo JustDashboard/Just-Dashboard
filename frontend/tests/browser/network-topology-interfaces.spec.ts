@@ -447,6 +447,33 @@ test.describe("a namespace's page", () => {
     await expectNetworkDetail(page, "namespace", "Interfaces")
   })
 
+  test("keeps the routes and the question while the namespace list is retried", async ({
+    page,
+  }) => {
+    await mockNetwork(page)
+    await page.route(
+      "**/api/v1/network/namespaces",
+      (route) => json(route, { error: { code: "unavailable", message: "ip netns failed" } }, 503),
+      { times: 1 },
+    )
+    await page.goto("/network/interfaces/namespaces/named/lab?tab=routes")
+    const about = page.getByRole("region", { name: "About lab" })
+    const actions = about.getByRole("button", { name: "More actions for lab" })
+    const failure = page.getByRole("alert").filter({ hasText: "Could not read the namespace list" })
+    await expect(failure).toContainText("ip netns failed")
+    await expect(about).toContainText("List unavailable")
+    await expect(about).not.toContainText("Not listed")
+    await expect(actions).toHaveCount(0)
+    await expect(page.getByRole("table", { name: "Namespace routes" })).toContainText("default")
+    await page.getByLabel("Route to").fill("1.1.1.1")
+    await failure.getByRole("button", { name: "Try again" }).click()
+    await expect(failure).toHaveCount(0)
+    await expect(about).toContainText("made here")
+    await expect(page.getByLabel("Route to")).toHaveValue("1.1.1.1")
+    await actions.click()
+    await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible()
+  })
+
   test("says a namespace that is not there, with the way back", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await mockNetwork(page)

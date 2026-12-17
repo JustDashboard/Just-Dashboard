@@ -289,7 +289,9 @@ devices by what they are for as one-line cards, then the namespaces as cards wit
 (a namespace is a page since 0.9.22, `/network/interfaces/namespaces/<named|container>/<name>`,
 `namespace-page.tsx`, showing its devices, resolver and listeners on
 **Overview** and its routes with a route question on **Routes**; the `namespaces/` segment keeps it
-clear of a device's page) and the link log. A device is a page,
+clear of a device's page) and the link log. A namespace keeps its details and route question when
+the inventory fails. Its listing status reports the failure and offers a separate retry.
+A device is a page,
 `/network/interfaces/[name]` (`device-page.tsx`; the old `?device=` address redirects there), on the
 process page's shape: its line with its state and guard, **Set up** as the command of a device that
 is down, **Set down** and **Delete** in the menu; the views **Traffic** (what it leads to and what is on

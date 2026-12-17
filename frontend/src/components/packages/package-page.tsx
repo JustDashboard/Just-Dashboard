@@ -10,12 +10,13 @@ import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { HostInfo, Job, PackageDetail, PackageInventory, PackageUsage } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { JobConsole, useJobConsole } from "@/components/job-console"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
+import { StaleNotice } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -85,10 +86,13 @@ export function PackagePage() {
   const [tab, setTab] = useDetailTab(PACKAGE_TABS, { remember: "packages.page.tab" })
   const hrefFor = useCallback((next: string) => packageHref(next, tab), [tab])
 
-  const inventory = usePoll(
-    (signal) => get<PackageInventory>("/packages/", undefined, signal),
-    120000,
-  )
+  const inventory = usePoll(async (signal) => {
+    const answer = await get<PackageInventory>("/packages/", undefined, signal)
+    // A failed package-manager read returns an empty list with a reason.
+    // It cannot tell us that every dependency is missing.
+    if (answer.error) throw new Error(answer.error)
+    return answer
+  }, 120_000)
 
   // The two reads are fired together rather than the usage one waiting for the
   // detail: they are independent on the server and the manual is the slower of
@@ -133,7 +137,7 @@ export function PackagePage() {
       refresh={refresh}
       name={name}
       reading={reading}
-      inventory={inventory.data}
+      inventory={inventory}
       console_={console_}
       tab={tab}
       setTab={setTab}
@@ -171,7 +175,7 @@ function PackageMain({
   refresh,
   name,
   reading,
-  inventory,
+  inventory: inventoryPoll,
   console_,
   tab,
   setTab,
@@ -179,8 +183,8 @@ function PackageMain({
 }: {
   refresh: () => void
   name: string
-  reading: ReturnType<typeof usePoll<Reading>>
-  inventory?: PackageInventory
+  reading: PollState<Reading>
+  inventory: PollState<PackageInventory>
   console_: ReturnType<typeof useJobConsole>
   tab: PackageTab
   setTab: (tab: string) => void
@@ -202,6 +206,7 @@ function PackageMain({
   const host = usePoll((signal) => get<HostInfo>("/system/host", undefined, signal), 0, [], {
     key: "/system/host",
   }).data
+  const inventory = inventoryPoll.data
   const installedOf = useMemo(() => installedLookup(inventory?.packages), [inventory])
   const row = installedOf(name)
 
@@ -310,6 +315,7 @@ function PackageMain({
   const canRemove = canInstall && can("destructive")
   const upgradable = detail?.upgradable
   const security = Boolean(upgradable && row?.security)
+  const unknownUpdate = !inventory && inventoryPoll.error
   const verbs: Verb[] =
     detail?.installed && !detail.protected && canRemove
       ? [
@@ -389,7 +395,13 @@ function PackageMain({
                   {upgradable && (
                     <Status
                       verdict={security ? "warning" : "notice"}
-                      label={security ? "Security update" : "Update available"}
+                      label={
+                        unknownUpdate
+                          ? "Update type unknown"
+                          : security
+                            ? "Security update"
+                            : "Update available"
+                      }
                       className="text-body"
                     />
                   )}
@@ -479,6 +491,21 @@ function PackageMain({
         </>
       }
     >
+      {inventoryPoll.error &&
+        (inventory ? (
+          <StaleNotice
+            reading="package inventory"
+            error={inventoryPoll.error}
+            lastSuccess={inventoryPoll.lastSuccess}
+            refresh={inventoryPoll.refresh}
+          />
+        ) : (
+          <ErrorState
+            what="the package inventory"
+            error={inventoryPoll.error}
+            onRetry={inventoryPoll.refresh}
+          />
+        ))}
       <Tabs value={tab} onValueChange={setTab} className="gap-0">
         <ViewTabList
           label={`Views of ${name}`}
