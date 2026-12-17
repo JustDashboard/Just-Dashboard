@@ -320,7 +320,9 @@ behind *What this server recorded*, `exchangeFailure`, and **Sync now** says *Re
 <host>* with the same sentence. The view also holds **From Just Hub** (`#notices`, every notice the hub carries, each
 headed *Just Hub (<name>) says*, its link naming its host). For administrators,
 **Permissions** (`?tab=permissions`) holds the scope, individual permissions and local script
-approvals where allowed. **Shared data** (`?tab=shared`) shows the last report exactly as sent and the
+approvals where allowed. Changing views preserves the draft scope and pending permission updates
+for the current link. The script panel opens only on the authorized Permissions view.
+**Shared data** (`?tab=shared`) shows the last report exactly as sent and the
 automatic-update policy beside this server's key and the pinned hub keys, with the line to compare
 the hub key's fingerprint with the hub's Settings page and the pinned machine
 (`admin.link.hubMachine`). Disconnect asks first and says the key is kept; afterwards it says

@@ -1604,6 +1604,42 @@ test("linked: each capability the build offers is a switch, said in its own word
   expect(await scrollsSideways(page)).toBe(false)
 })
 
+test("Permissions keeps a draft and a pending write across views for the same link", async ({
+  page,
+}) => {
+  const world = await mock(page, withCapabilities(linked("maintain"), CAPABILITIES))
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route("**/api/v1/dashboard/hub/capabilities/reboot", async (route) => {
+    await pending
+    await route.fallback()
+  })
+  await page.goto("/dashboard/hub?tab=permissions")
+  await scopeCard(page, "Observe").click()
+  const change = page.getByRole("button", { name: "Change to Observe" })
+  const reboot = page.getByRole("switch", { name: "Reboot this server" })
+  await reboot.click()
+  await expect(reboot).toBeDisabled()
+  await page.getByRole("tab", { name: "Activity" }).click()
+  await expect(change).toBeHidden()
+  await page.getByRole("tab", { name: "Permissions" }).click()
+  await expect(change).toBeVisible()
+  await expect(reboot).toBeDisabled()
+  release()
+  await expect(reboot).toBeChecked()
+  await expect(reboot).toBeEnabled()
+  await expect(change).toBeVisible()
+  expect(world.calls.map((call) => call.path)).toEqual(["/dashboard/hub/capabilities/reboot"])
+
+  world.hub = withCapabilities(linked("maintain", { hubUrl: OTHER }), CAPABILITIES)
+  await page.getByRole("button", { name: "Sync now" }).click()
+  await expect(reboot).not.toBeChecked()
+  await expect(change).toHaveCount(0)
+  await expect(scopeCard(page, "Maintain")).toHaveAttribute("aria-pressed", "true")
+})
+
 test("on a phone an idle link keeps its warning across all four views", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mock(page, { ...withCapabilities(linked("maintain"), CAPABILITIES), idle: true })
@@ -1769,9 +1805,11 @@ test("a changed script must be reviewed again, and a different hub never receive
   await mock(page, scriptLink("maintain", true, true))
   let current = { ...weekly, saved: true }
   let approvals = 0
+  let reads = 0
   let currentServer = serverId
   await page.route("**/api/v1/dashboard/hub/scripts**", async (route) => {
     if (route.request().method() === "GET") {
+      reads++
       return route.fulfill({
         json: {
           serverId: currentServer,
@@ -1789,9 +1827,13 @@ test("a changed script must be reviewed again, and a different hub never receive
       json: { error: { code: "script_changed", message: "Review the script again" } },
     })
   })
-  await page.goto("/dashboard/hub?tab=permissions")
+  await page.goto("/dashboard/hub")
+  await expect(page.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true")
+  expect(reads).toBe(0)
+  await page.getByRole("tab", { name: "Permissions" }).click()
   const review = page.getByRole("button", { name: "Review weekly-check" })
   await review.click()
+  expect(reads).toBe(1)
   await page.getByRole("dialog").getByRole("button", { name: "Approve" }).click()
   await expect(page.getByText(/The hub link changed/)).toBeVisible()
   await expect(review).toHaveCount(0)

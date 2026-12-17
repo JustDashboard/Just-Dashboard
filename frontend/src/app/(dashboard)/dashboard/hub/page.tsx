@@ -90,7 +90,10 @@ export default function HubLinkPage() {
   // A reader can open their own sign-in, even when a copied address
   // names an administrator's view. Never mount privileged panels for them.
   const views: TabView<string>[] = [{ key: "activity", label: "Activity" }]
-  if (status?.admin && (status.scope || status.admin.link?.capabilities?.length)) {
+  const hasPermissions = Boolean(
+    status?.admin && (status.scope || status.admin.link?.capabilities?.length),
+  )
+  if (hasPermissions) {
     views.push({ key: "permissions", label: "Permissions" })
   }
   views.push({ key: "signin", label: "My sign-in" })
@@ -277,8 +280,16 @@ export default function HubLinkPage() {
                     </p>
                   )}
                 </TabsContent>
-                {admin && (
-                  <TabsContent value="permissions" className={PANES}>
+                {/* Keep the scope draft and pending writes with this link across views.
+                    Reading script source is audited, so only open it on Permissions. */}
+                {hasPermissions && (
+                  <TabsContent
+                    key={`${url}:${link?.serverId}:${link?.linkedAt}`}
+                    value="permissions"
+                    forceMount
+                    hidden={view !== "permissions"}
+                    className={PANES}
+                  >
                     {status.scope && (
                       <ScopeSection
                         scope={status.scope}
@@ -295,15 +306,11 @@ export default function HubLinkPage() {
                         className={BLOCK}
                       />
                     )}
-                    {canManageScripts &&
+                    {view === "permissions" &&
+                      canManageScripts &&
                       canRunScripts &&
                       link?.capabilities?.some((c) => c.name === "script.run" && c.on) && (
-                        <ScriptsPanel
-                          key={link.serverId}
-                          serverId={link.serverId}
-                          host={host}
-                          className={BLOCK}
-                        />
+                        <ScriptsPanel serverId={link.serverId} host={host} className={BLOCK} />
                       )}
                   </TabsContent>
                 )}
