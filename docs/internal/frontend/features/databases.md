@@ -186,7 +186,9 @@ its search for the tab. Tables also remembers the sort column and direction and 
 group was open (`ops/performance-lists.ts`). A statement
 (`ops/performance-statement.tsx`) has Figures as `ReadingLine`s with the recorded window at each
 line's end, Text, Plan and History; it is the one place the Statements view, Statement history and
-the top statements on Logs open. A table (`ops/performance-table.tsx`) has its size as one strip,
+the top statements on Logs open. When History supplies the text before the live statement list
+answers, Figures shows its own loading, failure and retry states. A failed refresh labels the
+previous figures with their age. A table (`ops/performance-table.tsx`) has its size as one strip,
 its rows and how it is read, and its housekeeping and maintenance. A session
 (`ops/performance-session.tsx`) reads the session list at the list's cadence, has its statement,
 its timing and who it waits on or holds up, and its stop verbs; one that ends while open is said to

@@ -29,8 +29,8 @@ rule is [`../patterns/settings-save-and-pending.md`](../patterns/settings-save-a
    `FactsLine`. No picture (the standard's *No illustrations*).
 4. **The danger zone**, last: `DangerRows`, the page's only framed block.
 5. **The save bar**, floating at the foot while any form holds an edit. A column that shares the
-   content area with something beside it (a rail of siblings, or the index of its sections that
-   sshd's Settings stand beside) asks for it `inline`, held to that column's own foot
+   content area with something beside it (the index of sections beside sshd's Settings,
+   for example) asks for it `inline`, held to that column's own foot
    ([`../components/forms.md`](../components/forms.md)).
 
 ## Skeleton

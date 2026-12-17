@@ -657,7 +657,8 @@ key is imported. The final step offers a local copy before submitting the review
 whole job. For a local source, Review flags a matching folder before submitting. The server
 still supports selection by origin and job. The result links to the newest imported run in each job.
 A `?run=` outside recent history offers the available runs and leaves the inspector closed. Choosing
-a different run clears a restore request attached to the original link. For a new SFTP destination the
+a different run clears a restore request attached to the original link. An incomplete restore
+link loses its request before a remembered run can fill the selection. For a new SFTP destination the
 page carries forward the host key from the catalogue and shows the fingerprint to check.
 
 An imported job's

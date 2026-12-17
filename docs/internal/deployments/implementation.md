@@ -3058,7 +3058,7 @@ variable snapshots; the list reads the settings drift of its newest run when tha
 so a variable given another scope counts, and goes by the plan revision alone for older rows, as the
 project header's and the fleet's Retry does), Cancel (never during activation or a rollback) and,
 under the release's own name, What changed in this release (a comparison with
-the release before it, with each linked database's data point), Compare with live (a sheet), Roll back
+the release before it, with each linked database's data point), Compare with live (a page whose address fixes both releases and their environment), Roll back
 to this release (a retained release, through a two-step dialog that names the domains, draws the swap,
 says what a rollback does not restore and offers, off by default, the database as of that release in a
 side copy once the rollback is over), Restore data as of this release (a release with a restorable data

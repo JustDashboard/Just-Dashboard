@@ -132,6 +132,11 @@ can take the operator to its field, including a field inside a closed disclosure
 Review stays open during issuance and after an HTTP save so a failed challenge can be retried.
 Settings keeps the certificate job mounted while other sections are open. A preview or preflight
 read that fails offers **Try again** in both creation and Settings, preserving the draft.
+During issuance the form protects the fields the job will save. Missing certificate and key files
+alone allow issuance on Review while the usual save checks still apply. The first HTTP save
+records the actual file name, including a `.conf` suffix added by the server. If reading that
+file fails, the retry reads it again. The HTTPS write requires matching content and the digest
+of the saved file.
 In an existing site's Settings, Ctrl+S or Cmd+S during the preview waits for that draft's
 file and checks. Changing the draft, a blocking check or a failed read cancels the pending
 shortcut. Creation accepts the shortcut only on Review once the form is ready.

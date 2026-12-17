@@ -13,9 +13,13 @@ Routes: `/deploy`, `/deploy/notifications`, `/deploy/credentials`, `/deploy/vari
 when the link is made. The page reads the named environment independently of the project's
 current environment switch. A missing pair shows an unavailable state. Secret values appear only
 as digests. Back returns to Deployments or to the run named by the optional `run` parameter
-(`comparison-address.ts`, `release-comparison-page.tsx`). Both pages use `useStandaloneProjectNav`
+(`comparison-address.ts`, `release-comparison-page.tsx`). Opening a comparison from the history
+keeps the originating run, environment, filter and page depth in memory. On return, Deployments
+re-reads older pages as needed and focuses the row. A missing row stops the search after at most
+one page beyond the old depth. Both pages use `useStandaloneProjectNav`
 in `project-shell.tsx` to keep project navigation available outside the layout. A preview
-environment opens at full width with a link back to Automation.
+environment opens at full width with a link back to Automation. Preview and DNS record pages
+keep shortcut help beside Back on desktop.
 
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for

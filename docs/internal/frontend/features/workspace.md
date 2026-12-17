@@ -348,7 +348,9 @@ with file changes or the terminal such a session is as good as root; what the da
 refuse it; that ending it does not undo what was done), then the hub user (shown when the hub offers
 one, chosen when it offers several), the password and, with an authenticator, the code, and **Let
 Just Hub sign me in**, an outline button; once chosen, the hub user and since which day, and **Stop
-letting Just Hub sign me in**. The hub is named there as everywhere else on the page, *Just Hub
+letting Just Hub sign me in**. Leaving My sign-in clears the password and authenticator code.
+A pending request and any refusal stay with this account and link across tab changes.
+The hub is named there as everywhere else on the page, *Just Hub
 (<name>)*. On an idle link, for every account (`isIdle`), it offers no form and says sign-in is
 paused until a disconnect, keeping **Stop letting Just Hub sign me in**. An administrator also sees
 every account's choice as rows with **Remove**, which asks first. A `403 hub_session_not_allowed`
@@ -477,7 +479,9 @@ refused, red where all were, the track where nothing changed), with the busiest 
 line under it and the pointed hour in their place, said on the 24-hour clock (`minuteAt`) as every
 other time is (`components/audit/day-strip.tsx`, the model in the unit-tested `day.ts`). Both are read from their own `since` query, on the hour, so a filter
 does not narrow them, and both stand at their final height while the day is read. Then the
-filtered, paginated trail as a framed table shelved by day, one line to a row at every width: the
+filtered, paginated trail grouped by day. A table fits when the panel has at least 56rem, with
+a reserved Result column. Below that width the same records use compact rows.
+The table shows the
 time, the actor as a face (a key in the corner for an API key, with the key named — "· key
 ci-deploy", its id in the tooltip — when the row recorded it; "· by the assistant" for the
 assistant; "· through Just Hub as <hub user>" for a session a hub sign-in ticket opened, the
@@ -489,7 +493,7 @@ outcome's code in its family's colour. The action is the row's button and the ke
 it: it opens the entry whole in a popover (`entry-detail.tsx`), with the method and path in the
 request log's hues, the key's record or the session's id, and whatever a one-line cell cut short.
 Below `2xl` a row that came through a key or a session says that in place of its address's digits.
-On desktop the records scroll with the page. The column headings stay pinned to the top while
+The records scroll with the page. In the table the column headings stay pinned to the top while
 the records pass underneath. The table has no second vertical scrollbar.
 The user and action filters are on the frame's title line and one row of chips is under it
 (Failures only, then the sections with their marks, which set the action filter); entries a poll
