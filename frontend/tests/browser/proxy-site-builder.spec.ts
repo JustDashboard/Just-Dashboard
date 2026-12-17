@@ -1516,7 +1516,8 @@ test("an early save shortcut never carries over to a later draft or past a faile
   })
   const sheet = await openApp(page)
   const target = sheet.getByLabel("Send it to")
-  const save = unsaved(page).getByRole("button", { name: "Save and reload" })
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: "Save and reload" })
   await target.fill("http://127.0.0.1:4000")
   await page.keyboard.press("Control+s")
   await target.fill("http://127.0.0.1:4001")
@@ -1525,7 +1526,7 @@ test("an early save shortcut never carries over to a later draft or past a faile
 
   await target.fill("http://127.0.0.1:4002")
   await page.keyboard.press("Meta+s")
-  await expect(unsaved(page)).toContainText("1 check failed")
+  await expect(bar).toContainText("1 check failed")
   await expect(save).toBeDisabled()
   expect(saved).toHaveLength(0)
 
