@@ -104,6 +104,7 @@ services:
       JD_LOG_ROOTS: ${JD_LOG_ROOTS:-/var/log}
       JD_FILE_ROOTS: ${JD_FILE_ROOTS:-/}
       JD_FILES_TRASH_DAYS: ${JD_FILES_TRASH_DAYS:-30}
+      JD_INSTALL_PROFILE: ${JD_INSTALL_PROFILE:-full}
       JD_FILES_INDEX: ${JD_FILES_INDEX:-true}
       JD_DEPLOY_ROOTS: ${JD_DEPLOY_ROOTS:-/opt,/srv,/home,/root}
       # Persistent deployment worker capacity and stale-claim recovery.

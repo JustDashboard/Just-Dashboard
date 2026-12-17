@@ -168,14 +168,8 @@ export type NavEntry = NavItem | NavGroup
  * happen; it used to sit fourth in a group called "Operations" between Packages
  * and Backups, where nobody who did not already know looked for it.
  *
- * The top-level list is twelve rows, not seventeen. Metrics, Processes and Logs
- * are one question — how is the machine doing — and sit behind Monitoring; the
- * packages, system accounts and audit trail are the pages you open to change
- * the server rather than to use it, and sit behind Administration (it was
- * "Server configuration", a synonym of Settings → Configuration two rows down
- * for a group that holds the audit log, which configures nothing). The
- * network — its devices, routes, gateway, tunnels and resolver, and the proxy
- * in front of the sites — is a group of its own before Protection.
+ * The Essentials profile keeps eight top-level entries. Map and Assistant
+ * are optional alongside the specialized sections.
  */
 export const NAV: { label: string; items: NavEntry[] }[] = [
   {
@@ -183,11 +177,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
     items: [
       { title: "Overview", href: "/", icon: Home },
       // Everything on the server as one canvas, the server in the middle.
-      // Beside the Overview rather than in a section: it is about every
-      // section at once, and like the Overview it cannot be hidden.
       { title: "Map", href: "/map", icon: ServerMap },
-      // Who the assistant asks, for every page that uses it: about the whole
-      // dashboard rather than a section, so it cannot be hidden either.
       { title: "Assistant", href: "/assistant", icon: Sparkles },
       {
         title: "Monitoring",
@@ -446,6 +436,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
         icon: SettingsGear,
         children: [
           { title: "Version", href: "/dashboard", icon: CloudUpload },
+          { title: "Features", href: "/dashboard/features", icon: Puzzle },
           {
             title: "Configuration",
             href: "/dashboard/configuration",

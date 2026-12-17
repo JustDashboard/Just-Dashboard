@@ -21,125 +21,148 @@ async function signIn(page: Page) {
   await page.getByRole("button", { name: "Continue" }).click()
 }
 
-test("a new account is asked what the server is for, and the answer shapes the shell", async ({
-  page,
-}) => {
+test("a fresh Essentials account can accept without selecting anything", async ({ page }) => {
   const { saved } = await mockOnboarding(page, { signedIn: false })
   await signIn(page)
-
   await expect(page).toHaveURL(/\/welcome$/)
   await expect(page.locator("[data-slot=page]")).toHaveAttribute("data-register", "flow")
-  await expect(
-    page.getByRole("heading", { level: 1, name: "What will you use this server for?" }),
-  ).toBeVisible()
   await expect(page.getByText("Welcome, Ion", { exact: true })).toBeVisible()
-  // The question is the cards and nothing beside them: the list is the answer.
-  await expect(page.getByRole("list", { name: "What this server is for" })).toHaveCount(0)
-
-  // The five stable purposes start chosen; routing the network is the one
-  // still being tested, says so on its card, and waits to be pressed. The
-  // cards of what the server already runs say so.
-  const purposes = page.getByRole("group", { name: "Purposes" })
-  const purpose = (name: string) => purposes.getByRole("button", { name })
-  for (const name of [
-    "Ship apps",
-    "Run databases",
-    "Work on the server",
-    "Manage containers",
-    "Secure the server",
-  ]) {
-    await expect(purpose(name)).toHaveAttribute("aria-pressed", "true")
-  }
-  await expect(purpose("Route the network")).toHaveAttribute("aria-pressed", "false")
-  await expect(purpose("Route the network")).toContainText("Experimental")
-  await expect(purpose("Route the network")).toContainText("Working, still being tested")
-  await expect(purposes.getByText("Experimental", { exact: true })).toHaveCount(1)
-  await expect(purposes.getByText("1 project here")).toBeVisible()
-  await expect(purposes.getByText("4 databases here")).toBeVisible()
-  await purpose("Work on the server").click()
-  await expect(purpose("Work on the server")).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByText("Essentials is ready")).toBeVisible()
+  const extras = page.getByRole("group", { name: "Optional features" })
+  await expect(extras.getByRole("button", { pressed: true })).toHaveCount(0)
+  await expect(extras.getByText("1 project here")).toBeVisible()
+  await expect(extras.getByText("4 databases here")).toBeVisible()
+  const requests: string[] = []
+  page.on("request", (req) => requests.push(new URL(req.url()).pathname))
   await page.getByRole("button", { name: "Continue" }).click()
-
-  // Continue is the answer: saved, and said as the server and what it is
-  // for, in words on the plain ground, with the one command under it. There
-  // is no sections screen and no picture.
-  await expect(page.getByRole("heading", { level: 1, name: "Your server is ready" })).toBeVisible()
-  await expect(page.locator("[data-slot=server-picture]")).toHaveCount(0)
-  await expect(page.locator("[data-slot=server-ready]")).toContainText("atlas")
-  await expect(
-    page.getByRole("list", { name: "What this server is for" }).getByRole("listitem"),
-  ).toHaveText(["Ship apps", "Run databases", "Manage containers", "Secure the server"])
-  await expect(page.getByText(/^9 sections in your sidebar/)).toBeVisible()
-  await expect(page.getByRole("button", { name: "Go to dashboard" })).toBeInViewport()
-  expect(saved).toHaveLength(1)
-  expect([...saved[0]].sort()).toEqual(
-    ["excalidraw", "files", "git", "github", "network", "remote-desktop", "terminal"].sort(),
-  )
-
-  await page.getByRole("button", { name: "Go to dashboard" }).click()
   await expect(page).toHaveURL(/\/$/)
-  for (const shown of [
+  expect(saved[0]).toEqual(
+    expect.arrayContaining([
+      "map",
+      "assistant",
+      "excalidraw",
+      "remote-desktop",
+      "extra-views",
+      "deploy",
+      "proxy",
+    ]),
+  )
+  for (const name of [
     "Overview",
+    "Terminal",
+    "Files",
+    "Security",
+    "Docker",
+    "Settings",
+    "Add features",
+  ]) {
+    await expect(rail(page).getByRole("link", { name, exact: true })).toBeVisible()
+  }
+  for (const name of [
+    "GitHub",
     "Deployments",
     "Databases",
-    "Docker",
-    "Proxy & TLS",
-    "Security",
-    "Backups",
+    "Map",
+    "Assistant",
+    "Excalidraw",
+    "Remote Desktop",
   ]) {
-    await expect(rail(page).getByRole("link", { name: shown, exact: true })).toBeVisible()
+    await expect(rail(page).getByRole("link", { name, exact: true })).toHaveCount(0)
   }
-  for (const hidden of ["Network", "Terminal", "Excalidraw", "Local Git", "GitHub"]) {
-    await expect(rail(page).getByRole("link", { name: hidden, exact: true })).toHaveCount(0)
-  }
-  // Workspace held only hidden sections, so a label with nothing left under it
-  // goes with its rows, and Administration is in every answer.
-  await expect(rail(page).getByText("Workspace", { exact: true })).toHaveCount(0)
-  await expect(rail(page).getByText("Administration")).toBeVisible()
-  // The Overview keeps the rows and blocks of what was chosen — Packages
-  // among them, because every answer keeps it — and Databases is a block.
-  const services = page.getByRole("list", { name: "Services" })
-  for (const name of ["Docker", "Security", "Packages"]) {
-    await expect(services.getByRole("link", { name: `Open ${name}`, exact: true })).toBeVisible()
-  }
-  await expect(services.getByRole("link", { name: "Open Git", exact: true })).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: "Databases", exact: true })).toBeVisible()
-
-  // Answered once, never asked again.
+  await expect(page.getByRole("heading", { name: "Databases", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("list", { name: "Services" })).toBeVisible()
+  expect(requests).not.toContain("/api/v1/deploy/traffic")
+  expect(requests).not.toContain("/api/v1/boards/")
   await page.reload()
+  await expect(rail(page).getByRole("link", { name: "Add features" })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
 })
 
-test("showing everything is an answer too, and nothing is hidden", async ({ page }) => {
-  const { saved } = await mockOnboarding(page)
-  await page.goto("/docker")
-  await expect(page).toHaveURL(/\/welcome$/)
-  await page.getByRole("button", { name: "Show me everything" }).click()
+test("Full and the explicit Show everything choice expose all permitted sections", async ({
+  page,
+}) => {
+  const { saved } = await mockOnboarding(page, { profile: "full" })
+  await page.goto("/welcome")
+  await expect(page.getByText("Full is ready")).toBeVisible()
+  await page.getByRole("button", { name: "Use Essentials" }).click()
+  await expect(page.getByText("Essentials is ready")).toBeVisible()
+  await expect(
+    page.getByRole("group", { name: "Optional features" }).getByRole("button", { pressed: true }),
+  ).toHaveCount(0)
+  await page.getByRole("button", { name: "Show everything" }).click()
+  await page.getByRole("button", { name: "Continue" }).click()
   await expect(page).toHaveURL(/\/$/)
   expect(saved).toEqual([[]])
-  for (const name of ["Network", "Proxy & TLS", "Security", "Terminal"]) {
+  for (const name of ["Network", "Proxy & TLS", "Map", "Assistant", "Terminal"]) {
     await expect(rail(page).getByRole("link", { name, exact: true })).toBeVisible()
   }
 })
 
-test("on a phone the command stays in reach, and the answer fits the screen", async ({ page }) => {
+test("Custom on a phone keeps each feature independent", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await mockOnboarding(page)
+  const { saved } = await mockOnboarding(page, { profile: "custom:deploy,github" })
   await page.goto("/welcome")
-  const purposes = page.getByRole("group", { name: "Purposes" })
-  await purposes.getByRole("button", { name: "Route the network" }).click()
-  // Six cards as rows leave Continue under them on the screen, without a bar
-  // holding it there.
-  const command = page.getByRole("button", { name: "Continue" })
-  await expect(command).toBeInViewport()
-  expect(await command.evaluate((el) => getComputedStyle(el.parentElement!).position)).toBe(
-    "static",
+  const extras = page.getByRole("group", { name: "Optional features" })
+  await expect(extras.getByRole("button", { name: /Deployments/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
   )
-  await command.click()
-  await expect(
-    page.getByRole("list", { name: "What this server is for" }).getByRole("listitem"),
-  ).toHaveCount(6)
-  await expect(page.getByRole("button", { name: "Go to dashboard" })).toBeInViewport()
+  await expect(extras.getByRole("button", { name: /Proxy/ })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  )
+  await expect(extras.getByRole("button")).toHaveCount(3)
+  await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 })
+  await page.getByRole("button", { name: "All features · 1 more selected" }).click()
+  await extras.getByRole("button", { name: /Backups/ }).click()
+  await expect(page.getByText("Custom · 3 optional features selected")).toBeVisible()
+  await expect(extras.getByRole("button", { name: /GitHub/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.getByRole("button", { name: "Continue" }).click()
+  await expect(page).toHaveURL(/\/$/)
+  for (const key of ["deploy", "github", "backups"]) expect(saved[0]).not.toContain(key)
+  expect(saved[0]).toEqual(expect.arrayContaining(["databases", "git", "proxy"]))
+})
+
+test("personal changes and server defaults are independent and reversible", async ({ page }) => {
+  const { defaults, saved } = await mockOnboarding(page, {
+    needsOnboarding: false,
+    hiddenSections: ["github", "extra-views"],
+  })
+  await page.goto("/")
+  await rail(page).getByRole("link", { name: "Add features" }).click()
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = () => bar.getByRole("button", { name: /^Save/ }).click()
+  await page.getByRole("switch", { name: "GitHub", exact: true }).click()
+  await save()
+  await expect.poll(() => saved).toEqual([["extra-views"]])
+  expect(defaults.profile).toBe("essentials")
+  await page.getByRole("radio", { name: "Server defaults" }).click()
+  await page.getByRole("switch", { name: "Backups", exact: true }).click()
+  await page.getByRole("switch", { name: "Index file names" }).click()
+  await save()
+  await expect.poll(() => defaults.profile).toBe("custom:backups")
+  expect(defaults.index).toBe(true)
+  await page.reload()
+  await expect(page.getByRole("switch", { name: "GitHub", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await page.getByRole("radio", { name: "Essentials", exact: true }).click()
+  await save()
+  await expect.poll(() => saved.length).toBe(2)
+  expect(saved[1]).toContain("map")
+  expect(defaults.profile).toBe("custom:backups")
+})
+
+test("no server choices are offered without a local admin session", async ({ page }) => {
+  await mockOnboarding(page, { needsOnboarding: false, canManage: false })
+  await page.goto("/dashboard/features")
+  await expect(page.getByRole("switch", { name: "Show all tabs" })).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Server defaults" })).toHaveCount(0)
 })
 
 test("an account that has answered is never sent to the question", async ({ page }) => {

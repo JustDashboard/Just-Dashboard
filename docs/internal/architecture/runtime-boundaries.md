@@ -495,6 +495,14 @@ sorted without repeats, and clears `needs_onboarding`. The list narrows what the
 nothing the account may do; every route still answers by role. See
 [the shell](../frontend/shell.md#sections-an-account-keeps-out-of-its-sidebar).
 
+`GET /dashboard/features` reports the installation profile, the defaults for first sign-in and
+effective indexing. `PUT /dashboard/features` takes a validated profile and an explicit index
+boolean, requires a local administrator session, records `dashboard.features.update` and stores a
+single `dashboard.features` value in settings. Without an override the deployment environment
+seeds the profile and only Full indexes. `JD_FILES_INDEX=false` always wins. Searches and the
+background refresh check the same setting. A failed read uses the live search path. No task
+that owns a workload, a backup schedule or recovery depends on a person's workspace.
+
 State is SQLite in `JD_DATA_DIR`, schema as `CREATE TABLE IF NOT EXISTS` blocks in `internal/store`
 (the `schema` block in `store.go`, joined from per-feature schema files, and the few `Open` applies after
 `applyAddedColumns`) with no migration tool ([invariant 8](../security/invariants.md#invariants-that-must-not-regress)). The file is still named `vpsd.db`

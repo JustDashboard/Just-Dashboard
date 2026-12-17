@@ -230,6 +230,11 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
   ["backups__new--where", "/backups/new?resource=proxy%3Acaddy&step=where", mockWorkbench],
   ["backups__new--when", "/backups/new?resource=proxy%3Acaddy&step=when", mockWorkbench],
   ["dashboard", "/dashboard", mockShell],
+  [
+    "dashboard__features",
+    "/dashboard/features",
+    (page) => mockOnboarding(page, { needsOnboarding: false }),
+  ],
   ["dashboard__configuration", "/dashboard/configuration", mockShell],
   ["dashboard__hub", "/dashboard/hub", mockShell],
   ["dashboard__link", "/dashboard/link", mockShell],

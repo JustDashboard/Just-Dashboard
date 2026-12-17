@@ -194,6 +194,7 @@ segment under `/api/v1`.
 | Audit log | `audit/` | `audit/` | `/audit` → mounted in `routes.go`, handled in `handlers_auth.go` | `audit` | `audit-ui.spec.ts`, `system-ui.spec.ts` | [`runtime-boundaries.md`](../architecture/runtime-boundaries.md) |
 | **System** | | | | | | |
 | Settings → Version | `dashboard/` | `update/` | `/dashboard` → `handlers_selfupdate.go`, which mounts everything under `/dashboard` | `selfupdate`, `version` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
+| Settings → Features | `dashboard/features/` | `lib/features.ts` | `/dashboard/features` → `handlers_features.go`, `/account/workspace` → `handlers_account.go` | `config`, `auth` | `onboarding.spec.ts` | [Shell](../frontend/shell.md) |
 | Settings → Configuration | `dashboard/configuration/` | `config/` | `/dashboard` → `handlers_selfconfig.go`, `handlers_uninstall.go` | `selfcfg`, `uninstall`, `stackports` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
 | Settings → Connect | `dashboard/link/` | `account-link/` | `/dashboard/link` → `handlers_accountlink.go` | `accountlink` | `account-link.spec.ts`, `app-domain-link.spec.ts` | [`account-link.md`](../backend/account-link.md) |
 | Settings → Connect → just-dashboard.com address | `dashboard/link/` | `account-link/` | `/dashboard/link/domain` → `handlers_appdomain.go`; `/deploy/app-domain` | `appdomain`, `accountlink/domain.go`, `proxysvc/app_domain*.go` | `app-domain-link.spec.ts`, `app-domain-deploy.spec.ts` | [`app-domains.md`](../backend/app-domains.md) |

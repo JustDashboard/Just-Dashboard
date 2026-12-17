@@ -930,6 +930,9 @@ func (s *Server) handleRenewalLog(w http.ResponseWriter, r *http.Request) error 
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	log, err := s.modules.proxy.RenewalLog(ctx)
+	if errors.Is(err, proxysvc.ErrRenewalNotScheduled) {
+		return httpx.Err(http.StatusServiceUnavailable, "renewal_not_scheduled", err.Error())
+	}
 	if err != nil {
 		return httpx.Err(http.StatusBadGateway, "renewal_log", err.Error()).Retry()
 	}

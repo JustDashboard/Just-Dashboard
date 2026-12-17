@@ -86,9 +86,18 @@ jd_enable_epel() {
  fi
 }
 
+# The installer and reruns make the same selection. An unprofiled checkout
+# predates Essentials and keeps its current toolchain.
+jd_profile_has() {
+ [[ "$1" == full || ",${1#custom:}," == *",$2,"* ]]
+}
+
 jd_install_dependencies() {
- local missing=() tool
- for tool in curl openssl certbot; do
+ local missing=() tool required=(curl openssl) profile="${1:-full}"
+ if jd_profile_has "$profile" deploy || jd_profile_has "$profile" proxy; then
+  required+=(certbot)
+ fi
+ for tool in "${required[@]}"; do
   command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
  done
  if [ "${#missing[@]}" -gt 0 ]; then
@@ -98,9 +107,10 @@ jd_install_dependencies() {
   printf 'Installing required host tools: %s\n' "${missing[*]}"
   jd_pkg_install "${missing[@]}" || return 1
  fi
- for tool in curl openssl certbot; do
+ for tool in "${required[@]}"; do
   command -v "$tool" >/dev/null 2>&1 || { printf 'Required tool is still missing: %s\n' "$tool" >&2; return 1; }
  done
+ [[ " ${required[*]} " == *" certbot "* ]] || return 0
  certbot --version || return 1
  local plugins
  plugins="$(certbot plugins --non-interactive)" || return 1
@@ -238,14 +248,20 @@ jd_host_tool_package() {
 # missing tool is installed on its own so one unavailable package does not
 # cost the others, and what could not be installed is named rather than fatal.
 jd_install_host_tools() {
- local failed=() tool package
- for tool in git git-lfs whois traceroute ip ss tc tcpdump last; do
+ local failed=() tool package profile="${1:-full}" required=(git ip ss last)
+ if jd_profile_has "$profile" git || jd_profile_has "$profile" github; then
+  required+=(git-lfs)
+ fi
+ if jd_profile_has "$profile" network; then
+  required+=(whois traceroute tc tcpdump)
+ fi
+ for tool in "${required[@]}"; do
   command -v "$tool" >/dev/null 2>&1 && continue
   package="$(jd_host_tool_package "$tool")"
   printf 'Installing host tool: %s\n' "$tool"
   jd_pkg_install "$package" && command -v "$tool" >/dev/null 2>&1 || failed+=("$tool")
  done
- if ! command -v gh >/dev/null 2>&1; then
+ if { jd_profile_has "$profile" git || jd_profile_has "$profile" github; } && ! command -v gh >/dev/null 2>&1; then
   printf 'Installing host tool: gh\n'
   jd_install_gh || failed+=(gh)
  fi

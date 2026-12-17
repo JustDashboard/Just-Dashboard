@@ -42,20 +42,12 @@ shared logo/state/controls; [shell](../shell.md#signing-in); checked by
 
 ## `/welcome`
 
-The first-run question, outside the shell, which sends a new account here after sign-in until it
-answers. Two screens: what the server is for, as big `ChoiceCard`s drawn as the products they mean,
-the five stable ones chosen in advance (Ship apps, Run databases, Work on the server, Manage
-containers, Secure the server) and Route the network last, marked *Experimental — working, still
-being tested*, every section belonging to one purpose only, with a count on the cards of what the
-server already runs, and *Continue* and *Show me everything*; then the answer — this server by name
-and distribution, and each chosen purpose with the marks of the products it means, in words
-(`server-ready.tsx`) — and a centred *Go to dashboard*. *Continue* saves the sidebar the purposes keep (`PUT /account/workspace`); *Show
-me everything* hides nothing. Every answer keeps Packages, System users and the audit log. Either
-ends the question for good; Account → Workspace changes the sections afterwards
-
-**Implementation:** `src/app/welcome/page.tsx`, `components/onboarding/welcome-flow.tsx`,
-`server-ready.tsx`, `lib/sidebar-sections.ts`; [shell](../shell.md#the-first-run-question);
-checked by `tests/browser/onboarding.spec.ts`
+The [first-run question](../shell.md#the-first-run-question) accepts the starting profile or any
+selection of permitted extras in one step. It offers three suggestions on a phone and six on
+wider screens. **All features** reveals the rest and counts any hidden custom selections.
+`components/onboarding/welcome-flow.tsx` and
+`lib/features.ts` drive the page. `tests/browser/onboarding.spec.ts` covers the choice, personal
+and server saves, and the links into sections left out of the sidebar.
 
 ## `/excalidraw`
 
@@ -164,6 +156,13 @@ brand-faced *Update*
 `update-notice.tsx`, `update-dialog.tsx`, `update-art.tsx`), `lib/release-kinds.ts` (unit-tested),
 `components/run-transcript.tsx`, self-update provider; checked by
 `tests/browser/dashboard-ui.spec.ts`
+
+## `/dashboard/features`
+
+The account can choose Essentials, Full or individual optional sections, show all tabs and
+reach the detailed Workspace editor. A local administrator can set defaults for new accounts,
+control background file indexing and open package searches for optional host tools.
+The [installer guide](../../../guides/install.md#choose-a-setup) describes the choices.
 
 ## `/dashboard/configuration`
 
@@ -379,8 +378,8 @@ Routes: `/account`, `/account/security`, `/account/sessions`, `/account/keys`, `
 `/account/users`
 
 The signed-in account as six pages under one strip. Workspace: the first-run answer after the fact —
-one line that says where it stands (*15 of 15 shown · 6 purposes*) with *Ask me again* back to
-`/welcome` at its end, then one centred column: the question's purposes, Route the network marked
+one line that says where it stands (visible sections and active purposes) with *Ask me again* back to
+`/welcome` at its end, then one centred column: the purpose shortcuts, Route the network marked
 experimental, as a grid of lit cards that throw their sections, over the rail's entries in their
 groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. No page opens on tiles or a
 picture: each figure the old readings rows gave is said by a list, a chip or a verdict (the wired
@@ -897,8 +896,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   when present (Debian's `/usr/share/<plugin>` or Arch's `/usr/share/zsh/plugins/<plugin>`), guarded so
   an account rc that already loaded one is not wrapped twice, and sets a history file, `HISTSIZE` and
   `SAVEHIST` only when the account left them unset — a bash-by-default account has no `.zshrc`, and
-  suggestions drawn from history need one. `install.sh` installs those packages and writes
-  `JD_TERMINAL_SHELL` so a fresh install has the ghost text without touching the account's login shell.
+  suggestions drawn from history need one. Full setup installs those packages and writes
+  `JD_TERMINAL_SHELL` so a fresh Full install has the ghost text without touching the account's login shell.
   Account profiles and interactive configuration still load; account dotfiles are never edited. The
   login half runs the account's own shell from `/etc/passwd` when it is a POSIX one (bash, sh, dash,
   zsh, ksh, mksh), as ssh does, and then execs the window's shell: a bash account's `~/.profile` —

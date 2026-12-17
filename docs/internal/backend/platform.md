@@ -610,8 +610,9 @@ It groups setup into four labeled stages and prints account-recovery and stack-c
 successful health verification. The terminal scripts use the built backend's isolated `--admin` mode
 for account operations and Compose for status/logs/recreation; see
 [terminal tools](../operations/terminal-tools.md) for behavior, privilege boundaries and verification.
-It installs only missing curl/OpenSSL/Certbot packages using apt, dnf, yum, apk, zypper or pacman, validates
-Certbot's HTTP authenticators and enables an existing packaged renewal timer. Package failures stop setup.
+It installs missing curl and OpenSSL using apt, dnf, yum, apk, zypper or pacman. Full or a custom
+selection with deploy or proxy also installs Certbot, validates its HTTP authenticators and enables an
+existing packaged renewal timer. Package failures stop setup.
 On Red Hat Enterprise Linux and its rebuilds (`jd_rhel_family`: Rocky, Alma, CentOS Stream, Oracle, and
 any `ID_LIKE` naming rhel or centos) Certbot lives in EPEL, so `jd_enable_epel` turns EPEL on first, each
 distribution its own way (`epel-release`, `oracle-epel-release-el<N>`, the Fedora project's rpm on RHEL),
@@ -635,14 +636,16 @@ its `ID_LIKE` names. Whichever way, a missing Compose or a Buildx older than 0.1
 fetched from Docker's releases into `/usr/local/lib/docker/cli-plugins`, which the CLI reads before the
 packages' own directories, and setup stops with a sentence naming which is missing if either still is.
 The same `jd_pkg_install` dispatch (one `apt-get update` per run) backs `jd_install_terminal_extras`,
-which `install.sh` runs when the terminal is enabled: it installs `zsh`, `zsh-autosuggestions` and
+which `install.sh` runs in Full with the terminal enabled: it installs `zsh`, `zsh-autosuggestions` and
 `zsh-syntax-highlighting` where missing and, on success, appends `JD_TERMINAL_SHELL=<zsh path>` to a fresh
 `.env`. A re-run that kept its `.env` asks first, and never touches a file that already names a shell.
 Where the manager has zsh but neither plugin (Amazon Linux, openSUSE), zsh is installed on its own and
 each plugin cloned from github.com/zsh-users at a release tag into `/usr/share/<plugin>/`, where a
 package would put it (`jd_clone_zsh_plugins`).
 That install is best effort: a failure is a warning, and the terminal opens the account's own shell.
-`jd_install_host_tools` runs on every install and re-run, before any question: the web terminal is a host
+`jd_install_host_tools` runs after the [profile choice](../../guides/install.md#choose-a-setup).
+All profiles check git, ip, ss and last. Full checks everything listed below. Custom adds the Git
+tools for git or github and the diagnostic tools for network. In particular, the web terminal is a host
 shell, so its git and the Git page's GitHub sign-in need host packages, Network → Tools runs `whois`
 and `traceroute` on the host, the Network pages read its `ip` and `ss`, and a packet capture runs its
 `tcpdump`, and Security's login history its `last`. It installs whichever of `git`, `git-lfs`, `whois`,

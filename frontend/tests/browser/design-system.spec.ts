@@ -106,6 +106,14 @@ async function mockShell(page: Page) {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, "")
     if (path === "/auth/session") return json(route, user)
+    if (path === "/dashboard/features")
+      return json(route, {
+        profile: "essentials",
+        index: false,
+        indexAvailable: true,
+        installProfile: "essentials",
+        canManage: true,
+      })
     if (path === "/updates/self") return json(route, { current: "0.6.7", latest: "0.6.7" })
     if (await answerSystemUsers(route)) return
     if (path === "/deploy/" && url.searchParams.get("view") === "fleet") {
@@ -171,6 +179,7 @@ const SURFACES = [
   "/account/keys",
   "/account/users",
   "/account/workspace",
+  "/dashboard/features",
   "/welcome",
   "/remote-desktop",
   "/remote-desktop/new",

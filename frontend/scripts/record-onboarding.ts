@@ -8,8 +8,7 @@ import { mockOnboarding } from "../tests/browser/onboarding-fixture"
  * against the onboarding fixture: a server with a project, databases and a
  * proxy, and a new account that has never been asked. The same walk as
  * `tests/browser/onboarding.spec.ts`, slowed to be watched, with the step
- * named in a caption, ending on the link from a deployment's domain into the
- * proxy the account hid.
+ * named in a caption, ending with a saved link and a search for a hidden page.
  *
  *   bun run build && bun run start --port 43117   # in another terminal
  *   bun scripts/record-onboarding.ts [directory]
@@ -85,67 +84,45 @@ try {
 
   await expect(page).toHaveURL(/\/welcome$/)
   await expect(page.getByText("4 databases here")).toBeVisible()
+  await page.evaluate(() => document.querySelector("#recording-caption")?.remove())
+  await page.mouse.move(1, 1)
+  await page.screenshot({ animations: "disabled", path: resolve(output, "welcome-1280.png") })
   await caption(
     page,
-    "2 · What is this server for?",
-    "Asked once, straight after sign-in. What the server already runs is chosen for you.",
-  )
-  await page.screenshot({ path: resolve(output, "0.7.4-question-1280.png") })
-  await pause(2600)
-  const purposes = page.getByRole("group", { name: "Purposes" })
-  await purposes.getByRole("button", { name: "Run databases" }).hover()
-  await pause(500)
-  await purposes.getByRole("button", { name: "Run databases" }).click()
-  await caption(page, "2 · What is this server for?", "Pick any number — here, just shipping apps")
-  await pause(1400)
-  await page.getByRole("button", { name: "Continue" }).hover()
-  await pause(400)
-  await page.getByRole("button", { name: "Continue" }).click()
-
-  await expect(page.getByRole("heading", { level: 1, name: "Your server is ready" })).toBeVisible()
-  await caption(
-    page,
-    "3 · The answer",
-    "Saved to the account: the server, wired to what it is for. One button left.",
+    "2 · Essentials",
+    "Suggestions reflect existing work. Pick Deployments on its own.",
   )
   await pause(1600)
-  await page.screenshot({ path: resolve(output, "0.7.4-answer-1280.png") })
-  await pause(2400)
-  await page.getByRole("button", { name: "Go to dashboard" }).click()
-
+  const extras = page.getByRole("group", { name: "Optional features" })
+  await extras.getByRole("button", { name: /Deployments/ }).click()
+  await pause(900)
+  await page.getByRole("button", { name: "Continue" }).click()
   await expect(page).toHaveURL(/\/$/)
   const rail = page.getByRole("navigation", { name: "Sidebar", exact: true })
   await expect(rail.getByRole("link", { name: "Deployments" })).toBeVisible()
+  await caption(page, "3 · Overview", "The dashboard shows only the sections you chose")
+  await pause(1800)
+  await rail.getByRole("link", { name: "Add features" }).click()
+  const backups = page.getByRole("switch", { name: "Backups", exact: true })
+  await expect(backups).toBeVisible()
+  await page.evaluate(() => document.querySelector("#recording-caption")?.remove())
+  await page.mouse.move(1, 1)
+  await page.screenshot({
+    animations: "disabled",
+    path: resolve(output, "features-1280.png"),
+    fullPage: true,
+  })
+  await caption(page, "4 · Add a feature", "Add Backups without changing anyone else’s workspace")
+  await backups.click()
+  await pause(1300)
+  const bar = page.getByRole("region", { name: "Save changes" })
+  await bar.getByRole("button", { name: /^Save/ }).click()
+  await expect(bar).toContainText("Saved")
+  await pause(1200)
   await caption(
     page,
-    "4 · The dashboard",
-    "The sidebar and the Overview hold only what this account uses",
-  )
-  await pause(3000)
-
-  // Sections are chosen one by one after the fact, on Workspace — here,
-  // Proxy & TLS goes, so the next step can follow a link into it.
-  const tile = (name: string) => page.getByRole("button", { name, exact: true })
-  await page.goto("/account/workspace")
-  await expect(tile("Proxy & TLS")).toBeVisible()
-  await caption(
-    page,
-    "5 · Change it any time",
-    "Account → Workspace: the sections one by one, or the question again",
-  )
-  await pause(1600)
-  await tile("Proxy & TLS").hover()
-  await pause(500)
-  await tile("Proxy & TLS").click()
-  await pause(900)
-  await page.getByRole("button", { name: "Save changes" }).click()
-  await pause(1600)
-  await page.screenshot({ path: resolve(output, "0.7.4-workspace-1280.png") })
-
-  await caption(
-    page,
-    "6 · A link into a hidden section",
-    "A project's domain links to its proxy site — and Proxy & TLS is hidden",
+    "5 · A link into a hidden section",
+    "Open a project’s proxy site from its domain",
   )
   await page.goto("/deploy/7/settings/domains")
   const site = page.getByRole("link", { name: "just-dashboard-env-12.conf" })
@@ -159,14 +136,14 @@ try {
   await expect(note).toBeVisible()
   await caption(
     page,
-    "7 · It still opens",
+    "6 · It still opens",
     "The rail goes into Proxy & TLS to say where you are, and that it is hidden",
   )
   await pause(1200)
   await note.getByRole("button", { name: "Show it" }).hover()
   await pause(2400)
 
-  await caption(page, "8 · Search reaches every page", "Ctrl+K → certificates")
+  await caption(page, "7 · Search reaches every page", "Ctrl+K → certificates")
   await page.keyboard.press("Control+k")
   const dialog = page.getByRole("dialog", { name: "Command palette" })
   const input = dialog.getByRole("combobox", { name: "Search dashboard" })
@@ -179,7 +156,7 @@ try {
 } finally {
   const video = page.video()
   await context.close()
-  if (video) await rename(await video.path(), resolve(output, "0.7.4-onboarding.webm"))
+  if (video) await rename(await video.path(), resolve(output, "onboarding.webm"))
   await rm(raw, { recursive: true, force: true })
   await browser.close()
 }

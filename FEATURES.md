@@ -10,6 +10,9 @@
 
 </div>
 
+[Essentials, Full and Custom](docs/guides/install.md#choose-a-setup) give you different starting
+workspaces. Open **Settings → Features** to add individual pages and choose how many tabs to show.
+
 <table>
 <tr>
 <td width="25%" valign="top"><b>Readings and controls</b><br><sub>See what the server is doing through live readings, recorded events and logs. Open the owning controls to review and apply a change.</sub></td>

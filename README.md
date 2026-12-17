@@ -7,7 +7,7 @@
 Deploy apps, run Docker, manage databases, shape the network, open a real shell and keep it all
 backed up, behind one login that lives on your private network.
 
-**Version 0.9.24** · Free and self-hosted · AGPL-3.0
+**Version 0.9.25** · Free and self-hosted · AGPL-3.0
 
 [![Install](https://img.shields.io/badge/Install-CAE9FF?style=for-the-badge&logoColor=141414)](#install)
 [![Features](https://img.shields.io/badge/Features-1f2328?style=for-the-badge)](FEATURES.md)
@@ -44,7 +44,12 @@ git clone --depth 1 --single-branch --branch main https://github.com/JustDashboa
 cd Just-Dashboard && sudo ./install.sh
 ```
 
-The installer asks how you will reach the dashboard, then does the rest and prints how to get in:
+New installs start with **Essentials** for monitoring, Docker, files, terminal, security and
+administration. Choose **Full** for all pages and extra host tools, or **Custom** for individual
+features. You can change your workspace at any time in **Settings → Features**.
+[Compare the setups](docs/guides/install.md#choose-a-setup).
+
+Choose how you will reach the dashboard. Setup prints the address and sign-in instructions.
 
 - **Tailscale (default):** the machine stays invisible to the internet, and the dashboard answers at
   `https://your-box.tailnet-name.ts.net:8443` with a real certificate.
@@ -59,12 +64,11 @@ second has not.
 
 ### Tested and working
 
-Each release was installed from scratch and then used, on 28 November 2026, at commit `286fb9504`. On a
-fresh x86_64 machine of each one, `sudo ./install.sh` ran with the answers a person gives, choosing
-SSH-tunnel access. Then the run signed in to the dashboard, called the 331 read-only API routes that
-take no ID, ran a command in the web terminal, restarted the machine and did all of it again. Nothing
-was fixed by hand along the way. [`scripts/verify-distros/run.sh`](scripts/verify-distros/run.sh) is
-the run, and anyone can repeat it.
+On 17 December 2026, we tested Essentials at commit [`64af62cfc`](https://github.com/JustDashboard/Just-Dashboard/commit/64af62cfcccd2609cca7f5fef41bfb0290d75ad9)
+on a fresh x86_64 machine for each of the 24 releases below. The [distribution test](scripts/verify-distros/run.sh)
+ran `sudo ./install.sh` with SSH-tunnel access, signed in, called the 340 read-only API routes
+that take no ID and ran a command in the web terminal. It then restarted each machine and
+repeated the checks. All 24 passed. Alpine and Devuan stopped before setup because they lack systemd.
 
 | Distribution | Releases |
 | --- | --- |
@@ -84,19 +88,13 @@ the run, and anyone can repeat it.
 | **Arch Linux** | Rolling |
 | **Manjaro** | Rolling |
 
-- **One list was missing on the newest releases in this run.** Debian 13, Ubuntu 26.04, Kali,
-  Parrot, deepin and openSUSE no longer keep the server's own file of failed sign-in attempts, so
-  the failed sign-in list under Security → Logins was unavailable there. Since this run, the
-  dashboard reads those attempts from the system journal or the auth log instead; that reading has
-  not been through this run yet. Signing in to the dashboard, the login history and the rest of the
-  run worked.
-- **What the run did not do:** deploy an app, create a database or change anything else on the server,
-  or set up access through Tailscale.
-- **How the machines were made:** each was the release's official image booting its own systemd, with its
-  own Docker inside. They ran on one host with Linux 6.8, so the run covers each distribution's
-  packages, init and tools, not its kernel. Docker Hub was reached through a local cache of the same
-  images, and Tumbleweed's packages through openSUSE's own CDN, after one of the mirrors its redirector
-  picks at random stalled two runs.
+- **Optional network tools.** On Fedora, CentOS Stream, Rocky Linux, AlmaLinux and Oracle Linux,
+  traffic shaping reported that `tc` was missing on both releases tested. Choose Full or include
+  Network in Custom to have setup try to install it. On an existing server, look for `iproute-tc`
+  in Packages. The failed sign-in history under Security → Logins was available on all 24 releases.
+- **Scope.** The run used each release’s image with its own systemd and Docker, a local Docker Hub
+  cache and a shared Linux 6.8 kernel. It covered the distributions’ packages, init systems and tools.
+  It did not test their individual kernels, Tailscale access, deploying an app or creating a database.
 
 ### Should work, not tested
 

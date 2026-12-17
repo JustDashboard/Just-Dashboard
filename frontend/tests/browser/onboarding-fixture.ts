@@ -43,10 +43,18 @@ import { showcaseHandler } from "./proxy-fixtures"
 export async function mockOnboarding(
   page: Page,
   {
+    profile = "essentials",
+    canManage = true,
     signedIn = true,
     needsOnboarding = true,
     hiddenSections = [] as string[],
-  }: { signedIn?: boolean; needsOnboarding?: boolean; hiddenSections?: string[] } = {},
+  }: {
+    profile?: string
+    canManage?: boolean
+    signedIn?: boolean
+    needsOnboarding?: boolean
+    hiddenSections?: string[]
+  } = {},
 ) {
   await mockProject(page)
 
@@ -100,7 +108,18 @@ export async function mockOnboarding(
     return json(route, me())
   })
 
-  return { account, saved }
+  const defaults = {
+    profile,
+    index: profile === "full",
+    indexAvailable: true,
+    installProfile: profile,
+    canManage,
+  }
+  await page.route("**/api/v1/dashboard/features", (route) => {
+    if (route.request().method() === "PUT") Object.assign(defaults, route.request().postDataJSON())
+    return json(route, defaults)
+  })
+  return { account, saved, defaults }
 }
 
 function apiPath(route: Route) {

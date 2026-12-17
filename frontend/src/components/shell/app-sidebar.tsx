@@ -3,11 +3,12 @@
 import { useEffect, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronLeft, ChevronRight, EyeOff, MagnifyingGlass } from "@/components/icons"
+import { ChevronLeft, ChevronRight, EyeOff, MagnifyingGlass, Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
 import { useProxyStatusRead } from "@/components/proxy/proxy-context"
+import { EXTRA_VIEWS } from "@/lib/features"
 import { sectionOf, type SectionKey } from "@/lib/sidebar-sections"
 import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
@@ -261,6 +262,7 @@ export function AppSidebar() {
   const collapsed = state === "collapsed"
   const scope = useNavScopeValue()
   const { hidden } = useHiddenSections()
+  const [expandedPanel, setExpandedPanel] = useState<string | null>(null)
   const hub = useShellHub()
   const here = sectionOf(pathname)
 
@@ -410,6 +412,20 @@ export function AppSidebar() {
               ),
             )
             if (items.length === 0) return null
+            const groupKey = `${panel.key}:${index}`
+            const expanded = expandedPanel === groupKey
+            const compact = !panel.root && hidden.has(EXTRA_VIEWS) && items.length > 5
+            const main = compact
+              ? items.filter(
+                  (item, i) =>
+                    i < 4 ||
+                    item.pending ||
+                    ("section" in item
+                      ? navOwns(item.section, pathname)
+                      : navCurrent(item.href, hrefs, pathname)),
+                )
+              : items
+            const visible = expanded ? items : main
             return (
               // A labelled group stands 20px below the one before it, as the
               // Hub's do, so the gap says where one shelf ends before the label
@@ -433,7 +449,7 @@ export function AppSidebar() {
                 )}
                 <SidebarGroupContent>
                   <SidebarMenu className="gap-px">
-                    {items.map((item) =>
+                    {visible.map((item) =>
                       "section" in item ? (
                         <NavRow
                           key={item.href ?? item.title}
@@ -459,11 +475,31 @@ export function AppSidebar() {
                         />
                       ),
                     )}
+                    {main.length < items.length && (
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          aria-expanded={expanded}
+                          onClick={() => setExpandedPanel(expanded ? null : groupKey)}
+                        >
+                          {expanded ? "Fewer pages" : "More pages"}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )}
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
             )
           })}
+          {panel.root && hidden.size > 0 && (
+            <SidebarGroup className="p-0 pt-5">
+              <SidebarMenu>
+                <NavRow
+                  item={{ title: "Add features", href: "/dashboard/features", icon: Plus }}
+                  active={false}
+                />
+              </SidebarMenu>
+            </SidebarGroup>
+          )}
         </nav>
       </SidebarContent>
 

@@ -82,6 +82,11 @@ log window's presets (`logs/time-window.tsx`), each with its own case in `forced
 
 ## ViewTabs
 
+With `CompactViews` enabled, a page-size `ViewTabList` with more than five choices shows its first
+four (or its designated primary views), plus the current tab and any tab with a status dot.
+More tabs reveals the rest in place, without changing the selected view. The container page
+keeps Overview, Logs, Configuration and Shell when available. Smaller pane strips stay as they are.
+
 The strip of a page's views, on Radix Tabs: the arrow keys move along it, Home and End reach its
 ends, the focus roves, and each tab names the panel it shows.
 
