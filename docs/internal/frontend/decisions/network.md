@@ -6,6 +6,17 @@ and are moved here verbatim, under a heading per page. They are history: a rule 
 disagree, the standard wins.
 
 
+## One Network item at full width (0.9.26)
+
+Opening a container under Traffic repeated the ranked container list between navigation and the
+chart. A server with just one VPN tunnel still gave that same space to the one tunnel already open.
+The eleven Network detail pages now use `DetailPage` without a second list, Previous or Next, or
+Alt+↑/↓. The address still selects the item and view. Back returns to the containing list or, for
+a peer, to its tunnel. Devices keep their tabs and forms. Saved runs keep the compatible baselines
+inside Compare. The separate Tools workbench keeps the picker that selects a diagnostic.
+
+The item lists and keyboard shortcuts described in older decisions below ended with this change.
+
 ## No wiring pictures (0.9.22, #721)
 
 On 13 Dec 2026 the operator settled that no page draws boxes joined by lines to say what connects to
@@ -377,7 +388,7 @@ list beside a key-and-value inspector. The tiles went where each figure is said 
 identity line (what is capturing or running as its state; how many are kept, the packet data in
 bytes, the retention as its facts) and on the list's filter chips, which count the run states the
 tiles counted. The inspector became a page for one item on the process page's shape
-(`components/network/capture-page.tsx`, `run-page.tsx`, the rail in `item-rail.tsx`): a capture is
+(`components/network/capture-page.tsx`, `run-page.tsx`, previously `item-rail.tsx` (removed)): a capture is
 drawn as the interface it listens on, with its interface, filter and file as a `WireFlow` picture
 and its seventeen facts on a second view; a run's result is drawn by the tool's own renderer, with
 Compare, History and Details as views. A row's verbs are words behind its menu, its state stands in

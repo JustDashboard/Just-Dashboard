@@ -8,6 +8,19 @@ files that own it and the specs that check it.
 Routes: `/deploy`, `/deploy/notifications`, `/deploy/credentials`, `/deploy/variables`,
 `/deploy/drains`, `/deploy/templates`, `/deploy/new`, `/deploy/[id]` and project subpages
 
+**Release comparisons.** A release's menu on Deployments or on a run opens
+`/deploy/[id]/deployments/compare?environment=<id>&from=<id>&to=<id>`. Both releases are fixed
+when the link is made. The page reads the named environment independently of the project's
+current environment switch. A missing pair shows an unavailable state. Secret values appear only
+as digests. Back returns to Deployments or to the run named by the optional `run` parameter
+(`comparison-address.ts`, `release-comparison-page.tsx`). Opening a comparison from the history
+keeps the originating run, environment, filter and page depth in memory. On return, Deployments
+re-reads older pages as needed and focuses the row. A missing row stops the search after at most
+one page beyond the old depth. Both pages use `useStandaloneProjectNav`
+in `project-shell.tsx` to keep project navigation available outside the layout. A preview
+environment opens at full width with a link back to Automation. Preview and DNS record pages
+keep shortcut help beside Back on desktop.
+
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for
 production or — through the header's environment switch — staging, with Add staging, Promote,
@@ -116,14 +129,14 @@ under *Container access* (none, every one, a number or named, and whether previe
 and refused line by line in the unit-tested `runtime-flags-model.ts` before a save and under the
 field the server's refusal names after one (`settings/runtime.tsx`,
 `tests/browser/deploy-runtime-flags.spec.ts`). Domains settings give each saved domain *Open the DNS
-record*: a sheet that reads the dry run of `GET /deploy/{id}/domains/{domain}/dns-record` once as it
+record*. Its page reads the dry run of `GET /deploy/{id}/domains/{domain}/dns-record` once as it
 opens — where the record stands, each set as the line to copy beside what the zone holds now, the
 zone and provider whose saved DNS credentials write it, and who created what is managed here and
 when — with one button in the dry run's words, *Create the record*, *Correct the record* or *Replace
 the record* (which sends `replace`), and a refusal as a notice naming what stands in the way, under
 the records to create by hand, leading to Certificates where a saved token is the answer; a run's
 `dns_record_writable` finding offers *Create the record*, which opens that record's page,
-`/deploy/<id>/settings/domains/record/<hostname>` with the project's domains as its rail (the old
+`/deploy/<id>/settings/domains/record/<hostname>` with a link back to Domains (the old
 `?record=` address on Domains redirects there; `settings/dns-record-page.tsx`, its words and address
 in the unit-tested `dns-record-model.ts`;
 [DNS records](../../deployments/dns-records.md)).

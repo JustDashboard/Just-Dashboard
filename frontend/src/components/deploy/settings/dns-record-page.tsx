@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { Globe, Warning } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -12,13 +12,11 @@ import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentDNSRecordPlan } from "@/lib/types"
 import { BackLink } from "@/components/page"
 import { Well } from "@/components/panel"
-import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { StepArrows, stepCommands, useSiblingSteps } from "@/components/detail-page"
-import { Workspace } from "@/components/workspace/workspace"
+import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useProject } from "@/components/deploy/project-context"
 import {
   byHand,
@@ -28,7 +26,6 @@ import {
   managedLine,
   opensCertificates,
   recordButton,
-  recordHref,
   recordState,
   refusalTitle,
   setLine,
@@ -43,8 +40,7 @@ import {
  *
  * It was a sheet over the Domains settings until 0.9.22, opened by
  * `?record=`, which now lands here. It is a page in the project's frame, with
- * the way back to Domains and from `xl` the project's other saved names beside
- * it as a rail; on a phone it is the one pane.
+ * the way back to Domains and room for the whole record.
  *
  * Opening it asks the server for the dry run: A and AAAA to this server's
  * public addresses, or for a name served through Cloudflare Tunnel a proxied
@@ -63,69 +59,24 @@ export function DNSRecordPage() {
   const hostname = decodeSegment(params.hostname)
   const projectId = project.projectId
   const back = `/deploy/${projectId}/settings/domains`
-  const names = (project.configuration?.domains ?? []).map((domain) => domain.hostname)
-  const router = useRouter()
-  const current = names.find((name) => name.toLowerCase() === hostname.toLowerCase())
-  // The arrows and Alt+↑/↓ walk the rail's names, as on every detail page;
-  // on a phone, where the rail is not drawn, they are the way to the next.
-  const steps = useSiblingSteps(names, current, (name) => router.push(recordHref(projectId, name)))
 
   return (
-    <Workspace
-      name="DNS record"
-      stateKey="deploy.dns-record"
-      commands={stepCommands("domain", steps)}
-    >
-      <div className="grid min-w-0 items-start gap-x-6 gap-y-4 xl:grid-cols-[auto_minmax(0,1fr)]">
-        {/* The item before the rail in the document, the rail first on screen. */}
-        <div className="min-w-0 space-y-5 xl:col-start-2 xl:row-start-1">
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <p className="text-hint text-muted-foreground">
-              <BackLink href={back}>Domains</BackLink>
-            </p>
-            <StepArrows what="domain" previous={steps.previous} next={steps.next} />
-          </div>
-          {can("system.admin") ? (
-            <DNSRecord key={hostname} projectId={projectId} hostname={hostname} />
-          ) : (
-            <NeedsAdmin
-              what="DNS records"
-              why="A record is read and written with the DNS credentials saved under Certificates."
-            />
-          )}
+    <Workspace name="DNS record" stateKey="deploy.dns-record">
+      <div className="min-w-0 space-y-5">
+        <div className="flex items-center justify-between gap-2 text-hint text-muted-foreground">
+          <BackLink href={back}>Domains</BackLink>
+          <span className="max-sm:hidden">
+            <WorkspaceHelp />
+          </span>
         </div>
-        <Rail
-          slot="dns-record-rail"
-          label="Domains"
-          className="xl:sticky xl:top-4 xl:col-start-1 xl:row-start-1 xl:max-h-[calc(100dvh-12rem)] xl:self-start"
-          caption={
-            !project.configuration
-              ? "Reading the domains…"
-              : `${names.length} ${names.length === 1 ? "name" : "names"}`
-          }
-          rows={names}
-          keyOf={(name) => name}
-          current={(name) => name.toLowerCase() === hostname.toLowerCase()}
-          loading={!project.configuration}
-          row={(name, on) => (
-            <RailRow
-              item={name}
-              name={name}
-              current={on}
-              href={recordHref(projectId, name)}
-              mark={
-                <span className="flex size-7 items-center justify-center rounded-md border bg-card text-muted-foreground">
-                  <Globe aria-hidden className="size-4" />
-                </span>
-              }
-            >
-              <RailName current={on} mono>
-                {name}
-              </RailName>{" "}
-              <RailLine>DNS record</RailLine>
-            </RailRow>
-          )}
-        />
+        {can("system.admin") ? (
+          <DNSRecord key={hostname} projectId={projectId} hostname={hostname} />
+        ) : (
+          <NeedsAdmin
+            what="DNS records"
+            why="A record is read and written with the DNS credentials saved under Certificates."
+          />
+        )}
       </div>
     </Workspace>
   )

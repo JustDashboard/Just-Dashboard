@@ -2,20 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { Fact, FactLine } from "@/components/fact-line"
 import { ArrowCircleUp, ArrowRight, Download, Puzzle, Trash } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
-import { bytes, plural } from "@/lib/format"
+import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { HostInfo, Job, PackageDetail, PackageInventory, PackageUsage } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { JobConsole, useJobConsole } from "@/components/job-console"
-import { DetailPage, useDetailTab, useSiblingSteps, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
+import { StaleNotice } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -32,7 +33,6 @@ import {
   packageProduct,
   sectionGlyph,
 } from "@/components/packages/marks"
-import { PackageRail, type RailPackage } from "@/components/packages/package-rail"
 import {
   PackageDepends,
   PackageFiles,
@@ -43,7 +43,6 @@ import {
   installedLookup,
   needsOf,
 } from "@/components/packages/package-views"
-import { usePackageFilter } from "@/components/packages/use-package-filter"
 import { decodeSegment } from "@/lib/route-params"
 
 const BACK = { href: "/packages", label: "Packages" }
@@ -77,32 +76,23 @@ type Reading = {
  * each; Log the package manager's own record, narrowed to it. There is no
  * changelog view because no manager is asked for one.
  *
- * The installed list stays beside it from `xl` (`PackageRail`) with the
- * list's own search, scope and order, Alt+↑ and Alt+↓ walk it, and the view
- * on screen goes with you. On a phone the page is the one pane, with the way
- * back and the same two arrows.
- *
  * A verb's output is read here: the console opens under the identity line and
  * the package is read again when the run ends, so the line that said "Not
  * installed" says "Installed" without leaving.
  */
 export function PackagePage() {
   const params = useParams<{ name: string }>()
-  const router = useRouter()
   const name = decodeSegment(params.name)
   const [tab, setTab] = useDetailTab(PACKAGE_TABS, { remember: "packages.page.tab" })
   const hrefFor = useCallback((next: string) => packageHref(next, tab), [tab])
 
-  const inventory = usePoll(
-    (signal) => get<PackageInventory>("/packages/", undefined, signal),
-    120000,
-  )
-  const filter = usePackageFilter(inventory.data)
-  const steps = useSiblingSteps(
-    filter.rows.map((p) => p.name),
-    name,
-    (next) => router.push(hrefFor(next)),
-  )
+  const inventory = usePoll(async (signal) => {
+    const answer = await get<PackageInventory>("/packages/", undefined, signal)
+    // A failed package-manager read returns an empty list with a reason.
+    // It cannot tell us that every dependency is missing.
+    if (answer.error) throw new Error(answer.error)
+    return answer
+  }, 120_000)
 
   // The two reads are fired together rather than the usage one waiting for the
   // detail: they are independent on the server and the manual is the slower of
@@ -133,68 +123,21 @@ export function PackagePage() {
 
   const refreshReading = reading.refresh
   const refreshInventory = inventory.refresh
-  const console_ = useJobConsole({
-    onSuccess: () => {
-      refreshReading()
-      refreshInventory()
-    },
-  })
-
-  const railCurrent: RailPackage | undefined =
-    reading.data?.name === name
-      ? {
-          name,
-          version: reading.data.detail.installedVersion,
-          section: reading.data.detail.section,
-          summary: reading.data.detail.summary,
-          size: reading.data.detail.installed ? reading.data.detail.size : undefined,
-        }
-      : undefined
-  const narrowed = filter.narrowed
-  const caption = inventory.data
-    ? `${
-        filter.query || narrowed || filter.rows.length !== filter.total
-          ? `${filter.rows.length.toLocaleString()} of ${filter.total.toLocaleString()}`
-          : plural(filter.total, "package")
-      }${narrowed ? ` · ${narrowed}` : ""}${filter.bySize ? " · largest first" : ""}`
-    : "Reading the packages…"
-
-  const frame: Frame = {
-    steps,
-    refresh: () => {
-      reading.refresh()
-      inventory.refresh()
-    },
-    rail: (
-      <PackageRail
-        packages={filter.rows}
-        current={name}
-        currentPackage={railCurrent}
-        loading={inventory.loading}
-        error={inventory.data ? undefined : inventory.error}
-        onRetry={inventory.refresh}
-        query={filter.query}
-        onQuery={filter.setQuery}
-        filtered={Boolean(narrowed)}
-        onClearFilters={() => {
-          filter.setScope("all")
-          filter.setSoftware("")
-        }}
-        caption={caption}
-        hrefFor={hrefFor}
-      />
-    ),
-  }
+  const refresh = useCallback(() => {
+    refreshReading()
+    refreshInventory()
+  }, [refreshReading, refreshInventory])
+  const console_ = useJobConsole({ onSuccess: refresh })
 
   // Keyed, so another package opens on its own state, never on this one's
   // pending install.
   return (
     <PackageMain
       key={name}
-      frame={frame}
+      refresh={refresh}
       name={name}
       reading={reading}
-      inventory={inventory.data}
+      inventory={inventory}
       console_={console_}
       tab={tab}
       setTab={setTab}
@@ -203,17 +146,13 @@ export function PackagePage() {
   )
 }
 
-/** What every state of the page hands the shared frame. */
-type Frame = { steps: { previous: Step; next: Step }; refresh: () => void; rail: React.ReactNode }
-
-/** The package's detail frame: the way back, the walk and the rail (`DetailPage`). */
 function PackageFrame({
-  frame,
+  refresh,
   title,
   identity,
   children,
 }: {
-  frame: Frame
+  refresh: () => void
   title: string
   identity?: React.ReactNode
   children: React.ReactNode
@@ -221,13 +160,10 @@ function PackageFrame({
   return (
     <DetailPage
       name="Package"
-      what="package"
       stateKey="package.page"
-      refresh={frame.refresh}
-      steps={frame.steps}
+      refresh={refresh}
       back={BACK}
       title={title}
-      rail={frame.rail}
       identity={identity}
     >
       {children}
@@ -236,19 +172,19 @@ function PackageFrame({
 }
 
 function PackageMain({
-  frame,
+  refresh,
   name,
   reading,
-  inventory,
+  inventory: inventoryPoll,
   console_,
   tab,
   setTab,
   hrefFor,
 }: {
-  frame: Frame
+  refresh: () => void
   name: string
-  reading: ReturnType<typeof usePoll<Reading>>
-  inventory?: PackageInventory
+  reading: PollState<Reading>
+  inventory: PollState<PackageInventory>
   console_: ReturnType<typeof useJobConsole>
   tab: PackageTab
   setTab: (tab: string) => void
@@ -270,6 +206,7 @@ function PackageMain({
   const host = usePoll((signal) => get<HostInfo>("/system/host", undefined, signal), 0, [], {
     key: "/system/host",
   }).data
+  const inventory = inventoryPoll.data
   const installedOf = useMemo(() => installedLookup(inventory?.packages), [inventory])
   const row = installedOf(name)
 
@@ -349,7 +286,7 @@ function PackageMain({
   if (error) {
     const notFound = error instanceof ApiError && [400, 404].includes(error.status)
     return (
-      <PackageFrame frame={frame} title={name || "Package"}>
+      <PackageFrame refresh={refresh} title={name || "Package"}>
         {notFound ? (
           <EmptyState
             icon={Puzzle}
@@ -378,6 +315,7 @@ function PackageMain({
   const canRemove = canInstall && can("destructive")
   const upgradable = detail?.upgradable
   const security = Boolean(upgradable && row?.security)
+  const unknownUpdate = !inventory && inventoryPoll.error
   const verbs: Verb[] =
     detail?.installed && !detail.protected && canRemove
       ? [
@@ -423,7 +361,7 @@ function PackageMain({
 
   return (
     <PackageFrame
-      frame={frame}
+      refresh={refresh}
       title={name}
       identity={
         <>
@@ -457,7 +395,13 @@ function PackageMain({
                   {upgradable && (
                     <Status
                       verdict={security ? "warning" : "notice"}
-                      label={security ? "Security update" : "Update available"}
+                      label={
+                        unknownUpdate
+                          ? "Update type unknown"
+                          : security
+                            ? "Security update"
+                            : "Update available"
+                      }
                       className="text-body"
                     />
                   )}
@@ -488,8 +432,7 @@ function PackageMain({
               // under the line do not move when it lands. One line from `sm`: the
               // version it is at and the one an update lands on, its size, then
               // what it is, which gives way. On a phone the description goes
-              // under the figures. Beside the rail at 1280 the line has under
-              // 500px, which is why how it came to be installed is in About.
+              // under the figures.
               <span className="flex w-full min-w-0 flex-col gap-y-1 sm:flex-row sm:items-center sm:gap-x-3">
                 <FactLine nowrap className="sm:shrink-0">
                   {/* A flex row, as the line it was: the version in mono and the
@@ -548,6 +491,21 @@ function PackageMain({
         </>
       }
     >
+      {inventoryPoll.error &&
+        (inventory ? (
+          <StaleNotice
+            reading="package inventory"
+            error={inventoryPoll.error}
+            lastSuccess={inventoryPoll.lastSuccess}
+            refresh={inventoryPoll.refresh}
+          />
+        ) : (
+          <ErrorState
+            what="the package inventory"
+            error={inventoryPoll.error}
+            onRetry={inventoryPoll.refresh}
+          />
+        ))}
       <Tabs value={tab} onValueChange={setTab} className="gap-0">
         <ViewTabList
           label={`Views of ${name}`}

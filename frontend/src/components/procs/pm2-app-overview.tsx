@@ -362,8 +362,7 @@ function AppReadings({ app, lead, reading, uptime }: PM2OverviewProps) {
   const stopped = <NoReading>Not running</NoReading>
   return (
     <Section title="What it takes">
-      {/* One column until the page is wide: beside the rail a half-width line
-          has no room left for its sentence. */}
+      {/* Each reading needs room for a sentence before two can share a row. */}
       <ReadingLines data-testid="pm2-readings" className="xl:grid-cols-1 2xl:grid-cols-2">
         <ReadingLine
           mark={

@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import {
   firewall,
@@ -412,35 +413,26 @@ test("namespaces keep a failed item visible and open as their own page", async (
 })
 
 test.describe("a namespace's page", () => {
-  test("has the namespaces as its rail from xl, and walks them with the view kept", async ({
-    page,
-  }) => {
+  test("a namespace keeps the full width and the routes view", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await mockNetwork(page)
     await page.goto("/network/interfaces/namespaces/named/lab?tab=routes")
-    const rail = page.getByRole("navigation", { name: "Namespaces" })
-    await expect(rail).toBeVisible()
-    await expect(rail.getByRole("link", { name: "lab", exact: true })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await expect(page.getByRole("region", { name: "About lab" })).toContainText("a named namespace")
+    await expect(page.getByRole("tab", { name: /^Routes/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
     )
-    // Named ones first, then each container's, as the Interfaces page lists them.
-    const keys = await rail
-      .locator("[data-workspace-item]")
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-workspace-item")))
-    expect(keys).toEqual(["named:lab", "container:postgres", "container:proxy"])
-    const heights = await rail
-      .locator("[data-workspace-item]")
-      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height))
-    expect(new Set(heights).size).toBe(1)
-
-    await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/namespaces\/container\/postgres\?tab=routes$/)
+    const back = await expectNetworkDetail(page, "namespace", "Interfaces")
+    await back.click()
+    await expect(page.getByRole("link", { name: "Inspect lab" })).toBeVisible()
+    await page.goto("/network/interfaces/namespaces/container/postgres?tab=routes")
     await expect(page.getByRole("region", { name: "About postgres" })).toContainText(
       "a container's namespace",
     )
-    await page.getByRole("button", { name: "Previous namespace" }).click()
-    await expect(page).toHaveURL(/\/namespaces\/named\/lab\?tab=routes$/)
+    await expect(page.getByRole("tab", { name: /^Routes/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
   })
 
   test("is one pane on a phone, with no rail and nothing scrolled sideways", async ({ page }) => {
@@ -452,8 +444,34 @@ test.describe("a namespace's page", () => {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
-    await page.getByRole("button", { name: "Next namespace" }).click()
-    await expect(page).toHaveURL(/\/namespaces\/container\/proxy$/)
+    await expectNetworkDetail(page, "namespace", "Interfaces")
+  })
+
+  test("keeps the routes and the question while the namespace list is retried", async ({
+    page,
+  }) => {
+    await mockNetwork(page)
+    await page.route(
+      "**/api/v1/network/namespaces",
+      (route) => json(route, { error: { code: "unavailable", message: "ip netns failed" } }, 503),
+      { times: 1 },
+    )
+    await page.goto("/network/interfaces/namespaces/named/lab?tab=routes")
+    const about = page.getByRole("region", { name: "About lab" })
+    const actions = about.getByRole("button", { name: "More actions for lab" })
+    const failure = page.getByRole("alert").filter({ hasText: "Could not read the namespace list" })
+    await expect(failure).toContainText("ip netns failed")
+    await expect(about).toContainText("List unavailable")
+    await expect(about).not.toContainText("Not listed")
+    await expect(actions).toHaveCount(0)
+    await expect(page.getByRole("table", { name: "Namespace routes" })).toContainText("default")
+    await page.getByLabel("Route to").fill("1.1.1.1")
+    await failure.getByRole("button", { name: "Try again" }).click()
+    await expect(failure).toHaveCount(0)
+    await expect(about).toContainText("made here")
+    await expect(page.getByLabel("Route to")).toHaveValue("1.1.1.1")
+    await actions.click()
+    await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible()
   })
 
   test("says a namespace that is not there, with the way back", async ({ page }) => {

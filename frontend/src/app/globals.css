@@ -781,7 +781,7 @@
   --grid-template-columns-start-main: auto minmax(0, 1fr);
   --grid-template-columns-start-main-end: auto minmax(0, 1fr) auto;
   --grid-template-rows-fill: minmax(0, 1fr);
-  --width-rail: 18rem; /* a page's list rail */
+  --width-rail: 18rem; /* the source catalogue */
   --width-inspector: 22rem; /* the column of facts beside a workbench */
   /* A workbench well inside a reading page: tall enough to work in, never
      taller than the screen. svh, so a phone's toolbars do not resize it. */
@@ -866,7 +866,7 @@
   --breakpoint-sm: 40rem; /* 640 — a field row stops stacking */
   --breakpoint-md: 48rem; /* 768 — the sidebar appears */
   --breakpoint-lg: 64rem; /* 1024 — a workbench shows its side column */
-  --breakpoint-xl: 80rem; /* 1280 — a detail page shows its sibling rail */
+  --breakpoint-xl: 80rem; /* 1280 — a detail page holds the identity above the scrolling body */
   --breakpoint-2xl: 96rem; /* 1536 — a second readings column */
 }
 

@@ -15,7 +15,7 @@ import { useHubSession } from "@/components/network/hub-session"
 
 import { tunnelHref } from "./tunnel-reading"
 
-/** The tunnels removed from here, read once a minute: the VPN page's list and a tunnel page's rail. */
+/** The tunnels removed from here, read once a minute: the VPN list and a removed tunnel’s restore action. */
 export function useArchive(enabled = true) {
   return usePoll<WGArchived[]>(
     (signal) => get("/network/vpn/archive", undefined, signal),

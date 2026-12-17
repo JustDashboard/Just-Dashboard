@@ -26,10 +26,7 @@ export function useDevices() {
   return { links, live, devices }
 }
 
-/**
- * The list's filter, kept for the tab: the rail beside a device walks the
- * list as it was left, and going back finds it the same.
- */
+/** Returning from a device restores the list’s filter for this tab. */
 export function useDeviceFilter() {
   const [everything, setEverything] = useSessionState("network.interfaces.everything", false)
   const [query, setQuery] = useSessionState("network.interfaces.query", "")

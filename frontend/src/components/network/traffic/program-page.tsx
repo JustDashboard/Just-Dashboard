@@ -2,19 +2,15 @@
 
 import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
-import { useMemo } from "react"
-import { useParams, useRouter, useSearchParams } from "next/navigation"
+import { useParams, useSearchParams } from "next/navigation"
 import { ApiError, get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { EBPFProgramDetail } from "@/lib/network/traffic"
-import type { EBPFView } from "@/lib/types"
-import { useSessionState } from "@/lib/view-state"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Code } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogo } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -30,10 +26,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-import { programHref, programId, trafficHref } from "./address"
+import { programId, trafficHref } from "./address"
+import { spanFromParams } from "./span"
 import { FactGroups, FactRowHeld } from "./facts"
-import { DetailPage, useSiblingSteps } from "@/components/detail-page"
-import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
+import { DetailPage } from "@/components/detail-page"
 
 const num = (value: number) => value.toLocaleString()
 
@@ -44,126 +40,27 @@ const num = (value: number) => value.toLocaleString()
  * statistics, what one run costs on average. The dashboard's own observer is
  * named as such.
  *
- * It was a sheet over the Traffic page. A program on a busy host is attached
- * to dozens of cgroups and holds a table of maps, which is more than a glance
- * and wants the page's width; the programs it was picked from are the rail
- * from `xl`, narrowed to the type the list was narrowed to (`?type=`).
+ * The program type belongs to the list. Carry it back in the address so
+ * the list can check it against its current inventory.
  */
 export function EBPFProgramPage() {
   const params = useParams<{ id: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const id = programId(params.id)
-  const asked = search.get("type") ?? undefined
-  const [query, setQuery] = useSessionState("network.traffic.programs.query", "")
-  const list = usePoll<EBPFView>((signal) => get("/network/ebpf", undefined, signal), 30_000)
-  const type = list.data?.byType.some((t) => t.type === asked) ? asked : undefined
-  const programs = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return (list.data?.programs ?? []).filter(
-      (p) =>
-        (!type || p.type === type) &&
-        (!needle ||
-          (p.name ?? "").toLowerCase().includes(needle) ||
-          p.type.toLowerCase().includes(needle) ||
-          String(p.id).includes(needle)),
-    )
-  }, [list.data, query, type])
-  const open = (next: number) => router.push(programHref(next, type))
-  const step = useSiblingSteps(
-    programs.map((p) => p.id),
-    id,
-    open,
-  )
+  const type = search.get("type") ?? undefined
   const detail = usePoll<EBPFProgramDetail>(
     (signal) => get(`/network/ebpf/${id}`, undefined, signal),
     30_000,
     [id],
     { enabled: id !== null },
   )
-  const observer = new Set(list.data?.observerProgramIds ?? [])
-  const back = trafficHref({ tab: "ebpf", type })
+  const back = trafficHref({ tab: "ebpf", type, span: spanFromParams(search) })
 
   return (
     <DetailPage
       name="eBPF program"
-      what="program"
       stateKey="network.traffic.program"
-      refresh={() => {
-        list.refresh()
-        detail.refresh()
-      }}
-      steps={step}
-      rail={
-        <Rail
-          slot="program-rail"
-          label="Programs"
-          rows={programs}
-          keyOf={(p) => String(p.id)}
-          current={(p) => p.id === id}
-          loading={!list.data && !list.error}
-          error={!list.data ? list.error : undefined}
-          onRetry={list.refresh}
-          search={{ placeholder: "Name, type or ID", query, onQuery: setQuery }}
-          caption={
-            list.data ? (
-              type ? (
-                <>
-                  {plural(programs.length, "program")} of type{" "}
-                  <span className="font-mono">{type}</span>
-                </>
-              ) : (
-                plural(programs.length, "program")
-              )
-            ) : list.error ? (
-              "The programs could not be read"
-            ) : (
-              "Reading the programs…"
-            )
-          }
-          action={
-            type && id !== null ? (
-              <Link
-                href={programHref(id)}
-                replace
-                className="shrink-0 rounded-sm font-medium focus-ring hover:text-foreground"
-              >
-                Every type
-              </Link>
-            ) : undefined
-          }
-          empty="No program matches."
-          row={(p, current) => (
-            <RailRow
-              item={String(p.id)}
-              name={p.name || "unnamed"}
-              label={`${p.name || "unnamed"}, program ${p.id}`}
-              current={current}
-              href={programHref(p.id, type)}
-              mark={
-                <ProductLogo
-                  id="linux"
-                  size="sm"
-                  fallback={Code}
-                  className="size-7 rounded-md [&_img]:size-4"
-                />
-              }
-              end={
-                <span className="numeric shrink-0 font-mono text-hint text-muted-foreground">
-                  {p.id}
-                </span>
-              }
-            >
-              <RailName current={current} mono>
-                {p.name || "unnamed"}
-              </RailName>
-              <RailLine>
-                {observer.has(p.id) ? `${p.type} · this dashboard’s observer` : p.type}
-              </RailLine>
-            </RailRow>
-          )}
-        />
-      }
+      refresh={detail.refresh}
       back={{ href: back, label: "eBPF programs" }}
       title={
         detail.data?.name ? `${detail.data.name}, eBPF program ${id}` : `eBPF program ${id ?? ""}`

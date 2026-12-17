@@ -2,9 +2,8 @@ import { groupGrant, isPrivateGroup } from "@/components/system-users/access"
 import type { SystemGroup } from "@/lib/types"
 
 /**
- * What a host's groups mean, in words, apart from any page: the list, a
- * group's own page and the column beside it all read a group the same way,
- * and it is here so that reading is tested without a browser.
+ * The list and the group's own page describe its access in the same words.
+ * Keeping that wording here lets the tests check it without a browser.
  */
 
 export type GroupReach = {

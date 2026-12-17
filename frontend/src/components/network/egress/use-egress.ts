@@ -9,8 +9,7 @@ import type { NetworkLink } from "@/lib/types"
 /**
  * Every group, read every fifteen seconds and every five while a simulation
  * runs, so its progress and result arrive without a reload. The list and a
- * group's page read the same view: the server has no read of one group, and
- * the page's rail is the list anyway.
+ * group's page share the server's group inventory and running simulation.
  */
 export function useEgressView() {
   const [running, setRunning] = useState(false)

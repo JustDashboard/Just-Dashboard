@@ -1186,7 +1186,7 @@ test("a port's page whose first read failed says so on a phone, with the way to 
     json(route, { checkedAt: new Date().toISOString(), evidence: [], scopes: [] }),
   )
   await page.goto("/proxy/ports/tcp-22-0.0.0.0")
-  // The rail and its retry are hidden on a phone: the page itself says what
+  // The page itself says what
   // happened, in place of a skeleton that would never end.
   await expect(page.getByRole("navigation", { name: "Ports" })).toBeHidden()
   const line = page.locator("[data-slot='host-identity']")
@@ -1203,9 +1203,7 @@ test("a port's page whose first read failed says so on a phone, with the way to 
   await expect(line.getByText("sshd")).toBeVisible()
 })
 
-test("a port's page: its views in the address, the list beside it, and the next port a key away", async ({
-  page,
-}) => {
+test("a port keeps its own page and the view in the address", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockHost(page, withClients)
   await page.goto("/proxy/ports")
@@ -1227,21 +1225,15 @@ test("a port's page: its views in the address, the list beside it, and the next 
     "/network/connections?q=22",
   )
 
-  // The rail is the list, in the list's order, the port on screen filled.
-  const rail = page.getByRole("navigation", { name: "Ports" })
-  await expect(rail.getByRole("link", { name: "22/tcp, sshd" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await expect(rail.getByRole("listitem")).toHaveCount(7)
-
-  // Alt+↓ is the next row, on the same view.
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/proxy\/ports\/udp-68\?tab=clients$/)
+  await expect(page.getByRole("navigation", { name: "Ports", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) port$/ })).toHaveCount(0)
+  const before = page.url()
+  for (const key of ["Alt+ArrowDown", "Alt+ArrowUp"]) {
+    await page.locator("body").press(key)
+    await risen(page)
+    expect(page.url()).toBe(before)
+  }
   await expect(page.getByRole("tab", { name: /^Clients/ })).toHaveAttribute("aria-selected", "true")
-  await page.getByRole("button", { name: "Previous port" }).click()
-  await expect(page).toHaveURL(/\/proxy\/ports\/tcp-22\?tab=clients$/)
-
   await page.getByRole("tab", { name: "Owner" }).click()
   await expect(
     page.getByText("sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups"),

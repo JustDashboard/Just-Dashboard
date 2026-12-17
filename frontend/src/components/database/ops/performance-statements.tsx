@@ -90,8 +90,7 @@ export function StatementsView() {
   const { confirm, dialog } = useAsk()
   const focus = useReturnFocus()
   const [frame, width] = useColumnWidth<HTMLDivElement>()
-  // Kept for the tab, under the key a statement's page reads: the rail beside
-  // a statement is this list as it was left.
+  // Back from a statement restores this tab's search.
   const [filter, setFilter] = useSessionState(statementsFilterKey(id), "")
   const [limit, setLimit] = useState(TOP)
   const [enabling, setEnabling] = useState(false)

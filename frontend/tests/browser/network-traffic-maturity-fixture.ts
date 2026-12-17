@@ -764,7 +764,9 @@ export const connectionsWithQuality = {
   },
 }
 
-export const peerDetail = {
+// A worker can load this module an hour before opening the page. Date the
+// sockets when the test starts, and keep that sample through every poll.
+export const peerDetail = () => ({
   address: "198.51.100.23",
   private: false,
   sockets: [
@@ -812,7 +814,7 @@ export const peerDetail = {
   ],
   quality: connectionsWithQuality.quality,
   countersTruncated: false,
-}
+})
 
 export const firewallWithNet = {
   ...firewall,
@@ -904,7 +906,8 @@ export async function openMaturity(
     json(route, registryDetail),
   )
   await page.route("**/api/v1/network/ebpf/*", (route) => json(route, ebpfDetail))
-  await page.route("**/api/v1/connections/*", (route) => json(route, peerDetail))
+  const peer = peerDetail()
+  await page.route("**/api/v1/connections/*", (route) => json(route, peer))
   await page.route("**/api/v1/network/flows/**", (route) => {
     const url = new URL(route.request().url())
     if (url.searchParams.get("containerId")) return json(route, registryFlows)

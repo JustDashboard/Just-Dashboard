@@ -2443,14 +2443,14 @@ const account = (page: Page, name: string) =>
   accounts(page)
     .locator("[data-slot=choice-row]")
     .filter({ has: page.getByRole("link", { name: `Open ${name}`, exact: true }) })
-/** An account's own page: the line it opens on, its views, and the list beside it. */
+/** The account's identity, views and way back to Access. */
 const identity = (page: Page) => page.locator("[data-slot=account-identity]")
 const accountRail = (page: Page) => page.locator("[data-slot=account-rail]")
 const view = (page: Page, name: string | RegExp) => page.getByRole("tab", { name })
 const matrix = (page: Page) => page.locator("[data-slot=grants-matrix]")
 const pending = (page: Page) => page.locator("[data-slot=grants-pending]")
 const leaving = (page: Page) => page.getByRole("dialog", { name: "Unsaved changes" })
-/** The way back to the list, over the account's line: not the rail's own link to the page. */
+/** Back returns to the Access list with its filters intact. */
 const back = (page: Page) =>
   page.locator("[data-slot=page-context]").getByRole("link", { name: "Access" })
 
@@ -2571,9 +2571,7 @@ test("a new password is the only thing sent, and the connection's own account sa
   })
 })
 
-test("an account is a page of its own: its line, its views in the address, the list beside it", async ({
-  page,
-}) => {
+test("an account has its own page and keeps the selected view in its address", async ({ page }) => {
   const server = await mockOperate(page, {
     answers: { "PUT 1/server/roles/reporting": { ok: true } },
   })
@@ -2600,24 +2598,12 @@ test("an account is a page of its own: its line, its views in the address, the l
   await expect.poll(() => where(page)).toBe("/databases/1/access/reporting?tab=settings")
   await expect(page.getByRole("form", { name: "Account attributes" })).toBeVisible()
 
-  // The list is beside it, the one on screen filled; the view goes with the reader.
-  await expect(accountRail(page).locator("[data-slot=rail-row]")).toHaveText([
-    /app/,
-    /reporting/,
-    /readers/,
-    /pg_monitor/,
-  ])
-  await expect(accountRail(page).getByRole("link", { name: "reporting" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await accountRail(page).getByRole("link", { name: "app", exact: true }).click()
+  await expect(accountRail(page)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) account$/ })).toHaveCount(0)
+  await visit(page, "/databases/1/access/app?tab=settings")
   await expect.poll(() => where(page)).toBe("/databases/1/access/app?tab=settings")
   await expect(identity(page)).toContainText("this connection")
-  // Alt+↓ and Alt+↑ walk the list.
   await page.keyboard.press("Alt+ArrowDown")
-  await expect.poll(() => where(page)).toBe("/databases/1/access/reporting?tab=settings")
-  await page.getByRole("button", { name: "Previous account" }).click()
   await expect.poll(() => where(page)).toBe("/databases/1/access/app?tab=settings")
 
   // The way back is the list.
@@ -2626,9 +2612,7 @@ test("an account is a page of its own: its line, its views in the address, the l
   expect(server.sent).toEqual([])
 })
 
-test("the list beside an account is the list as it was filtered, and the way back keeps the filter", async ({
-  page,
-}) => {
+test("returning from an account keeps the filter that opened it", async ({ page }) => {
   await mockOperate(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await visit(page, "/databases/1/access")
@@ -2637,9 +2621,7 @@ test("the list beside an account is the list as it was filtered, and the way bac
   await account(page, "readers").getByRole("link", { name: "Open readers" }).click()
   await expect.poll(() => where(page)).toBe("/databases/1/access/readers")
 
-  await expect(accountRail(page).getByRole("link")).toHaveCount(2)
-  await expect(accountRail(page)).toContainText("2 of 4 · cannot sign in")
-  await expect(page.getByRole("button", { name: "Previous account" })).toBeDisabled()
+  await expect(accountRail(page)).toHaveCount(0)
   // Back is the list, as it was left.
   await page.goBack()
   await expect.poll(() => where(page)).toBe("/databases/1/access?show=blocked")
@@ -2648,17 +2630,11 @@ test("the list beside an account is the list as it was filtered, and the way bac
   await back(page).click()
   await expect.poll(() => where(page)).toBe("/databases/1/access?show=blocked")
 
-  // The filter is taken off from the rail too, and an account outside it stays on its own list.
+  // Direct access to a role outside the filter still returns to that filter.
   await visit(page, "/databases/1/access/app")
-  await expect(accountRail(page).locator("[data-slot=rail-row]")).toHaveText([
-    /app/,
-    /readers/,
-    /pg_monitor/,
-  ])
-  await accountRail(page).getByRole("button", { name: "Clear filters" }).click()
-  await expect(accountRail(page).getByRole("link")).toHaveCount(4)
-  await accountRail(page).getByLabel("Search the accounts").fill("report")
-  await expect(accountRail(page).locator("[data-slot=rail-row]")).toHaveText([/app/, /reporting/])
+  await expect(identity(page)).toContainText("this connection")
+  await back(page).click()
+  await expect.poll(() => where(page)).toBe("/databases/1/access?show=blocked")
 })
 
 test("an address that opened an account's sheet lands on the account's page", async ({ page }) => {
@@ -2814,12 +2790,12 @@ test("staged grants and edited attributes are kept across the views, and the pag
   await expect(pending(page)).toBeHidden()
   await expect(saveBar(page)).toContainText("1 unsaved change")
 
-  // The way back, another account in the rail and the arrows all ask first.
+  // Back asks first and Escape keeps both kinds of unsaved work.
   await back(page).click()
   await expect(leaving(page)).toContainText("3 changes")
   await leaving(page).getByRole("button", { name: "Keep editing" }).click()
   await expect.poll(() => where(page)).toBe("/databases/1/access/reporting?tab=settings")
-  await accountRail(page).getByRole("link", { name: "readers" }).click()
+  await back(page).click()
   await expect(leaving(page)).toContainText("3 changes")
   // A slip while it is asking means "no".
   await page.keyboard.press("Escape")
@@ -2830,10 +2806,39 @@ test("staged grants and edited attributes are kept across the views, and the pag
   await expect(saveBar(page)).toHaveCount(0)
 
   await page.keyboard.press("Alt+ArrowDown")
+  await expect(leaving(page)).toHaveCount(0)
+  await back(page).click()
   await leaving(page).getByRole("button", { name: "Discard and go on" }).click()
-  await expect.poll(() => where(page)).toBe("/databases/1/access/readers")
+  await expect.poll(() => where(page)).toBe("/databases/1/access")
   await expect(pending(page)).toHaveCount(0)
   // Nothing was sent.
+  expect(server.sent).toEqual([])
+})
+
+test("retrying the role list restores membership choices and keeps staged grants", async ({
+  page,
+}) => {
+  const server = await mockOperate(page, {
+    answers: {
+      "GET 1/server/roles": (call: number) =>
+        call === 0 ? refusal("query_failed", "Role lookup failed", 502) : ROLES,
+    },
+  })
+  await visit(page, "/databases/1/access/reporting")
+  const failure = page.getByRole("alert").filter({ hasText: "Could not read the role list" })
+  const add = matrix(page).getByRole("button", { name: "Add to a role" })
+  await expect(failure).toContainText("Role lookup failed")
+  await expect(identity(page)).toContainText("reporting")
+  await matrix(page).getByRole("button", { name: "UPDATE on orders" }).click()
+  await expect(pending(page)).toContainText("1 change not applied")
+  await expect(add).toHaveCount(0)
+
+  await failure.getByRole("button", { name: "Try again" }).click()
+  await expect(failure).toHaveCount(0)
+  await expect(pending(page)).toContainText("1 change not applied")
+  await add.click()
+  await expect(page.getByRole("menuitem", { name: "readers" })).toBeVisible()
+  expect(server.calls.get("GET 1/server/roles/reporting")).toBe(1)
   expect(server.sent).toEqual([])
 })
 
@@ -3058,10 +3063,7 @@ test("an engine whose accounts have hosts names each by both, and carries the ho
   await account(page, "50%@shop@10.%").getByRole("link", { name: "Open 50%@shop@10.%" }).click()
   await expect.poll(() => where(page)).toBe("/databases/2/access/50%25%40shop?host=10.%25")
   await expect(identity(page)).toContainText("50%@shop@10.%")
-  await expect(accountRail(page).getByRole("link", { name: "50%@shop@10.%" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
+  await expect(accountRail(page)).toHaveCount(0)
   await view(page, /^Settings/).click()
   await expect
     .poll(() => where(page))
@@ -3076,10 +3078,10 @@ test("an engine whose accounts have hosts names each by both, and carries the ho
   await expect(identity(page)).toContainText("50%@shop@10.%")
 
   // Two accounts of one name are two pages, told apart by the host.
-  await accountRail(page).getByRole("link", { name: "root@localhost" }).click()
+  await visit(page, "/databases/2/access/root?host=localhost&tab=settings")
   await expect.poll(() => where(page)).toBe("/databases/2/access/root?host=localhost&tab=settings")
   await expect(identity(page)).toContainText("root@localhost")
-  await accountRail(page).getByRole("link", { name: "root@%" }).click()
+  await visit(page, "/databases/2/access/root?host=%25&tab=settings")
   await expect.poll(() => where(page)).toBe("/databases/2/access/root?host=%25&tab=settings")
   await expect(identity(page)).toContainText("root@%")
 })
@@ -3159,16 +3161,13 @@ test("accounts that cannot be read say so in the server's words without metric c
     "/databases/1/access",
   )
   await visit(page, "/databases/1/access/reporting")
-  // The account's own failure is said in its column; the list beside it could
-  // not be read either, and the rail says so in its own place.
+  // The failure belongs to this account. Its retry is the only one shown.
   const failed = page
     .locator("[data-slot=page] [role=alert]:visible")
     .filter({ hasText: "Permission denied for pg_authid" })
   await expect(failed).toContainText("Could not read the account")
   await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible()
-  await expect(page.getByRole("navigation", { name: "Accounts" }).getByRole("alert")).toContainText(
-    "SELECT command denied for table user",
-  )
+  await expect(accountRail(page)).toHaveCount(0)
 })
 
 test("a key–value server's users are rules, and the dashboard's own user keeps what would cut it off", async ({
@@ -3214,13 +3213,14 @@ test("a key–value server's users are rules, and the dashboard's own user keeps
   await expect(page.locator("[data-slot=page]")).toContainText("keeps its users in memory")
   // A rule being rewritten is not lost to a press on the way out either.
   await form.getByLabel("Channels").fill("jobs:*")
-  await accountRail(page).getByRole("link", { name: "default" }).click()
+  await back(page).click()
   await expect(leaving(page)).toContainText("1 change")
   await leaving(page).getByRole("button", { name: "Keep editing" }).click()
   await expect(form.getByLabel("Channels")).toHaveValue("jobs:*")
-  await accountRail(page).getByRole("link", { name: "default" }).click()
+  await back(page).click()
   await leaving(page).getByRole("button", { name: "Discard and go on" }).click()
-  await expect.poll(() => where(page)).toBe("/databases/4/access/default?tab=settings")
+  await expect.poll(() => where(page)).toBe("/databases/4/access")
+  await visit(page, "/databases/4/access/default?tab=settings")
 
   await expect(page.locator("[data-slot=acl-held]")).toContainText(
     "The dashboard connects as this user",
@@ -3498,19 +3498,12 @@ for (const width of [1280, 390]) {
     }).toEqual(loading)
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 
-    if (width < 1280) {
-      // One pane that scrolls as a whole: no list beside it, and nothing off the side.
-      await expect(accountRail(page)).toBeHidden()
-      const sideways = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-      )
-      expect(sideways).toBe(false)
-      // The two arrows still walk the list.
-      await page.getByRole("button", { name: "Next account" }).click()
-      await expect.poll(() => where(page)).toBe("/databases/1/access/readers")
-    } else {
-      await expect(accountRail(page)).toBeVisible()
-    }
+    await expect(accountRail(page)).toHaveCount(0)
+    await expect(page.getByRole("button", { name: /^(Previous|Next) account$/ })).toHaveCount(0)
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    )
+    expect(sideways).toBe(false)
   })
 }
 
@@ -3613,7 +3606,7 @@ async function keepsTheRules(page: Page, what: string, overlay = false) {
       .some((el) => el.scrollWidth > el.clientWidth + 1),
   )
   expect(sideways, `${what} scrolls sideways`).toBe(false)
-  // A table is as wide as the view it is in, at whatever width the rail leaves the page.
+  // Each table fits its own view at every width.
   const clipped = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("[data-slot=page] [data-slot=table-container]")]
       .filter((el) => el.scrollWidth > el.clientWidth + 1)

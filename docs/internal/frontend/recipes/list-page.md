@@ -122,9 +122,8 @@ at least 44px to press, and a row's verbs are its `⋯`.
 - [ ] Rows that are destinations are `ChoiceRow`s; a table only where columns are compared.
 - [ ] Every row is one height in every state. Nothing expands under a row: a detail is a page, a
       popover or a `⋯` ([`../patterns/rows-never-grow.md`](../patterns/rows-never-grow.md)).
-- [ ] An item opens on its own page with this list as its rail
-      ([`detail-with-rail.md`](detail-with-rail.md)), and the search and filters are kept in the
-      session so the rail and a return find them.
+- [ ] An item opens on [its own page](detail-page.md). Returning brings back the search,
+      filters, order and place in the list.
 - [ ] Filters that should survive a link are in the address.
 - [ ] Empty-yet and empty-by-filter are told apart. Loading is the list's own skeleton.
 - [ ] The list's keys work: arrows, first letters, Enter, Ctrl/⌘+F, F5, `?`.

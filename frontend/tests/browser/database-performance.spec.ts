@@ -1225,7 +1225,7 @@ const aboutStatement = (page: Page) => about(page, "About this statement")
 /** The open view of such a page, and the strip that picks it. */
 const detailView = (page: Page) => page.locator("[data-slot=detail-view]")
 const tab = (page: Page, name: string | RegExp) => page.getByRole("tab", { name })
-/** The list a page was opened from, folded beside it from `xl`. */
+/** Regression check for a second copy of the list beside a detail. */
 const rail = (page: Page, name: string) => page.getByRole("navigation", { name, exact: true })
 /** The way back to the list, over the identity line. */
 const back = (page: Page, name: string) =>
@@ -1880,10 +1880,9 @@ test("the shapes keep to a phone's width, and so does a statement's page", async
     "The statement, as a shape",
   )
   await keepsTheRules(page, "a statement's page at a phone's width")
-  // There is no rail on a phone: the page is the one pane, and the arrows walk the list.
-  await expect(rail(page, "Statements")).toBeHidden()
-  await page.getByRole("button", { name: "Next statement" }).click()
-  await expect(page).toHaveURL(/\/statements\/p6\?tab=text$/)
+  await expect(rail(page, "Statements")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) statement$/ })).toHaveCount(0)
+  await expect(page).toHaveURL("/databases/1/performance/statements/p3?tab=text")
 })
 
 test("a view that could not be read says so and is tried again; one that stops updating keeps what it had", async ({
@@ -2394,9 +2393,7 @@ test("two statements with one digest are two rows, each opening its own page", a
   // Calls: the second row's five, not the first's six.
   await expect(aboutStatement(page)).toContainText("5 calls")
   await expect(aboutStatement(page)).not.toContainText("6 calls")
-  // Both are in the list beside it, and one of them is the one on screen.
-  await expect(rail(page, "Statements").getByRole("link")).toHaveCount(3)
-  await expect(rail(page, "Statements").locator("[aria-current=page]")).toHaveCount(1)
+  await expect(rail(page, "Statements")).toHaveCount(0)
   await page.goBack()
   await rows.nth(1).click()
   await expect(page).toHaveURL(/\/performance\/statements\/d1$/)
@@ -2499,6 +2496,50 @@ test("statement history ranks a window's statements by the column pressed, each 
   await back(page, "Statement history").click()
   await expect(page).toHaveURL(/view=history/)
   await expect(history.getByRole("row", { name: /UPDATE inventory/ })).toBeVisible()
+})
+
+test("a recorded statement keeps its history while its live figures load, fail and recover", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const first = held<Reply>()
+  const stock = SHOP_HISTORY[1]
+  let down = true
+  const ops = await mockOps(page, {
+    answers: {
+      "GET 1/statements": () =>
+        down ? first.until : { ...STATEMENTS, statements: [statement(stock.id, stock.query, 0.6)] },
+    },
+  })
+  await visit(page, `/databases/1/performance/statements/${stock.id}`)
+  const figures = detailView(page)
+  await expect(aboutStatement(page)).toContainText(stock.query)
+  await expect(figures.locator("[data-slot=loading-rows]")).toBeVisible()
+  first.release(failing("Live statement counters unavailable"))
+  const failure = figures.getByRole("alert")
+  await expect(failure).toContainText("Could not read the statements")
+  await expect(failure).toContainText("Live statement counters unavailable")
+  await expect(aboutStatement(page)).not.toContainText("No longer among the top statements")
+  await expect(figures).not.toContainText("Not among the statements")
+
+  await tab(page, "History").click()
+  await expect(detailView(page).getByRole("heading", { name: "Time spent" })).toBeVisible()
+  await openedStatement(page, "UPDATE inventory")
+  await tab(page, "Plan").click()
+  await expect(
+    detailView(page).getByRole("button", { name: "Explain with these values" }),
+  ).toBeVisible()
+  await tab(page, "Figures").click()
+  down = false
+  await failure.getByRole("button", { name: "Try again" }).click()
+  await expect(figures).toContainText("60% of all statement time")
+  await expect(failure).toHaveCount(0)
+  expect(ops.calls.get(`GET 1/statements/history/${stock.id}`)).toBe(1)
+
+  down = true
+  await page.clock.fastForward(30_100)
+  await expect(failure).toContainText("Showing the last known statement figures")
+  await expect(figures).toContainText("60% of all statement time")
 })
 
 test("statement history is read over the Overview's window, and a range pressed in it is asked for", async ({
@@ -3309,13 +3350,14 @@ test("the addresses that opened the sheets land on the pages they named", async 
   )
   await expect(page).toHaveURL(/\/performance\/tables\/analytics\.events\?scope=analytics$/)
   await expect(about(page, "About analytics.events")).toBeVisible()
-  // The schema the list was narrowed to goes with it: the rail is that list.
-  await expect(rail(page, "Tables").getByRole("link")).toHaveCount(1)
+  await expect(rail(page, "Tables")).toHaveCount(0)
+  await expect(back(page, "Tables")).toHaveAttribute("href", /scope=analytics/)
   // A session, with the state its list was narrowed to.
   await visit(page, "/databases/1/performance?view=sessions&state=blocked&session=40%2C77")
   await expect(page).toHaveURL(/\/performance\/sessions\/40~2C77\?state=blocked$/)
   await expect(about(page, "About session 40,77")).toBeVisible()
-  await expect(rail(page, "Sessions").getByRole("link")).toHaveCount(1)
+  await expect(rail(page, "Sessions")).toHaveCount(0)
+  await expect(back(page, "Sessions")).toHaveAttribute("href", /state=blocked/)
   // The sheet is not what Back returns to.
   await visit(page, "/databases/1/performance?view=statements")
   await page.goto("/databases/1/performance?view=statements&statement=s1")
@@ -3364,7 +3406,10 @@ test("a name with a dot and one with a slash are each one segment of an address,
   await expect(page).toHaveURL(/\/performance\/statements\/a~2Fb~2Ec$/)
   await expect(aboutStatement(page)).toContainText("SELECT 1 FROM slashed")
   // A statement another role ran has no id, and still has a page.
-  await page.getByRole("button", { name: "Next statement" }).click()
+  await back(page, "Statements").click()
+  await region(page, "Statements")
+    .getByRole("row", { name: /SELECT 2 FROM unnamed/ })
+    .click()
   await expect(page).toHaveURL(/\/performance\/statements\/~$/)
   await expect(aboutStatement(page)).toContainText("SELECT 2 FROM unnamed")
   // A percent-escape is the spelling that does not arrive whole: it is not read as a name.
@@ -3372,9 +3417,7 @@ test("a name with a dot and one with a slash are each one segment of an address,
   await expect(page.getByText(/not among the ones the server lists/)).toBeVisible()
 })
 
-test("a statement's rail row is read once: after a name that holds it whole, not again", async ({
-  page,
-}) => {
+test("a long statement keeps its full text available without another list", async ({ page }) => {
   const long =
     "SELECT o.id, o.total, o.status FROM orders o WHERE o.customer_id = $1 ORDER BY o.created_at DESC LIMIT $2"
   await mockOps(page, {
@@ -3385,20 +3428,9 @@ test("a statement's rail row is read once: after a name that holds it whole, not
       }),
     },
   })
-  await visit(page, "/databases/1/performance/statements/s1")
-  const list = rail(page, "Statements")
-  const short = list.getByRole("link", { name: "Statement: SELECT 1", exact: true })
-  await expect(short).toBeVisible()
-  // The name says the whole statement, so its words beside the link are not read again.
-  const said = short.locator("..").locator("span.min-w-0.flex-1")
-  await expect(said).toContainText("SELECT 1")
-  await expect(said).toHaveAttribute("aria-hidden", "true")
-  // A statement past what the name holds keeps its line readable: the name does not say the rest.
-  const cut = list.getByRole("link", { name: `Statement: ${long.slice(0, 80)}`, exact: true })
-  await expect(cut).toBeVisible()
-  const words = cut.locator("..").locator("span.min-w-0.flex-1")
-  await expect(words).toContainText("LIMIT $2")
-  await expect(words).not.toHaveAttribute("aria-hidden", "true")
+  await visit(page, "/databases/1/performance/statements/s2?tab=text")
+  await expect(rail(page, "Statements")).toHaveCount(0)
+  await expect(detailView(page).locator("[data-slot=code-view]")).toContainText("LIMIT $2")
 })
 
 test("one digest listed twice keeps each row's page when the two swap places", async ({ page }) => {
@@ -3436,37 +3468,27 @@ test("one digest listed twice keeps each row's page when the two swap places", a
   await expect(aboutStatement(page)).toContainText("40 calls")
 })
 
-test("a statement's page walks its list: the rail, the arrows, Alt and the arrow keys, with the view kept", async ({
-  page,
-}) => {
+test("a statement owns its view and returns to the same filtered list", async ({ page }) => {
   await mockOps(page)
   await visit(page, "/databases/1/performance?view=statements")
-  // The list's own filter is the rail's.
   await region(page, "Statements").getByLabel("Filter the statements").fill("SELECT")
   await expect(region(page, "Statements").getByRole("row")).toHaveCount(3)
   await region(page, "Statements")
     .getByRole("row", { name: /SELECT \* FROM orders/ })
     .click()
-  const list = rail(page, "Statements")
-  await expect(list.getByLabel("Filter the statements")).toHaveValue("SELECT")
-  await expect(list.getByRole("link")).toHaveCount(2)
-  await expect(list).toContainText("2 of 3 statements · by total time")
-  await expect(list.locator("[aria-current=page]").locator("..")).toContainText(
-    "SELECT * FROM orders",
-  )
-
-  // The view on screen goes with the reader to the next statement.
+  await expect(aboutStatement(page)).toContainText("SELECT * FROM orders")
+  await expect(rail(page, "Statements")).toHaveCount(0)
   await tab(page, "Text").click()
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/statements\/s3\?tab=text$/)
-  await expect(detailView(page).locator("[data-slot=code-view]")).toContainText("order_items")
-  await expect(page.getByRole("button", { name: "Next statement" })).toBeDisabled()
-  await page.getByRole("button", { name: "Previous statement" }).click()
+  await expect(page.getByRole("button", { name: /^(Next|Previous) statement$/ })).toHaveCount(0)
   await expect(page).toHaveURL(/\/statements\/s1\?tab=text$/)
-  // The filter cleared in the rail is cleared in the list it came from.
+  // The original filter is still in force when the list reopens.
+  await back(page, "Statements").click()
+  const list = region(page, "Statements")
+  await expect(list.getByLabel("Filter the statements")).toHaveValue("SELECT")
+  await expect(list.getByRole("row")).toHaveCount(3)
   await list.getByLabel("Filter the statements").fill("")
-  await expect(list.getByRole("link")).toHaveCount(3)
-  await list.getByRole("link", { name: /UPDATE carts/ }).click()
+  await list.getByRole("row", { name: /UPDATE carts/ }).click()
   await expect(aboutStatement(page)).toContainText("UPDATE carts SET total")
   await back(page, "Statements").click()
   await expect(region(page, "Statements").getByRole("row")).toHaveCount(4)
@@ -3505,10 +3527,7 @@ test("a session that ends while its page is open is said to have ended, and offe
   ).toHaveCount(0)
   // It is a state of the page, not a failure of it.
   await expect(page.getByText(/could not/i)).toHaveCount(0)
-  // It is still on its own rail, apart from the sessions that are there.
-  await expect(rail(page, "Sessions").locator("[aria-current=page]").locator("..")).toContainText(
-    "ended",
-  )
+  await expect(rail(page, "Sessions")).toHaveCount(0)
 })
 
 test("terminating is in the page's menu, never its command, and asks first", async ({ page }) => {
@@ -3657,8 +3676,7 @@ for (const width of [1280, 390]) {
     await expect(aboutStatement(page)).toContainText("30% of runtime")
     expect(await topOf(page, line)).toBe(statementLine)
     const statementStrip = await topOf(page, strip)
-    // Stepping to a statement with something wrong with its reads moves nothing either.
-    await page.getByRole("button", { name: "Previous statement" }).click()
+    await visit(page, "/databases/1/performance/statements/s1")
     await expect(aboutStatement(page)).toContainText("miss the cache")
     if (width >= 1280) expect(await topOf(page, strip)).toBe(statementStrip)
 

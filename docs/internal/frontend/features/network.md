@@ -5,6 +5,12 @@ the files that own it and the specs that check it.
 
 ## `/network/*`
 
+An individual Network item gets the full width at every breakpoint. All eleven detail routes use
+`DetailPage` with a back link and their own views. The list owns search, order and filtering.
+Previous and next buttons and Alt+↑/↓ no longer switch items. The Tools workbench still has its tool
+picker. `tests/browser/network-detail.ts` checks the space between the gutters, keyboard behavior
+and the parent link from the Network browser specs.
+
 Eighteen reporting pages: topology/overview, interfaces/namespaces, IPv4/IPv6 routes and policy
 rules, monitored egress groups, firewall, gateway/NAT, protections/blocklists,
 WireGuard/Tailscale/Headscale, resolver/hosts/lookup and private retained native DNS policy/trust
@@ -15,7 +21,7 @@ evidence with explicit basis and scope, the native nginx stream on the destinati
 evidence with the backend leg nginx logged for a measured connection, and each forwarding site's
 service policy; Saved runs adds bounded durable lifecycle, retention, export and compatible
 comparison, each run a page of its own (`/network/runs/[id]`, `components/network/run-page.tsx`:
-Result, Compare, History and Details, with the list as a rail), and lists the **Watched probes**
+Result, Compare, History and Details), and lists the **Watched probes**
 under them: TCP endpoints the proxy watch list's own
 monitor connects to on its schedule, with each connect time, check-now and stop for administrators
 (`components/network/watched-probes.tsx`, `lib/watched-probes.ts`), started from the TCP port
@@ -33,8 +39,7 @@ its measuring cadence as a line and the members' table (state, round trip,
 loss and a strip of recent samples a member, the rules' current advice, readiness, what each member
 is bound to and how the group decides), Decisions (a timeline whose evidence opens on the routes
 before and after, the measurements and the connections moved, pinned and flushed) and Simulation
-(the last run's expectations and phases). From `xl` the list stands beside it as a rail; Alt+↑/↓
-walk it with the view kept. Destructive confirmations guard fail over/fail back now, enable,
+(the last run's expectations and phases). Destructive confirmations guard fail over/fail back now, enable,
 disable, removal and turning automation on, which stays disabled until a passed simulation of the
 current configuration; an account that cannot use a verb is not shown it.
 Address planning joins held reservations with fresh overlap coverage and native owner
@@ -43,15 +48,19 @@ separates native TCP deltas from explicitly reviewed kernel TCP/UDP payload subt
 ownership and coverage gaps. Traffic explicitly distinguishes download policing from owned IFB/CAKE
 SQM. It opens on its identity line, titled Traffic, with the uplink as a fact (what it carries in words, the newest reading's age as
 its state, whether history is kept) over four views in the address (`?tab=`: Bandwidth, Budgets,
-Shaping, and the eBPF programs, each of which is a page, `/network/traffic/ebpf/[id]`, with the
-list as a rail). Uplink packets and TCP's resent share and round trip are two reading lines, the
+Shaping, and the eBPF programs, each of which is a page, `/network/traffic/ebpf/[id]`, with
+the type filter in its link back to Traffic). Search the program list by name, type or ID, and
+the container list by name, including quiet containers. Totals and shares still describe the
+whole inventory or window. Both lists remember the search and focused row, and the return link
+keeps the exact chart span, even when the container read needs a wider named window.
+Uplink packets and TCP's resent share and round trip are two reading lines, the
 window is in the address (`?window=`, or a typed or dragged `?from=&to=`) and a recorded one says
 its throughput spread in words with (admin) change/incident marks, devices carry alert-only
 transfer budgets set in a sheet, the programs moving bytes now and the containers that moved the most
 over the window are two `RankList`s with each one's share of what moved (`workloads.tsx`; two bar
 readings until #722), programs say what a read could not see and list UDP peers without
 bytes, every container opens its own page (`/network/traffic/containers/[name]`: chart, service,
-attributed peers, the other containers as a rail), each queue is a one-line card whose sheet holds
+attributed peers and a link to Docker), each queue is a one-line card whose sheet holds
 its evidence for any account and the form for an administrator: what the next change does with it
 (kernel default, preserved fq_codel, refused foreign tree) and the parameters drift changed in
 place, CAKE shows its measured per-class delay and takes
@@ -72,8 +81,7 @@ handshakes, captured transports and passed budgets on the peer they are about an
 their read, at the counts the last one had (`TunnelPeersWaiting`), a tunnel has a page of its own (`/network/vpn/<name>`:
 endpoint evidence, trend and what each peer moved, lifecycle with outcomes, kept for a removed
 tunnel beside its restore), and each peer has a page of its own since 0.9.22
-(`/network/vpn/<tunnel>/peers/<id>`, `peer-page.tsx` with the tunnel's peers as its rail in
-`peer-rail.tsx`; a peer the store has not numbered is addressed by its public key) whose
+(`/network/vpn/<tunnel>/peers/<id>`, `peer-page.tsx`, using the public key for a peer without a numeric ID) whose
 **Overview**, **Traffic** and **History** views hold its findings, configuration, trend, endpoint
 history, alert-only budget, site verification and a Linux kill-switch download, with **Edit** (a
 device's regenerated configuration) the line's command and **Remove** behind its menu, with archived tunnels restorable, tailnet machines and Headscale nodes as one-line cards,
@@ -223,7 +231,7 @@ Every block waits for the first read at the height it had on the last visit (`gh
 The DNS page's Services view mounts `components/network/dns/services.tsx` for administrators, including while
 the host resolver reading is unavailable. Native connections default read-only; replacement requires
 the complete native credential and selected custom CA again. A connected engine is a page of its own,
-`/network/dns/services/<id>` (`components/network/dns/engine-page.tsx`, `engine-rail.tsx`,
+`/network/dns/services/<id>` (`components/network/dns/engine-page.tsx`,
 `engine-views.ts`): the engine as the product it is on the identity line, Review a change as its
 command, updating the connection and disconnecting it in the menu, and its views in the address
 (`?tab=`): Overview (owner and transport as lines, each reading's basis behind a tip; listeners;
@@ -231,8 +239,7 @@ upstreams; limitations), Clients (access, client
 settings, native views, named networks/translations, filtering groups), Records (authoritative zones,
 local overrides), Queries (the bounded native history), Filters, DHCP and Changes. Each keeps its
 native evidence basis and unknowns. A retained native change's review is part of Changes
-(`?change=<id>`). From `xl` the connected engines stand beside it as a rail, and Alt+↑/↓ walk them
-with the view kept. The connection's form, the owned Docker setup's form and an owned setup's review
+(`?change=<id>`). Back returns to Services. The connection's form, the owned Docker setup's form and an owned setup's review
 stay sheets.
 Apply requires a fresh matching owner/policy, unchanged reviewed intent and explicit confirmation;
 an attempted apply stays held across navigation/reload through account-scoped browser attempt IDs.
@@ -280,9 +287,11 @@ Broader P17 acceptance remains open.
 line (how many devices, which is the uplink, how many were made here, **New device**), lists the
 devices by what they are for as one-line cards, then the namespaces as cards with their device count
 (a namespace is a page since 0.9.22, `/network/interfaces/namespaces/<named|container>/<name>`,
-`namespace-page.tsx`, with the namespaces as its rail: its devices, resolver and listeners on
+`namespace-page.tsx`, showing its devices, resolver and listeners on
 **Overview** and its routes with a route question on **Routes**; the `namespaces/` segment keeps it
-clear of a device's page) and the link log. A device is a page,
+clear of a device's page) and the link log. A namespace keeps its details and route question when
+the inventory fails. Its listing status reports the failure and offers a separate retry.
+A device is a page,
 `/network/interfaces/[name]` (`device-page.tsx`; the old `?device=` address redirects there), on the
 process page's shape: its line with its state and guard, **Set up** as the command of a device that
 is down, **Set down** and **Delete** in the menu; the views **Traffic** (what it leads to and what is on
@@ -291,8 +300,8 @@ readiness), **Addresses**, **Ports** (a bridge's ports as cards, the switch and 
 database), **Settings** (MTU, bridge membership, VLANs and flood ends as sections under one save bar,
 each its own write and a destructive one confirmed; the driver) and, for an administrator,
 **History** (the audit trail's `network.link.`, `network.address.` and `network.native.` entries for
-that device, narrowed in the page) with `?tab=` in the address; and from `xl` the list as a rail
-(`device-rail.tsx`) with the list's own search and Everything switch, Alt+↑/↓ to walk it. The pure
+that device, narrowed in the page) with `?tab=` in the address. Back restores the list's
+search and Everything switch for this browser tab. The pure
 part (`device-facts.ts`: grouping, state, views, the two ends, a change in words) is
 tested in `bun test src`.
 
@@ -385,8 +394,7 @@ service state. The pages that moved keep their behaviour:
   **An address is a page of its own** (`/network/connections/[address]`, `connections/address-page.tsx`),
   in place of the peer sheet, on the process page's shape: a way back, the identity line with the block
   (or lifting it) as its one command and the lookups in the menu, "Live" and "A past hour" as a
-  view strip (`?tab=past`, `?hour=`), and from `xl` a rail of the live list with the list's own
-  search and chip (`connections/address-rail.tsx`; Alt+↑ and Alt+↓ walk it and carry the open view).
+  view strip (`?tab=past`, `?hour=`). The Connections list remembers its search and scope on return.
   `?peer=<address>` on the list lands on it. The live view (`connections/address-views.tsx`) is
   three reading lines, the address, this server's ports and the programs behind them — what the summary folded:
   transports, far-end ports, socket states — then, for an administrator (`GET /connections/{address}`),
@@ -395,7 +403,7 @@ service state. The pages that moved keep their behaviour:
   open the page that owns each: the firewall rules naming it or its network (rules for any source are
   counted, not listed) and its block, the kernel route that answers it, and the socket history's last
   day. A role without the detail's capability reads those lines alone. A long IPv6 address keeps both
-  of its ends in a phone's card and in the rail (`shortAddress`), and is whole on its page.
+  of its ends in a phone's card (`shortAddress`), and is whole on its page.
   "Block at the firewall" opens a dialog asking why, for how long (an hour to thirty days, or until
   lifted) and which incident — an existing saved run, or a new one that starts by recording who owns
   the address (`connections/block-dialog.tsx`); it is never offered for an address on the tailnet, a
@@ -451,5 +459,5 @@ findings, a device page's guards, the create forms' bodies, the routing decision
 code; `JD_NETWORK_SHOTS` writes review screenshots at 390 and 1440. `network-device-page.spec.ts`
 holds the Interfaces list and a device's page to what their overhaul promised, at 1280 and 390: one
 height for every card and row, the opening line in one place loading and loaded, the old `?device=`
-address landing on the page, every verb's request, the rail, and nothing a read-only account cannot
-use.
+address landing on the page, every verb's request, the return to the filtered list and the limits
+on read-only accounts.

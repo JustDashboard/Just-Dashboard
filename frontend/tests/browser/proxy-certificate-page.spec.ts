@@ -273,14 +273,14 @@ test("a row opens the certificate's page, with the sheet's contents as views", a
   await expect(page.getByRole("link", { name: "Full chain" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Export key…" })).toBeVisible()
 
-  // The rail is the list, the one on screen filled, and Alt+↓ walks it
-  // carrying the view.
-  const rail = page.getByRole("navigation", { name: "Certificates" })
-  await expect(rail.locator("[aria-current='page']").locator("..")).toContainText(
-    "wide.example.com",
-  )
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).not.toHaveURL(/wide\.example\.com/)
+  await expect(page.getByRole("navigation", { name: "Certificates", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) certificate$/ })).toHaveCount(0)
+  const before = page.url()
+  for (const key of ["Alt+ArrowDown", "Alt+ArrowUp"]) {
+    await page.locator("body").press(key)
+    await risen(page)
+    expect(page.url()).toBe(before)
+  }
   await expect(page).toHaveURL(/tab=files/)
 })
 

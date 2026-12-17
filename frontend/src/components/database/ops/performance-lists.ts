@@ -1,19 +1,10 @@
 import { STORAGE_LIMIT } from "@/components/database/ops/performance-api"
 
 /**
- * What a list of Performance and the page of one of its rows hold in common:
- * where the list's filter, order and fold are kept, and the name of the one
- * request both make.
- *
- * A statement, a table and a session each open as a page with their list
- * beside them as a rail (`performance-detail`). The rail is the list "as it
- * was left" only if both read the same memory, so the keys are here, in a
- * module that is neither's page: a route's bundle is everything its page
- * reaches (`page-modules.test.js`), and the list importing a key from the
- * page would ship the page with it.
- *
- * A request's name is its `usePoll` key: the list and the page are then one
- * request and one answer, so a row opens on figures already in hand.
+ * Keep a list's search, order and fold when returning from a detail page.
+ * The shared poll keys also let a table or session open on figures already
+ * read by its list, without importing that list into the detail route
+ * (`page-modules.test.js`).
  */
 
 export const statementsFilterKey = (id: number) => `databases.${id}.performance.statements.filter`

@@ -17,7 +17,6 @@ import {
   type ConnectionDetail,
 } from "@/lib/network/traffic"
 import type { Connections, Peer, PortsMeta } from "@/lib/types"
-import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -34,7 +33,6 @@ import { addressVerbs } from "@/components/security/address-verbs"
 import { useSecurity } from "@/components/security/security-context"
 
 import { BlockDialog } from "@/components/network/connections/block-dialog"
-import { AddressRail } from "@/components/network/connections/address-rail"
 import {
   AddressLive,
   AddressPast,
@@ -43,16 +41,10 @@ import {
 import { AddressMark } from "@/components/network/connections/rows"
 import {
   ADDRESS_TABS,
-  CONNECTIONS_FILTER_DEFAULTS,
-  CONNECTIONS_FILTER_KEY,
-  addressHref,
   blockContext,
   blockable,
-  matchPeers,
   parseAddress,
-  stepAddress,
   type AddressTab,
-  type ConnectionsFilters,
 } from "@/components/network/connections/model"
 
 const BACK = { href: "/network/connections", label: "Connections" }
@@ -60,7 +52,6 @@ const BACK = { href: "/network/connections", label: "Connections" }
 // One inset under the strip on every Network detail page.
 const VIEW_PANE = "pt-6"
 
-/** What the page hands the frame whatever it holds: the rail, the arrows and the way back. */
 type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "children">
 
 /**
@@ -74,18 +65,12 @@ type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "childre
  * — what it holds now, and what socket history kept of an hour — as the
  * view strip, in the address bar as `?tab=` and `?hour=`.
  *
- * From `xl` the live list stands beside it (`AddressRail`), with the list's own
- * search and chip, so checking the next caller is one press, Alt+↑ and Alt+↓
- * walk it and the view on screen goes with you. On a phone the page is the
- * one pane, with the way back and the same two arrows.
- *
  * Every role reads the summary; the tuples, the past hour and the block are
  * an administrator's, as the routes behind them are.
  */
 export function AddressPage() {
   const params = useParams<{ address: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const { can } = useAuth()
   const admin = can("system.admin")
   const address = parseAddress(params.address)
@@ -116,45 +101,10 @@ export function AddressPage() {
   }
 
   const list = usePoll<Connections>((signal) => get("/connections", undefined, signal), 10_000)
-  const [filters, setFilters] = useSessionState<ConnectionsFilters>(
-    CONNECTIONS_FILTER_KEY,
-    CONNECTIONS_FILTER_DEFAULTS,
-  )
-  const scope = filters.scope === "public" ? "public" : "all"
-  const rows = useMemo(
-    () => matchPeers(list.data?.peers ?? [], scope, filters.q),
-    [list.data?.peers, scope, filters.q],
-  )
-  const order = rows.map((row) => row.address)
-  const open = (next: string) => router.push(addressHref(next, { tab, hour }))
-  const step = (direction: 1 | -1) => {
-    const next = address ? stepAddress(order, address, direction) : undefined
-    if (next) open(next)
-  }
-  const at = address ? order.indexOf(address) : -1
-  const previous = { disabled: order.length === 0 || at === 0, run: () => step(-1) }
-  const next = { disabled: order.length === 0 || at === order.length - 1, run: () => step(1) }
-
   const frame: Frame = {
     name: "Remote address",
-    what: "address",
     stateKey: "connections.address",
     refresh: list.refresh,
-    steps: { previous, next },
-    rail: address ? (
-      <AddressRail
-        rows={rows}
-        current={address}
-        loading={list.loading && !list.data}
-        error={!list.data ? list.error : undefined}
-        onRetry={list.refresh}
-        query={filters.q}
-        onQuery={(q) => setFilters((previous) => ({ ...previous, q }))}
-        scope={scope}
-        onScope={(next) => setFilters((previous) => ({ ...previous, scope: next }))}
-        fromInternet={list.data?.peers.filter((p) => !p.private).length}
-      />
-    ) : null,
     back: BACK,
     title: address ?? "Remote address",
   }

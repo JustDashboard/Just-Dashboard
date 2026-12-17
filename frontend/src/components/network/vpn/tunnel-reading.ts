@@ -3,7 +3,6 @@ import type {
   TailscalePeer,
   TailscaleView,
   WGAlert,
-  WGArchived,
   WGFamilyState,
   WGInterface,
   WGPeer,
@@ -185,32 +184,6 @@ export function familyReading(state: WGFamilyState): {
             ? { tone: "warning", label: "Degraded" }
             : { tone: "unknown", label: "Unverified" },
   }
-}
-
-/** The tunnels a rail lists: the live ones, then the removed ones whose name is free again. */
-export function railTunnels(
-  live: Pick<WGInterface, "name" | "up" | "peers">[],
-  archived: Pick<WGArchived, "name" | "archivedAt">[],
-): { name: string; line: string; tone: DotTone; archived: boolean }[] {
-  const names = new Set(live.map((t) => t.name))
-  const seen = new Set<string>()
-  const removed = archived.filter((a) => {
-    if (names.has(a.name) || seen.has(a.name)) return false
-    seen.add(a.name)
-    return true
-  })
-  return [
-    ...live.map((t) => {
-      const state = tunnelState(t)
-      return { name: t.name, line: state.label, tone: state.tone, archived: false }
-    }),
-    ...removed.map((a) => ({
-      name: a.name,
-      line: `removed ${relativeTime(new Date(a.archivedAt * 1000).toISOString())}`,
-      tone: "unknown" as DotTone,
-      archived: true,
-    })),
-  ]
 }
 
 const BACKEND_STATE: Record<string, Reading> = {

@@ -78,15 +78,14 @@ History: its time, calls, time per call (how long half, 19 in 20 and 99 in 100 t
 engine keeps run times) and rows. Access
 opens on the accounts with counted filters, one card to an account and one height in every state. **An account
 is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.tsx` and
-`account-frame.tsx`; the sheet's `?account=` address redirects there), on the shared `DetailPage`
-(`components/detail-page.tsx`): the way back, the previous and next arrows and the shortcuts' help
-on one line (the arrows hidden on a phone), its line (mark, name, whether a session is open as it,
-its tags, what its grants add up to), one command (a new password) with the drop in the `⋯` menu,
-its views on `ViewTabList` with the open one in `?tab=`, and from `xl` the list beside it as a
-`Rail` in the filter the list was left in, walked by Alt+↑ and Alt+↓ as Workspace commands with
-the view carried. A SQL
+`account-frame.tsx`; the sheet's `?account=` address redirects there). The account occupies the
+full width of `DetailPage` (`components/detail-page.tsx`). Back returns to the engine's Access list,
+keeping the selected SQL or Redis filter (`?show=`). The SQL search stays in the browser tab.
+The SQL role list has its own failure notice and retry. Reading it again preserves staged grants.
+The account's identity line shows its mark, name, session state, tags and grants, with a new
+password as its command and the drop in the `⋯` menu. Its view is in `?tab=`. A SQL
 account has Grants (memberships and the privilege matrix, staged and reviewed as the server's
-statements), Sessions (Performance's sessions narrowed to it, each a way to its panel there) and
+statements), Sessions (Performance's sessions narrowed to it, each a link to its own page) and
 Settings (its attributes on one save bar, sending only what changed); a key–value user has Rule
 (the rule as the server holds it, and its commands, keys and channels) and Settings (the form that
 rewrites it); a document user has its roles, with no strip. The name is one segment of the path,
@@ -179,15 +178,17 @@ CONCURRENTLY` through the schema change dialog, and **Missing indexes** on SQL S
 
 A statement, a table and a session each open as a page of their own under Performance
 (`/databases/[id]/performance/statements/[key]`, `/tables/[name]`, `/sessions/[pid]`), on the
-shared `DetailPage` (`components/detail-page.tsx`, framed by `ops/performance-detail.tsx`): the way
-back, the previous and next arrows and the shortcuts' help on one line (the arrows hidden on a
-phone), an identity line with one command and a `⋯` menu, the views on `ViewTabList` with the open
-one in `?tab=`, and from `xl` the list it came from as a `Rail` with that list's own filter, order
-and narrowing (`ops/performance-lists.ts` holds the keys both read), Alt+↑ and Alt+↓ walking it as
-Workspace commands with the view kept. A statement
+shared `DetailPage` (`components/detail-page.tsx`, framed by `ops/performance-detail.tsx`). The
+selected item has the full width, with its identity, actions and views (`?tab=`). Back returns
+to Statements with its sort, or to Statement history when the History view is open. Tables
+keeps the schema if it still exists and Sessions keeps the selected state. Each list remembers
+its search for the tab. Tables also remembers the sort column and direction and Sessions whether the idle
+group was open (`ops/performance-lists.ts`). A statement
 (`ops/performance-statement.tsx`) has Figures as `ReadingLine`s with the recorded window at each
 line's end, Text, Plan and History; it is the one place the Statements view, Statement history and
-the top statements on Logs open. A table (`ops/performance-table.tsx`) has its size as one strip,
+the top statements on Logs open. When History supplies the text before the live statement list
+answers, Figures shows its own loading, failure and retry states. A failed refresh labels the
+previous figures with their age. A table (`ops/performance-table.tsx`) has its size as one strip,
 its rows and how it is read, and its housekeeping and maintenance. A session
 (`ops/performance-session.tsx`) reads the session list at the list's cadence, has its statement,
 its timing and who it waits on or holds up, and its stop verbs; one that ends while open is said to

@@ -10,7 +10,7 @@ a pane is shown.
 | `sm` | 640 | a field row stops stacking; a toolbar fits one line |
 | `md` | 768 | the sidebar appears; the page gutter is 32; `useIsMobile` turns false |
 | `lg` | 1024 | a workbench shows its side column beside the work |
-| `xl` | 1280 | a detail page shows its sibling rail (D9) |
+| `xl` | 1280 | a detail page holds the identity above the scrolling body (D9) |
 | `2xl` | 1536 | rarely: a second column of readings |
 
 No other viewport widths. In code, `lib/breakpoints.ts` exports `BREAKPOINTS` (in rem, as
@@ -29,7 +29,7 @@ any rule that would otherwise have to subtract a rail's width.
 | Container | Declared on | Sizes |
 | --- | --- | --- |
 | `@container/page` | `Page` | `@3xl` 48rem, `@5xl` 64rem, `@6xl` 72rem |
-| `@container/detail` | the detail column beside a rail | the same scale |
+| `@container/detail` | the detail column | the same scale |
 | `@container` | a row, a band's half, a form card | `@xl` 36rem, `@2xl` 42rem, and `--container-stack` 38rem for "this row stacks" |
 
 ## Layers

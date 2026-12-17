@@ -154,6 +154,7 @@ function LocationCard({
         </IconAction>
       </div>
       <UpstreamPicker
+        id={`${id}-upstream`}
         value={loc.upstream ?? ""}
         onChange={(upstream) => update({ upstream, root: "" })}
         options={picker.options}
@@ -177,6 +178,7 @@ function LocationCard({
       )}
       {!loc.upstream && (
         <Input
+          id={`${id}-root`}
           value={loc.root ?? ""}
           onChange={(e) =>
             update({ root: e.target.value, ...(prefix ? {} : { rootMode: "root" as const }) })

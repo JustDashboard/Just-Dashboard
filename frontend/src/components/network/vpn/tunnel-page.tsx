@@ -3,7 +3,7 @@
 import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter, useSearchParams } from "next/navigation"
+import { useParams, useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
 import { LockClosed } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
@@ -11,7 +11,7 @@ import { relativeTime } from "@/lib/format"
 import type { VPNView, WGArchived, WGInterface } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { DetailPage, useSiblingSteps, type Step } from "@/components/detail-page"
+import { DetailPage } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState, NeedsAdmin } from "@/components/state"
@@ -27,14 +27,12 @@ import type { HistoryWindow } from "./record-logic"
 import { TunnelExit } from "./tunnel-exit"
 import { IdentitySkeleton, TunnelIdentity, useTunnelControl } from "./tunnel-identity"
 import { TunnelPeers, TunnelPeersWaiting } from "./tunnel-peers"
-import { TunnelRail } from "./tunnel-rail"
-import { railTunnels, tunnelHref, type TunnelTab } from "./tunnel-reading"
+import type { TunnelTab } from "./tunnel-reading"
 import { TunnelEndpoint, TunnelHistory, TunnelTraffic } from "./tunnel-views"
 import { decodeSegment } from "@/lib/route-params"
 
 const BACK = { href: "/network/vpn", label: "VPN" }
 
-/** What every state of the page hands the frame: the rail, the arrows and the way back. */
 type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "children">
 
 /**
@@ -45,7 +43,7 @@ type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "childre
  * button, with no address to send anybody. A tunnel is a destination with a
  * way back now, on the shape a process and a unit have (`procs/service-page`):
  * the line it opens on with its verbs, its views as the view strip
- * (`?tab=`), and from `xl` the other tunnels beside it.
+ * (`?tab=`).
  *
  * - **Overview**: every peer, as devices and sites, whether its clients' internet
  *   leaves through here, and the endpoint check.
@@ -59,7 +57,6 @@ type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "childre
 export function TunnelPage() {
   const params = useParams<{ tunnel: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const { can } = useAuth()
   const admin = can("system.admin")
   const name = decodeSegment(params.tunnel)
@@ -80,16 +77,6 @@ export function TunnelPage() {
   })
   const archive = useArchive(admin)
   const live = vpn.data?.wireguard.interfaces
-  const rail = useMemo(() => railTunnels(live ?? [], archive.data ?? []), [live, archive.data])
-  const open = useCallback(
-    (next: string) => router.push(tunnelHref(next, tab || "overview")),
-    [router, tab],
-  )
-  const steps: { previous: Step; next: Step } = useSiblingSteps(
-    rail.map((t) => t.name),
-    name,
-    open,
-  )
   const refreshVPN = vpn.refresh
   const refreshArchive = archive.refresh
   const changed = useCallback(() => {
@@ -112,19 +99,8 @@ export function TunnelPage() {
   const tunnel = live?.find((t) => t.name === name)
   const frame: Frame = {
     name: "Tunnel",
-    what: "tunnel",
     stateKey: "network.vpn.tunnel",
     refresh: changed,
-    steps,
-    rail: (
-      <TunnelRail
-        tunnels={rail}
-        current={name}
-        loading={!vpn.data && !vpn.error}
-        error={!vpn.data ? vpn.error : undefined}
-        onRetry={vpn.refresh}
-      />
-    ),
     back: BACK,
     title: name,
   }

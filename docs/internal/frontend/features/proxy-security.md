@@ -9,7 +9,7 @@ Proxy overview, Sites and site details, Certificates, Streams, Ports, Configurat
 Traffic show observed inventories and records. Certificates keeps its views in the address
 (`?tab=`: certificates, renewal, DNS challenge, ACME accounts, local CA, signing requests, watched
 domains), and a certificate is a page of its own, `/proxy/certificates/<name>` with `?path=` where
-two share a name (`certificate-page.tsx` and its rail; the shared console, forms and verbs
+two share a name (`certificate-page.tsx`; the shared console, forms and verbs
 in `certificate-work.tsx`, the certificates layout); the sheet's old `?cert=<file>` lands there.
 A certificate's row says who serves it in words (`UsedBy`, from the API's `usedByLabels` through
 `certificateUsers`): a deployment's route as its project and environment, linking to the project, a
@@ -39,7 +39,7 @@ a sheet, and a test per channel (the parts that do not know the proxy's kinds ar
 fires and leads there, and its menu has Alerts. Ports (`/proxy/ports`) opens on its counts and
 the list of sockets, whose reach column says which networks reach each program; each listening port has its own page
 (`/proxy/ports/[port]`, keyed `tcp-443` or `udp-53-127.0.0.53` where two rows share a port) with its
-reach (where it answers, its interface, the firewall and the proxy), owner, clients and history, and the list as a rail; the old `?socket=` sheet address opens
+reach (where it answers, its interface, the firewall and the proxy), owner, clients and history. The old `?socket=` sheet address opens
 it. A port's "Routed by" names the site as a link to its page, and the stream that listens on it
 likewise (`ProxyWords` in `ports-proxy.tsx`); *Publish through proxy…* and *Forward as stream…* are
 nginx's forms, so without nginx a loopback app is offered *Add a domain to a project* (`/deploy`) and no
@@ -71,14 +71,12 @@ include steps where they are still to do (`stream-setup.tsx`), and the forwards 
 each a way to its own page. Without nginx it is the overview's install screen (`engine-setup.tsx`),
 except behind the Caddy ingress: there it says "Streams need nginx" (`MissingThing`), that the sites
 are served by the ingress, and links to Sites, with no install offered.
-A stream's page (`/proxy/streams/<name>`, `stream-page.tsx`, with the list as a rail from `xl`,
-`stream-rail.tsx`) holds what the traffic sheet and the edit form did: Overview (the forward on its identity line,
+A stream's page (`/proxy/streams/<name>`, `stream-page.tsx`) holds what the traffic sheet and the edit form did: Overview (the forward on its identity line,
 what it carried as reading lines, the last whether nginx reads it and from which file, and its
 sessions and outcomes), Clients (with Deny or Allow),
 Connected now, and Settings (the form as a settings column with one save bar, administrators only),
-`?tab=` in the address. The view is remembered for the visit and carried to the next stream by the
-rail and Alt+↑/↓, except Settings, which opens only from an address that names it, as a site's
-does. New stream stays a sheet (`stream-form.tsx`); the verbs both places share are
+`?tab=` in the address. The view is remembered for the visit, except Settings, which opens only
+from an address that names it, as a site's does. New stream stays a sheet (`stream-form.tsx`); the verbs both places share are
 `stream-verbs.tsx`, and what they say is `stream-facts.ts` (unit-tested). `?stream=<name>` lands on
 the stream's page; checked by `tests/browser/proxy-streams.spec.ts`
 
@@ -104,23 +102,51 @@ are behind its menu, and under the list a line saying what an unknown host gets
 by the page's bar), then Password files (`auth-files-panel.tsx`), Access lists (`access-lists-panel.tsx`), the URL resolver
 and Deleted & backups (`site-backups.tsx`) are titled sections of one-line rows; a password file's
 logins and an access list's addresses, sites and include line are in the sheet its row opens. A
-site's page (`/proxy/sites/<name>`, `site-page.tsx`, with the list as a rail from `xl`,
-`site-rail.tsx`) keeps its views in the address (`site-tabs.ts`, unit-tested): Overview, Logs
+site's page (`/proxy/sites/<name>`, `site-page.tsx`) keeps its views in the address (`site-tabs.ts`, unit-tested): Overview, Logs
 (`?tab=logs`) and, for an administrator and a file the form saves back, Settings (`?tab=settings`).
 Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file each in
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
 parts that hold unsaved changes (`site-sections.ts`, unit-tested) and one floating bar holding the
-form's saves (`site-settings.tsx`); leaving it with unsaved changes asks first. A new site, or a copy
-of one, is still made in a sheet over the list (`SiteForm`, the same fields). `?site=<name>` lands on
+form's saves (`site-settings.tsx`); leaving it with unsaved changes asks first. `?site=<name>` lands on
 the site's Settings for an administrator and a file the form owns, opens the config viewer for
 another file, and lands on the site's page where there is no file. On Settings the identity line does not offer Edit, as its command or in its menu: the
 form is what is on screen. Checked by `tests/browser/proxy-site-page.spec.ts`, `proxy-site-builder.spec.ts`,
 `proxy-sites-list.spec.ts` and `proxy-sites-tools.spec.ts`.
 
+**New site** and **Duplicate** open `/proxy/new` (`?copy=<name>` for a copy), outside the
+site namespace so a file called `new` keeps its own address. The three questions use the flow
+register (§17) and the same fields as Settings. Kind offers presets. Routing groups domains,
+the target and HTTPS, with the remaining rules in a disclosure. Review opens on Checks with
+the rendered file and warnings a tab away. Save only writes the file. Save and reload also
+asks nginx to load all pending changes. Getting a certificate can itself save and reload,
+so issuance for a new site is offered on Review.
+
+`site-form/create.tsx` keeps the step in the URL and the draft in the tab. Back returns to
+the previous decision with the answers intact. The Sites link and Cancel ask before discarding
+edits. `site-link.ts` still takes `/proxy/sites?new=1` and strips its one-use parameters, opening
+Routing if a port, container or domain supplied values. Each copy keeps its own draft and
+starts without the source's name, domains or certificate paths. `site-form/use-site-review.ts`
+accepts previews and preflight checks only for the draft that requested them. A failed check
+can take the operator to its field, including a field inside a closed disclosure. Once saving starts,
+Review stays open during issuance and after an HTTP save so a failed challenge can be retried.
+Settings keeps the certificate job mounted while other sections are open. A preview or preflight
+read that fails offers **Try again** in both creation and Settings, preserving the draft.
+During issuance the form protects the fields the job will save. Missing certificate and key files
+alone allow issuance on Review while the usual save checks still apply. The first HTTP save
+records the actual file name, including a `.conf` suffix added by the server. If reading that
+file fails, the retry reads it again. The HTTPS write requires matching content and the digest
+of the saved file.
+In an existing site's Settings, Ctrl+S or Cmd+S during the preview waits for that draft's
+file and checks. Changing the draft, a blocking check or a failed read cancels the pending
+shortcut. Creation accepts the shortcut only on Review once the form is ready.
+
+A site, stream, certificate or port uses the full content width. Its back link returns to
+the list, which keeps its own filters. Selecting a different record happens there.
+
 A site is called by its domain, not its file (0.9.1). `siteTitle` (`site-details.ts`) is the first
 real server name (not `_`, not empty) and falls back to the file name; the Sites row, the Overview's
-routes, the rail, the site page's heading and every confirmation and toast say it. The file name
+routes, the site page's heading and every confirmation and toast say it. The file name
 stays in the address (`/proxy/sites/<name>`), on the row's mono line where it differs from the
 title, as a mono fact on the page's identity line, and in search. Under the title, `siteKind` (the
 Overview's cards say it too, through `cardKind`) says who writes the site: `<project> · <environment>`
@@ -132,7 +158,7 @@ finds a site by its owner's project and environment, and `/proxy/sites?q=<text>`
 
 A **leftover** is a route with a deployment's name (`just-dashboard-env-<id>.conf`) whose owner is
 gone or archived (`isLeftover`). Its state word is a warning `leftover` in place of `serving`
-(`ServingStatus`, the rail too), it sorts straight after broken links (`byUrgency`), it has a
+(`ServingStatus`), it sorts straight after broken links (`byUrgency`), it has a
 Leftover chip, and a notice over the list counts them with one button, Remove all
 (`leftoverRetirement`, `retireLeftovers` in `site-verbs.tsx`): the confirmation names the domains,
 each route is retired in turn through `DELETE /proxy/vhosts/{name}/deployment-route`, and one toast

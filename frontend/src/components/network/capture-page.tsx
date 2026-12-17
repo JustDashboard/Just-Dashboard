@@ -2,12 +2,12 @@
 
 import { StaleNotice } from "@/components/stale"
 import { Explain } from "@/components/explain"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { ChevronDown, ChevronUp, Crosshair, Download, StopCircle } from "@/components/icons"
+import { useParams, useRouter } from "next/navigation"
+import { Crosshair, Download, StopCircle } from "@/components/icons"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { IconAction } from "@/components/icon-action"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { Bone } from "@/components/bone"
 import { Fact } from "@/components/fact-line"
@@ -21,44 +21,22 @@ import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, get } from "@/lib/api"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
-import {
-  captureFinished,
-  captureReading,
-  type CaptureList,
-  type CaptureRun,
-} from "@/lib/network/captures"
-import {
-  captureFilter,
-  captureLine,
-  captureMatches,
-  familyWord,
-  neighbours,
-  startedApart,
-} from "@/lib/network/runs-view"
-import { useSessionState, useViewState } from "@/lib/view-state"
+import { captureFinished, captureReading, type CaptureRun } from "@/lib/network/captures"
+import { captureFilter, familyWord, startedApart } from "@/lib/network/runs-view"
 import type { NetworkLink } from "@/lib/types"
-import {
-  CAPTURE_QUERY_KEY,
-  CaptureMenu,
-  captureHref,
-  useCaptureActions,
-  useCaptureLinks,
-} from "./captures"
+import { CaptureMenu, useCaptureActions, useCaptureLinks } from "./captures"
 import { CaptureReadings } from "./capture-readings"
 import { interfaceMark, toolGlyph } from "./diagnostic-marks"
 import { StateMark } from "@/components/product-logo"
-import { ItemRail } from "./item-rail"
 
 import { runHref } from "./saved-runs"
 import { decodeSegment } from "@/lib/route-params"
 
 const TABS = ["overview", "facts"] as const
-type Tab = (typeof TABS)[number]
 
 const BACK = { href: "/network/captures", label: "Packet captures" }
 
@@ -66,50 +44,13 @@ const BACK = { href: "/network/captures", label: "Packet captures" }
  * One packet capture, as a place of its own (the process page's shape):
  * a way back, the capture's line with its one command, three lines of what
  * it listened to and where the packets went (a wiring picture until 0.9.22,
- * #721), and the seventeen facts the
- * old pane listed behind a second view. From `xl` the list stands beside it,
- * and Alt+↑ and Alt+↓ walk it with the view kept.
+ * #721), and the capture details on the Facts view.
  */
 export function CapturePage() {
   const { can } = useAuth()
   const admin = can("system.admin")
   const params = useParams<{ id: string }>()
   const id = decodeSegment(params.id)
-  const search = useSearchParams()
-  const router = useRouter()
-  const requested = search.get("tab")
-  const [remembered, remember] = useViewState<string>("network.capture.tab", "overview")
-  const [chosen, setChosen] = useState<string>(requested ?? remembered)
-  const tab: Tab = (TABS as readonly string[]).includes(chosen) ? (chosen as Tab) : "overview"
-  const setTab = useCallback(
-    (next: string) => {
-      setChosen(next)
-      remember(next)
-      // Replaced, not pushed: a view is not a place Back should step through.
-      const url = new URL(window.location.href)
-      if (next === "overview") url.searchParams.delete("tab")
-      else url.searchParams.set("tab", next)
-      window.history.replaceState(null, "", `${url.pathname}${url.search}`)
-    },
-    [remember],
-  )
-
-  const [query, setQuery] = useSessionState(CAPTURE_QUERY_KEY, "")
-  const list = usePoll(
-    (signal) => get<CaptureList>("/network/captures/", undefined, signal),
-    5000,
-    [admin],
-    { enabled: admin },
-  )
-  const links = useCaptureLinks(admin)
-  const rows = (list.data?.runs ?? []).filter((run) => captureMatches(run, query))
-  const walk = neighbours(rows, id)
-  const open = (next?: CaptureRun) => next && router.push(captureHref(next.id, tab))
-
-  // The page's refresh key reads the item again as well as the list beside
-  // it; the item's read lives in the pane, which hands its refresh up here.
-  const rereadRef = useRef<() => void>(() => {})
-
   if (!admin)
     return (
       <Page>
@@ -121,98 +62,13 @@ export function CapturePage() {
       </Page>
     )
 
-  return (
-    <Workspace
-      name="Packet capture"
-      stateKey="network.capture.page"
-      refresh={() => {
-        list.refresh()
-        rereadRef.current()
-      }}
-      commands={[
-        {
-          id: "previous",
-          label: "Previous capture",
-          keys: "Alt+↑",
-          chord: "Alt+ArrowUp",
-          disabled: !walk.previous,
-          run: () => open(walk.previous),
-        },
-        {
-          id: "next",
-          label: "Next capture",
-          keys: "Alt+↓",
-          chord: "Alt+ArrowDown",
-          disabled: !walk.next,
-          run: () => open(walk.next),
-        },
-      ]}
-    >
-      <Page fill="xl" className="gap-0 md:gap-0">
-        <div className="flex min-w-0 flex-1 gap-6 xl:min-h-0">
-          <ItemRail
-            className="hidden w-72 shrink-0 xl:flex"
-            label="Packet captures"
-            current={id}
-            loading={!list.data && !list.error}
-            query={query}
-            onQuery={setQuery}
-            placeholder="Name, interface or address"
-            caption={list.data ? plural(list.data.runs.length, "capture") : "Reading the captures…"}
-            items={rows.map((run) => ({
-              id: run.id,
-              href: captureHref(run.id, tab),
-              label: run.name,
-              mark: (
-                <StateMark
-                  {...interfaceMark(run.request.interface, links)}
-                  tone={captureReading(run).tone}
-                  size="sm"
-                />
-              ),
-              title: run.name,
-              line: captureLine(run),
-            }))}
-          />
-          <CaptureMain
-            key={id}
-            id={id}
-            rereadRef={rereadRef}
-            links={links}
-            tab={tab}
-            setTab={setTab}
-            onListChanged={list.refresh}
-            previous={{ disabled: !walk.previous, run: () => open(walk.previous) }}
-            next={{ disabled: !walk.next, run: () => open(walk.next) }}
-          />
-        </div>
-      </Page>
-    </Workspace>
-  )
+  return <CaptureMain key={id} id={id} />
 }
 
-type Step = { disabled: boolean; run: () => void }
-
-function CaptureMain({
-  id,
-  rereadRef,
-  links,
-  tab,
-  setTab,
-  onListChanged,
-  previous,
-  next,
-}: {
-  id: string
-  rereadRef: React.RefObject<() => void>
-  links?: NetworkLink[]
-  tab: Tab
-  setTab: (tab: string) => void
-  onListChanged: () => void
-  previous: Step
-  next: Step
-}) {
+function CaptureMain({ id }: { id: string }) {
+  const [tab, setTab] = useDetailTab(TABS, { remember: "network.capture.tab" })
   const router = useRouter()
+  const links = useCaptureLinks(true)
   const [done, setDone] = useState(false)
   const poll = usePoll(
     (signal) => get<CaptureRun>(`/network/captures/${encodeURIComponent(id)}`, undefined, signal),
@@ -221,39 +77,35 @@ function CaptureMain({
     done ? 30_000 : 1500,
     [id],
   )
-  const refresh = poll.refresh
-  useEffect(() => {
-    rereadRef.current = refresh
-  }, [rereadRef, refresh])
   const run = poll.data
   const finished = run ? captureFinished(run) : false
   if (finished !== done) setDone(finished)
   const missing = poll.error instanceof ApiError && poll.error.status === 404
 
-  const header = (
-    <PageContext
-      back={BACK}
-      title={run?.name ?? "Packet capture"}
-      actions={
-        <span className="flex items-center">
-          <IconAction label="Previous capture" disabled={previous.disabled} onClick={previous.run}>
-            <ChevronUp />
-          </IconAction>
-          <IconAction label="Next capture" disabled={next.disabled} onClick={next.run}>
-            <ChevronDown />
-          </IconAction>
-          <span className="max-sm:hidden">
-            <WorkspaceHelp compact />
-          </span>
-        </span>
-      }
-    />
-  )
+  const frame = {
+    name: "Packet capture",
+    stateKey: "network.capture.page",
+    refresh: poll.refresh,
+    back: BACK,
+    title: run?.name ?? "Packet capture",
+  }
 
   if (!run)
     return (
-      <div className="flex min-w-0 flex-1 flex-col gap-5">
-        {header}
+      <DetailPage
+        {...frame}
+        identity={
+          !poll.error && (
+            <IdentityHeader
+              loading
+              fallback={Crosshair}
+              state={<Bone className="w-24 text-body" />}
+              command
+              menu={false}
+            />
+          )
+        }
+      >
         {missing ? (
           <EmptyState
             icon={Crosshair}
@@ -268,61 +120,51 @@ function CaptureMain({
         ) : poll.error ? (
           <ErrorState error={poll.error} onRetry={poll.refresh} retryable />
         ) : (
-          <>
-            {/* The loaded line's own parts, so it is as tall loading as loaded. */}
-            <IdentityHeader
-              loading
-              fallback={Crosshair}
-              // The state is a body-size word once read, so its bone is too.
-              state={<Bone className="w-24 text-body" />}
-              command
-              menu={false}
-            />
-            <LoadingRows rows={4} />
-          </>
+          <LoadingRows rows={4} />
         )}
-      </div>
+      </DetailPage>
     )
 
   return (
-    <section aria-label="Packet capture" className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">
-      <div className="flex min-w-0 shrink-0 flex-col gap-5">
-        {header}
-        <CaptureIdentity
-          run={run}
-          links={links}
-          onChanged={() => {
-            poll.refresh()
-            onListChanged()
-          }}
-          onDeleted={() => {
-            onListChanged()
-            router.push("/network/captures")
-          }}
-        />
-        <StaleNotice
-          error={poll.error}
-          refresh={poll.refresh}
-          lastSuccess={poll.lastSuccess}
-          reading="capture evidence"
-        />
-      </div>
-      <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
-        <ViewTabList
-          label={`Views of ${run.name}`}
-          views={[
-            { key: "overview", label: "Overview" },
-            { key: "facts", label: "Facts" },
-          ]}
-          value={tab}
-        />
-        <TabsContent value="overview" className="min-h-0 flex-1 pt-6 xl:overflow-y-auto">
-          {tab === "overview" && <CaptureOverview run={run} links={links} />}
-        </TabsContent>
-        <TabsContent value="facts" className="min-h-0 flex-1 pt-6 xl:overflow-y-auto">
-          {tab === "facts" && <CaptureFacts run={run} />}
-        </TabsContent>
-      </Tabs>
+    <section aria-label="Packet capture" className="min-w-0 xl:h-full">
+      <DetailPage
+        {...frame}
+        identity={
+          <>
+            <CaptureIdentity
+              run={run}
+              links={links}
+              onChanged={poll.refresh}
+              onDeleted={() => router.push(BACK.href)}
+            />
+            <StaleNotice
+              error={poll.error}
+              refresh={poll.refresh}
+              lastSuccess={poll.lastSuccess}
+              reading="capture evidence"
+            />
+          </>
+        }
+      >
+        <Tabs value={tab} onValueChange={setTab} className="gap-0">
+          <ViewTabList
+            sticky
+            className="max-xl:static"
+            label={`Views of ${run.name}`}
+            views={[
+              { key: "overview", label: "Overview" },
+              { key: "facts", label: "Facts" },
+            ]}
+            value={tab}
+          />
+          <TabsContent value="overview" className="pt-6">
+            {tab === "overview" && <CaptureOverview run={run} links={links} />}
+          </TabsContent>
+          <TabsContent value="facts" className="pt-6">
+            {tab === "facts" && <CaptureFacts run={run} />}
+          </TabsContent>
+        </Tabs>
+      </DetailPage>
     </section>
   )
 }

@@ -1,9 +1,9 @@
 "use client"
 
 import { INLINE_LINK } from "@/components/inline-link"
-import { useCallback, useMemo } from "react"
+import { useCallback } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { ArrowUpRight, Copy, Servers } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -12,20 +12,18 @@ import { notify } from "@/lib/toast"
 import type {
   ProcessList,
   ProcessRow,
-  SystemdList,
   SystemdRelated,
   SystemdSecurity,
   SystemdUnit,
   SystemdUnitDetail,
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
 import { rowReveal } from "@/components/icon-action"
-import { DetailPage, useDetailTab, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { missingFromError } from "@/components/missing-thing-model"
@@ -37,11 +35,8 @@ import { Status, StatusDot } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { useInspectionOrder } from "@/components/procs/inspection-order"
-import { BUSY_ORDERS, CHANGED_ORDER, busyOrder } from "@/components/procs/busy-order"
 import { NoSystemd } from "@/components/procs/no-systemd"
 import { ServiceOverview } from "@/components/procs/service-overview"
-import { ServiceRail } from "@/components/procs/service-rail"
 import {
   ServiceControl,
   ServiceDependencies,
@@ -52,28 +47,14 @@ import {
   ServiceSecurity,
 } from "@/components/procs/service-views"
 import {
-  BUCKETS,
-  SERVICE_FILTER_KEYS,
-  orderUnits,
-  STARTUPS,
   exposureTone,
-  filterUnits,
   relations,
-  serviceHref,
   splitEnvironment,
   startupSummary,
   words,
-  type StartupFilter,
 } from "@/components/procs/service-facts"
 import { useUnitControl, useUnitVerbs } from "@/components/procs/unit-actions"
-import {
-  recentChanges,
-  unitBucket,
-  unitShortName,
-  unitStateWord,
-  unitTone,
-  type UnitBucket,
-} from "@/components/procs/units"
+import { unitBucket, unitShortName, unitStateWord, unitTone } from "@/components/procs/units"
 import { decodeSegment } from "@/lib/route-params"
 
 const TABS = [
@@ -105,25 +86,11 @@ const BACK = { href: "/processes/services", label: "Services" }
  * destination with a way back, the way a process is (`process-page`), on the
  * shared detail frame (`DetailPage`), and its views are the view strip
  * under its identity line.
- *
- * The table stays beside it from `xl` (`ServiceRail`): its filters, search
- * and order, so checking the next failed unit is one press, Alt+↑ and Alt+↓
- * walk the list, and the view on screen goes with you. On a phone the page
- * is the one pane, with the way back and the same two arrows.
  */
 export function ServicePage() {
   const params = useParams<{ unit: string }>()
-  const router = useRouter()
   const name = decodeSegment(params.unit)
   const [tab, setTab] = useDetailTab(TABS, { remember: "processes.services.page.tab" })
-  const open = useCallback((next: string) => router.push(serviceHref(next, tab)), [router, tab])
-
-  const rail = useRail()
-  const steps = useSiblingSteps(
-    rail.units.map((unit) => unit.name),
-    name,
-    open,
-  )
   const detail = usePoll(
     (signal) => get<SystemdUnitDetail>(`/systemd/${encodeURIComponent(name)}`, undefined, signal),
     DETAIL_POLL,
@@ -175,12 +142,10 @@ export function ServicePage() {
 
   const refreshDetail = detail.refresh
   const refreshRelated = related.refresh
-  const refreshRail = rail.refresh
   const changed = useCallback(() => {
     refreshDetail()
     refreshRelated()
-    refreshRail()
-  }, [refreshDetail, refreshRelated, refreshRail])
+  }, [refreshDetail, refreshRelated])
   const control = useUnitControl(changed)
   const daemonReload = useCallback(async () => {
     try {
@@ -194,10 +159,9 @@ export function ServicePage() {
   const onDaemonReload = can("system.admin") ? () => void daemonReload() : undefined
   const busy = service ? control.pending[service.name] : undefined
 
-  // No systemd is the page's answer, not one unit's failure: the rail would
-  // read "No service matches" beside a red box with systemctl's refusal.
+  // Report a missing service manager separately from a missing unit.
   const noSystemd = missingFromError(detail.error, { systemd: "service" })
-  if (rail.absent || noSystemd?.reason === "no-systemd") {
+  if (noSystemd?.reason === "no-systemd") {
     return (
       <Page>
         <PageContext back={BACK} title="Service" />
@@ -244,30 +208,10 @@ export function ServicePage() {
   return (
     <DetailPage
       name="Service"
-      what="service"
       stateKey="service.page"
       refresh={detail.refresh}
-      steps={steps}
       back={BACK}
       title={service && !missing ? service.name : failed ? "Service" : unitShortName(name)}
-      rail={
-        <ServiceRail
-          units={rail.units}
-          current={name}
-          currentUnit={service}
-          loading={rail.loading}
-          error={rail.error}
-          onRetry={rail.refresh}
-          query={rail.query}
-          onQuery={rail.setQuery}
-          filtered={rail.filtered}
-          onClearFilters={rail.clearFilters}
-          caption={rail.caption}
-          now={rail.now}
-          onOpen={open}
-          bindings={rail.bindings}
-        />
-      }
       identity={
         failed ? undefined : service && !missing ? (
           <ServiceIdentity
@@ -383,76 +327,6 @@ export function ServicePage() {
       {dialog}
     </DetailPage>
   )
-}
-
-/**
- * The table's list, read for the rail: the same filters and search the table
- * was left on (they are its session's), at the table's cadence and in its
- * order: failed first, unless its Order menu names another.
- */
-function useRail() {
-  const [query, setQuery] = useSessionState(SERVICE_FILTER_KEYS.query, "")
-  const [rememberedState, setState] = useSessionState(SERVICE_FILTER_KEYS.state, "")
-  const [rememberedStartup, setStartup] = useSessionState(SERVICE_FILTER_KEYS.startup, "")
-  const state = (BUCKETS.has(rememberedState) ? rememberedState : "") as UnitBucket | ""
-  const startup = (STARTUPS.has(rememberedStartup) ? rememberedStartup : "") as StartupFilter
-  const list = usePoll((signal) => get<SystemdList>("/systemd/", undefined, signal), 5000)
-  const now = useNow(30_000)
-  const [rememberedOrder] = useSessionState(SERVICE_FILTER_KEYS.order, "")
-  const order = busyOrder(rememberedOrder)
-  const matching = useMemo(() => {
-    const units = list.data?.units ?? []
-    const changed =
-      order === "changed" ? recentChanges(units, now, list.data?.manager?.bootedAt) : []
-    return orderUnits(
-      filterUnits(units, { query, state, startup }),
-      order,
-      changed.map((c) => c.unit.name),
-    )
-  }, [list.data, query, state, startup, order, now])
-  const inspection = useInspectionOrder(
-    matching,
-    (unit) => unit.name,
-    JSON.stringify([query, state, startup, order]),
-  )
-  const installed = (list.data?.units ?? []).filter((u) => u.loadState !== "not-found").length
-  const filtered = Boolean(state || startup)
-  const narrowed = [
-    state ? (state === "changing" ? "starting" : state) : "",
-    startup ? startup : "",
-  ]
-    .filter(Boolean)
-    .join(", ")
-  const orderWord = (
-    [...BUSY_ORDERS, CHANGED_ORDER].find((o) => o.value === order)?.label ?? "Failed first"
-  ).toLowerCase()
-  const caption = list.data
-    ? `${filtered || query ? `${matching.length} of ${installed}` : plural(installed, "service")}${[
-        narrowed,
-        order || !narrowed ? orderWord : "",
-      ]
-        .filter(Boolean)
-        .map((word) => ` · ${word}`)
-        .join("")}`
-    : "Reading the services…"
-  return {
-    units: inspection.rows,
-    bindings: inspection.bindings,
-    // The list answers `available: false` where there is no systemd to ask.
-    absent: list.data ? !list.data.available : false,
-    loading: list.loading,
-    error: list.data ? undefined : list.error,
-    refresh: list.refresh,
-    query,
-    setQuery,
-    filtered,
-    clearFilters: () => {
-      setState("")
-      setStartup("")
-    },
-    caption,
-    now,
-  }
 }
 
 /**

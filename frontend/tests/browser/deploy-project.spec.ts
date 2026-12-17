@@ -498,7 +498,7 @@ test("a window nothing succeeded in draws no release time, and a lone cause no b
 // yet; rollback and comparison read the run that *produced* each release, so
 // this stands in two completed ones — the shape a real fleet has once more
 // than one deployment has finished.
-async function mockTwoCompletedReleases(page: import("@playwright/test").Page) {
+async function mockTwoCompletedReleases(page: import("@playwright/test").Page, paged = false) {
   const runs = [
     { ...run, id: 84, runNumber: 2, state: "succeeded", releaseId: 20, operation: "deploy" },
     {
@@ -515,6 +515,14 @@ async function mockTwoCompletedReleases(page: import("@playwright/test").Page) {
   await page.route("**/api/v1/deploy/7/runs**", (route) => {
     const url = new URL(route.request().url())
     if (url.searchParams.get("view") !== "engine") return route.fallback()
+    if (paged) {
+      return json(
+        route,
+        url.searchParams.has("before")
+          ? { runs: [runs[1]], running: false }
+          : { runs: [runs[0]], running: false, nextBefore: runs[0].id },
+      )
+    }
     return json(route, { runs, running: false })
   })
   await page.route("**/api/v1/deploy/7", (route) =>
@@ -535,19 +543,99 @@ test("a retained release's row compares against the live one", async ({ page }) 
   await expect(liveRow.getByRole("link", { name: "Open #2 Deploy", exact: true })).toBeVisible()
 
   await retainedRow.getByRole("button", { name: "Actions for #1 Deploy", exact: true }).click()
-  await page.getByRole("menuitem", { name: /Compare with live/ }).click()
+  const link = page.getByRole("menuitem", { name: /Compare with live/ })
+  const href = "/deploy/7/deployments/compare?environment=12&from=19&to=20"
+  await expect(link).toHaveAttribute("href", href)
+  const query = page.waitForRequest((request) =>
+    new URL(request.url()).pathname.endsWith("/releases/20/comparison"),
+  )
+  await link.click()
+  expect(new URL((await query).url()).searchParams.get("from")).toBe("19")
+  await expect(page).toHaveURL(href)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
   // The two releases are named as every other surface names them.
-  const sheet = page.getByRole("dialog", { name: "What changed" })
-  await expect(sheet.getByTitle("Release #1 compared with release #2")).toBeVisible()
-  await expect(sheet.getByText("source revision")).toBeVisible()
+  const comparison = page.getByRole("region", { name: "What changed", exact: true })
+  await expect(comparison.getByTitle("Release #1 compared with release #2")).toBeVisible()
+  await expect(comparison.getByText(project.name, { exact: true })).toBeVisible()
+  await expect(comparison.getByText("source revision")).toBeVisible()
   // A revision reads short, as the header draws the two releases.
-  await expect(sheet.getByText("9988776 → a12bc34")).toBeVisible()
-  const variables = sheet.getByRole("region", { name: "Variables" })
+  await expect(comparison.getByText("9988776 → a12bc34")).toBeVisible()
+  const variables = comparison.getByRole("region", { name: "Variables" })
   await expect(variables.getByText("API_TOKEN")).toBeVisible()
   await expect(variables.getByText("digest only")).toBeVisible()
   // What did not change is one line, not a section per part.
-  await expect(sheet.getByText(/^Unchanged: /)).toBeVisible()
-  await expect(sheet.getByRole("region", { name: "Retained artifacts" })).toBeVisible()
+  await expect(comparison.getByText(/^Unchanged: /)).toBeVisible()
+  await expect(comparison.getByRole("region", { name: "Retained artifacts" })).toBeVisible()
+
+  // A changed live target and a different viewport do not change this saved pair.
+  await page.route("**/api/v1/deploy/7", (route) =>
+    json(route, { project, running: false, deployment: { ...deployment, liveReleaseId: 21 } }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(comparison.getByTitle("Release #1 compared with release #2")).toBeVisible()
+  await expect(variables.getByText("digest only")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+})
+
+test("Back returns from a comparison to the filtered deployment list", async ({ page }) => {
+  await mockProject(page)
+  await mockTwoCompletedReleases(page)
+  await page.goto("/deploy/7/deployments")
+  const filter = page
+    .getByRole("group", { name: "Deployment status" })
+    .getByRole("button", { name: /^Ready/ })
+  await filter.click()
+  await page.getByRole("button", { name: "Actions for #1 Deploy", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Compare with live" }).click()
+  await expect(page.getByTitle("Release #1 compared with release #2")).toBeVisible()
+  await page.goBack()
+  await expect(filter).toHaveAttribute("aria-pressed", "true")
+})
+
+test("a comparison returns to the older deployment that opened it", async ({ page }) => {
+  await mockProject(page)
+  await mockTwoCompletedReleases(page, true)
+  await page.goto("/deploy/7/deployments")
+  const filter = page
+    .getByRole("group", { name: "Deployment status" })
+    .getByRole("button", { name: /^Ready/ })
+  await filter.click()
+  await page.getByRole("button", { name: "Load older deployments" }).click()
+  const row = page.getByRole("link", { name: "Open #1 Deploy", exact: true })
+  await expect(row).toBeVisible()
+  await page.getByRole("button", { name: "Actions for #1 Deploy", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Compare with live" }).click()
+  await expect(page.getByTitle("Release #1 compared with release #2")).toBeVisible()
+  await page.getByRole("main").getByRole("link", { name: "Deployments", exact: true }).click()
+  await expect(filter).toHaveAttribute("aria-pressed", "true")
+  await expect(row).toBeFocused()
+  await expect(row).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Load older deployments" })).toHaveCount(0)
+})
+
+test("a missing release or an incomplete comparison link never falls back to another pair", async ({
+  page,
+}) => {
+  await mockProject(page)
+  const requests: string[] = []
+  await page.route("**/api/v1/deploy/7/environments/12/releases/*/comparison**", (route) => {
+    requests.push(route.request().url())
+    return route.fulfill({
+      status: 404,
+      json: { error: { code: "not_found", message: "Release not found" } },
+    })
+  })
+  await page.goto("/deploy/7/deployments/compare?environment=12&to=20")
+  await expect(page.getByText(/This link needs one environment/)).toBeVisible()
+  expect(requests).toHaveLength(0)
+  await page.goto("/deploy/7/deployments/compare?environment=12&from=19&to=20")
+  await expect(page.getByText(/One or both releases could not be found/)).toBeVisible()
+  expect(new Set(requests.map((url) => new URL(url).search))).toEqual(new Set(["?from=19"]))
+  await page.locator('[data-slot=page-context] a[href="/deploy/7/deployments"]').click()
+  await expect(page).toHaveURL(/\/deploy\/7\/deployments$/)
 })
 
 test("the live release's row opens what changed in it", async ({ page }) => {
@@ -557,8 +645,13 @@ test("the live release's row opens what changed in it", async ({ page }) => {
   const liveRow = page.getByRole("listitem").filter({ hasText: "#2 Deploy" })
   await liveRow.getByRole("button", { name: "Actions for #2 Deploy", exact: true }).click()
   await expect(page.getByRole("menuitem", { name: /Compare with live/ })).toHaveCount(0)
-  await page.getByRole("menuitem", { name: /What changed in this release/ }).click()
-  const sheet = page.getByRole("dialog", { name: "What changed" })
+  const changes = page.getByRole("menuitem", { name: /What changed in this release/ })
+  await expect(changes).toHaveAttribute(
+    "href",
+    "/deploy/7/deployments/compare?environment=12&from=19&to=20",
+  )
+  await changes.click()
+  const sheet = page.getByRole("region", { name: "What changed", exact: true })
   await expect(sheet.getByTitle("Release #1 compared with release #2")).toBeVisible()
 })
 

@@ -124,16 +124,6 @@ export function runMatches(
   return words.split(/\s+/).every((word) => hay.includes(word))
 }
 
-/** Where an item stands in the list it was opened from, and its two neighbours. */
-export function neighbours<T extends { id: string }>(rows: T[], id: string) {
-  const at = rows.findIndex((row) => row.id === id)
-  return {
-    at,
-    previous: at > 0 ? rows[at - 1] : undefined,
-    next: at >= 0 ? rows[at + 1] : rows[0],
-  }
-}
-
 const PROTOCOL_WORDS: Record<CaptureRun["request"]["protocol"], string> = {
   all: "Every protocol",
   tcp: "TCP",

@@ -4,8 +4,7 @@ import { useEffect } from "react"
 import { useSessionState } from "@/lib/view-state"
 
 /**
- * The Access list's filter, kept for the tab so the rail beside an account
- * holds the same accounts the list did.
+ * Keep the Access list's filter in this tab when an account opens.
  *
  * On the list the address is what says the chip (`?show=`), as it always
  * has: a link to the administrators opens on them. The list hands what the

@@ -3,6 +3,7 @@ import {
   EMPTY_DESTINATION,
   archiveState,
   contentsWords,
+  copyProblem,
   destinationBody,
   destinationReady,
   importSummary,
@@ -10,6 +11,7 @@ import {
   knownDestinations,
   missingKeys,
   originTitle,
+  reviewSelection,
   shortKey,
 } from "./import-model"
 
@@ -165,6 +167,50 @@ describe("catalogue readings", () => {
 
   test("a job's import takes only what can be imported now", () => {
     expect(importableArchives(catalogue.origins[0].jobs[0])).toHaveLength(1)
+  })
+
+  test("the review counts just the eligible bytes and keeps a single selection narrow", () => {
+    const first = archive({ key: "first", bytes: 12 })
+    const next = archive({ key: "next", bytes: 7 })
+    const locked = archive({ key: "locked", needsKey: true, importable: false })
+    const existing = archive({ key: "existing", importedRun: 21, importable: false })
+    const job = { archives: [first, next, locked, existing] }
+    expect(reviewSelection({ job })).toEqual({
+      archives: [first, next],
+      bytes: 19,
+      skipped: 2,
+      needsKey: 1,
+    })
+    expect(reviewSelection({ job, archive: next })).toEqual({
+      archives: [next],
+      bytes: 7,
+      skipped: 2,
+      needsKey: 1,
+    })
+    expect(reviewSelection({ job, archive: locked }).archives).toEqual([])
+    expect(reviewSelection({ job, archive: existing }).archives).toEqual([])
+    expect(reviewSelection({ job, archive: archive({ key: "elsewhere" }) }).archives).toEqual([])
+  })
+
+  test("an opted-in copy needs a folder, and opting out ignores an unfinished path", () => {
+    expect(copyProblem(false, "")).toBeNull()
+    expect(copyProblem(true, "  ")).toMatch(/absolute/)
+    expect(copyProblem(true, "backups")).toMatch(/absolute/)
+    expect(copyProblem(true, "///")).toMatch(/below/)
+    expect(copyProblem(true, "/var/..")).toMatch(/below/)
+    expect(copyProblem(true, " /srv/archives ")).toBeNull()
+  })
+
+  test("a copy cannot replace the original in an entered or saved local folder", () => {
+    const entered = { ...EMPTY_DESTINATION, kind: "local", path: " /mnt/old/ " }
+    const [saved] = knownDestinations([job(3, "Old", "local", { path: "/mnt/old/" })])
+    for (const source of [entered, saved]) {
+      expect(copyProblem(true, "/mnt//old/./", source)).toMatch(/different folder/)
+      expect(copyProblem(true, "/srv/old", source, "/srv/old")).toMatch(/different folder/)
+      expect(copyProblem(true, "/mnt/old/copies", source)).toBeNull()
+      expect(copyProblem(false, "/mnt/old", source)).toBeNull()
+    }
+    expect(copyProblem(true, "/mnt/old", { ...entered, kind: "sftp" })).toBeNull()
   })
 
   test("names what covers what and who took it", () => {

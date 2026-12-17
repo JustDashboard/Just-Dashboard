@@ -35,6 +35,7 @@ A verdict on how exposed the host is, and a list of everything that is not backe
 - A destination can be tried before the job is saved, and a new job can write where another already does without typing its keys again
 - A job is checked when it is saved: a folder the dashboard's container does not share with the server, a destination inside what is backed up, an exclusion that would leave nothing out, a schedule that never comes round, half a pair of storage keys and a database connection with no database are all refused with what to do instead
 - The dashboard's own containers are never paused, and forgetting a database connection takes it off the backups that dump it
+- Import one archive or all eligible archives of a job. Review the selection and decide whether to keep local copies before importing. For local backups, choose a different folder for copies to protect the originals
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again
 - Backup partners through a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub): two of your servers keep each other's backups over the tailnet, each in an SFTP-only account the other cannot leave, always encrypted so the keeper cannot read them; with app moves also on, the hub can move an app to the server keeping its backups, data and all: the backup key goes encrypted over the partner link itself, so the hub never holds it
 

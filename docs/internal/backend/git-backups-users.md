@@ -625,7 +625,9 @@ trigger `import`, the origin's start time, the destination's key as the artifact
 written) under an **imported job** per origin job and destination: named after the job and the host it
 ran on, holding the destination as this server reaches it with its keys sealed, the recorded sources for
 display, the recovery check the origin had (validated), and nothing it would run. `copyTo` (a directory,
-through `files.Resolve`) keeps a copy of each archive here as it is hashed, recorded as the run's
+through `files.Resolve`) must differ from a local source folder. Before cleaning up an interrupted
+copy, the server checks directory identity with `os.SameFile`, including aliases and bind mounts.
+It keeps a copy of each archive here as it is hashed, recorded as the run's
 `local_copy`; reads prefer it while it exists and proves its digest, and fall back to the destination's
 object otherwise. Importing an archive twice adopts it once (`already imported as run N`); `importMu`
 serialises imports. The answer lists what was skipped and why; an import that recorded nothing answers
@@ -647,20 +649,26 @@ in the archive: `POST /backups/runs/{runID}/restore-database` takes `dump` (its 
 `connectionId` of a saved connection here of the same engine (`Runner.RestoreDatabaseDump`); without
 `dump` an imported run is refused.
 
-On `/backups`, **Import…** (and **Import from a destination…** on an empty page) opens the dialog
-(`components/backups/import-dialog.tsx`, its words and grouping in the unit-tested `import-model.ts`):
-the places this server's jobs write, each once with a bucket's prefix telling two apart, as choices, or
-another destination typed in; then the catalogue by server and job, each archive with where it stands,
-**Import all N** for a job's history or **Import** for one, the keys sealed archives need with
-**Import a key…** in place (`KeyImport` in `backup-key.tsx`, also behind **Import key…** on the Backup key
-panel, which lists imported keys), and *Keep a copy of each archive on this server*. An imported job's
+On `/backups`, **Import from a destination…** opens `/backups/import` for an administrator
+(`components/backups/import-backup.tsx`, `import-model.ts`). Pick a saved destination or enter a new
+one, read the catalogue grouped by server and job, and review one archive or all eligible archives
+of a job. **Import a key…** (`KeyImport` in `backup-key.tsx`) reads the catalogue again once a missing
+key is imported. The final step offers a local copy before submitting the reviewed `keys`, even for a
+whole job. For a local source, Review flags a matching folder before submitting. The server
+still supports selection by origin and job. The result links to the newest imported run in each job.
+A `?run=` outside recent history offers the available runs and leaves the inspector closed. Choosing
+a different run clears a restore request attached to the original link. An incomplete restore
+link loses its request before a remembered run can fill the selection. For a new SFTP destination the
+page carries forward the host key from the catalogue and shows the fingerprint to check.
+
+An imported job's
 card and identity line say where it came from instead of when it next runs, it sorts after this
 server's jobs, its only verbs are Test destination and Remove imported job, and its runs' inspector says
 which server, job and run each was and where it is read from. The restore dialog's in-place mode reads
 the restore plan and says, per source, what it overwrites and what it makes. `import_test.go` covers the
 manifest beside every archive, a sidecar that disagrees with itself, the catalogue's grouping and older
 archives, an import and restore on a fresh store, the digest refusal, a sealed archive before and after
-its key, key adoption, a volume made again with its labels, the kept copy and its fallback, retention,
+its key, key adoption, a volume made again with its labels, the same-folder refusal, the kept copy and its fallback, retention,
 records this server lost, and SFTP; `backup_import_test.go` the routes, roles, audits and refusals;
 `backup-import.spec.ts` the page; and `TestLiveImportedBackupRestoresOnAFreshServer` a volume and a path
 moved through S3 between two stores.

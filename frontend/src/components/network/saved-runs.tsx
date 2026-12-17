@@ -44,23 +44,27 @@ import { StateMark } from "@/components/product-logo"
 import { useRunActions } from "./run-actions"
 import { RetentionDialog, retentionWords } from "./run-retention"
 
-/** The list's search and chip, shared with the rail on a run's page. */
-export const RUN_QUERY_KEY = "network.runs.query"
-export const RUN_SCOPE_KEY = "network.runs.scope"
+/** Remember the list's search and chip when returning from a run. */
+const RUN_QUERY_KEY = "network.runs.query"
+const RUN_SCOPE_KEY = "network.runs.scope"
 
 export const runHref = (id: string, tab?: string) =>
   `/network/runs/${encodeURIComponent(id)}${tab && tab !== "result" ? `?tab=${tab}` : ""}`
 
-/** The list as the page and the rail both read it: polled, narrowed, counted. */
-export function useRunList(admin: boolean, interval = 2500) {
-  const [query, setQuery] = useSessionState(RUN_QUERY_KEY, "")
-  const [scope, setScope] = useSessionState<RunScope>(RUN_SCOPE_KEY, "all")
-  const poll = usePoll(
+/** Both the list and a run's Compare view need the retained inventory. */
+export function useRunInventory(enabled: boolean, interval: number) {
+  return usePoll(
     (signal) => get<DiagnosticRun[]>("/network/diagnostics/", undefined, signal),
     interval,
-    [admin],
-    { enabled: admin },
+    [enabled],
+    { enabled },
   )
+}
+
+function useRunList(enabled: boolean) {
+  const [query, setQuery] = useSessionState(RUN_QUERY_KEY, "")
+  const [scope, setScope] = useSessionState<RunScope>(RUN_SCOPE_KEY, "all")
+  const poll = useRunInventory(enabled, 2500)
   const runs = poll.data ?? []
   const counts = runCounts(runs)
   const chips = runChips(counts, scope)
@@ -78,15 +82,9 @@ export function useRunList(admin: boolean, interval = 2500) {
 }
 
 /** The list's chips: what the four tiles counted, now what narrows the list. */
-export function RunChips({
-  list,
-  className,
-}: {
-  list: ReturnType<typeof useRunList>
-  className?: string
-}) {
+function RunChips({ list }: { list: ReturnType<typeof useRunList> }) {
   return (
-    <div role="group" aria-label="Run states" className={className ?? "flex flex-wrap gap-1.5"}>
+    <div role="group" aria-label="Run states" className="flex flex-wrap gap-1.5">
       {list.chips.map((scope) => (
         <FilterChip
           key={scope}

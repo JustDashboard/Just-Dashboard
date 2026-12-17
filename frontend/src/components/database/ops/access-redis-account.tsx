@@ -31,7 +31,6 @@ import {
   aclDraftOf,
   aclRequest,
   aclSummary,
-  filterAclUsers,
   type AclDraft,
   type AclShow,
 } from "@/components/database/ops/access-model"
@@ -44,19 +43,11 @@ import {
   AccountFrame,
   AccountPane,
   NoSuchAccount,
-  type AccountList,
   type AccountView,
 } from "@/components/database/ops/account-frame"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { useDatabase } from "@/components/database/shell/database-context"
-
-const SHOW_WORDS: Record<AclShow, string> = {
-  "": "",
-  enabled: "switched on",
-  unrestricted: "unrestricted",
-  open: "any password",
-}
 
 /** How a user's password stands, as its line says it. The server never sends one back. */
 function passwordWords(user: RedisACLUser): string {
@@ -105,37 +96,6 @@ export function RedisAccount({ name }: { name: string }) {
   const user = all.find((one) => one.name === name)
   const mayEdit = can("system.admin") && !readOnly
   const mayDelete = mayEdit && can("destructive")
-  const shown = filterAclUsers(all, show)
-
-  const list: AccountList = {
-    label: "Users",
-    accounts: shown.map((one) => ({
-      key: one.name,
-      name: one.name,
-      line: !one.enabled
-        ? "switched off"
-        : one.noPassword
-          ? "any password"
-          : one.unrestricted
-            ? "unrestricted"
-            : aclSummary(one),
-      tone: one.enabled && one.noPassword ? ("warning" as const) : undefined,
-    })),
-    loading: acl.loading && !down,
-    error: acl.data ? undefined : acl.error,
-    onRetry: acl.refresh,
-    caption: down
-      ? "The server is not running"
-      : acl.data
-        ? show
-          ? `${shown.length} of ${all.length} · ${SHOW_WORDS[show]}`
-          : plural(all.length, "user")
-        : "Reading the users…",
-    filtered: Boolean(show),
-    onClearFilters: () => filter.setShow(""),
-    show,
-  }
-
   const views: AccountView[] = [
     { key: "grants", label: "Rule" },
     ...(mayEdit ? [{ key: "settings" as const, label: "Settings", unsaved: unsaved > 0 }] : []),
@@ -220,8 +180,8 @@ export function RedisAccount({ name }: { name: string }) {
   return (
     <AccountFrame
       name={name}
-      current={name}
-      list={list}
+      kind="User"
+      show={show}
       identity={identity}
       views={views}
       unsaved={unsaved}

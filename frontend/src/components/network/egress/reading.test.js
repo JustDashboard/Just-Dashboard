@@ -7,7 +7,6 @@ import {
   egressMemberState,
   egressPolicyShort,
   egressRowLine,
-  egressSibling,
   egressSimulationFact,
   findEgressGroup,
 } from "./reading"
@@ -140,14 +139,6 @@ test("advice is said only when the rules would act on a group that carries traff
   expect(
     egressAdvice(group({ enabled: false }), { action: "failover", reason: "x" }),
   ).toBeUndefined()
-})
-
-test("the next and previous groups walk the list, from its ends when the name is not in it", () => {
-  const groups = [{ name: "a" }, { name: "b" }, { name: "c" }]
-  expect(egressSibling(groups, "b", 1)?.name).toBe("c")
-  expect(egressSibling(groups, "a", -1)).toBeUndefined()
-  expect(egressSibling(groups, "gone", 1)?.name).toBe("a")
-  expect(egressSibling(groups, "gone", -1)?.name).toBe("c")
 })
 
 test("the last simulation is a short fact that says when it is for an older configuration", () => {

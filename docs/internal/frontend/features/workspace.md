@@ -280,10 +280,10 @@ as a link, as text while the link is idle, its name said as the hub's, *Just Hub
 scope, how many servers it holds once the hub has answered a report, when and by whom it was
 connected — or this server's fingerprint while it is not — the link's state beside the name, said
 there and nowhere else on the line, and at its far end, once connected, **Sync now** and
-**Disconnect**);
-then one section at a time (Connect's picture with the hub at its end stood between them until
-14 Dec 2026, issue #721). Not
-connected: **Connect this server to Just Hub at <host>** — the address field filled from `?connect=`
+**Disconnect**). Connected, the identity shows administrators how many of the available permissions
+are on. The views below it use `?tab=`.
+
+Before connection, **Connect this server to Just Hub at <host>** fills the address from `?connect=`
 (kept through a sign-in when the hub's new tab is signed out) only when it is a bare host or, with
 `JD_HUB_LINK_TEST_ORIGIN` set, that exact origin or its host (`connectTarget`; anything else fills
 nothing), a notice that the address came from a link, under the field whose machine it is (`GET
@@ -313,13 +313,16 @@ due, not the hub out of reach (`firstReportDue`), so the line reads *Connected, 
 the report *Not yet*, the server count is left out and
 the switcher shows no amber dot, and the page and the shell keep asking every three seconds until
 the report has gone; without `admin` nothing tells the two apart and the link reads as unreachable.
-Connected: **Activity** (the report and the last command the hub ran here, asked by whom, with a
+On a connected server, **Activity** opens by default. It shows the report and the last command the hub ran here, asked by whom, with a
 link to every `hub.command.*` entry in the audit log; a failed last exchange as a sentence, *Could
 not reach <host>: the connection was refused.* for a request that got no answer, with Go's own words
 behind *What this server recorded*, `exchangeFailure`, and **Sync now** says *Report not sent to
-<host>* with the same sentence), **From Just Hub** (`#notices`, every notice the hub carries, each
-headed *Just Hub (<name>) says*, its link naming its host), the scope as the same cards with
-**Change to …**, **What this server shares** (the last report, exactly as sent), and the
+<host>* with the same sentence. The view also holds **From Just Hub** (`#notices`, every notice the hub carries, each
+headed *Just Hub (<name>) says*, its link naming its host). For administrators,
+**Permissions** (`?tab=permissions`) holds the scope, individual permissions and local script
+approvals where allowed. Changing views preserves the draft scope and pending permission updates
+for the current link. The script panel opens only on the authorized Permissions view.
+**Shared data** (`?tab=shared`) shows the last report exactly as sent and the
 automatic-update policy beside this server's key and the pinned hub keys, with the line to compare
 the hub key's fingerprint with the hub's Settings page and the pinned machine
 (`admin.link.hubMachine`). Disconnect asks first and says the key is kept; afterwards it says
@@ -337,15 +340,17 @@ removed (*Removed in Just Hub*, §8.9), is said once, a failed one with its reas
 (*The hub's machine changed: …* when another machine answered at the hub's name before the approval
 was collected); `JD_HUB_LINK=false` explains the switch and offers nothing;
 `JD_HUB_LINK_TEST_ORIGIN` is a warning banner. Without `system.admin` the status has no `admin` part
-and the page shows the hub, the scope and the notices, with no control. Connected, every account
-also finds **Sign in from Just Hub** (§9): off on this server (it names `JD_HUB_SIGNIN=true`), not
+and the page shows the hub, the scope and the notices without administrative controls. Connected,
+every account finds **Sign in from Just Hub** in **My sign-in** (`?tab=signin`) (§9): off on this server (it names `JD_HUB_SIGNIN=true`), not
 offered by the hub, or the account's own choice — what it costs said in full first (whoever takes
 over the hub could open a session as this account; the Files page reads every file it reaches, and
 with file changes or the terminal such a session is as good as root; what the dashboard's own forms
 refuse it; that ending it does not undo what was done), then the hub user (shown when the hub offers
 one, chosen when it offers several), the password and, with an authenticator, the code, and **Let
 Just Hub sign me in**, an outline button; once chosen, the hub user and since which day, and **Stop
-letting Just Hub sign me in**. The hub is named there as everywhere else on the page, *Just Hub
+letting Just Hub sign me in**. Leaving My sign-in clears the password and authenticator code.
+A pending request and any refusal stay with this account and link across tab changes.
+The hub is named there as everywhere else on the page, *Just Hub
 (<name>)*. On an idle link, for every account (`isIdle`), it offers no form and says sign-in is
 paused until a disconnect, keeping **Stop letting Just Hub sign me in**. An administrator also sees
 every account's choice as rows with **Remove**, which asks first. A `403 hub_session_not_allowed`
@@ -474,7 +479,9 @@ refused, red where all were, the track where nothing changed), with the busiest 
 line under it and the pointed hour in their place, said on the 24-hour clock (`minuteAt`) as every
 other time is (`components/audit/day-strip.tsx`, the model in the unit-tested `day.ts`). Both are read from their own `since` query, on the hour, so a filter
 does not narrow them, and both stand at their final height while the day is read. Then the
-filtered, paginated trail as a framed table shelved by day, one line to a row at every width: the
+filtered, paginated trail grouped by day. A table fits when the panel has at least 56rem, with
+a reserved Result column. Below that width the same records use compact rows.
+The table shows the
 time, the actor as a face (a key in the corner for an API key, with the key named — "· key
 ci-deploy", its id in the tooltip — when the row recorded it; "· by the assistant" for the
 assistant; "· through Just Hub as <hub user>" for a session a hub sign-in ticket opened, the
@@ -486,6 +493,8 @@ outcome's code in its family's colour. The action is the row's button and the ke
 it: it opens the entry whole in a popover (`entry-detail.tsx`), with the method and path in the
 request log's hues, the key's record or the session's id, and whatever a one-line cell cut short.
 Below `2xl` a row that came through a key or a session says that in place of its address's digits.
+The records scroll with the page. In the table the column headings stay pinned to the top while
+the records pass underneath. The table has no second vertical scrollbar.
 The user and action filters are on the frame's title line and one row of chips is under it
 (Failures only, then the sections with their marks, which set the action filter); entries a poll
 brings wait behind "N new entries · Show" beside the count and rise into place. Export as CSV

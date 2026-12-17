@@ -9,9 +9,7 @@ import { risen } from "./risen"
  * A package's detail was a sheet over the list. What these assert is what the
  * page promises in its place: the old address lands on it; it opens on the
  * package's identity line with its state and its one command, the rest behind
- * a menu, and no metric cards; its views are in the address and go with the
- * reader to the next package; the installed list stands beside it from `xl`
- * with the list's own filter, and Alt+↑ and Alt+↓ walk it; a name a path
+ * a menu, and its views in the address. A name a path
  * cannot hold bare still opens; every verb the sheet had still runs, behind
  * the confirmation it had; and an account that cannot act sees no control it
  * cannot use.
@@ -162,6 +160,57 @@ test("a package's log is the manager's, searched for its name", async ({ page })
   expect(logs.searches.at(-1)!.get("q")).toBeNull()
 })
 
+test("the package stays open while its inventory is retried independently", async ({ page }) => {
+  await mockHost(page)
+  let reads = 0
+  await page.route("**/api/v1/packages/", (route) => {
+    reads++
+    if (reads === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Inventory unavailable" } },
+      })
+    }
+    if (reads === 2) {
+      return route.fulfill({
+        json: { ...inventory, packages: [], error: "Package database locked" },
+      })
+    }
+    return route.fallback()
+  })
+  let details = 0
+  await page.route("**/api/v1/packages/openssl", (route) => {
+    details++
+    return route.fallback()
+  })
+  await page.goto("/packages/openssl?tab=depends")
+  const failure = page
+    .getByRole("alert")
+    .filter({ hasText: "Could not read the package inventory" })
+  const needs = page.getByRole("list", { name: "What openssl depends on" })
+  const actions = page.getByRole("button", { name: "Actions on openssl" })
+  const purge = page.getByRole("menuitem", { name: "Remove and purge" })
+  await expect(failure).toContainText("Inventory unavailable")
+  await expect(identity(page)).toContainText("Update type unknown")
+  await expect(needs).toContainText("libc6")
+  await actions.click()
+  await expect(page.getByRole("menuitem", { name: "Remove", exact: true })).toBeVisible()
+  await expect(purge).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  const retry = failure.getByRole("button", { name: "Try again" })
+  await retry.click()
+  await expect(failure).toContainText("Package database locked")
+  await expect(needs).not.toContainText("not installed")
+  await retry.click()
+  await expect(failure).toHaveCount(0)
+  await expect(identity(page)).toContainText("Security update")
+  await expect(needs).toContainText("2.39-0ubuntu8")
+  await actions.click()
+  await expect(purge).toBeVisible()
+  expect(details).toBe(1)
+})
+
 test("a dependency opens on the view the reader was on, and a failed read says so", async ({
   page,
 }) => {
@@ -191,55 +240,19 @@ test("a dependency opens on the view the reader was on, and a failed read says s
   await expect(page.getByRole("list", { name: "What nginx depends on" })).toBeVisible()
 })
 
-test("the list stands beside the package with its own filter, and Alt and the arrows walk it", async ({
-  page,
-}) => {
+test("a package opens alone and Back returns to the search", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/packages/nginx?tab=files")
-  const list = rail(page)
-  await expect(list).toBeVisible()
-  // The list as it was left: what was installed by hand, by name.
-  await expect(list.getByText("9 of 14 · installed by hand")).toBeVisible()
-  await expect(list.getByRole("link")).toHaveCount(9)
-  await expect(list.getByRole("link", { name: "nginx", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-  await expect(list.getByRole("link", { name: "postgresql-16", exact: true })).toHaveAttribute(
-    "href",
-    "/packages/postgresql-16?tab=files",
-  )
-
-  await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/packages\/postgresql-16\?tab=files$/)
+  await page.goto("/packages")
+  await page.getByLabel("Find installed packages").fill("database")
+  await expect(page.getByRole("row", { name: /nginx/ })).toHaveCount(0)
+  await page.goto("/packages/postgresql-16?tab=files")
   await expect(identity(page)).toContainText("postgresql-16")
   await expect(page.getByRole("tab", { name: /^Files/ })).toHaveAttribute("aria-selected", "true")
-  await expect(list.getByRole("link", { name: "postgresql-16", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
+  await expect(rail(page)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) package$/ })).toHaveCount(0)
   await page.keyboard.press("Alt+ArrowUp")
-  await expect(page).toHaveURL(/\/packages\/nginx\?tab=files$/)
-  await expect(page.getByRole("button", { name: "Previous package" })).toBeDisabled()
-  await page.getByRole("button", { name: "Next package" }).click()
-  await expect(page).toHaveURL(/\/packages\/postgresql-16\?tab=files$/)
-
-  // A dependency is not on a list of what was installed by hand: it is drawn
-  // first, filled, and the list is still the list.
-  await page.goto("/packages/libc6")
-  await expect(list.getByRole("link")).toHaveCount(10)
-  await expect(list.getByRole("link").first()).toHaveAttribute("aria-current", "page")
-  await expect(list.getByRole("link").first().locator("..")).toContainText("libc6")
-
-  await list.getByRole("button", { name: "Clear filters" }).click()
-  await expect(list.getByText("14 packages")).toBeVisible()
-  await expect(list.getByRole("link")).toHaveCount(14)
-  await list.getByLabel("Search the installed packages").fill("database")
-  await expect(list.getByRole("link")).toHaveCount(3)
-  await expect(list.getByText("2 of 14")).toBeVisible()
-
-  // One filter, two places: the list page opens on what the rail was left on.
+  await expect(page).toHaveURL("/packages/postgresql-16?tab=files")
   await back(page).click()
   await expect(page).toHaveURL(/\/packages$/)
   await expect(page.getByLabel("Find installed packages")).toHaveValue("database")
@@ -578,9 +591,7 @@ for (const width of [1280, 390]) {
   })
 }
 
-test("on a phone the package is the one pane, with the way back and the arrows", async ({
-  page,
-}) => {
+test("on a phone the package keeps its way back and actions in reach", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/packages/nginx")
@@ -588,7 +599,6 @@ test("on a phone the package is the one pane, with the way back and the arrows",
   await expect(rail(page)).toBeHidden()
   for (const control of [
     back(page),
-    page.getByRole("button", { name: "Next package" }),
     identity(page).getByRole("button", { name: "Update", exact: true }),
     page.getByRole("button", { name: "Actions on nginx" }),
   ]) {
@@ -605,7 +615,6 @@ test("on a phone the package is the one pane, with the way back and the arrows",
       `${tab} scrolls sideways`,
     ).toBe(false)
   }
-  await page.getByRole("button", { name: "Next package" }).click()
-  await expect(page).toHaveURL(/\/packages\/postgresql-16$/)
-  await expect(identity(page)).toContainText("postgresql-16")
+  await back(page).click()
+  await expect(page).toHaveURL("/packages")
 })

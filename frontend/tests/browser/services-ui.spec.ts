@@ -9,7 +9,7 @@ import { expectRowIsOneStop } from "./row-name-stop"
  * table's chips and readings, and each unit's own
  * page: a running unit's figures, where it runs, command
  * and processes, a failed one's story, a restart loop's, every view, Control,
- * and the rail of the table beside it. `processes-ui.spec.ts` keeps the
+ * and the return to the table. `processes-ui.spec.ts` keeps the
  * older backend's shape, without readings, opening the same page.
  */
 
@@ -78,7 +78,7 @@ test("the Order menu ranks who is busiest and what changed, where the band did, 
     .toEqual(["postgresql.service", "certbot.service"])
 })
 
-test("a service's rail keeps the table's order", async ({ page }) => {
+test("returning from a service keeps the table's order", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await mockServices(page)
   await page.goto("/processes/services")
@@ -86,10 +86,8 @@ test("a service's rail keeps the table's order", async ({ page }) => {
   await page.getByRole("menuitemradio", { name: "Most memory" }).click()
   await expect.poll(async () => (await rowNames(page))[0]).toBe("mongod.service")
   await page.goto("/processes/services/postgresql.service")
-  const rail = page.getByRole("navigation", { name: "Services" })
-  const rows = rail.getByRole("list", { name: "Services to open" }).getByRole("link")
-  await expect(rows.first()).toHaveAccessibleName("mongod.service")
-  await expect(rail).toContainText("most memory")
+  await page.getByRole("main").getByRole("link", { name: "Services", exact: true }).click()
+  await expect.poll(async () => (await rowNames(page))[0]).toBe("mongod.service")
 })
 
 test("the chips count and narrow, the verdict narrows to the failed, and Escape lets go", async ({
@@ -311,7 +309,7 @@ test("a unit in a restart loop says so, with what it is waiting on", async ({ pa
   await expect(page.getByText("systemd-analyze is not installed")).toBeVisible()
 })
 
-test("the table opens a unit's page, and the rail beside it walks the list", async ({ page }) => {
+test("the table opens a service with a stable, full-width Unit file", async ({ page }) => {
   await mockServices(page)
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto("/processes/services")
@@ -321,27 +319,18 @@ test("the table opens a unit's page, and the rail beside it walks the list", asy
     .click()
   await expect(page).toHaveURL(/\/processes\/services\/postgresql\.service$/)
 
-  // The table's own list beside it, failed first, the one on screen filled.
-  const rail = page.getByRole("navigation", { name: "Services" })
-  await expect(rail).toBeVisible()
-  const rows = rail.getByRole("list", { name: "Services to open" }).getByRole("link")
-  await expect(rows.first()).toHaveAccessibleName("postgresql.service")
-  await expect(rows.first()).toHaveAttribute("aria-current", "page")
-  await expect(rows.nth(1).locator("..")).toContainText("exit 1")
-
-  // The view on screen goes with you to the next unit.
+  await expect(page.getByRole("navigation", { name: "Services" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) service$/ })).toHaveCount(0)
   await page.getByRole("tab", { name: "Unit file" }).click()
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/processes\/services\/certbot\.service\?tab=file$/)
-  await expect(rail.locator("[aria-current='page']")).toHaveAccessibleName("certbot.service")
-  await page.getByRole("button", { name: "Previous service" }).click()
+  await expect(page.getByRole("tab", { name: "Unit file" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
   await expect(page).toHaveURL(/\/processes\/services\/postgresql\.service\?tab=file$/)
 
-  // The rail searches as the table does.
-  await rail.getByLabel("Search the services").fill("nginx")
-  await expect(rows).toHaveCount(2)
-  await rows.and(page.getByRole("link", { name: /nginx/ })).click()
-  await expect(page).toHaveURL(/\/processes\/services\/nginx\.service\?tab=file$/)
+  await page.getByRole("main").getByRole("link", { name: "Services", exact: true }).click()
+  await expect(page).toHaveURL("/processes/services")
 })
 
 test("an old link to a unit lands on its page", async ({ page }) => {

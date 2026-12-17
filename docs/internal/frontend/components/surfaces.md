@@ -152,7 +152,7 @@ for a region that should read as distinct. A `Group` of related inputs takes `ro
 | `MissingThing` | A page whose subject is absent: the thing drawn as itself, one headline, the next step as a button ([`states.md`](states.md#a-thing-that-is-not-there-has-one-screen)). It is the proxy's `EngineSetup` made general | Not an `EmptyState` (an empty list) or an `ErrorState` (a failed read). A new page never copies `EngineSetup` |
 | `EmptyState` | A list with nothing in it: what it would hold (`mark`), one sentence, the step that fills it. The proxy section's `OverviewEmpty` is the same job inside one of a page's blocks, and stays its own | Not for an absent subject (`MissingThing`) or a failed read (`ErrorState`) |
 | `EmptyNote` | "Nothing here" inside something already framed: a rail, a picker, a panel under a filter. One line at the row's own size (`dense` in a rail), with `action` for the way out | Not an `EmptyState`, which would be a frame in a frame |
-| `Rail` | The list an item's page came from, beside it from `xl` (D9): `Rail` and `RailRow` in `components/rail.tsx`, inside `DetailPage` ([`rail.md`](rail.md)) | Not a sheet over the list, and not a rail of your own: the areas' copies are gone or deprecated |
+| `Rail` | A catalogue of inputs for the current task, such as a stack's media sources ([`rail.md`](rail.md)) | Keep the parent list on its own page. `DetailPage` gives the selected item the full width (D9). |
 
 **Reach for `Panel`/`Pane`/`Page`, and add a variant there rather than a one-off in a feature page.**
 Before these existed, fourteen pages read as fourteen products.

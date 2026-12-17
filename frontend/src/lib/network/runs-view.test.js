@@ -5,7 +5,6 @@ import {
   captureMatches,
   captureStateWord,
   captureTotals,
-  neighbours,
   runChips,
   runCounts,
   runMatches,
@@ -82,16 +81,6 @@ describe("the runs list's chips", () => {
     expect(runMatches(runs[3], "all", "dns aaaa")).toBe(true)
     expect(runMatches(runs[3], "all", "dns ping")).toBe(false)
     expect(runMatches(runs[3], "failed", "dns")).toBe(false)
-  })
-})
-
-describe("walking a list", () => {
-  const rows = [{ id: "a" }, { id: "b" }, { id: "c" }]
-  test("finds the neighbours, and starts at the top from an item the list does not hold", () => {
-    expect(neighbours(rows, "b")).toEqual({ at: 1, previous: rows[0], next: rows[2] })
-    expect(neighbours(rows, "a").previous).toBeUndefined()
-    expect(neighbours(rows, "c").next).toBeUndefined()
-    expect(neighbours(rows, "gone")).toEqual({ at: -1, previous: undefined, next: rows[0] })
   })
 })
 

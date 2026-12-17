@@ -9,12 +9,11 @@ import { get } from "@/lib/api"
 import { duration, plural } from "@/lib/format"
 import type { PM2Daemon, PM2Inventory, PM2Process, ProcessRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { useSessionState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
-import { DetailPage, useDetailTab, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { ProductLogo, ProductLogos, hasProductLogo, pm2Product } from "@/components/product-logo"
@@ -26,12 +25,9 @@ import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { useInspectionOrder } from "@/components/procs/inspection-order"
-import { BUSY_ORDERS, busyOrder } from "@/components/procs/busy-order"
 import { useDaemonVerbs, usePM2Control } from "@/components/procs/pm2-actions"
 import { usePM2AppControl, usePM2AppVerbs } from "@/components/procs/pm2-app-actions"
 import { PM2AppOverview } from "@/components/procs/pm2-app-overview"
-import { PM2AppRail } from "@/components/procs/pm2-app-rail"
 import {
   PM2AppControl,
   PM2AppEnvironment,
@@ -39,26 +35,16 @@ import {
   PM2AppLogs,
 } from "@/components/procs/pm2-app-views"
 import {
-  PM2_FILTER_KEYS,
   pm2AppHref,
   pm2AppState,
   pm2Lead,
-  pm2AppsOrdered,
-  pm2Matches,
   pm2ModeWords,
   pm2Reading,
   pm2Resolve,
-  type PM2StateFilter,
 } from "@/components/procs/pm2-facts"
 import { PM2Missing, PM2Unanswered } from "@/components/procs/pm2-missing"
 import { PM2ScaleDialog } from "@/components/procs/pm2-scale-dialog"
-import {
-  isCluster,
-  pm2Apps,
-  pm2Order,
-  savedDrift,
-  type PM2App,
-} from "@/components/procs/pm2-shared"
+import { isCluster, pm2Order, savedDrift, type PM2App } from "@/components/procs/pm2-shared"
 import { decodeSegment } from "@/lib/route-params"
 
 const TABS = ["overview", "instances", "logs", "environment", "control"] as const
@@ -84,24 +70,17 @@ const BACK = { href: "/processes/pm2", label: "PM2" }
  * product, a process's, linked straight into it. So an application is a
  * destination with a way back, the way a process and a service are
  * (`process-page`, `service-page`): the line it opens on, its views as the
- * view strip under that line with the view in the address, and the
- * list beside it.
+ * view strip under that line and the view in the address.
  *
  * The page is the application's, not one worker's. PM2 lists a cluster once
  * per worker and the sheet opened one of them under the application's name;
  * here a cluster is one page whose readings are its workers summed and whose
  * verbs reach all of them, with each worker a row under Instances that opens
  * its process's own page.
- *
- * The list stays beside it from `xl` (`PM2AppRail`): its search, its state
- * chip and its order, so the next application to check is one press, Alt+↑
- * and Alt+↓ walk it, and the view on screen goes with you. On a phone the
- * page is the one pane, with the way back and the same two arrows.
  */
 export function PM2AppPage() {
   const params = useParams<{ app: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const name = decodeSegment(params.app)
   const account = search.get("account") || undefined
   const worker = search.get("worker")
@@ -123,24 +102,6 @@ export function PM2AppPage() {
   const processes = useMemo(() => pm2Order(inventory.data?.processes ?? []), [inventory.data])
   const daemons = useMemo(() => inventory.data?.daemons ?? [], [inventory.data])
   const resolved = useMemo(() => pm2Resolve(processes, name, account), [processes, name, account])
-  const open = useCallback(
-    (app: PM2App) => {
-      // The account is in the address only where the name alone would not say which.
-      const shared = processes.some((p) => p.name === app.name && p.daemonId !== app.daemonId)
-      router.push(pm2AppHref(app, { tab, account: shared }))
-    },
-    [router, tab, processes],
-  )
-
-  const rail = useRail(processes)
-  const current = resolved.kind === "found" ? resolved.app.key : null
-  const steps = useSiblingSteps(
-    rail.apps,
-    rail.apps.find((app) => app.key === current),
-    open,
-  )
-  const installed = inventory.data?.available !== false
-
   // The line's place in the shared frame. The frame is drawn once, here, and
   // the view below fills its line, so the page that was reading PM2 is the
   // page that shows the application: two frames, one per state, made the
@@ -151,32 +112,10 @@ export function PM2AppPage() {
   return (
     <DetailPage
       name="Application"
-      what="application"
       stateKey="pm2.app.page"
       refresh={inventory.refresh}
-      steps={steps}
       back={BACK}
       title={title}
-      // Nothing stands beside a server that has no PM2.
-      rail={
-        installed && (
-          <PM2AppRail
-            apps={rail.apps}
-            current={current}
-            several={daemons.length > 1}
-            loading={inventory.loading}
-            error={inventory.data ? undefined : inventory.error}
-            onRetry={inventory.refresh}
-            query={rail.query}
-            onQuery={rail.setQuery}
-            filtered={rail.filtered}
-            onClearFilters={rail.clearFilters}
-            caption={inventory.data ? rail.caption : "Reading PM2…"}
-            onOpen={open}
-            bindings={rail.bindings}
-          />
-        )
-      }
       identity={<div ref={setSlot} className="contents" />}
     >
       {resolved.kind === "found" ? (
@@ -219,57 +158,6 @@ function AppFrame({
 }
 
 /**
- * The list, read for the rail: the search, state chip, application and
- * order the list was left on (they are its session's), a cluster folded into
- * one row, in the list's order — what is crashing first, unless its Order
- * menu names the busiest.
- */
-function useRail(processes: PM2Process[]) {
-  const [query, setQuery] = useSessionState(PM2_FILTER_KEYS.query, "")
-  const [state, setState] = useSessionState<PM2StateFilter>(PM2_FILTER_KEYS.state, "")
-  const [rememberedApp, setApp] = useSessionState(PM2_FILTER_KEYS.app, "")
-  const [rememberedOrder] = useSessionState(PM2_FILTER_KEYS.order, "")
-  const order = busyOrder(rememberedOrder)
-  const everyApp = useMemo(() => pm2Apps(processes), [processes])
-  // An application that has gone since it was chosen is no filter.
-  const app = everyApp.some((each) => each.key === rememberedApp) ? rememberedApp : ""
-  const matching = useMemo(
-    () =>
-      pm2AppsOrdered(pm2Apps(processes.filter((p) => pm2Matches(p, { query, state, app }))), order),
-    [processes, query, state, app, order],
-  )
-  const inspection = useInspectionOrder(
-    matching,
-    (row) => row.key,
-    JSON.stringify([query, state, app, order]),
-  )
-  const all = everyApp.length
-  const filtered = Boolean(state || app)
-  const narrowed = [state, everyApp.find((each) => each.key === app)?.name ?? ""]
-    .filter(Boolean)
-    .join(", ")
-  const orderWord = BUSY_ORDERS.find((o) => o.value === order)?.label.toLowerCase()
-  const caption = `${
-    filtered || query ? `${matching.length} of ${all}` : plural(all, "application")
-  }${[narrowed, orderWord ?? (narrowed ? "" : "crashing first")]
-    .filter(Boolean)
-    .map((word) => ` · ${word}`)
-    .join("")}`
-  return {
-    apps: inspection.rows,
-    bindings: inspection.bindings,
-    query,
-    setQuery,
-    filtered,
-    clearFilters: () => {
-      setState("")
-      setApp("")
-    },
-    caption,
-  }
-}
-
-/**
  * What the page says when the address names no application it can open: the
  * list still being read, PM2 not answering, PM2 not installed, a name two
  * accounts share, or a name nothing runs under any more. Each is the page's
@@ -289,8 +177,6 @@ function AppAbsent({
   resolved: Exclude<ReturnType<typeof pm2Resolve>, { kind: "found" }>
   tab: Tab
 }) {
-  // The same frame as the page proper, arrows and all: it is where the line
-  // under it stands, and the way off a name that opens nothing.
   if (!inventory.data) {
     if (inventory.error) {
       return (

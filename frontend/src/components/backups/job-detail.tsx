@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { useSessionState } from "@/lib/view-state"
 import {
@@ -31,7 +31,7 @@ import { restoreCheckStatus } from "@/lib/restore-check"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage } from "@/components/detail-page"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
@@ -68,12 +68,24 @@ import { JobTakes } from "@/components/backups/job-takes"
 import { FileIcon } from "@/components/file-icon"
 import { useJobVerbs } from "@/components/backups/job-verbs"
 import { useQuerySelection } from "@/hooks/use-query-selection"
-import { JobRail } from "@/components/backups/job-rail"
 import { PaneBack, paneShown } from "@/components/phone-panes"
 import { useBelow } from "@/lib/breakpoints"
 import { rangeSelection } from "@/components/workspace/selection"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
+
+function singleId(values: string[]) {
+  const id = Number(values[0])
+  return values.length === 1 && Number.isSafeInteger(id) && id > 0 && String(id) === values[0]
+    ? id
+    : null
+}
+
+function clearRestoreRequest() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete("restore")
+  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+}
 
 /**
  * One job: what it is, its runs, and what can be done with a run — read its
@@ -112,9 +124,20 @@ export function JobPage() {
   const router = useRouter()
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
-  const [selectedRun, selectRun] = useQuerySelection("run")
-  const selectedId = selectedRun && /^\d+$/.test(selectedRun) ? Number(selectedRun) : null
-  const setSelectedId = (id: number | null) => selectRun(id === null ? null : String(id))
+  const search = useSearchParams()
+  const selectedId = singleId(search.getAll("run"))
+  const restoreAsked = selectedId && singleId(search.getAll("restore"))
+  // Remove an incomplete handoff before useQuerySelection's effect can fill in
+  // a remembered run. Even a reload must never see that as a restore link.
+  useLayoutEffect(() => {
+    if (search.has("restore") && !restoreAsked) clearRestoreRequest()
+  }, [search, restoreAsked])
+  const [, selectRun] = useQuerySelection("run")
+  const setSelectedId = (id: number | null) => {
+    selectRun(id === null ? null : String(id))
+    // A deployment's restore request belongs only to the run in its link.
+    if (search.has("restore")) clearRestoreRequest()
+  }
   const [restore, setRestore] = useState<{ run: BackupRun; paths: string[] } | null>(null)
   const [restoreDatabase, setRestoreDatabase] = useState<{
     run: BackupRun
@@ -144,15 +167,6 @@ export function JobPage() {
     (signal) => get<Container[]>("/docker/containers/", undefined, signal),
     60000,
   )
-  // The other jobs, for the rail beside this one.
-  const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 15000)
-  const jobList = useMemo(() => jobs.data ?? [], [jobs.data])
-  const current = /^\d+$/.test(jobId) ? Number(jobId) : null
-  const steps = useSiblingSteps(
-    jobList.map((one) => one.id),
-    current,
-    (id) => router.push(`/backups/${id}`),
-  )
   const containers = useMemo(() => docker.data ?? [], [docker.data])
   const resourceList = useMemo(() => resources.data?.resources ?? [], [resources.data])
   const verbsFor = useJobVerbs({
@@ -169,12 +183,14 @@ export function JobPage() {
   })
   const verbs = job ? verbsFor(job) : []
   const runList = runs.data?.runs ?? []
-  const shown = runList.find((run) => run.id === selectedId) ?? runList[0]
+  const askedRun = runList.find((run) => run.id === selectedId)
+  // An older run can fall outside the recent history. Never offer another run's restores for it.
+  const shown = search.has("run") ? askedRun : runList[0]
   // On a phone a run is a page of its own: the runs are plain rows in the
   // page's scroll, and picking one shows it in their place with a way back,
   // where the rail was a box cut off at 320px over the run it showed.
   const phone = useBelow("lg")
-  const opened = selectedId !== null && runList.some((run) => run.id === selectedId)
+  const opened = Boolean(askedRun)
   // The switch hides the pane that has the keyboard, the rail's button going
   // in and Back coming out, so the keyboard is moved with it: to the run's
   // heading once it is shown, and back to the run it came from once the rail
@@ -204,12 +220,10 @@ export function JobPage() {
   // hands the reader here ("Restore in place to this point"): that run's
   // database restore opens once with the release's dump chosen, behind the
   // same destructive confirmation as ever. Who may not restore is not asked.
-  const restoreAsked = Number(useSearchParams().get("restore") ?? 0)
   const [handedOver, setHandedOver] = useState(false)
-  const askedRun = runList.find((run) => run.id === selectedId)
   if (
     !handedOver &&
-    restoreAsked > 0 &&
+    restoreAsked !== null &&
     askedRun?.status === "success" &&
     can("destructive") &&
     askedRun.manifest?.databaseDumps?.some((dump) => dump.connectionId === restoreAsked)
@@ -287,11 +301,18 @@ export function JobPage() {
   const products = job ? jobProducts(job, resourceList, containers) : []
   const holding = job && holdingReading(job, sizes.at(-1))
   const pauses = job?.pauseContainers ?? []
+  const rail = (
+    <RunRail
+      runs={runList}
+      selectedId={phone ? undefined : shown?.id}
+      onSelect={(run) => openRun(run.id)}
+    />
+  )
 
   // Escape lets go of the run picked, back to the newest, as it did when the
   // page held its own workspace; a press another control took is left alone.
   useEffect(() => {
-    if (selectedId === null) return
+    if (!search.has("run")) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
       if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -310,26 +331,13 @@ export function JobPage() {
   return (
     <DetailPage
       name="Backups"
-      what="backup job"
       stateKey={`backups.${jobId}`}
       refresh={() => {
         jobPoll.refresh()
         runs.refresh()
       }}
-      steps={steps}
       back={{ href: "/backups", label: "Backups" }}
       title={job?.name ?? "Backup"}
-      rail={
-        <JobRail
-          jobs={jobList}
-          current={current}
-          resources={resourceList}
-          containers={containers}
-          loading={jobs.loading}
-          error={jobs.data ? undefined : jobs.error}
-          onRetry={jobs.refresh}
-        />
-      }
       identity={
         job && holding ? (
           <JobIdentity
@@ -434,6 +442,14 @@ export function JobPage() {
                 </div>
               ) : runs.loading && !runs.data ? (
                 <LoadingRows rows={3} />
+              ) : !shown && search.has("run") ? (
+                <>
+                  <Notice tone="warning" title="Run unavailable" className="mb-3">
+                    {selectedId ? `Run ${selectedId}` : "The requested run"} is missing from this
+                    job’s recent history. {runList.length > 0 && "Choose a run below."}
+                  </Notice>
+                  {runList.length > 0 && rail}
+                </>
               ) : runList.length === 0 ? (
                 <EmptyNote>No runs yet. Run now takes the first one.</EmptyNote>
               ) : (
@@ -447,11 +463,7 @@ export function JobPage() {
                       paneShown(!opened),
                     )}
                   >
-                    <RunRail
-                      runs={runList}
-                      selectedId={phone ? undefined : shown?.id}
-                      onSelect={(run) => openRun(run.id)}
-                    />
+                    {rail}
                   </div>
                   <div className={cn("min-h-0 min-w-0 lg:overflow-y-auto", paneShown(opened))}>
                     {shown && (

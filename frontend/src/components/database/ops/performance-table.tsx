@@ -7,7 +7,6 @@ import { Fact } from "@/components/fact-line"
 import { CodeBracket, GridSquare } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { bytes, compactCount, relativeTime, sharePercent, timestamp } from "@/lib/format"
-import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -21,24 +20,16 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
 import { EngineMark } from "@/components/database/kit"
-import { parseTableSegment, tableHref } from "@/components/database/ops/performance-address"
+import { parseTableSegment } from "@/components/database/ops/performance-address"
 import { STORAGE_LIMIT, readTableStats } from "@/components/database/ops/performance-api"
 import {
   DetailFrame,
   DetailGate,
-  DetailRail,
   DetailTabs,
-  stepOf,
   useDetailTab,
   type DetailView,
-  type RailRow,
 } from "@/components/database/ops/performance-detail"
-import {
-  TABLE_PARTS,
-  tableStatsKey,
-  tablesFilterKey,
-  tablesOrderKey,
-} from "@/components/database/ops/performance-lists"
+import { TABLE_PARTS, tableStatsKey } from "@/components/database/ops/performance-lists"
 import {
   MaintenanceList,
   MaintenanceUnread,
@@ -49,16 +40,13 @@ import {
   compressionRatio,
   counted,
   deadShare,
-  isTableSort,
   lastRun,
   needsVacuum,
   neverAnalysed,
   qualified,
   seqShare,
-  sortTables,
   tableColumns,
   type TableColumn,
-  type TableSort,
 } from "@/components/database/ops/performance-storage"
 import { Fig } from "@/components/database/ops/performance-words"
 import type { DbTableStat } from "@/components/database/ops/performance-types"
@@ -73,8 +61,7 @@ type Tab = "figures" | "maintenance"
  * It was a sheet over the Tables view: every figure the engine keeps about
  * it, the ways into its rows and its definition, and its maintenance — each
  * action with the engine's own sentence about what it does and what it
- * locks. The same, with room, and the list beside it in the order it was
- * left in.
+ * locks. Back returns to the same schema when it still exists.
  */
 export function TablePage() {
   const { engine } = useDatabase()
@@ -93,20 +80,13 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
     key: tableStatsKey(id),
   })
   const maintenance = useMaintenance(stats.refresh)
-  const [filter, setFilter] = useSessionState(tablesFilterKey(id), "")
-  const [order] = useViewState<{ by: string; descending: boolean }>(tablesOrderKey(id), {
-    by: "size",
-    descending: true,
-  })
-  const by: TableSort = isTableSort(order.by) ? order.by : "size"
   const all = stats.data?.tables
   const every = useMemo(() => tableColumns(all ?? []), [all])
   const table = named
     ? all?.find((entry) => entry.schema === named.schema && entry.table === named.name)
     : undefined
   const schemas = useMemo(() => new Set((all ?? []).map((entry) => entry.schema)), [all])
-  // The schema the list was narrowed to goes with the reader: the rail is
-  // that list. One the database does not hold narrows nothing.
+  // Return to the same schema when the server still has it.
   const asked = param("scope")
   const scope = asked && schemas.has(asked) ? asked : ""
   const whole = useMemo(
@@ -125,54 +105,8 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
     [housekept, maintained],
   )
   const [tab, setTab] = useDetailTab(views)
-  const carried = { tab: tab === "figures" ? null : tab, scope: scope || null }
-
-  const rows = useMemo<RailRow[]>(() => {
-    const needle = filter.trim().toLowerCase()
-    const inScope = (all ?? []).filter(
-      (entry) =>
-        (!scope || entry.schema === scope) &&
-        (!needle || qualified(entry.schema, entry.table).toLowerCase().includes(needle)),
-    )
-    return sortTables(inScope, by, order.descending).map((entry) => ({
-      key: qualified(entry.schema, entry.table),
-      href: tableHref(id, entry.schema, entry.table, carried),
-      label: qualified(entry.schema, entry.table),
-      mark: <TableTile kind={entry.kind} small />,
-      title: (
-        <ObjectName
-          schema={schemas.size > 1 && !scope ? entry.schema : undefined}
-          name={entry.table}
-        />
-      ),
-      sub:
-        entry.rows < 0
-          ? "rows not counted"
-          : `${compactCount(entry.rows, { exactBelow: 10_000 })} rows`,
-      figure: bytes(entry.totalBytes),
-      figureSub: whole > 0 ? sharePercent(entry.totalBytes / whole) : undefined,
-    }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- carried is two strings, held by what they are
-  }, [
-    all,
-    scope,
-    filter,
-    by,
-    order.descending,
-    id,
-    schemas.size,
-    whole,
-    carried.tab,
-    carried.scope,
-  ])
   const current = named ? qualified(named.schema, named.name) : null
   const objects = engine.nouns.objects
-  const caption = !stats.data
-    ? stats.error
-      ? `The ${objects} could not be read`
-      : `Reading the ${objects}…`
-    : `${rows.length === (all?.length ?? 0) ? rows.length : `${rows.length} of ${all?.length}`} ${objects}${scope ? ` in ${scope}` : ""} · by ${by === "name" ? "name" : by === "scans" ? "sequential scans" : by === "dead" ? "dead rows" : by === "bloat" ? "unused space" : by}`
-
   const back = {
     href: href("performance", { view: "tables", scope: scope || null }),
     label: capitalize(objects),
@@ -181,28 +115,10 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
     title: `${conn.name} · ${current ?? engine.nouns.object}`,
     back,
     noun: engine.nouns.object,
-    step: stepOf(rows, current),
   }
-  const rail = (
-    <DetailRail
-      label={back.label}
-      placeholder="Filter by name"
-      query={filter}
-      onQuery={setFilter}
-      caption={caption}
-      rows={rows}
-      current={current}
-      loading={!stats.data && !stats.error}
-      error={stats.data ? undefined : stats.error}
-      onRetry={stats.refresh}
-      empty={stats.error && !stats.data ? "" : `No ${engine.nouns.object} matches.`}
-    />
-  )
-
   if (!table) {
     return (
       <DetailFrame
-        rail={rail}
         head={head}
         identity={
           named && !stats.data && !stats.error ? (
@@ -283,7 +199,6 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
 
   return (
     <DetailFrame
-      rail={rail}
       head={head}
       identity={
         <IdentityHeader

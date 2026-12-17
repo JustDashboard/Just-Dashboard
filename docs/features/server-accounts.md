@@ -22,7 +22,7 @@ The host itself and the people on it: packages, system users, roles, keys and th
 - Optionally linked to your just-dashboard.com account, at a scope you choose, to see this server from the site ([what it sends](../guides/linking-and-usage.md))
 - [Approve local scripts for Just Hub](../guides/linking-and-usage.md#approving-a-local-script-for-just-hub) by exact revision. The original administrator reviews the source and execution limits here. Hub can request an approved check and see how it ended.
 - Optionally connected to a Just Hub on your own tailnet, at a scope you choose, beside or instead of that link: the sidebar then switches between your servers, Ctrl K finds them, and the tab names the server ([how](../guides/linking-and-usage.md#connecting-to-just-hub)); where the operator turns it on, each account can choose to be signed in from the hub ([what that costs](../guides/linking-and-usage.md#signing-in-from-just-hub)); anything a hub may ask beyond its scope, such as system updates or SSH keys, is a switch of its own on Settings → Hub, off until an administrator turns it on
-- With *Check public sites for the hub* enabled on **Settings → Hub** at `operate` or above, this server can check a public page from its own network and report the status, time, certificate expiry and an optional word match to [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub)
+- With *Check public sites for the hub* enabled on **Settings → Hub → Permissions** at `operate` or above, this server can check a public page from its own network and report the status, time, certificate expiry and an optional word match to [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub)
 
 <table>
 <tr>

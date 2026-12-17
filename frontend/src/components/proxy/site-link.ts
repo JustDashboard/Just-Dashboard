@@ -23,7 +23,7 @@ export const NEW_SITE_DRAFT = "proxy.site.form.new"
  * for an account that may write sites, on a host with nginx, and waits until
  * both are known.
  */
-export function useNewSiteLink(open: () => void) {
+export function useNewSiteLink(open: (prefilled: boolean) => void) {
   const params = useSearchParams()
   const { loading, can } = useAuth()
   const { status } = useProxy()
@@ -41,12 +41,16 @@ export function useNewSiteLink(open: () => void) {
     for (const key of LINK_PARAMS) url.searchParams.delete(key)
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
     if (!link || !can("system.admin") || !status?.nginx) return
-    forgetSessionState("proxy.site.form.")
+    if (!link.domains && !link.upstreamGiven) {
+      open(false)
+      return
+    }
+    forgetSessionState(NEW_SITE_DRAFT + ".")
     setSpec(link.spec)
     setBase({ digest: "", spec: link.spec })
     setDomainText(link.domains)
     setUpstreamSet(link.upstreamGiven)
-    open()
+    open(true)
   })
 
   useEffect(() => {

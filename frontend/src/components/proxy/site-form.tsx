@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useSessionState } from "@/lib/view-state"
+import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import Link from "next/link"
 import { ArrowRight, Code, FolderOpen, Globe, Warning, type Icon } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { ApiError, get, post } from "@/lib/api"
+import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type {
   AuthFile,
@@ -14,8 +14,6 @@ import type {
   Container,
   DroppedLine,
   Listener,
-  SitePreflight,
-  SitePreview,
   SiteRead,
   SiteResult,
   SiteSpec,
@@ -23,17 +21,20 @@ import type {
 import { plural } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"
 import { ChoiceCard, ChoiceGrid, ProductCard } from "@/components/choice-card"
-import { ProductLogo } from "@/components/product-logo"
 import { CodeEditor } from "@/components/code-editor"
 import { DiffView } from "@/components/diff-view"
-import { FieldRow, FormNote, FormSections, OptionList, OptionRow } from "@/components/form"
-import { Modal } from "@/components/modal"
+import {
+  Disclosure,
+  FieldRow,
+  FormNote,
+  FormSections,
+  OptionList,
+  OptionRow,
+} from "@/components/form"
 import { Pane, Well } from "@/components/panel"
-import { SidePanel } from "@/components/side-panel"
 import { EmptyNote, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { StatusDot } from "@/components/status-dot"
-import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -66,6 +67,10 @@ import {
   withMovedLines,
   type DraftBase,
 } from "@/components/proxy/site-draft"
+import { useProxyRead } from "@/components/proxy/proxy-context"
+import { useSiteReview, useSiteSaveKey } from "@/components/proxy/site-form/use-site-review"
+import { CreateSiteFlow, SITES, useSiteStep } from "@/components/proxy/site-form/create"
+import { routeProblem } from "@/components/proxy/site-form/validation"
 import { NEW_SITE_DRAFT } from "@/components/proxy/site-link"
 import { changedFields, changedViews } from "@/components/proxy/site-sections"
 import {
@@ -85,8 +90,8 @@ import {
   presetById,
   PRESETS,
 } from "@/components/proxy/site-presets"
-import { saveOutcome, saveRequest, sendableSpec } from "@/components/proxy/site-save"
-import { SiteCertificate } from "@/components/proxy/site-certificate"
+import { saveOutcome, saveRequest } from "@/components/proxy/site-save"
+import { SiteCertificate, type ChallengeSave } from "@/components/proxy/site-certificate"
 import { nothingListening, upstreamOptions } from "@/components/proxy/upstream-options"
 import { UpstreamPicker } from "@/components/proxy/upstream-picker"
 import { PageLayout, Field, Part } from "@/components/proxy/site-form/fields"
@@ -103,7 +108,7 @@ import {
   IndexFilesField,
   RoutesTable,
 } from "@/components/proxy/site-form/serving"
-import { CHECK_TONE, DomainChecks } from "@/components/proxy/site-form/review"
+import { DomainChecks, SiteChecks } from "@/components/proxy/site-form/review"
 
 // What other files import from the form, kept importable from here.
 export {
@@ -132,14 +137,9 @@ export { HeaderListField } from "@/components/proxy/site-form/headers"
  * its own Field, Toggle and Section before, which is how a form two clicks
  * from the databases' dialogs arrived at a different label size.
  *
- * It is drawn in two places. A new site, or a copy of one, is made in a
- * sheet over the Sites list (`SiteForm`): a creation is one task read top to
- * bottom with the file it will write beside it. An existing site is edited
- * on its own page, as its Settings view (`SiteSettings`): the same parts in
- * one centred column, split across the views a deployment's settings are
- * split across, with one floating bar that holds the saves. Both are
- * `SiteFormBody`, so a field, a check and the request a save sends are
- * written once.
+ * New sites and duplicates are a flow. Existing sites keep Settings
+ * as one column of parts with a floating save bar. Both draw the same
+ * fields and send exactly the same save contract.
  *
  * Its parts are in `site-form/`, a file each, so one section can be changed
  * and reviewed without the whole form: the fields every part draws through
@@ -177,51 +177,18 @@ export function SiteSettings({
   return (
     <SiteFormBody
       key={name}
-      layout="page"
       view={view}
       guardRef={guardRef}
-      open
       editing={name}
       copyFrom={null}
-      onOpenChange={noop}
       onSaved={onSaved}
     />
   )
 }
 
-const noop = () => {}
-
-export function SiteForm({
-  open,
-  editing,
-  copyFrom,
-  session,
-  onOpenChange,
-  onSaved,
-}: {
-  open: boolean
-  /** The site being edited, or null for a new one. */
-  editing: string | null
-  /** A site whose settings a new one starts from. */
-  copyFrom?: string | null
-  /** Bumped on every open, so a closed and reopened form never keeps a stale draft. */
-  session?: number
-  onOpenChange: (open: boolean) => void
-  /** Told whether nginx was reloaded with the save. */
-  onSaved: (reloaded: boolean) => void
-}) {
-  // Keyed on the site so opening another never inherits the previous one's
-  // buffer — saving that under the wrong name would be a real outage.
-  return (
-    <SiteFormBody
-      key={`${editing ?? (copyFrom ? `copy:${copyFrom}` : "new")}:${session ?? 0}`}
-      open={open}
-      editing={editing}
-      copyFrom={copyFrom ?? null}
-      onOpenChange={onOpenChange}
-      onSaved={onSaved}
-    />
-  )
+export function NewSite({ copyFrom }: { copyFrom: string | null }) {
+  const hosts = useProxyRead("vhosts")
+  return <SiteFormBody editing={null} copyFrom={copyFrom} onSaved={hosts.refresh} />
 }
 
 /**
@@ -245,42 +212,28 @@ const KIND_MARK: Record<SiteSpec["kind"], Icon> = {
 }
 
 function SiteFormBody({
-  layout = "sheet",
   view = "general",
   guardRef,
-  open,
   editing,
   copyFrom,
-  onOpenChange,
   onSaved,
 }: {
-  /** The sheet a new site is made in, or the Settings view of a site's page. */
-  layout?: "sheet" | "page"
-  /** The part of Settings on screen; the sheet draws every part. */
   view?: SettingsView
   guardRef?: React.RefObject<LeaveGuard | null>
-  open: boolean
   editing: string | null
   copyFrom: string | null
-  onOpenChange: (open: boolean) => void
   /** Told whether nginx was reloaded with the save. */
   onSaved: (reloaded: boolean) => void
 }) {
-  const page = layout === "page"
+  const page = editing !== null
   const router = useRouter()
   const source = editing ?? copyFrom
-  // Kept for the tab while the form is open (the panel forgets it on close):
-  // a site is a long form, and a look at a port or a certificate half-way
-  // through it should not mean typing it again. An existing site's draft
-  // outlives a trip away only while its file is still the version the draft
-  // started from; the server's copy used to replace it on every open.
-  // A site's Settings keep theirs under a key of their own: the sheet forgets
-  // every sheet draft when it closes, and a copy of a site starts from that
-  // site's key, neither of which may take an edit under way on its page.
+  // Isolate each copy from both its source's Settings and the blank draft.
+  // Encode dots so clearing a copy of "app" keeps a copy of "app.test".
   const draft = page
     ? `proxy.site.settings.${editing}`
-    : source
-      ? `proxy.site.form.${source}`
+    : copyFrom
+      ? `proxy.site.copy.${encodeURIComponent(copyFrom).replaceAll(".", "%2E")}`
       : NEW_SITE_DRAFT
   const [spec, setSpec] = useSessionState<SiteSpec>(`${draft}.spec`, BLANK)
   const [domainText, setDomainText] = useSessionState(`${draft}.domains`, "")
@@ -292,16 +245,15 @@ function SiteFormBody({
   // link's. Until then it is BLANK's suggestion, and a blank form opened on
   // a warning that nothing listens behind an address nobody had given.
   const [upstreamSet, setUpstreamSet] = useSessionState(`${draft}.upstreamSet`, false)
-  // The rendered file and where it goes, for the spec named here: a preview
-  // of another name says nothing about this one's file.
-  const [preview, setPreview] = useState<(SitePreview & { name: string }) | null>(null)
-  const [previewError, setPreviewError] = useState("")
-  // What nginx -t cannot say about the draft: files, upstreams and DNS.
-  const [preflight, setPreflight] = useState<SitePreflight | null>(null)
-  const [preflightError, setPreflightError] = useState("")
+  const [loadError, setLoadError] = useState<Error | null>(null)
+  const [failure, setFailure] = useState<{ spec: SiteSpec; message: string }>()
+  const saveError = failure?.spec === spec ? failure.message : undefined
+  const [issuing, setIssuing] = useState(false)
+  const [challenge, setChallenge] = useState<ChallengeSave>()
+  const frozen = issuing || (!!challenge && !challenge.read)
   // The blocking checks the operator allowed a save over, by id: a new
   // failure holds the save again, an unrelated edit does not.
-  const [overridden, setOverridden] = useState<string | null>(null)
+  const [overridden, setOverridden] = useState<{ spec: SiteSpec; key: string } | null>(null)
   const [managed, setManaged] = useSessionState(`${draft}.managed`, true)
   // Which of the name and certificate paths the operator has set, so that
   // typing the domains stops rewriting them.
@@ -328,6 +280,9 @@ function SiteFormBody({
   const [base, setBase] = useSessionState<DraftBase | null>(`${draft}.base`, null)
   // The file as last read, for an edit: what the Changes tab compares with.
   const [disk, setDisk] = useState<SiteRead | null>(null)
+  const active = busy !== null || issuing
+  const locked = !page && (active || !!challenge)
+  const { step, repair } = useSiteStep(locked, copyFrom)
   // Bumped to read the file again: after the raw editor saved it, after a
   // save refused because it changed, or when a preview found a newer one.
   const [reads, setReads] = useState(0)
@@ -338,7 +293,6 @@ function SiteFormBody({
   // A save was refused because the file changed: the question is asked
   // even of a draft with no edits, since Save is what was pressed.
   const refused = useRef(false)
-  const [discarding, setDiscarding] = useState(false)
   // Where the reader was going when Settings held unsaved changes: asked
   // about first, and gone to once they let the edits go.
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null)
@@ -412,101 +366,32 @@ function SiteFormBody({
       setLoaded(true)
       return
     }
-    notify.error("Could not load the site", err)
+    if (copyFrom) setLoadError(new Error(errorMessage(err)))
+    else notify.error("Could not load the site", err)
   })
   useEffect(() => {
-    if (!open || !source) return
+    if (!source) return
     const controller = new AbortController()
     get<SiteRead>(`/proxy/sites/${encodeURIComponent(source)}`, undefined, controller.signal)
       .then((r) => onRead(r))
       .catch((err) => !controller.signal.aborted && onReadFailed(err))
     return () => controller.abort()
-  }, [open, source, reads])
+  }, [source, reads])
   // A preview says which version of the file is on disk now; one other than
   // the version last read means it changed while the form was open, and it
   // is read again so the draft and the Changes tab go by what is there.
-  const onPreviewed = useEffectEvent((r: SitePreview) => {
-    if (editing && disk && r.digest && r.digest !== disk.digest) setReads((n) => n + 1)
-  })
-
-  // The live preview. Debounced, because it is a request per keystroke
-  // otherwise and the answer only matters once typing stops.
-  useEffect(() => {
-    const controller = new AbortController()
-    const ready = open && loaded && spec.domains.length > 0 && spec.name !== ""
-    // Everything happens in the timeout, including clearing the preview. A
-    // setState in the effect body itself is a cascading render, and the
-    // not-ready case is the one that would fire on every keystroke.
-    const timer = setTimeout(
-      () => {
-        if (!ready) {
-          setPreview(null)
-          setPreviewError("")
-          return
-        }
-        post<SitePreview>(
-          "/proxy/sites/preview",
-          { spec: sendableSpec(spec) },
-          { signal: controller.signal },
-        )
-          .then((r) => {
-            setPreview({ ...r, name: spec.name })
-            setPreviewError("")
-            onPreviewed(r)
-          })
-          .catch((err) => {
-            if (controller.signal.aborted) return
-            setPreview(null)
-            setPreviewError(String(err))
-          })
-      },
-      ready ? 400 : 0,
-    )
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [open, loaded, spec])
-
-  // The preflight. Slower to debounce than the preview: it connects to the
-  // upstreams and resolves every domain, which is not worth a request per
-  // keystroke.
-  useEffect(() => {
-    const controller = new AbortController()
-    const ready = open && loaded && spec.domains.length > 0
-    const timer = setTimeout(
-      () => {
-        if (!ready) {
-          setPreflight(null)
-          setPreflightError("")
-          return
-        }
-        post<SitePreflight>(
-          "/proxy/sites/preflight",
-          { spec: sendableSpec(spec) },
-          { signal: controller.signal },
-        )
-          .then((r) => {
-            setPreflight(r)
-            setPreflightError("")
-          })
-          .catch((err) => {
-            if (controller.signal.aborted) return
-            setPreflight(null)
-            setPreflightError(String(err))
-          })
-      },
-      ready ? 800 : 0,
-    )
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [open, loaded, spec])
+  const { preview, preflight, previewError, preflightError, checking, retry } = useSiteReview(
+    spec,
+    loaded,
+    (r) => {
+      if (editing && disk && r.digest && r.digest !== disk.digest) setReads((n) => n + 1)
+    },
+  )
 
   // What the password field can point at, and whether the certificate the
   // form names is one this dashboard has seen. Both polled only while the
   // form is open and the field is in play.
+  const open = page || step === "routing"
   const authFiles = usePoll<AuthFile[]>(
     (signal) => get("/proxy/auth-files/", undefined, signal),
     0,
@@ -608,20 +493,27 @@ function SiteFormBody({
     setUpstreamSet(true)
   }
 
-  // What follows a save: the sheet closes; Settings stay where they are and
+  const clearNew = () => forgetSessionState(draft + ".")
+  const finish = () => {
+    clearNew()
+    router.replace(SITES.href)
+  }
+  // A save ends creation. Settings stay where they are and
   // read the file again, so the fields are what is on disk now and nothing
   // is counted unsaved against the version before.
   const settle = () => {
     if (!page) {
-      onOpenChange(false)
+      finish()
       return
     }
     setBase(null)
+    setChallenge(undefined)
     setConflict(null)
     setReads((n) => n + 1)
   }
 
   const save = async (mode: SaveMode, allowConflict = false) => {
+    setFailure(undefined)
     setBusy(allowConflict ? "anyway" : mode)
     try {
       const existing = editing !== null
@@ -641,7 +533,7 @@ function SiteFormBody({
     } catch (err) {
       if (err instanceof ApiError && err.code === "name_conflict") {
         setConflict({ message: err.message, mode, spec })
-      } else if (err instanceof ApiError && err.code === "site_changed") {
+      } else if (editing && err instanceof ApiError && err.code === "site_changed") {
         // Somebody saved the file after the form read it. Nothing was
         // written: the file is read again and the operator asked which of
         // the two wins, rather than their change being written over.
@@ -650,8 +542,10 @@ function SiteFormBody({
       } else if (err instanceof ApiError && err.code === "load_refused") {
         // nginx's master refused the file at the reload — a port another
         // program holds — and the site was put back; the draft stays here.
+        if (!page) setFailure({ spec, message: errorMessage(err) })
         notify.error("Not applied: nginx could not take it up", err)
       } else {
+        if (!page) setFailure({ spec, message: errorMessage(err) })
         notify.error("Not applied", err)
       }
     } finally {
@@ -678,16 +572,6 @@ function SiteFormBody({
   // file has not been read yet has nothing to be measured against.
   const start = base?.spec ?? (source ? undefined : BLANK)
   const dirty = start !== undefined && !sameSpec(spec, start)
-  // Every way out of the panel — Escape, the overlay, the close button —
-  // comes through here, so one question covers them all. A trip to another
-  // page is not a way out: the draft is kept for the tab.
-  const requestClose = (next: boolean) => {
-    if (busy) return
-    if (next || !dirty) onOpenChange(next)
-    else setDiscarding(true)
-  }
-  // The fields as the file has them again: what Discard means on a page,
-  // where there is no sheet to close.
   const resetDraft = () => {
     if (!base) return
     setSpec(base.spec)
@@ -696,16 +580,19 @@ function SiteFormBody({
     setConflict(null)
     setOverridden(null)
   }
-  // Settings are left by a link, by another view of the site's page or by
-  // the next site in its rail. Each is asked about while there are unsaved
-  // changes, which is what closing the sheet asked. A trip the form itself
-  // sends the reader on keeps the draft for the tab, as it always did.
+  // A form-owned trip to Certificates keeps this draft. For ordinary
+  // navigation the operator can discard just the draft they are leaving.
   const askToLeave: LeaveGuard = (go) => {
-    if (busy) return
+    if (busy || issuing) return
     if (dirty) setLeaving({ go })
     else go()
   }
-  useLeaveGuard(page && dirty, (href) => askToLeave(() => router.push(href)))
+  useLeaveGuard(dirty || !!busy || issuing || (!page && !!base), (href) =>
+    askToLeave(() => {
+      if (!page) clearNew()
+      router.push(href)
+    }),
+  )
   useEffect(() => {
     if (!guardRef || !page) return
     guardRef.current = askToLeave
@@ -717,7 +604,7 @@ function SiteFormBody({
   // What the identity would be if nothing were typed by hand, for the
   // "Match the domain" actions.
   const derived = deriveIdentity(spec.domains, spec, FOLLOW_DOMAINS)
-  const file = preview?.name === spec.name ? preview : null
+  const file = preview ?? null
   const nameProblem = editing ? undefined : fileNameProblem(spec.name)
   const nameError =
     nameProblem && (spec.name !== "" || fixed.name)
@@ -727,6 +614,7 @@ function SiteFormBody({
         : !editing && file?.enabledElsewhere
           ? `${file.enabledElsewhere}, so the name is taken. Pick another name.`
           : undefined
+  const problem = routeProblem(spec, nameError)
   const certificateFollows =
     spec.domains.length === 0 ||
     (derived.certPath === spec.certPath && derived.keyPath === spec.keyPath)
@@ -740,11 +628,10 @@ function SiteFormBody({
   const dnsChecks = checks.filter((c) => c.domain !== undefined)
   const failed = checks.filter((c) => c.level === "fail").length
   const cautions = checks.filter((c) => c.level === "warning").length
-  const blockingKey = checks
-    .filter((c) => c.blocking)
-    .map((c) => c.id)
-    .join("\n")
-  const held = blockingKey !== "" && overridden !== blockingKey
+  const blockers = checks.filter((check) => check.blocking)
+  const blockingKey = blockers.map((check) => check.id).join("\n")
+  const held =
+    blockingKey !== "" && (overridden?.key !== blockingKey || (!page && overridden?.spec !== spec))
   const heldNote = !held ? null : page && editing ? (
     <>
       {plural(failed, "check")} failed. Save waits until they pass, or until you{" "}
@@ -771,6 +658,13 @@ function SiteFormBody({
     !nameProblem &&
     !stale &&
     (editing !== null || (!file.exists && !file.enabledElsewhere))
+  const reviewed = loaded && ready && !problem && !!preflight && !locked
+  const canCreate = reviewed && !held
+  // Only issuance replaces both paths. Ordinary saves still need every check.
+  const canIssue =
+    reviewed &&
+    !conflictShown &&
+    (!held || (spec.tls && blockers.every(({ id }) => id === "cert" || id === "key")))
   // A disabled site is saved as it is or enabled on purpose; "Save and
   // reload" did neither, and reloading changes nothing about a file nginx
   // does not read.
@@ -868,22 +762,14 @@ function SiteFormBody({
   // A disabled site with nothing to save still has one thing a save can do,
   // which is enable it: the bar stays for that, with that command alone.
   const enableOnly = !saveable && measured && saves.secondary?.mode === "enable"
-  const onSaveKey = useEffectEvent((event: KeyboardEvent) => {
-    const key = event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)
-    if (!key || event.altKey || event.shiftKey || rawOpen || discarding || leaving) return
-    event.preventDefault()
-    if (page && !saveable) return
-    if (ready && !held && busy === null) void save(primary)
+  useSiteSaveKey({
+    spec,
+    ignore: rawOpen || !!leaving,
+    blocked: !!busy || frozen || held || !!stale,
+    checking: page && saveable && checking,
+    ready: page ? saveable && ready && !!preflight : step === "review" && canCreate,
+    save: () => void save(primary),
   })
-  useEffect(() => {
-    if (!open) return
-    const listener = (event: KeyboardEvent) => onSaveKey(event)
-    window.addEventListener("keydown", listener)
-    return () => window.removeEventListener("keydown", listener)
-  }, [open])
-
-  // The form's parts, each drawn once and stood in either layout: the sheet a
-  // new site is made in, and the Settings view of an existing site's page.
   const conflictNotice = (
     <>
       {conflictShown && (
@@ -895,7 +781,7 @@ function SiteFormBody({
                 size="xs"
                 variant="outline"
                 onClick={() => save(conflictShown.mode, true)}
-                disabled={busy !== null}
+                disabled={busy !== null || frozen || (!page && !canCreate)}
                 pending={busy === "anyway"}
               >
                 Save anyway
@@ -905,6 +791,15 @@ function SiteFormBody({
         </div>
       )}
     </>
+  )
+  const checkError = previewError || preflightError
+  const checkNotice = checkError && (
+    <Notice live="alert" tone="danger" icon={Warning} title="Could not check the site">
+      <p className="wrap-anywhere">{checkError}</p>
+      <Button variant="outline" size="sm" className="mt-2" onClick={retry}>
+        Try again
+      </Button>
+    </Notice>
   )
   const staleNotice = (
     <>
@@ -1029,8 +924,7 @@ function SiteFormBody({
           id="site-domains"
           value={domainText}
           onChange={(e) => commitDomains(e.target.value)}
-          // The one field every new site needs, so the keyboard starts
-          // here rather than on the first preset card.
+          // Routing starts with the one field every site needs.
           autoFocus={!editing}
           placeholder="app.example.com www.app.example.com"
           className="font-mono text-xs"
@@ -1078,7 +972,7 @@ function SiteFormBody({
     <>
       {!source && (
         <Part title="Start from">
-          <ChoiceGrid columns={2} className="grid-cols-2">
+          <ChoiceGrid columns={2}>
             {PRESETS.map((p) => (
               <ProductCard
                 key={p.id}
@@ -1371,6 +1265,31 @@ function SiteFormBody({
       )}
     </>
   )
+  const certificate = (issuing || spec.domains.length > 0) && (
+    <SiteCertificate
+      mode={page ? "all" : step === "review" ? "issue" : "pick"}
+      onIssuing={setIssuing}
+      spec={spec}
+      disk={disk}
+      existing={editing !== null}
+      baseDigest={base?.digest}
+      served={!disabled && !servedCopy}
+      onUse={pickCertificate}
+      challenge={challenge}
+      onChallenge={(save) => {
+        setChallenge(save)
+        if (!save.read) return onSaved(save.reloaded)
+        setDisk(save.read)
+        setBase({ digest: save.read.digest, spec: specFromServer(save.read.spec) })
+      }}
+      onDone={(res) => {
+        const outcome = saveOutcome(res, { existing: true })
+        notify[outcome.tone](outcome.title, { description: outcome.description })
+        onSaved(res.reloaded)
+        settle()
+      }}
+    />
+  )
   const encryption = (
     <>
       <OptionList>
@@ -1409,7 +1328,7 @@ function SiteFormBody({
                 Use the domain&rsquo;s certificate
               </Button>
             )}
-            {!certKnown && (
+            {!certKnown && !frozen && (
               <FormNote tone="warning">
                 No certificate is listed at this path. If it does not exist yet, nginx refuses the
                 site at reload —{" "}
@@ -1469,28 +1388,6 @@ function SiteFormBody({
             </SelectContent>
           </Select>
         </Field>
-      )}
-      {spec.domains.length > 0 && (
-        <SiteCertificate
-          spec={spec}
-          disk={editing ? disk : null}
-          existing={editing !== null}
-          baseDigest={base?.digest}
-          served={!disabled && !servedCopy}
-          onUse={pickCertificate}
-          onRebased={(r) => {
-            setDisk(r)
-            setBase({ digest: r.digest, spec: specFromServer(r.spec) })
-            // The certificate flow saves the plain-HTTP site with a reload.
-            onSaved(true)
-          }}
-          onDone={(res) => {
-            const outcome = saveOutcome(res, { existing: true })
-            notify[outcome.tone](outcome.title, { description: outcome.description })
-            onSaved(res.reloaded)
-            settle()
-          }}
-        />
       )}
     </>
   )
@@ -1662,7 +1559,7 @@ function SiteFormBody({
   const review = (
     <Tabs
       // Settings send a reader here from "allow it under Checks".
-      defaultValue={page && held ? "checks" : "preview"}
+      defaultValue={!page || held ? "checks" : "preview"}
       className="flex min-h-0 flex-1 flex-col gap-3"
     >
       <TabsList>
@@ -1706,6 +1603,10 @@ function SiteFormBody({
         <Pane className="h-full">
           {previewError ? (
             <EmptyNote className="my-auto text-destructive">{previewError}</EmptyNote>
+          ) : preview && !page ? (
+            <pre className="p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+              {preview.content}
+            </pre>
           ) : preview ? (
             <CodeEditor className="h-full" language="ini" value={preview.content} readOnly />
           ) : (
@@ -1745,7 +1646,12 @@ function SiteFormBody({
               it is.
             </p>
             <div className="mt-2">
-              <Button size="xs" variant="outline" onClick={() => setOverridden(blockingKey)}>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={locked}
+                onClick={() => setOverridden({ key: blockingKey, spec })}
+              >
                 Allow saving anyway
               </Button>
             </div>
@@ -1753,28 +1659,19 @@ function SiteFormBody({
         )}
         {preflightError ? (
           <EmptyNote className="my-auto text-destructive">{preflightError}</EmptyNote>
+        ) : !page && problem ? (
+          <EmptyNote>Go back to Routing. {problem}</EmptyNote>
+        ) : !page && !preflight ? (
+          <EmptyNote>Checking the site…</EmptyNote>
+        ) : !page && !checks.length ? (
+          <EmptyNote>No issues found.</EmptyNote>
         ) : !preflight ? (
           <EmptyNote className="my-auto">
             Enter a domain and what nginx -t cannot check appears here: the certificate and key,
             password files, folders, upstreams and DNS.
           </EmptyNote>
         ) : (
-          <ul className="divide-y divide-hairline">
-            {checks.map((check) => (
-              <li key={check.id} className="flex items-start gap-2.5 py-2.5 text-body">
-                <StatusDot tone={CHECK_TONE[check.level]} className="mt-1.5" />
-                <span className="min-w-0 leading-relaxed">
-                  <span className="font-medium">
-                    {check.domain && <span className="font-mono">{check.domain}: </span>}
-                    {check.title}
-                  </span>
-                  {check.detail && (
-                    <span className="block text-muted-foreground">{check.detail}</span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <SiteChecks checks={checks} spec={spec} repair={page ? undefined : repair} />
         )}
       </TabsContent>
       <TabsContent value="notes" className="min-h-0 flex-1 overflow-y-auto">
@@ -1818,6 +1715,11 @@ function SiteFormBody({
 
   if (page) {
     const name = editing ?? ""
+    const command = ({ label, mode }: typeof saves.primary) => ({
+      label,
+      run: () => void save(mode),
+      pending: busy === mode,
+    })
     // The File part carries what would hold or qualify a save: the checks
     // that failed, or the ones that caution, or the preview's notes.
     const fileMark: PartMark | undefined =
@@ -1846,53 +1748,80 @@ function SiteFormBody({
               parts={changedViews(spec, start)}
             />
           )}
-          {conflictNotice}
-          {staleNotice}
-          {(view === "general" || view === "file") && fileNotice}
+          {!frozen && conflictNotice}
+          {!frozen && staleNotice}
+          {frozen && view !== "https" && (
+            <FormNote>
+              Editing is paused.{" "}
+              <Link
+                className="underline"
+                href={siteSettingsHref(name, "https")}
+                replace
+                scroll={false}
+              >
+                Check the certificate request
+              </Link>
+            </FormNote>
+          )}
+          {checkNotice}
+          {!frozen && (view === "general" || view === "file") && fileNotice}
           {!loaded ? (
             // The column's own silhouette while the file is read, so the
             // fields do not arrive holding a new site's defaults.
             <LoadingRows rows={6} />
           ) : (
-            <FormSections>
-              {view === "general" && (
-                <>
-                  <Part title="Names">{identity}</Part>
-                  <Part title="What it serves">
-                    {kindChoice}
-                    {kindFields}
-                    {canonical}
-                  </Part>
-                  {spec.kind === "proxy" && <Part title="Behaviour">{behaviour}</Part>}
-                </>
-              )}
-              {view === "https" && <Part title="Encryption">{encryption}</Part>}
-              {view === "access" && access}
-              {view === "hardening" && (
-                <>
-                  <Part title="Hardening">{hardening}</Part>
-                  {limits}
-                </>
-              )}
-              {view === "headers" && headers}
-              {view === "paths" && (
-                <>
-                  {paths}
-                  {anythingElse}
-                </>
-              )}
-              {view === "file" && (
-                <SettingSection
-                  title="The file"
-                  state={filePath && <span className="font-mono">{filePath}</span>}
-                >
-                  {/* A pane's height of its own: beside the sheet's fields it
+            <fieldset disabled={frozen && view !== "https"} className="min-w-0">
+              <FormSections>
+                {view === "general" && (
+                  <>
+                    <Part title="Names">{identity}</Part>
+                    <Part title="What it serves">
+                      {kindChoice}
+                      {kindFields}
+                      {canonical}
+                    </Part>
+                    {spec.kind === "proxy" && <Part title="Behaviour">{behaviour}</Part>}
+                  </>
+                )}
+                {/* The job console must hear certbot finish even in another part of Settings. */}
+                {(view === "https" || frozen) && (
+                  <SettingSection
+                    title="Encryption"
+                    className={view === "https" ? undefined : "hidden"}
+                  >
+                    <fieldset disabled={frozen} className="min-w-0 space-y-5">
+                      {encryption}
+                    </fieldset>
+                    {certificate}
+                  </SettingSection>
+                )}
+                {view === "access" && access}
+                {view === "hardening" && (
+                  <>
+                    <Part title="Hardening">{hardening}</Part>
+                    {limits}
+                  </>
+                )}
+                {view === "headers" && headers}
+                {view === "paths" && (
+                  <>
+                    {paths}
+                    {anythingElse}
+                  </>
+                )}
+                {view === "file" && (
+                  <SettingSection
+                    title="The file"
+                    state={filePath && <span className="font-mono">{filePath}</span>}
+                  >
+                    {/* A pane's height of its own: beside the sheet's fields it
                       took what the sheet had left, and a column has no such
                       remainder to give it. */}
-                  <div className="flex h-[32rem] min-h-0 flex-col">{review}</div>
-                </SettingSection>
-              )}
-            </FormSections>
+                    <div className="flex h-[32rem] min-h-0 flex-col">{review}</div>
+                  </SettingSection>
+                )}
+              </FormSections>
+            </fieldset>
           )}
         </div>
         {loaded && (saveable || enableOnly) && (
@@ -1906,31 +1835,11 @@ function SiteFormBody({
                   ? `Saving rewrites ${plural(changed, "line")} of the file`
                   : "Disabled"
             }
-            note={saves.note}
-            primary={
-              enableOnly && saves.secondary
-                ? {
-                    label: saves.secondary.label,
-                    run: () => void save(saves.secondary!.mode),
-                    pending: busy === saves.secondary.mode,
-                  }
-                : {
-                    label: saves.primary.label,
-                    run: () => void save(saves.primary.mode),
-                    pending: busy === saves.primary.mode,
-                  }
-            }
-            secondary={
-              !enableOnly && saves.secondary
-                ? {
-                    label: saves.secondary.label,
-                    run: () => void save(saves.secondary!.mode),
-                    pending: busy === saves.secondary.mode,
-                  }
-                : undefined
-            }
-            onDiscard={dirty ? resetDraft : undefined}
-            disabled={!ready || held}
+            note={checkError ? "Site checks failed. Try again above." : saves.note}
+            primary={command(enableOnly && saves.secondary ? saves.secondary : saves.primary)}
+            secondary={!enableOnly && saves.secondary ? command(saves.secondary) : undefined}
+            onDiscard={dirty && !frozen ? resetDraft : undefined}
+            disabled={!ready || !preflight || held || frozen}
             saving={busy !== null}
           />
         )}
@@ -1951,103 +1860,134 @@ function SiteFormBody({
     )
   }
 
+  const close = () => askToLeave(finish)
+  const note = saveError ? (
+    <span role="alert" className="text-destructive">
+      {saveError}
+    </span>
+  ) : (
+    (problem ??
+    (checkError
+      ? "Try the checks again before saving."
+      : !preflight || !file
+        ? "Checking the site…"
+        : (heldNote ??
+          "Save only writes the file. Save and reload also asks nginx to load all pending changes.")))
+  )
   return (
-    <SidePanel
-      open={open}
-      onOpenChange={requestClose}
-      width="xl"
-      title={
-        <>
-          <ProductLogo id="nginx-static" size="sm" />
-          {editing ? `Edit ${editing}` : copyFrom ? `New site from ${copyFrom}` : "New site"}
-          {dirty && <Tag tone="warning">unsaved</Tag>}
-        </>
-      }
-      description={
-        spec.domains.length > 0
-          ? spec.domains.join(", ")
-          : "A domain, where to send it, and whether it is encrypted"
-      }
-      bodyClassName="flex min-h-0 flex-1 flex-col gap-0 p-0 lg:flex-row"
-      footer={
-        <>
-          <span className="mr-auto text-hint text-muted-foreground">{saves.note}</span>
-          {saves.secondary && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => save(saves.secondary!.mode)}
-              disabled={!ready || held || busy !== null}
-              pending={busy === saves.secondary.mode}
-            >
-              {saves.secondary.label}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            onClick={() => save(saves.primary.mode)}
-            disabled={!ready || held || busy !== null}
-            pending={busy === saves.primary.mode}
-            aria-keyshortcuts="Control+S Meta+S"
-          >
-            {saves.primary.label}
-          </Button>
-        </>
-      }
-    >
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 lg:w-[26rem] lg:shrink-0 lg:border-r lg:border-hairline">
-        <div className="space-y-6">
-          {conflictNotice}
-          {staleNotice}
-          {fileNotice}
-          {identity}
-          {startFrom}
-          <Part title="What it serves">{kindChoice}</Part>
-          {kindFields}
-          {canonical}
-          <Part title="Encryption">{encryption}</Part>
-          {spec.kind === "proxy" && <Part title="Behaviour">{behaviour}</Part>}
-          <Part title="Hardening">{hardening}</Part>
-          {access}
-          {limits}
-          {headers}
-          {paths}
-          {anythingElse}
-        </div>
-      </div>
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-4">{review}</div>
-      {/* Inside the sheet, so each is layered over it: Escape and a click
-          outside close it, not the form behind it. */}
-      <Modal
-        open={discarding}
-        onOpenChange={setDiscarding}
-        size="sm"
-        title="Discard changes?"
-        footer={
+    <>
+      <CreateSiteFlow
+        step={step}
+        spec={spec}
+        dirty={dirty}
+        copyFrom={copyFrom}
+        loading={!loaded}
+        loadError={loadError}
+        retry={() => {
+          setLoadError(null)
+          setReads((n) => n + 1)
+        }}
+        problem={
+          problem ??
+          (previewError ? "Check the file error below." : !file ? "Checking the file…" : undefined)
+        }
+        busy={locked}
+        onCancel={close}
+        note={note}
+        saves={
           <>
-            <Button variant="outline" onClick={() => setDiscarding(false)}>
-              Keep editing
+            <Button
+              variant="outline"
+              disabled={!canCreate || active}
+              pending={busy === "save"}
+              onClick={() => save("save")}
+            >
+              Save only
             </Button>
             <Button
-              variant="destructive"
-              onClick={() => {
-                setDiscarding(false)
-                onOpenChange(false)
-              }}
+              disabled={!canCreate || active}
+              pending={busy === "reload"}
+              aria-keyshortcuts="Control+S Meta+S"
+              onClick={() => save("reload")}
             >
-              Discard
+              Save and reload
             </Button>
           </>
         }
       >
-        <p className="text-body leading-relaxed">
-          {editing
-            ? `What you changed in ${editing} is not saved. Discarding it leaves the file as it is.`
-            : "This new site is not saved. Discarding it throws away what was filled in."}
-        </p>
-      </Modal>
-      {rawEditor}
-    </SidePanel>
+        {step === "kind" ? (
+          <>
+            {kindChoice}
+            {startFrom}
+          </>
+        ) : step === "routing" ? (
+          <div data-slot="site-routing" className="space-y-6">
+            {identity}
+            {kindFields}
+            {canonical}
+            <Part title="Encryption">
+              {encryption}
+              {certificate}
+            </Part>
+            <Disclosure
+              summary="Access and advanced settings"
+              facts="Access, paths, headers, limits and extra configuration"
+            >
+              <div className="space-y-6">
+                {spec.kind === "proxy" && <Part title="Behaviour">{behaviour}</Part>}
+                <Part title="Hardening">{hardening}</Part>
+                {access}
+                {limits}
+                {headers}
+                {paths}
+                {anythingElse}
+              </div>
+            </Disclosure>
+          </div>
+        ) : (
+          <>
+            {conflictNotice}
+            {file?.path && (
+              <FormNote>
+                Save to <code className="wrap-anywhere">{file.path}</code>
+              </FormNote>
+            )}
+            {nameError && <FormNote tone="warning">{nameError}</FormNote>}
+            {review}
+            {challenge && !issuing && (
+              <FormNote>
+                {challenge.name} was saved over HTTP for the certificate challenge. Retry here or{" "}
+                <Link className="underline" href={siteSettingsHref(challenge.name, "https")}>
+                  open its HTTPS settings
+                </Link>
+                .
+              </FormNote>
+            )}
+            {(issuing || canIssue || challenge) && (
+              <Disclosure
+                summary="Get a certificate"
+                facts="Save over HTTP, issue a certificate, then save with HTTPS"
+              >
+                {certificate}
+              </Disclosure>
+            )}
+          </>
+        )}
+        {step !== "kind" && checkNotice}
+      </CreateSiteFlow>
+      <DiscardDialog
+        open={leaving !== null}
+        onStay={() => setLeaving(null)}
+        onDiscard={() => {
+          const go = leaving?.go
+          setLeaving(null)
+          go?.()
+        }}
+      >
+        {challenge
+          ? "The site stays on HTTP. Discarding these changes leaves HTTPS as it is."
+          : "This new site is not saved. Discarding it throws away what was filled in."}
+      </DiscardDialog>
+    </>
   )
 }

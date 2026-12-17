@@ -1882,7 +1882,7 @@ test("the list's commands are New site on its line and the rest behind the menu"
   await expect(page.getByRole("dialog", { name: /Import/ })).toBeVisible()
 })
 
-test("Edit on a row is the site's Settings, and a copy starts in the new-site sheet", async ({
+test("Edit on a row is the site's Settings, and a copy opens the new-site flow", async ({
   page,
 }) => {
   await mockProxy(page, { included: true })
@@ -1892,10 +1892,13 @@ test("Edit on a row is the site's Settings, and a copy starts in the new-site sh
   )
     .getByRole("menuitem", { name: "Duplicate" })
     .click()
-  const copy = page.getByRole("dialog", { name: "New site from legacy.example.com" })
+  await expect(page).toHaveURL(/\/proxy\/new\?copy=legacy\.example\.com$/)
+  const copy = page.locator('[data-register="flow"]')
+  await expect(copy.getByText("New site from legacy.example.com")).toBeVisible()
+  await copy.getByRole("button", { name: "Continue" }).click()
   await expect(copy.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:8080")
   await expect(copy.getByRole("textbox", { name: "Domains" })).toHaveValue("")
-  await page.keyboard.press("Escape")
+  await copy.getByRole("link", { name: "Sites", exact: true }).click()
   await expect(copy).toBeHidden()
 
   await (

@@ -279,8 +279,8 @@ where no answer was kept. **Compare** takes a compatible baseline and lists the 
 measurement and line differences. **History** is one row per retained run of the request with its
 outcome and every metric column, each row a link to that run. **Details** holds the scope, the
 timestamps, the outcome's provenance, the run's ID and what it is a rerun of, and the raw tool
-output. From `xl` the list stands beside the run as a rail (`item-rail.tsx`) with the list's own
-search and chips, the open run filled; Alt+↑ and Alt+↓ walk it and carry the open view. The old
+output. A run gets the full page, with a link back to the filtered list. Compare uses the retained
+inventory, including compatible baselines hidden by the list's own search or filters. The old
 `?run=<id>` address is replaced with the run's page. A finished run is read again every fifteen
 seconds rather than every 2.5, and the page's refresh key reads it at once.
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { Clock, Copy, Stopwatch } from "@/components/icons"
@@ -13,7 +13,7 @@ import { forgetMemoryState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { useNow } from "@/hooks/use-now"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, useDetailTab, useSiblingSteps, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
@@ -35,11 +35,9 @@ import { useSchedules } from "@/components/procs/schedule-data"
 import {
   SCHEDULE_TABS,
   cronJobHref,
-  laneHref,
   parseCronJobId,
   type ScheduleTab,
 } from "@/components/procs/schedule-links"
-import { ScheduleRail } from "@/components/procs/schedule-rail"
 import { TimerOverview, TimerRuns } from "@/components/procs/timer-parts"
 import { TimerState, useTimerVerbs } from "@/components/procs/timers"
 import { useUnitControl } from "@/components/procs/unit-actions"
@@ -57,52 +55,28 @@ const VIEWS: TabView<ScheduleTab>[] = [
  * page until 0.9.0, while the section's other subjects (a service, a PM2 app,
  * a process) were pages; a schedule is one now, on the shared detail frame
  * (`DetailPage`), with its views in `?tab=` (the schedule and what it runs,
- * then the runs it left in a log) and from `xl` every schedule beside it,
- * soonest first, so the next one is a press and Alt+↑ and Alt+↓ walk them.
- * Adding and editing a cron line stay a sheet: a small form.
+ * then the runs it left in a log). Editing a cron line stays in a sheet.
  */
 function useScheduleFrame(current: string | null, user?: string) {
-  const router = useRouter()
   const data = useSchedules(user)
   const [tab, setTab] = useDetailTab(SCHEDULE_TABS, { remember: "processes.scheduled.tab" })
-  const open = useCallback(
-    (lane: ScheduleLane) => router.push(laneHref(lane, data.user, tab)),
-    [router, data.user, tab],
-  )
   const lane = data.lanes.find((one) => one.key === current)
-  const steps = useSiblingSteps(data.lanes, lane, open)
-  const failed = [data.crontab, data.timers, data.system].find((read) => read.error && !read.data)
   return {
     data,
     tab,
     setTab,
     lane,
-    steps,
-    rail: (
-      <ScheduleRail
-        lanes={data.lanes}
-        user={data.user}
-        current={current}
-        loading={!data.settled}
-        error={data.lanes.length === 0 ? failed?.error : undefined}
-        onRetry={() => {
-          data.crontab.refresh()
-          data.timers.refresh()
-          data.system.refresh()
-        }}
-      />
-    ),
   }
 }
 
 function ScheduleFrame({
-  frame,
+  refresh,
   name,
   title,
   identity,
   children,
 }: {
-  frame: { steps: { previous: Step; next: Step }; rail: React.ReactNode; refresh: () => void }
+  refresh: () => void
   name: string
   title: string
   identity?: React.ReactNode
@@ -111,13 +85,10 @@ function ScheduleFrame({
   return (
     <DetailPage
       name={name}
-      what="schedule"
       stateKey="processes.scheduled.page"
-      refresh={frame.refresh}
-      steps={frame.steps}
+      refresh={refresh}
       back={BACK}
       title={title}
-      rail={frame.rail}
       identity={identity}
     >
       {children}
@@ -168,7 +139,6 @@ export function CronJobPage() {
     data.crontab.refresh()
     data.system.refresh()
   }
-  const shell = { ...frame, refresh }
 
   const system =
     parsed?.kind === "system"
@@ -188,7 +158,7 @@ export function CronJobPage() {
 
   if (!parsed || (read.data && !job)) {
     return (
-      <ScheduleFrame frame={shell} name="Cron job" title="Cron job">
+      <ScheduleFrame refresh={refresh} name="Cron job" title="Cron job">
         <EmptyState
           icon={Clock}
           title="No cron line by that name on this host"
@@ -208,7 +178,7 @@ export function CronJobPage() {
   if (!job) {
     return (
       <ScheduleFrame
-        frame={shell}
+        refresh={refresh}
         name="Cron job"
         title="Cron job"
         identity={read.error ? undefined : <ReadingLine what="the cron line" />}
@@ -245,7 +215,7 @@ export function CronJobPage() {
 
   return (
     <ScheduleFrame
-      frame={shell}
+      refresh={refresh}
       name="Cron job"
       title={name}
       identity={
@@ -328,14 +298,14 @@ export function TimerPage() {
   const unit = decodeSegment(params.unit)
   const frame = useScheduleFrame(`timer:${unit}`)
   const { data, tab, setTab, lane } = frame
-  const shell = { ...frame, refresh: data.timers.refresh }
+  const refresh = data.timers.refresh
   const timer = data.timers.data?.timers.find((one) => one.unit === unit)
   const { confirm, dialog } = useConfirm()
   const control = useUnitControl(data.timers.refresh)
 
   if (data.timers.data && !timer) {
     return (
-      <ScheduleFrame frame={shell} name="Timer" title="Timer">
+      <ScheduleFrame refresh={refresh} name="Timer" title="Timer">
         <EmptyState
           icon={Stopwatch}
           title={`No timer named ${unit || "that"} on this host`}
@@ -355,7 +325,7 @@ export function TimerPage() {
   if (!timer) {
     return (
       <ScheduleFrame
-        frame={shell}
+        refresh={refresh}
         name="Timer"
         title={unit}
         identity={data.timers.error ? undefined : <ReadingLine what={unit} />}
@@ -370,7 +340,7 @@ export function TimerPage() {
   }
   return (
     <ScheduleFrame
-      frame={shell}
+      refresh={refresh}
       name="Timer"
       title={unit}
       identity={

@@ -510,6 +510,32 @@ func TestAVolumeRestoredOnAHostWithoutItIsCreatedThroughDockerWithItsLabels(t *t
 	}
 }
 
+func TestImportRefusesToKeepACopyInTheSourceDirectory(t *testing.T) {
+	ctx := t.Context()
+	sender, target := newServer(t, "a7"), newServer(t, "b7")
+	source, archives := t.TempDir(), t.TempDir()
+	writeTree(t, source, "the only copy")
+	run := sender.run(t, sender.job(t, "Files", []string{source}, archives, false))
+	alias := filepath.Join(t.TempDir(), "same")
+	if err := os.Symlink(archives, alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, copyTo := range []string{archives, alias} {
+		_, err := target.runner.Import(ctx, ImportRequest{
+			Destination: dirDestination(archives), Keys: []string{run.Artifact}, CopyTo: copyTo,
+		})
+		if digest, readErr := fileDigest(ctx, run.Artifact); readErr != nil || digest != run.Manifest.ArtifactDigest {
+			t.Fatalf("source archive changed after import to %q: digest %q, %v", copyTo, digest, readErr)
+		}
+		if err == nil || !strings.Contains(err.Error(), "different folder") {
+			t.Fatalf("copy into %q: %v", copyTo, err)
+		}
+	}
+	if jobs, err := target.store.List(ctx); err != nil || len(jobs) != 0 {
+		t.Fatalf("jobs after refusal = %+v, %v", jobs, err)
+	}
+}
+
 func TestAnImportedRunPrefersTheCopyItKeptAndFallsBackToTheDestination(t *testing.T) {
 	ctx := t.Context()
 	a, b := newServer(t, "a8"), newServer(t, "b8")

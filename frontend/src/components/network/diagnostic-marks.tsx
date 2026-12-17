@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils"
 /**
  * What a saved run is drawn as: the glyph of the question its tool asks. A
  * run is no product, so it takes a tile with a glyph (§14), and the same
- * glyph wherever the run appears — its row, the rail, its page's header.
+ * glyph wherever the run appears — its row and its page’s header.
  */
 const TOOL_GLYPHS: Record<string, Icon> = {
   dns: Globe,

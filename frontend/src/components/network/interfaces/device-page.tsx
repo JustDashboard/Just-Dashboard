@@ -7,29 +7,20 @@ import { useParams, useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
 import { NetworkDevice } from "@/components/icons"
 import type { NetworkLink } from "@/lib/types"
-import { DetailPage, useDetailTab, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 
 import { DeviceAddresses } from "./device-addresses"
-import {
-  DEVICE_TABS,
-  behindEverything,
-  deviceHref,
-  deviceViews,
-  namespaceHref,
-  groupDevices,
-  type DeviceTab,
-} from "./device-facts"
+import { DEVICE_TABS, deviceViews, namespaceHref, type DeviceTab } from "./device-facts"
 import { DeviceHistory, useDeviceHistory } from "./device-history"
 import { DeviceIdentity, DeviceIdentityLoading } from "./device-identity"
 import { DevicePorts } from "./device-ports"
-import { DeviceRail } from "./device-rail"
 import { DeviceSettings } from "./device-settings"
 import { DeviceTraffic } from "./device-traffic"
-import { useDeviceFilter, useDevices } from "./use-devices"
+import { useDevices } from "./use-devices"
 import { decodeSegment } from "@/lib/route-params"
 
 // One inset under the strip on every Network detail page.
@@ -51,10 +42,7 @@ const LABEL: Record<DeviceTab, string> = {
  * read behind it, and with no address to send anybody. So a device is a
  * destination with a way back, on the shape a process has
  * (`procs/process-page`): the line it opens on, its views as the view
- * strip under that line with the view in the address, and from `xl` the list
- * folded into a column beside it (`DeviceRail`) with the list's own search,
- * so checking the next device is one press, Alt+↑ and Alt+↓ walk it and the
- * view on screen goes with you. On a phone the page is the one pane.
+ * strip under that line with the view in the address.
  */
 export function DevicePage() {
   const params = useParams<{ name: string }>()
@@ -63,20 +51,8 @@ export function DevicePage() {
   const admin = can("system.admin")
   const name = decodeSegment(params.name)
   const [tab, setTab] = useDetailTab(DEVICE_TABS)
-  const open = useCallback((next: string) => router.push(deviceHref(next, tab)), [router, tab])
-
   const { links, live, devices } = useDevices()
-  const filter = useDeviceFilter()
-  const all = devices ?? []
-  const groups = groupDevices(all, filter)
-  const order = groups.flatMap((group) => group.members)
-  const link = all.find((l) => l.name === name)
-  const at = order.findIndex((l) => l.name === name)
-  const steps = useSiblingSteps(
-    order.map((l) => l.name),
-    name,
-    open,
-  )
+  const link = devices?.find((l) => l.name === name)
   // A namespace a device leads into is a page of its own (`namespace-page`).
   const openNamespace = useCallback(
     (kind: "named" | "container", target: string) => router.push(namespaceHref(kind, target)),
@@ -86,25 +62,8 @@ export function DevicePage() {
   return (
     <DetailPage
       name="Device"
-      what="device"
       stateKey="network.device.page"
       refresh={links.refresh}
-      steps={steps}
-      rail={
-        <DeviceRail
-          groups={groups}
-          current={name}
-          pinned={link && at < 0 ? link : undefined}
-          loading={!devices && !links.error}
-          error={!devices ? links.error : undefined}
-          onRetry={links.refresh}
-          query={filter.query}
-          onQuery={filter.setQuery}
-          everything={filter.everything}
-          onEverything={filter.setEverything}
-          hidden={all.filter(behindEverything).length}
-        />
-      }
       back={{ href: "/network/interfaces", label: "Interfaces" }}
       title={name || "Device"}
       identity={
@@ -156,7 +115,7 @@ export function DevicePage() {
           // A device's drafts and readings are its own.
           key={link.name}
           link={link}
-          links={all}
+          links={devices}
           points={live.series[link.name]}
           admin={admin}
           tab={tab}

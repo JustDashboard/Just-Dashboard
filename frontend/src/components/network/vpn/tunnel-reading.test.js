@@ -14,7 +14,6 @@ import {
   peerHref,
   peerSeen,
   peerTone,
-  railTunnels,
   routeProblem,
   routesReading,
   tailnetState,
@@ -167,23 +166,6 @@ test("a family reads its network, its exit and whether its rules were verified",
     reason: "not verified",
     verdict: { tone: "warning", label: "Degraded" },
   })
-})
-
-test("the rail lists live tunnels, then removed ones whose name is free, once each", () => {
-  const rail = railTunnels(
-    [{ name: "wg0", up: true, peers: [peer({ online: true })] }],
-    [
-      { name: "wg1", archivedAt: Math.floor(Date.now() / 1000) - 86400 },
-      { name: "wg1", archivedAt: Math.floor(Date.now() / 1000) - 86400 * 9 },
-      { name: "wg0", archivedAt: 1 },
-    ],
-  )
-  expect(rail.map((t) => [t.name, t.archived])).toEqual([
-    ["wg0", false],
-    ["wg1", true],
-  ])
-  expect(rail[0].line).toBe("1 of 1 online")
-  expect(rail[1].line).toMatch(/^removed 1d/)
 })
 
 test("the tailnet's state is who is online, or the daemon's state in words", () => {

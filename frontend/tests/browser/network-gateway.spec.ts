@@ -678,6 +678,11 @@ test.describe("installed, measured and previewed", () => {
 
 test.describe("protection lifecycle", () => {
   test("lists say their schedule, last change, integrity and staleness", async ({ page }) => {
+    // Read the schedule forty minutes before the retry, as the fixture was
+    // drawn. A worker can keep this module loaded past that retry.
+    const sample = protection.blocklists.find((list) => list.name === "FireHOL level 1")
+    if (!sample || !("nextRefresh" in sample)) throw new Error("Missing blocklist retry time")
+    await page.clock.setFixedTime(new Date(Date.parse(sample.nextRefresh) - 40 * 60_000))
     await open(page, "/network/protection")
     // A row is one line: its coverage is on it, its schedule and state in columns.
     await expect(page.getByText(/China · Russia · 412M IPv4 addresses \(9\.59%\)/)).toBeVisible()

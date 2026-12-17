@@ -549,14 +549,20 @@ test("site routing choices keep each kind's fields and the save guard", async ({
   await mockProxy(page, { included: true })
   await page.goto("/proxy/sites")
   await page.getByRole("button", { name: "New site", exact: true }).click()
-  const sheet = page.getByRole("dialog")
-  await expect(sheet.getByLabel("Send it to")).toBeVisible()
-  await sheet.getByRole("button", { name: "Files", exact: true }).click()
-  await expect(sheet.getByLabel("Directory", { exact: true })).toBeVisible()
-  await expect(sheet.getByLabel("Send it to")).toHaveCount(0)
-  await sheet.getByRole("button", { name: "A redirect", exact: true }).click()
-  await expect(sheet.getByLabel("Redirect to", { exact: true })).toBeVisible()
-  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeDisabled()
+  const flow = page.locator('[data-register="flow"]')
+  await flow.getByRole("button", { name: "Continue" }).click()
+  await expect(flow.getByLabel("Send it to")).toBeVisible()
+  await flow.getByRole("button", { name: "Back", exact: true }).click()
+  await flow.getByRole("button", { name: "Files", exact: true }).click()
+  await flow.getByRole("button", { name: "Continue" }).click()
+  await expect(flow.getByLabel("Directory", { exact: true })).toBeVisible()
+  await expect(flow.getByLabel("Send it to")).toHaveCount(0)
+  await flow.getByRole("button", { name: "Back", exact: true }).click()
+  await flow.getByRole("button", { name: "A redirect", exact: true }).click()
+  await flow.getByRole("button", { name: "Continue" }).click()
+  await expect(flow.getByLabel("Redirect to", { exact: true })).toBeVisible()
+  await expect(flow.getByRole("button", { name: "Review" })).toBeDisabled()
+  await expect(flow.getByRole("button", { name: "Save and reload" })).toHaveCount(0)
 })
 
 test("read-only users can inspect certificates without proxy mutation controls or network scans", async ({
@@ -630,8 +636,9 @@ test("proxy editors and lower sections remain usable on a phone", async ({ page 
   ]) {
     await page.goto(path)
     await page.getByRole("button", { name: action, exact: true }).click()
-    const sheet = page.getByRole("dialog")
-    await expect(sheet).toBeInViewport({ ratio: 1 })
+    const sheet =
+      action === "New site" ? page.locator('[data-register="flow"]') : page.getByRole("dialog")
+    await expect(sheet).toBeInViewport({ ratio: action === "New site" ? 0.1 : 1 })
     expect(await sheet.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
       true,
     )

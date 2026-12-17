@@ -3,13 +3,11 @@
 import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useMemo } from "react"
-import { useParams, useRouter, useSearchParams } from "next/navigation"
+import { useParams, useSearchParams } from "next/navigation"
 import { ApiError, get } from "@/lib/api"
-import { bytes, plural, relativeTime } from "@/lib/format"
+import { plural, relativeTime } from "@/lib/format"
 import { flowOwnerName, type FlowReport } from "@/lib/network/flows"
 import { foldHistoricalFlows, hourBounds, type ContainerTrafficDetail } from "@/lib/network/traffic"
-import type { ContainerTraffic } from "@/lib/types"
-import { useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { ArrowUpRight, Box } from "@/components/icons"
@@ -18,7 +16,7 @@ import { WindowPicker } from "@/components/window-picker"
 import { ChartPanel } from "@/components/chart-panel"
 import { IdentityHeader } from "@/components/identity-header"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductLogo, imageProduct } from "@/components/product-logo"
+import { imageProduct } from "@/components/product-logo"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -27,10 +25,9 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { containerHref, containerWindow, trafficHref } from "./address"
-import { DetailPage, useSiblingSteps } from "@/components/detail-page"
-import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
+import { DetailPage } from "@/components/detail-page"
 import { FactGroups, FactRowHeld } from "./facts"
-import { WINDOW_WORDS, type RecordedWindow } from "./span"
+import { WINDOW_WORDS, spanFromParams, type RecordedWindow } from "./span"
 import { decodeSegment } from "@/lib/route-params"
 import { axisRate, formatRate, InOut, inOutSeries } from "@/components/in-out"
 
@@ -48,36 +45,15 @@ const CHART_HEIGHT = 220
  * history's, attributed to this container's exact id; with that history off
  * the page says so rather than drawing an empty list as "nobody".
  *
- * It was a sheet over the Traffic page, which is more than a glance for a
- * column that wide: a chart and a list of up to twenty peers. The containers
- * it was picked from are the rail from `xl`, ranked as the band ranks them,
- * and the window is in the address, so the page it opens on is the window the
- * Traffic page was set to.
+ * The address keeps the window, so the chart and the way back to the
+ * ranked containers on Traffic agree even after the range is changed.
  */
 export function ContainerTrafficPage() {
   const params = useParams<{ name: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const name = decodeSegment(params.name) || null
   const range = containerWindow(search)
-  const [query, setQuery] = useSessionState("network.traffic.containers.query", "")
-  const list = usePoll<ContainerTraffic>(
-    (signal) => get("/network/traffic/containers", { window: range }, signal),
-    30_000,
-    [range],
-  )
-  const ranked = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return [...(list.data?.containers ?? [])]
-      .filter((c) => !needle || c.name.toLowerCase().includes(needle))
-      .sort((a, b) => b.rxBytes + b.txBytes - (a.rxBytes + a.txBytes))
-  }, [list.data, query])
-  const open = (next: string) => router.push(containerHref(next, range))
-  const step = useSiblingSteps(
-    ranked.map((c) => c.name),
-    name,
-    open,
-  )
+  const back = trafficHref({ span: spanFromParams(search) })
   const detail = usePoll<ContainerTrafficDetail>(
     (signal) =>
       get(
@@ -97,64 +73,9 @@ export function ContainerTrafficPage() {
   return (
     <DetailPage
       name="Container traffic"
-      what="container"
       stateKey="network.traffic.container"
-      refresh={() => {
-        list.refresh()
-        detail.refresh()
-      }}
-      steps={step}
-      rail={
-        <Rail
-          slot="container-rail"
-          label="Containers"
-          rows={ranked}
-          keyOf={(c) => c.name}
-          current={(c) => c.name === name}
-          loading={!list.data && !list.error}
-          error={!list.data ? list.error : undefined}
-          onRetry={list.refresh}
-          search={{ placeholder: "Container name", query, onQuery: setQuery }}
-          caption={
-            list.data
-              ? `${plural(ranked.length, "container")} · most moved in ${WINDOW_WORDS[range]}`
-              : list.error
-                ? "The containers could not be read"
-                : "Reading the containers…"
-          }
-          empty={query.trim() ? "No container matches." : "No container moved anything."}
-          row={(c, current) => (
-            <RailRow
-              item={c.name}
-              name={c.name}
-              label={`${c.name}, ${bytes(c.rxBytes + c.txBytes)}`}
-              current={current}
-              href={containerHref(c.name, range)}
-              mark={
-                <ProductLogo
-                  id={imageProduct(c.name)}
-                  size="sm"
-                  fallback={Box}
-                  className="size-7 rounded-md [&_img]:size-4"
-                />
-              }
-              end={
-                <span className="numeric shrink-0 font-mono text-hint text-muted-foreground">
-                  {bytes(c.rxBytes + c.txBytes)}
-                </span>
-              }
-            >
-              <RailName current={current} mono>
-                {c.name}
-              </RailName>
-              <RailLine>
-                <InOut rx={c.rxRate} tx={c.txRate} unit="rate" plain className="font-sans" />
-              </RailLine>
-            </RailRow>
-          )}
-        />
-      }
-      back={{ href: trafficHref({ span: range === "1h" ? "live" : range }), label: "Traffic" }}
+      refresh={detail.refresh}
+      back={{ href: back, label: "Traffic" }}
       title={name ? `${name} traffic` : "Container traffic"}
       identity={
         <ContainerHeader
@@ -170,7 +91,7 @@ export function ContainerTrafficPage() {
           icon={Box}
           title="That is not a container's name"
           action={
-            <Link href={trafficHref()} className="text-body font-medium text-brand hover:underline">
+            <Link href={back} className="text-body font-medium text-brand hover:underline">
               Back to Traffic
             </Link>
           }

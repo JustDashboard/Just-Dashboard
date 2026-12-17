@@ -16,8 +16,6 @@ import type {
   StreamWindow,
 } from "@/lib/types"
 import {
-  STREAM_FILTERS,
-  byUrgency,
   duplicateSpec,
   listenFamily,
   listenLabel,
@@ -25,16 +23,13 @@ import {
   stateLabel,
   stateStatus,
   streamEngineReading,
-  streamMatchesFilter,
-  streamMatchesQuery,
   streamsLive,
-  type StreamFilter,
 } from "@/lib/streams"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage, siblingSteps, useDetailTab, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { ProductLogo, portProduct } from "@/components/product-logo"
@@ -51,7 +46,6 @@ import { ConfigEditor } from "@/components/proxy/config-editor"
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
 import { StreamForm, StreamSettings } from "@/components/proxy/stream-form"
-import { StreamRail } from "@/components/proxy/stream-rail"
 import {
   STREAM_TABS,
   restrictionWords,
@@ -104,16 +98,10 @@ function dotTone(stream: StreamEntry): DotTone {
  * connected, with the rule that turns one away a press from it; Connected
  * now lists the TCP sockets nginx holds; Settings is the form, as a settings
  * column with one floating save bar.
- *
- * The list stays beside it from `xl` (`StreamRail`), with the list's own
- * search and chip, so the next stream is one press away; Alt+↑ and Alt+↓ walk
- * it, and the view on screen goes with you, except Settings. On a phone the
- * page is the one pane, and scrolls as a whole.
  */
 export function StreamPage() {
   const params = useParams<{ name: string }>()
   const search = useSearchParams()
-  const router = useRouter()
   const name = decodeSegment(params.name)
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -126,34 +114,9 @@ export function StreamPage() {
     chosen === "settings" && search.get("tab") !== "settings" ? "overview" : chosen
   // Settings is the form, which only an administrator can use.
   const tab: StreamTab = asked === "settings" && !admin ? "overview" : asked
-  // The view the next stream opens on, by the arrows or the rail.
-  const walked: StreamTab = tab === "settings" ? "overview" : tab
   const setTab = useCallback((next: string) => choose(streamTab(next)), [choose])
 
   const streams = useProxyRead("streams")
-  const listed = useMemo(
-    () => [...(streams.data?.streams ?? []), ...(streams.data?.paused ?? [])],
-    [streams.data],
-  )
-  const [chip, setChip] = useSessionState<StreamFilter>("proxy.streams.filter", "all")
-  const [query, setQuery] = useSessionState("proxy.streams.query", "")
-  const railed = useMemo(
-    () =>
-      listed
-        .filter((stream) => streamMatchesFilter(stream, chip) && streamMatchesQuery(stream, query))
-        .sort(byUrgency),
-    [listed, chip, query],
-  )
-  const steps = siblingSteps(
-    railed.map((stream) => stream.name),
-    name,
-    (key) => router.push(streamHref(key, walked)),
-  )
-  const filterLabel = STREAM_FILTERS.find((f) => f.key === chip)?.label
-  const caption = streams.data
-    ? `${chip !== "all" || query ? `${railed.length} of ${listed.length}` : `${listed.length} ${listed.length === 1 ? "stream" : "streams"}`}${chip !== "all" ? ` · ${filterLabel}` : " · worst first"}`
-    : "Reading the streams…"
-
   return (
     <StreamMain
       key={name}
@@ -164,22 +127,6 @@ export function StreamPage() {
       refresh={streams.refresh}
       tab={tab}
       setTab={setTab}
-      steps={steps}
-      rail={
-        <StreamRail
-          streams={railed}
-          current={name}
-          tab={walked}
-          loading={streams.loading}
-          error={streams.data ? undefined : streams.error}
-          onRetry={streams.refresh}
-          query={query}
-          onQuery={setQuery}
-          filter={chip !== "all" ? chip : undefined}
-          onClearFilter={() => setChip("all")}
-          caption={caption}
-        />
-      }
     />
   )
 }
@@ -192,8 +139,6 @@ function StreamMain({
   refresh,
   tab,
   setTab,
-  steps,
-  rail,
 }: {
   name: string
   admin: boolean
@@ -202,8 +147,6 @@ function StreamMain({
   refresh: () => void
   tab: StreamTab
   setTab: (tab: string) => void
-  steps: { previous: Step; next: Step }
-  rail: React.ReactNode
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
@@ -261,8 +204,6 @@ function StreamMain({
     onDeleted: () => router.push("/proxy/streams"),
   })
 
-  // The frame every detail page has (D9): the way back with the arrows, the
-  // rail from `xl`, and the identity line held still over the views.
   const frame = (
     identity: React.ReactNode,
     body: React.ReactNode,
@@ -270,11 +211,8 @@ function StreamMain({
   ) => (
     <DetailPage
       name="Stream"
-      what="stream"
       stateKey="proxy.stream.page"
       refresh={refresh}
-      steps={steps}
-      rail={rail}
       back={BACK}
       title={title}
       identity={identity}

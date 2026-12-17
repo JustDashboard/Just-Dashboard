@@ -1,4 +1,5 @@
-import { expect, test, type Page, type Route } from "@playwright/test"
+import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
+import { certbotJob } from "./fixtures/proxy/certs"
 import {
   LINKED_ELSEWHERE,
   legacySpec,
@@ -17,7 +18,7 @@ import { json, mockProxy, ports, user, vhosts } from "./proxy-fixtures"
  * switched back on by an edit, a site nginx ignores reported as live, and a
  * saved site whose reload failed reported as not applied.
  *
- * A new site is made in the sheet over the Sites list. An existing one is
+ * A new site is made in three steps on its own page. An existing one is
  * edited on its own page, as its Settings view: the same fields, split
  * across parts, with the saves on one floating bar.
  */
@@ -39,12 +40,12 @@ async function capture(
 
 /** Closes a form with edits in it, answering the question it asks first. */
 async function discard(page: Page) {
-  await page.keyboard.press("Escape")
+  await flow(page).getByRole("link", { name: "Sites", exact: true }).click()
   await page
     .getByRole("dialog", { name: "Discard changes?" })
     .getByRole("button", { name: "Discard" })
     .click()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page).toHaveURL(/\/proxy\/sites$/)
 }
 
 /**
@@ -65,10 +66,32 @@ async function part(page: Page, name: string) {
 /** The strip at the head of Settings that says what is unsaved. */
 const unsaved = (page: Page) => page.getByRole("region", { name: "Unsaved changes" })
 
-async function openNewSite(page: Page) {
+const flow = (page: Page) => page.locator('[data-slot="page"][data-register="flow"]')
+const action = (page: Page, name: string) =>
+  flow(page).locator('[data-slot="flow-actions"]').getByRole("button", { name, exact: true })
+async function routing(page: Page) {
+  await action(page, "Continue").click()
+  await expect(flow(page).getByRole("heading", { level: 1 })).toHaveText("Where will it answer?")
+}
+async function review(page: Page) {
+  await action(page, "Review").click()
+  await expect(flow(page).getByRole("heading", { level: 1 })).toHaveText("What will go live?")
+}
+async function back(page: Page) {
+  await action(page, "Back").click()
+}
+async function advanced(page: Page) {
+  await flow(page)
+    .getByRole("button", { name: /^Access and advanced settings/ })
+    .click()
+}
+
+async function openNewSite(page: Page, step: "kind" | "routing" = "routing") {
   await page.goto("/proxy/sites")
   await page.getByRole("button", { name: "New site", exact: true }).click()
-  return page.getByRole("dialog", { name: "New site" })
+  await expect(flow(page).getByRole("heading", { level: 1 })).toHaveText("What will it serve?")
+  if (step === "routing") await routing(page)
+  return flow(page)
 }
 
 test("a new site is named after the domain typed, not after its first letter", async ({ page }) => {
@@ -91,6 +114,7 @@ test("a new site is named after the domain typed, not after its first letter", a
     "/etc/letsencrypt/live/shop.example.com/fullchain.pem",
   )
 
+  await review(page)
   await sheet.getByRole("button", { name: "Save and reload" }).click()
   await expect(page.getByText("shop.example.com is live")).toBeVisible()
   expect(saved).toHaveLength(1)
@@ -621,6 +645,7 @@ test("a name another site serves is refused until the operator saves anyway", as
   await sheet
     .getByRole("textbox", { name: "Domains" })
     .fill("www.legacy.example.com legacy.example.com")
+  await review(page)
   await sheet.getByRole("button", { name: "Save and reload" }).click()
 
   // Announced, and focus moves onto it from the footer button that was
@@ -663,9 +688,12 @@ test("changing the domains puts a refused save's question away", async ({ page }
   )
   const sheet = await openNewSite(page)
   await sheet.getByRole("textbox", { name: "Domains" }).fill("store.example.com")
+  await review(page)
   await sheet.getByRole("button", { name: "Save and reload" }).click()
   await expect(sheet.getByRole("button", { name: "Save anyway" })).toBeVisible()
+  await back(page)
   await sheet.getByRole("textbox", { name: "Domains" }).fill("new.example.com")
+  await review(page)
   await expect(sheet.getByRole("button", { name: "Save anyway" })).toHaveCount(0)
 })
 
@@ -686,7 +714,7 @@ test("a file name typed by hand stays until it is matched to the domain again", 
   // What the server would refuse is said at the field, and nothing saves.
   await name.fill("My Blog")
   await expect(sheet.getByText(/Lowercase letters, digits, dots/)).toBeVisible()
-  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeDisabled()
+  await expect(action(page, "Review")).toBeDisabled()
 
   await name.fill("blog")
   await domains.fill("news.example.com")
@@ -701,6 +729,7 @@ test("a file name typed by hand stays until it is matched to the domain again", 
   await domains.fill("daily.example.com")
   await expect(name).toHaveValue("daily.example.com")
 
+  await review(page)
   await sheet.getByRole("button", { name: "Save and reload" }).click()
   await expect(page.getByText("daily.example.com is live")).toBeVisible()
   expect(saved[0]).toMatchObject({ spec: { name: "daily.example.com" } })
@@ -717,12 +746,12 @@ test("a new site whose file name is already a site's is stopped before saving", 
       "A site called app.example.com already exists. Pick another name, or open that site to edit it.",
     ),
   ).toBeVisible()
-  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeDisabled()
+  await expect(action(page, "Review")).toBeDisabled()
   await sheet.getByLabel("File name").fill("app-v2.example.com")
   await expect(
     sheet.getByText("Saved as /etc/nginx/sites-available/app-v2.example.com"),
   ).toBeVisible()
-  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeEnabled()
+  await expect(action(page, "Review")).toBeEnabled()
 })
 
 test("a new site whose name another site's link holds is stopped before saving", async ({
@@ -742,10 +771,11 @@ test("a new site whose name another site's link holds is stopped before saving",
     ),
   ).toBeVisible()
   await expect(sheet.getByLabel("File name")).toHaveAttribute("aria-invalid", "true")
-  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeDisabled()
-  await expect(sheet.getByRole("button", { name: "Save only" })).toBeDisabled()
+  await expect(action(page, "Review")).toBeDisabled()
+  await expect(action(page, "Save only")).toHaveCount(0)
   await sheet.getByLabel("File name").fill("wiki-v2.example.com")
   await expect(sheet.getByText(/so the name is taken/)).toHaveCount(0)
+  await review(page)
   await sheet.getByRole("button", { name: "Save and reload" }).click()
   await expect(page.getByText("wiki-v2.example.com is live")).toBeVisible()
   expect(saved[0]).toMatchObject({
@@ -754,7 +784,7 @@ test("a new site whose name another site's link holds is stopped before saving",
   })
 })
 
-test("the new-site form opens with the keyboard in Domains, above the presets", async ({
+test("Routing opens with the keyboard in Domains and preserves answers on a trip to the presets", async ({
   page,
 }) => {
   await mockProxy(page, { included: true })
@@ -764,21 +794,24 @@ test("the new-site form opens with the keyboard in Domains, above the presets", 
   await page.keyboard.type("typed.example.com")
   await expect(domains).toHaveValue("typed.example.com")
   await expect(sheet.getByLabel("File name")).toHaveValue("typed.example.com")
-  // Domains and the file name come first; the presets follow them.
-  const name = await sheet.getByLabel("File name").boundingBox()
-  const firstPreset = await sheet.getByRole("button", { name: /^Node\.js app/ }).boundingBox()
-  expect(name!.y).toBeLessThan(firstPreset!.y)
-
-  // On a phone the one field every site needs is in view when the form opens.
+  await page.goBack()
+  await expect(sheet.getByRole("button", { name: /^Node\.js app/ })).toBeVisible()
+  await page.goForward()
+  await expect(domains).toHaveValue("typed.example.com")
   await discard(page)
+
+  // A direct visit at phone width starts over with the first input in view.
   await page.setViewportSize({ width: 390, height: 844 })
-  const phone = await openNewSite(page)
+  await page.goto("/proxy/new?step=routing")
+  const phone = flow(page)
+  await expect(phone.getByRole("textbox", { name: "Domains" })).toHaveValue("")
   await expect(phone.getByRole("textbox", { name: "Domains" })).toBeFocused()
   await expect(phone.getByRole("textbox", { name: "Domains" })).toBeInViewport({ ratio: 1 })
   await expect(phone.getByLabel("File name")).toBeInViewport({ ratio: 1 })
 
   // A preset's note is brought into view under the card that was picked.
   await phone.getByRole("textbox", { name: "Domains" }).fill("dash.example.com")
+  await back(page)
   const jellyfin = phone.getByRole("button", { name: /^Jellyfin/ })
   await jellyfin.scrollIntoViewIfNeeded()
   await jellyfin.click()
@@ -808,14 +841,16 @@ test("a new site's default upstream is not warned about until somebody sets it",
   await expect(sheet.getByText(/Nothing is listening/)).toHaveCount(0)
 
   // A preset that picks that same port is somebody choosing it.
+  await back(page)
   await sheet.getByRole("button", { name: /^Node\.js app/ }).click()
+  await routing(page)
   await expect(upstream).toHaveValue("http://127.0.0.1:3000")
   await expect(
     sheet.getByText(
       "Nothing is listening on 127.0.0.1:3000 right now, so nginx answers 502 until something does.",
     ),
   ).toBeVisible()
-  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeEnabled()
+  await expect(action(page, "Review")).toBeEnabled()
   await discard(page)
 
   // So is typing it, and so is a link that names it.
@@ -830,7 +865,7 @@ test("a new site's default upstream is not warned about until somebody sets it",
   await page.goto(
     "/proxy/sites?new=1&upstream=http%3A%2F%2F127.0.0.1%3A3000&domain=linked.example.com",
   )
-  const linked = page.getByRole("dialog", { name: "New site" })
+  const linked = flow(page)
   await expect(linked.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:3000")
   await expect(linked.getByText(/Nothing is listening on 127\.0\.0\.1:3000/)).toBeVisible()
 })
@@ -848,6 +883,7 @@ test("a kind picked by hand after a preset lets the preset go", async ({ page })
   const sheet = await openNewSite(page)
   await sheet.getByRole("textbox", { name: "Domains" }).fill("kinds.example.com")
 
+  await back(page)
   const spa = sheet.getByRole("button", { name: /^Single-page app/ })
   await spa.click()
   await expect(spa).toHaveAttribute("aria-pressed", "true")
@@ -859,10 +895,15 @@ test("a kind picked by hand after a preset lets the preset go", async ({ page })
   const registry = sheet.getByRole("button", { name: /^Docker registry/ })
   await registry.click()
   await expect(sheet.getByText(/Docker refuses a registry over plain HTTP/)).toBeVisible()
+  await routing(page)
+  await advanced(page)
   await expect(sheet.getByLabel("Extra configuration")).toHaveValue(/proxy_request_buffering off;/)
+  await back(page)
   await sheet.getByRole("button", { name: "A redirect", exact: true }).click()
   await expect(registry).toHaveAttribute("aria-pressed", "false")
   await expect(sheet.getByText(/Docker refuses a registry over plain HTTP/)).toHaveCount(0)
+  await routing(page)
+  await advanced(page)
   await expect(sheet.getByLabel("Extra configuration")).toHaveValue("")
   await expect.poll(() => previews.at(-1)?.spec).toMatchObject({ kind: "redirect" })
   const sent = previews.at(-1)?.spec as Record<string, unknown>
@@ -901,33 +942,43 @@ test("a preset fills in what its application needs and says what to set on its s
   const sheet = await openNewSite(page)
   await sheet.getByRole("textbox", { name: "Domains" }).fill("home.example.com")
 
+  await back(page)
   const homeAssistant = sheet.getByRole("button", { name: /^Home Assistant/ })
   await homeAssistant.click()
   await expect(homeAssistant).toHaveAttribute("aria-pressed", "true")
+  await expect(sheet.getByText(/trusted_proxies: 127\.0\.0\.1/)).toBeVisible()
+  await routing(page)
+  await advanced(page)
   await expect(sheet.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:8123")
   await expect(sheet.getByLabel("Timeout")).toHaveValue("300")
-  await expect(sheet.getByText(/trusted_proxies: 127\.0\.0\.1/)).toBeVisible()
   await expect
     .poll(() => previews.at(-1)?.spec)
     .toMatchObject({ upstream: "http://127.0.0.1:8123", webSockets: true, proxyTimeout: 300 })
 
   // A registry: no upload limit, request buffering off in the extra lines.
+  await back(page)
   await sheet.getByRole("button", { name: /^Docker registry/ }).click()
   await expect(homeAssistant).toHaveAttribute("aria-pressed", "false")
+  await routing(page)
+  await advanced(page)
   await expect(sheet.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:5000")
   await expect(sheet.getByLabel("Upload limit")).toHaveValue("0")
   await expect(sheet.getByLabel("Extra configuration")).toHaveValue(/proxy_request_buffering off;/)
   await expect(sheet.getByText(/trusted_proxies/)).toHaveCount(0)
 
   // A single-page app is files with the fallback on; the registry's lines go.
+  await back(page)
   await sheet.getByRole("button", { name: /^Single-page app/ }).click()
   await expect(sheet.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   )
+  await routing(page)
+  await advanced(page)
   await expect(sheet.getByRole("switch", { name: "Single-page app" })).toBeChecked()
   await expect(sheet.getByLabel("Extra configuration")).toHaveValue("")
   await sheet.getByLabel("Directory").fill("/var/www/home")
+  await review(page)
   await sheet.getByRole("button", { name: "Save and reload" }).click()
   await expect(page.getByText("home.example.com is live")).toBeVisible()
   expect(saved[0]).toMatchObject({
@@ -986,6 +1037,7 @@ test("picking a running service fills the upstream, and an unpublished port says
   await expect(sheet.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:8081")
 
   // The list filters as it is typed into, and a path's upstream has its own.
+  await advanced(page)
   await sheet.getByRole("button", { name: "Add a path" }).click()
   await sheet.getByLabel("Path", { exact: true }).fill("/admin")
   await sheet.getByRole("button", { name: "Pick from running services for /admin" }).click()
@@ -1013,7 +1065,7 @@ test("a loopback upstream with nothing listening is warned about, not refused", 
       "Nothing is listening on 127.0.0.1:3999 right now, so nginx answers 502 until something does.",
     ),
   ).toBeVisible()
-  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeEnabled()
+  await expect(action(page, "Review")).toBeEnabled()
   await upstream.fill("http://app.internal:3999")
   await expect(sheet.getByText(/Nothing is listening/)).toHaveCount(0)
 })
@@ -1025,13 +1077,13 @@ test("a link from elsewhere opens the new-site form with its upstream and domain
   await page.goto(
     "/proxy/sites?new=1&upstream=http%3A%2F%2F127.0.0.1%3A8081&domain=shop.example.com",
   )
-  const sheet = page.getByRole("dialog", { name: "New site" })
+  const sheet = flow(page)
   await expect(sheet.getByRole("textbox", { name: "Domains" })).toHaveValue("shop.example.com")
   await expect(sheet.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:8081")
   await expect(sheet.getByLabel("File name")).toHaveValue("shop.example.com")
-  // Read once: the address no longer asks, so closing the form closes it.
-  await expect(page).toHaveURL(/\/proxy\/sites$/)
-  await page.keyboard.press("Escape")
+  // Read once. Neither the domain nor the upstream stays in the address.
+  await expect(page).toHaveURL(/\/proxy\/new\?step=routing$/)
+  await sheet.getByRole("link", { name: "Sites", exact: true }).click()
   await expect(sheet).toBeHidden()
   await page.reload()
   await expect(page.getByRole("button", { name: "New site", exact: true })).toBeVisible()
@@ -1039,9 +1091,8 @@ test("a link from elsewhere opens the new-site form with its upstream and domain
 
   // The next New site starts blank, not from the link.
   await page.getByRole("button", { name: "New site", exact: true }).click()
-  await expect(
-    page.getByRole("dialog", { name: "New site" }).getByRole("textbox", { name: "Domains" }),
-  ).toHaveValue("")
+  await routing(page)
+  await expect(flow(page).getByRole("textbox", { name: "Domains" })).toHaveValue("")
 })
 
 test("a read-only account following the link gets no form", async ({ page }) => {
@@ -1060,8 +1111,9 @@ test("the new-site form and its picker fit a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockProxy(page, { included: true })
   await page.route("**/api/v1/docker/containers/**", (route) => json(route, runningContainers))
-  const sheet = await openNewSite(page)
+  const sheet = await openNewSite(page, "kind")
   await expect(sheet.getByRole("button", { name: /^Jellyfin/ })).toBeVisible()
+  await routing(page)
   expect(await sheet.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
     true,
   )
@@ -1282,18 +1334,19 @@ test("a new site asks before it is closed once something is filled in, and not b
 }) => {
   await mockProxy(page, { included: true })
   const ask = page.getByRole("dialog", { name: "Discard changes?" })
-  const fresh = await openNewSite(page)
-  await page.keyboard.press("Escape")
+  const fresh = await openNewSite(page, "kind")
+  await action(page, "Cancel").click()
   await expect(fresh).toBeHidden()
   const typed = await openNewSite(page)
   await typed.getByRole("textbox", { name: "Domains" }).fill("new.example.com")
   await expect(typed.getByText("unsaved", { exact: true })).toBeVisible()
-  await page.keyboard.press("Escape")
+  await typed.getByRole("link", { name: "Sites", exact: true }).click()
   await expect(ask).toContainText("This new site is not saved.")
   await ask.getByRole("button", { name: "Keep editing" }).click()
   await expect(typed.getByRole("textbox", { name: "Domains" })).toHaveValue("new.example.com")
-  // The close button asks the same.
-  await typed.getByRole("button", { name: "Close", exact: true }).click()
+  // Cancel on the first step asks the same.
+  await back(page)
+  await action(page, "Cancel").click()
   await ask.getByRole("button", { name: "Discard" }).click()
   await expect(typed).toBeHidden()
 })
@@ -1448,6 +1501,107 @@ test("Ctrl+S saves the way the bar's own command does", async ({ page }) => {
   expect(saved[1]).toMatchObject({ reload: false, enable: "keep" })
 })
 
+test("an early save shortcut never carries over to a later draft or past a failed check", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await appOnDisk(page, { digest: "d1" })
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  await page.route("**/api/v1/proxy/sites/preflight", (route) => {
+    const { upstream } = route.request().postDataJSON().spec
+    return json(route, {
+      checks: upstream.endsWith(":4002")
+        ? [{ id: "upstream:" + upstream, level: "fail", blocking: true, title: "Unreachable" }]
+        : [],
+    })
+  })
+  const sheet = await openApp(page)
+  const target = sheet.getByLabel("Send it to")
+  const bar = page.getByRole("region", { name: "Save changes" })
+  const save = bar.getByRole("button", { name: "Save and reload" })
+  await target.fill("http://127.0.0.1:4000")
+  await page.keyboard.press("Control+s")
+  await target.fill("http://127.0.0.1:4001")
+  await expect(save).toBeEnabled()
+  expect(saved).toHaveLength(0)
+
+  await target.fill("http://127.0.0.1:4002")
+  await page.keyboard.press("Meta+s")
+  await expect(bar).toContainText("1 check failed")
+  await expect(save).toBeDisabled()
+  expect(saved).toHaveLength(0)
+
+  await target.fill("http://127.0.0.1:4003")
+  await expect(save).toBeEnabled()
+  expect(saved).toHaveLength(0)
+  await page.keyboard.press("Control+s")
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({ spec: { upstream: "http://127.0.0.1:4003" } })
+})
+
+test("Settings retries a failed preflight without losing the draft or replaying Ctrl+S", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await appOnDisk(page, { digest: "d1" })
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  const sheet = await openApp(page)
+  const target = sheet.getByLabel("Send it to")
+  const save = sheet.getByRole("button", { name: "Save and reload" })
+  await expect(save).toBeEnabled()
+  await page.route(
+    "**/api/v1/proxy/sites/preflight",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Cannot reach the resolver" } },
+      }),
+    { times: 1 },
+  )
+  const upstream = "http://127.0.0.1:4001"
+  await target.fill(upstream)
+  await page.keyboard.press("Control+s")
+  const notice = sheet.getByRole("alert")
+  await expect(notice).toContainText("Cannot reach the resolver")
+  await expect(save).toBeDisabled()
+  await notice.getByRole("button", { name: "Try again" }).click()
+  await expect(save).toBeEnabled()
+  await expect(target).toHaveValue(upstream)
+  expect(saved).toHaveLength(0)
+  await page.keyboard.press("Control+s")
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({ baseDigest: "d1", spec: { upstream } })
+})
+
+test("a disabled site's preview can be retried before there is a save bar", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await disableLegacy(page, {}, { content: sitePreview(legacySpec).content })
+  await page.route(
+    "**/api/v1/proxy/sites/preview",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Could not read the nginx file" } },
+      }),
+    { times: 1 },
+  )
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
+    json(route, siteResult(LEGACY)),
+  )
+  const sheet = await openLegacy(page)
+  const notice = sheet.getByRole("alert")
+  await expect(notice).toContainText("Could not read the nginx file")
+  await expect(sheet.getByRole("region", { name: "Save changes" })).toHaveCount(0)
+  await notice.getByRole("button", { name: "Try again" }).click()
+  const enable = sheet.getByRole("button", { name: "Save and enable" })
+  await expect(enable).toBeEnabled()
+  await expect(sheet.getByRole("button", { name: "Save (stays disabled)" })).toHaveCount(0)
+  expect(saved).toHaveLength(0)
+  await enable.click()
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({ overwrite: true, enable: "enable", reload: true })
+})
+
 test("a save is live only when nginx's master was seen loading it", async ({ page }) => {
   await mockProxy(page, { included: true })
   await appOnDisk(page, { digest: "d1" })
@@ -1497,4 +1651,402 @@ test("a save is live only when nginx's master was seen loading it", async ({ pag
   await expect(sheet).toBeVisible()
   await expect(sheet.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:4002")
   expect(saved).toHaveLength(3)
+})
+
+test("New site keeps one scrolling column through tablet widths and a preview on request", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/proxy/new")
+  const builder = flow(page)
+  const spine = builder.locator('[aria-current="step"]')
+  const body = builder.locator('[data-slot="flow-panel-body"]')
+  const fits = async () => {
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect
+        .poll(() => builder.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1)
+      if (width < 1280) {
+        await expect
+          .poll(() => body.evaluate((el) => getComputedStyle(el).overflowY))
+          .toBe("visible")
+        await expect
+          .poll(() => body.evaluate((el) => el.scrollHeight - el.clientHeight))
+          .toBeLessThanOrEqual(1)
+      } else {
+        await expect
+          .poll(() => builder.evaluate((el) => el.scrollHeight - el.clientHeight))
+          .toBeLessThanOrEqual(1)
+        await expect(builder.locator('[data-slot="flow-actions"]')).toBeInViewport({ ratio: 1 })
+      }
+    }
+  }
+  await expect(spine).toHaveText("Kind")
+  await fits()
+  await routing(page)
+  await expect(spine).toHaveText("Routing")
+  await builder.getByRole("textbox", { name: "Domains" }).fill("demo.example.com")
+  await advanced(page)
+  await builder.getByLabel("Extra configuration").fill("client_body_timeout 5s;")
+  await fits()
+  await review(page)
+  await expect(spine).toHaveText("Review")
+  await expect(builder.getByRole("tab", { name: "Checks" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  )
+  const preview = builder.getByText(/server_name demo\.example\.com;/)
+  await expect(preview).toBeHidden()
+  await builder.getByRole("tab", { name: "nginx config" }).click()
+  await expect(preview).toBeVisible()
+  await fits()
+  await page.reload()
+  await expect(action(page, "Save only")).toBeEnabled()
+  await back(page)
+  await advanced(page)
+  await expect(builder.getByLabel("Extra configuration")).toHaveValue("client_body_timeout 5s;")
+})
+
+test("Review takes a failed check back to its field and Save only never reloads", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await page.goto("/proxy/new?step=routing")
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
+    json(route, siteResult({ name: "safe.example.com", reloaded: false })),
+  )
+  await page.route("**/api/v1/proxy/sites/preflight", (route) => {
+    const { basicAuthFile } = route.request().postDataJSON().spec
+    return json(route, {
+      checks:
+        basicAuthFile === "/etc/nginx/missing"
+          ? [
+              {
+                id: "auth:" + basicAuthFile,
+                level: "fail",
+                blocking: true,
+                title: "Password file missing",
+              },
+            ]
+          : [],
+    })
+  })
+  const builder = flow(page)
+  await builder.getByRole("textbox", { name: "Domains" }).fill("safe.example.com")
+  await advanced(page)
+  const file = builder.getByLabel("Password file", { exact: true })
+  await file.fill("/etc/nginx/missing")
+  await expect(action(page, "Review")).toBeEnabled()
+  await page.keyboard.press("Control+s")
+  await review(page)
+  const fix = builder.getByRole("button", { name: "Edit field for Password file missing" })
+  await expect(fix).toBeVisible()
+  await expect(builder.getByRole("button", { name: /^Get a certificate/ })).toHaveCount(0)
+  await expect(action(page, "Save only")).toBeDisabled()
+  await expect(action(page, "Save and reload")).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  expect(saved).toHaveLength(0)
+  await fix.click()
+  await expect(file).toBeFocused()
+  await expect(file).toBeInViewport()
+  await file.fill("/etc/nginx/auth")
+  await review(page)
+  await expect(builder.getByText("No issues found.")).toBeVisible()
+  await action(page, "Save only").click()
+  await expect(page).toHaveURL(/\/proxy\/sites$/)
+  expect(saved).toHaveLength(1)
+  expect(saved[0]).toMatchObject({
+    enable: "enable",
+    overwrite: false,
+    reload: false,
+    spec: { basicAuthFile: "/etc/nginx/auth" },
+  })
+  expect(saved[0]).not.toHaveProperty("baseDigest")
+})
+
+test("Review waits for the new draft’s checks and a failed check request can be retried", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  let refuse = false
+  await page.route("**/api/v1/proxy/sites/preflight", (route) =>
+    refuse
+      ? route.fulfill({ status: 503, json: { message: "Server unavailable" } })
+      : json(route, { checks: [] }),
+  )
+  await page.goto("/proxy/new?step=routing")
+  const builder = flow(page)
+  await builder.getByRole("textbox", { name: "Domains" }).fill("retry.example.com")
+  await review(page)
+  await expect(action(page, "Save and reload")).toBeEnabled()
+  await back(page)
+  refuse = true
+  await builder.getByLabel("Send it to").fill("http://127.0.0.1:9000")
+  await review(page)
+  await expect(builder.getByText("Could not check the site")).toBeVisible()
+  await expect(action(page, "Save and reload")).toBeDisabled()
+  refuse = false
+  await builder.getByRole("button", { name: "Try again" }).click()
+  await expect(action(page, "Save and reload")).toBeEnabled()
+  await expect(builder.getByRole("region", { name: "Site plan" })).toContainText(
+    "http://127.0.0.1:9000",
+  )
+})
+
+/** Hold certbot on its socket until the reader has changed the address. */
+async function siteCertificate(page: Page, name: string) {
+  const sockets: WebSocketRoute[] = []
+  await page.routeWebSocket(/\/api\/v1\/jobs\/[^/]+\/stream/, (socket) => {
+    sockets.push(socket)
+  })
+  const job = certbotJob({ kind: "certbot.issue", title: `Issuing for ${name}`, target: name })
+  const orders = await capture(page, "**/api/v1/certificates/issue", (route, _, index) =>
+    json(route, index === 0 ? job : { ...job, id: "retry", status: "succeeded" }),
+  )
+  const pair = {
+    name,
+    domains: [name],
+    path: `/etc/letsencrypt/live/${name}/fullchain.pem`,
+    keyPath: `/etc/letsencrypt/live/${name}/privkey.pem`,
+    daysLeft: 90,
+    issuer: "R11",
+  }
+  let issued = false
+  await page.route("**/api/v1/certificates/covering**", (route) =>
+    json(route, {
+      email: "ops@example.com",
+      webRoot: "/srv/acme",
+      certificates: issued || orders.length > 1 ? [pair] : [],
+    }),
+  )
+  const button = page
+    .getByRole("button", { name: "Get a certificate", exact: true })
+    .and(page.locator("button"))
+  return {
+    pair,
+    button,
+    orders,
+    waitForJob: () => expect.poll(() => sockets.length).toBe(1),
+    start: async () => {
+      await page.getByRole("switch", { name: "Dry run first" }).click()
+      await button.click()
+      await expect.poll(() => sockets.length).toBe(1)
+    },
+    finish: (status: "failed" | "succeeded") => {
+      issued = status === "succeeded"
+      sockets[0].send(JSON.stringify({ type: "job", data: { ...job, status }, ts: Date.now() }))
+    },
+  }
+}
+
+test("Review keeps the certificate job and its retry after saving over HTTP", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const name = "secure.example.com"
+  const order = await siteCertificate(page, name)
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
+    json(route, siteResult({ name, path: `/etc/nginx/conf.d/${name}.conf` })),
+  )
+  await page.route(`**/api/v1/proxy/sites/${name}.conf`, (route) =>
+    json(route, {
+      spec: saved[0].spec,
+      content: "",
+      digest: "http",
+      enabled: true,
+      managed: true,
+      confd: true,
+    }),
+  )
+  await page.route("**/api/v1/proxy/sites/preflight", (route) =>
+    json(route, { checks: [{ id: "dns:" + name, level: "warning", title: "Check DNS" }] }),
+  )
+  await page.goto("/proxy/new?step=routing")
+  const builder = flow(page)
+  await builder.getByRole("textbox", { name: "Domains" }).fill(name)
+  await review(page)
+  const edit = builder.getByRole("button", { name: "Edit field for Check DNS" })
+  await expect(edit).toBeVisible()
+  await builder.getByRole("button", { name: /^Get a certificate/ }).click()
+  await order.start()
+  expect(saved[0]).toMatchObject({
+    overwrite: false,
+    spec: { name, tls: false, managedAcme: true },
+  })
+  await expect(edit).toHaveCount(0)
+  await expect(action(page, "Back")).toBeDisabled()
+  await page.goBack()
+  await expect(page).toHaveURL(/step=review$/)
+  await expect(order.button).toBeDisabled()
+  order.finish("failed")
+  await expect(builder.getByRole("link", { name: "open its HTTPS settings" })).toHaveAttribute(
+    "href",
+    `/proxy/sites/${name}.conf?tab=settings&view=https`,
+  )
+  await expect(edit).toHaveCount(0)
+  await page.evaluate(() => window.history.pushState(null, "", "?step=kind"))
+  await expect(page).toHaveURL(/step=review$/)
+  await order.button.click()
+  await expect(page).toHaveURL(/\/proxy\/sites$/)
+  expect(saved).toHaveLength(2)
+  expect(saved[1]).toMatchObject({
+    overwrite: true,
+    baseDigest: "http",
+    spec: { name, tls: true, certPath: order.pair.path, keyPath: order.pair.keyPath },
+  })
+})
+
+test("Review can replace missing certificate files and retry just the HTTP read", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const name = "order.example.com"
+  const order = await siteCertificate(page, name)
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
+    json(route, siteResult({ name, path: `/etc/nginx/sites-available/${name}`, content: "ours" })),
+  )
+  let reads = 0
+  await page.route(`**/api/v1/proxy/sites/${name}`, (route) => {
+    reads++
+    if (reads === 1)
+      return route.fulfill({ status: 503, json: { error: { message: "Read unavailable" } } })
+    const content = reads === 2 ? "someone else's edit" : "ours"
+    return json(route, {
+      spec: saved[0].spec,
+      content,
+      digest: "version-" + reads,
+      enabled: true,
+      managed: true,
+    })
+  })
+  await page.route("**/api/v1/proxy/sites/preflight", (route) =>
+    json(route, {
+      checks: [
+        { id: "cert", level: "fail", blocking: true, title: "Certificate file missing" },
+        { id: "key", level: "fail", blocking: true, title: "Key file missing" },
+      ],
+    }),
+  )
+  await page.goto("/proxy/new?step=routing")
+  const builder = flow(page)
+  await builder.getByRole("textbox", { name: "Domains" }).fill(name)
+  await builder.getByRole("switch", { name: "Serve over HTTPS" }).click()
+  await review(page)
+  await expect(builder.getByText("Certificate file missing", { exact: true })).toBeVisible()
+  await expect(action(page, "Save only")).toBeDisabled()
+  await expect(action(page, "Save and reload")).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  await builder.getByRole("button", { name: /^Get a certificate/ }).click()
+  await builder.getByRole("switch", { name: "Dry run first" }).click()
+  await order.button.click()
+  await expect(builder.getByRole("alert")).toContainText("Read unavailable")
+  await expect(builder.getByRole("link", { name: "open its HTTPS settings" })).toHaveAttribute(
+    "href",
+    `/proxy/sites/${name}?tab=settings&view=https`,
+  )
+  await expect(action(page, "Back")).toBeDisabled()
+  await expect(builder.getByRole("button", { name: /Edit field/ })).toHaveCount(0)
+  await expect(action(page, "Save and reload")).toBeDisabled()
+  const retry = builder.getByRole("button", { name: "Retry reading the file" })
+  await retry.click()
+  await expect(builder.getByRole("alert")).toContainText("The saved file changed")
+  await retry.click()
+  await expect(order.button).toBeEnabled()
+  expect(saved).toHaveLength(1)
+  expect(saved[0]).toMatchObject({ overwrite: false, spec: { tls: false, managedAcme: true } })
+  expect(order.orders).toHaveLength(0)
+  await order.button.click()
+  await order.waitForJob()
+  order.finish("succeeded")
+  await expect(page).toHaveURL(/\/proxy\/sites$/)
+  expect(saved).toHaveLength(2)
+  expect(saved[1]).toMatchObject({
+    overwrite: true,
+    baseDigest: "version-3",
+    spec: { tls: true, certPath: order.pair.path },
+  })
+})
+
+test("Settings protect the draft through the HTTP and HTTPS saves while certbot runs", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const order = await siteCertificate(page, "app.example.com")
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  const initial = siteSpec({
+    managedAcme: false,
+    tls: false,
+    certPath: undefined,
+    keyPath: undefined,
+  })
+  await page.route("**/api/v1/proxy/sites/app.example.com", (route) =>
+    json(route, {
+      spec: saved.at(-1)?.spec ?? initial,
+      managed: true,
+      enabled: true,
+      content: "",
+      digest: "version-" + saved.length,
+    }),
+  )
+  const sheet = await openApp(page)
+  await part(page, "HTTPS")
+  await sheet.getByRole("switch", { name: "Serve over HTTPS" }).click()
+  await order.start()
+  expect(saved[0]).toMatchObject({
+    baseDigest: "version-0",
+    spec: { managedAcme: true, tls: false },
+  })
+  await expect(sheet.getByLabel("Certificate", { exact: true })).toBeDisabled()
+  await expect(sheet.getByLabel("Contact email")).toBeDisabled()
+  await expect(sheet.getByRole("button", { name: "Stop", exact: true })).toBeEnabled()
+  await part(page, "General")
+  const target = sheet.getByLabel("Send it to")
+  await expect(target).toBeDisabled()
+  await expect(sheet.getByRole("textbox", { name: "Domains" })).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  order.finish("succeeded")
+  await expect.poll(() => saved.length).toBe(2)
+  await expect(target).toBeEnabled()
+  await expect(unsaved(page)).toHaveCount(0)
+  expect(saved[1]).toMatchObject({
+    baseDigest: "version-1",
+    spec: { tls: true, upstream: initial.upstream },
+  })
+})
+
+test("certbot can finish while another part of Settings is open", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  await appOnDisk(page, {
+    spec: siteSpec({ managedAcme: true, tls: false, certPath: undefined, keyPath: undefined }),
+    digest: "http",
+  })
+  const order = await siteCertificate(page, "app.example.com")
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  const sheet = await openApp(page)
+  await part(page, "HTTPS")
+  await order.start()
+  await part(page, "General")
+  await expect(sheet.getByRole("textbox", { name: "Domains" })).toBeVisible()
+  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeDisabled()
+  order.finish("succeeded")
+  await expect(unsaved(page)).toBeVisible()
+  await part(page, "HTTPS")
+  await expect(sheet.getByLabel("Certificate", { exact: true })).toHaveValue(order.pair.path)
+  await expect(sheet.getByLabel("Private key", { exact: true })).toHaveValue(order.pair.keyPath)
+  await expect(sheet.getByRole("button", { name: "Save and reload" })).toBeEnabled()
+  expect(saved).toHaveLength(0)
+})
+
+test("direct creation and copy links require an administrator and an editable source", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await page.goto("/proxy/new?copy=no-such-file")
+  await expect(flow(page).getByText("This site cannot be copied")).toBeVisible()
+  await page.route("**/api/v1/auth/session", (route) =>
+    json(route, { ...user, capabilities: ["read"], user: { ...user.user, role: "viewer" } }),
+  )
+  await page.goto("/proxy/new?step=review")
+  await expect(flow(page).locator('[data-slot="needs-admin"]')).toBeVisible()
+  await expect(action(page, "Save only")).toHaveCount(0)
 })

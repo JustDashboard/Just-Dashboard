@@ -278,7 +278,7 @@ export function useLeaveGuard(active: boolean, onLeave: (href: string) => void) 
       if (!(target instanceof HTMLAnchorElement)) return
       if (target.target && target.target !== "_self") return
       if (target.hasAttribute("download")) return
-      if (target.closest('[data-slot="site-settings"]')) return
+      if (target.closest('[data-slot="site-settings"], [data-slot="site-routing"]')) return
       const here = new URL(window.location.href)
       const url = new URL(target.href, here)
       if (!leavesSettings(here, url)) return

@@ -1,3 +1,4 @@
+import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   admin,
@@ -15,7 +16,7 @@ import { risen } from "./risen"
  * The Interfaces list and a device's own page, against the mocked API: what
  * the overhaul promises of them. The list opens on one line and its cards
  * are one height; a device is a place with an address, its views in that
- * address and the list as a rail beside it; the address that used to open
+ * address and a way back to its list. The address that used to open
  * the device's sheet lands on its page; every verb the sheet had still
  * writes what its route takes; and an account that may not change anything
  * is shown nothing it cannot use.
@@ -328,77 +329,56 @@ for (const width of [1280, 390]) {
   })
 }
 
-test.describe("the rail", () => {
+test.describe("returning to Interfaces", () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test("lists the devices beside the one on screen and walks them with the view kept", async ({
-    page,
-  }) => {
+  test("the device keeps the full width and its selected view", async ({ page }) => {
     await mockNetwork(page)
     await page.goto("/network/interfaces/tailscale0?tab=addresses")
-    await loaded(page)
-    const rail = page.getByRole("navigation", { name: "Devices" })
-    await expect(rail).toBeVisible()
-    await expect(rail.getByRole("link", { name: /^tailscale0,/ })).toHaveAttribute(
-      "aria-current",
-      "page",
+    await expect(identity(page, "tailscale0")).toBeVisible()
+    await expect(page.getByRole("tab", { name: /^Addresses/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
     )
-    // The list's own order: the uplink, then the tunnels, then the bridges.
-    const names = await rail
-      .locator("[data-workspace-item]")
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-workspace-item")))
-    expect(names.slice(0, 4)).toEqual(["ens3", "tailscale0", "wg0", "jd-lab"])
-    expect(names).not.toContain("lo")
-
-    await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/network\/interfaces\/wg0\?tab=addresses$/)
-    await expect(rail.getByRole("link", { name: /^wg0,/ })).toHaveAttribute("aria-current", "page")
-    await page.getByRole("button", { name: "Previous device" }).click()
-    await expect(page).toHaveURL(/\/network\/interfaces\/tailscale0\?tab=addresses$/)
-    await rail.getByRole("link", { name: /^jd-lab,/ }).click()
-    await expect(page).toHaveURL(/\/network\/interfaces\/jd-lab\?tab=addresses$/)
+    await expectNetworkDetail(page, "device", "Interfaces")
+    await page.goto("/network/interfaces/jd-lab?tab=addresses")
     await expect(identity(page, "jd-lab")).toContainText("made here")
   })
 
-  test("carries the list's search and its Everything, and pins a device the filter hides", async ({
+  test("the list remembers its search and Everything, and a hidden device still opens directly", async ({
     page,
   }) => {
     await mockNetwork(page)
     await page.goto("/network/interfaces")
     await loaded(page)
-    await page.getByLabel("Search devices", { exact: true }).fill("10.0")
+    const search = page.getByLabel("Search devices", { exact: true })
+    await search.fill("10.0")
     await page.getByRole("link", { name: "Open docker0", exact: true }).click()
     await expect(page).toHaveURL(/\/network\/interfaces\/docker0$/)
-    const rail = page.getByRole("navigation", { name: "Devices" })
-    await expect(rail.getByLabel("Search the devices", { exact: true })).toHaveValue("10.0")
-    await expect(rail.getByRole("link", { name: /^ens3,/ })).toHaveCount(0)
-    await expect(rail.getByRole("link", { name: /^docker0,/ })).toHaveCount(1)
-
-    await rail.getByLabel("Search the devices", { exact: true }).fill("")
-    await expect(rail.getByRole("link", { name: /^ens3,/ })).toHaveCount(1)
-    // A container's veth is behind Everything: opened by its address, it is
-    // still on its own rail, first.
+    const back = await expectNetworkDetail(page, "device", "Interfaces")
+    await back.click()
+    await expect(search).toHaveValue("10.0")
+    await expect(page.getByRole("link", { name: "Open ens3", exact: true })).toHaveCount(0)
+    await search.fill("")
+    await expect(page.getByRole("link", { name: "Open ens3", exact: true })).toBeVisible()
+    const loopback = page.getByRole("link", { name: "Open lo", exact: true })
+    await expect(loopback).toHaveCount(0)
     await page.goto("/network/interfaces/veth6e4f828")
-    await loaded(page)
-    await expect(rail.locator("[data-workspace-item]").first()).toHaveAttribute(
-      "data-workspace-item",
-      "veth6e4f828",
-    )
-    await rail.getByRole("button", { name: /^Everything/ }).click()
-    await expect(rail.getByRole("link", { name: /^lo,/ })).toHaveCount(1)
-    // And the list it came from has the same filter when it is gone back to.
-    await page.getByRole("link", { name: "Interfaces", exact: true }).first().click()
-    await expect(page.getByRole("link", { name: "Open lo", exact: true })).toBeVisible()
+    await expect(identity(page, "veth6e4f828")).toBeVisible()
+    await back.click()
+    await page.getByRole("button", { name: /Everything/ }).click()
+    await loopback.click()
+    await expect(identity(page, "lo")).toBeVisible()
+    await back.click()
+    await expect(loopback).toBeVisible()
   })
 
-  test("is the page's own pane on a phone: no rail, the arrows in the header", async ({ page }) => {
+  test("a phone offers the way back without switching devices", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockNetwork(page)
     await page.goto("/network/interfaces/ens3")
-    await loaded(page)
-    await expect(page.getByRole("navigation", { name: "Devices" })).toBeHidden()
-    await page.getByRole("button", { name: "Next device" }).click()
-    await expect(page).toHaveURL(/\/network\/interfaces\/tailscale0$/)
+    await expect(identity(page, "ens3")).toContainText("Uplink")
+    await expectNetworkDetail(page, "device", "Interfaces")
   })
 })
 
@@ -645,11 +625,7 @@ test.describe("a device's page", () => {
         : json(route, links),
     )
     await page.goto("/network/interfaces/ens3")
-    // The rail says its own failure in place of its rows, and the body says
-    // the device's: one read, failed in both places it feeds.
-    const rail = page.getByLabel("Devices to open")
-    await expect(rail.getByText("ip link did not answer")).toBeVisible()
-    const body = page.getByText("ip link did not answer").filter({ visible: true }).last()
+    const body = page.getByText("ip link did not answer")
     await expect(body).toBeVisible()
     await expect(page.getByText("No device named ens3")).toHaveCount(0)
     fail = false

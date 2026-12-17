@@ -48,10 +48,7 @@ export type PolicyWords = {
   mono: boolean
 }
 
-/**
- * What the policy selects, short enough for the picture's node: about twenty
- * characters beside the rail.
- */
+/** What the policy selects, short enough for the identity line. */
 export function egressPolicyShort(policy: EgressPolicy): PolicyWords {
   switch (policy.kind) {
     case "all":
@@ -185,15 +182,4 @@ export function egressAdvice(
           ? `fail back${to}`
           : `fail over${to}`
   return `The rules would ${verb} now: ${advice.reason}`
-}
-
-/** The sibling before or after a group, for Alt+↑ and Alt+↓. */
-export function egressSibling<T extends Pick<EgressGroup, "name">>(
-  groups: T[],
-  name: string,
-  direction: 1 | -1,
-): T | undefined {
-  const at = groups.findIndex((g) => g.name.toLowerCase() === name.toLowerCase())
-  if (at < 0) return direction > 0 ? groups[0] : groups[groups.length - 1]
-  return groups[at + direction]
 }

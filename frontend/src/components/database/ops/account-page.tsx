@@ -14,8 +14,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
  * engine is, as the list is (`access.tsx`).
  *
  * The page is keyed on the account, so what one holds unsaved — staged
- * grants, a rule being rewritten — is never drawn under another's name when
- * the rail walks to the next.
+ * grants, a rule being rewritten — is never drawn under another's name.
  */
 export function AccountPage() {
   const { engine, param } = useDatabase()

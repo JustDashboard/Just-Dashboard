@@ -10,6 +10,7 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
 
 - Every site on one page, worst first: whether it answers, how it is encrypted and what it carried this hour
 - Every site's requests read as one record, and every error log grouped by what went wrong
+- Create a site or duplicate one in three steps. Choose what it serves, set up routing and review the configuration before saving
 - Sites written as ordinary config, with a builder for auth and access rules
 - Sites called by their domain, and the routes a deleted deployment left marked and removed in one
   step; a new deployment of the same domain takes it over by itself

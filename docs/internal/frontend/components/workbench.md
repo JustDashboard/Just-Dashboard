@@ -162,5 +162,4 @@ Enter as a button*; `database-schema.spec.ts`, *a single pointer moves a table*;
 ## Related
 
 [Surfaces](surfaces.md) (`Panel` against `Pane`), [Tabs, chips, segments](tabs-chips-segments.md)
-(a pane's views), [Feedback](feedback.md) (consoles), [Rail](rail.md) (a detail page's sibling
-list), [`../foundations/layout-phone.md`](../foundations/layout-phone.md).
+(a pane's views), [Feedback](feedback.md) (consoles), [Rail](rail.md) (an input catalogue), [`../foundations/layout-phone.md`](../foundations/layout-phone.md).

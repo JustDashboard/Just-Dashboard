@@ -7,7 +7,7 @@ import { Users } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import { FactLine } from "@/components/fact-line"
-import { DetailPage, siblingSteps } from "@/components/detail-page"
+import { DetailPage } from "@/components/detail-page"
 import { FormFact, FormFacts } from "@/components/form"
 import { Modal } from "@/components/modal"
 import { EmptyState } from "@/components/state"
@@ -17,11 +17,9 @@ import { TabsContent } from "@/components/ui/tabs"
 import { useLinkGuard, useUnloadGuard } from "@/components/database/data/guard"
 import {
   accessHref,
-  accountHref,
   isAccountTab,
   type AccountTab,
 } from "@/components/database/ops/account-address"
-import { AccountRail, type RailAccount } from "@/components/database/ops/account-rail"
 import { AccountMark, AccountName } from "@/components/database/ops/access-parts"
 import { useDatabase } from "@/components/database/shell/database-context"
 
@@ -35,26 +33,6 @@ export type AccountView = {
 }
 
 /**
- * The list an account's page stands beside: what the rail draws, in the
- * list's own filter and order.
- */
-export type AccountList = {
-  /** "Accounts" or "Users", as the list page calls them. */
-  label: string
-  accounts: Omit<RailAccount, "href">[]
-  loading: boolean
-  /** The list could not be read: the rail says so in place of its rows. */
-  error?: Error
-  onRetry?: () => void
-  search?: { value: string; onChange: (value: string) => void; placeholder: string }
-  caption: string
-  filtered: boolean
-  onClearFilters: () => void
-  /** The list's filter, carried by the way back so the list is as it was left. */
-  show?: string
-}
-
-/**
  * One account, user or role of a database's server, as a place of its own.
  *
  * It was a sheet over the Access list in three engines' clothes: a SQL
@@ -63,21 +41,18 @@ export type AccountList = {
  * width, over the list it came from. So an account is a destination with a
  * way back, the way a process and a unit are (`procs/process-page`): the line
  * it opens on, its views as the view strip with the view in the address
- * (`?tab=`), and from `xl` the list beside it as a rail in the list's own
- * filter, so the next account is one press, Alt+↑ and Alt+↓ walk it, and the
- * view on screen goes with the reader. On a phone it is one pane that scrolls
- * as a whole.
+ * (`?tab=`). Back carries the list’s filter even on a narrow screen.
  *
  * The page holds the largest unsaved work of the section — a set of staged
  * grants, a rule being rewritten — so every way off it asks first while any is
- * held: a link out, another account in the rail, the two arrows, a reload.
+ * held, including the return link to Access and reload.
  * The browser's own Back is the one way that cannot be asked.
  */
 export function AccountFrame({
   name,
   host,
-  current,
-  list,
+  kind,
+  show,
   identity,
   views,
   unsaved = 0,
@@ -85,9 +60,8 @@ export function AccountFrame({
 }: {
   name: string
   host?: string
-  /** The account's key among the list's. */
-  current: string
-  list: AccountList
+  kind: "Account" | "User"
+  show?: string
   /** The line the page opens on. */
   identity: React.ReactNode
   /** One view draws no strip. */
@@ -110,59 +84,18 @@ export function AccountFrame({
   )
 
   const [leaving, setLeaving] = useState<string>()
-  // Asks before the page is left over unsaved work, and says whether it did.
-  const ask = useCallback(
-    (href: string) => {
-      if (unsaved === 0) return false
-      setLeaving(href)
-      return true
-    },
-    [unsaved],
-  )
   useLinkGuard(unsaved > 0, setLeaving)
   useUnloadGuard(unsaved > 0)
 
-  const hrefOf = (account: { name: string; host?: string }) => accountHref(id, account, tab)
-  const accounts = list.accounts.map((account) => ({ ...account, href: hrefOf(account) }))
-  // An account the list does not hold steps into it from its ends, as every
-  // detail page's arrows do.
-  const held = accounts.some((account) => account.key === current) ? current : null
-  const { previous, next } = siblingSteps(
-    accounts.map((account) => account.key),
-    held,
-    (key) => {
-      const to = accounts.find((account) => account.key === key)
-      if (to && !ask(to.href)) router.push(to.href, { scroll: false })
-    },
-  )
   const label = host ? `${name}@${host}` : name
   const page = engine.section("access")?.title ?? "Access"
-  const one = list.label === "Users" ? "user" : "account"
 
   return (
     <>
       <DetailPage
-        name={one === "user" ? "User" : "Account"}
-        what={one}
+        name={kind}
         stateKey={`databases.${id}.account`}
-        steps={{ previous, next }}
-        rail={
-          <AccountRail
-            label={list.label}
-            accounts={accounts}
-            current={current}
-            pinned={{ key: current, name, host, line: "", href: hrefOf({ name, host }) }}
-            loading={list.loading}
-            error={list.error}
-            onRetry={list.onRetry}
-            search={list.search}
-            caption={list.caption}
-            filtered={list.filtered}
-            onClearFilters={list.onClearFilters}
-            onLeave={ask}
-          />
-        }
-        back={{ href: accessHref(id, list.show), label: page }}
+        back={{ href: accessHref(id, show), label: page }}
         title={`${conn.name} · ${page} · ${label}`}
         identity={identity}
       >

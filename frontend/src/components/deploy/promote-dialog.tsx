@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { AuthorMark } from "@/components/git/marks"
 import { RunActorMark } from "@/components/deploy/run-marks"
-import { ReleaseRevision } from "@/components/deploy/release-comparison-sheet"
+import { ReleaseRevision } from "@/components/deploy/release-revision"
 import { runCommit, runTitle } from "@/components/deploy/vocabulary"
 
 /** How the review names the two ends, in its sentences and its labels. */

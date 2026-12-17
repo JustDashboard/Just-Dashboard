@@ -199,27 +199,14 @@ test("the first Tab is a way past the rail, and it lands on the page", async ({ 
   expect(await page.getByRole("main").getAttribute("tabindex")).toBeNull()
 })
 
-test("an item's page comes before its list for the keyboard, though the list is drawn first", async ({
-  page,
-}) => {
+test("the first stop past the shell is the item’s own way back", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockShell(page)
   await page.goto("/processes/4021")
-  await expect(page.locator('[data-slot="process-rail"]')).toBeVisible()
-
   const heading = page.getByRole("main").getByRole("heading", { level: 1 })
-  const order = await heading.evaluate((h1) => {
-    const list = document.querySelector('[data-slot="process-rail"]')!
-    return {
-      listFollows: Boolean(h1.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING),
-      listLeft: list.getBoundingClientRect().left,
-      itemLeft: h1.parentElement!.getBoundingClientRect().left,
-    }
-  })
-  expect(order.listFollows, "the rail is after the item's heading in the document").toBe(true)
-  expect(order.listLeft, "the rail is drawn on the leading edge").toBeLessThan(order.itemLeft)
+  await expect(heading).toBeVisible()
+  await expect(page.locator('[data-slot="process-rail"]')).toHaveCount(0)
 
-  // Past the shell, the first stop is the item's own way back, not the rail's search.
   await page.keyboard.press("Tab")
   await page.keyboard.press("Enter")
   await expect(heading).toBeFocused()

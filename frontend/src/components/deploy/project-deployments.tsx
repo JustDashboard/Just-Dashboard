@@ -1,7 +1,7 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
-import { useSessionState } from "@/lib/view-state"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { useMemoryState, useSessionState } from "@/lib/view-state"
 import { useRouter } from "next/navigation"
 import {
   ArrowCircleUp,
@@ -75,7 +75,6 @@ import { RollbackDialog } from "@/components/deploy/rollback-dialog"
 import { useReleaseWatch } from "@/components/deploy/release-watch"
 import { watchOpen } from "@/components/deploy/rollback-watch-model"
 import { PromoteDialog } from "@/components/deploy/promote-dialog"
-import { ReleaseComparisonSheet } from "@/components/deploy/release-comparison-sheet"
 import { RunRow } from "@/components/deploy/run-row"
 import { DeploymentRuns } from "@/components/deploy/run-marks"
 import { releaseVerbs, runVerbs, type RunVerbKey } from "@/components/deploy/run-verbs"
@@ -153,6 +152,104 @@ function slowRuns(runs: DeploymentEngineRun[]) {
     (runDurationSeconds(run) ?? 0) > median * 2
 }
 
+type HistoryPlace = { key: string; runId: number; depth: number }
+
+function useRunHistory(
+  selectedEnv: number,
+  filter: StatusFilter,
+  results: React.RefObject<HTMLDivElement | null>,
+) {
+  const project = useProject()
+  // The context poll always hands back the newest page; "Load older"
+  // appends pages of its own, keyed to the filters they were fetched under
+  // so switching environment or status starts back at page one instead of
+  // showing a tail that belongs to a different query.
+  const pageKey = `${selectedEnv}|${filter}`
+  const [olderPage, setOlderPage] = useState<{
+    key: string
+    runs: DeploymentEngineRun[]
+    nextBefore?: number
+    depth: number
+  }>()
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const older = olderPage?.key === pageKey ? olderPage : undefined
+
+  const allRuns = useMemo(() => {
+    if (!older) return project.runs
+    const seen = new Set(project.runs.map((item) => item.id))
+    return [...project.runs, ...older.runs.filter((item) => !seen.has(item.id))]
+  }, [project.runs, older])
+
+  const environmentRuns = allRuns.filter((run) => run.environmentId === selectedEnv)
+  // Before the first click the newest page's own cursor says whether older
+  // runs exist at all, so a project with one run never offers to load more.
+  const exhausted = older ? older.nextBefore === undefined : !project.hasOlderRuns
+
+  const loadOlder = async () => {
+    const cursor =
+      older?.nextBefore ??
+      (environmentRuns.length > 0 ? Math.min(...environmentRuns.map((run) => run.id)) : undefined)
+    setLoadingOlder(true)
+    try {
+      const page = await get<DeploymentRunsPage>(`/deploy/${project.projectId}/runs`, {
+        view: "engine",
+        environment: selectedEnv,
+        // "Ready" is the one status chip a single backend state names
+        // exactly; the others are unions the filter cannot express, so an
+        // older page for them comes back unfiltered and `matchesFilter`
+        // narrows it client-side, same as the first page already does.
+        state: filter === "ready" ? "succeeded" : undefined,
+        before: cursor,
+        limit: 30,
+      })
+      setOlderPage({
+        key: pageKey,
+        runs: [...(older?.runs ?? []), ...page.runs],
+        nextBefore: page.nextBefore,
+        depth: (older?.depth ?? 0) + 1,
+      })
+    } catch (error) {
+      setTarget(null)
+      notify.error("Could not load older deployments", error)
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
+  // Only a comparison opened here has a return row. A shared address
+  // starts fresh. Remember the depth, never the contents of old releases.
+  const [place, remember] = useMemoryState<HistoryPlace | null>(
+    `deploy.${project.projectId}.deployments.return`,
+    null,
+  )
+  const [target, setTarget] = useState(place)
+  const rememberRun = (runId: number) => remember({ key: pageKey, runId, depth: older?.depth ?? 0 })
+
+  const depth = older?.depth ?? 0
+  const resume = useEffectEvent((back: HistoryPlace) => {
+    remember(null)
+    const row = results.current?.querySelector<HTMLAnchorElement>(
+      `a[href="/deploy/${project.projectId}/runs/${back.runId}"]`,
+    )
+    // A newer run may have pushed the chosen one across a page boundary.
+    // At most one page beyond the old depth, even when the run disappeared.
+    if (!row && !exhausted && depth <= back.depth) {
+      void loadOlder()
+      return
+    }
+    setTarget(null)
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: "nearest" })
+  })
+  useEffect(() => {
+    if (!target || pageKey !== target.key || project.runsLoading || loadingOlder) return
+    const frame = requestAnimationFrame(() => resume(target))
+    return () => cancelAnimationFrame(frame)
+  }, [target, pageKey, project.runsLoading, loadingOlder, depth])
+
+  return { environmentRuns, exhausted, loadingOlder, loadOlder, rememberRun }
+}
+
 /**
  * The project's release history: delivery figures over the run history, then
  * every run as a card you open.
@@ -175,7 +272,7 @@ function slowRuns(runs: DeploymentEngineRun[]) {
  *
  * Each run's verbs are declared once (`run-verbs.tsx`) and drawn behind its
  * menu; rolling back and comparing open their own surfaces
- * (`RollbackDialog`, `ReleaseComparisonSheet`), and a verb in flight is said
+ * (`RollbackDialog`, `ReleaseComparisonPage`), and a verb in flight is said
  * on its row in the present participle until the poll shows what it changed
  * (§13).
  */
@@ -213,11 +310,6 @@ export function ProjectDeployments() {
     environmentId: project.environmentId,
     enabled: project.normalized && !project.archived,
   })
-  const [compare, setCompare] = useState<{
-    open: boolean
-    releaseId?: number
-    fromReleaseId?: number
-  }>({ open: false })
   // Keyed by run, so a verb on one row neither replaces nor clears another's.
   const [working, setWorking] = useState<Record<number, Working>>({})
   const list = useRef<HTMLDivElement>(null)
@@ -268,26 +360,11 @@ export function ProjectDeployments() {
       ? environmentId
       : project.environmentId
 
-  // The context poll always hands back the newest page; "Load older"
-  // appends pages of its own, keyed to the filters they were fetched under
-  // so switching environment or status starts back at page one instead of
-  // showing a tail that belongs to a different query.
-  const pageKey = `${selectedEnv}|${filter}`
-  const [olderPage, setOlderPage] = useState<{
-    key: string
-    runs: DeploymentEngineRun[]
-    nextBefore?: number
-  }>()
-  const [loadingOlder, setLoadingOlder] = useState(false)
-  const older = olderPage?.key === pageKey ? olderPage : undefined
-
-  const allRuns = useMemo(() => {
-    if (!older) return project.runs
-    const seen = new Set(project.runs.map((item) => item.id))
-    return [...project.runs, ...older.runs.filter((item) => !seen.has(item.id))]
-  }, [project.runs, older])
-
-  const environmentRuns = allRuns.filter((run) => run.environmentId === selectedEnv)
+  const { environmentRuns, exhausted, loadingOlder, loadOlder, rememberRun } = useRunHistory(
+    selectedEnv,
+    filter,
+    results,
+  )
   // Each release's latest scan, marked on its row when it found something at
   // or above the environment's floor. Previews are not scanned.
   const scans = usePoll(
@@ -332,39 +409,6 @@ export function ProjectDeployments() {
   const now = useNow(60_000)
   const groups = groupRuns(runs, now)
   const slow = slowRuns(environmentRuns)
-  // Before the first click the newest page's own cursor says whether older
-  // runs exist at all, so a project with one run never offers to load more.
-  const exhausted = older ? older.nextBefore === undefined : !project.hasOlderRuns
-
-  const loadOlder = async () => {
-    const cursor =
-      older?.nextBefore ??
-      (environmentRuns.length > 0 ? Math.min(...environmentRuns.map((run) => run.id)) : undefined)
-    setLoadingOlder(true)
-    try {
-      const page = await get<DeploymentRunsPage>(`/deploy/${project.projectId}/runs`, {
-        view: "engine",
-        environment: selectedEnv,
-        // "Ready" is the one status chip a single backend state names
-        // exactly; the others are unions the filter cannot express, so an
-        // older page for them comes back unfiltered and `matchesFilter`
-        // narrows it client-side, same as the first page already does.
-        state: filter === "ready" ? "succeeded" : undefined,
-        before: cursor,
-        limit: 30,
-      })
-      setOlderPage({
-        key: pageKey,
-        runs: [...(older?.runs ?? []), ...page.runs],
-        nextBefore: page.nextBefore,
-      })
-    } catch (error) {
-      notify.error("Could not load older deployments", error)
-    } finally {
-      setLoadingOlder(false)
-    }
-  }
-
   const press = (run: DeploymentEngineRun, entry: Pick<Working, "verb" | "word" | "pinned">) =>
     setWorking((current) => ({
       ...current,
@@ -488,17 +532,11 @@ export function ProjectDeployments() {
       }),
       ...releaseVerbs({
         release: releaseOf(run),
-        liveReleaseId: deployment.liveReleaseId,
+        liveReleaseId: standing.liveReleaseId,
         can,
         working: busy,
         on: {
-          changes: (release) => setCompare({ open: true, releaseId: release.id }),
-          compare: (release) =>
-            setCompare({
-              open: true,
-              releaseId: deployment.liveReleaseId,
-              fromReleaseId: release.id,
-            }),
+          onCompare: () => rememberRun(run.id),
           rollback: (release) => setRollback({ open: true, releaseId: release.id }),
           pin: (release) => void togglePin(run, release),
           restoreData: (release) => setRestoreData({ open: true, releaseId: release.id }),
@@ -757,15 +795,6 @@ export function ProjectDeployments() {
         environmentId={project.environmentId}
         release={project.releases.find((release) => release.id === restoreData.releaseId)}
         onStarted={dataCopies.refresh}
-      />
-      <ReleaseComparisonSheet
-        open={compare.open}
-        onOpenChange={(open) => setCompare((current) => ({ ...current, open }))}
-        projectId={project.projectId}
-        environmentId={project.environmentId}
-        releaseId={compare.releaseId}
-        fromReleaseId={compare.fromReleaseId}
-        releases={project.releases}
       />
     </div>
   )

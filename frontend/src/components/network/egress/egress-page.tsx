@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import { Fact } from "@/components/fact-line"
 import { Lifebuoy } from "@/components/icons"
-import { DetailPage, useDetailTab, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -34,7 +34,6 @@ import { EgressDecisions } from "@/components/network/egress/egress-decisions"
 import { EgressGroupForm } from "@/components/network/egress/egress-form"
 import { MemoryOnly } from "@/components/network/egress/egress-list"
 import { EgressMembers } from "@/components/network/egress/egress-members"
-import { EgressRail } from "@/components/network/egress/egress-rail"
 import { EgressSimulationPanel } from "@/components/network/egress/egress-simulation"
 import { useEgressVerbs } from "@/components/network/egress/egress-verbs"
 import { EgressMark } from "@/components/network/egress/marks"
@@ -43,7 +42,6 @@ import {
   egressCarrying,
   egressHref,
   egressPolicyShort,
-  egressSibling,
   egressSimulationFact,
   findEgressGroup,
   type EgressTab,
@@ -65,14 +63,9 @@ const VIEW_PANE = "pt-6"
  * was last decided) and its simulation as views in the address (`?tab=`). A picture of the group
  * wired to its members stood over Members until 0.9.22 (#721); the members' table says each one's
  * tier, state and path.
- *
- * From `xl` the list stands beside it (`EgressRail`); Alt+↑ and Alt+↓ walk
- * it and the view on screen goes with you. On a phone the page is one pane
- * that scrolls as a whole.
  */
 export function EgressGroupPage() {
   const params = useParams<{ name: string }>()
-  const router = useRouter()
   const name = decodeSegment(params.name)
   const [tab, setTab] = useDetailTab(EGRESS_TABS)
 
@@ -91,35 +84,13 @@ export function EgressGroupPage() {
   }, [group, count, known, setMembers])
   // A simulation the line started runs on the Simulation view.
   const [simulating, setSimulating] = useState(false)
-  const go = (target?: EgressGroup) => target && router.push(egressHref(target.name, tab))
-  const at = group ? groups.indexOf(group) : -1
-  const previous: Step = {
-    disabled: groups.length === 0 || at === 0,
-    run: () => go(egressSibling(groups, name, -1)),
-  }
-  const next: Step = {
-    disabled: groups.length === 0 || at === groups.length - 1,
-    run: () => go(egressSibling(groups, name, 1)),
-  }
   const view = read.data
 
   return (
     <DetailPage
       name="Egress group"
-      what="group"
       stateKey="network.egress.group"
       refresh={read.refresh}
-      steps={{ previous, next }}
-      rail={
-        <EgressRail
-          groups={groups}
-          current={group?.id}
-          tab={tab}
-          loading={!read.data && !read.error}
-          error={!read.data ? read.error : undefined}
-          onRetry={read.refresh}
-        />
-      }
       back={{ href: "/network/egress", label: "Egress groups" }}
       title={group?.name ?? (name || "Egress group")}
       identity={

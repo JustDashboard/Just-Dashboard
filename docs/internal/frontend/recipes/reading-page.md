@@ -146,11 +146,9 @@ redesigned now starts from them:
 - **No page opens on a picture** (13 Dec 2026, issue #721): it opens on its identity and its
   facts, and what a wiring picture drew is said in words, a list or a table
   ([`../patterns/facts-first.md`](../patterns/facts-first.md)).
-- **An item's detail is a page with a rail, not a sheet**: a route of its own on `DetailPage`, which
-  is a way back, the identity line with its one command, the views as a view strip named in
-  `?tab=`, and from `xl` the list it came from as a `Rail` with that list's own filter, Alt+↑ and
-  Alt+↓ walking it with the view kept. The address that opened the sheet redirects to the page. A
-  sheet stays for a small add or edit form ([`detail-with-rail.md`](detail-with-rail.md)).
+- **An item has its own [detail page](detail-page.md).** Give it a way back, the identity
+  line with its command and the views in `?tab=`. Use `DetailPage` to give the item the full width.
+  Keep small add or edit forms in sheets and redirect older detail links to the page.
 - **Settings are one centred column** under one save bar, with a `PendingStrip` for what is stored
   and not in force; the same bar serves a setting on a reading page and a column beside a rail
   ([`settings-page.md`](settings-page.md)).

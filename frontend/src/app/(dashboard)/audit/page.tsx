@@ -301,12 +301,9 @@ export default function AuditPage() {
           <DayStrip day={reading} error={day.error} onRetry={day.refresh} />
         </div>
 
-        {/* The table is the whole of the trail, and it is framed: a grid that
-          owns its own scrolling takes an edge (§2). On a phone the trail is a
-          list of rows and the section has no frame. The filters stay mounted
-          across a filter change so the box being typed into never loses its
-          caret to a skeleton. */}
-        <Panel framed={!phone}>
+        {/* Clip the rounded edge without making a second scroll parent.
+            The heading sticks to the page as the records and pager move. */}
+        <Panel framed={!phone} className="sm:overflow-clip">
           <PanelHeader title="Recorded requests" className="gap-x-3">
             <span className="mr-auto flex min-w-0 items-center gap-3">
               {total !== undefined && (
@@ -384,7 +381,7 @@ export default function AuditPage() {
             </ChipStrip>
           </PanelToolbar>
 
-          <PanelBody flush>
+          <PanelBody flush className="@container/trail">
             {loading && !data && <TrailSkeleton />}
             {error && !data && (
               <div className="p-4">
@@ -396,15 +393,15 @@ export default function AuditPage() {
                 {/* The outer columns take the gutter from their own cell padding,
                   so the first column starts in the title's column; the `-mx`
                   bleed that does the same on a plain panel is gated to it (§2). */}
-                <div className={cn("hidden min-w-0 lg:block", TABLE_BLEED)}>
-                  <Table containerClassName="max-h-[calc(100svh-21rem)]">
+                <div className={cn("hidden min-w-0 @4xl/trail:block", TABLE_BLEED)}>
+                  <Table className="table-fixed" containerClassName="overflow-visible">
                     <TableHeader className={stickyTableHeader}>
                       <TableRow>
                         <TableHead className="w-24">When</TableHead>
-                        <TableHead>Who</TableHead>
-                        <TableHead>Action</TableHead>
-                        <TableHead className="w-full">Target</TableHead>
-                        <TableHead>Result</TableHead>
+                        <TableHead className="w-1/4">Who</TableHead>
+                        <TableHead className="w-1/4">Action</TableHead>
+                        <TableHead>Target</TableHead>
+                        <TableHead className="w-52">Result</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -432,18 +429,12 @@ export default function AuditPage() {
                                 <Actor entry={entry} />
                               </TableCell>
                               <TableCell>
-                                <EntryButton
-                                  entry={entry}
-                                  className="max-w-[15rem] 2xl:max-w-[20rem]"
-                                >
+                                <EntryButton entry={entry} className="max-w-full">
                                   <ActionMark action={entry.action} />
                                   <ActionName action={entry.action} className={NAME} />
                                 </EntryButton>
                               </TableCell>
-                              {/* The column that yields: `max-w-0` beside `w-full` lets it
-                                shrink to what the others leave and truncate, where a
-                                path longer than that pushed Result past the frame. */}
-                              <TableCell className="max-w-0">
+                              <TableCell>
                                 <p className="flex min-w-0 items-baseline gap-2.5">
                                   {entry.target && (
                                     <span
@@ -473,10 +464,9 @@ export default function AuditPage() {
                     </TableBody>
                   </Table>
                 </div>
-                {/* Below `lg` an entry is two lines, the same two whatever it
-                  carries: what was done and when, then who did it to what. The
-                  rest is in the entry the row opens. */}
-                <div className="px-4 group-data-[plain]/panel:px-0 lg:hidden">
+                {/* The sidebar can leave too little room for five columns even on a desktop.
+                    Keep the result beside the two lines when the trail is narrow. */}
+                <div className="px-4 group-data-[plain]/panel:px-0 @4xl/trail:hidden">
                   {days.map(({ label, entries: rows }) => (
                     <section key={label} className="pt-4">
                       <DayLabel label={label} count={rows.length} />
@@ -725,8 +715,7 @@ function DayLabel({ label, count }: { label: string; count: number }) {
  * the name, the address as the network it is on, and the key or the session
  * they came through.
  *
- * The column is as wide as its widest row, and what it takes it takes from the
- * target. So below `2xl` a row that came through a key, the assistant or a hub
+ * Below `2xl` a row that came through a key, the assistant or a hub
  * session says that in the place of its address's digits and keeps the
  * network's mark: which key it was tells more than which address the key was
  * used from, and the address is in the entry the row opens.
@@ -734,11 +723,11 @@ function DayLabel({ label, count }: { label: string; count: number }) {
 function Actor({ entry }: { entry: AuditEntry }) {
   const key = keyWords(entry)
   return (
-    <div className="flex max-w-[15rem] min-w-0 items-center gap-2.5 2xl:max-w-[24rem]">
+    <div className="flex min-w-0 items-center gap-2.5">
       <ActorMark entry={entry} />
       <span
         className={cn(
-          "max-w-[9rem] shrink-0 truncate text-body",
+          "max-w-28 shrink-0 truncate text-body @5xl/trail:max-w-36",
           !entry.username && !isMachine(entry) && "text-muted-foreground",
         )}
       >
@@ -808,9 +797,9 @@ function TrailSkeleton() {
     <div aria-busy className="divide-y divide-hairline" data-testid="audit-loading">
       {Array.from({ length: 8 }, (_, index) => (
         <div key={index} className="flex h-14 items-center gap-4 px-4">
-          <Skeleton className="h-3 w-14 max-lg:hidden" />
-          <Skeleton className="size-8 shrink-0 rounded-full max-lg:hidden" />
-          <Skeleton className="h-3 w-24 max-lg:hidden" />
+          <Skeleton className="hidden h-3 w-14 @4xl/trail:block" />
+          <Skeleton className="hidden size-8 shrink-0 rounded-full @4xl/trail:block" />
+          <Skeleton className="hidden h-3 w-24 @4xl/trail:block" />
           <Skeleton className="size-8 shrink-0 rounded-md" />
           <Skeleton className="h-3 flex-1" style={{ maxWidth: `${30 + ((index * 13) % 30)}%` }} />
           <Skeleton className="ml-auto h-3 w-12" />

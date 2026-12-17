@@ -1,5 +1,6 @@
 import { plural } from "@/lib/format"
 import type { BackupJob, BackupManifestSource, BackupRun } from "@/lib/types"
+import { cleanPath } from "@/components/backups/exclusions"
 import { rcloneService, sftpPlace } from "@/components/backups/shared"
 
 /**
@@ -62,6 +63,7 @@ export type Catalogue = {
 export type ImportResult = {
   destination: string
   jobs: BackupJob[]
+  /** The server imports oldest first, the reverse of a job's run history. */
   runs: BackupRun[]
   skipped: { key: string; reason: string }[]
 }
@@ -155,7 +157,7 @@ function placeName(job: BackupJob): string {
   }
 }
 
-/** The fields of a destination typed in, as the import dialog holds them. */
+/** The fields of a destination typed in, as the import page holds them. */
 export type DestinationFields = {
   kind: BackupJob["targetKind"]
   path: string
@@ -286,7 +288,7 @@ export function archiveState(archive: CatalogueArchive): ArchiveState {
 
 /** The archives of a job that an import would take now. */
 export function importableArchives(job: CatalogueJob): CatalogueArchive[] {
-  return job.archives.filter((archive) => archive.importable)
+  return job.archives.filter((archive) => archiveState(archive).state === "importable")
 }
 
 /** The keys the catalogue's sealed archives need and this server does not hold, each once. */
@@ -319,4 +321,43 @@ export function importSummary(result: ImportResult): string {
 /** A key shortened for a line, keeping both ends so two can still be told apart. */
 export function shortKey(recipient: string): string {
   return recipient.length > 24 ? `${recipient.slice(0, 12)}…${recipient.slice(-8)}` : recipient
+}
+
+/** A single archive, or the eligible archives of one job in this reading. */
+export type ImportSelection = {
+  origin: CatalogueOrigin
+  job: CatalogueJob
+  archive?: CatalogueArchive
+}
+
+export function reviewSelection({ job, archive }: ImportSelection) {
+  const ready = importableArchives(job)
+  const archives = archive ? ready.filter((item) => item === archive) : ready
+  return {
+    archives,
+    bytes: archives.reduce((total, item) => total + item.bytes, 0),
+    skipped: job.archives.length - ready.length,
+    needsKey: job.archives.filter((item) => item.needsKey).length,
+  }
+}
+
+/** A blank copyTo tells the server to import without a copy. Never send it when opted in. */
+export function copyProblem(
+  keepCopy: boolean,
+  copyTo: string,
+  source?: KnownDestination | DestinationFields,
+  resolved?: string,
+): string | null {
+  if (!keepCopy) return null
+  const path = copyTo.trim()
+  if (!path.startsWith("/")) return "Enter an absolute folder path for the local copies."
+  const folder = cleanPath(path)
+  if (folder === "/") return "Choose a folder below / for the local copies."
+  if (source?.kind === "local") {
+    // The catalogue names the resolved folder, which may differ from the path entered.
+    const original = "place" in source ? source.place : source.path.trim()
+    if (folder === cleanPath(original) || folder === resolved)
+      return "Choose a different folder. This one holds the original archives."
+  }
+  return null
 }

@@ -2,13 +2,13 @@
 
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { useCallback, useMemo, useState } from "react"
+import { useState } from "react"
 import { Trash, Users } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
 import { SaveBarProvider, useSaveBarEntry } from "@/components/settings/save-bar"
 import { SettingSection } from "@/components/settings/setting-card"
 import { Field, FieldRow, FormSections, OptionList, OptionRow } from "@/components/form"
-import { DetailPage, useDetailTab, useSiblingSteps, type Step } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { SearchInput } from "@/components/search-input"
@@ -20,15 +20,12 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { accountHref } from "@/components/system-users/access"
 import { GroupMark, useGroups } from "@/components/system-users/group-parts"
-import { GroupRail } from "@/components/system-users/group-rail"
 import {
   groupHref,
   groupPeople,
   groupReach,
-  listGroups,
   validGid,
   type GroupReach,
-  type GroupScope,
 } from "@/components/system-users/groups"
 import { AccountMark } from "@/components/system-users/marks"
 import { ReadFailed } from "@/components/system-users/read-state"
@@ -43,7 +40,6 @@ import { del, get, patch } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { SystemGroup, SystemUser } from "@/lib/types"
-import { useSessionState, useViewState } from "@/lib/view-state"
 import { decodeSegment } from "@/lib/route-params"
 
 const TABS = ["overview", "members", "settings"] as const
@@ -62,70 +58,22 @@ const BACK = { href: "/system-users/groups", label: "Groups" }
  * group is opened to find out (what being in it hands over, and through which
  * rule) was one grey line there. So a group is a destination with a way back,
  * on the shape a service's page has (`procs/service-page.tsx`): its identity
- * line, its views as a view strip with the one on screen in the address,
- * and from `xl` the list beside it with its search and its order, so the next
- * group is one press away and Alt+↑ and Alt+↓ walk it.
+ * line and its views as a strip with the current view in the address.
  *
  * Membership, name and number are still one write, saved by the one bar at the
  * foot of the page whichever view the edit was made in.
  */
 export function GroupPage() {
   const params = useParams<{ name: string }>()
-  const router = useRouter()
   const name = decodeSegment(params.name)
   const [tab, setTab] = useDetailTab(TABS, { remember: "system-users.group.tab" })
   const groups = useGroups()
-  const [showSystem, setShowSystem] = useViewState("system-groups.show-system", false)
-  const [query, setQuery] = useSessionState("system-groups.query", "")
-  const [scope, setScope] = useSessionState<GroupScope>("system-groups.scope", "all")
-  const listed = useMemo(
-    () => listGroups(groups.data ?? [], { showSystem, query, scope }),
-    [groups.data, showSystem, query, scope],
-  )
   const group = groups.data?.find((g) => g.name === name)
-  const open = useCallback((next: string) => router.push(groupHref(next, tab)), [router, tab])
-  const steps = useSiblingSteps(
-    listed.map((g) => g.name),
-    name,
-    open,
-  )
-  const total = groups.data?.length ?? 0
-  const caption = !groups.data
-    ? "Reading the groups…"
-    : scope === "root"
-      ? `${listed.length} reach root`
-      : query
-        ? `${listed.length} of ${total}`
-        : `${plural(listed.length, "group")} · root first`
-
-  const frame: Frame = {
-    steps,
-    refresh: groups.refresh,
-    rail: (
-      <GroupRail
-        groups={listed}
-        current={name}
-        currentGroup={group}
-        loading={groups.loading}
-        error={groups.data ? undefined : groups.error}
-        onRetry={groups.refresh}
-        query={query}
-        onQuery={setQuery}
-        showSystem={showSystem}
-        onShowSystem={setShowSystem}
-        filtered={scope === "root"}
-        onClearFilters={() => setScope("all")}
-        caption={caption}
-        onOpen={open}
-      />
-    ),
-  }
 
   // Keyed, so another group opens with no edit of this one's held.
   return (
     <SaveBarProvider key={name}>
       <GroupMain
-        frame={frame}
         name={name}
         group={group}
         loading={groups.loading}
@@ -138,17 +86,13 @@ export function GroupPage() {
   )
 }
 
-/** What every state of the page hands the shared frame. */
-type Frame = { steps: { previous: Step; next: Step }; refresh: () => void; rail: React.ReactNode }
-
-/** The group's detail frame: the way back, the walk and the rail (`DetailPage`). */
 function GroupFrame({
-  frame,
+  refresh,
   title,
   identity,
   children,
 }: {
-  frame: Frame
+  refresh: () => void
   title: string
   identity?: React.ReactNode
   children: React.ReactNode
@@ -156,13 +100,10 @@ function GroupFrame({
   return (
     <DetailPage
       name="Group"
-      what="group"
       stateKey="system-users.group.page"
-      refresh={frame.refresh}
-      steps={frame.steps}
+      refresh={refresh}
       back={BACK}
       title={title}
-      rail={frame.rail}
       identity={identity}
     >
       {children}
@@ -171,7 +112,6 @@ function GroupFrame({
 }
 
 function GroupMain({
-  frame,
   name,
   group,
   loading,
@@ -180,7 +120,6 @@ function GroupMain({
   tab,
   setTab,
 }: {
-  frame: Frame
   name: string
   group?: SystemGroup
   loading: boolean
@@ -193,7 +132,7 @@ function GroupMain({
     if (loading) {
       return (
         <GroupFrame
-          frame={frame}
+          refresh={refresh}
           title={name}
           identity={
             // The line's final shape while the group is read, its menu's
@@ -214,7 +153,7 @@ function GroupMain({
       )
     }
     return (
-      <GroupFrame frame={frame} title="Group">
+      <GroupFrame refresh={refresh} title="Group">
         {error ? (
           <ReadFailed error={error} onRetry={refresh} />
         ) : (
@@ -235,17 +174,15 @@ function GroupMain({
       </GroupFrame>
     )
   }
-  return <GroupViews frame={frame} group={group} refresh={refresh} tab={tab} setTab={setTab} />
+  return <GroupViews group={group} refresh={refresh} tab={tab} setTab={setTab} />
 }
 
 function GroupViews({
-  frame,
   group,
   refresh,
   tab,
   setTab,
 }: {
-  frame: Frame
   group: SystemGroup
   refresh: () => void
   tab: Tab
@@ -358,7 +295,7 @@ function GroupViews({
 
   return (
     <GroupFrame
-      frame={frame}
+      refresh={refresh}
       title={group.name}
       identity={
         <IdentityHeader

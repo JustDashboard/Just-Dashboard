@@ -1,9 +1,10 @@
 "use client"
 
-import type { SitePreflightCheck, PreflightLevel } from "@/lib/types"
+import type { SitePreflightCheck, PreflightLevel, SiteSpec } from "@/lib/types"
 import { StatusDot, type DotTone } from "@/components/status-dot"
+import { checkField } from "./validation"
 
-export const CHECK_TONE: Record<PreflightLevel, DotTone> = {
+const CHECK_TONE: Record<PreflightLevel, DotTone> = {
   ok: "running",
   info: "stopped",
   warning: "warning",
@@ -32,6 +33,48 @@ export function DomainChecks({ checks }: { checks: SitePreflightCheck[] }) {
           </span>
         </li>
       ))}
+    </ul>
+  )
+}
+
+export function SiteChecks({
+  checks,
+  spec,
+  repair,
+}: {
+  checks: SitePreflightCheck[]
+  spec: SiteSpec
+  repair?: (id: string) => void
+}) {
+  return (
+    <ul className="divide-y divide-hairline">
+      {checks.map((check) => {
+        const field = repair && check.level !== "ok" && checkField(spec, check.id)
+        return (
+          <li key={check.id} className="flex items-start gap-2.5 py-2.5 text-body">
+            <StatusDot tone={CHECK_TONE[check.level]} className="mt-1.5" />
+            <span className="min-w-0 leading-relaxed">
+              <span className="font-medium">
+                {check.domain && <span className="font-mono">{check.domain}: </span>}
+                {check.title}
+              </span>
+              {check.detail && (
+                <span className="block wrap-anywhere text-muted-foreground">{check.detail}</span>
+              )}
+              {field && repair && (
+                <button
+                  type="button"
+                  className="block min-h-11 underline underline-offset-2 focus-ring"
+                  aria-label={`Edit field for ${check.title}`}
+                  onClick={() => repair(field)}
+                >
+                  Edit field
+                </button>
+              )}
+            </span>
+          </li>
+        )
+      })}
     </ul>
   )
 }

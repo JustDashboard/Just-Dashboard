@@ -12,7 +12,7 @@ page about one thing opens on (D1).
 
 ```
 ┌ PageContext ──────────────────────────────────────────────────────────────┐
-│ ← Stacks                                             ⌃ ⌄  ?  (walk, help) │  back line
+│ ← Stacks                                                       ?  (help)  │  back line
 └───────────────────────────────────────────────────────────────────────────┘
 ┌ IdentityHeader ───────────────────────────────────────────────────────────┐
 │ [tile]  name  ● Running                                  [Restart]  ⋯     │  identity line
@@ -36,7 +36,7 @@ Every detail page places the same things in the same places.
 | What | Where | How |
 | --- | --- | --- |
 | The way back to the list | the back line, left | `PageContext back={{ href, label }}` |
-| Walk arrows (Alt+Up/Down) and the shortcuts' help | the back line, right | `PageContext actions`, hidden below `sm` |
+| The shortcuts' help | the back line, right | `PageContext actions`, hidden below `sm` |
 | The shortcuts' help on a page with no way back | the identity line's end, after `⋯` | `IdentityHeader menu`, hidden below `sm`; never a row of its own |
 | Mark, name | the identity line | `IdentityHeader mark`/`logo`, `title` |
 | State word | beside the name | `IdentityHeader state` (a `Status`) |
@@ -219,7 +219,7 @@ shape while it loads and nothing under the line moves when the words land (D11).
 ## Related
 
 - [`values-facts.md`](values-facts.md): the facts line.
-- [`rail.md`](rail.md): the sibling rail beside a detail page.
+- [`rail.md`](rail.md) describes the frame and the separate catalogue pattern.
 - [`../patterns/identity-line.md`](../patterns/identity-line.md): why a page opens on what it is.
-- [`../recipes/detail-with-rail.md`](../recipes/detail-with-rail.md): the detail page these headers
+- [`../recipes/detail-page.md`](../recipes/detail-page.md): the detail page these headers
   open.

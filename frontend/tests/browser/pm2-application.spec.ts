@@ -19,9 +19,9 @@ import { risen } from "./risen"
  * An application was a sheet over the list until 0.8.7. What these assert is
  * what the move to a page promised and a type check cannot see: that the old
  * address still lands, that the page opens on the application and lists
- * where it runs, that its views are in the address and its list stands
- * beside it, that a verb pressed on the page reaches every worker while a
- * worker's own reaches it alone, that nothing is offered to an account that
+ * where it runs, that its views are in the address, that a verb pressed on
+ * the page reaches every worker while a worker's own reaches it alone,
+ * that nothing is offered to an account that
  * cannot use it, that rows hold one height and the opening holds its place
  * while the list is read, and that every state the page can be in is one it
  * was drawn for.
@@ -116,9 +116,7 @@ test("an application's page opens on what it is and lists where it runs", async 
   await expect(page).toHaveURL(/\/processes\/pm2\/api\?tab=logs$/)
 })
 
-test("the views are in the address and the list beside it carries the view along", async ({
-  page,
-}) => {
+test("the views are in the address and the application has the full page", async ({ page }) => {
   await mockPM2(page)
   await page.goto("/processes/pm2/api")
   const tabs = page.getByRole("tablist", { name: "Views of api" })
@@ -130,19 +128,7 @@ test("the views are in the address and the list beside it carries the view along
     /Control/,
   ])
 
-  // The list's own order, crashing first, a cluster as one row; the one on
-  // screen is filled.
-  const rows = rail(page).locator("[data-slot=rail-row]")
-  await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([
-    /worker[\s\S]*errored · 15 unstable/,
-    /api[\s\S]*cluster of 2/,
-    /queue[\s\S]*fork/,
-  ])
-  await expect(rail(page).getByRole("link", { name: "api", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
-
+  await expect(rail(page)).toHaveCount(0)
   await tabs.getByRole("tab", { name: "Environment" }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/api\?tab=environment$/)
   // Which worker's, beside the title, the reasoning on hover; no sentence above it.
@@ -150,9 +136,9 @@ test("the views are in the address and the list beside it carries the view along
   await expect(page.getByText(/As worker #0 has it/)).toHaveCount(0)
   await expect(page.getByText("NODE_ENV").first()).toBeVisible()
 
-  // Alt+↓ walks the list with the view; a fork has no Instances.
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/processes\/pm2\/queue\?tab=environment$/)
+  await expect(page).toHaveURL("/processes/pm2/api?tab=environment")
+  await page.goto("/processes/pm2/queue?tab=environment")
   await expect(page.getByRole("tablist", { name: "Views of queue" }).getByRole("tab")).toHaveText([
     /Overview/,
     /Logs/,
@@ -163,17 +149,12 @@ test("the views are in the address and the list beside it carries the view along
     "aria-selected",
     "true",
   )
-  await expect(page.getByRole("button", { name: "Next application" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: /^(Previous|Next) application$/ })).toHaveCount(0)
 
   // An application that is not running has no environment to read, and says so.
-  await rail(page).getByRole("link", { name: "worker", exact: true }).click()
+  await page.goto("/processes/pm2/worker?tab=environment")
   await expect(page).toHaveURL(/\/processes\/pm2\/worker\?tab=environment$/)
   await expect(page.getByText("It is not running")).toBeVisible()
-
-  // The list's search narrows the column.
-  await rail(page).getByLabel("Search the applications").fill("queue")
-  await expect(rail(page).locator("[data-workspace-item]")).toHaveCount(1)
-  await expect(rail(page)).toContainText("1 of 3")
 })
 
 test("the address that opened the sheet lands on the application's page", async ({ page }) => {
@@ -394,26 +375,23 @@ test("the Order menu ranks applications by their total, a cluster kept together"
   await expect(rows.first()).toContainText(WORKER.name)
 })
 
-test("an application's rail keeps the list's order and its application", async ({ page }) => {
+test("returning from an application preserves the PM2 list order and filter", async ({ page }) => {
   await mockPM2(page)
   await page.goto("/processes/pm2")
   await page.getByRole("button", { name: "Order: Crashing first" }).click()
   await page.getByRole("menuitemradio", { name: "Most memory" }).click()
   await expect(page.getByRole("button", { name: "Order: Most memory" })).toBeVisible()
   await page.goto("/processes/pm2/api")
-  // api, then queue, then the worker that runs nothing: the menu's order, not
-  // crashing first, and the caption says so.
-  const rows = rail(page).locator("[data-slot=rail-row]")
-  await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([/api/, /queue/, /worker/])
-  await expect(rail(page)).toContainText("most memory")
-
-  await page.goto("/processes/pm2")
+  const back = page.getByRole("main").getByRole("link", { name: "PM2", exact: true })
+  await back.click()
+  await expect(page.getByRole("button", { name: "Order: Most memory" })).toBeVisible()
   await page.getByRole("button", { name: "Application: every application" }).click()
   await page.getByRole("menuitemradio", { name: /^queue/ }).click()
   await expect(page.locator("table tbody tr")).toHaveCount(1)
   await page.goto("/processes/pm2/queue")
-  await expect(rows.filter({ hasText: /worker|api|queue/ })).toHaveText([/queue/])
-  await expect(rail(page)).toContainText("1 of 3")
+  await back.click()
+  await expect(page.locator("table tbody tr")).toHaveCount(1)
+  await expect(page.locator("table tbody tr")).toContainText("queue")
 })
 
 test("the list opens on PM2 with one command and the daemon's verbs in a menu", async ({
@@ -615,7 +593,7 @@ test.describe("an application on a phone", () => {
     await page.goto("/processes/pm2/api")
     await expect(rail(page)).toBeHidden()
     await expect(page.getByRole("link", { name: "PM2", exact: true })).toBeInViewport()
-    await expect(page.getByRole("button", { name: "Next application" })).toBeInViewport()
+    await expect(page.getByRole("button", { name: "Next application" })).toHaveCount(0)
     await expect(
       identity(page).getByRole("button", { name: "Reload", exact: true }),
     ).toBeInViewport()
@@ -712,9 +690,9 @@ test("every state the pages can be in is one they were drawn for", async ({ page
   await expect(page).toHaveURL(/\/processes\/pm2\/api\?account=staging$/)
   await expect(identity(page)).toContainText("fork")
   await expect(identity(page)).toContainText("staging")
-  // The list beside it says whose each is, and walking it keeps the account.
-  await expect(rail(page).getByRole("link", { name: "api, deploy" })).toBeVisible()
+  await expect(rail(page)).toHaveCount(0)
   await page.keyboard.press("Alt+ArrowUp")
-  await expect(page).toHaveURL(/\/processes\/pm2\/api\?account=deploy$/)
+  await expect(page).toHaveURL("/processes/pm2/api?account=staging")
+  await page.goto("/processes/pm2/api?account=deploy")
   await expect(identity(page)).toContainText("cluster of 2")
 })

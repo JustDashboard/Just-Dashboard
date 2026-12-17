@@ -30,7 +30,7 @@
   credentials saved under Certificates: A and AAAA to this server or the tunnel's proxied CNAME, the
   longest zone a saved credential reaches, the eight providers' APIs (RFC 2136 over signed DNS UPDATE),
   the plan that never deletes, the dry-run and write routes, what was written and by whom, preflight's
-  `dns_record_writable` / `dns_record_missing` and the Domains sheet's Create the record.
+  `dns_record_writable` / `dns_record_missing` and the DNS record page's Create the record.
 - [`request-observability.md`](request-observability.md) — what a deployment served: ingress access
   logs, the 30-day request history (`requests.db`), trace context, the request readings, traffic alerts, the traffic replay before a cutover,
   security intel and blocking, container lifecycle events, availability and the Prometheus

@@ -13,10 +13,8 @@ import {
 import type { PackageInventory } from "@/lib/types"
 
 /**
- * The installed list's filter, read where the list is drawn and again in the
- * rail beside a package: the search is kept for the tab, the scope and the
- * order for good, so the rail shows the list as it was left and narrowing one
- * narrows the other.
+ * Returning from a package restores the list as it was left. The search
+ * lasts for the tab. Scope and order persist across visits.
  */
 export function usePackageFilter(inventory: PackageInventory | undefined) {
   const [query, setQuery] = useSessionState(PACKAGE_FILTER_KEYS.query, "")

@@ -32,8 +32,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ProductGlyph, buildMethodProduct, hasProductLogo } from "@/components/product-logo"
 import { BranchChip } from "@/components/git/marks"
-import { useProject } from "@/components/deploy/project-context"
-import { useStackState } from "@/components/deploy/stack/use-stack"
+import { useProject, type ProjectDetail } from "@/components/deploy/project-context"
+import { useStackState, useTemplateStack } from "@/components/deploy/stack/use-stack"
 import { projectCommand, useProjectVerbs } from "@/components/deploy/project-verbs"
 import { PROJECT_NAV, PROJECT_SETTINGS_NAV } from "@/components/shell/nav"
 import { useNavScope, type NavScope } from "@/components/shell/nav-scope"
@@ -318,6 +318,20 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
   )
 }
 
+/** Runs and comparisons open outside the project layout but keep its navigation. */
+export function useStandaloneProjectNav(projectId: number, project?: ProjectDetail) {
+  const stackOf = useTemplateStack(project?.deployment.sourceTemplate)
+  const stack = useStackState(projectId, Boolean(stackOf))
+  useProjectNavScope(
+    project && {
+      deployment: project.deployment,
+      name: project.project.name,
+      archived: Boolean(project.project.archivedAt),
+      stack: Boolean(stack.data),
+    },
+  )
+}
+
 /**
  * The rail's third level: inside Deployments, inside this project. It is
  * registered by the page because the three things the rail cannot read off
@@ -335,7 +349,7 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
  * answered for this project's stack, which is what earns the Stack page its
  * row.
  */
-export function useProjectNavScope(
+function useProjectNavScope(
   project:
     | {
         deployment: DeploymentSummary

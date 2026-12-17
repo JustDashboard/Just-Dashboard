@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useCallback, useMemo, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { DesktopDevice, Location, Pencil, Trash } from "@/components/icons"
@@ -12,7 +12,7 @@ import { decodeSegment } from "@/lib/route-params"
 import type { VPNView, WGInterface, WGPeer } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { DetailPage, useDetailTab, useSiblingSteps } from "@/components/detail-page"
+import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { InOut } from "@/components/in-out"
@@ -30,21 +30,11 @@ import { useHubSession } from "@/components/network/hub-session"
 
 import { ClientConfig } from "./client-config"
 import { EditPeer, KillSwitchFile, SiteVerify } from "./peer-actions"
-import { PeerRail } from "./peer-rail"
 import { PeerHistory, PeerTraffic, useHistory } from "./record"
 import { handshakeReading, killSwitchOffered, type HistoryWindow } from "./record-logic"
 import { IdentitySkeleton } from "./tunnel-identity"
 import { findingSentence } from "./tunnel-peers"
-import {
-  PEER_TABS,
-  drawnPeers,
-  findPeer,
-  peerFindings,
-  peerHref,
-  peerSegment,
-  tunnelHref,
-  type PeerTab,
-} from "./tunnel-reading"
+import { PEER_TABS, findPeer, peerFindings, tunnelHref, type PeerTab } from "./tunnel-reading"
 
 const LABEL: Record<PeerTab, string> = {
   overview: "Overview",
@@ -64,9 +54,7 @@ const VIEW = "pt-6"
  * behind it, and with no address to send anybody. A peer is a destination
  * with a way back to its tunnel now, on the shape a tunnel has
  * (`tunnel-page`): the line it opens on with its verbs, its views in the
- * address (`?tab=`), and from `xl` the tunnel's other peers beside it, so the
- * next one is one press away and Alt+↑ and Alt+↓ walk them. On a phone the
- * page is the one pane.
+ * address (`?tab=`), and the full width for the selected peer.
  *
  * Editing stays a small dialog over the page; removing it is a destructive
  * route and asks first.
@@ -84,17 +72,7 @@ export function PeerPage() {
     enabled: admin,
   })
   const tunnel = vpn.data?.wireguard.interfaces.find((t) => t.name === tunnelName)
-  const peers = useMemo(() => (tunnel ? drawnPeers(tunnel.peers, tunnel.alerts) : []), [tunnel])
-  const peer = findPeer(peers, segment)
-  const current = peer ? peerSegment(peer) : segment
-  const open = useCallback(
-    (key: string) => {
-      const next = findPeer(peers, key)
-      if (next) router.push(peerHref(tunnelName, next, tab))
-    },
-    [peers, router, tunnelName, tab],
-  )
-  const steps = useSiblingSteps(peers.map(peerSegment), current, open)
+  const peer = findPeer(tunnel?.peers ?? [], segment)
   const back = { href: tunnelHref(tunnelName), label: tunnelName }
   const name = peer ? peer.name || peer.address : segment
 
@@ -113,21 +91,8 @@ export function PeerPage() {
   return (
     <DetailPage
       name="Peer"
-      what="peer"
       stateKey="network.vpn.peer"
       refresh={vpn.refresh}
-      steps={steps}
-      rail={
-        <PeerRail
-          tunnel={tunnelName}
-          peers={peers}
-          alerts={tunnel?.alerts}
-          current={current}
-          loading={!vpn.data && !vpn.error}
-          error={!vpn.data ? vpn.error : undefined}
-          onRetry={vpn.refresh}
-        />
-      }
       back={back}
       title={name}
       identity={

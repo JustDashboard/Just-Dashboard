@@ -12,17 +12,15 @@ import {
   dnsChangeName,
   dnsEngineName,
   readDNSChange,
-  readDNSConnection,
   readDNSList,
   readDNSView,
-  type DNSConnection,
   type DNSServiceChange,
   type DNSServiceView,
 } from "@/lib/network/dns-services"
 import { Fact } from "@/components/fact-line"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { DetailPage, type Step } from "@/components/detail-page"
+import { DetailPage } from "@/components/detail-page"
 import { IconAction } from "@/components/icon-action"
 import {
   ArrowLeft,
@@ -46,15 +44,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useHubSession } from "@/components/network/hub-session"
 import { IdentityFacts } from "@/components/network/identity-facts"
-import { EngineRail } from "./engine-rail"
-import {
-  ENGINE_TABS,
-  ENGINE_TAB_NAME,
-  engineHref,
-  engineSibling,
-  engineTabOf,
-  type EngineTab,
-} from "./engine-views"
+import { ENGINE_TABS, ENGINE_TAB_NAME, engineTabOf, type EngineTab } from "./engine-views"
 import { DNSServiceConnectionForm } from "./service-connection"
 import { DNSServiceDHCP } from "./service-dhcp"
 import { DNSServiceFilters } from "./service-filters"
@@ -85,10 +75,7 @@ const BACK = { href: SERVICES, label: "DNS" }
  *   (who owns it, where it listens, what it forwards to), **Clients**,
  *   **Records**, **Queries**, **Filters**, **DHCP** and **Changes**, where a
  *   change is drafted and every retained review is listed. A review is part
- *   of that view (`?change=<id>`), so it has an address too;
- * - from `xl` the other engines beside it; Alt+↑ and Alt+↓ walk them and the
- *   view on screen goes with you. On a phone it is one pane that scrolls as a
- *   whole.
+ *   of that view (`?change=<id>`), so it has an address too.
  *
  * The connection's form stays a sheet: it is a small form. Every read here
  * is a private inventory, so the page is an administrator's.
@@ -130,12 +117,6 @@ function Engine({ account, id }: { account: number; id: string }) {
   const [opened, setOpened] = useState<EngineTab[]>([tab])
   if (!opened.includes(tab)) setOpened([...opened, tab])
 
-  const engines = usePoll(
-    async (signal) =>
-      readDNSList(await get(DNS_SERVICE_BASE, undefined, signal), readDNSConnection, 32),
-    30_000,
-    [account],
-  )
   const view = usePoll(
     async (signal) =>
       readDNSView(
@@ -171,7 +152,6 @@ function Engine({ account, id }: { account: number; id: string }) {
   const fresh = Boolean(view.data && !view.error)
   const refreshView = view.refresh
   const refreshHistory = history.refresh
-  const refreshEngines = engines.refresh
   const refresh = useCallback(() => {
     refreshView()
     refreshHistory()
@@ -199,18 +179,6 @@ function Engine({ account, id }: { account: number; id: string }) {
   useEffect(() => {
     if (change) reviewed.current?.scrollIntoView({ block: "start" })
   }, [change])
-
-  const list = engines.data ?? []
-  const go = (target?: DNSConnection) => target && router.push(engineHref(target.id, tab))
-  const at = list.findIndex((engine) => engine.id === id)
-  const previous: Step = {
-    disabled: list.length === 0 || at === 0,
-    run: () => go(engineSibling(list, id, -1)),
-  }
-  const next: Step = {
-    disabled: list.length === 0 || at === list.length - 1,
-    run: () => go(engineSibling(list, id, 1)),
-  }
 
   const disconnect = () => {
     if (!fresh || !connection || connection.ownership !== "connected" || !destructive || busy)
@@ -280,25 +248,11 @@ function Engine({ account, id }: { account: number; id: string }) {
   const changes = history.data ?? []
 
   return (
-    // The engine's whole page, rail and line included, as its specs find it:
-    // the window's height from `xl`, as the frame inside it asks for.
     <div data-slot="dns-engine" className="min-w-0 xl:h-full">
       <DetailPage
         name="DNS engine"
-        what="engine"
         stateKey="network.dns.engine"
         refresh={refresh}
-        steps={{ previous, next }}
-        rail={
-          <EngineRail
-            engines={list}
-            current={id}
-            tab={tab}
-            loading={!engines.data && !engines.error}
-            error={!engines.data ? engines.error : undefined}
-            onRetry={engines.refresh}
-          />
-        }
         back={BACK}
         title={connection?.name ?? "DNS engine"}
         actions={
@@ -475,7 +429,6 @@ function Engine({ account, id }: { account: number; id: string }) {
               onConnected={() => {
                 setEditing(false)
                 refresh()
-                refreshEngines()
               }}
             />
           )}
@@ -619,13 +572,8 @@ function Identity({
           />
         </span>
       }
-      // Three facts on the one line the waiting header holds. From `sm` they
-      // never wrap: beside the rail at 1280 the line is some 420px, which the
-      // three no longer fit at the type's size, and a second line under the
-      // name moved the views down when the read landed. The address is the
-      // fact that gives way, cut at its end and said whole behind the pointer;
-      // the engine and how it is changed are read whole. On a phone the
-      // header keeps its own single line and leaves off what does not fit.
+      // Keep the views in place as the address arrives. A long address
+      // yields space to the engine name and the connection's permissions.
       facts={
         <IdentityFacts className="sm:[&>span]:flex-nowrap">
           <Fact className="sm:shrink-0">

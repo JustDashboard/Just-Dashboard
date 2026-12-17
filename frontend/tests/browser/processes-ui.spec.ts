@@ -1323,30 +1323,23 @@ test("a kernel thread and a zombie are not offered signals they cannot take", as
   await expect(page).toHaveURL(/\/processes\/1$/)
 })
 
-// A process is a page of its own, and the table it was opened from stands
-// beside it: the next process is one press, Alt+↓ walks the list, and the
-// view on screen goes with the reader.
-test("a process's page keeps the table beside it and carries the view between processes", async ({
-  page,
-}) => {
+test("a process keeps its own address and Files view until the reader leaves", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/processes/4021")
-  const rail = page.getByRole("navigation", { name: "Processes" })
-  await expect(rail).toBeVisible()
-  await expect(rail.getByRole("link", { name: "node, PID 4021" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  )
+  await expect(page.getByRole("navigation", { name: "Processes" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) process$/ })).toHaveCount(0)
   await page.getByRole("tab", { name: /Files/ }).click()
   await expect(page).toHaveURL(/\/processes\/4021\?tab=files$/)
-  await rail.getByRole("link", { name: "nginx, PID 812" }).click()
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(page).toHaveURL("/processes/4021?tab=files")
+  await page.goto("/processes/812?tab=files")
   await expect(page).toHaveURL(/\/processes\/812\?tab=files$/)
   await expect(page.getByRole("tab", { name: /Files/ })).toHaveAttribute("aria-selected", "true")
   await expect(page.getByText("/var/log/nginx/access.log")).toBeVisible()
   await page.locator("body").click({ position: { x: 900, y: 10 } })
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/processes\/77\?tab=files$/)
+  await expect(page).toHaveURL("/processes/812?tab=files")
   await page.getByRole("link", { name: "Processes", exact: true }).click()
   await expect(page).toHaveURL(/\/processes$/)
 })
@@ -1925,8 +1918,8 @@ test("scheduled says what each schedule means and builds a new one in words", as
   await expect(editor.getByRole("button", { name: "Add job" })).toBeEnabled()
   await page.keyboard.press("Escape")
 
-  // A job opens its own page on its week and its command, with its verbs on
-  // its line and every schedule beside it; its runs are a view of their own.
+  // A job opens on its week and command, with actions in the header.
+  // Its runs are a view of their own.
   await jobs
     .getByRole("button", { name: /\/usr\/local\/bin\/backup/ })
     .first()
@@ -2235,7 +2228,7 @@ test("a PM2 application's logs are its own lensed stream, beside PM2's count of 
   // Errored, so there is no last start to read around.
   await expect(view.getByRole("button", { name: "Around the last start" })).toHaveCount(0)
 
-  // The view goes along to the next application; a cluster reads its first worker.
+  // A direct link to a cluster's Logs view opens its first worker.
   await page.goto("/processes/pm2/api?tab=logs")
   await expect.poll(() => logs.sockets.at(-1)?.get("source")).toBe("pm2:deploy/0/api")
   const around = view.getByRole("button", { name: "Around the last start" })
@@ -2377,7 +2370,7 @@ test.describe("a process on a phone", () => {
     await page.goto("/processes/812?tab=control")
     await expect(page.getByRole("navigation", { name: "Processes" })).toBeHidden()
     await expect(page.getByRole("link", { name: "Processes", exact: true })).toBeInViewport()
-    await expect(page.getByRole("button", { name: "Next process" })).toBeInViewport()
+    await expect(page.getByRole("button", { name: "Next process" })).toHaveCount(0)
     const sentence = page.getByText("systemd starts this process again when it exits.")
     await expect(sentence).toBeVisible()
     expect((await sentence.boundingBox())!.width).toBeGreaterThan(200)
@@ -2738,21 +2731,19 @@ test("cron disable updates its existing row and keeps keyboard focus on the togg
   expect(await button.evaluate((element) => element.isConnected)).toBe(true)
 })
 
-test("a timer's old sheet address opens its page, with the schedules beside it", async ({
-  page,
-}) => {
+test("a timer's old sheet address opens the timer alone", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/processes/scheduled?timer=certbot.timer")
   await expect(page).toHaveURL(/\/processes\/scheduled\/timers\/certbot\.timer$/)
   await expect(page.getByRole("dialog")).toHaveCount(0)
   const rail = page.getByRole("navigation", { name: "Schedules" })
-  await expect(rail.locator("[aria-current='page']").locator("..")).toContainText("certbot")
-  // Alt+↓ walks the schedules, soonest first, and the view goes with it.
+  await expect(rail).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^(Previous|Next) schedule$/ })).toHaveCount(0)
   await page.getByRole("tab", { name: "Runs" }).click()
   await page.locator("body").click({ position: { x: 900, y: 10 } })
   await page.keyboard.press("Alt+ArrowDown")
-  await expect(page).toHaveURL(/\/processes\/scheduled\/(cron|timers)\/[^?]+\?tab=runs$/)
+  await expect(page).toHaveURL("/processes/scheduled/timers/certbot.timer?tab=runs")
 })
 
 for (const surface of ["pm2", "services"] as const) {
@@ -3111,17 +3102,8 @@ test("one failed socket read leaves Network chosen once the server has measured 
   expect(asked.slice(before).every((q) => q.get("sort") === "network")).toBe(true)
 })
 
-// The rail on a process's page reads the same list the table does, and ranks
-// it the same way: a stored Network on a server that cannot read the network
-// is the table's fallback there too, not a ranking by a column nobody measured.
-test("the process page's rail ranks as the table does where the network is not read", async ({
-  page,
-}) => {
+test("a process detail does not request a second inventory", async ({ page }) => {
   await mockHost(page)
-  let unavailable = false
-  await page.route("**/api/v1/processes/inventory*", (route) =>
-    json(route, networkInventory(unavailable ? "unavailable" : "measured")),
-  )
   const row = processes.find((p) => p.pid === 4021)!
   await page.route("**/api/v1/processes/4021", (route) =>
     json(route, { ...row, listening: [], ...DETAIL[4021], history }),
@@ -3132,15 +3114,9 @@ test("the process page's rail ranks as the table does where the network is not r
     if (url.pathname.endsWith("/processes/inventory")) asked.push(url.searchParams)
   })
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/processes")
-  await page.locator("[aria-label='Resource']").getByRole("radio", { name: "Network" }).click()
-  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("network")
-  unavailable = true
   await page.goto("/processes/4021")
-  // Automatic's pick on this host is the disk, as the table would rank it.
-  await expect(page.getByText(/highest disk I\/O/)).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText(/highest network/)).toHaveCount(0)
-  await expect.poll(() => asked.at(-1)?.get("sort")).toBe("io")
+  await expect(page.getByRole("tab", { name: /Files/ })).toBeVisible()
+  expect(asked).toEqual([])
 })
 
 test("Network says it is measuring until the second reading", async ({ page }) => {
@@ -3231,9 +3207,9 @@ test("a process's page reads its network once the server has measured it", async
 // its box with the heaviest figures a process shows, a process holding GPU
 // memory included, and every line is one height.
 for (const [label, size, gpuMemory] of [
-  ["beside the rail", { width: 1440, height: 900 }, 0],
+  ["on a desktop", { width: 1440, height: 900 }, 0],
   ["on a phone", { width: 390, height: 844 }, 0],
-  ["beside the rail holding GPU memory", { width: 1440, height: 900 }, 23.9 * 1024 ** 3],
+  ["on desktop holding GPU memory", { width: 1440, height: 900 }, 23.9 * 1024 ** 3],
   ["on a phone holding GPU memory", { width: 390, height: 844 }, 23.9 * 1024 ** 3],
 ] as const) {
   test(`a process's five readings are whole ${label}`, async ({ page }) => {
@@ -3280,10 +3256,7 @@ for (const [label, size, gpuMemory] of [
     for (const figure of ["312.4%", "846.2", "813.0", "1,019"]) {
       await expect(readings).toContainText(figure)
     }
-    if (size.width === 1440) {
-      // The rail is beside it, so the row has the page's width less the rail's.
-      await expect(page.getByPlaceholder("Name, PID, user or owner")).toBeVisible()
-    }
+    await expect(page.getByPlaceholder("Name, PID, user or owner")).toHaveCount(0)
     const cut = await readings.evaluate((grid) =>
       [...grid.querySelectorAll<HTMLElement>("[data-slot='reading-line'] *")]
         .filter((el) => el.scrollWidth > el.clientWidth + 0.5 && el.textContent?.trim())

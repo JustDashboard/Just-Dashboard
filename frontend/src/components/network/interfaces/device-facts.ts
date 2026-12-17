@@ -2,7 +2,7 @@ import { plural } from "@/lib/format"
 import type { AuditEntry, NetworkLink } from "@/lib/types"
 
 /**
- * What the Interfaces list, a device's page and its rail all say about a
+ * What the Interfaces list and a device's page say about a
  * device, kept apart from React so it is tested in `bun test src`: where a
  * device's page is, what state it is in, which group it is listed under,
  * which views its page has, what it is wired to and what was done to it.
@@ -103,7 +103,6 @@ function matcher(query: string) {
 /**
  * The devices as the list draws them: each in the first group that takes it,
  * the hidden groups only under Everything or a search, empty groups left out.
- * The rail beside a device walks the same order.
  */
 export function groupDevices(
   links: NetworkLink[],

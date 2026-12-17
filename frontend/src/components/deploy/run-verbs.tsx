@@ -13,7 +13,8 @@ import {
   StopCircle,
 } from "@/components/icons"
 import type { Capability, DeploymentEngineRun, DeploymentRelease } from "@/lib/types"
-import type { Verb } from "@/components/verbs"
+import type { Verb, VerbSpec } from "@/components/verbs"
+import { comparisonHref } from "@/components/deploy/comparison-address"
 import { isCancellable, isRetryable } from "@/components/deploy/vocabulary"
 
 /** What pressing each of a run's own verbs does, supplied by the surface that draws them. */
@@ -30,10 +31,7 @@ export type RunVerbHandlers = {
 
 /** What pressing each of a release's verbs does. */
 export type ReleaseVerbHandlers = {
-  /** The release against the one before it — what this release changed. */
-  changes: (release: DeploymentRelease) => void
-  /** The release against the live one. */
-  compare: (release: DeploymentRelease) => void
+  onCompare?: () => void
   rollback: (release: DeploymentRelease) => void
   pin: (release: DeploymentRelease) => void
   /** Offered for a staging release: into production, as the same image. */
@@ -144,28 +142,38 @@ export function runVerbs({
 /** The verbs of the release a run made, under that release's name. */
 export function releaseVerbs({
   release,
+  runId,
   liveReleaseId,
   can,
   working,
   on,
 }: {
   release?: DeploymentRelease
+  /** Set only on a run page, for the comparison’s way back. */
+  runId?: number
   liveReleaseId?: number
   can: (capability: Capability) => boolean
   working?: RunVerbKey
   on: ReleaseVerbHandlers
-}): Verb[] {
+}): VerbSpec[] {
   if (!release) return []
   const isLive = release.id === liveReleaseId
   const group = `Release #${release.number}`
-  const verbs: Verb[] = []
+  const verbs: VerbSpec[] = []
+  const scope = { projectId: release.projectId, environmentId: release.environmentId, runId }
   if (release.predecessorReleaseId) {
     verbs.push({
       key: "changes",
       label: "What changed in this release",
       icon: Notes,
       group,
-      run: () => on.changes(release),
+      href: comparisonHref({
+        ...scope,
+        fromReleaseId: release.predecessorReleaseId,
+        releaseId: release.id,
+      }),
+      internal: true,
+      onNavigate: on.onCompare,
     })
   }
   if (!isLive && liveReleaseId) {
@@ -174,7 +182,9 @@ export function releaseVerbs({
       label: "Compare with live",
       icon: ArrowLeftRight,
       group,
-      run: () => on.compare(release),
+      href: comparisonHref({ ...scope, fromReleaseId: release.id, releaseId: liveReleaseId }),
+      internal: true,
+      onNavigate: on.onCompare,
     })
   }
   // Promoting changes production, so it takes what deploying production takes.

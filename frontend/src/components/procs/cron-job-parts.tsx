@@ -43,11 +43,10 @@ const DAY = 24 * 3600_000
  * cron logged for it — cron's log narrowed to this line's command, which is
  * how cron names a job in its log (Runs).
  *
- * It was a sheet until 0.9.0; a schedule is a page with `?tab=` and the
- * schedules beside it now, as a service and a process are. The package files'
- * lines open here too, without verbs, since their package owns them; one that
- * steps aside for systemd (`deferredToSystemd`) says so first and links the
- * timer that does its work.
+ * A schedule was a sheet until 0.9.0. Its page keeps the view in `?tab=`.
+ * Lines from package files open here too. Their package owns them, so there
+ * are no editing commands. When a line defers to systemd (`deferredToSystemd`),
+ * the page links to the timer that does its work.
  */
 export function CronJobOverview({
   job,

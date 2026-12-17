@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockOverview, mockProxy, user } from "./proxy-fixtures"
 import { noRequestRecord } from "./fixtures/proxy/insights"
-import { overviewErrors, overviewRequests, overviewSites } from "./fixtures/proxy/overview"
+import {
+  overviewChanges,
+  overviewErrors,
+  overviewRequests,
+  overviewSites,
+} from "./fixtures/proxy/overview"
 import { risen } from "./risen"
 
 /**
@@ -332,6 +337,9 @@ test("on a phone a card says its state under its name, and nothing runs off the 
 test("the certificates that want the reader first stand beside what was changed", async ({
   page,
 }) => {
+  // Hold the clock at the snapshot, even if an earlier spec loaded it an hour ago.
+  const latest = Date.parse(overviewChanges.entries[0].ts)
+  await page.clock.setFixedTime(new Date(latest + 14 * 60_000))
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockOverview(page)
   await page.goto("/proxy")
@@ -359,7 +367,7 @@ test("the certificates that want the reader first stand beside what was changed"
   await expect(changes).toHaveCount(5)
   await expect(changes.filter({ hasText: "api.example.com" })).toContainText("Failed · 409")
   // A change is dated to the minute, not the second.
-  await expect(changes.nth(0).getByText(/^\d+m ago$/)).toBeVisible()
+  await expect(changes.nth(0).getByText("14m ago", { exact: true })).toBeVisible()
   // The two lists are drawn as one kind of row: a change stands level with
   // the certificate beside it (a mono name stood 2px over the line it was in).
   await risen(page)

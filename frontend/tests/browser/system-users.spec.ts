@@ -350,34 +350,27 @@ test.describe("an account", () => {
     await expect(page).toHaveURL(/\/system-users\/user\/ion$/)
   })
 
-  test("the accounts stand beside it, and the view goes with you", async ({ page }) => {
+  test("Settings stays on the selected account with the list one step back", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await open(page, "/system-users/user/ion?tab=settings")
     const rail = page.locator("[data-slot='account-rail']")
-    await expect(rail).toBeVisible()
-    await expect(rail.locator("[data-workspace-item]")).toHaveCount(7)
-    await expect(rail.locator("[aria-current='page']")).toHaveAttribute("aria-label", "ion")
-    // Root leads, as it does on the list.
-    await expect(rail.locator("[data-workspace-item]").first()).toHaveAttribute(
-      "aria-label",
-      "root",
-    )
-    await rail.getByRole("link", { name: "deploy", exact: true }).click()
-    await expect(page).toHaveURL(/\/system-users\/user\/deploy\?tab=settings$/)
-    await expect(rail.locator("[aria-current='page']")).toHaveAttribute("aria-label", "deploy")
+    await expect(page.getByLabel("Full name")).toBeVisible()
+    await expect(rail).toHaveCount(0)
+    await expect(page.getByRole("button", { name: /^(Previous|Next) account$/ })).toHaveCount(0)
     await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/system-users\/user\/ubuntu\?tab=settings$/)
-    await page.getByRole("button", { name: "Previous account" }).click()
-    await expect(page).toHaveURL(/\/system-users\/user\/deploy\?tab=settings$/)
+    await expect(page).toHaveURL("/system-users/user/ion?tab=settings")
+    await page.getByRole("main").getByRole("link", { name: "System users", exact: true }).click()
+    await expect(page).toHaveURL("/system-users")
   })
 
-  test("the rail is narrowed by the list's own search", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
+  test("an account opens without requesting the other accounts", async ({ page }) => {
+    const inventory: string[] = []
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/v1/system-users/") inventory.push(request.url())
+    })
     await open(page, "/system-users/user/ion")
-    const rail = page.locator("[data-slot='account-rail']")
-    await rail.getByLabel("Search the accounts").fill("docker")
-    await expect(rail.locator("[data-workspace-item]")).toHaveCount(2)
-    await expect(rail).toContainText("2 of 7")
+    await expect(page.locator("[data-slot=host-identity]")).toContainText("ion")
+    expect(inventory).toEqual([])
   })
 
   test("a bare `!` offers a password, never an Unlock that cannot work", async ({ page }) => {
@@ -1176,30 +1169,25 @@ test.describe("a group", () => {
     await expect(page).toHaveURL(/\/system-users\/groups$/)
   })
 
-  test("the groups stand beside it, and the view goes with you", async ({ page }) => {
+  test("a group keeps the Members view and its own address", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await open(page, "/system-users/groups/docker?tab=members")
     const rail = page.locator("[data-slot='group-rail']")
-    await expect(rail).toBeVisible()
-    await expect(rail.locator("[data-workspace-item]")).toHaveCount(4)
-    await expect(rail.locator("[aria-current='page']")).toHaveAttribute("aria-label", "docker")
+    await expect(page.getByRole("tab", { name: /^Members/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await expect(rail).toHaveCount(0)
+    await expect(page.getByRole("button", { name: /^(Previous|Next) group$/ })).toHaveCount(0)
     await page.keyboard.press("Alt+ArrowDown")
-    await expect(page).toHaveURL(/\/system-users\/groups\/lxd\?tab=members$/)
-    await rail.getByRole("link", { name: "developers", exact: true }).click()
-    await expect(page).toHaveURL(/\/system-users\/groups\/developers\?tab=members$/)
-    await page.getByRole("button", { name: "Previous group" }).click()
-    await expect(page).toHaveURL(/\/system-users\/groups\/sudo\?tab=members$/)
-    // The switch the list has for what packages made is the rail's too.
-    await rail.getByRole("button", { name: "System groups" }).click()
-    await expect(rail.locator("[data-workspace-item]")).toHaveCount(12)
+    await expect(page).toHaveURL("/system-users/groups/docker?tab=members")
   })
 
-  test("a group opened from outside the list is pinned over it", async ({ page }) => {
+  test("a group outside the list opens directly", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await open(page, "/system-users/groups/adm")
     const rail = page.locator("[data-slot='group-rail']")
-    await expect(rail.locator("[data-workspace-item]")).toHaveCount(5)
-    await expect(rail.locator("[data-workspace-item]").first()).toHaveAttribute("aria-label", "adm")
+    await expect(rail).toHaveCount(0)
     await expect(page.locator("[data-slot='host-identity']")).toContainText("Reads the system logs")
   })
 
@@ -1401,7 +1389,7 @@ test.describe("on a phone", () => {
     await open(page, "/system-users/user/ion")
     await expect(page.locator("[data-slot='account-rail']")).toBeHidden()
     await expect(page.getByRole("tab", { name: "History" })).toBeInViewport()
-    await expect(page.getByRole("button", { name: "Next account" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Next account" })).toHaveCount(0)
     await page.getByRole("tab", { name: "Settings" }).click()
     await page.getByLabel("Full name").fill("Ion P.")
     await expect(saveBar(page)).toBeInViewport()

@@ -60,7 +60,7 @@ const WIDTHS = { md: "max-w-xl", lg: "max-w-2xl", xl: "max-w-3xl" } as const
  *
  * `position="viewport"` (the default) floats over the content area, centred on
  * it; `sticky` holds to the foot of the column it is in, for a column that
- * shares the area with something beside it (a rail of siblings).
+ * shares the area with something beside it (a section index).
  */
 export function FloatingBar({
   headline,

@@ -11,8 +11,7 @@ import type { DbActivity } from "@/components/database/ops/performance-types"
 /**
  * How one session is drawn, for the Sessions view and for a session's own
  * page: its figure, the program it is, and who it is. They are one file so
- * that a session reads the same in the list, in the rail beside a session
- * and on the page.
+ * that a session reads the same in the list and on its page.
  */
 
 /** What a session's figure measures, said for the pointer and for a reader who cannot see the state beside it. */

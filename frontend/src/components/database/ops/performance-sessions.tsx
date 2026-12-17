@@ -92,7 +92,7 @@ const isState = (value: string): value is DbSessionStatus =>
  * came for, so they are folded under the list. A session held up names the
  * one it is behind, and that one says how many it holds; pressing either
  * opens the other. A session opens as a page of its own
- * (`performance-session`), with this list beside it.
+ * (`performance-session`).
  *
  * Stopping a statement and ending a session change no data, so they are
  * offered on a protected connection too — to a role that may remove things.
@@ -109,8 +109,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
   const router = useRouter()
   const [frame, width] = useColumnWidth<HTMLDivElement>()
   const wide = width >= TABLE_FROM
-  // The filter and the fold are kept under the keys a session's page reads:
-  // the rail beside a session is this list as it was left.
+  // Keep this tab's search and the idle group's fold on return from a session.
   const [filter, setFilter] = useSessionState(sessionsFilterKey(id), "")
   const [idleOpen, setIdleOpen] = useViewState(sessionsIdleKey(id), false)
 
@@ -123,8 +122,7 @@ function Sessions({ activity }: { activity: PollState<DbActivityResponse> }) {
   const counts = useMemo(() => countByState(sessions ?? []), [sessions])
   const ordered = useMemo(() => orderSessions(sessions ?? []), [sessions])
   const longest = useMemo(() => longestRunning(sessions ?? []), [sessions])
-  // The state the list is narrowed to goes with the reader: the rail beside
-  // a session is the same list.
+  // Carry the selected state for the link back.
   const openSession = (pid: string) => router.push(sessionHref(id, pid, { state }))
 
   const stopping = useStops(activity.refresh)

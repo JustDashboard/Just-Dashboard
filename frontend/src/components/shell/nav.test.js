@@ -209,6 +209,7 @@ test("an item's page lights the row it was opened from", () => {
     ["/network", "/network/vpn/wg0", "VPN"],
     ["/network", "/network/connections/203.0.113.9", "Connections"],
     ["/proxy", "/proxy/sites/example.com", "Sites"],
+    ["/proxy", "/proxy/new", "Sites"],
     ["/proxy", "/proxy/ports/443", "Ports"],
   ]
   for (const [section, pathname, title] of cases) {

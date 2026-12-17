@@ -20,7 +20,7 @@ export const TONE_TEXT: Record<Tone, string> = {
 
 /**
  * A group as a tile: the section's own glyph, with its carrying state in the corner
- * the way a unit's is in the services rail, so a list of groups reads green,
+ * the way a unit's is in the services list, so a list of groups reads green,
  * grey and red before a name is read.
  */
 export function EgressMark({

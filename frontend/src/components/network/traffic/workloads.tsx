@@ -17,9 +17,11 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, imageProduct, processProduct } from "@/components/product-logo"
 import { RankList, type RankItem } from "@/components/rank-list"
 import { Row, RowList } from "@/components/row-list"
+import { SearchInput } from "@/components/search-input"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { latencyWords } from "@/lib/latency-words"
 import { millis } from "@/lib/network/traffic"
+import { useSessionState } from "@/lib/view-state"
 import { containerHref } from "./address"
 import { WINDOW_WORDS, isRange, type RecordedWindow, type TrafficSpan } from "./span"
 import { Button } from "@/components/ui/button"
@@ -102,6 +104,7 @@ export function TrafficWorkloads({
           refresh={containers.refresh}
           words={`in ${WINDOW_WORDS[range]}${isRange(span) ? " (covers the range)" : ""}`}
           range={range}
+          span={span}
         />
       </div>
       <StaleNotice
@@ -243,7 +246,7 @@ function Reading({
           )}
         </div>
         {note && (
-          <div className="flex h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground">
+          <div className="flex h-7 min-w-0 items-center gap-3 text-hint text-muted-foreground pointer-coarse:h-11">
             {note}
           </div>
         )}
@@ -347,6 +350,7 @@ function ContainerReading({
   refresh,
   words,
   range,
+  span,
 }: {
   data?: ContainerTraffic
   error?: Error
@@ -354,24 +358,33 @@ function ContainerReading({
   /** The window the total covers, as the head says it. */
   words: string
   range: RecordedWindow
+  span: TrafficSpan
 }) {
   const router = useRouter()
+  const [query, setQuery] = useSessionState("network.traffic.containers.query", "")
+  const needle = query.trim().toLowerCase()
   const all = data?.containers ?? []
-  const ranked = [...all].sort((a, b) => b.rxBytes + b.txBytes - (a.rxBytes + a.txBytes))
-  const moved = ranked.filter((c) => c.rxBytes + c.txBytes > 0)
-  const named = moved.slice(0, SHOWN)
-  const total = sum(moved, (c) => c.rxBytes + c.txBytes)
+  // Search includes quiet containers. The total and the shares always
+  // describe the whole window, even when a single name matches.
+  const total = sum(all, (c) => c.rxBytes + c.txBytes)
+  const ranked = all
+    .filter((c) => c.name.toLowerCase().includes(needle))
+    .sort((a, b) => b.rxBytes + b.txBytes - (a.rxBytes + a.txBytes))
+  const named = (needle ? ranked : ranked.filter((c) => c.rxBytes + c.txBytes > 0)).slice(0, SHOWN)
   // Any number of containers fits a menu; a list of five holds a handful.
-  const listing = all.length > named.length && (
+  const listing = ranked.length > named.length && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="xs" variant="outline">
-          Show all {all.length}
+        <Button size="xs" variant="outline" data-workspace-item="container-menu">
+          Show all {ranked.length}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-72 min-w-56 overflow-y-auto">
         {ranked.map((c) => (
-          <DropdownMenuItem key={c.name} onSelect={() => router.push(containerHref(c.name, range))}>
+          <DropdownMenuItem
+            key={c.name}
+            onSelect={() => router.push(containerHref(c.name, range, span))}
+          >
             <ProductGlyph id={imageProduct(c.name)} className="size-3.5" />
             <span className="min-w-0 truncate">{c.name}</span>
             <span className="numeric ml-auto pl-3 text-hint text-muted-foreground">
@@ -389,9 +402,7 @@ function ContainerReading({
       figure={
         data?.recording && (
           <span className="numeric flex items-center gap-1 text-hint text-muted-foreground">
-            <span className="font-medium text-foreground">
-              {bytes(sum(data.containers, (c) => c.rxBytes + c.txBytes))}
-            </span>
+            <span className="font-medium text-foreground">{bytes(total)}</span>
             {words}
           </span>
         )
@@ -403,19 +414,37 @@ function ContainerReading({
           <TextShimmer>Reading the recorded traffic…</TextShimmer>
         ) : !data.recording ? (
           "Nothing is recorded: the metrics retention is zero (JD_METRICS_RETENTION), so no container’s traffic is kept."
+        ) : needle && named.length === 0 ? (
+          "No container matches."
         ) : named.length === 0 ? (
           "No container moved anything."
         ) : undefined
       }
-      note={listing && <span className="ml-auto">{listing}</span>}
+      note={
+        <>
+          {data?.recording && (all.length > 0 || query) && (
+            <SearchInput
+              dense
+              clearable
+              data-workspace-search=""
+              aria-label="Search containers"
+              placeholder="Container name"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          )}
+          {listing && <span className="ml-auto shrink-0">{listing}</span>}
+        </>
+      }
       items={named.map((c) => ({
         key: c.name,
+        workspaceItem: `container:${c.name}`,
         label: c.name,
         mark: <ProductGlyph id={imageProduct(c.name)} className="size-3.5" />,
         hint: `↓ ${rate(c.rxRate)} ↑ ${rate(c.txRate)}`,
         value: bytes(c.rxBytes + c.txBytes),
         share: total > 0 ? (c.rxBytes + c.txBytes) / total : undefined,
-        href: containerHref(c.name, range),
+        href: containerHref(c.name, range, span),
       }))}
     />
   )

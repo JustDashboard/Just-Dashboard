@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { Warning } from "@/components/icons"
 import { SourcePull } from "@/components/git/glyphs"
 import { duration, relativeTime } from "@/lib/format"
@@ -9,17 +9,14 @@ import { cn } from "@/lib/utils"
 import type { DeploymentPreview } from "@/lib/types"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { FormFact, FormFacts, FormNote } from "@/components/form"
-import { StepArrows, stepCommands, useSiblingSteps } from "@/components/detail-page"
 import { BackLink } from "@/components/page"
-import { Rail, RailLine, RailName, RailRow } from "@/components/rail"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { VerbBar } from "@/components/verbs"
-import { Workspace } from "@/components/workspace/workspace"
+import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useProject } from "@/components/deploy/project-context"
 import {
   RunStatus,
-  humanize,
   isActiveRun,
   runDurationSeconds,
   runTitle,
@@ -32,7 +29,6 @@ import {
   PreviewTags,
   isolationOf,
   previewAddress,
-  previewHref,
   usePreviewRuns,
   usePreviewVerbs,
 } from "@/components/deploy/settings/automation/previews"
@@ -45,8 +41,7 @@ import {
  *
  * It was a sheet over the Automation settings until 0.9.22, with no address
  * to send anybody. It is a page in the project's frame now, with the way back
- * to Automation, and from `xl` the project's other previews beside it as a
- * rail, so the next one is one press away. On a phone it is the one pane.
+ * to Automation. The preview and its runs use the full width.
  * Setting its own variables stays a sheet: that is a small form.
  */
 export function PreviewPage() {
@@ -58,8 +53,7 @@ export function PreviewPage() {
   const source = sourceHint(project.configuration?.source, project.detail.deployment)
   const { verbsFor, variables } = usePreviewVerbs(projectId, automation, source)
   const { previews, approvals, triggers } = automation
-  const list = previews.data ?? []
-  const preview = list.find((one) => one.id === id)
+  const preview = previews.data?.find((one) => one.id === id)
   const back = `/deploy/${projectId}/settings/automation#previews`
   const triggerOf = (trigger: number) => triggers.data?.find((one) => one.id === trigger)
   const approvalOf = (one: DeploymentPreview) =>
@@ -67,100 +61,45 @@ export function PreviewPage() {
       (approval) =>
         approval.triggerId === one.triggerId && approval.providerRef === one.providerRef,
     )
-  const router = useRouter()
-  // The arrows and Alt+↑/↓ walk the rail's previews, as on every detail page;
-  // on a phone, where the rail is not drawn, they are the way to the next.
-  const steps = useSiblingSteps(
-    list.map((one) => one.id),
-    preview?.id,
-    (next) => router.push(previewHref(projectId, next)),
-  )
 
   return (
-    <Workspace
-      name="Preview"
-      stateKey="deploy.preview"
-      refresh={previews.refresh}
-      commands={stepCommands("preview", steps)}
-    >
-      <div className="grid min-w-0 items-start gap-x-6 gap-y-4 xl:grid-cols-[auto_minmax(0,1fr)]">
-        {/* The item before the rail in the document, the rail first on screen. */}
-        <div className="min-w-0 space-y-6 xl:col-start-2 xl:row-start-1">
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <p className="text-hint text-muted-foreground">
-              <BackLink href={back}>Automation</BackLink>
-            </p>
-            <StepArrows what="preview" previous={steps.previous} next={steps.next} />
-          </div>
-          {previews.error && !previews.data ? (
-            <ErrorState error={previews.error} onRetry={previews.refresh} retryable />
-          ) : !previews.data ? (
-            <ChoiceListSkeleton rows={3} />
-          ) : !preview ? (
-            <EmptyState
-              icon={SourcePull}
-              title="No such preview"
-              description="It was removed when its pull request closed, or the link names one this project never had."
-              action={
-                <Link
-                  href={back}
-                  className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
-                >
-                  Back to Automation
-                </Link>
-              }
-            />
-          ) : (
-            <PreviewDetail
-              key={preview.id}
-              projectId={projectId}
-              preview={preview}
-              author={preview.author ?? approvalOf(preview)?.author}
-              revision={preview.revision ?? approvalOf(preview)?.revision}
-              trigger={triggerOf(preview.triggerId)}
-              verbs={verbsFor(preview)}
-            />
-          )}
+    <Workspace name="Preview" stateKey="deploy.preview" refresh={previews.refresh}>
+      <div className="min-w-0 space-y-6">
+        <div className="flex items-center justify-between gap-2 text-hint text-muted-foreground">
+          <BackLink href={back}>Automation</BackLink>
+          <span className="max-sm:hidden">
+            <WorkspaceHelp />
+          </span>
         </div>
-        <Rail
-          slot="preview-rail"
-          label="Preview environments"
-          className="xl:sticky xl:top-4 xl:col-start-1 xl:row-start-1 xl:max-h-[calc(100dvh-12rem)] xl:self-start"
-          caption={
-            !previews.data && !previews.error
-              ? "Reading the previews…"
-              : `${list.length} ${list.length === 1 ? "preview" : "previews"}`
-          }
-          rows={list}
-          keyOf={(one) => String(one.id)}
-          current={(one) => one.id === id}
-          loading={previews.loading && !previews.data}
-          error={previews.data ? undefined : (previews.error ?? undefined)}
-          onRetry={previews.refresh}
-          row={(one, on) => (
-            <RailRow
-              item={String(one.id)}
-              name={one.environmentSlug}
-              label={`${one.environmentSlug}, PR #${one.providerRef}`}
-              current={on}
-              href={previewHref(projectId, one.id)}
-              quiet={one.state !== "open"}
-              mark={
-                <AuthorFace
-                  login={one.author ?? approvalOf(one)?.author}
-                  trigger={triggerOf(one.triggerId)}
-                />
-              }
-            >
-              <RailName current={on} mono>
-                {one.environmentSlug}
-              </RailName>{" "}
-              <RailLine>
-                PR #{one.providerRef} · {humanize(one.state)}
-              </RailLine>
-            </RailRow>
-          )}
-        />
+        {previews.error && !previews.data ? (
+          <ErrorState error={previews.error} onRetry={previews.refresh} retryable />
+        ) : !previews.data ? (
+          <ChoiceListSkeleton rows={3} />
+        ) : !preview ? (
+          <EmptyState
+            icon={SourcePull}
+            title="No such preview"
+            description="It was removed when its pull request closed, or the link names one this project never had."
+            action={
+              <Link
+                href={back}
+                className="rounded-sm text-body font-medium text-brand focus-ring hover:underline"
+              >
+                Back to Automation
+              </Link>
+            }
+          />
+        ) : (
+          <PreviewDetail
+            key={preview.id}
+            projectId={projectId}
+            preview={preview}
+            author={preview.author ?? approvalOf(preview)?.author}
+            revision={preview.revision ?? approvalOf(preview)?.revision}
+            trigger={triggerOf(preview.triggerId)}
+            verbs={verbsFor(preview)}
+          />
+        )}
         {variables}
       </div>
     </Workspace>

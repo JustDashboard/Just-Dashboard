@@ -63,7 +63,7 @@ export function RedisAccess() {
   const [creating, setCreating] = useState(false)
   const [frame, width] = useColumnWidth<HTMLDivElement>()
   const show = (param("show") || "") as AclShow
-  // The rail beside a user's page holds the same users this chip does.
+  // Remember the chip for the link back from a user.
   useAccessFilterFrom(id, show)
   const acl = usePoll(
     (signal) =>

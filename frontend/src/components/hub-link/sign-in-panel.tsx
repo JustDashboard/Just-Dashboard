@@ -45,6 +45,7 @@ type Grant = NonNullable<NonNullable<HubLinkStatus["admin"]>["grants"]>[number]
  * command is an outline button, as stopping is.
  */
 export function SignInPanel({
+  active,
   status,
   hubName,
   idle = false,
@@ -53,6 +54,7 @@ export function SignInPanel({
   onRemove,
   className,
 }: {
+  active: boolean
   status: HubLinkStatus
   hubName: string
   idle?: boolean
@@ -95,6 +97,7 @@ export function SignInPanel({
         <Mine grant={signIn.mine} hubName={hubName} me={me} onRevoke={onRevoke} />
       ) : (
         <Allow
+          active={active}
           users={signIn.users}
           hubName={hubName}
           me={me}
@@ -140,27 +143,22 @@ function Costs({ hubName, me }: { hubName: string; me: string }) {
   )
 }
 
-function Allow({
-  users,
-  hubName,
-  me,
-  totp,
-  onAllow,
-}: {
+type GrantForm = {
   users: string[]
   hubName: string
   me: string
   totp: boolean
   onAllow: (hubUser: string, password: string, code: string) => Promise<void>
-}) {
-  const [hubUser, setHubUser] = useState(users.length === 1 ? users[0] : "")
-  const [password, setPassword] = useState("")
-  const [code, setCode] = useState("")
+}
+
+// The request and its result belong to the account. Credentials live only
+// in the visible form, which unmounts as soon as the reader changes tabs.
+function Allow({ active, users, hubName, me, totp, onAllow }: GrantForm & { active: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const submit: GrantForm["onAllow"] = async (hubUser, password, code) => {
+    if (busy) return
     setBusy(true)
     setError(undefined)
     try {
@@ -175,6 +173,35 @@ function Allow({
     }
   }
 
+  return active ? (
+    <AllowForm
+      users={users}
+      hubName={hubName}
+      me={me}
+      totp={totp}
+      onAllow={submit}
+      busy={busy}
+      error={error}
+    />
+  ) : null
+}
+
+function AllowForm({
+  users,
+  hubName,
+  me,
+  totp,
+  onAllow,
+  busy,
+  error,
+}: GrantForm & { busy: boolean; error?: string }) {
+  const [hubUser, setHubUser] = useState(users.length === 1 ? users[0] : "")
+  const [password, setPassword] = useState("")
+  const [code, setCode] = useState("")
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    void onAllow(hubUser, password, code)
+  }
   return (
     <form onSubmit={submit} className="flex min-w-0 flex-col gap-6">
       <Costs hubName={hubName} me={me} />
@@ -193,7 +220,7 @@ function Allow({
                 {users[0]}
               </output>
             ) : (
-              <Select value={hubUser} onValueChange={setHubUser}>
+              <Select value={hubUser} onValueChange={setHubUser} disabled={busy}>
                 <SelectTrigger id="hub-signin-user" className="w-full">
                   <SelectValue placeholder="Choose a hub user" />
                 </SelectTrigger>
