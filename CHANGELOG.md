@@ -4,6 +4,30 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.26 — 17 December 2026
+
+**More room for details and guided setup**
+
+Open an item with the full page to work in. Review a new proxy site or a backup import before committing, and reopen a deployment comparison from its link.
+
+### Added
+
+- Reopen a comparison between two releases
+  - Copy the comparison page address to return to the same project, environment and pair of releases.
+
+### Changed
+
+- Give the selected item the full width of the page
+  - Process, package, account, database, network, proxy, backup and deployment details no longer repeat the list alongside the item. Use Back to return to the list and pick another item. The previous and next arrows and their Alt shortcuts are gone.
+- Review a new proxy site in three steps
+  - Starting from scratch or copying a site opens a dedicated page. Choose what to serve, set the address and routing, then check the server preview before saving.
+- Choose how to handle backup copies before importing
+  - Open Import from Backups to select a destination and browse the available backups. Review the selected archives and choose whether to keep local copies before importing.
+- See what Just Hub can do on this server
+  - The Hub page shows current grants and separates activity, permissions, personal sign-in and shared data. Administrative controls remain limited to administrators.
+- Keep column headings in sight while reading the audit log
+  - On wide screens the records scroll together with the page, with the column headings pinned above them.
+
 ## 0.9.25 — 17 December 2026
 
 **Start with Essentials and add features as you go**
