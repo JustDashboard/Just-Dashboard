@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { errorMessage, post } from "@/lib/api"
 import type { SitePreview, SiteSpec, SitePreflight } from "@/lib/types"
 import { sendableSpec } from "@/components/proxy/site-save"
@@ -64,11 +64,64 @@ export function useSiteReview(
 
   const current = <T>(answer?: Result<T>) =>
     answer?.spec === spec && answer.attempt === attempt ? answer : undefined
+  const rendered = current(file)
+  const checked = current(checks)
   return {
-    preview: current(file)?.value,
-    preflight: current(checks)?.value,
-    previewError: current(file)?.error,
-    preflightError: current(checks)?.error,
+    checking:
+      loaded &&
+      !!spec.name &&
+      spec.domains.length > 0 &&
+      !rendered?.error &&
+      !checked?.error &&
+      (!rendered || !checked),
+    preview: rendered?.value,
+    preflight: checked?.value,
+    previewError: rendered?.error,
+    preflightError: checked?.error,
     retry: () => setAttempt((n) => n + 1),
   }
+}
+
+/**
+ * Settings can receive Ctrl+S in the debounce after an edit. Keep that one
+ * request only for the exact draft under review. A different draft, a
+ * blocked check or leaving the form must never trigger a later save.
+ */
+export function useSiteSaveKey({
+  spec,
+  ignore,
+  blocked,
+  checking,
+  ready,
+  save,
+}: {
+  spec: SiteSpec
+  ignore: boolean
+  blocked: boolean
+  checking: boolean
+  ready: boolean
+  save: () => void
+}) {
+  const pending = useRef<SiteSpec | null>(null)
+  const submit = useEffectEvent(save)
+  const enabled = !ignore && !blocked
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    const key = event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)
+    if (!key || event.altKey || event.shiftKey || ignore) return
+    event.preventDefault()
+    if (event.repeat || blocked) return
+    pending.current = checking ? spec : null
+    if (ready && !checking) submit()
+  })
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => press(event)
+    window.addEventListener("keydown", listener)
+    return () => window.removeEventListener("keydown", listener)
+  }, [])
+  useEffect(() => {
+    if (pending.current === spec && enabled && checking) return
+    const requested = pending.current
+    pending.current = null
+    if (requested === spec && enabled && ready) submit()
+  }, [spec, enabled, checking, ready])
 }

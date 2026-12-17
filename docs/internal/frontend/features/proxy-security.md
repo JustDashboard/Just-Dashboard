@@ -129,6 +129,9 @@ Routing if a port, container or domain supplied values. Each copy keeps its own 
 starts without the source's name, domains or certificate paths. `site-form/use-site-review.ts`
 accepts previews and preflight checks only for the draft that requested them. A failed check
 can take the operator to its field, including a field inside a closed disclosure.
+In an existing site's Settings, Ctrl+S or Cmd+S during the preview waits for that draft's
+file and checks. Changing the draft, a blocking check or a failed read cancels the pending
+shortcut. Creation accepts the shortcut only on Review once the form is ready.
 
 A site, stream, certificate or port uses the full content width. Its back link returns to
 the list, which keeps its own filters. Selecting a different record happens there.

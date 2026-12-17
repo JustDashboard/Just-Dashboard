@@ -1500,6 +1500,43 @@ test("Ctrl+S saves the way the bar's own command does", async ({ page }) => {
   expect(saved[1]).toMatchObject({ reload: false, enable: "keep" })
 })
 
+test("an early save shortcut never carries over to a later draft or past a failed check", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await appOnDisk(page, { digest: "d1" })
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  await page.route("**/api/v1/proxy/sites/preflight", (route) => {
+    const { upstream } = route.request().postDataJSON().spec
+    return json(route, {
+      checks: upstream.endsWith(":4002")
+        ? [{ id: "upstream:" + upstream, level: "fail", blocking: true, title: "Unreachable" }]
+        : [],
+    })
+  })
+  const sheet = await openApp(page)
+  const target = sheet.getByLabel("Send it to")
+  const save = unsaved(page).getByRole("button", { name: "Save and reload" })
+  await target.fill("http://127.0.0.1:4000")
+  await page.keyboard.press("Control+s")
+  await target.fill("http://127.0.0.1:4001")
+  await expect(save).toBeEnabled()
+  expect(saved).toHaveLength(0)
+
+  await target.fill("http://127.0.0.1:4002")
+  await page.keyboard.press("Meta+s")
+  await expect(unsaved(page)).toContainText("1 check failed")
+  await expect(save).toBeDisabled()
+  expect(saved).toHaveLength(0)
+
+  await target.fill("http://127.0.0.1:4003")
+  await expect(save).toBeEnabled()
+  expect(saved).toHaveLength(0)
+  await page.keyboard.press("Control+s")
+  await expect.poll(() => saved.length).toBe(1)
+  expect(saved[0]).toMatchObject({ spec: { upstream: "http://127.0.0.1:4003" } })
+})
+
 test("a save is live only when nginx's master was seen loading it", async ({ page }) => {
   await mockProxy(page, { included: true })
   await appOnDisk(page, { digest: "d1" })

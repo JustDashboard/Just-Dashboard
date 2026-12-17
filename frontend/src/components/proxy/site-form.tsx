@@ -68,7 +68,7 @@ import {
   type DraftBase,
 } from "@/components/proxy/site-draft"
 import { useProxyRead } from "@/components/proxy/proxy-context"
-import { useSiteReview } from "@/components/proxy/site-form/use-site-review"
+import { useSiteReview, useSiteSaveKey } from "@/components/proxy/site-form/use-site-review"
 import { CreateSiteFlow, SITES, useCheckRepair } from "@/components/proxy/site-form/create"
 import { checkField, routeProblem, siteStep } from "@/components/proxy/site-form/validation"
 import { NEW_SITE_DRAFT } from "@/components/proxy/site-link"
@@ -377,7 +377,7 @@ function SiteFormBody({
   // A preview says which version of the file is on disk now; one other than
   // the version last read means it changed while the form was open, and it
   // is read again so the draft and the Changes tab go by what is there.
-  const { preview, preflight, previewError, preflightError, retry } = useSiteReview(
+  const { preview, preflight, previewError, preflightError, checking, retry } = useSiteReview(
     spec,
     loaded,
     (r) => {
@@ -754,18 +754,14 @@ function SiteFormBody({
   // A disabled site with nothing to save still has one thing a save can do,
   // which is enable it: the bar stays for that, with that command alone.
   const enableOnly = !saveable && measured && saves.secondary?.mode === "enable"
-  const onSaveKey = useEffectEvent((event: KeyboardEvent) => {
-    const key = event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)
-    if (!key || event.altKey || event.shiftKey || rawOpen || leaving) return
-    event.preventDefault()
-    if (page ? !saveable : step !== "review" || !canCreate) return
-    if (ready && !held && busy === null) void save(primary)
+  useSiteSaveKey({
+    spec,
+    ignore: rawOpen || !!leaving,
+    blocked: !!busy || issuing || held || !!stale,
+    checking: page && saveable && checking,
+    ready: page ? saveable && ready && !!preflight : step === "review" && canCreate,
+    save: () => void save(primary),
   })
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onSaveKey(event)
-    window.addEventListener("keydown", listener)
-    return () => window.removeEventListener("keydown", listener)
-  }, [])
   const conflictNotice = (
     <>
       {conflictShown && (
@@ -1843,7 +1839,7 @@ function SiteFormBody({
                 : undefined
             }
             onDiscard={dirty ? resetDraft : undefined}
-            disabled={!ready || held}
+            disabled={!ready || !preflight || held}
             saving={busy !== null}
           />
         )}
