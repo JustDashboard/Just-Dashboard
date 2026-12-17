@@ -184,8 +184,11 @@ export async function mockImport(page: Page) {
   await page.route(
     (url) => url.pathname === "/api/v1/backups/catalogue",
     (route) => {
-      state.catalogueBodies.push(route.request().postDataJSON())
-      return json(route, catalogue({ keyHeld: state.keyHeld, imported: state.imported }))
+      const body = route.request().postDataJSON()
+      state.catalogueBodies.push(body)
+      const result = catalogue({ keyHeld: state.keyHeld, imported: state.imported })
+      if (body.targetKind === "local") result.destination = body.target.path
+      return json(route, result)
     },
   )
   await page.route(
@@ -194,10 +197,13 @@ export async function mockImport(page: Page) {
       const body = route.request().postDataJSON()
       state.importBodies.push(body)
       state.imported = true
+      const archives = catalogue().origins[0].jobs[0].archives
+      // Import assigns IDs oldest first, while GET /runs shows the newest first.
+      const runs = importedRuns.filter((_, i) => body.keys.includes(archives[i].key)).reverse()
       return json(route, {
         destination: "operator-backups/db",
         jobs: [importedJob],
-        runs: body.keys?.length === 1 ? importedRuns.slice(0, 1) : importedRuns,
+        runs,
         skipped: [],
       })
     },

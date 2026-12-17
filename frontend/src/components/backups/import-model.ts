@@ -1,5 +1,6 @@
 import { plural } from "@/lib/format"
 import type { BackupJob, BackupManifestSource, BackupRun } from "@/lib/types"
+import { cleanPath } from "@/components/backups/exclusions"
 import { rcloneService, sftpPlace } from "@/components/backups/shared"
 
 /**
@@ -62,6 +63,7 @@ export type Catalogue = {
 export type ImportResult = {
   destination: string
   jobs: BackupJob[]
+  /** The server imports oldest first, the reverse of a job's run history. */
   runs: BackupRun[]
   skipped: { key: string; reason: string }[]
 }
@@ -340,10 +342,22 @@ export function reviewSelection({ job, archive }: ImportSelection) {
 }
 
 /** A blank copyTo tells the server to import without a copy. Never send it when opted in. */
-export function copyProblem(keepCopy: boolean, copyTo: string): string | null {
+export function copyProblem(
+  keepCopy: boolean,
+  copyTo: string,
+  source?: KnownDestination | DestinationFields,
+  resolved?: string,
+): string | null {
   if (!keepCopy) return null
   const path = copyTo.trim()
   if (!path.startsWith("/")) return "Enter an absolute folder path for the local copies."
-  if (/^\/+$/u.test(path)) return "Choose a folder below / for the local copies."
+  const folder = cleanPath(path)
+  if (folder === "/") return "Choose a folder below / for the local copies."
+  if (source?.kind === "local") {
+    // The catalogue names the resolved folder, which may differ from the path entered.
+    const original = "place" in source ? source.place : source.path.trim()
+    if (folder === cleanPath(original) || folder === resolved)
+      return "Choose a different folder. This one holds the original archives."
+  }
   return null
 }

@@ -180,6 +180,27 @@ test("a destination typed in is read with its keys, and a copy can be kept here"
   })
 })
 
+test("a local import cannot keep copies in the folder it just read", async ({ page }) => {
+  const state = await mockImport(page)
+  await page.goto("/backups/import")
+  const flow = importPage(page)
+  await flow.getByRole("button", { name: "Read another destination" }).click()
+  await flow.getByRole("combobox", { name: "Destination" }).click()
+  await page.getByRole("option", { name: "A directory on this server" }).click()
+  await flow.getByLabel("Directory", { exact: true }).fill("/var/backups/just-dashboard/imported")
+  await flow.getByRole("button", { name: "Read destination" }).click()
+  await flow.getByRole("button", { name: "Review all 2" }).click()
+  const submit = flow.getByRole("button", { name: "Import 2 archives" })
+  await expect(submit).toBeEnabled()
+  await flow.getByRole("switch", { name: "Keep a copy of each archive on this server" }).click()
+  await expect(flow.getByRole("alert")).toContainText("Choose a different folder")
+  await expect(submit).toBeDisabled()
+  await flow.getByLabel("Copy into").fill("/srv/copies")
+  await expect(flow.getByRole("alert")).toHaveCount(0)
+  await expect(submit).toBeEnabled()
+  expect(state.importBodies).toEqual([])
+})
+
 test("the SFTP key seen during the read is pinned for import and a refusal keeps the review", async ({
   page,
 }) => {

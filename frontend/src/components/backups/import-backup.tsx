@@ -78,7 +78,12 @@ function ImportFlow() {
   const [copyTo, setCopyTo] = useState("/var/backups/just-dashboard/imported")
   const entered = source?.kind === "entered" || (known.length === 0 && !list.loading)
   const review = selection && reviewSelection(selection)
-  const problem = copyProblem(keepCopy, copyTo)
+  const problem = copyProblem(
+    keepCopy,
+    copyTo,
+    source?.kind === "job" ? source.destination : fields,
+    catalogue?.destination,
+  )
   const step = selection ? 2 : catalogue ? 1 : 0
   const question = result
     ? importSummary(result)
@@ -182,6 +187,7 @@ function ImportFlow() {
               keepCopy={keepCopy}
               onKeepCopy={setKeepCopy}
               copyTo={copyTo}
+              problem={problem}
               onCopyTo={setCopyTo}
               importing={importing}
             />
@@ -294,11 +300,10 @@ function ImportFlow() {
               )
             }
             note={
-              selection && !result
-                ? problem ||
-                  (keepCopy
-                    ? "Restore tries a verified local copy first."
-                    : "Restore reads from the destination.")
+              selection && !result && !problem
+                ? keepCopy
+                  ? "Restore tries a verified local copy first."
+                  : "Restore reads from the destination."
                 : undefined
             }
           >
@@ -337,6 +342,7 @@ function Review({
   keepCopy,
   onKeepCopy,
   copyTo,
+  problem,
   onCopyTo,
   importing,
 }: {
@@ -346,6 +352,7 @@ function Review({
   keepCopy: boolean
   onKeepCopy: (keep: boolean) => void
   copyTo: string
+  problem: string | null
   onCopyTo: (path: string) => void
   importing: boolean
 }) {
@@ -393,7 +400,7 @@ function Review({
           />
         </OptionList>
         {keepCopy && (
-          <Field label="Copy into" htmlFor="import-copy-to">
+          <Field label="Copy into" htmlFor="import-copy-to" error={problem}>
             <Input
               id="import-copy-to"
               disabled={importing}
@@ -414,7 +421,7 @@ function ImportComplete({ result }: { result: ImportResult }) {
     <>
       <p className="font-mono text-body wrap-anywhere">{result.destination}</p>
       {result.jobs.map((job) => {
-        const run = result.runs.find((item) => item.jobId === job.id)
+        const run = result.runs.findLast((item) => item.jobId === job.id)
         return (
           <Button key={job.id} variant="outline" asChild>
             <Link href={`/backups/${job.id}${run ? `?run=${run.id}` : ""}`}>

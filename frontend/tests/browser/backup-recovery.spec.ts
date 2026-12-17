@@ -507,6 +507,19 @@ test("a release's data point opens the run's database restore with its dump", as
   expect(api.restores()).toEqual([{ body: { connectionId: 3 }, confirm: undefined }])
 })
 
+test("a missing run offers no other run’s actions or restore request", async ({ page }) => {
+  const api = await mockBackups(page, true)
+  await page.goto("/backups/5?run=7&restore=3")
+  await expect(page.getByText("Run unavailable")).toBeVisible()
+  await expect(page.getByRole("region", { name: "Run 8" })).toHaveCount(0)
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.getByRole("button", { name: /^Run 8,/ }).click()
+  await expect(page).toHaveURL(/\/backups\/5\?run=8$/)
+  await expect(page.getByRole("region", { name: "Run 8" })).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(api.restores()).toEqual([])
+})
+
 test("coverage lists what the server has and writes a job for an unprotected volume", async ({
   page,
 }) => {

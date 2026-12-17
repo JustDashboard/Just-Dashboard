@@ -72,6 +72,21 @@ func (r *Runner) Import(ctx context.Context, req ImportRequest) (*ImportResult, 
 		if resolved == "/" {
 			return nil, errors.New("refusing to keep copies directly in /")
 		}
+		if dest.Kind == TargetLocal {
+			// An original has no local_copy claim here. Never let cleanup of
+			// interrupted copies reach its directory, even through a bind mount.
+			source, err := os.Stat(dest.Target.Path)
+			if err != nil {
+				return nil, err
+			}
+			copies, err := os.Stat(resolved)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+			if copies != nil && os.SameFile(source, copies) {
+				return nil, errors.New("choose a different folder for copies from the one holding the original archives")
+			}
+		}
 		if err := os.MkdirAll(resolved, 0o700); err != nil {
 			return nil, err
 		}

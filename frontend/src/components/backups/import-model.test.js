@@ -197,7 +197,20 @@ describe("catalogue readings", () => {
     expect(copyProblem(true, "  ")).toMatch(/absolute/)
     expect(copyProblem(true, "backups")).toMatch(/absolute/)
     expect(copyProblem(true, "///")).toMatch(/below/)
+    expect(copyProblem(true, "/var/..")).toMatch(/below/)
     expect(copyProblem(true, " /srv/archives ")).toBeNull()
+  })
+
+  test("a copy cannot replace the original in an entered or saved local folder", () => {
+    const entered = { ...EMPTY_DESTINATION, kind: "local", path: " /mnt/old/ " }
+    const [saved] = knownDestinations([job(3, "Old", "local", { path: "/mnt/old/" })])
+    for (const source of [entered, saved]) {
+      expect(copyProblem(true, "/mnt//old/./", source)).toMatch(/different folder/)
+      expect(copyProblem(true, "/srv/old", source, "/srv/old")).toMatch(/different folder/)
+      expect(copyProblem(true, "/mnt/old/copies", source)).toBeNull()
+      expect(copyProblem(false, "/mnt/old", source)).toBeNull()
+    }
+    expect(copyProblem(true, "/mnt/old", { ...entered, kind: "sftp" })).toBeNull()
   })
 
   test("names what covers what and who took it", () => {

@@ -24,6 +24,11 @@
           "detail": "Open Import from Backups to select a destination and browse the available backups. Review the selected archives and choose whether to keep local copies before importing."
         },
         {
+          "kind": "fixed",
+          "text": "Protect original backups when keeping a copy",
+          "detail": "Import refuses a local copy folder that points to the source folder. Using the same folder could remove the original archive before it was read."
+        },
+        {
           "kind": "added",
           "text": "Reopen a comparison between two releases",
           "detail": "Copy the comparison page address to return to the same project, environment and pair of releases."

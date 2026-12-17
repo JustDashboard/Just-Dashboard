@@ -28,6 +28,11 @@ Open an item with the full page to work in. Review a new proxy site or a backup 
 - Keep column headings in sight while reading the audit log
   - On wide screens the records scroll together with the page, with the column headings pinned above them.
 
+### Fixed
+
+- Protect original backups when keeping a copy
+  - Import refuses a local copy folder that points to the source folder. Using the same folder could remove the original archive before it was read.
+
 ## 0.9.25 — 17 December 2026
 
 **Start with Essentials and add features as you go**
