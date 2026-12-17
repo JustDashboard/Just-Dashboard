@@ -136,6 +136,47 @@ for (const width of [1280, 390]) {
   })
 }
 
+for (const width of [1024, 1280]) {
+  test(`a wide audit entry keeps the result inside the panel at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const entry = {
+      ...trail()[0],
+      username: "dashboard-operator",
+      ip: "192.168.100.123",
+      action: "network.dns.provision.preview",
+      target: "a-long-dns-zone-name.example.test",
+      status: 422,
+      success: false,
+      detail: "The proposed records conflict with the current zone.",
+    }
+    await mockAudit(page, { entries: [entry] })
+    await page.goto("/audit")
+    const row = rows(page).first()
+    await expect(row).toContainText(entry.action)
+    await expect(row).toContainText(entry.username)
+    await expect(row).toContainText(entry.target)
+    const result = row.locator("[data-slot=status]")
+    await expect(result).toContainText("422")
+    await expect(result).toContainText("Unprocessable")
+    await risen(page)
+    const bounds = await result.evaluate((node) => {
+      const panel = node.closest("[data-slot=panel]")!
+      const body = node.closest("[data-slot=panel-body]")!
+      return {
+        right: node.getBoundingClientRect().right,
+        edge: panel.getBoundingClientRect().right,
+        overflow: body.scrollWidth - body.clientWidth,
+      }
+    })
+    expect(bounds.right).toBeLessThanOrEqual(bounds.edge)
+    expect(bounds.overflow).toBeLessThanOrEqual(1)
+    await row.getByRole("button").click()
+    const detail = page.getByRole("dialog")
+    await expect(detail).toContainText(entry.ip)
+    await expect(detail).toContainText(entry.detail)
+  })
+}
+
 test("the page scrolls the audit records and pager under one sticky heading", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const sample = trail()[0]

@@ -137,6 +137,12 @@ test("a domain's menu opens its DNS record, which is created in its zone and the
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.getByRole("navigation", { name: "Domains" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^(Previous|Next) domain$/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "DNS record shortcuts" }).click()
+  const help = page.getByRole("dialog", { name: "DNS record shortcuts" })
+  await expect(help).toBeVisible()
+  await expect(help).not.toContainText("Move between items")
+  await page.keyboard.press("Escape")
+  await expect(help).toBeHidden()
   await expect(page.getByRole("link", { name: "Domains", exact: true }).last()).toHaveAttribute(
     "href",
     "/deploy/7/settings/domains",

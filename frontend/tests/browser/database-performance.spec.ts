@@ -2498,6 +2498,50 @@ test("statement history ranks a window's statements by the column pressed, each 
   await expect(history.getByRole("row", { name: /UPDATE inventory/ })).toBeVisible()
 })
 
+test("a recorded statement keeps its history while its live figures load, fail and recover", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const first = held<Reply>()
+  const stock = SHOP_HISTORY[1]
+  let down = true
+  const ops = await mockOps(page, {
+    answers: {
+      "GET 1/statements": () =>
+        down ? first.until : { ...STATEMENTS, statements: [statement(stock.id, stock.query, 0.6)] },
+    },
+  })
+  await visit(page, `/databases/1/performance/statements/${stock.id}`)
+  const figures = detailView(page)
+  await expect(aboutStatement(page)).toContainText(stock.query)
+  await expect(figures.locator("[data-slot=loading-rows]")).toBeVisible()
+  first.release(failing("Live statement counters unavailable"))
+  const failure = figures.getByRole("alert")
+  await expect(failure).toContainText("Could not read the statements")
+  await expect(failure).toContainText("Live statement counters unavailable")
+  await expect(aboutStatement(page)).not.toContainText("No longer among the top statements")
+  await expect(figures).not.toContainText("Not among the statements")
+
+  await tab(page, "History").click()
+  await expect(detailView(page).getByRole("heading", { name: "Time spent" })).toBeVisible()
+  await openedStatement(page, "UPDATE inventory")
+  await tab(page, "Plan").click()
+  await expect(
+    detailView(page).getByRole("button", { name: "Explain with these values" }),
+  ).toBeVisible()
+  await tab(page, "Figures").click()
+  down = false
+  await failure.getByRole("button", { name: "Try again" }).click()
+  await expect(figures).toContainText("60% of all statement time")
+  await expect(failure).toHaveCount(0)
+  expect(ops.calls.get(`GET 1/statements/history/${stock.id}`)).toBe(1)
+
+  down = true
+  await page.clock.fastForward(30_100)
+  await expect(failure).toContainText("Showing the last known statement figures")
+  await expect(figures).toContainText("60% of all statement time")
+})
+
 test("statement history is read over the Overview's window, and a range pressed in it is asked for", async ({
   page,
 }) => {

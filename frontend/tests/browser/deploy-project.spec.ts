@@ -498,7 +498,7 @@ test("a window nothing succeeded in draws no release time, and a lone cause no b
 // yet; rollback and comparison read the run that *produced* each release, so
 // this stands in two completed ones — the shape a real fleet has once more
 // than one deployment has finished.
-async function mockTwoCompletedReleases(page: import("@playwright/test").Page) {
+async function mockTwoCompletedReleases(page: import("@playwright/test").Page, paged = false) {
   const runs = [
     { ...run, id: 84, runNumber: 2, state: "succeeded", releaseId: 20, operation: "deploy" },
     {
@@ -515,6 +515,14 @@ async function mockTwoCompletedReleases(page: import("@playwright/test").Page) {
   await page.route("**/api/v1/deploy/7/runs**", (route) => {
     const url = new URL(route.request().url())
     if (url.searchParams.get("view") !== "engine") return route.fallback()
+    if (paged) {
+      return json(
+        route,
+        url.searchParams.has("before")
+          ? { runs: [runs[1]], running: false }
+          : { runs: [runs[0]], running: false, nextBefore: runs[0].id },
+      )
+    }
     return json(route, { runs, running: false })
   })
   await page.route("**/api/v1/deploy/7", (route) =>
@@ -585,6 +593,27 @@ test("Back returns from a comparison to the filtered deployment list", async ({ 
   await expect(page.getByTitle("Release #1 compared with release #2")).toBeVisible()
   await page.goBack()
   await expect(filter).toHaveAttribute("aria-pressed", "true")
+})
+
+test("a comparison returns to the older deployment that opened it", async ({ page }) => {
+  await mockProject(page)
+  await mockTwoCompletedReleases(page, true)
+  await page.goto("/deploy/7/deployments")
+  const filter = page
+    .getByRole("group", { name: "Deployment status" })
+    .getByRole("button", { name: /^Ready/ })
+  await filter.click()
+  await page.getByRole("button", { name: "Load older deployments" }).click()
+  const row = page.getByRole("link", { name: "Open #1 Deploy", exact: true })
+  await expect(row).toBeVisible()
+  await page.getByRole("button", { name: "Actions for #1 Deploy", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Compare with live" }).click()
+  await expect(page.getByTitle("Release #1 compared with release #2")).toBeVisible()
+  await page.getByRole("link", { name: "Back to Deployments" }).click()
+  await expect(filter).toHaveAttribute("aria-pressed", "true")
+  await expect(row).toBeFocused()
+  await expect(row).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Load older deployments" })).toHaveCount(0)
 })
 
 test("a missing release or an incomplete comparison link never falls back to another pair", async ({

@@ -428,6 +428,39 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     expect(world.calls[world.calls.length - 1].method).toBe("DELETE")
   })
 
+  test("My sign-in retains a pending grant and its refusal but clears credentials on tab change", async ({
+    page,
+  }) => {
+    const world = await mockSettings(page, { enabled: true, offered: true, users: ["owner"] })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route("**/api/v1/account/hub-signin", async (route) => {
+      await gate
+      await route.fallback()
+    })
+    await page.goto("/dashboard/hub?tab=signin")
+    const password = page.getByLabel("Your password on this server")
+    const code = page.getByLabel("Code from your authenticator")
+    await password.fill("wrong")
+    await code.fill("123456")
+    await page.getByRole("button", { name: "Let Just Hub sign me in" }).click()
+    await expect(password).toBeDisabled()
+    await page.getByRole("tab", { name: "Activity" }).click()
+    await expect(page.locator("#hub-signin-password")).toHaveCount(0)
+    await page.getByRole("tab", { name: "My sign-in" }).click()
+    await expect(password).toBeDisabled()
+    await expect(password).toHaveValue("")
+    await expect(code).toHaveValue("")
+    await page.getByRole("tab", { name: "Activity" }).click()
+    release()
+    await expect.poll(() => world.calls.length).toBe(1)
+    await page.getByRole("tab", { name: "My sign-in" }).click()
+    await expect(page.getByText("that password is incorrect")).toBeVisible()
+    await expect(password).toBeEnabled()
+  })
+
   test("the hub's name is the hub's own, as everywhere else on the page", async ({ page }) => {
     await mockSettings(page, { enabled: true, offered: false, users: [] })
     await page.goto("/dashboard/hub?tab=signin")

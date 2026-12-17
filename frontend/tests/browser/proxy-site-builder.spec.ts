@@ -1743,6 +1743,7 @@ test("Review takes a failed check back to its field and Save only never reloads"
   await review(page)
   const fix = builder.getByRole("button", { name: "Edit field for Password file missing" })
   await expect(fix).toBeVisible()
+  await expect(builder.getByRole("button", { name: /^Get a certificate/ })).toHaveCount(0)
   await expect(action(page, "Save only")).toBeDisabled()
   await expect(action(page, "Save and reload")).toBeDisabled()
   await page.keyboard.press("Control+s")
@@ -1826,6 +1827,8 @@ async function siteCertificate(page: Page, name: string) {
   return {
     pair,
     button,
+    orders,
+    waitForJob: () => expect.poll(() => sockets.length).toBe(1),
     start: async () => {
       await page.getByRole("switch", { name: "Dry run first" }).click()
       await button.click()
@@ -1843,10 +1846,17 @@ test("Review keeps the certificate job and its retry after saving over HTTP", as
   const name = "secure.example.com"
   const order = await siteCertificate(page, name)
   const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
-    json(route, siteResult({ name })),
+    json(route, siteResult({ name, path: `/etc/nginx/conf.d/${name}.conf` })),
   )
-  await page.route(`**/api/v1/proxy/sites/${name}`, (route) =>
-    json(route, { spec: saved[0].spec, digest: "http", enabled: true, managed: true }),
+  await page.route(`**/api/v1/proxy/sites/${name}.conf`, (route) =>
+    json(route, {
+      spec: saved[0].spec,
+      content: "",
+      digest: "http",
+      enabled: true,
+      managed: true,
+      confd: true,
+    }),
   )
   await page.route("**/api/v1/proxy/sites/preflight", (route) =>
     json(route, { checks: [{ id: "dns:" + name, level: "warning", title: "Check DNS" }] }),
@@ -1869,7 +1879,10 @@ test("Review keeps the certificate job and its retry after saving over HTTP", as
   await expect(page).toHaveURL(/step=review$/)
   await expect(order.button).toBeDisabled()
   order.finish("failed")
-  await expect(builder.getByRole("link", { name: "open its HTTPS settings" })).toBeVisible()
+  await expect(builder.getByRole("link", { name: "open its HTTPS settings" })).toHaveAttribute(
+    "href",
+    `/proxy/sites/${name}.conf?tab=settings&view=https`,
+  )
   await expect(edit).toHaveCount(0)
   await page.evaluate(() => window.history.pushState(null, "", "?step=kind"))
   await expect(page).toHaveURL(/step=review$/)
@@ -1880,6 +1893,124 @@ test("Review keeps the certificate job and its retry after saving over HTTP", as
     overwrite: true,
     baseDigest: "http",
     spec: { name, tls: true, certPath: order.pair.path, keyPath: order.pair.keyPath },
+  })
+})
+
+test("Review can replace missing certificate files and retry just the HTTP read", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const name = "order.example.com"
+  const order = await siteCertificate(page, name)
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) =>
+    json(route, siteResult({ name, path: `/etc/nginx/sites-available/${name}`, content: "ours" })),
+  )
+  let reads = 0
+  await page.route(`**/api/v1/proxy/sites/${name}`, (route) => {
+    reads++
+    if (reads === 1)
+      return route.fulfill({ status: 503, json: { error: { message: "Read unavailable" } } })
+    const content = reads === 2 ? "someone else's edit" : "ours"
+    return json(route, {
+      spec: saved[0].spec,
+      content,
+      digest: "version-" + reads,
+      enabled: true,
+      managed: true,
+    })
+  })
+  await page.route("**/api/v1/proxy/sites/preflight", (route) =>
+    json(route, {
+      checks: [
+        { id: "cert", level: "fail", blocking: true, title: "Certificate file missing" },
+        { id: "key", level: "fail", blocking: true, title: "Key file missing" },
+      ],
+    }),
+  )
+  await page.goto("/proxy/new?step=routing")
+  const builder = flow(page)
+  await builder.getByRole("textbox", { name: "Domains" }).fill(name)
+  await builder.getByRole("switch", { name: "Serve over HTTPS" }).click()
+  await review(page)
+  await expect(builder.getByText("Certificate file missing", { exact: true })).toBeVisible()
+  await expect(action(page, "Save only")).toBeDisabled()
+  await expect(action(page, "Save and reload")).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  await builder.getByRole("button", { name: /^Get a certificate/ }).click()
+  await builder.getByRole("switch", { name: "Dry run first" }).click()
+  await order.button.click()
+  await expect(builder.getByRole("alert")).toContainText("Read unavailable")
+  await expect(builder.getByRole("link", { name: "open its HTTPS settings" })).toHaveAttribute(
+    "href",
+    `/proxy/sites/${name}?tab=settings&view=https`,
+  )
+  await expect(action(page, "Back")).toBeDisabled()
+  await expect(builder.getByRole("button", { name: /Edit field/ })).toHaveCount(0)
+  await expect(action(page, "Save and reload")).toBeDisabled()
+  const retry = builder.getByRole("button", { name: "Retry reading the file" })
+  await retry.click()
+  await expect(builder.getByRole("alert")).toContainText("The saved file changed")
+  await retry.click()
+  await expect(order.button).toBeEnabled()
+  expect(saved).toHaveLength(1)
+  expect(saved[0]).toMatchObject({ overwrite: false, spec: { tls: false, managedAcme: true } })
+  expect(order.orders).toHaveLength(0)
+  await order.button.click()
+  await order.waitForJob()
+  order.finish("succeeded")
+  await expect(page).toHaveURL(/\/proxy\/sites$/)
+  expect(saved).toHaveLength(2)
+  expect(saved[1]).toMatchObject({
+    overwrite: true,
+    baseDigest: "version-3",
+    spec: { tls: true, certPath: order.pair.path },
+  })
+})
+
+test("Settings protect the draft through the HTTP and HTTPS saves while certbot runs", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  const order = await siteCertificate(page, "app.example.com")
+  const saved = await capture(page, "**/api/v1/proxy/sites/", (route) => json(route, siteResult()))
+  const initial = siteSpec({
+    managedAcme: false,
+    tls: false,
+    certPath: undefined,
+    keyPath: undefined,
+  })
+  await page.route("**/api/v1/proxy/sites/app.example.com", (route) =>
+    json(route, {
+      spec: saved.at(-1)?.spec ?? initial,
+      managed: true,
+      enabled: true,
+      content: "",
+      digest: "version-" + saved.length,
+    }),
+  )
+  const sheet = await openApp(page)
+  await part(page, "HTTPS")
+  await sheet.getByRole("switch", { name: "Serve over HTTPS" }).click()
+  await order.start()
+  expect(saved[0]).toMatchObject({
+    baseDigest: "version-0",
+    spec: { managedAcme: true, tls: false },
+  })
+  await expect(sheet.getByLabel("Certificate", { exact: true })).toBeDisabled()
+  await expect(sheet.getByLabel("Contact email")).toBeDisabled()
+  await expect(sheet.getByRole("button", { name: "Stop", exact: true })).toBeEnabled()
+  await part(page, "General")
+  const target = sheet.getByLabel("Send it to")
+  await expect(target).toBeDisabled()
+  await expect(sheet.getByRole("textbox", { name: "Domains" })).toBeDisabled()
+  await page.keyboard.press("Control+s")
+  order.finish("succeeded")
+  await expect.poll(() => saved.length).toBe(2)
+  await expect(target).toBeEnabled()
+  await expect(unsaved(page)).toHaveCount(0)
+  expect(saved[1]).toMatchObject({
+    baseDigest: "version-1",
+    spec: { tls: true, upstream: initial.upstream },
   })
 })
 

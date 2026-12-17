@@ -507,6 +507,23 @@ test("a release's data point opens the run's database restore with its dump", as
   expect(api.restores()).toEqual([{ body: { connectionId: 3 }, confirm: undefined }])
 })
 
+for (const query of ["run=&restore=3", "restore=3"]) {
+  test(`a remembered run cannot complete a restore link with ?${query}`, async ({ page }) => {
+    const api = await mockBackups(page, true)
+    const run = page.getByRole("region", { name: "Run 8" })
+    await page.goto("/backups/5?run=8")
+    await expect(run).toBeVisible()
+    await page.goto(`/backups/5?${query}`)
+    await expect(page).toHaveURL(/\/backups\/5\?run=8$/)
+    await expect(run).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await page.reload()
+    await expect(run).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    expect(api.restores()).toEqual([])
+  })
+}
+
 test("a missing run offers no other run’s actions or restore request", async ({ page }) => {
   const api = await mockBackups(page, true)
   await page.goto("/backups/5?run=7&restore=3")
