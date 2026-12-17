@@ -16,7 +16,7 @@ import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { Workspace } from "@/components/workspace/workspace"
+import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useProject } from "@/components/deploy/project-context"
 import {
   byHand,
@@ -63,9 +63,12 @@ export function DNSRecordPage() {
   return (
     <Workspace name="DNS record" stateKey="deploy.dns-record">
       <div className="min-w-0 space-y-5">
-        <p className="text-hint text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-hint text-muted-foreground">
           <BackLink href={back}>Domains</BackLink>
-        </p>
+          <span className="max-sm:hidden">
+            <WorkspaceHelp />
+          </span>
+        </div>
         {can("system.admin") ? (
           <DNSRecord key={hostname} projectId={projectId} hostname={hostname} />
         ) : (

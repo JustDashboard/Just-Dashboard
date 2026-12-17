@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { useSessionState } from "@/lib/view-state"
 import {
@@ -74,6 +74,19 @@ import { rangeSelection } from "@/components/workspace/selection"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
+function singleId(values: string[]) {
+  const id = Number(values[0])
+  return values.length === 1 && Number.isSafeInteger(id) && id > 0 && String(id) === values[0]
+    ? id
+    : null
+}
+
+function clearRestoreRequest() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete("restore")
+  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+}
+
 /**
  * One job: what it is, its runs, and what can be done with a run — read its
  * log, look inside it, put files back, put a database back, prove it restores,
@@ -112,16 +125,18 @@ export function JobPage() {
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const search = useSearchParams()
-  const [selectedRun, selectRun] = useQuerySelection("run")
-  const selectedId = selectedRun && /^\d+$/.test(selectedRun) ? Number(selectedRun) : null
+  const selectedId = singleId(search.getAll("run"))
+  const restoreAsked = selectedId && singleId(search.getAll("restore"))
+  // Remove an incomplete handoff before useQuerySelection's effect can fill in
+  // a remembered run. Even a reload must never see that as a restore link.
+  useLayoutEffect(() => {
+    if (search.has("restore") && !restoreAsked) clearRestoreRequest()
+  }, [search, restoreAsked])
+  const [, selectRun] = useQuerySelection("run")
   const setSelectedId = (id: number | null) => {
     selectRun(id === null ? null : String(id))
     // A deployment's restore request belongs only to the run in its link.
-    if (search.has("restore")) {
-      const url = new URL(window.location.href)
-      url.searchParams.delete("restore")
-      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
-    }
+    if (search.has("restore")) clearRestoreRequest()
   }
   const [restore, setRestore] = useState<{ run: BackupRun; paths: string[] } | null>(null)
   const [restoreDatabase, setRestoreDatabase] = useState<{
@@ -205,11 +220,10 @@ export function JobPage() {
   // hands the reader here ("Restore in place to this point"): that run's
   // database restore opens once with the release's dump chosen, behind the
   // same destructive confirmation as ever. Who may not restore is not asked.
-  const restoreAsked = Number(search.get("restore") ?? 0)
   const [handedOver, setHandedOver] = useState(false)
   if (
     !handedOver &&
-    restoreAsked > 0 &&
+    restoreAsked !== null &&
     askedRun?.status === "success" &&
     can("destructive") &&
     askedRun.manifest?.databaseDumps?.some((dump) => dump.connectionId === restoreAsked)

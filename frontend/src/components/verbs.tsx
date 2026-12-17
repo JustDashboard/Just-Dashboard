@@ -71,6 +71,8 @@ export type VerbSpec = {
   href?: string
   /** The link is a route in this app, and goes through the router. */
   internal?: boolean
+  /** Keep the list's place only when following an internal link in this tab. */
+  onNavigate?: () => void
   /** The link is a file to save, under this name when one is given. */
   download?: boolean | string
   /** Drawn inline in a row; the rest go behind the overflow menu. */
@@ -199,7 +201,7 @@ export function VerbActions({
 function VerbLink({ verb, children, ...props }: { verb: VerbSpec } & React.ComponentProps<"a">) {
   if (verb.internal && !verb.download)
     return (
-      <Link href={verb.href!} {...props}>
+      <Link href={verb.href!} onNavigate={verb.onNavigate} {...props}>
         {children}
       </Link>
     )

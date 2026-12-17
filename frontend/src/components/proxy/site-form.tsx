@@ -70,7 +70,7 @@ import {
 import { useProxyRead } from "@/components/proxy/proxy-context"
 import { useSiteReview, useSiteSaveKey } from "@/components/proxy/site-form/use-site-review"
 import { CreateSiteFlow, SITES, useSiteStep } from "@/components/proxy/site-form/create"
-import { checkField, routeProblem } from "@/components/proxy/site-form/validation"
+import { routeProblem } from "@/components/proxy/site-form/validation"
 import { NEW_SITE_DRAFT } from "@/components/proxy/site-link"
 import { changedFields, changedViews } from "@/components/proxy/site-sections"
 import {
@@ -91,7 +91,7 @@ import {
   PRESETS,
 } from "@/components/proxy/site-presets"
 import { saveOutcome, saveRequest } from "@/components/proxy/site-save"
-import { SiteCertificate } from "@/components/proxy/site-certificate"
+import { SiteCertificate, type ChallengeSave } from "@/components/proxy/site-certificate"
 import { nothingListening, upstreamOptions } from "@/components/proxy/upstream-options"
 import { UpstreamPicker } from "@/components/proxy/upstream-picker"
 import { PageLayout, Field, Part } from "@/components/proxy/site-form/fields"
@@ -108,7 +108,7 @@ import {
   IndexFilesField,
   RoutesTable,
 } from "@/components/proxy/site-form/serving"
-import { CHECK_TONE, DomainChecks } from "@/components/proxy/site-form/review"
+import { DomainChecks, SiteChecks } from "@/components/proxy/site-form/review"
 
 // What other files import from the form, kept importable from here.
 export {
@@ -249,6 +249,8 @@ function SiteFormBody({
   const [failure, setFailure] = useState<{ spec: SiteSpec; message: string }>()
   const saveError = failure?.spec === spec ? failure.message : undefined
   const [issuing, setIssuing] = useState(false)
+  const [challenge, setChallenge] = useState<ChallengeSave>()
+  const frozen = issuing || (!!challenge && !challenge.read)
   // The blocking checks the operator allowed a save over, by id: a new
   // failure holds the save again, an unrelated edit does not.
   const [overridden, setOverridden] = useState<{ spec: SiteSpec; key: string } | null>(null)
@@ -279,7 +281,7 @@ function SiteFormBody({
   // The file as last read, for an edit: what the Changes tab compares with.
   const [disk, setDisk] = useState<SiteRead | null>(null)
   const active = busy !== null || issuing
-  const locked = !page && (active || !!disk)
+  const locked = !page && (active || !!challenge)
   const { step, repair } = useSiteStep(locked, copyFrom)
   // Bumped to read the file again: after the raw editor saved it, after a
   // save refused because it changed, or when a preview found a newer one.
@@ -505,6 +507,7 @@ function SiteFormBody({
       return
     }
     setBase(null)
+    setChallenge(undefined)
     setConflict(null)
     setReads((n) => n + 1)
   }
@@ -625,10 +628,8 @@ function SiteFormBody({
   const dnsChecks = checks.filter((c) => c.domain !== undefined)
   const failed = checks.filter((c) => c.level === "fail").length
   const cautions = checks.filter((c) => c.level === "warning").length
-  const blockingKey = checks
-    .filter((c) => c.blocking)
-    .map((c) => c.id)
-    .join("\n")
+  const blockers = checks.filter((check) => check.blocking)
+  const blockingKey = blockers.map((check) => check.id).join("\n")
   const held =
     blockingKey !== "" && (overridden?.key !== blockingKey || (!page && overridden?.spec !== spec))
   const heldNote = !held ? null : page && editing ? (
@@ -657,10 +658,16 @@ function SiteFormBody({
     !nameProblem &&
     !stale &&
     (editing !== null || (!file.exists && !file.enabledElsewhere))
+  const reviewed = loaded && ready && !problem && !!preflight && !locked
+  const canCreate = reviewed && !held
+  // Only issuance replaces both paths. Ordinary saves still need every check.
+  const canIssue =
+    reviewed &&
+    !conflictShown &&
+    (!held || (spec.tls && blockers.every(({ id }) => id === "cert" || id === "key")))
   // A disabled site is saved as it is or enabled on purpose; "Save and
   // reload" did neither, and reloading changes nothing about a file nginx
   // does not read.
-  const canCreate = loaded && ready && !problem && !!preflight && !held && !disk && !issuing
   const disabled = editing !== null && (file?.enabled ?? readFile.enabled) === false
   // Nor is a site disabled whose sites-enabled entry is a file of its own:
   // nginx serves that file, and a save here does not reach it.
@@ -758,7 +765,7 @@ function SiteFormBody({
   useSiteSaveKey({
     spec,
     ignore: rawOpen || !!leaving,
-    blocked: !!busy || issuing || held || !!stale,
+    blocked: !!busy || frozen || held || !!stale,
     checking: page && saveable && checking,
     ready: page ? saveable && ready && !!preflight : step === "review" && canCreate,
     save: () => void save(primary),
@@ -774,7 +781,7 @@ function SiteFormBody({
                 size="xs"
                 variant="outline"
                 onClick={() => save(conflictShown.mode, true)}
-                disabled={busy !== null || (!page && !canCreate)}
+                disabled={busy !== null || frozen || (!page && !canCreate)}
                 pending={busy === "anyway"}
               >
                 Save anyway
@@ -1268,11 +1275,12 @@ function SiteFormBody({
       baseDigest={base?.digest}
       served={!disabled && !servedCopy}
       onUse={pickCertificate}
-      onRebased={(r) => {
-        setDisk(r)
-        setBase({ digest: r.digest, spec: specFromServer(r.spec) })
-        // The certificate flow saves the plain-HTTP site with a reload.
-        onSaved(true)
+      challenge={challenge}
+      onChallenge={(save) => {
+        setChallenge(save)
+        if (!save.read) return onSaved(save.reloaded)
+        setDisk(save.read)
+        setBase({ digest: save.read.digest, spec: specFromServer(save.read.spec) })
       }}
       onDone={(res) => {
         const outcome = saveOutcome(res, { existing: true })
@@ -1320,7 +1328,7 @@ function SiteFormBody({
                 Use the domain&rsquo;s certificate
               </Button>
             )}
-            {!certKnown && (
+            {!certKnown && !frozen && (
               <FormNote tone="warning">
                 No certificate is listed at this path. If it does not exist yet, nginx refuses the
                 site at reload —{" "}
@@ -1381,7 +1389,6 @@ function SiteFormBody({
           </Select>
         </Field>
       )}
-      {certificate}
     </>
   )
   const behaviour = (
@@ -1642,6 +1649,7 @@ function SiteFormBody({
               <Button
                 size="xs"
                 variant="outline"
+                disabled={locked}
                 onClick={() => setOverridden({ key: blockingKey, spec })}
               >
                 Allow saving anyway
@@ -1663,37 +1671,7 @@ function SiteFormBody({
             password files, folders, upstreams and DNS.
           </EmptyNote>
         ) : (
-          <ul className="divide-y divide-hairline">
-            {checks.map((check) => {
-              const field = !page && check.level !== "ok" && checkField(spec, check.id)
-              return (
-                <li key={check.id} className="flex items-start gap-2.5 py-2.5 text-body">
-                  <StatusDot tone={CHECK_TONE[check.level]} className="mt-1.5" />
-                  <span className="min-w-0 leading-relaxed">
-                    <span className="font-medium">
-                      {check.domain && <span className="font-mono">{check.domain}: </span>}
-                      {check.title}
-                    </span>
-                    {check.detail && (
-                      <span className="block wrap-anywhere text-muted-foreground">
-                        {check.detail}
-                      </span>
-                    )}
-                    {field && repair && (
-                      <button
-                        type="button"
-                        className="block min-h-11 underline underline-offset-2 focus-ring"
-                        aria-label={`Edit field for ${check.title}`}
-                        onClick={() => repair(field)}
-                      >
-                        Edit field
-                      </button>
-                    )}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
+          <SiteChecks checks={checks} spec={spec} repair={page ? undefined : repair} />
         )}
       </TabsContent>
       <TabsContent value="notes" className="min-h-0 flex-1 overflow-y-auto">
@@ -1770,62 +1748,80 @@ function SiteFormBody({
               parts={changedViews(spec, start)}
             />
           )}
-          {conflictNotice}
-          {staleNotice}
+          {!frozen && conflictNotice}
+          {!frozen && staleNotice}
+          {frozen && view !== "https" && (
+            <FormNote>
+              Editing is paused.{" "}
+              <Link
+                className="underline"
+                href={siteSettingsHref(name, "https")}
+                replace
+                scroll={false}
+              >
+                Check the certificate request
+              </Link>
+            </FormNote>
+          )}
           {checkNotice}
-          {(view === "general" || view === "file") && fileNotice}
+          {!frozen && (view === "general" || view === "file") && fileNotice}
           {!loaded ? (
             // The column's own silhouette while the file is read, so the
             // fields do not arrive holding a new site's defaults.
             <LoadingRows rows={6} />
           ) : (
-            <FormSections>
-              {view === "general" && (
-                <>
-                  <Part title="Names">{identity}</Part>
-                  <Part title="What it serves">
-                    {kindChoice}
-                    {kindFields}
-                    {canonical}
-                  </Part>
-                  {spec.kind === "proxy" && <Part title="Behaviour">{behaviour}</Part>}
-                </>
-              )}
-              {/* The job console must hear certbot finish even in another part of Settings. */}
-              {(view === "https" || issuing) && (
-                <SettingSection
-                  title="Encryption"
-                  className={view === "https" ? undefined : "hidden"}
-                >
-                  {encryption}
-                </SettingSection>
-              )}
-              {view === "access" && access}
-              {view === "hardening" && (
-                <>
-                  <Part title="Hardening">{hardening}</Part>
-                  {limits}
-                </>
-              )}
-              {view === "headers" && headers}
-              {view === "paths" && (
-                <>
-                  {paths}
-                  {anythingElse}
-                </>
-              )}
-              {view === "file" && (
-                <SettingSection
-                  title="The file"
-                  state={filePath && <span className="font-mono">{filePath}</span>}
-                >
-                  {/* A pane's height of its own: beside the sheet's fields it
+            <fieldset disabled={frozen && view !== "https"} className="min-w-0">
+              <FormSections>
+                {view === "general" && (
+                  <>
+                    <Part title="Names">{identity}</Part>
+                    <Part title="What it serves">
+                      {kindChoice}
+                      {kindFields}
+                      {canonical}
+                    </Part>
+                    {spec.kind === "proxy" && <Part title="Behaviour">{behaviour}</Part>}
+                  </>
+                )}
+                {/* The job console must hear certbot finish even in another part of Settings. */}
+                {(view === "https" || frozen) && (
+                  <SettingSection
+                    title="Encryption"
+                    className={view === "https" ? undefined : "hidden"}
+                  >
+                    <fieldset disabled={frozen} className="min-w-0 space-y-5">
+                      {encryption}
+                    </fieldset>
+                    {certificate}
+                  </SettingSection>
+                )}
+                {view === "access" && access}
+                {view === "hardening" && (
+                  <>
+                    <Part title="Hardening">{hardening}</Part>
+                    {limits}
+                  </>
+                )}
+                {view === "headers" && headers}
+                {view === "paths" && (
+                  <>
+                    {paths}
+                    {anythingElse}
+                  </>
+                )}
+                {view === "file" && (
+                  <SettingSection
+                    title="The file"
+                    state={filePath && <span className="font-mono">{filePath}</span>}
+                  >
+                    {/* A pane's height of its own: beside the sheet's fields it
                       took what the sheet had left, and a column has no such
                       remainder to give it. */}
-                  <div className="flex h-[32rem] min-h-0 flex-col">{review}</div>
-                </SettingSection>
-              )}
-            </FormSections>
+                    <div className="flex h-[32rem] min-h-0 flex-col">{review}</div>
+                  </SettingSection>
+                )}
+              </FormSections>
+            </fieldset>
           )}
         </div>
         {loaded && (saveable || enableOnly) && (
@@ -1842,8 +1838,8 @@ function SiteFormBody({
             note={checkError ? "Site checks failed. Try again above." : saves.note}
             primary={command(enableOnly && saves.secondary ? saves.secondary : saves.primary)}
             secondary={!enableOnly && saves.secondary ? command(saves.secondary) : undefined}
-            onDiscard={dirty && !issuing ? resetDraft : undefined}
-            disabled={!ready || !preflight || held || issuing}
+            onDiscard={dirty && !frozen ? resetDraft : undefined}
+            disabled={!ready || !preflight || held || frozen}
             saving={busy !== null}
           />
         )}
@@ -1929,7 +1925,10 @@ function SiteFormBody({
             {identity}
             {kindFields}
             {canonical}
-            <Part title="Encryption">{encryption}</Part>
+            <Part title="Encryption">
+              {encryption}
+              {certificate}
+            </Part>
             <Disclosure
               summary="Access and advanced settings"
               facts="Access, paths, headers, limits and extra configuration"
@@ -1955,16 +1954,16 @@ function SiteFormBody({
             )}
             {nameError && <FormNote tone="warning">{nameError}</FormNote>}
             {review}
-            {disk && !issuing && (
+            {challenge && !issuing && (
               <FormNote>
-                {disk.spec.name} was saved over HTTP for the certificate challenge. Retry here or{" "}
-                <Link className="underline" href={siteSettingsHref(disk.spec.name, "https")}>
+                {challenge.name} was saved over HTTP for the certificate challenge. Retry here or{" "}
+                <Link className="underline" href={siteSettingsHref(challenge.name, "https")}>
                   open its HTTPS settings
                 </Link>
                 .
               </FormNote>
             )}
-            {(issuing || (canCreate && !conflictShown && !busy) || disk) && (
+            {(issuing || canIssue || challenge) && (
               <Disclosure
                 summary="Get a certificate"
                 facts="Save over HTTP, issue a certificate, then save with HTTPS"
@@ -1985,7 +1984,7 @@ function SiteFormBody({
           go?.()
         }}
       >
-        {disk
+        {challenge
           ? "The site stays on HTTP. Discarding these changes leaves HTTPS as it is."
           : "This new site is not saved. Discarding it throws away what was filled in."}
       </DiscardDialog>

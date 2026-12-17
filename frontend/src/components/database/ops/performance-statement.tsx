@@ -22,6 +22,7 @@ import { WireMark } from "@/components/wire/wire"
 import { IdentityHeader } from "@/components/identity-header"
 import { TileTrend } from "@/components/sparkline"
 import { ReadingLine } from "@/components/reading-line"
+import { StaleNotice } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -162,6 +163,11 @@ function Statement({ address }: { address: string | null }) {
   const settled =
     (data !== undefined || statements.error !== undefined) &&
     (!recorder || engineId === "" || detail.data !== undefined || detail.error !== undefined)
+  // The recorder can supply the text before the server answers. Only the
+  // server's list can say whether the statement still has live counters.
+  const listError = statements.error && (
+    <ErrorState what="the statements" error={statements.error} onRetry={statements.refresh} />
+  )
   if (text === undefined) {
     return (
       <DetailFrame
@@ -185,16 +191,14 @@ function Statement({ address }: { address: string | null }) {
               <LoadingRows />
             </DetailTabs>
           </>
-        ) : statements.error && !data ? (
-          <ErrorState what="the statements" error={statements.error} onRetry={statements.refresh} />
         ) : (
-          <NotListed data={data} back={back} />
+          (listError ?? <NotListed data={data} back={back} />)
         )}
       </DetailFrame>
     )
   }
 
-  const gone = !found && data !== undefined
+  const gone = !found && data?.supported && !statements.error
   const mayQuery = engine.has("query") && can("service.control")
   const toQuery = (sql: string) => goto("query", { sql })
   const verbs: Verb[] = [
@@ -267,12 +271,27 @@ function Statement({ address }: { address: string | null }) {
       <DetailTabs label="Views of this statement" views={views} tab={tab} onTab={setTab}>
         {tab === "figures" ? (
           listed ? (
-            <Figures
-              statement={listed}
-              since={data?.since}
-              points={detail.data?.points}
-              window={windowWords(hours)}
-            />
+            <>
+              <StaleNotice
+                reading="statement figures"
+                error={statements.error}
+                refresh={statements.refresh}
+                lastSuccess={statements.lastSuccess}
+                className="mb-6"
+              />
+              <Figures
+                statement={listed}
+                since={data?.since}
+                points={detail.data?.points}
+                window={windowWords(hours)}
+              />
+            </>
+          ) : listError ? (
+            listError
+          ) : !data ? (
+            <LoadingRows label="Loading the statement figures" />
+          ) : !data.supported ? (
+            <NotListed data={data} back={back} />
           ) : (
             <EmptyState
               mark={<EngineMark engine={engine} size="md" />}

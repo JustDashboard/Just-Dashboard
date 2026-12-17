@@ -145,6 +145,7 @@ export default function HubLinkPage() {
   const link = linked ? admin?.link : undefined
   const request = pending ? admin?.request : undefined
   const url = status.hubUrl ?? request?.hubUrl
+  const linkKey = `${auth?.user?.id}:${url}:${link?.serverId}:${link?.linkedAt}`
   const host = hubHost(url)
   const prefill = connectTarget(params.get("connect"), admin?.testOrigin)
   const invited = prefill ? hubHost(prefill) : undefined
@@ -284,7 +285,7 @@ export default function HubLinkPage() {
                     Reading script source is audited, so only open it on Permissions. */}
                 {hasPermissions && (
                   <TabsContent
-                    key={`${url}:${link?.serverId}:${link?.linkedAt}`}
+                    key={`permissions:${linkKey}`}
                     value="permissions"
                     forceMount
                     hidden={view !== "permissions"}
@@ -314,8 +315,10 @@ export default function HubLinkPage() {
                       )}
                   </TabsContent>
                 )}
-                <TabsContent value="signin">
+                <TabsContent value="signin" forceMount hidden={view !== "signin"}>
                   <SignInPanel
+                    key={linkKey}
+                    active={view === "signin"}
                     status={status}
                     hubName={status.hubName ? hubLabel(status.hubName) : host}
                     idle={stopped}

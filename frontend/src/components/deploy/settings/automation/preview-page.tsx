@@ -13,7 +13,7 @@ import { BackLink } from "@/components/page"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { VerbBar } from "@/components/verbs"
-import { Workspace } from "@/components/workspace/workspace"
+import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useProject } from "@/components/deploy/project-context"
 import {
   RunStatus,
@@ -65,9 +65,12 @@ export function PreviewPage() {
   return (
     <Workspace name="Preview" stateKey="deploy.preview" refresh={previews.refresh}>
       <div className="min-w-0 space-y-6">
-        <p className="text-hint text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-hint text-muted-foreground">
           <BackLink href={back}>Automation</BackLink>
-        </p>
+          <span className="max-sm:hidden">
+            <WorkspaceHelp />
+          </span>
+        </div>
         {previews.error && !previews.data ? (
           <ErrorState error={previews.error} onRetry={previews.refresh} retryable />
         ) : !previews.data ? (

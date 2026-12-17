@@ -31,6 +31,7 @@ export type RunVerbHandlers = {
 
 /** What pressing each of a release's verbs does. */
 export type ReleaseVerbHandlers = {
+  onCompare?: () => void
   rollback: (release: DeploymentRelease) => void
   pin: (release: DeploymentRelease) => void
   /** Offered for a staging release: into production, as the same image. */
@@ -172,6 +173,7 @@ export function releaseVerbs({
         releaseId: release.id,
       }),
       internal: true,
+      onNavigate: on.onCompare,
     })
   }
   if (!isLive && liveReleaseId) {
@@ -182,6 +184,7 @@ export function releaseVerbs({
       group,
       href: comparisonHref({ ...scope, fromReleaseId: release.id, releaseId: liveReleaseId }),
       internal: true,
+      onNavigate: on.onCompare,
     })
   }
   // Promoting changes production, so it takes what deploying production takes.
