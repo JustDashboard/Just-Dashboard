@@ -637,6 +637,12 @@ func TestACronEntryThatStandsAsideForSystemdIsNoSchedule(t *testing.T) {
 	certbotCronFiles = []string{filepath.Join(dir, "absent"), cron}
 	systemdRunDir = dir
 
+	// Essentials can have neither certbot nor a schedule. This is a documented
+	// unavailable resource, distinct from a failure to read an existing log.
+	if _, err := New(t.TempDir(), "").RenewalLog(t.Context()); err != ErrRenewalNotScheduled {
+		t.Fatalf("without a timer or cron file: %v", err)
+	}
+
 	// /etc/cron.d/certbot as the package ships it.
 	writeFile(t, cron, `# /etc/cron.d/certbot: crontab entries for the certbot package
 #

@@ -2249,7 +2249,9 @@
   issuance and renewal jobs reload nginx themselves when an enabled site serves a lineage they
   changed (`reloadAfterRenewal`, `SitesServingLineages`),
   since certbot runs no deploy hook for a new lineage. `GET /certificates/renewal/log` reads the
-  renewal schedule's record (the timer's service journal, or certbot's log where cron renews), and
+  renewal schedule's record (the timer's service journal, or certbot's log where cron renews).
+  With neither schedule, common on Essentials, it returns 503 `renewal_not_scheduled`.
+  An error reading an existing schedule's log is still 502 `renewal_log`.
   `POST /certificates/renewal/run` (system.admin, audited as `certificates.renewal.run`) starts that
   service as a `certbot.renewal` job, 409 `renewal_not_systemd` where cron renews. `GET
   /certificates/certbot` is `CertbotState` (503 `certbot_unavailable` without certbot); `POST

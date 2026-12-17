@@ -585,13 +585,16 @@ func parseJournalRuns(out []byte) []journalRun {
 	return runs
 }
 
+// ErrRenewalNotScheduled means the host has no active renewal timer or cron entry.
+var ErrRenewalNotScheduled = errors.New("nothing is scheduled to renew certificates here")
+
 // RenewalLog is the recent runs of whatever renews, for the page's log
 // panel: the service's journal on a systemd host, certbot's own log on a
 // cron one.
 func (s *Service) RenewalLog(ctx context.Context) (*RenewalLog, error) {
 	scheduled, source := renewalScheduled(ctx)
 	if !scheduled {
-		return nil, fmt.Errorf("nothing is scheduled to renew certificates here")
+		return nil, ErrRenewalNotScheduled
 	}
 	if strings.HasSuffix(source, ".timer") {
 		props, err := systemctlShow(ctx, source, "Unit")
@@ -631,7 +634,7 @@ var serviceNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@:-]{0,200}\.ser
 func RenewalServiceFor(ctx context.Context) (string, error) {
 	scheduled, source := renewalScheduled(ctx)
 	if !scheduled {
-		return "", fmt.Errorf("nothing is scheduled to renew certificates here")
+		return "", ErrRenewalNotScheduled
 	}
 	if !strings.HasSuffix(source, ".timer") {
 		return "", ErrRenewalNotSystemd
