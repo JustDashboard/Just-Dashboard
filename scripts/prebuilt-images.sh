@@ -54,7 +54,7 @@ jd_prebuilt_images() (
 	# Compose reads its own selectors even when the shell did not export
 	# them. Do not source, expand or print any line of an operator's .env.
 	if [ -e .env ]; then
-		grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_(FILE|ENV_FILES)[[:space:]]*[:=]' .env &&
+		LC_ALL=C grep -Eq $'^(\xef\xbb\xbf)?[[:space:]]*(export[[:space:]]+)?COMPOSE_(FILE|ENV_FILES)[[:space:]]*[:=]' .env &&
 			return 1
 		[ "$?" -eq 1 ] || return 1
 	fi

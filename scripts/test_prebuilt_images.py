@@ -145,7 +145,9 @@ class PrebuiltTests(unittest.TestCase):
 
     def test_custom_compose_files_can_also_come_from_dotenv(self):
         self.sign()
-        for text in ("COMPOSE_FILE=docker-compose.yml:local.yml", "  export COMPOSE_FILE = local.yml", "COMPOSE_ENV_FILES=private.env"):
+        for text in ("COMPOSE_FILE=docker-compose.yml:local.yml", "  export COMPOSE_FILE = local.yml",
+                     "COMPOSE_ENV_FILES=private.env", "\ufeffCOMPOSE_FILE=docker-compose.yml:local.yml",
+                     "\ufeffexport COMPOSE_ENV_FILES=private.env"):
             (self.root / ".env").write_text(text + "\n")
             self.assertEqual(self.attempt(), [])
         (self.root / ".env").write_text("# COMPOSE_FILE=unused.yml\n")

@@ -406,6 +406,15 @@ case "$command" in
 	update)
 		updater_running && die "An update started from the dashboard is still running. Follow it with: docker logs -f $updater"
 		check_managed_images
+		# Keep the command usable even when the operator selected overrides
+		# for this invocation alone. Never print the rendered environment.
+		prefix=sudo
+		for selector in COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_ENV_FILES COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_DISABLE_ENV_FILE; do
+			if [[ -v $selector ]]; then
+				if [ "$prefix" = sudo ]; then prefix="sudo env"; fi
+				printf -v prefix '%s %s=%q' "$prefix" "$selector" "${!selector}"
+			fi
+		done
 		command -v git >/dev/null 2>&1 || die "git is not installed."
 		from="$(checkout_git rev-parse HEAD 2>/dev/null)" || die "$root is not a git checkout this can read."
 		# Origin is asked which tags it has, and only the one being installed
@@ -438,7 +447,7 @@ case "$command" in
 		fi
 		if checkout_git merge-base --is-ancestor "$target" HEAD; then
 			printf 'The checkout is already on %s or past it, so there is nothing to update.\n' "$tag"
-			printf 'To rebuild what is here: sudo JD_BUILD_FROM_SOURCE=1 ./install.sh\n'
+			printf 'To rebuild what is here: %s JD_BUILD_FROM_SOURCE=1 ./install.sh\n' "$prefix"
 			exit 0
 		fi
 		checkout_git merge-base --is-ancestor HEAD "$target" ||
@@ -464,7 +473,7 @@ case "$command" in
 		# is never older than the tags it describes, also when git then refuses.
 		printf '%s %s %s\n' "$from" "$target" "$(previous_ids)" >"$data/manage-update.last" 2>/dev/null || true
 		checkout_git merge --ff-only "$target" || die "git would not fast-forward the checkout (the reason is above). The dashboard is running as it was."
-		undo="sudo ./scripts/manage.sh rollback ${from:0:12}"
+		undo="$prefix ./scripts/manage.sh rollback ${from:0:12}"
 		if [ -f scripts/prebuilt-images.sh ] && source scripts/prebuilt-images.sh && jd_prebuilt_images; then
 			printf 'Using the signed release images.\n'
 		else
@@ -472,7 +481,7 @@ case "$command" in
 			build_stack || die "The build failed. The previous version is still running. Put the checkout and the images back with: $undo"
 		fi
 		"${compose[@]}" up -d --remove-orphans || die "The new version could not be started. Go back with: $undo"
-		printf '\nUpdated to %s. Check it with: sudo ./scripts/manage.sh status\n' "$tag"
+		printf '\nUpdated to %s. Check it with: %s ./scripts/manage.sh status\n' "$tag" "$prefix"
 		printf 'If it does not come up, go back with: %s\n' "$undo"
 		;;
 	rollback)

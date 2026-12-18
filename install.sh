@@ -964,7 +964,10 @@ else
 fi
 # Use the new backend so installs and in-app lifecycle operations
 # share port ownership detection and update every consumer through .env.
+# Carry the same Compose selectors as the host build into the startup helper.
 docker run --rm --network host --pid host \
+  -e COMPOSE_FILE -e COMPOSE_PROJECT_NAME -e COMPOSE_ENV_FILES \
+  -e COMPOSE_PATH_SEPARATOR -e COMPOSE_PROFILES -e COMPOSE_DISABLE_ENV_FILE \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "$PWD:$PWD" \
   just-dashboard-backend:latest -prepare-ports "$PWD" -start-stack

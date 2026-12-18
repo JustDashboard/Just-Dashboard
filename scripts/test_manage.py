@@ -3,6 +3,7 @@ import os
 import pathlib
 import pty
 import select
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -345,6 +346,17 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         self.assertIn(f"go back with: sudo ./scripts/manage.sh rollback {first[:12]}", result.stdout)
         self.assertIn("The database is not copied first", result.stdout)
         self.assertEqual((self.data / "manage-update.last").read_text(), f"{first} {second} sha256:kept,sha256:kept\n")
+
+    def test_update_rollback_instruction_keeps_shell_selected_compose_files(self):
+        git, env, (first, _, _) = self.update_fixture()
+        selectors = {"COMPOSE_FILE": "docker-compose.yml;custom stack.yml", "COMPOSE_PROJECT_NAME": "panel",
+                     "COMPOSE_ENV_FILES": "files/a b.env", "COMPOSE_PATH_SEPARATOR": ";"}
+        result = self.run_tool("manage.sh", "update", "--yes", env={**env, **selectors})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prefix = ["sudo", "env"] + [f"{k}={v}" for k, v in selectors.items()]
+        for prompt, command in (("Check it with: ", ["status"]), ("go back with: ", ["rollback", first[:12]])):
+            words = shlex.split(result.stdout.split(prompt)[1].splitlines()[0])
+            self.assertEqual(words, prefix + ["./scripts/manage.sh", *command])
 
     def test_update_cannot_record_a_mixed_pair_for_rollback(self):
         git, env, (first, _, _) = self.update_fixture()
@@ -1421,6 +1433,15 @@ JD_FRONTEND_PORT=42002
         self.assertNotIn("Not linked", out)
         # The scope is not in .env; nothing about the link is.
         self.assertNotIn("JD_ACCOUNT", (self.root / ".env").read_text())
+
+    def test_installer_starts_with_the_builds_compose_selectors(self):
+        result = self.run_installer(env_file=False, answers=self.FRESH, args=("--no-link",),
+                                    env={"COMPOSE_FILE": "docker-compose.yml:override.yml", "COMPOSE_PROJECT_NAME": "panel"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        start = next(c["args"] for c in self.read_calls() if "-start-stack" in c["args"])
+        forwarded = [start[i+1] for i, arg in enumerate(start) if arg == "-e"]
+        self.assertEqual(forwarded, ["COMPOSE_FILE", "COMPOSE_PROJECT_NAME", "COMPOSE_ENV_FILES",
+                                     "COMPOSE_PATH_SEPARATOR", "COMPOSE_PROFILES", "COMPOSE_DISABLE_ENV_FILE"])
 
     def test_installer_flags_answer_for_an_unattended_run_and_name_the_scope(self):
         # "y" sits where the question would be read: it must not be.

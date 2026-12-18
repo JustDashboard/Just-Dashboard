@@ -110,7 +110,9 @@ the original heartbeat.
 If you started the dashboard with several Compose files, keep all of them in the same order.
 Update from the terminal with the same project and files, for example
 `sudo env COMPOSE_FILE=docker-compose.yml:custom.yml ./scripts/manage.sh update`.
-Use the same selectors for rollback and for any manual Compose commands below. An in-app
+Keep the override and environment files inside the checkout so the installer can read them
+when starting the stack. Use the same selectors for rollback and for any manual Compose
+commands below. The terminal updater includes the selectors in its suggested commands. An in-app
 update or rebuild cannot safely recreate those overrides and will direct you to the terminal.
 The terminal verifier requires `ssh-keygen` and Git with SSH signing support.
 

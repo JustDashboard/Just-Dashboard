@@ -181,7 +181,10 @@ command. The supported pairs are `backend` with `just-dashboard-backend:latest` 
 with `just-dashboard-frontend:latest`. Omitting the implicit `:latest` tag works too.
 
 `update [VERSION]` is the by-hand update with the two things an operator forgets: it tags the running
-images `:previous` first and prints the `rollback` command that undoes it. It asks `origin` which
+images `:previous` first and prints the `rollback` command that undoes it. The suggested rebuild,
+status and rollback commands preserve shell-selected Compose files, project, environment files,
+separator, profiles and dotenv switch with Bash quoting. The installer passes those same variables
+by name into its startup container, which mounts the checkout. It asks `origin` which
 tags it has (`ls-remote`), takes the newest `v<version>` tag (or the one named), fetches that tag
 alone (`fetch --tags` brought every branch too, the `pr-assets/*` ones included, and into a clone of
 depth one every older tag with the history below it), and fast-forwards with `merge --ff-only`. In a
