@@ -34,7 +34,7 @@ const STATE: Record<
 
 /**
  * A command's output as it runs: a job that outlives the page (`JobConsole`)
- * and a compose command the page's socket owns (`RunConsole`). The two were
+ * and an image build the page's socket owns (`RunConsole`). The two were
  * the same pane copied line for line — header, follow-scroll, stream colours
  * — around different transports, which stay in their hooks.
  *

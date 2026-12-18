@@ -308,6 +308,21 @@ test("a fresh kill for memory reads red before the event log has it", async ({ p
   await expect(strip).toHaveAccessibleName(/alertmanager killed for memory/, { timeout: 5_000 })
 })
 
+test("a Compose job from another page holds just its own stack", async ({ page }) => {
+  const mocks = await mockStacks(page)
+  await page.route("**/api/v1/jobs/", (route) =>
+    route.fulfill({
+      json: [{ id: "running", kind: "docker.compose.wiki.up", target: "wiki", status: "running" }],
+    }),
+  )
+  await open(page)
+  const wiki = row(page, "wiki")
+  await expect(wiki).toContainText("Running Compose")
+  await expect(wiki.getByRole("button", { name: "Deploy", exact: true })).toBeDisabled()
+  await expect(row(page, "n8n").getByRole("button", { name: "Deploy", exact: true })).toBeEnabled()
+  expect(mocks.actions).toEqual([])
+})
+
 test("a deploy from a row says so in its state and does not change its height", async ({
   page,
 }) => {

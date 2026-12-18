@@ -1791,6 +1791,16 @@ CREATE TABLE IF NOT EXISTS docker_stack_deployments (
 );
 CREATE INDEX IF NOT EXISTS idx_stack_deployments_project
   ON docker_stack_deployments(project, created_at DESC);
+
+-- A Compose command can print secrets. Keep even the completed job's
+-- error inside the sealed record, and never store a runnable command.
+CREATE TABLE IF NOT EXISTS docker_compose_jobs (
+  id TEXT PRIMARY KEY,
+  started_at INTEGER NOT NULL,
+  finished INTEGER NOT NULL,
+  record_enc TEXT NOT NULL
+);
+
 `
 
 // Indexes that name added columns must run after applyAddedColumns. Putting

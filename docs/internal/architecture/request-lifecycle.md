@@ -460,7 +460,10 @@ the [route table](../backend/databases.md#routes).
   action using the same `composeIsDestructive` set the POST routes use, after refusing (`400`, audited
   as `docker.stack.run`) an action Compose is not run for (`KnownComposeAction`). That socket is the one place a
   phrase may arrive as a query parameter (`RequireTypedConfirmationWS`) — a browser cannot set a header
-  on a WS handshake, and `wsx`'s origin check replaces what the header guarded.
+  on a WS handshake, and `wsx`'s origin check replaces what the header guarded. The stack page uses
+  the POST verb with `async=true` and passes a typed phrase in `X-Confirm`. Both paths submit to
+  the same exclusive runner. Only an administrator can list, read, follow or stop a Compose job,
+  since even its error text can contain interpolated values.
 - **Deployment reads.** Two deployment reads open to every account answer more for an administrator. A
   webhook trigger list (`GET /deploy/{id}/environments/{env}/triggers`) carries each trigger's delivery
   summary (`lastDelivery`, `recent`) only for a session holding `system.admin`, because the delivery log

@@ -923,6 +923,10 @@ Typed confirmation is reserved for eight deletion operations:
   updater and Restart the dashboard run Compose themselves, not through these routes. The runner holds
   the action its query names to the ones Compose is run for before it names an audit entry, so an
   unknown one is refused (`400`) and audited as `docker.stack.run`, never under the request's name.
+  The stack page starts once by POST. The compatibility socket starts only after the origin check and
+  upgrade. Every `docker.compose.` job requires `system.admin` for listing, reading, streaming and
+  cancellation, even if a record names a weaker capability. Its transcript can carry interpolated
+  secrets, so the store seals the record and the outcome audit omits output and error text.
 - Removing a managed Compose stack from an archived deployment's removal plan requires that stack's
   name. The same plan presents volumes, paths, containers, and other managed resources with ordinary
   confirmation. The remover acts only on a deployment's own project name (`jd-e<id>`) and refuses one

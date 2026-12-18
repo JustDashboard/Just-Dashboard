@@ -546,7 +546,8 @@ and previews, and the last answer the assistant gave about a failed run with the
 (`deploy_run_diagnoses`, which goes with its run); proxy
 watching (`watched_endpoints`, filled from the older one-port-per-name `watched_domains`, holding TLS watches and TCP network probes by `kind`, with each check in `watched_checks`); compose deployment history (`docker_stack_deployments` — the file, the
 running digests and the git commit captured before every state-changing action, with environment values
-hashed rather than stored); the server map's arrangement, one JSON document per account
+hashed rather than stored), sealed Compose operation records (`docker_compose_jobs`, the start marker
+and the final bounded transcript), the server map's arrangement, one JSON document per account
 (`map_layouts`, which goes with its account); the general `settings` key/value table; mount, container, interface
 (`metric_interface_samples`), GPU (`metric_gpu_samples`) and host metric samples; and the network module's sealed WireGuard client
 configurations (`network_vpn_clients`), saved diagnostic runs (`network_diagnostic_runs`) and private

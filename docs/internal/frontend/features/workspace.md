@@ -995,8 +995,7 @@ In `xterm-pane.tsx` and the page, load-bearing and easy to undo:
   restarting, a laptop waking, the network) retries on its own, backing off from one second to ten,
   and the banner says the session is still running and that it is reconnecting; Reconnect only skips
   the wait. A window that has really ended leaves the next listing, which unmounts the pane and ends the
-  retrying. The compose runner, which shares the pane, never retries: re-issuing its GET runs the
-  command again. A failing listing poll no longer replaces the workbench with an error once it has
+  retrying. Compose has its own job console and reconnects by job id. A failing listing poll no longer replaces the workbench with an error once it has
   loaded, so a restart does not take the panes down with it.
 - **Visited windows keep their emulator and socket while hidden.** A TUI updates the screen incrementally;
   remounting xterm on each window/session switch loses its parser, alternate buffer and unchanged cells.

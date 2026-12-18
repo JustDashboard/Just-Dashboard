@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test"
+import type { Job, JobLine } from "@/lib/types"
 
 /**
  * One compose stack as its own page reads it: the stack (`GET
@@ -802,6 +803,8 @@ const json = (route: Route, body: unknown) =>
 export type StackDetailMocks = {
   /** Every compose command the page ran, as `action` or `action:service`. */
   runs: string[]
+  job?: Job
+  lines: JobLine[]
 }
 
 /**
@@ -819,7 +822,7 @@ export async function mockStackDetail(
     routes?: object[]
   } = {},
 ): Promise<StackDetailMocks> {
-  const mocks: StackDetailMocks = { runs: [] }
+  const mocks: StackDetailMocks = { runs: [], lines: [] }
   await page.routeWebSocket("**/api/v1/system/stream**", (socket) => {
     socket.send(JSON.stringify({ type: "host", data: HOST }))
     socket.send(JSON.stringify({ type: "metrics", data: SNAPSHOT }))
@@ -847,17 +850,41 @@ export async function mockStackDetail(
     const lines = service ? LOG_LINES.filter((line) => line.source === service) : LOG_LINES
     socket.send(JSON.stringify({ type: "logs", data: lines, ts: Date.now() }))
   })
-  await page.routeWebSocket(/\/api\/v1\/docker\/stacks\/[^/]+\/run/, (socket) => {
-    const url = new URL(socket.url())
-    const action = url.searchParams.get("action") ?? ""
-    const service = url.searchParams.get("service")
-    mocks.runs.push(service ? `${action}:${service}` : action)
-    socket.send(JSON.stringify({ type: "output", data: [{ stream: "stdout", text: "Done" }] }))
-    socket.send(JSON.stringify({ type: "done", data: { exitCode: 0 } }))
+  await page.routeWebSocket(/\/api\/v1\/jobs\/compose-\d+\/stream/, (socket) => {
+    if (!mocks.job) throw new Error("Missing job")
+    mocks.lines = [{ seq: 1, stream: "stdout", text: "Done", at: iso(0) }]
+    mocks.job = { ...mocks.job, status: "succeeded", lines: 1, endedAt: iso(0) }
+    socket.send(JSON.stringify({ type: "output", data: mocks.lines }))
+    socket.send(JSON.stringify({ type: "job", data: mocks.job }))
   })
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, "")
+    if (path === "/jobs/") return json(route, mocks.job ? [mocks.job] : [])
+    if (mocks.job && path === `/jobs/${mocks.job.id}`)
+      return json(route, { job: mocks.job, lines: mocks.lines })
+    if (
+      route.request().method() === "POST" &&
+      path.startsWith(`/docker/stacks/${STACK}/`) &&
+      url.searchParams.get("async") === "true"
+    ) {
+      const action = path.split("/").at(-1)!
+      const service = url.searchParams.get("service")
+      mocks.runs.push(service ? `${action}:${service}` : action)
+      mocks.lines = []
+      mocks.job = {
+        id: `compose-${mocks.runs.length}`,
+        target: STACK,
+        title: `Compose · ${STACK} · ${action}${service ? " " + service : ""}`,
+        kind: `docker.compose.${STACK}.${action}`,
+        status: "running",
+        startedAt: iso(0),
+        capability: "system.admin",
+        exitCode: 0,
+        lines: 0,
+      }
+      return route.fulfill({ status: 202, json: mocks.job })
+    }
     if (path === "/auth/session") return json(route, user)
     if (path === "/dashboard/update") return json(route, { current: "0.7.1", latest: "0.7.1" })
     if (path === "/system/host") return json(route, HOST)

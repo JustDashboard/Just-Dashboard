@@ -203,7 +203,7 @@ func runComposePorts(ctx context.Context, dir string, base, action, environment 
 				}
 			}
 		}()
-		code, err := streamCommand(ctx, command, lines)
+		code, err := streamProcessGroup(ctx, command, lines, nil)
 		close(lines)
 		<-done
 		if emitErr != nil {

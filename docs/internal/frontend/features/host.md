@@ -1008,9 +1008,14 @@ tester run on the page and draw no working bar.
   [`../deployments/implementation.md`](../../deployments/implementation.md)). The template list
   was removed on 2026-09-12 and the create form on 2026-09-15. `lib/docker-run.ts`, the lenient `docker run` parser that form used, is
   kept for its unit tests only and has no caller in a page.
-- `run-console.tsx` deliberately **does not** let `useSocket` reconnect: reconnecting re-issues the GET,
-  and re-issuing the GET runs the command again — a redeploy fired twice because a VPN blinked is not a
-  re-render. A dropped socket ends the run and says so.
+- `use-compose-jobs.tsx` starts a stack or service command by POST once. The confirmation closes
+  when the server accepts the job. `JobConsole` follows the job id, resuming after the last line
+  on reconnect. The tab remembers only an id and checks it against the administrator's job list
+  on return. A running command on that project takes precedence, including one started from the
+  list or another tab. Recent reopens saved transcripts. A terminal result refreshes the stack,
+  events, preview and history. Only a successful live Down takes the reader back to Stacks.
+  The list holds the project's verbs while it runs. `run-console.tsx` still handles image builds,
+  whose GET starts a command and must never be retried automatically.
 - Docker pages display native state, usage, events and manually editable configuration. The attention
   list, per-container issue badges, advisory Configuration cards and anomaly/failure suggestion panels
   were removed in 0.7.5. `container-configuration.tsx` retains reviewed manual replacement (its Edit

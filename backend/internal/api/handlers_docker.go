@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/contentguard"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
@@ -183,12 +184,8 @@ func (s *Server) mountDockerRoutes(r chi.Router) {
 				r.Method(http.MethodPost, "/{name}/start", s.handle(s.stackAction(dockerx.ComposeStart)))
 				r.Method(http.MethodPost, "/{name}/pull", s.handle(s.stackAction(dockerx.ComposePull)))
 				r.Method(http.MethodPost, "/{name}/build", s.handle(s.stackAction(dockerx.ComposeBuild)))
-				// The streaming runner. A socket rather than a POST because
-				// `up` on a stack that has to pull and build takes minutes,
-				// and a request that hangs for minutes is indistinguishable
-				// from a broken dashboard. Which action it runs is decided
-				// inside the handler, where the destructive ones can be given
-				// the same confirmation and budget the POSTs above get.
+				// Compatibility for callers that start over a socket. New
+				// consoles POST once and watch /jobs/{id}/stream.
 				r.Method(http.MethodGet, "/{name}/run", s.handle(s.handleStackRun))
 				r.Method(http.MethodPost, "/{name}/validate", s.handle(s.handleStackValidate))
 			})
@@ -1207,18 +1204,39 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 			return err
 		}
 		name := httpx.URLParam(r, "name")
-		stack, res, err := s.runStackAction(r.Context(), httpx.MustPrincipal(r).Username(), name, action,
-			r.URL.Query().Get("service"), func() error { return httpx.RequireTypedConfirmation(w, r, name) })
+		async, err := httpx.QueryBool(r, "async")
+		if err != nil {
+			return err
+		}
+		service := r.URL.Query().Get("service")
+		who := httpx.AuditEntry(r)
+		who.Action, who.Target = "docker.stack."+string(action), name
+		httpx.SetAudit(r, who.Action, name, nil)
+		stack, err := s.checkStackAction(r.Context(), name, action, service,
+			func() error { return httpx.RequireTypedConfirmation(w, r, name) })
 		if err != nil {
 			if ownStackRefusal(err) {
-				// The middleware records the refusal; this says what it was.
-				httpx.SetAudit(r, "docker.stack."+string(action), name,
-					map[string]any{"refused": "the dashboard's own stack"})
+				httpx.SetAudit(r, who.Action, name, map[string]any{"refused": "the dashboard's own stack"})
 			}
 			return err
 		}
-		httpx.SetAudit(r, "docker.stack."+string(action), name,
-			map[string]any{"exitCode": res.ExitCode, "dir": stack.WorkingDir})
+		job, err := s.startComposeJob(stack, action, service, who.Username, who)
+		if err != nil {
+			return err
+		}
+		detail := map[string]any{"jobId": job.ID, "dir": stack.WorkingDir, "service": service}
+		httpx.SetAudit(r, who.Action, name, detail)
+		diagnosticPrivate(w)
+		if async {
+			httpx.JSON(w, http.StatusAccepted, job)
+			return nil
+		}
+		res, err := s.waitCompose(r.Context(), job, action)
+		if err != nil {
+			return err
+		}
+		detail["exitCode"] = res.ExitCode
+		httpx.SetAudit(r, who.Action, name, detail)
 		status := http.StatusOK
 		if res.ExitCode != 0 {
 			status = http.StatusBadGateway
@@ -1228,63 +1246,58 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 	}
 }
 
-// runStackAction runs one compose action on a stack by name, for the stack
-// page and for a linked site's stack.restart alike. It finds the stack, refuses
-// one with no compose file on disk that this dashboard can reach, asks confirm
-// for the actions that need a typed phrase, writes the stack's previous state
-// down before it is replaced, and runs the action. It audits nothing; each
-// caller does that in its own terms.
-//
-// confirm is the caller's way of getting the typed phrase. A caller that has
-// none (the site, which can only ever restart) passes nil, and an action that
-// needs the phrase is then refused rather than run unconfirmed.
+// A linked site waits for the same job and holds the same project as a
+// dashboard request. It records its own audit and receives no transcript.
 func (s *Server) runStackAction(ctx context.Context, actor, name string, action dockerx.ComposeAction, service string, confirm func() error) (*dockerx.ComposeStack, *dockerx.ComposeResult, error) {
-	stack, err := s.findStackIn(ctx, name)
+	stack, err := s.checkStackAction(ctx, name, action, service, confirm)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.refuseDashboardsOwnStack(ctx, stack); err != nil {
+	job, err := s.startComposeJob(stack, action, service, actor, audit.Entry{})
+	if err != nil {
 		return nil, nil, err
 	}
+	res, err := s.waitCompose(ctx, job, action)
+	return stack, res, err
+}
+
+// checkStackAction runs before a job or a deployment record exists. A
+// caller with no way to collect a required phrase cannot skip it.
+func (s *Server) checkStackAction(ctx context.Context, name string, action dockerx.ComposeAction, service string, confirm func() error) (*dockerx.ComposeStack, error) {
+	stack, err := s.findStackIn(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.refuseDashboardsOwnStack(ctx, stack); err != nil {
+		return nil, err
+	}
 	if !stack.Managed {
-		return nil, nil, httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
+		return nil, httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
 	}
 	if service != "" && !dockerx.ValidComposeService(service) {
 		// Refused before anything is written down: it reaches compose's argv
 		// after the verb, where one starting with a dash is an option.
-		return nil, nil, httpx.BadRequest("%q is not a compose service name", service)
+		return nil, httpx.BadRequest("%q is not a compose service name", service)
 	}
 	// One answer to "which of these interrupts a running service", shared
 	// with the streaming runner so the socket cannot become a way around
 	// the confirmation the POST demands.
 	if composeNeedsPhrase(action) {
 		if confirm == nil {
-			return nil, nil, httpx.Err(http.StatusForbidden, "confirmation_required",
+			return nil, httpx.Err(http.StatusForbidden, "confirmation_required",
 				"this action needs the stack's name typed in confirmation")
 		}
 		if err := confirm(); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	project := dockerx.StackProject(stack)
-	if err := project.Check(); errors.Is(err, dockerx.ErrComposeProject) {
+	if err := project.Check(); err != nil {
 		// What the containers' labels record does not check out; nothing
 		// runs, and the reason is the reader's to fix on disk.
-		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
+		return nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
 	}
-	// Written down before it is replaced, for the same reason the
-	// streaming runner does it: after the deploy the previous state is
-	// gone and there is nothing left to roll back to.
-	s.recordStackDeploymentAs(ctx, actor, stack, string(action))
-	res, err := s.modules.docker.RunCompose(ctx, project, action, service)
-	if errors.Is(err, dockerx.ErrComposeProject) {
-		// A file that went between the check and the run.
-		return nil, nil, httpx.Wrap(http.StatusUnprocessableEntity, "compose_refused", err)
-	}
-	if err != nil {
-		return nil, nil, httpx.Wrap(http.StatusBadGateway, "compose_failed", err)
-	}
-	return stack, res, nil
+	return stack, nil
 }
 
 func (s *Server) handlePruneAll(w http.ResponseWriter, r *http.Request) error {

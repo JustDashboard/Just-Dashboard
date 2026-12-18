@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { recordProgress } from "./progress-recording"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 import {
@@ -1192,19 +1191,37 @@ test("on a phone the stack's logs are one pane with the views on a bar at its fo
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
-test("progress: Compose output is visible inside the confirmation while the command runs", async ({
+test("Compose resumes at its last line, survives reload and reopens a failed transcript without a second start", async ({
   page,
 }) => {
-  await mockStackDetail(page)
-  let socket: { send: (message: string) => void } | undefined
-  await page.routeWebSocket(/\/docker\/stacks\/shop\/run/, (ws) => {
-    socket = ws
-    ws.send(
-      JSON.stringify({
-        type: "output",
-        data: [{ stream: "stdout", text: "Restarting api container" }],
-      }),
-    )
+  const mocks = await mockStackDetail(page)
+  const offsets: (string | null)[] = []
+  let disconnect!: () => Promise<void>
+  let finish!: () => void
+  await page.routeWebSocket(/\/jobs\/compose-1\/stream/, (socket) => {
+    offsets.push(new URL(socket.url()).searchParams.get("after"))
+    disconnect = () => socket.close()
+    const first = {
+      seq: 1,
+      stream: "stdout",
+      text: "Restarting api container",
+      at: new Date().toISOString(),
+    }
+    const second = { ...first, seq: 2, text: "Waiting for the container" }
+    mocks.lines = offsets.length === 1 ? [first] : [first, second]
+    // Even a repeated line at the resume boundary must appear just once.
+    socket.send(JSON.stringify({ type: "output", data: mocks.lines }))
+    finish = () => {
+      mocks.job = {
+        ...mocks.job!,
+        status: "failed",
+        lines: 2,
+        exitCode: 7,
+        error: "Compose exited with status 7",
+        endedAt: new Date().toISOString(),
+      }
+      socket.send(JSON.stringify({ type: "job", data: mocks.job }))
+    }
   })
   await page.setViewportSize({ width: 1680, height: 900 })
   await page.goto("/docker/stacks/shop")
@@ -1212,39 +1229,119 @@ test("progress: Compose output is visible inside the confirmation while the comm
   await api.hover()
   await api.getByRole("button", { name: "Restart", exact: true }).click()
   const dialog = page.getByRole("dialog")
-  await recordProgress(
-    page,
-    "docker-compose",
-    async () => {
-      await dialog.getByRole("button", { name: "Restart", exact: true }).click()
-      await expect(dialog.getByText("Restarting api container", { exact: true })).toBeVisible()
-      socket!.send(
+  await dialog.getByRole("button", { name: "Restart", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  const first = page.getByText("Restarting api container", { exact: true })
+  await expect(first).toBeVisible()
+  await expect(page.getByText("Keeps running if you leave")).toBeVisible()
+  await disconnect()
+  await expect(page.getByText("Waiting for the container", { exact: true })).toBeVisible()
+  await expect(first).toHaveCount(1)
+  expect(offsets).toEqual([null, "1"])
+  await page.reload()
+  await expect(first).toBeVisible()
+  expect(offsets).toEqual([null, "1", null])
+  finish()
+  await expect(page.getByText("Compose exited with status 7")).toBeVisible()
+  await page.getByRole("button", { name: "Dismiss", exact: true }).click()
+  await expect(first).toHaveCount(0)
+  await page.getByRole("button", { name: "restart api", exact: true }).click()
+  await expect(first).toBeVisible()
+  await expect(page.getByText("Compose exited with status 7")).toBeVisible()
+  expect(mocks.runs).toEqual(["restart:api"])
+  expect(offsets).toHaveLength(3)
+})
+
+test("an already running Compose job can be stopped and read back when the socket is unavailable", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  const job = {
+    id: "compose-9",
+    target: "shop",
+    kind: "docker.compose.shop.up",
+    title: "Compose · shop · up",
+    status: "running" as const,
+    capability: "system.admin" as const,
+    exitCode: 0,
+    lines: 0,
+    startedAt: new Date().toISOString(),
+  }
+  mocks.job = job
+  await page.routeWebSocket(/\/jobs\/compose-9\/stream/, () => {})
+  let stops = 0
+  await page.route("**/api/v1/jobs/compose-9/cancel", (route) => {
+    expect(route.request().method()).toBe("POST")
+    stops++
+    mocks.lines = [
+      {
+        seq: 1,
+        stream: "status",
+        text: "Cancelled from the dashboard.",
+        at: new Date().toISOString(),
+      },
+    ]
+    mocks.job = {
+      ...job,
+      status: "cancelled",
+      exitCode: -1,
+      lines: 1,
+      endedAt: new Date().toISOString(),
+    }
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto("/docker/stacks/shop")
+  const console = page.getByRole("log", { name: job.title })
+  await expect(console).toBeVisible()
+  await page
+    .getByRole("button", { name: "Stop", exact: true })
+    .filter({ visible: true })
+    .first()
+    .click()
+  await expect(console).toContainText("Cancelled from the dashboard.", { timeout: 15000 })
+  expect(stops).toBe(1)
+  expect(mocks.runs).toEqual([])
+})
+
+test("Down sends the typed stack name in the POST header and leaves only after success", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  let finish!: () => void
+  await page.routeWebSocket(/\/jobs\/compose-1\/stream/, (ws) => {
+    ws.send(
+      JSON.stringify({
+        type: "output",
+        data: [{ seq: 1, stream: "stdout", text: "Stopping shop", at: new Date().toISOString() }],
+      }),
+    )
+    finish = () =>
+      ws.send(
         JSON.stringify({
-          type: "output",
-          data: [
-            {
-              stream: "stdout",
-              text: "Waiting for the container to finish restarting. ".repeat(20),
-            },
-          ],
+          type: "job",
+          data: { ...mocks.job, status: "succeeded", lines: 1, endedAt: new Date().toISOString() },
         }),
       )
-      const progress = dialog.locator("[data-slot=operation-progress]")
-      await expect(progress).toContainText("Waiting for the container")
-      // The latest line shares the footer with the buttons: cut to one line
-      // there rather than growing the footer as the command talks.
-      const cancel = await dialog.getByRole("button", { name: "Cancel", exact: true }).boundingBox()
-      const box = await progress.boundingBox()
-      expect(box!.height).toBeLessThanOrEqual(cancel!.height + 2)
-      const line = progress.locator("p").last()
-      expect(await line.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
-    },
-    dialog.locator("[data-slot=operation-progress]"),
-    async () => {
-      socket!.send(JSON.stringify({ type: "done", data: { exitCode: 0 } }))
-      await expect(dialog).toHaveCount(0)
-    },
-  )
+  })
+  await page.setViewportSize({ width: 1680, height: 900 })
+  await page.goto("/docker/stacks/shop")
+  await page.getByRole("button", { name: "More actions for shop", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Stop & remove stack" }).click()
+  const dialog = page.getByRole("dialog")
+  const submit = dialog.getByRole("button", { name: "Stop", exact: true })
+  await expect(submit).toBeDisabled()
+  await dialog.getByRole("textbox").fill("shop")
+  const req = page.waitForRequest(/\/docker\/stacks\/shop\/down\?/)
+  await submit.click()
+  const sent = await req
+  expect(sent.method()).toBe("POST")
+  expect(sent.headers()["x-confirm"]).toBe("shop")
+  expect(new URL(sent.url()).searchParams.has("confirm")).toBe(false)
+  await expect(page.getByText("Stopping shop", { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/shop$/)
+  finish()
+  await expect(page).toHaveURL(/\/docker\/stacks$/)
+  expect(mocks.runs).toEqual(["down"])
 })
 
 test("a read-only account reads the stack and is offered no compose verb", async ({ page }) => {
@@ -1379,22 +1476,22 @@ test("a stack the server says is the dashboard's own is read-only, though nothin
   }
 })
 
-test("a run the server refuses says why in its output, not that the socket failed", async ({
+test("a refused Compose start shows the server reason and never opens a console", async ({
   page,
 }) => {
   await mockStackDetail(page)
   const refusal =
     "shop is the dashboard's own stack: its updater moves it, and Restart the dashboard on its Configuration page restarts it"
-  await page.routeWebSocket(/\/api\/v1\/docker\/stacks\/shop\/run/, (socket) => {
-    socket.send(JSON.stringify({ type: "error", error: refusal }))
-  })
+  await page.route(/\/api\/v1\/docker\/stacks\/shop\/(restart|up)\?/, (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "compose_refused", message: refusal } } }),
+  )
   await page.setViewportSize({ width: 1680, height: 1000 })
   await page.goto("/docker/stacks/shop")
   const api = page.locator("tr[data-workspace-item='api']")
   await api.hover()
   await api.getByRole("button", { name: "Restart", exact: true }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Restart", exact: true }).click()
-  await expect(page.getByText(refusal).first()).toBeVisible()
+  await expect(page.getByText("Keeps running if you leave")).toHaveCount(0)
   await expect(page.getByText(/connection lost/)).toHaveCount(0)
   // Its toast says the same, not that compose exited with a status it never had.
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Restart api failed" })
@@ -1411,9 +1508,9 @@ test("a verb run without a confirmation says what failed and why, in the error's
   // the only place a failure is said: what failed, and why under it.
   await mockStackDetail(page)
   const reason = "pull access denied for registry.example.com/shop/search"
-  await page.routeWebSocket(/\/api\/v1\/docker\/stacks\/shop\/run/, (socket) => {
-    socket.send(JSON.stringify({ type: "error", error: reason }))
-  })
+  await page.route(/\/api\/v1\/docker\/stacks\/shop\/(restart|up)\?/, (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "compose_refused", message: reason } } }),
+  )
   await page.setViewportSize({ width: 1680, height: 1000 })
   await page.goto("/docker/stacks/shop")
   await page

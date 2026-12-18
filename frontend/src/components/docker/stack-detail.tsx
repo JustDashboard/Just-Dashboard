@@ -32,7 +32,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { useNow } from "@/hooks/use-now"
-import { RunConsole, useRunConsole } from "@/components/docker/run-console"
+import { useComposeJobs } from "@/components/docker/use-compose-jobs"
 import {
   COMPOSE_ACTIONS,
   COMPOSE_PARTICIPLE as PARTICIPLE,
@@ -195,19 +195,25 @@ function StackBody({
     [setAsked],
   )
   const [state, setState] = useSessionState<ServiceChip | "">(`docker.stack.${name}.state`, "")
-  const runner = useRunConsole()
-  // The verb in flight, and the service it is for: that row says so while it runs.
-  const [pending, setPending] = useState<{ service?: string; label: string }>()
   // Counts the compose commands that finished: Deploy preview and History
   // read the server again after each, since each moves what they report.
   const [epoch, setEpoch] = useState(0)
   const [draft, setDraft] = useComposeDraft(name)
 
+  const runner = useComposeJobs(name, can("system.admin"), (job) => {
+    if (job.kind.endsWith(".down") && job.status === "succeeded") {
+      router.replace("/docker/stacks")
+      return
+    }
+    setEpoch((n) => n + 1)
+  })
+  const { run, pending, busy } = runner
+
   const { data, error, refresh } = usePoll<StackDetail>(
     (signal) => get<StackDetail>(`/docker/stacks/${encodeURIComponent(name)}`, undefined, signal),
     // Slower while a command is running: the poll would otherwise fight the
     // console for attention, and the interesting output is in the console.
-    runner.running ? 0 : 10000,
+    busy ? 0 : 10000,
     [name],
   )
 
@@ -274,6 +280,12 @@ function StackBody({
     15_000,
     [name],
   )
+  const refreshFeed = feed.refresh
+  useEffect(() => {
+    if (epoch === 0) return
+    refresh()
+    refreshFeed()
+  }, [epoch, refresh, refreshFeed])
   const [liveEvents, setLiveEvents] = useState<DockerEvent[]>([])
   const onEvents = useCallback((envelope: Envelope) => {
     if (envelope.type !== "events") return
@@ -328,39 +340,6 @@ function StackBody({
     [readings, router],
   )
 
-  const run = async (
-    action: ComposeActionKey,
-    opts: { confirmPhrase?: string; service?: string; onOutput?: (line: string) => void } = {},
-  ) => {
-    setPending({ service: opts.service, label: PARTICIPLE[action] })
-    const code = await runner
-      .run(
-        `/docker/stacks/${encodeURIComponent(name)}/run`,
-        {
-          action,
-          service: opts.service,
-          confirm: opts.confirmPhrase,
-        },
-        opts.onOutput,
-      )
-      .finally(() => {
-        setPending(undefined)
-        setEpoch((n) => n + 1)
-      })
-    // `down` removes the containers, and with them the stack this page is
-    // about: compose only knows a stack that has some. Staying here would
-    // report the disappearance as an error about something the reader just
-    // asked for on purpose.
-    if (action === "down" && code === 0) {
-      router.replace("/docker/stacks")
-      return
-    }
-    reload()
-    feed.refresh()
-    if (code !== 0)
-      throw new Error(runner.failed() ?? `compose ${action} exited with status ${code}`)
-  }
-
   /**
    * The destructive actions all pause for a confirmation, and `down` is the one
    * that asks for the stack's name to be typed — it is the only one that
@@ -375,11 +354,10 @@ function StackBody({
       confirmLabel: title.split(" ")[0],
       description,
       workingLabel: `${PARTICIPLE[action]} ${name}…`,
-      action: (phrase, report) =>
-        run(action, {
-          confirmPhrase: phrase,
-          onOutput: (line) => report({ detail: line.slice(-500) }),
-        }),
+      action: async (phrase) => {
+        await run(action, { confirmPhrase: phrase })
+        return "reported"
+      },
     })
 
   // The dashboard's own stack is watched here, never run, as the Stacks list
@@ -426,12 +404,11 @@ function StackBody({
         : !can("system.admin")
           ? "Only an administrator can edit or run a compose stack."
           : undefined
-  const busy = runner.running
   const verbs = useStackVerbs({ data, own, run, confirmRun, busy })
   // Deploy where the reader has just read what it will do: the preview, and
   // the editor that saved a file nothing runs yet.
   const deploy =
-    control && can("service.control")
+    control && !busy && can("service.control")
       ? () => void run("up").catch((err) => notify.error(`${COMPOSE_ACTIONS.up.label} failed`, err))
       : undefined
 
@@ -476,7 +453,6 @@ function StackBody({
   ]
 
   const refreshTrends = trends.refresh
-  const refreshFeed = feed.refresh
   useEffect(() => {
     onControls({
       refresh: () => {
@@ -558,13 +534,7 @@ function StackBody({
             <span className="font-mono text-hint">{data.declaredError}</span>
           </Notice>
         )}
-        <RunConsole
-          lines={runner.lines}
-          state={runner.state}
-          exitCode={runner.exitCode}
-          title={`compose · ${name}`}
-          onDismiss={runner.reset}
-        />
+        {runner.console}
       </div>
 
       {error && !data && (

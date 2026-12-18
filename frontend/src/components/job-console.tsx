@@ -16,26 +16,15 @@ import { ConsoleView, type ConsoleState } from "@/components/console-view"
 import { Tag } from "@/components/tag"
 import { jobLineToTranscript } from "@/components/transcript-line"
 
-/**
- * Watching an operation that outlives the page.
- *
- * The compose runner already streams, and its socket owns the command: closing
- * the tab kills it, and it refuses to reconnect because reconnecting would run
- * it again. That is right for `docker compose up` and wrong for a certificate
- * issuance or a half-hour package upgrade — neither should die because a VPN
- * blinked, and neither should start over because somebody reopened the page.
- *
- * So this console attaches to a job by id rather than starting one.
- * Reconnecting is not merely allowed here, it is the point: the socket resumes
- * from the last sequence it saw, so a dropped connection costs nothing and a
- * console opened ten minutes late still shows everything from the beginning.
- */
+/** A console watches by id. Only a separate, explicit action starts a job. */
 export function useJobConsole(options?: { onSuccess?: () => void }) {
   const [job, setJob] = useState<Job | null>(null)
   const [lines, setLines] = useState<JobLine[]>([])
   // The highest sequence seen, kept in a ref because a reconnect must ask for
   // what it actually missed rather than for what the first render knew about.
   const lastSeq = useRef(0)
+  // A slow read of an old transcript must not take over a newer console.
+  const selection = useRef(0)
   // The status we last saw, so the running → succeeded edge can fire a
   // callback (a page refreshing its data) without the page watching `job` in
   // an effect. Held in a ref, and the callback too, so neither rebuilds the
@@ -48,11 +37,6 @@ export function useJobConsole(options?: { onSuccess?: () => void }) {
 
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.type === "output") {
-      // Deduplicated by sequence rather than by asking the server to resume
-      // from one. A reconnect re-sends the buffer, which costs a few thousand
-      // lines once and keeps the socket's identity stable — putting the
-      // sequence in the query would rebuild the socket on every batch, which
-      // is a reconnect loop rather than a resume.
       const batch = (envelope.data as JobLine[]).filter((l) => l.seq > lastSeq.current)
       if (batch.length === 0) return
       lastSeq.current = batch[batch.length - 1].seq
@@ -79,14 +63,13 @@ export function useJobConsole(options?: { onSuccess?: () => void }) {
   const running = job?.status === "running"
   useSocket(job ? `/jobs/${job.id}/stream` : "", {
     onMessage,
-    // Reconnecting re-attaches rather than re-running, so the socket's own
-    // backoff is exactly what is wanted here — the opposite of the compose
-    // runner, which has to refuse it.
+    query: () => ({ after: lastSeq.current || undefined }),
     enabled: Boolean(job) && Boolean(running),
   })
 
   /** Attaches to a job, replacing whatever was on screen. */
   const attach = useCallback((next: Job) => {
+    selection.current++
     lastSeq.current = 0
     lastStatus.current = next.status
     setLines([])
@@ -95,18 +78,24 @@ export function useJobConsole(options?: { onSuccess?: () => void }) {
 
   /** Re-opens a job that finished earlier, output and all. */
   const open = useCallback(async (id: string) => {
+    const request = ++selection.current
     try {
-      const res = await get<{ job: Job; lines: JobLine[] }>(`/jobs/${id}`)
-      lastSeq.current = res.lines.length > 0 ? res.lines[res.lines.length - 1].seq : 0
+      const res = await get<{ job: Job; lines: JobLine[] | null }>(
+        `/jobs/${encodeURIComponent(id)}`,
+      )
+      if (selection.current !== request || res.job.id !== id) return
+      const lines = res.lines ?? []
+      lastSeq.current = lines.at(-1)?.seq ?? 0
       lastStatus.current = res.job.status
-      setLines(res.lines)
+      setLines(lines.slice(-4000))
       setJob(res.job)
     } catch (err) {
-      notify.error("Could not open that operation", err)
+      if (selection.current === request) notify.error("Could not open that operation", err)
     }
   }, [])
 
   const dismiss = useCallback(() => {
+    selection.current++
     setJob(null)
     setLines([])
     lastSeq.current = 0
@@ -196,11 +185,13 @@ function JobIcon({ status }: { status: Job["status"] }) {
  */
 export function RecentJobs({
   kinds,
+  label,
   onOpen,
   className,
 }: {
   /** Only these kinds, so the Proxy page does not list package upgrades. */
   kinds: string[]
+  label?: (job: Job) => string
   onOpen: (id: string) => void
   className?: string
 }) {
@@ -213,12 +204,12 @@ export function RecentJobs({
   }).data
   const jobs = useMemo(() => {
     const wanted = key.split(",")
-    return (all ?? []).filter((j) => wanted.some((k) => j.kind.startsWith(k)))
+    return (Array.isArray(all) ? all : []).filter((j) => wanted.some((k) => j.kind.startsWith(k)))
   }, [all, key])
 
   if (jobs.length === 0) return null
   const shown = jobs.slice(0, 6)
-  const labels = recentLabels(shown)
+  const labels = recentLabels(label ? shown.map((job) => ({ ...job, target: label(job) })) : shown)
 
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>

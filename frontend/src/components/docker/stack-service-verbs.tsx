@@ -21,7 +21,7 @@ import type { ServiceReading } from "@/components/docker/stack-service-readings"
 /** How a compose command for the stack is run: the page's runner, with its console and its pending line. */
 export type RunCompose = (
   action: ComposeActionKey,
-  opts?: { confirmPhrase?: string; service?: string; onOutput?: (line: string) => void },
+  opts?: { confirmPhrase?: string; service?: string },
 ) => Promise<void>
 
 /**
@@ -113,12 +113,10 @@ export function useServiceVerbs({
             </>
           ),
           workingLabel: `${COMPOSE_PARTICIPLE[action]} ${service}…`,
-          action: (phrase, report) =>
-            run(action, {
-              service,
-              confirmPhrase: phrase,
-              onOutput: (line) => report({ detail: line.slice(-500) }),
-            }),
+          action: async (phrase) => {
+            await run(action, { service, confirmPhrase: phrase })
+            return "reported"
+          },
         })
       }
       const held = { disabled: busy, reason: busy ? HELD : undefined }
@@ -190,11 +188,12 @@ export function useServiceVerbs({
     [busy, changes, confirm, open, productOf, run, shell, starts],
   )
 
-  const onCreate = starts
-    ? (reading: ServiceReading) =>
-        void run("up", { service: reading.service.name }).catch((err) =>
-          notify.error(`Create ${reading.service.name} failed`, err),
-        )
-    : undefined
+  const onCreate =
+    starts && !busy
+      ? (reading: ServiceReading) =>
+          void run("up", { service: reading.service.name }).catch((err) =>
+            notify.error(`Create ${reading.service.name} failed`, err),
+          )
+      : undefined
   return { verbsFor, onCreate }
 }

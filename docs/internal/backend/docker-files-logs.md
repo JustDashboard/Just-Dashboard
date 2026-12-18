@@ -593,8 +593,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `-f` replaced by `-f -` and the draft on stdin, the stack's other files and env files kept and the
   environment stripped, so validate and save answer for the file compose will read, not a lone copy
   of it in the folder; a draft of a folder no stack runs yet (`ValidateCompose`) is checked with the
-  same stripped environment. `RunCompose` (the POST verbs) runs `composeSteps` as the runner does,
-  checking the stack again before each later step and allowing the runner's 30 minutes, so
+  same stripped environment. The POST verbs and compatibility socket share `FollowCompose`,
+  checking the stack again before each later step and allowing 30 minutes, so
   `build`, `update` and `recreate` exist on both and an update stops at a failed pull. `ServiceHashes`
   adds the port override (`.just-dashboard-ports.yml`) when its fingerprint is current, as the up
   that applied it did, so a remapped stack is not reported as about to be recreated. `GET /config`
@@ -660,8 +660,24 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   Compose model, including includes, substitution and plugins. Ordinary stack reads remain available;
   non-administrator detail requests retain static YAML service names and never execute Compose to
   resolve includes or environment substitutions.
-- **Compose.** `RunComposeStream` forwards output line by line, because a request that hangs for minutes
-  is indistinguishable from a broken dashboard. `composeSteps` maps actions to commands; `update` is a
+- **Running Compose.** `api/stack_jobs.go` starts one exclusive `docker.compose.<project>.<action>`
+  job for the whole project, even for one service. A second start while it runs or stops gets
+  `409 compose_running`. The winner alone records the pre-change deployment. The stack page sends
+  one POST with `async=true` and receives a running job (`202`). The list, bulk commands and
+  existing POST clients wait for that same job's `ComposeResult` (200 or 502). The linked site's
+  restart also waits and keeps the output local. Disconnecting any watcher leaves the job running.
+  A legacy `/run` socket must upgrade successfully before starting. It receives the job id and
+  retains its output and done/error frames. Reattach only through `/jobs/{id}/stream?after=N`.
+  The command runs in a process group so cancellation reaches its children.
+- **History and outcome.** The jobs list, detail, stream and cancellation require `system.admin`
+  for this family. The audit records the requested verb and a separate `.finished` outcome for
+  dashboard actions, correlated by id, without command output. The sealed `docker_compose_jobs`
+  record holds the start marker and, on completion, the real exit code and up to 5,000 lines
+  (64 KiB each, 1 MiB of text in total). The store keeps 50 finished Compose records, and the
+  in-memory list shares the jobs manager's usual cap. A backend restart restores the saved history.
+  An unfinished marker becomes a failed job under its original id with exit code -1. Docker may
+  already have applied changes. There is no automatic replay or rollback.
+- **Compose steps.** `FollowCompose` forwards output line by line. `composeSteps` maps actions to commands. `update` is a
   pull **then** an up, so a registry that is down leaves the running stack alone. `ValidateCompose` and
   `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,
