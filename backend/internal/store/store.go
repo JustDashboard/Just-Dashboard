@@ -1857,18 +1857,22 @@ BEFORE UPDATE OF expected_downtime ON deploy_releases
 BEGIN
   SELECT RAISE(ABORT, 'deployment release snapshot is immutable');
 END;
-CREATE TRIGGER IF NOT EXISTS deploy_variable_revision_identity_immutable
-BEFORE UPDATE OF environment_id, key, revision, sensitivity, scopes, value_enc,
-  value_digest, created_by, created_at ON deploy_variable_revisions
-BEGIN
-  SELECT RAISE(ABORT, 'deployment variable revision is immutable');
-END;
+` + VariableRevisionTrigger + `
 CREATE TRIGGER IF NOT EXISTS deploy_variable_revision_mode_immutable
 BEFORE UPDATE OF value_mode ON deploy_variable_revisions
 BEGIN
   SELECT RAISE(ABORT, 'deployment variable revision is immutable');
 END;
 `
+
+// VariableRevisionTrigger must be restored inside the same exclusive
+// transaction that rotates the ciphertext of immutable revisions.
+const VariableRevisionTrigger = `CREATE TRIGGER IF NOT EXISTS deploy_variable_revision_identity_immutable
+BEFORE UPDATE OF environment_id, key, revision, sensitivity, scopes, value_enc,
+  value_digest, created_by, created_at ON deploy_variable_revisions
+BEGIN
+  SELECT RAISE(ABORT, 'deployment variable revision is immutable');
+END;`
 
 // addedColumns are columns that arrived after the table they belong to had
 // already shipped.
@@ -2269,7 +2273,21 @@ func tableColumns(ctx context.Context, db *sql.DB, table string) (map[string]boo
 	return cols, rows.Err()
 }
 
+// RotationPending holds the durable handoff between the store commit and
+// .env replacement. Only the offline command can decide which completed.
+const RotationPending = "master-key.pending"
+
+func checkRotation(dataDir string) error {
+	if _, err := os.Lstat(filepath.Join(dataDir, RotationPending)); !os.IsNotExist(err) {
+		return fmt.Errorf("master key rotation incomplete; keep the backend stopped and rerun scripts/manage.sh rotate-master-key")
+	}
+	return nil
+}
+
 func Open(dataDir string) (*Store, error) {
+	if err := checkRotation(dataDir); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
@@ -2360,6 +2378,12 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	st := &Store{DB: db, guard: guard}
+	// A concurrent rotation could have acquired the exclusive lock after
+	// our first check and crashed while our first connection waited.
+	if err := checkRotation(dataDir); err != nil {
+		st.Close()
+		return nil, err
+	}
 	// One connection: SQLite has one writer, and a second connection here
 	// would only wait for the first inside SQLite instead of in the pool.
 	bulk, err := st.openHandle(path, writerPragmas+"&_pragma=synchronous(NORMAL)", 1)

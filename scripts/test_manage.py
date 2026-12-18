@@ -116,6 +116,21 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
             self.assertNotIn(password, result.stdout + result.stderr + " ".join(call["args"]))
             self.assertFalse((self.root / "sourced-env").exists())
 
+    def test_master_key_rotation_is_offline_and_never_takes_a_key_argument(self):
+        for args in ((), ("--key",), ("--yes", "--dry-run")):
+            result = self.run_tool("manage.sh", "rotate-master-key", *args)
+            self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.read_calls(), [])
+        for flag in ("--dry-run", "--yes"):
+            result = self.run_tool("manage.sh", "rotate-master-key", flag)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expected = ["compose", "run", "--rm", "--no-deps", "-T", "-v",
+                        f"{self.root}:/jd-install", "backend", "--admin", "rotate-master-key"]
+            if flag == "--dry-run":
+                expected.append(flag)
+            self.assertEqual(self.read_calls()[-1]["args"], expected)
+            self.assertFalse((self.root / "sourced-env").exists())
+
     def test_stack_commands_use_current_environment_and_named_services(self):
         for args, expected in (
                 (("status",), ["ps", "--all"]),

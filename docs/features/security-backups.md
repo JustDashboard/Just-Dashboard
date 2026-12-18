@@ -8,6 +8,7 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 
 ## Security
 
+- [Offline master key rotation](../guides/administration.md#rotate-the-master-key) with a dry run, a checked recovery copy and preservation of enrolled passkeys
 - A verdict on the host: exposure, SSH, logins and who is attacking
 - fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
 - CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped

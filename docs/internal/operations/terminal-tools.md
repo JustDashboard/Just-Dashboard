@@ -67,6 +67,18 @@ Docker and allow help without root, configuration or Docker. Actual commands req
 an existing `.env`; Compose reads it without shell evaluation. The Compose plugin is preferred, with
 the installer's legacy `docker-compose` fallback.
 
+## Offline master key rotation
+
+`sudo ./scripts/manage.sh rotate-master-key [--dry-run|--yes]` checks its arguments before
+Docker, confirms a real change unless given `--yes`, and mounts the checkout at `/jd-install`
+in the one-off container so the backend can replace `.env` by rename. It passes only the optional
+`--dry-run` to `--admin rotate-master-key`. The root command dispatches before `store.Open` to
+avoid migrations and a conflicting WAL guard. It gets the longer command timeout, starts no
+modules and adds no route. The SQL transaction includes the root CLI audit event
+`dashboard.master-key.rotate`. See the [procedure](../../guides/administration.md#rotate-the-master-key)
+and [implementation](../security/master-key.md). After a rotation, a reinstall needs the matching
+key even to start.
+
 ## Account commands
 
 `users`, `create-user USER [readonly|limited|admin]`, `reset-password USER`, and

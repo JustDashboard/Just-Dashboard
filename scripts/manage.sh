@@ -40,6 +40,11 @@ Connecting to Just Hub on your tailnet (optional)
   hub disconnect                     Disconnect it
   hub status                         Say whether it is connected
 
+Offline maintenance (stop the backend first)
+  rotate-master-key [--dry-run|--yes] Verify on a copy, or change JD_MASTER_KEY and reseal
+                                     the store. Save the old key separately first. Read
+                                     docs/guides/administration.md before proceeding.
+
 Stack
   status                             Show containers and their health
   logs [backend|frontend|proxy]       Follow logs (default: backend; Ctrl+C exits)
@@ -114,6 +119,15 @@ case "$command" in
 		fi
 		;;
 	users|status|restart|unlink|link-status|install-cli|version) [ "$#" -eq 0 ] || die "$command does not accept arguments. See --help." ;;
+	rotate-master-key)
+		[ "$#" -le 1 ] || die "rotate-master-key takes only --dry-run or --yes."
+		case "${1:-}" in
+			--dry-run) ;;
+			--yes) assume_yes=1; shift ;;
+			"") [ "$#" -eq 0 ] || die "Invalid argument." ;;
+			*) die "rotate-master-key takes only --dry-run or --yes." ;;
+		esac
+		;;
 	update|rollback)
 		if [ "${!#:-}" = "--yes" ]; then
 			assume_yes=1
@@ -541,6 +555,16 @@ case "$command" in
 		printf 'Recreating Just Dashboard with current .env settings...\n'
 		# Compose restart keeps the old container environment after an .env edit.
 		exec "${compose[@]}" up -d --force-recreate
+		;;
+	rotate-master-key)
+		if [ "$#" -eq 0 ]; then
+			printf '%s\n' 'Save the current key separately. Old dashboard backups need it.' \
+				'This replaces .env, reseals the database and removes generated pre-update and matching key copies.'
+			confirm "Rotate the master key, or resume an interrupted rotation?"
+		fi
+		# A file bind mount cannot be replaced by rename. Mount the checkout
+		# for this one-off command only. Never put a key in argv.
+		exec "${compose[@]}" run --rm --no-deps -T -v "$root:/jd-install" backend --admin "$command" "$@"
 		;;
 	users|revoke-sessions|unlink|link-status)
 		exec "${compose[@]}" run --rm --no-deps -T backend --admin "$command" "$@"

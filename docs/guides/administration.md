@@ -22,6 +22,7 @@ while the backend is stopped.
 | `sudo ./scripts/manage.sh hub connect hub.example.ts.net` | [Connect this server to a Just Hub](linking-and-usage.md#connecting-to-just-hub) on its tailnet (prints a code to approve in the hub; `--scope`, `--token-stdin`, `--wait`) |
 | `sudo ./scripts/manage.sh hub disconnect` | Disconnect it |
 | `sudo ./scripts/manage.sh hub status` | Say whether it is connected |
+| `sudo ./scripts/manage.sh rotate-master-key --dry-run` | [Rehearse a master key change](#rotate-the-master-key) with the backend stopped |
 | `sudo ./scripts/manage.sh status` | Show the containers and their health |
 | `sudo ./scripts/manage.sh logs [backend\|frontend\|proxy]` | Follow logs (Ctrl+C exits) |
 | `sudo ./scripts/manage.sh restart` | Recreate the stack to apply `.env` edits |
@@ -370,6 +371,68 @@ The page can show a remote destination and the time a backup key was exported. C
 a usable copy and the right keys are somewhere you can reach if this server fails. Test a restore on
 an isolated machine. A pass for one archive does not establish that later archives can be restored.
 
+## Rotate the master key
+
+Run this over SSH from the install directory. Allow downtime and free space for a database copy,
+a rewrite and the SQLite write-ahead log. Finish any update, rollback or configuration change
+first. **Keep the existing key separately in a secure place** and check your backup before
+starting. Never paste a key into a command or change it by hand. The command generates the new
+one and preserves enrolled passkeys. A sign-in already in progress may need to start again.
+
+1. Stop the backend and close any SQLite readers. Leave the backend stopped between commands.
+
+   ```bash
+   sudo docker compose stop backend
+   sudo ./scripts/manage.sh rotate-master-key --dry-run
+   ```
+
+   The rehearsal takes the same exclusive lock, checks a temporary copy, rewrites and verifies
+   that copy, then rolls the transaction back. Read the counts per table and the proposed
+   cleanup. An active backend, a mismatched configuration or no verifiable existing seal stops
+   the command. It can recognize only values that still open under the current key. Resolve any
+   already unreadable credentials separately.
+
+2. Run the change and confirm at the prompt. For unattended use, `--yes` skips the prompt.
+
+   ```bash
+   sudo ./scripts/manage.sh rotate-master-key
+   ```
+
+   Record the printed recovery path. The command replaces the key in `.env`, compacts the store,
+   truncates its write-ahead log and removes recognized pre-update database copies and generated
+   configuration copies containing the previous key. These include `.env.backup.<epoch>`,
+   `.env.jd-port-previous-<number>`, Settings rollback files and `install.env`. Check any
+   skipped paths manually. Other backups, `set-aside/`, filesystem snapshots and copies you
+   made yourself stay in place. Deletion cannot guarantee physical erasure.
+
+3. **After success**, secure the new key separately. Move the printed recovery copy outside
+   the directory you back up and protect it until verification. Recreate the containers so
+   Docker discards the stopped backend's old environment.
+
+   ```bash
+   sudo ./scripts/manage.sh restart
+   sudo ./scripts/manage.sh status
+   ```
+
+   Sign in, check your connections and take a fresh dashboard backup. Verify it and then
+   delete the recovery copy. The first fresh backup of the rotated database is the first one
+   the old master key cannot open. **Every earlier dashboard backup needs its own original
+   master key**, including the recovery copy. Retain each key separately until you retire the
+   last backup that needs it. Archive encryption uses a separate age identity which rotation
+   preserves. Replace any credentials that someone may already have copied
+   ([security advice](../../SECURITY.md#when-someone-who-had-an-account-should-no-longer-be-trusted)).
+
+**If interrupted**, keep the backend stopped and rerun the real command from the same checkout.
+Leave `.env`, `master-key.pending`, any staged configuration and the recovery copy alone.
+The pending file in the data directory is private and contains the new key. Startup refuses
+while it exists. If the copy or configuration no longer matches, preserve all files, including
+the SQLite sidecars, and restore the matching files before retrying. For a full rollback, set
+aside the interrupted database, its sidecars and pending file together and follow the restore
+procedure below with the original recovery copy and its original key. A rollback loses later
+writes. Never start an older backend that lacks rotation support against a rotated database.
+A copy made before staging was interrupted may remain under `master-key-recovery-*.db`.
+Inspect and retire any extra copies after verification.
+
 ## Backing it up
 
 The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-dashboard`). Back up
@@ -395,13 +458,13 @@ To put the dashboard's own data back, onto the same server or a new one:
    with. `requests.db` beside it is the deployments' request history (30 days); restore it the same
    way with its own `-wal` and `-shm`, or leave it out and the dashboard starts a new one from what
    the proxy still holds.
-4. Start it again: `sudo docker compose start backend`, then `sudo ./scripts/manage.sh status`. With a
-   different key the dashboard still starts, but the secrets it stored cannot be read and have to be
-   entered again.
+4. Recreate the stack with `sudo ./scripts/manage.sh restart`, then check `sudo ./scripts/manage.sh status`.
+   A rotated database refuses to start under a different master key.
 
 If you install again on a server that still has that directory but no `.env`, `install.sh` asks for
-the earlier key. Without it, database connections the dashboard made from containers on the server
-repair themselves under the new key; other stored secrets have to be entered again.
+the earlier key. Only a database that has never been rotated can still start without it. In
+that case, connections the dashboard made from containers on the server can repair themselves
+under the new key. Other stored secrets have to be entered again.
 
 A backup job can encrypt its archives, and a new one that writes to S3 or B2 does unless you turn it
 off. They are sealed with [age](https://age-encryption.org) to one backup key this server keeps, itself

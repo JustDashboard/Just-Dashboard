@@ -389,8 +389,10 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   `database.connection.delete` and `database.drop`, `ignoredServers` in `deploy.resources.remove`. The
   connection's JSON carries `origin`, the inventory key of the found server or file it was made from, and
   `""` for one typed in by hand.
-- **A connection sealed under another master key is repaired from its server.** A reinstall that keeps
-  `/var/lib/just-dashboard` but writes a new `JD_MASTER_KEY` leaves every `dsn_enc` unreadable. Such a
+- **A connection sealed under another master key is repaired from its server.** Before the first
+  [offline rotation](../security/master-key.md), a reinstall that keeps `/var/lib/just-dashboard`
+  but writes a new `JD_MASTER_KEY` leaves every `dsn_enc` unreadable. After rotation the backend
+  refuses a key that cannot open the saved derivation key. Such a
   row is not attached to its found server (`savedConnections` skips what will not unseal), so the
   server used to be found as unconnected and connecting it added `name-2` beside the red row and the
   jobs and deployments bound to it. `database_stranded.go` keeps the row instead: a row with an

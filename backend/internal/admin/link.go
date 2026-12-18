@@ -39,10 +39,10 @@ func isLinkCommand(name string) bool {
 	return name == "link" || name == "unlink" || name == "link-status"
 }
 
-// LongRunning says whether a command waits on a person, so the caller does not
+// LongRunning says whether a command waits on a person or scans a store, so the caller does not
 // give it the half minute the account commands get.
 func LongRunning(args []string) bool {
-	return len(args) > 0 && (args[0] == "link" || args[0] == "hub-connect")
+	return len(args) > 0 && (args[0] == "link" || args[0] == "hub-connect" || args[0] == "rotate-master-key")
 }
 
 // linkOptions are the flags of `link`.
@@ -129,11 +129,11 @@ func runLink(ctx context.Context, st *store.Store, args []string, out, errOut io
 		if env.masterKey == "" {
 			return errors.New("linking needs JD_MASTER_KEY, which the Compose stack passes in from .env; run this through scripts/manage.sh from the install directory")
 		}
-		if sealer, err = auth.NewSealer(env.masterKey); err != nil {
+		if sealer, err = auth.SealerForStore(ctx, st.DB, env.masterKey); err != nil {
 			return fmt.Errorf("JD_MASTER_KEY: %w", err)
 		}
 	} else if env.masterKey != "" {
-		sealer, _ = auth.NewSealer(env.masterKey)
+		sealer, _ = auth.SealerForStore(ctx, st.DB, env.masterKey)
 	}
 	// The audit rows are written to the store as always. What the account
 	// commands also print to stderr for each one is left out here, because the

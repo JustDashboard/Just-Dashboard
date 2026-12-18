@@ -93,7 +93,7 @@ func TestCLIHelpAndBadArgumentsNeverOpenAStore(t *testing.T) {
 	if !strings.Contains(output.String(), "reset-password") {
 		t.Fatal("help omitted recovery")
 	}
-	for _, args := range [][]string{{"unknown"}, {"users", "extra"}, {"create-user"},
+	for _, args := range [][]string{{"unknown"}, {"rotate-master-key", "--yes"}, {"rotate-master-key", "--dry-run", "extra"}, {"users", "extra"}, {"create-user"},
 		{"create-user", "user", "owner"}, {"reset-password", "user", "secret"}} {
 		if err := Run(t.Context(), dir, args, nil, io.Discard, io.Discard); err == nil {
 			t.Fatalf("invalid args accepted: %v", args)
@@ -101,6 +101,14 @@ func TestCLIHelpAndBadArgumentsNeverOpenAStore(t *testing.T) {
 	}
 	if err := run(t.Context(), dir, []string{"users"}, nil, io.Discard, io.Discard); err == nil {
 		t.Fatal("missing database created silently")
+	}
+}
+
+func TestRotateMasterKeyTakesOnlyDryRunAndGetsTheLongTimeout(t *testing.T) {
+	for _, args := range [][]string{{"rotate-master-key"}, {"rotate-master-key", "--dry-run"}} {
+		if validateArgs(args) != nil || !LongRunning(args) {
+			t.Fatal("rotation command unavailable")
+		}
 	}
 }
 

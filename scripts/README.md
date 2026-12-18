@@ -9,7 +9,7 @@ request. The frontend's build helpers are in `frontend/scripts/`, and the change
 
 | Script | What it is for | Who runs it |
 | --- | --- | --- |
-| `manage.sh` | Dashboard accounts, linking to a site account or a Just Hub, stack status, logs and restart, `install-cli`, and `version`, `update` and `rollback` over SSH | Operator, with `sudo` |
+| `manage.sh` | Dashboard accounts, [offline master key rotation](../docs/guides/administration.md#rotate-the-master-key), linking to a site account or a Just Hub, stack status, logs and restart, `install-cli`, and `version`, `update` and `rollback` over SSH | Operator, with `sudo` |
 | `create-user.sh`, `reset-password.sh` | Two account commands of `manage.sh` as scripts of their own; each hands straight over to it | Operator, with `sudo` |
 | `preflight.sh` | Reads the machine and says whether it can build the stack; changes nothing | Installer (sourced) |
 | `install-dependencies.sh` | Installs packages through whichever package manager the host has | Installer (sourced) |

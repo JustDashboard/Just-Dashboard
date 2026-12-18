@@ -150,11 +150,11 @@ func runHub(ctx context.Context, st *store.Store, args []string, in io.Reader, o
 		if env.masterKey == "" {
 			return errors.New("connecting to a hub needs JD_MASTER_KEY, which the Compose stack passes in from .env; run this through scripts/manage.sh from the install directory")
 		}
-		if sealer, err = auth.NewSealer(env.masterKey); err != nil {
+		if sealer, err = auth.SealerForStore(ctx, st.DB, env.masterKey); err != nil {
 			return fmt.Errorf("JD_MASTER_KEY: %w", err)
 		}
 	} else if env.masterKey != "" {
-		sealer, _ = auth.NewSealer(env.masterKey)
+		sealer, _ = auth.SealerForStore(ctx, st.DB, env.masterKey)
 	}
 	// As with link: the audit rows are written, and only warnings and errors
 	// reach a person waiting for a code.

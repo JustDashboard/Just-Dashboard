@@ -106,7 +106,7 @@ func main() {
 		if dataDir == "" {
 			dataDir = "/var/lib/just-dashboard"
 		}
-		// Account commands are quick. Linking waits for a person to approve a
+		// Rotation may scan a large store. Linking waits for a person to approve a
 		// code on another device, so it gets the time it asks for, and an
 		// interrupt ends the wait cleanly instead of leaving a request behind.
 		timeout := 30 * time.Second
@@ -125,7 +125,7 @@ func main() {
 				}
 				os.Exit(exit.Code)
 			}
-			fmt.Fprintln(os.Stderr, "account command failed:", err)
+			fmt.Fprintln(os.Stderr, "admin command failed:", err)
 			os.Exit(1)
 		}
 		cancel()
@@ -273,7 +273,7 @@ func run(agentFlag, agentReset bool) error {
 	}
 	defer st.Close()
 
-	sealer, err := auth.NewSealer(cfg.MasterKeyHex)
+	sealer, err := auth.SealerForStore(context.Background(), st.DB, cfg.MasterKeyHex)
 	if err != nil {
 		return err
 	}
