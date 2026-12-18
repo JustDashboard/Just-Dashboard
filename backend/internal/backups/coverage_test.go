@@ -32,18 +32,20 @@ func TestReadCoverageBindsTheLatestCheckToOneArchiveAndPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	read(run, true)
-	check.State = "failed"
-	for _, interrupted := range []bool{false, true} {
-		check.Interrupted = interrupted
-		if err := s.saveRestoreVerification(ctx, check); err != nil {
-			t.Fatal(err)
-		}
-		var evidence CoverageEvidence
-		if err := s.ReadCoverage(ctx, []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &evidence}}); err != nil {
-			t.Fatal(err)
-		}
-		if evidence.RestoreVerified || evidence.RestoreFailed == interrupted || evidence.RunID != run.ID {
-			t.Fatalf("interrupted %v, got %+v", interrupted, evidence)
+	for _, state := range []string{"failed", "cleanup_failed"} {
+		check.State = state
+		for _, interrupted := range []bool{false, true} {
+			check.Interrupted = interrupted
+			if err := s.saveRestoreVerification(ctx, check); err != nil {
+				t.Fatal(err)
+			}
+			var evidence CoverageEvidence
+			if err := s.ReadCoverage(ctx, []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &evidence}}); err != nil {
+				t.Fatal(err)
+			}
+			if evidence.RestoreVerified || evidence.RestoreFailed == interrupted || evidence.RunID != run.ID {
+				t.Fatalf("interrupted %v, got %+v", interrupted, evidence)
+			}
 		}
 	}
 	check.State, check.Interrupted = "passed", false
@@ -133,7 +135,7 @@ func TestReadCoverageUsesOnlyRetainedLocalEvidenceForEachResource(t *testing.T) 
 func TestReadCoverageRequiresTheRecordedNativeDump(t *testing.T) {
 	dumper := &fakeDumper{
 		content:   map[int64]string{7: "shop rows"},
-		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop"}},
+		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop", SourceDigest: "shop-server"}},
 	}
 	s, runner, job := dumpFixture(t, dumper, []int64{7})
 	run, err := runner.Execute(t.Context(), job.ID, "test")
@@ -141,14 +143,16 @@ func TestReadCoverageRequiresTheRecordedNativeDump(t *testing.T) {
 		t.Fatalf("dump: %+v %v", run, err)
 	}
 	job.DatabaseDumps = append(job.DatabaseDumps, 9)
-	var dumped, added CoverageEvidence
+	var dumped, added, retargeted, unknown CoverageEvidence
 	if err := s.ReadCoverage(t.Context(), []CoverageRequest{
-		{Job: job, ConnectionID: 7, Evidence: &dumped},
+		{Job: job, ConnectionID: 7, SourceDigest: "shop-server", Evidence: &dumped},
+		{Job: job, ConnectionID: 7, SourceDigest: "other-server", Evidence: &retargeted},
+		{Job: job, ConnectionID: 7, Evidence: &unknown},
 		{Job: job, ConnectionID: 9, Paths: job.Sources, Evidence: &added},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if dumped.RunID != run.ID || added.RunID != 0 {
+	if dumped.RunID != run.ID || added.RunID != 0 || retargeted.RunID != 0 || unknown.RunID != 0 {
 		t.Fatalf("dumped %+v, added %+v", dumped, added)
 	}
 }
@@ -172,5 +176,77 @@ func TestReadCoverageDoesNotNeedAWriter(t *testing.T) {
 	}
 	if result.RunID != run.ID {
 		t.Fatalf("got run %d, want %d", result.RunID, run.ID)
+	}
+}
+
+func TestReadCoverageRequiresTheRecordedRemoteDestination(t *testing.T) {
+	source := t.TempDir()
+	s, _, job, run := manifestFixture(t, []string{source}, nil)
+	job.TargetKind, job.Target = TargetS3, TargetConfig{Bucket: "first"}
+	var proof CoverageEvidence
+	check := func(want bool) {
+		t.Helper()
+		if err := s.ReadCoverage(t.Context(), []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &proof}}); err != nil {
+			t.Fatal(err)
+		}
+		if proof.RunID != run.ID || proof.RemoteTarget != want {
+			t.Fatalf("got %+v, want run %d with remote target %v", proof, run.ID, want)
+		}
+	}
+	check(false) // The retained copy was made locally.
+	if _, err := s.st.DB.ExecContext(t.Context(), `UPDATE backup_runs SET manifest_json =
+		json_set(manifest_json, '$.targetKind', 's3', '$.target', json('{"bucket":"first"}')) WHERE id=?`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	job.Target.Bucket = "second"
+	check(false)
+	job.Target.Bucket = "first"
+	job.TargetKind = TargetB2
+	check(false)
+}
+
+func TestReadCoverageRemoteIdentity(t *testing.T) {
+	sftp := TargetConfig{Host: "server", Username: "backup", Path: "/copies", HostKey: "original", HostKeyFingerprint: "first"}
+	for _, test := range []struct {
+		kind              TargetKind
+		target            TargetConfig
+		pinned, uncertain bool
+	}{
+		{TargetSFTP, sftp, true, false},
+		{TargetSFTP, TargetConfig{Host: "server", Username: "backup", Path: "/copies", HostKey: "replacement", HostKeyFingerprint: "second"}, false, true},
+		{TargetRclone, TargetConfig{Path: "copies", RemoteType: "webdav"}, false, true},
+	} {
+		var proof CoverageEvidence
+		m := &Manifest{TargetKind: test.kind, Target: test.target}
+		if test.kind == TargetSFTP {
+			m.Target = sftp
+		}
+		proof.remoteDestination(&Job{TargetKind: test.kind, Target: test.target}, m)
+		if proof.RemoteTarget != test.pinned || proof.RemoteUnconfirmed != test.uncertain {
+			t.Fatalf("%s destination: %+v", test.kind, proof)
+		}
+	}
+}
+
+func TestReadCoverageObjectPathsAreCaseSensitive(t *testing.T) {
+	origin := TargetConfig{Bucket: "first", Endpoint: "https://example.test/TenantA", Prefix: "copies"}
+	for _, kind := range []TargetKind{TargetS3, TargetB2} {
+		for _, field := range []string{"endpoint", "prefix", "region"} {
+			target := origin
+			switch field {
+			case "endpoint":
+				target.Endpoint = "https://example.test/tenanta"
+			case "prefix":
+				target.Prefix = "../copies"
+			case "region":
+				target.Region = "us-east-2"
+			}
+			var proof CoverageEvidence
+			proof.remoteDestination(&Job{TargetKind: kind, Target: target}, &Manifest{TargetKind: kind, Target: origin})
+			if proof.RemoteTarget {
+				t.Errorf("%s still matched after %s changed", kind, field)
+			}
+		}
 	}
 }

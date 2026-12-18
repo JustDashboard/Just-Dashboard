@@ -17,7 +17,7 @@ import { useSelfUpdate } from "@/hooks/use-self-update"
 import { get } from "@/lib/api"
 import type { DashboardHealth } from "@/lib/dashboard-health"
 import type { HostAlerts } from "@/lib/host-alerts"
-import type { BackupArchiveKey, BackupJob, BackupResourceReport } from "@/lib/types"
+import type { BackupArchiveKey, BackupResourceReport } from "@/lib/types"
 
 const tone: Record<Check["status"], DotTone> = {
   Urgent: "danger",
@@ -61,7 +61,6 @@ function Recovery() {
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
     60000,
   )
-  const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 60000)
   const key = usePoll((signal) => get<BackupArchiveKey>("/backups/key", undefined, signal), 60000)
   const health = usePoll(
     (signal) => get<DashboardHealth>("/dashboard/health", undefined, signal),
@@ -71,7 +70,6 @@ function Recovery() {
   const update = useSelfUpdate()
   const reads = [
     { name: "backup coverage", ...coverage },
-    { name: "backup jobs", ...jobs },
     { name: "backup key", ...key },
     { name: "dashboard health", ...health },
     { name: "host alerts", ...alerts },
@@ -87,19 +85,18 @@ function Recovery() {
   const loading = reads.some((read) => read.loading && !read.data)
   const checks = checklist({
     report: coverage.data,
-    jobs: jobs.data,
     key: key.data,
     update: update.report?.run,
   })
   const advice = recommendations(health.data, alerts.data)
   const unknown =
     reads.some((read) => read.error) ||
-    checks.some((check) => check.status === "Unknown") ||
+    [...checks, ...advice].some((check) => check.status === "Unknown") ||
     !!Object.keys(coverage.data?.unavailable ?? {}).length
   const urgent = [...checks, ...advice].some((item) => item.status === "Urgent")
-  const attention =
-    checks.filter((item) => item.status === "Urgent" || item.status === "Review").length +
-    advice.length
+  const attention = [...checks, ...advice].filter(
+    (item) => item.status === "Urgent" || item.status === "Review",
+  ).length
   const state = urgent ? "Urgent" : attention ? "Review" : unknown ? "Unknown" : "Checked"
   return (
     <>

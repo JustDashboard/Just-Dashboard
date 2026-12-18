@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -209,6 +210,35 @@ func TestComposeJobsArePrivateAndDownRequiresConfirmation(t *testing.T) {
 	}
 }
 
+func TestComposeRefusesAmbiguousDiskNamesBeforeStarting(t *testing.T) {
+	root := t.TempDir()
+	writeStackFile(t, filepath.Join(root, "templated", "compose.yaml"), "name: ${PROJECT:-just-dashboard}\nservices: {}\n")
+	writeStackFile(t, filepath.Join(root, "env", "compose.yaml"), "name: shop\nservices: {}\n")
+	writeStackFile(t, filepath.Join(root, "env", ".env"), "COMPOSE_PROJECT_NAME=${PROJECT:-just-dashboard}\n")
+	capture := fakeDockerOnPath(t)
+	s, r := ownStackRouter(t, root, func(*Server) []ownStackContainer { return nil })
+	for _, name := range []string{"templated", "shop"} {
+		req := httptest.NewRequest(http.MethodPost, "/docker/stacks/"+name+"/down?async=true", nil)
+		req.Header.Set("X-Confirm", name)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "compose_refused") {
+			t.Fatalf("down %s: %d %s", name, w.Code, w.Body)
+		}
+		if _, err := newAccountHost(s).RestartStack(t.Context(), siteActor, name, siteCommandID); err == nil ||
+			!strings.Contains(err.Error(), "project name") || strings.Contains(err.Error(), "just-dashboard") {
+			t.Fatalf("linked restart %s: %v", name, err)
+		}
+	}
+	var recorded int
+	if err := s.Store.DB.QueryRow("SELECT COUNT(*) FROM docker_stack_deployments").Scan(&recorded); err != nil || recorded != 0 || len(s.modules.jobs.List()) != 0 {
+		t.Fatalf("refused action recorded: %d, %v", recorded, err)
+	}
+	if _, err := os.Stat(capture); !os.IsNotExist(err) {
+		t.Fatal("ran Compose under an ambiguous name")
+	}
+}
+
 func TestComposeRestartNeverRetriesAnInterruptedOperation(t *testing.T) {
 	s := testServer(t)
 	capture := fakeDockerOnPath(t)
@@ -258,17 +288,7 @@ func TestComposeSynchronousWaitCanDisconnect(t *testing.T) {
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/docker/stacks/shop/restart", nil)
 	done := make(chan struct{})
 	go func() { defer close(done); r.ServeHTTP(httptest.NewRecorder(), req) }()
-	var id string
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
-		if list := s.modules.jobs.List(); len(list) == 1 && list[0].Lines == 1 {
-			id = list[0].ID
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if id == "" {
-		t.Fatal("no running Compose command")
-	}
+	id := waitForComposeOutput(t, s)
 	cancel()
 	select {
 	case <-done:
@@ -279,5 +299,99 @@ func TestComposeSynchronousWaitCanDisconnect(t *testing.T) {
 	final := waitForJob(t, s, id)
 	if final.Status != jobs.StatusFailed || final.ExitCode != 7 || final.Lines != 2 {
 		t.Fatalf("request cancellation affected the job: %+v", final)
+	}
+}
+
+func waitForComposeOutput(t *testing.T, s *Server) string {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		if list := s.modules.jobs.List(); len(list) == 1 && list[0].Lines == 1 {
+			return list[0].ID
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no running Compose command")
+	return ""
+}
+
+func TestLinkedComposeRestartStopsWithItsCaller(t *testing.T) {
+	s, _, capture, release := heldCompose(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := newHubAccountHost(s).RestartStack(ctx, "hub:hub", "shop", siteCommandID)
+		done <- err
+	}()
+	waitForComposeOutput(t, s)
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("linked restart = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the linked restart did not stop")
+	}
+	checkLinkedRestartOutcome(t, s, "hub:hub", jobs.StatusCancelled, -1)
+	release()
+	if argv, _ := os.ReadFile(capture); strings.Count(string(argv), "\n") != 1 || !strings.Contains(string(argv), " restart") {
+		t.Fatalf("commands: %q", argv)
+	}
+}
+
+func TestLinkedComposeDeadlineWhileSavingCannotStartALateRestart(t *testing.T) {
+	s := testServer(t)
+	engineWith(t, s)
+	_, marker := composeStackOn(t, s, "exit 0\n")
+	// Hold the start marker until the command's authority to run has expired.
+	s.Store.DB.SetMaxOpenConns(1)
+	conn, err := s.Store.DB.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := newAccountHost(s).RestartStack(ctx, siteActor, "shop", siteCommandID)
+		done <- err
+	}()
+	<-ctx.Done()
+	conn.Close()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("linked restart = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("linked command did not settle")
+	}
+	checkLinkedRestartOutcome(t, s, siteActor, jobs.StatusFailed, -1)
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("launched Compose after the command timed out")
+	}
+}
+
+func checkLinkedRestartOutcome(t *testing.T, s *Server, actor string, status jobs.Status, code int) {
+	t.Helper()
+	list := s.modules.jobs.List()
+	if len(list) != 1 || list[0].Status != status || list[0].ExitCode != code || list[0].StartedBy != actor || list[0].Capability != auth.CapSystemAdmin {
+		t.Fatalf("linked jobs: %+v", list)
+	}
+	rows, _, err := s.Audit.List(t.Context(), audit.Filter{Action: "docker.stack.restart.finished", Limit: 10})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("completion: %+v, %v", rows, err)
+	}
+	row := rows[0]
+	var detail struct {
+		JobID, Command string
+		Status         jobs.Status
+		ExitCode       int
+	}
+	if row.Actor != actor || row.Username != actor || row.Method != "LINK" || row.Target != "shop" || row.Success != (status == jobs.StatusSucceeded) ||
+		json.Unmarshal([]byte(row.Detail), &detail) != nil || detail.JobID != list[0].ID || detail.Command != siteCommandID ||
+		detail.Status != status || detail.ExitCode != code || strings.Contains(row.Detail, "SECRET") {
+		t.Fatalf("completion: %+v", row)
 	}
 }

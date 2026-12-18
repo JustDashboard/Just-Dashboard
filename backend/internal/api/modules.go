@@ -490,6 +490,7 @@ func (s *Server) initModules() {
 	s.modules.backupRunner = backups.NewRunner(s.modules.backupStore,
 		backupStaging, s.Log).
 		WithRecoveryChecker(&backupRecoveryChecker{server: s}).
+		WithDashboardCoverage(s.dashboardBackup).
 		WithDatabaseDumper(databaseDumper).
 		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, audit: s.Audit, own: s.dashboardsOwnContainers}).
 		WithVolumeProvisioner(&backupVolumeProvisioner{docker: s.modules.docker}).

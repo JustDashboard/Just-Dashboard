@@ -54,3 +54,38 @@ test("a viewer cannot start the recovery inventory by following a link", async (
   expect(reads).not.toContain("/backups/resources")
   expect(reads).not.toContain("/backups/key")
 })
+
+for (const [label, id] of [
+  ["Backup key export", "backup-key"],
+  ["Scheduled coverage", "coverage"],
+]) {
+  test(`Recovery reaches ${label} after the backup list loads`, async ({ page }) => {
+    await mockWorkbench(page)
+    await page.setViewportSize({ width: 1040, height: 480 })
+    await page.route("**/api/v1/backups/key", (route) =>
+      json(route, { exists: false, encryptedArchives: 1, encryptingJobs: 0 }),
+    )
+    await page.goto("/dashboard/recovery")
+    const link = page.getByRole("link", { name: "Review " + label })
+    await expect(link).toBeVisible()
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route("**/api/v1/backups/", async (route) => {
+      await pending
+      await route.fallback()
+    })
+    try {
+      await link.click()
+      await expect(page).toHaveURL(new RegExp("/backups#" + id + "$"))
+      await expect(page.locator("#" + id)).toBeAttached()
+      await expect(page.locator("#" + id)).toBeHidden()
+    } finally {
+      release()
+    }
+    await expect(page.locator("#" + id)).toBeInViewport()
+    if (id === "backup-key")
+      await expect(page.getByText("Check which key opens these archives")).toBeVisible()
+  })
+}

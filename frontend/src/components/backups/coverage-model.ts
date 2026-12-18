@@ -49,6 +49,8 @@ export function coverageReading(job: BackupCoverer): {
       return { word: "backing up", tone: "notice", detail }
     case "overdue":
       return { word: "backup overdue", tone: "warning", detail }
+    case "schedule_pending":
+      return { word: "schedule not loaded", tone: "warning", detail }
     case "invalid_schedule":
       return { word: "invalid schedule", tone: "warning", detail }
     case "filtered":

@@ -141,11 +141,12 @@ type DependencyObservation struct {
 	// Missing distinguishes "the owner looked and it is not there" from
 	// "the owner could not look". A managed resource the deployment creates
 	// itself is allowed to be missing before its first start.
-	Missing  bool   `json:"missing,omitempty"`
-	Fresh    bool   `json:"fresh,omitempty"`
-	Status   string `json:"status,omitempty"`
-	Detail   string `json:"detail,omitempty"`
-	DeepLink string `json:"deepLink,omitempty"`
+	Missing     bool   `json:"missing,omitempty"`
+	BackupRunID int64  `json:"-"`
+	Fresh       bool   `json:"fresh,omitempty"`
+	Status      string `json:"status,omitempty"`
+	Detail      string `json:"detail,omitempty"`
+	DeepLink    string `json:"deepLink,omitempty"`
 
 	// Extensions are the schema extensions a linked PostgreSQL server
 	// offers among those detection asks about; nil when it was not asked.

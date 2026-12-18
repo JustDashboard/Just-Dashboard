@@ -511,6 +511,45 @@ func TestRecordedJobRetainsBoundedOutputAndRealExitCode(t *testing.T) {
 	}
 }
 
+func TestRecordedJobMarksTruncatedLinesInTheStreamAndHistory(t *testing.T) {
+	const suffix = " [truncated]"
+	full := strings.Repeat("x", maxLineBytes)
+	prefix := full[:maxLineBytes-len(suffix)]
+	m := testManager(t)
+	run := make(chan struct{})
+	var saved []Line
+	job := m.Start(Spec{Kind: "recorded", Record: func(job Job, lines []Line) error {
+		saved = lines
+		return nil
+	}}, func(ctx context.Context, out Emitter) error {
+		<-run
+		out.Line("stdout", full)
+		out.Line("stdout", full+"x")
+		out.Line("stderr", strings.Repeat("x", (256<<10)-len(suffix))+suffix)
+		out.Line("stderr", prefix[:len(prefix)-1]+"界"+suffix)
+		out.Line("stderr", "later")
+		return nil
+	})
+	_, _, stream, unsubscribe, _ := m.Subscribe(job.ID, 0)
+	defer unsubscribe()
+	close(run)
+	var live []Line
+	for line := range stream {
+		live = append(live, line)
+	}
+	want := []string{full, prefix + suffix, prefix + suffix, prefix[:len(prefix)-1] + suffix, "later"}
+	for _, lines := range [][]Line{live, saved} {
+		if len(lines) != len(want) {
+			t.Fatalf("got %d lines, want %d", len(lines), len(want))
+		}
+		for i, line := range lines {
+			if line.Text != want[i] || len(line.Text) > maxLineBytes {
+				t.Errorf("line %d has incorrect text (%d bytes)", i, len(line.Text))
+			}
+		}
+	}
+}
+
 func TestAJobMissingItsStartRecordCannotRun(t *testing.T) {
 	m := testManager(t)
 	job := m.Start(Spec{Kind: "recorded", Record: func(job Job, lines []Line) error {

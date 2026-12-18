@@ -30,18 +30,21 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 ## Backups
 
 Administrators can open **Settings → Recovery** to check the dashboard's own backup, scheduled
-coverage, restore tests, remote destinations and key export. The most urgent server problems lead
-to the affected job or host alerts. Unavailable readings stay visible as gaps.
+coverage, restore tests, remote destinations and key export. A current archive must match the job's
+remote destination for that check to pass. Check rclone accounts and missing or changed SFTP keys
+manually. The suggested dashboard backup can count with its required exclusions when the archive
+records the database snapshots. The most urgent server problems lead to the affected job or host
+alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as last known.
 
 - A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
-- **Coverage** shows which resources have a current scheduled backup and which of those archives passed a restore test. **Needs attention** includes manual-only and paused jobs, missing or filtered copies, and failed or overdue schedules
+- **Coverage** shows which resources have a current scheduled backup and which of those archives passed a restore test. **Needs attention** includes manual-only and paused jobs, missing or filtered copies, failed restore checks, and failed, unloaded or overdue schedules
 - Docker volumes are backed up from where their files are (a bind volume from the folder it binds). Volumes on a network share or in memory are listed separately and left out of the count
 - What the Files page has deleted stays out: no backup copies its Trash
 - Overview warns if the dashboard cannot load a backup schedule. It checks again automatically, and a paused job stays paused even if the check fails
 - A destination can be tried before the job is saved, and a new job can write where another already does without typing its keys again
 - A job is checked when it is saved: a folder the dashboard's container does not share with the server, a destination inside what is backed up, an exclusion that would leave nothing out, a schedule that never comes round, half a pair of storage keys and a database connection with no database are all refused with what to do instead
-- After a restart, the dashboard [recovers containers a backup paused](../guides/administration.md#when-a-backup-pauses-containers). A failed resume appears in the run log and is retried automatically
+- After a restart, the dashboard [recovers containers a backup paused](../guides/administration.md#when-a-backup-pauses-containers). A failed resume appears in the run log and is retried automatically. An uncertain pause needs your review
 - The dashboard's own containers are never paused, and forgetting a database connection takes it off the backups that dump it
 - Import one archive or all eligible archives of a job. Review the selection and decide whether to keep local copies before importing. For local backups, choose a different folder for copies to protect the originals
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again

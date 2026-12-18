@@ -15,7 +15,7 @@ import type { Job, JobLine } from "@/lib/types"
  * its remote.
  */
 
-const NOW = Date.now()
+export const NOW = Date.now()
 const SEC = 1000
 const MIN = 60 * SEC
 const HOUR = 60 * MIN

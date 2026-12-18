@@ -20,6 +20,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfcfg"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate/selfupdatetest"
@@ -27,6 +28,7 @@ import (
 )
 
 const siteActor = "account:ion@example.com"
+const siteCommandID = "01J00000000000000000000001"
 
 // fakeEngine is a Docker daemon that knows two containers and records what it
 // is asked to do to them.
@@ -213,12 +215,12 @@ func TestStackRestartRunsComposeRestartAndRecordsWhoAskedWithoutATypedPhrase(t *
 	s := testServer(t)
 	engineWith(t, s)
 	stackDir, marker := composeStackOn(t, s, "echo 'SECRET-from-compose-output'\nexit 0\n")
-	out, err := newAccountHost(s).RestartStack(t.Context(), siteActor, "shop")
+	out, err := newAccountHost(s).RestartStack(t.Context(), siteActor, "shop", siteCommandID)
 	if err != nil || out != "restarted shop" {
 		t.Fatalf("restart = %q, %v", out, err)
 	}
 	calls, _ := os.ReadFile(marker)
-	if !strings.Contains(string(calls), "compose --project-directory "+stackDir) || !strings.Contains(string(calls), "restart") {
+	if !strings.Contains(string(calls), "compose --project-name shop --project-directory "+stackDir) || !strings.Contains(string(calls), "restart") {
 		t.Fatalf("docker was run as %q", calls)
 	}
 	if strings.Contains(out, "SECRET") {
@@ -231,17 +233,19 @@ func TestStackRestartRunsComposeRestartAndRecordsWhoAskedWithoutATypedPhrase(t *
 	if actor != siteActor || action != "restart" {
 		t.Fatalf("history says %q %q", actor, action)
 	}
+	checkLinkedRestartOutcome(t, s, siteActor, jobs.StatusSucceeded, 0)
 }
 
 func TestAStackThatFailsToRestartIsAFailureWithoutComposesOutput(t *testing.T) {
 	s := testServer(t)
 	engineWith(t, s)
 	composeStackOn(t, s, "echo 'SECRET-from-compose-output' >&2\nexit 3\n")
-	_, err := newAccountHost(s).RestartStack(t.Context(), siteActor, "shop")
+	_, err := newAccountHost(s).RestartStack(t.Context(), siteActor, "shop", siteCommandID)
 	if err == nil || !strings.Contains(err.Error(), "exited with code 3") || strings.Contains(err.Error(), "SECRET") {
 		t.Fatalf("error = %v", err)
 	}
-	if _, err := newAccountHost(s).RestartStack(t.Context(), siteActor, "no-such-stack"); err == nil {
+	checkLinkedRestartOutcome(t, s, siteActor, jobs.StatusFailed, 3)
+	if _, err := newAccountHost(s).RestartStack(t.Context(), siteActor, "no-such-stack", siteCommandID); err == nil {
 		t.Fatal("a stack that does not exist was restarted")
 	}
 }
@@ -251,14 +255,14 @@ func TestTheSharedStackPathStillRefusesDownWithoutAConfirmation(t *testing.T) {
 	engineWith(t, s)
 	_, marker := composeStackOn(t, s, "exit 0\n")
 	// A caller with no way to ask for the phrase cannot take a stack down.
-	if _, _, err := s.runStackAction(t.Context(), siteActor, "shop", dockerx.ComposeDown, "", nil); err == nil || !strings.Contains(err.Error(), "typed") {
+	if _, _, err := s.runStackAction(t.Context(), siteActor, siteCommandID, "shop", dockerx.ComposeDown, "", nil); err == nil || !strings.Contains(err.Error(), "typed") {
 		t.Fatalf("down without a confirmation = %v", err)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("docker ran")
 	}
 	asked := false
-	if _, _, err := s.runStackAction(t.Context(), siteActor, "shop", dockerx.ComposeDown, "", func() error { asked = true; return errors.New("not typed") }); err == nil || !asked {
+	if _, _, err := s.runStackAction(t.Context(), siteActor, siteCommandID, "shop", dockerx.ComposeDown, "", func() error { asked = true; return errors.New("not typed") }); err == nil || !asked {
 		t.Fatalf("down with a refused confirmation = %v (asked %v)", err, asked)
 	}
 	if composeNeedsPhrase(dockerx.ComposeRestart) {
@@ -807,16 +811,16 @@ func TestASiteCannotRestartTheDashboardsOwnStackUnderEitherName(t *testing.T) {
 	if _, ok := names["just-dashboard-checkout"]; ok {
 		t.Fatalf("the checkout lists a second time under its directory's name: %v", names)
 	}
-	if _, err := h.RestartStack(t.Context(), siteActor, "just-dashboard"); err == nil || !strings.Contains(err.Error(), "dashboard's own stack") {
+	if _, err := h.RestartStack(t.Context(), siteActor, "just-dashboard", siteCommandID); err == nil || !strings.Contains(err.Error(), "dashboard's own stack") {
 		t.Errorf("restart just-dashboard = %v", err)
 	}
-	if _, err := h.RestartStack(t.Context(), siteActor, "just-dashboard-checkout"); err == nil {
+	if _, err := h.RestartStack(t.Context(), siteActor, "just-dashboard-checkout", siteCommandID); err == nil {
 		t.Error("the checkout's folder name restarted a stack")
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("docker compose ran for the dashboard's own stack")
 	}
-	if out, err := h.RestartStack(t.Context(), siteActor, "shop"); err != nil || out != "restarted shop" {
+	if out, err := h.RestartStack(t.Context(), siteActor, "shop", siteCommandID); err != nil || out != "restarted shop" {
 		t.Fatalf("another stack = %q, %v", out, err)
 	}
 }

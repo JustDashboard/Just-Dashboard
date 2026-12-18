@@ -86,6 +86,7 @@ func (o *deploymentDependencyObserver) ObserveDependencies(
 			last, lastErr := o.backups.LastRun(ctx, id)
 			switch {
 			case lastErr == nil:
+				observed.BackupRunID = last.ID
 				observed.Status = string(last.Status)
 				observed.Fresh = last.Status == backups.StatusSuccess && last.EndedAt != nil &&
 					(maxAge == 0 || o.now().UTC().Sub(last.EndedAt.UTC()) <= time.Duration(maxAge)*time.Second)

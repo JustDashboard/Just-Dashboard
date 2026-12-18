@@ -186,16 +186,21 @@ job by id for the final transcript. A missing list item alone cannot dismiss it,
 ## `/dashboard/recovery`
 
 Settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
-It combines `/backups/resources`, `/backups/`, the public status at `/backups/key`, the shared update
+It combines `/backups/resources`, the public status at `/backups/key`, the shared update
 report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
-urgency, keeping muted firing subjects visible and ignoring pending and quiet ones. Missing sources
-remain unknown. A failed refresh labels the retained answers.
+urgency, keeping muted firing subjects visible and ignoring disabled, pending and quiet ones.
+Enabled rules without a reading are Unknown. Any retained firing subjects are labelled as last
+known. Missing sources remain unknown. A failed refresh labels the retained answers.
 
 Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
-matching restore check. A remote destination is the current job configuration. Key export is an
-event. Neither proves that a copy will be available elsewhere. The page never reads private keys,
-starts a restore or changes a schedule. Its links go to the job, run, coverage, key, health report,
-host alerts or Version page where the operator can act.
+matching restore check. Count distinct current archive runs across all the jobs for each resource.
+A failed restore on an enabled job remains urgent even beside a verified copy. The remote check requires a current scheduled dashboard archive whose
+manifest matches the job's remote destination. An unconfirmed account or SFTP key is Unknown.
+Key export records an event. Neither proves that a copy will be available elsewhere. The page
+never reads private keys, starts a restore or changes a schedule. Its links go to the job, run,
+coverage, key, health report, host alerts or Version page where the operator can act. The Coverage
+and Backup key links scroll once their panels are visible. Encrypted archives keep the key panel
+visible even when the local key is missing.
 
 **Implementation:** `src/app/(dashboard)/dashboard/recovery/page.tsx`,
 `components/recovery/checklist.ts`, its unit tests and `tests/browser/recovery-checklist.spec.ts`.

@@ -259,17 +259,19 @@ func (s *Scheduler) fire(parent context.Context, due schedule) error {
 func (s *Scheduler) SetNextRuns(jobs ...*Job) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := make(map[cron.EntryID]time.Time, len(s.entries))
+	installed := make(map[cron.EntryID]cron.Entry, len(s.entries))
 	if s.cron != nil {
 		for _, entry := range s.cron.Entries() {
-			next[entry.ID] = entry.Next.UTC()
+			installed[entry.ID] = entry
 		}
 	}
 	for _, j := range jobs {
 		j.NextRun = nil
+		j.LastFired = time.Time{}
 		entry, ok := s.entries[j.ID]
 		if ok && j.Enabled && !j.Imported && entry.revision == j.Revision && entry.expr == j.Schedule {
-			if at := next[entry.id]; !at.IsZero() {
+			if at := installed[entry.id].Next.UTC(); !at.IsZero() {
+				j.LastFired = installed[entry.id].Prev.UTC()
 				j.NextRun = &at
 			}
 		}

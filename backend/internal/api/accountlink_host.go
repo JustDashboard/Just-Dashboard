@@ -138,7 +138,7 @@ func dockerFailure(err error) error {
 // stack name that taking a stack down does (composeNeedsPhrase is true for
 // `down` alone), and the site, which can only ever restart, is held to the same
 // rule as the stack page rather than a stricter or a looser one.
-func (h *accountHost) RestartStack(ctx context.Context, actor, name string) (string, error) {
+func (h *accountHost) RestartStack(ctx context.Context, actor, name, commandID string) (string, error) {
 	if err := h.dockerAnswers(ctx); err != nil {
 		return "", err
 	}
@@ -148,7 +148,7 @@ func (h *accountHost) RestartStack(ctx context.Context, actor, name string) (str
 	if err := h.s.allowDestructive(actor); err != nil {
 		return "", err
 	}
-	_, res, err := h.s.runStackAction(ctx, actor, name, dockerx.ComposeRestart, "", nil)
+	_, res, err := h.s.runStackAction(ctx, actor, commandID, name, dockerx.ComposeRestart, "", nil)
 	if err != nil {
 		return "", dockerFailure(err)
 	}

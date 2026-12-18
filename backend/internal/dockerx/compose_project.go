@@ -3,6 +3,7 @@ package dockerx
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,6 +35,9 @@ type ComposeProject struct {
 	// EnvFiles are passed as --env-file, in order. Empty means compose reads
 	// Dir/.env, which is what it did when none were given.
 	EnvFiles []string
+	// A disk-only action has no container label to settle its name. Verify
+	// the files still identify the same project before each step.
+	checkDiskName bool
 }
 
 // maxComposeProjectFiles bounds how many files a label may name: compose
@@ -46,6 +50,10 @@ const maxComposeProjectFiles = 16
 // that names it was written by whoever made the container, so the dashboard
 // refuses rather than runs it.
 var ErrComposeProject = errors.New("this stack cannot be run as it was")
+
+// An interpolation expression or its value must never appear in a refusal
+// that a linked command can carry off this machine.
+var errAmbiguousProject = fmt.Errorf("%w: the project name is uncertain. Check .env and the compose files and use a literal project name", ErrComposeProject)
 
 // composeOwnEnvironment are the variables through which compose reads a
 // project's name, files and profiles from its environment. They are the
@@ -75,6 +83,17 @@ func StackProject(st *ComposeStack) ComposeProject {
 	}
 	project.EnvFiles = slices.Clone(st.envFiles)
 	return project
+}
+
+// StackActionProject pins the name guarded by the API, even when discovery
+// derived it from the directory. A display name alone is not proof that
+// Compose would choose that project without --project-name.
+func StackActionProject(st *ComposeStack) ComposeProject {
+	p := StackProject(st)
+	if st != nil && st.Containers == 0 {
+		p.Name, p.checkDiskName = st.Name, true
+	}
+	return p
 }
 
 // composeBase is the compose argv before the action, checked: the project
@@ -114,6 +133,15 @@ func (p ComposeProject) composeBase() ([]string, error) {
 			return nil, err
 		}
 		base = append(base, "-f", path)
+	}
+	if p.checkDiskName {
+		name, _, err := diskProjectName(dir, files)
+		if err != nil {
+			return nil, err
+		}
+		if name != p.Name {
+			return nil, fmt.Errorf("%w: the project name changed on disk. Refresh the stack before trying again", ErrComposeProject)
+		}
 	}
 	for _, file := range p.EnvFiles {
 		path, err := checkedComposeInput(dir, file, "env file")
@@ -223,12 +251,45 @@ func composeEnvironment(extra ...string) []string {
 // dotenvValue is the last value .env text gives key, unquoted, or "".
 func dotenvValue(env, key string) string {
 	value := ""
-	for _, line := range strings.Split(env, "\n") {
-		k, v, found := strings.Cut(strings.TrimSpace(line), "=")
-		if !found || strings.TrimSpace(strings.TrimPrefix(k, "export ")) != key {
+	for line := range strings.SplitSeq(strings.TrimPrefix(env, "\ufeff"), "\n") {
+		// Compose also accepts KEY: value and whitespace after export.
+		// Missing an assignment here could make a name look absent.
+		at := strings.IndexAny(line, "=:")
+		if at < 0 {
 			continue
 		}
-		value = strings.Trim(strings.TrimSpace(v), `"'`)
+		k := strings.TrimSpace(line[:at])
+		if strings.HasPrefix(k, "export ") || strings.HasPrefix(k, "export\t") {
+			k = strings.TrimSpace(k[len("export"):])
+		}
+		if k != key {
+			continue
+		}
+		value = strings.TrimSpace(line[at+1:])
+		// Compose permits a comment after a quoted value or after
+		// whitespace in a bare value. Keep hashes inside the value.
+		if len(value) > 0 && (value[0] == '"' || value[0] == '\'') {
+			for i := 1; i < len(value); i++ {
+				if value[i] == '\\' {
+					i++
+					continue
+				}
+				if value[i] != value[0] {
+					continue
+				}
+				if tail := strings.TrimSpace(value[i+1:]); tail == "" || strings.HasPrefix(tail, "#") {
+					value = value[1:i]
+				}
+				break
+			}
+		} else {
+			for i := 1; i < len(value); i++ {
+				if value[i] == '#' && (value[i-1] == ' ' || value[i-1] == '\t') {
+					value = strings.TrimSpace(value[:i])
+					break
+				}
+			}
+		}
 	}
 	return value
 }
@@ -236,41 +297,57 @@ func dotenvValue(env, key string) string {
 // diskProjectName is the name compose gives the project in dir when it is
 // run there with no name: COMPOSE_PROJECT_NAME from the folder's .env, else a
 // top-level name: in its files (the last that sets one), else the folder's
-// name normalised as compose normalises it. declared says the name came from
-// the folder's own files rather than its name.
+// name normalised as compose normalises it. An error leaves a display name
+// for discovery, but refuses actions that could target a different project.
 //
 // Discovery names a stack found on disk by this, so a folder /srv/shop-prod
 // whose file says name: shop is the running project shop and not a second
 // stack beside it that deploys into it.
-func diskProjectName(dir string, files []string) (name string, declared bool) {
+func diskProjectName(dir string, files []string) (name string, declared bool, problem error) {
 	if env, err := ReadComposeFile(filepath.Join(dir, ".env")); err == nil {
 		if value := dotenvValue(env, "COMPOSE_PROJECT_NAME"); validComposeProjectName(value) {
-			return value, true
+			return value, true, nil
+		} else if value != "" {
+			problem = errAmbiguousProject
 		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		problem = errAmbiguousProject
 	}
 	for i := len(files) - 1; i >= 0; i-- {
-		raw, err := ReadComposeFile(files[i])
+		file := files[i]
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(dir, file)
+		}
+		raw, err := ReadComposeFile(file)
 		if err != nil {
+			problem = errAmbiguousProject
 			continue
 		}
 		var doc struct {
 			Name string `yaml:"name"`
 		}
-		if yaml.Unmarshal([]byte(raw), &doc) != nil || doc.Name == "" {
+		decoder := yaml.NewDecoder(strings.NewReader(raw))
+		if err := decoder.Decode(&doc); err != nil && err != io.EOF {
+			problem = errAmbiguousProject
 			continue
 		}
-		// An interpolated name is compose's to fill; the folder's name is
-		// then the better guess than the text with a ${} in it.
-		if validComposeProjectName(doc.Name) {
-			return doc.Name, true
+		if decoder.Decode(&struct{}{}) != io.EOF {
+			problem = errAmbiguousProject
 		}
+		if doc.Name == "" {
+			continue
+		}
+		if validComposeProjectName(doc.Name) {
+			return doc.Name, true, problem
+		}
+		problem = errAmbiguousProject
 		break
 	}
 	base := filepath.Base(dir)
 	if normalised := normaliseProjectName(base); normalised != "" {
-		return normalised, false
+		return normalised, false, problem
 	}
-	return base, false
+	return base, false, problem
 }
 
 // ValidComposeService is a service name compose accepts (the spec's

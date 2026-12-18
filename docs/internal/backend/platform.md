@@ -14,8 +14,10 @@ grep and level filters apply before lines are sent. A container log line is capp
 **`internal/jobs`** runs what takes minutes — certbot, package upgrades, sshd applies — which as ordinary
 handlers held a request open for the length of a certbot run and left a dropped VPN meaning nobody knew
 whether their SSH config had applied. Compose stack and service commands use the same runner.
-A job's context comes from `context.Background()`. Closing a tab releases its subscription and
-leaves the command running. Each buffered line carries a sequence number, so `Subscribe(id, after)`
+A browser job's context comes from `context.Background()`. Closing a tab releases its subscription and
+leaves the command running. For a linked Compose restart, `StartExclusiveContext` derives the
+runner's context from the command so it inherits cancellation and the earlier deadline.
+Each buffered line carries a sequence number, so `Subscribe(id, after)`
 can resume after the last line a watcher received.
 
 - `Manager.Start(spec, run)` returns immediately with the job as it began, running however fast its
@@ -32,7 +34,8 @@ can resume after the last line a watcher received.
   than allowed to stall the command — the buffer is the record, the channel only the tail.
 - **Compose history.** A `Spec.Record` callback saves a start marker before the manager returns
   the id or calls the runner. A failed first write fails the job without starting Docker. The second
-  write saves the terminal result and bounded tail before subscribers see completion. Storage runs
+  write saves the terminal result and bounded tail before subscribers see completion. A shortened
+  line includes `[truncated]` within 64 KiB, and the retained text totals at most 1 MiB. Storage runs
   outside the manager and job locks. `ExitError` carries a process exit code from a multi-step runner.
   On startup `Manager.Restore` accepts completed records only. See
   [Docker](docker-files-logs.md) for the restart and authorization rules.

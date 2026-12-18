@@ -30,7 +30,7 @@ fails, it can build from the verified source. A missing or invalid signature sto
 in-app update before the checkout moves. The updater keeps the running images, attempts to copy the
 database, and rolls back code and images when the new version fails its health check. A failed
 database copy leaves a warning on Version and the update can still proceed. For data recovery see
-[If an update fails](docs/guides/administration.md#if-an-update-fails).
+[Restore the database after an update](docs/guides/administration.md#restore-the-database-after-an-update).
 
 ## How the dashboard protects your server
 
@@ -53,6 +53,17 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - Destructive actions are confirmed and audited; deleting a project, database, stack, Git checkout, a
   host account's home or a repository on GitHub, and uninstalling with a wipe, asks for a typed phrase
   checked on the server.
+- Compose commands started in the browser keep running after a disconnect. If a linked account
+  or hub's restart command is cancelled or times out, the dashboard stops the Compose client.
+  Only an administrator can use the jobs API to follow or cancel Compose jobs. Command output
+  can contain secrets. The dashboard seals the records
+  under the master key, keeps the last 50 finished Compose jobs and omits their output from the
+  audit trail. Review transcripts before sharing them.
+- Automatic host, database, proxy and traffic alerts keep a sealed copy of the pending message for
+  each channel. The dashboard removes that copy after delivery or retirement. Editing the channel
+  cancels outstanding retries. A send already in progress can still reach the old destination.
+  HTTP notifications and test sends refuse redirects so that a receiver cannot forward the
+  request to another address through the dashboard. Configure the final URL directly.
 - A smart stack (the media server on the Stacks tab) creates its applications' API keys and one
   login itself: every application signs in as `admin` with the same password, generated here (or
   chosen when deploying, held to the dashboard's own password rule), sealed under the master key,

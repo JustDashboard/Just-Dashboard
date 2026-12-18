@@ -127,6 +127,8 @@ func (s *Server) handleProxyAlerts(w http.ResponseWriter, r *http.Request) error
 
 func mapProxyAlertError(err error) error {
 	switch {
+	case errors.Is(err, errAlertRuleChanged):
+		return httpx.Err(http.StatusConflict, "revision_conflict", err.Error())
 	case errors.Is(err, errProxyAlertNotFound):
 		return httpx.Err(http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, errProxyAlertInvalid):

@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
+	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // A rule can recover before its firing gets through. Keep that pair in order
@@ -57,10 +60,10 @@ func (d *NotificationDispatcher) QueueAlert(ctx context.Context, tx *sql.Tx, env
 	}
 	now := d.store.now().Unix()
 	_, err = tx.ExecContext(ctx, `INSERT INTO deploy_alert_outbox
-		(channel_id,channel_revision,source,history_id,rule_revision,subject_key,envelope_enc,created_at,due_at)
-		SELECT id,revision,?,?,?,?,?,?,? FROM deploy_notification_channels
+		(channel_id,channel_revision,source,history_id,rule_id,rule_revision,subject_key,envelope_enc,created_at,due_at)
+		SELECT id,revision,?,?,?,?,?,?,?,? FROM deploy_notification_channels
 		WHERE enabled=1 AND (?=0 OR id IN (SELECT value FROM json_each(?))) ORDER BY id`,
-		source, historyID, revision, d.alertSubjectKey(source, ruleID, subject), sealed, now, now, len(channels), string(mustJSON(channels)))
+		source, historyID, ruleID, revision, d.alertSubjectKey(source, ruleID, subject), sealed, now, now, len(channels), string(mustJSON(channels)))
 	return err
 }
 
@@ -78,41 +81,90 @@ type alertDelivery struct {
 	envelope                             NotificationEnvelope
 }
 
+const alertConcurrency = 4
+
+// Evaluators and the scheduler share the limit. A slow recipient can occupy
+// just one slot, even when several passes find its backlog at once.
+type alertDispatch struct {
+	slots  chan struct{}
+	active sync.Map // channel ID -> struct{}
+	after  atomic.Int64
+}
+
 // DispatchAlerts runs after an evaluator commits and on the scheduler's
-// startup and 30-second passes. Bound both work and wall time per pass. No
-// provider I/O holds a database transaction or another recipient's lease.
+// startup and 30-second passes. No provider I/O holds a database transaction
+// or another recipient's lease.
 func (d *NotificationDispatcher) DispatchAlerts(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	rows, err := d.store.db.QueryContext(ctx, `SELECT q.id FROM deploy_alert_outbox q
+	// Leave time for a complete attempt even when all slots are taken.
+	deadline, _ := ctx.Deadline()
+	claim, stop := context.WithDeadline(ctx, deadline.Add(-alertSendBudget))
+	defer stop()
+	if claim.Err() != nil {
+		return
+	}
+	// Take one head per channel before filling the batch with second
+	// messages. Resume after the last channel started, so even a full set of
+	// blocked workers cannot keep later channels out of every pass.
+	rows, err := d.store.db.QueryContext(claim, `SELECT q.id, q.channel_id FROM deploy_alert_outbox q
 		WHERE due_at<=? AND NOT EXISTS (SELECT 1 FROM deploy_alert_outbox older
 			WHERE older.subject_key=q.subject_key AND older.channel_id=q.channel_id AND older.id<q.id
 			  AND older.rule_revision=q.rule_revision AND older.channel_revision=q.channel_revision AND older.cancelled=0)
-		ORDER BY due_at,id LIMIT 50`, d.store.now().Unix())
+		ORDER BY row_number() OVER (PARTITION BY channel_id ORDER BY due_at,id), channel_id<=?, channel_id
+		LIMIT 50`, d.store.now().Unix(), d.alerts.after.Load())
 	if err != nil {
 		d.warn(0, "alert delivery lookup failed", err)
 		return
 	}
-	var ids []int64
+	var channels []int64
+	batch := make(map[int64][]int64)
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var id, channel int64
+		if err := rows.Scan(&id, &channel); err != nil {
 			rows.Close()
 			d.warn(0, "alert delivery lookup failed", err)
 			return
 		}
-		ids = append(ids, id)
+		if batch[channel] == nil {
+			channels = append(channels, channel)
+		}
+		batch[channel] = append(batch[channel], id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		d.warn(0, "alert delivery lookup failed", err)
 		return
 	}
-	// Leave enough time for a complete provider attempt. A busy database
-	// or a slow earlier channel must not consume the last retry of the next.
-	deadline, _ := ctx.Deadline()
-	claim, stop := context.WithDeadline(ctx, deadline.Add(-alertSendBudget))
-	defer stop()
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	for _, channel := range channels {
+		select {
+		case <-claim.Done():
+			return
+		case d.alerts.slots <- struct{}{}:
+		}
+		if claim.Err() != nil {
+			<-d.alerts.slots
+			return
+		}
+		if _, busy := d.alerts.active.LoadOrStore(channel, struct{}{}); busy {
+			<-d.alerts.slots
+			continue
+		}
+		d.alerts.after.Store(channel)
+		workers.Go(func() {
+			defer func() {
+				d.alerts.active.Delete(channel)
+				<-d.alerts.slots
+			}()
+			defer safego.Recover(d.log, "alert delivery")
+			d.dispatchChannelAlerts(ctx, claim, batch[channel])
+		})
+	}
+}
+
+func (d *NotificationDispatcher) dispatchChannelAlerts(ctx, claim context.Context, ids []int64) {
 	for _, id := range ids {
 		if claim.Err() != nil {
 			return
@@ -253,14 +305,7 @@ func (a *alertDelivery) current(ctx context.Context, tx *sql.Tx, revision int64)
 
 func (d *NotificationDispatcher) sendAlert(ctx context.Context, a *alertDelivery) error {
 	send, cancel := context.WithTimeout(ctx, alertSendBudget)
-	// Redirects could carry a private alert or custom headers outside the
-	// destination the operator authorized.
-	client := &http.Client{Timeout: 10 * time.Second}
-	if d.client != nil {
-		*client = *d.client
-	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	class, sendErr := d.store.sendNotification(send, client, a.target, a.envelope)
+	class, sendErr := d.store.sendNotification(send, d.client, a.target, a.envelope)
 	cancel()
 
 	// Only the status class leaves the provider boundary. Finish even when
@@ -278,7 +323,16 @@ func (d *NotificationDispatcher) sendAlert(ctx context.Context, a *alertDelivery
 		status = "failed"
 		if a.attempts < notificationMaxAttempts {
 			if retry := now.Add(notificationRetryDelays[a.attempts-1]).Unix(); retry < a.expires() {
-				next = retry
+				// An edit or mute can commit while the provider is answering.
+				// Only the same live lease may schedule another attempt.
+				var active bool
+				if err := tx.QueryRowContext(write, `SELECT EXISTS(SELECT 1 FROM deploy_alert_outbox
+					WHERE id=? AND delivery_id=? AND cancelled=0)`, a.id, a.deliveryID).Scan(&active); err != nil {
+					return err
+				}
+				if active {
+					next = retry
+				}
 			}
 		}
 	}

@@ -126,6 +126,7 @@ type BackupSummary struct {
 }
 
 type BackupJob struct {
+	LastRunID  int64  `json:"lastRunId,omitempty"`
 	ResourceID string `json:"resourceId"`
 	Required   bool   `json:"required"`
 	Status     string `json:"status"`
@@ -345,6 +346,7 @@ func backupSummary(snapshot runtimeReleaseSnapshot, observed dependencyObservati
 		case !observation.Available:
 			job.Status, job.Detail = "missing", observation.Detail
 		default:
+			job.LastRunID = observation.BackupRunID
 			job.Status, job.LastStatus, job.Fresh = "present", observation.Status, observation.Fresh
 			if observation.DeepLink != "" {
 				job.DeepLink = observation.DeepLink

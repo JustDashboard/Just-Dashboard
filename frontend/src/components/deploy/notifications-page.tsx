@@ -76,7 +76,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
-import { latestAttempts } from "@/components/alerts/delivery"
+import { latestAttempts, retryAttempt } from "@/components/alerts/delivery"
 import { ChannelGlyph, channelMark, mailProduct } from "@/components/deploy/vocabulary"
 import { useBreakpoint } from "@/lib/breakpoints"
 
@@ -1464,7 +1464,7 @@ function AttemptRow({
       subtitle={[
         channel?.name,
         relativeTime(delivery.createdAt),
-        delivery.attempt > 1 && `attempt ${delivery.attempt}`,
+        retryAttempt(delivery),
         RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—"),
       ]
         .filter(Boolean)

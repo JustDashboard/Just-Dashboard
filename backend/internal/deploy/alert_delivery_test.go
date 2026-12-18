@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -270,7 +271,11 @@ func TestAlertDeliveryBoundsInterruptedAttemptsAndDoesNotRetryTests(t *testing.T
 	now = now.Add(time.Hour)
 	d.DispatchAlerts(ctx)
 	log, err = f.automation.NotificationDeliveries(ctx, id, 50)
-	if err != nil || len(log) != 5 || sent.Load() != 4 || log[0].AlertDeliveryID != 0 || log[1].AlertDeliveryID != 0 || log[0].Attempt != 1 || log[1].Attempt != 1 || log[2].Attempt != 3 {
+	// Test sends keep the existing run-zero sequence for this channel and
+	// event. Only queued messages have their own retry counter.
+	if err != nil || len(log) != 5 || sent.Load() != 4 ||
+		log[0].AlertDeliveryID != 0 || log[1].AlertDeliveryID != 0 || log[0].Attempt != 5 || log[1].Attempt != 4 ||
+		log[2].AlertDeliveryID != q || log[2].Attempt != 3 || log[3].Attempt != 2 || log[4].Attempt != 1 {
 		t.Fatalf("attempt limit or test handling: %+v, %d sent, %v", log, sent.Load(), err)
 	}
 	for _, a := range log {
@@ -313,6 +318,10 @@ func TestAlertDeliveryInvalidatesStaleDestinationsAndRules(t *testing.T) {
 	if sends.Load() != 3 {
 		t.Fatalf("first pass got %d sends", sends.Load())
 	}
+	toggle(edited, true)
+	if log, err := f.automation.NotificationDeliveries(ctx, edited, 1); err != nil || len(log) != 1 || log[0].NextAttemptAt == nil {
+		t.Fatalf("idempotent enable cancelled retry: %+v %v", log, err)
+	}
 	// Every edit has the same wall-clock timestamp as the original send.
 	toggle(paused, false)
 	toggle(paused, true)
@@ -325,7 +334,6 @@ func TestAlertDeliveryInvalidatesStaleDestinationsAndRules(t *testing.T) {
 	}
 	check := func() {
 		t.Helper()
-		d.DispatchAlerts(ctx)
 		var pending int
 		err := f.store.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM deploy_alert_outbox) +
 			(SELECT COUNT(*) FROM deploy_notification_deliveries WHERE next_attempt_at<>0)`).Scan(&pending)
@@ -333,7 +341,9 @@ func TestAlertDeliveryInvalidatesStaleDestinationsAndRules(t *testing.T) {
 			t.Fatalf("stale sends: %d total, %d pending, %v", sends.Load(), pending, err)
 		}
 	}
+	check() // no sweep, retry still a minute away
 	now = now.Add(time.Minute)
+	d.DispatchAlerts(ctx)
 	check()
 	in.Channels = []int64{edited}
 	rule, err = f.automation.UpdateTrafficAlert(ctx, f.projectID, rule.ID, in)
@@ -349,6 +359,7 @@ func TestAlertDeliveryInvalidatesStaleDestinationsAndRules(t *testing.T) {
 		t.Fatal("missing final transition")
 	}
 	now = now.Add(alertDeliveryLifetime)
+	d.DispatchAlerts(ctx)
 	check()
 }
 
@@ -380,6 +391,13 @@ func TestAlertDeliveryRejectsRedirectsWithoutForwardingHeaders(t *testing.T) {
 	log, err := f.automation.NotificationDeliveries(ctx, id, 50)
 	if err != nil || forwarded.Load() != 0 || len(log) != 1 || log[0].Status != "failed" || log[0].ResponseClass != "3xx" {
 		t.Fatalf("redirect: %d forwarded, %+v, %v", forwarded.Load(), log, err)
+	}
+	for _, event := range []string{NotificationEventTest, NotificationEventHostFiring, NotificationEventTrafficFiring,
+		NotificationEventDatabaseFiring, NotificationEventProxyFiring} {
+		err := f.automation.DeliverNotification(ctx, nil, id, NotificationEnvelope{Event: event})
+		if err == nil || err.Error() != "3xx" || forwarded.Load() != 0 {
+			t.Fatalf("%s test send: %d forwarded, %v", event, forwarded.Load(), err)
+		}
 	}
 }
 
@@ -420,4 +438,185 @@ func TestSMTPAcceptThenDisconnectDoesNotRetry(t *testing.T) {
 	if err := sendSMTPMail(t.Context(), cfg, []byte("Subject: fixture\r\n\r\nTest\r\n")); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func queueHostAlerts(t *testing.T, d *NotificationDispatcher, channel int64, count int) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := d.store.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO host_alert_rules (id,kind,created_at,updated_at) VALUES(1,'disk_filling',1,1)`); err != nil {
+		t.Fatal(err)
+	}
+	for i := range count {
+		subject := fmt.Sprintf("/disk/%d", i)
+		res, err := tx.Exec(`INSERT INTO host_alert_events(rule_id,kind,subject,event,created_at)
+			VALUES(1,'disk_filling',?,'host.alert.firing',1)`, subject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		history, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		message := NotificationEnvelope{Event: NotificationEventHostFiring, Host: &HostAlertEnvelope{RuleID: 1, Subject: subject}}
+		if err := d.QueueAlert(ctx, tx, message, []int64{channel}, 1, history); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAlertDeliveryBlockedChannelCannotStarvePeerOrRescheduleAfterPause(t *testing.T) {
+	f := newAutomationFixture(t)
+	ctx := t.Context()
+	d := NewNotificationDispatcher(f.automation, nil, nil, nil)
+	entered := make(chan string, 2)
+	release := make(chan struct{})
+	var unblock sync.Once
+	resume := func() { unblock.Do(func() { close(release) }) }
+	var slow, healthy atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			if slow.Add(1) == 1 {
+				entered <- "slow"
+			}
+			<-release
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		if healthy.Add(1) == 1 {
+			entered <- "healthy"
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	blocked := alertChannel(t, f.automation, "blocked", server.URL+"/slow")
+	peer := alertChannel(t, f.automation, "healthy", server.URL+"/ok")
+	queueHostAlerts(t, d, blocked, 55) // more than an entire dispatch batch
+	queueHostAlerts(t, d, peer, 1)
+	var workers sync.WaitGroup
+	workers.Go(func() { d.DispatchAlerts(ctx) })
+	defer func() {
+		resume()
+		workers.Wait()
+	}()
+	for range 2 {
+		select {
+		case <-entered:
+		case <-time.After(4 * time.Second):
+			t.Fatalf("blocked channel held up a peer: slow=%d healthy=%d", slow.Load(), healthy.Load())
+		}
+	}
+	// No second pass may spend the other slots on this same provider.
+	d.DispatchAlerts(ctx)
+	if _, err := f.automation.SetNotificationChannelEnabled(ctx, blocked, false); err != nil {
+		t.Fatal(err)
+	}
+	resume()
+	workers.Wait()
+	log, err := f.automation.NotificationDeliveries(ctx, blocked, 50)
+	if err != nil || slow.Load() != 1 || healthy.Load() != 1 || len(log) != 1 || log[0].Status != "failed" || log[0].NextAttemptAt != nil {
+		t.Fatalf("paused while sending: slow=%d healthy=%d log=%+v err=%v", slow.Load(), healthy.Load(), log, err)
+	}
+	var pending, delivered, failed int
+	err = f.store.DB.QueryRow(`SELECT (SELECT count(*) FROM deploy_alert_outbox),sum(delivered),sum(failed) FROM host_alert_events`).
+		Scan(&pending, &delivered, &failed)
+	if err != nil || pending != 0 || delivered != 1 || failed != 1 {
+		t.Fatalf("pending=%d delivered=%d failed=%d err=%v", pending, delivered, failed, err)
+	}
+}
+
+func TestAlertDeliveryRotatesPastSaturatedWorkers(t *testing.T) {
+	f := newAutomationFixture(t)
+	d := NewNotificationDispatcher(f.automation, nil, nil, nil)
+	entered := make(chan string, 2*alertConcurrency+1)
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		entered <- r.URL.Path
+		<-release
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	for i := range alertConcurrency + 1 {
+		name := fmt.Sprintf("receiver-%d", i)
+		id := alertChannel(t, f.automation, name, server.URL+"/"+name)
+		queueHostAlerts(t, d, id, 2)
+	}
+	// End each claim window with every slot still in use. The next pass
+	// must include the channel beyond the first group, despite the backlog.
+	var workers sync.WaitGroup
+	defer func() {
+		close(release)
+		workers.Wait()
+	}()
+	seen := make(map[string]bool)
+	for range 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		workers.Go(func() { d.DispatchAlerts(ctx) })
+		for range alertConcurrency {
+			select {
+			case path := <-entered:
+				seen[path] = true
+			case <-time.After(4 * time.Second):
+				cancel()
+				t.Fatal("did not use the available workers")
+			}
+		}
+		cancel()
+		workers.Wait()
+		if len(entered) != 0 {
+			t.Fatal("more sends than available slots")
+		}
+	}
+	if len(seen) != alertConcurrency+1 {
+		t.Fatalf("a later recipient never got a turn: %v", seen)
+	}
+}
+
+func TestAlertDeliveryRuleEditRetiresFutureAndInFlightRetries(t *testing.T) {
+	f := newAutomationFixture(t)
+	ctx := t.Context()
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer hook.Close()
+	id := alertChannel(t, f.automation, "ops", hook.URL)
+	d := NewNotificationDispatcher(f.automation, nil, nil, nil)
+	queueHostAlerts(t, d, id, 2)
+	first, err := d.claimAlert(ctx, 1)
+	if err != nil || first == nil {
+		t.Fatal("first claim", err)
+	}
+	if err := d.sendAlert(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	second, err := d.claimAlert(ctx, 2)
+	if err != nil || second == nil {
+		t.Fatal("second claim", err)
+	}
+	if _, err := f.store.DB.Exec(`UPDATE host_alert_rules SET enabled=0,revision=revision+1 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	check := func(failed, leased int) {
+		t.Helper()
+		var n, left, active, scheduled int
+		err := f.store.DB.QueryRow(`SELECT sum(failed),(SELECT count(*) FROM deploy_alert_outbox),
+			(SELECT count(*) FROM deploy_alert_outbox WHERE cancelled=0),
+			(SELECT count(*) FROM deploy_notification_deliveries WHERE next_attempt_at<>0)
+			FROM host_alert_events`).Scan(&n, &left, &active, &scheduled)
+		if err != nil || n != failed || left != leased || active != 0 || scheduled != 0 {
+			t.Fatalf("failed=%d leases=%d active=%d scheduled=%d err=%v", n, left, active, scheduled, err)
+		}
+	}
+	check(1, 1)
+	if err := d.sendAlert(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	check(2, 0)
 }

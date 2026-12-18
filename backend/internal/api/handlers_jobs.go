@@ -223,7 +223,7 @@ func (s *Server) streamJob(w http.ResponseWriter, r *http.Request, id string, af
 				}
 				conn.Send("job", final)
 				if legacy != nil {
-					if final.ExitCode < 0 && final.Error != "" {
+					if composeRunnerError(final) {
 						conn.SendError(final.Error)
 					} else {
 						conn.Send("done", map[string]any{"exitCode": final.ExitCode})

@@ -995,6 +995,7 @@ export type DeploymentStorageMount = {
 }
 
 export type DeploymentBackupJob = {
+  lastRunId?: number
   resourceId: string
   required: boolean
   status: "present" | "missing" | "unavailable"

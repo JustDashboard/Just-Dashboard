@@ -195,6 +195,7 @@ the page offers the available runs and leaves restore closed. Choosing another r
 restore request from the link. Backups returns to the list of jobs.
 Automatic overdue/attention recommendations were removed in 0.7.5
 
+Coverage shows **schedule not loaded** if the saved revision has no active cron entry.
 A volume in the coverage is backed up from where its files always are: a bind volume's card names
 the folder it binds, and its Back up opens New backup with that folder as the source. A share's,
 a tmpfs's, another mount's or another driver's volume (the report's `elsewhere`) is listed, so

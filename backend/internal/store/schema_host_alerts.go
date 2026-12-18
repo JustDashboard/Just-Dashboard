@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS host_alert_state (
   firing_since INTEGER NOT NULL DEFAULT 0,
   notified_at  INTEGER NOT NULL DEFAULT 0,
   muted        INTEGER NOT NULL DEFAULT 0,
+  mute_revision INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (rule_id, subject)
 );
 -- What each pass told, or kept back for a mute, and what each test sent, for

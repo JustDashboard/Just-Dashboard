@@ -398,7 +398,8 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   not be taken, or a percentage between the line and five points under it, keeps the subject where it
   was. A subject the reading no longer finds is cleared, told it is over if it had fired. State rows
   exist only while a subject fires, holds or is muted; a rule's `revision` moves on every edit and a
-  pass writes a subject only while the revision it read still holds. New terms, a pause or a resume
+  pass writes a subject only while the revision it read still holds. An edit that loses the same
+  revision check during validation returns 409 `revision_conflict`. New terms, a pause or a resume
   start the rule over (mutes are kept, `watch_from` moves on); new channels alone do not. The newest 500
   events are kept, a test marked as one. A pass commits the shared account snapshot, subject
   changes, history and per-channel work together. History counts pending recipients until their
@@ -408,7 +409,9 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   every enabled one, a paused channel gets nothing, a muted subject is followed but not told.
 - **Routes**, all `system.admin` and audited: `GET /system/alerts` (rules with why the last pass could
   not judge each, `unjudged`; firing, holding and muted subjects; the last 100 events; `metrics`, whether
-  history is recorded), `POST /system/alerts/rules` (`host.alerts.rule.create`),
+  history is recorded). The view marks enabled rules unjudged until the first pass after startup
+  or an edit and when two intervals have elapsed since the last recorded pass. This uses the
+  server clock and keeps stored subjects visible. `POST /system/alerts/rules` (`host.alerts.rule.create`),
   `POST /system/alerts/rules/{id}/test` (the rule's message, `[test]`, to its channels;
   `host.alerts.rule.test`; 409 when no enabled channel is told), `POST /system/alerts/test {channelId}`
   (`host.alerts.test`), `POST /system/alerts/evaluate` (a pass now; holds still apply;

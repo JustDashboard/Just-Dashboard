@@ -123,7 +123,7 @@ sources = [p for p in sys.argv[1:] if p.startswith("frontend/src/")
 if not sources:
     sys.exit(0)
 
-imports = re.compile(r'from "(@/|\.\.?/)([^"\n]+)"')
+imports = re.compile(r'(?:\bfrom\s+|\bimport\s*\(\s*)"(@/|\.\.?/)([^"\n]+)"')
 used_by = defaultdict(set)
 for directory, _, names in os.walk("frontend/src"):
     for name in names:

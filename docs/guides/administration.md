@@ -166,6 +166,8 @@ commits of your own, shows the commit it was built from after the version: `0.8.
 Version page and in `jd version`, where a release shows `0.8.5`. Quote the whole of it when you report
 a problem.
 
+### Restore the database after an update
+
 Before an update builds anything, the dashboard tries to copy its own database to
 `/var/lib/just-dashboard/pre-update/`, as `vpsd-<the version you were on>-<when>.db`, and keeps the
 newest two. If the new version does not come up the update goes back to the previous one by itself; it
@@ -372,9 +374,12 @@ you had already paused alone. A second job needing the same container fails if t
 it paused. Let the first job finish before retrying. Avoid changing the pause yourself during a run.
 
 If the backend restarts, it checks the original container by its full Docker ID. A failed resume
-appears in the run log and the dashboard retries every minute. If the dashboard lost Docker's
-reply to a pause request, it cannot tell who paused the container and leaves it paused. Check the
-ID in the run log against Docker and check with anyone else who uses the server. Resume it manually
+appears in the run log and the dashboard retries every minute. During a long backup it checks Docker's
+recent events every five seconds. If the dashboard lost Docker's reply, the container restarted
+during the request or there is a gap in the event history, the dashboard leaves the container paused
+for review. A retry needs Docker to remember the last check. After a backend restart the original
+pause event must still be available. Compare the ID in the run log with Docker
+and check with anyone else who uses the server. Resume it manually
 only if it should be running. The dashboard clears the outstanding check when it sees that the
 pause has ended. Run the backup again to get a complete archive.
 
@@ -382,10 +387,15 @@ pause has ended. Run the backup again to get a complete archive.
 
 Open **Settings → Recovery** as an administrator. Follow the urgent items first. Check the archive
 for the dashboard itself and use the link to a specific run to review its restore test. Review the
-server alerts and check any resources missing from discovery before relying on the list.
+server alerts and check any resources missing from discovery before relying on the list. If a rule
+loses its readings, Recovery shows its last known alerts under **Unknown** until it can check again.
 
-The page can show a remote destination and the time a backup key was exported. Check separately that
-a usable copy and the right keys are somewhere you can reach if this server fails. Test a restore on
+For a filtered dashboard backup, inspect the archive for `vpsd.db` and `requests.db`.
+The remote check needs a current scheduled copy whose recorded destination matches the job.
+After switching destinations, run a new backup. For **Unknown**, check the rclone account or verify
+the SFTP server key and the copy yourself. The page also shows when a backup key was exported.
+Check separately that a usable copy and the right keys are somewhere you can reach if this server
+fails. Test a restore on
 an isolated machine. A pass for one archive does not establish that later archives can be restored.
 
 ## Rotate the master key
@@ -457,10 +467,20 @@ that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone wil
 Backups page lists the dashboard itself under Coverage and writes that job for you.
 
 The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
-Coverage marks a filtered file job as **filtered job** because the manifest alone cannot prove a
-complete copy of the folder. Open the job to check its runs and inspect the archive for `vpsd.db` and
-`requests.db`. For any resource, **restore verified** means the displayed archive passed the job's
-current recovery check. A newer backup needs its own test.
+For the dashboard itself, Coverage accepts those exclusions when the job snapshots the main store
+and the archive records all the required database snapshots. Keep all four suggested exclusions,
+including the saved install environment. For automatic and manual restore tests, give the dashboard
+its own job with no other sources or database dumps. Choose a trusted checker image that can read
+the restored store and verify a known record. Recovery checks every current copy separately.
+Inspect the archive for `vpsd.db` and, where present, `requests.db`. For any resource,
+**restore verified** means the displayed archive passed the job's
+current recovery check. A newer backup needs its own test. **Schedule not loaded** means the
+saved schedule is waiting for the dashboard to start running it. Check Overview for a warning.
+
+After changing a database connection's target or upgrading from a version before 0.9.27, take a
+new native dump. Older dumps remain available to restore. Coverage needs a dump that identifies
+the current database server and database. For Oracle, changing the user can also change the
+schema to be backed up. Take a new dump after that change too.
 
 To put the dashboard's own data back, onto the same server or a new one:
 

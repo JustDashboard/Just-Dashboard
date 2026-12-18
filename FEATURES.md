@@ -29,7 +29,7 @@ you through managing containers, Compose projects, databases and proxy sites in 
 <td width="50%" valign="top">
 <a href="docs/features/monitoring.md"><img src="docs/readme/overview.png" alt="The server overview"></a>
 <h3><a href="docs/features/monitoring.md">Overview & monitoring</a></h3>
-Live readings, a map of the whole server, seven days of history, alerts, an optional heartbeat for outages and capacity forecasts.
+Live readings, seven days of history, a server map, capacity forecasts and an optional heartbeat. Follow jobs in Operations and see which alert deliveries need a retry.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/deployments.md"><img src="docs/readme/deployments.png" alt="Deployment projects"></a>
@@ -41,7 +41,7 @@ Repositories, images, Compose, 157 templates or a media server stack the dashboa
 <td width="50%" valign="top">
 <a href="docs/features/docker.md"><img src="docs/readme/stacks.png" alt="Docker stacks"></a>
 <h3><a href="docs/features/docker.md">Docker</a></h3>
-Containers, stacks, images, volumes and networks, with what each uses and what just happened.
+Inspect containers, stacks, images, volumes and networks. Reconnect to a running Compose command after closing the tab.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/databases.md"><img src="docs/readme/databases.png" alt="The database control center"></a>
@@ -70,7 +70,7 @@ Every domain nginx or Caddy serves with its app, whether it answers, certificate
 <td width="50%" valign="top">
 <a href="docs/features/security-backups.md"><img src="docs/readme/backups.png" alt="Backups and what they cover"></a>
 <h3><a href="docs/features/security-backups.md">Security & backups</a></h3>
-A verdict on the host, fail2ban, CrowdSec and Suricata, encrypted backups, current coverage and restore checks.
+Review host security, fail2ban, CrowdSec and Suricata. Check encrypted backups, restore tests and remote destinations in Recovery.
 </td>
 </tr>
 <tr>

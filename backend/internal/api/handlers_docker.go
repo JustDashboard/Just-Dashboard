@@ -1220,7 +1220,7 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 			}
 			return err
 		}
-		job, err := s.startComposeJob(stack, action, service, who.Username, who)
+		job, err := s.startComposeJob(context.Background(), stack, action, service, who, "")
 		if err != nil {
 			return err
 		}
@@ -1246,18 +1246,22 @@ func (s *Server) stackAction(action dockerx.ComposeAction) httpx.Handler {
 	}
 }
 
-// A linked site waits for the same job and holds the same project as a
-// dashboard request. It records its own audit and receives no transcript.
-func (s *Server) runStackAction(ctx context.Context, actor, name string, action dockerx.ComposeAction, service string, confirm func() error) (*dockerx.ComposeStack, *dockerx.ComposeResult, error) {
+// A linked command owns the job. Its deadline stops Compose, then the
+// command waits for cleanup and the outcome before reporting to the peer.
+func (s *Server) runStackAction(ctx context.Context, actor, commandID, name string, action dockerx.ComposeAction, service string, confirm func() error) (*dockerx.ComposeStack, *dockerx.ComposeResult, error) {
 	stack, err := s.checkStackAction(ctx, name, action, service, confirm)
 	if err != nil {
 		return nil, nil, err
 	}
-	job, err := s.startComposeJob(stack, action, service, actor, audit.Entry{})
+	who := audit.Entry{Username: actor, Actor: actor, Method: "LINK", Action: "docker.stack." + string(action), Target: name}
+	job, err := s.startComposeJob(ctx, stack, action, service, who, commandID)
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := s.waitCompose(ctx, job, action)
+	res, err := s.waitCompose(context.WithoutCancel(ctx), job, action)
+	if ctx.Err() != nil && (err != nil || res.ExitCode != 0) {
+		return stack, nil, ctx.Err()
+	}
 	return stack, res, err
 }
 
@@ -1294,7 +1298,7 @@ func (s *Server) checkStackAction(ctx context.Context, name string, action docke
 			return nil, err
 		}
 	}
-	project := dockerx.StackProject(stack)
+	project := dockerx.StackActionProject(stack)
 	if err := project.Check(); err != nil {
 		// What the containers' labels record does not check out; nothing
 		// runs, and the reason is the reader's to fix on disk.

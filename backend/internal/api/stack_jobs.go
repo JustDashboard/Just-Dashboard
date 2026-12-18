@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -21,27 +22,45 @@ const composeJobPrefix = "docker.compose."
 // holding shop-test, while a single service still holds its whole project.
 func composeFamily(name string) string { return composeJobPrefix + name + "." }
 
-func (s *Server) startComposeJob(stack *dockerx.ComposeStack, action dockerx.ComposeAction, service, actor string, who audit.Entry) (jobs.Job, error) {
-	family := composeFamily(stack.Name)
-	title := "Compose · " + stack.Name + " · " + string(action)
+func composeExitMessage(action string, code int) string {
+	return fmt.Sprintf("docker compose %s exited with status %d", action, code)
+}
+
+// The legacy responses already carry the exit code. A port recovery error
+// can accompany that same code and is not in the original command's output.
+func composeRunnerError(job jobs.Job) bool {
+	action := strings.TrimPrefix(job.Kind, composeFamily(job.Target))
+	return job.Error != "" && (job.ExitCode < 0 || job.Error != composeExitMessage(action, job.ExitCode))
+}
+
+func (s *Server) startComposeJob(parent context.Context, stack *dockerx.ComposeStack, action dockerx.ComposeAction, service string, who audit.Entry, commandID string) (jobs.Job, error) {
+	if err := parent.Err(); err != nil {
+		return jobs.Job{}, err
+	}
+	project := dockerx.StackActionProject(stack)
+	family := composeFamily(project.Name)
+	title := "Compose · " + project.Name + " · " + string(action)
 	if service != "" {
 		title += " " + service
 	}
 	spec := jobs.Spec{
-		Kind: family + string(action), Target: stack.Name, Title: title, StartedBy: actor,
+		Kind: family + string(action), Target: project.Name, Title: title, StartedBy: who.Username,
 		Capability: auth.CapSystemAdmin, Timeout: 30 * time.Minute,
 		Record: func(job jobs.Job, lines []jobs.Line) error {
-			return s.saveComposeJob(composeRecord{Job: job, Lines: lines, Who: who})
+			return s.saveComposeJob(composeRecord{Job: job, Lines: lines, Who: who, CommandID: commandID})
 		},
 	}
-	job, started := s.modules.jobs.StartExclusive(family, spec, func(ctx context.Context, out jobs.Emitter) error {
+	job, started := s.modules.jobs.StartExclusiveContext(parent, family, spec, func(ctx context.Context, out jobs.Emitter) error {
 		// Take the rollback snapshot only after winning the project's turn,
 		// and before the first step changes any containers or image tags.
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		s.recordStackDeploymentAs(ctx, actor, stack, string(action))
-		code, err := s.modules.docker.FollowCompose(ctx, dockerx.StackProject(stack), action, service, func(line dockerx.LogLine) error {
+		s.recordStackDeploymentAs(ctx, who.Username, stack, string(action))
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		code, err := s.modules.docker.FollowCompose(ctx, project, action, service, func(line dockerx.LogLine) error {
 			out.Line(line.Stream, line.Text)
 			return ctx.Err()
 		})
@@ -52,7 +71,7 @@ func (s *Server) startComposeJob(stack *dockerx.ComposeStack, action dockerx.Com
 			err = ctx.Err()
 		}
 		if err == nil {
-			err = fmt.Errorf("docker compose %s exited with status %d", action, code)
+			err = errors.New(composeExitMessage(string(action), code))
 		}
 		if code == 0 {
 			code = -1
@@ -61,7 +80,7 @@ func (s *Server) startComposeJob(stack *dockerx.ComposeStack, action dockerx.Com
 	})
 	if !started {
 		return jobs.Job{}, httpx.Err(http.StatusConflict, "compose_running",
-			fmt.Sprintf("Compose is already running for %s. Open the stack to follow it.", stack.Name))
+			fmt.Sprintf("Compose is already running for %s. Open the stack to follow it.", project.Name))
 	}
 	return job, nil
 }
@@ -91,7 +110,7 @@ func (s *Server) waitCompose(ctx context.Context, job jobs.Job, action dockerx.C
 			for _, line := range output {
 				fmt.Fprintln(&text, line.Text)
 			}
-			if final.Error != "" && (final.ExitCode < 0 || text.Len() == 0) {
+			if composeRunnerError(final) || (text.Len() == 0 && final.Error != "") {
 				fmt.Fprintln(&text, final.Error)
 			}
 			return &dockerx.ComposeResult{Action: action, Stack: job.Target, ExitCode: final.ExitCode,
@@ -104,9 +123,10 @@ func (s *Server) waitCompose(ctx context.Context, job jobs.Job, action dockerx.C
 // id, retention order and completion bit belong outside the sealed record.
 // Nothing in a record is an instruction to run a command.
 type composeRecord struct {
-	Job   jobs.Job
-	Lines []jobs.Line
-	Who   audit.Entry
+	Job       jobs.Job
+	Lines     []jobs.Line
+	Who       audit.Entry
+	CommandID string `json:",omitempty"`
 }
 
 func (s *Server) saveComposeJob(rec composeRecord) error {
@@ -146,7 +166,11 @@ func (s *Server) saveComposeJob(rec composeRecord) error {
 		if !entry.Success {
 			entry.Status = http.StatusBadGateway
 		}
-		entry.Detail = audit.Detail(map[string]any{"jobId": job.ID, "status": job.Status, "exitCode": job.ExitCode})
+		detail := map[string]any{"jobId": job.ID, "status": job.Status, "exitCode": job.ExitCode}
+		if rec.CommandID != "" {
+			detail["command"] = rec.CommandID
+		}
+		entry.Detail = audit.Detail(detail)
 		mirror, err = s.Audit.RecordTx(ctx, tx, entry)
 		if err != nil {
 			return err

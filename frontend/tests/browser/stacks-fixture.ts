@@ -16,7 +16,7 @@ import { showcaseFleet } from "./deploy-fixture"
  * names shop-stack) and the dashboard's own.
  */
 
-const NOW = Date.now()
+export const NOW = Date.now()
 const SEC = 1000
 const MIN = 60 * SEC
 const HOUR = 60 * MIN

@@ -1594,7 +1594,7 @@ func (s *AutomationStore) NotificationDeliveries(ctx context.Context, channelID 
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT d.id,d.channel_id,d.run_id,d.event,d.alert_delivery_id,
-		       CASE WHEN d.run_id=0 THEN MAX(1,d.alert_attempt) ELSE d.attempt END,
+		       CASE WHEN d.alert_delivery_id<>0 THEN d.alert_attempt ELSE d.attempt END,
 		       d.status,d.response_class,d.next_attempt_at,d.created_at,d.completed_at,
 		       COALESCE(r.project_id,0),COALESCE(NULLIF(p.archived_name,''),p.name,''),COALESCE(r.run_number,0)
 		  FROM deploy_notification_deliveries d
@@ -1874,12 +1874,11 @@ func (s *AutomationStore) UpdateNotificationChannel(ctx context.Context, id int6
 // SetNotificationChannelEnabled pauses or resumes a channel without touching
 // its configuration or credentials.
 func (s *AutomationStore) SetNotificationChannelEnabled(ctx context.Context, id int64, enabled bool) (*NotificationChannel, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET revision=revision+(enabled<>?),enabled=?,updated_at=? WHERE id=?`, boolInt(enabled), boolInt(enabled), s.now().UTC().Unix(), id)
-	if err != nil {
+	// An UPDATE of updated_at also marks an edit for older binaries.
+	// Leave a channel already in the requested state untouched.
+	if _, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET revision=revision+1,enabled=?,updated_at=? WHERE id=? AND enabled<>?`,
+		boolInt(enabled), s.now().UTC().Unix(), id, boolInt(enabled)); err != nil {
 		return nil, err
-	}
-	if changed, _ := result.RowsAffected(); changed != 1 {
-		return nil, ErrTriggerNotFound
 	}
 	return s.notificationChannel(ctx, id)
 }
@@ -1936,9 +1935,14 @@ func readNotificationTarget(row *sql.Row) (notificationTarget, error) {
 const notificationTargetSQL = `SELECT kind,url,headers_enc,secret_enc,config_enc,enabled FROM deploy_notification_channels WHERE id=?`
 
 func (s *AutomationStore) sendNotification(ctx context.Context, client *http.Client, t notificationTarget, envelope NotificationEnvelope) (string, error) {
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+	// Tests, deployment events and queued alerts can all contain credentials.
+	// Never forward the message or custom headers to a different destination.
+	bounded := http.Client{Timeout: 10 * time.Second}
+	if client != nil {
+		bounded = *client
 	}
+	bounded.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client = &bounded
 	switch t.kind {
 	case "", NotificationKindWebhook:
 		return s.deliverWebhook(ctx, client, t.url, t.headers, t.secret, envelope)

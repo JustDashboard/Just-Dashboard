@@ -70,7 +70,7 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | `JD_INSTALL_PROFILE` | `full` if absent | The [installer](install.md#choose-a-setup) writes `essentials` by default for new installations, `full`, or a selection like `custom:deploy,proxy`. Determines optional host tools and seeds new accounts until an administrator saves server defaults. |
 | `JD_FILES_INDEX` | `true` | Allows background file indexing under `JD_DATA_DIR`. Only Full starts with indexing on. Settings → Features controls it afterwards. Set `false` to force live searches. |
 | `JD_LOG_ROOTS` | `/var/log` | Directories the log viewer may read. |
-| `JD_COMPOSE_ROOTS` | `/opt`,`/srv`,`/home` | Where compose stacks are discovered. A folder found there is named as compose names its project (its `.env`'s `COMPOSE_PROJECT_NAME`, its file's `name:`, else the folder). |
+| `JD_COMPOSE_ROOTS` | `/opt`,`/srv`,`/home` | Where Compose stacks are discovered. For a stack found only on disk the dashboard checks `COMPOSE_PROJECT_NAME` in `.env`, then `name:` in the Compose file, then the folder name. If the project name needs variable expansion, set a literal name before running it from the dashboard. Existing containers identify their project by label. |
 | `JD_GIT_ROOTS` | `/opt,/srv,/home,/root` | Where the Git page looks for repositories. |
 | `JD_DEPLOY_ROOTS` | `/opt,/srv,/home,/root` | Where a deploy project's repository may live. A project outside these is refused. |
 | `JD_NGINX_DIR` | `/etc/nginx` | nginx configuration root. |
