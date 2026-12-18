@@ -31,8 +31,10 @@ the shell sent here carries the page it asked for as `?next=` and goes back to i
 a link from an alert still ends on its page the morning after the session expired;
 `returnAfterSignIn` in `lib/sign-in-return.ts` rebuilds that address from checked parts (a plain
 path whose first segment is a page behind the sign-in, `tab` anywhere, `source` on Logs, `system` on
-the map, and `connect` on the hub's Connect door `/dashboard/hub?connect=<hub host>`) and drops
-every other key, so a `next=` someone else wrote cannot prefill anything; anything that fails a
+the map, and `connect` on the hub's Connect door `/dashboard/hub?connect=<hub host>`). A project's
+comparison keeps its validated environment, release pair and optional run. Its Logs page accepts
+`view=requests` paired with one UTC `moment` to the second. Other keys are dropped so a `next=`
+someone else wrote cannot prefill anything. Anything that fails a
 check, a sign-out, and a session that ended under the reader (`?reason=session`) sign in to the
 Overview as before
 

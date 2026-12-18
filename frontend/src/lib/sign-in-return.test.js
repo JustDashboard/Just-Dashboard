@@ -62,7 +62,7 @@ describe("the page a signed-out browser asked for survives signing in", () => {
       "/docker/containers?tab=logs",
     )
     expect(returnAfterSignIn(`/docker?tab=${"a".repeat(301)}`)).toBe("/docker")
-    // No key is kept that the list does not name.
+    // The generic rules stay narrow even when specific deployment views are added.
     expect(Object.keys(KEPT_QUERY).sort()).toEqual(["connect", "source", "system", "tab"])
   })
 
@@ -139,4 +139,54 @@ test("every section behind the sign-in is listed, and nothing else is", () => {
     .map((entry) => entry.name)
     .sort()
   expect([...SIGNED_IN_SECTIONS].sort()).toEqual(folders)
+})
+
+describe("deployment evidence survives both steps of signing in", () => {
+  const compare = "/deploy/12/deployments/compare"
+  const logs = "/deploy/12/logs"
+  const moment = "2026-12-17T08:14:32Z"
+  function roundTrip(path) {
+    const login = new URL(signInAddress(path), "https://dashboard.example")
+    return returnAfterSignIn(login.searchParams.get("next"))
+  }
+
+  test("only a valid release pair survives, optionally with the run", () => {
+    const pair = "environment=2&from=17&to=18"
+    for (const run of ["", "&run=23"]) {
+      const path = `${compare}?${pair}${run}`
+      expect(roundTrip(`${path}&sql=bad&url=bad#frag`)).toBe(path)
+    }
+    for (const query of [
+      pair + "&from=9",
+      "from=1&to=2",
+      "environment=2&from=1&to=1",
+      pair + "x",
+    ]) {
+      expect(roundTrip(`${compare}?${query}`)).toBe(compare)
+    }
+    expect(roundTrip(`${compare}?${pair}&run=3&run=4`)).toBe(`${compare}?${pair}`)
+    expect(roundTrip(`${logs}?${pair}`)).toBe(logs)
+  })
+
+  test("a traffic alert keeps only the request view and one real UTC moment on project Logs", () => {
+    const query = `view=requests&moment=${moment}`
+    expect(roundTrip(`${logs}?${query}&command=bad#frag`)).toBe(
+      `${logs}?view=requests&moment=${encodeURIComponent(moment)}`,
+    )
+    for (const bad of [
+      "view=requests",
+      `moment=${moment}`,
+      query + "&view=requests",
+      query + "&moment=" + moment,
+      query.replace("requests", "output"),
+      query.replace("12-17", "02-30"),
+      query.replace("08:", "27:"),
+      query + "junk",
+    ]) {
+      expect(roundTrip(`${logs}?${bad}`)).toBe(logs)
+    }
+    for (const other of ["/logs", "/deploy/new/logs", "/deploy/0/logs", compare, "/backups"]) {
+      expect(roundTrip(`${other}?${query}`)).toBe(other)
+    }
+  })
 })
