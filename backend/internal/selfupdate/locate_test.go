@@ -89,8 +89,6 @@ func TestLocateRefusesToGuessBetweenTwoInstalls(t *testing.T) {
 	}
 }
 
-// The compose config_files label is compose's own record of which file made
-// the stack, and is right even where nothing would have guessed the name.
 func TestLocateRefusesToDropComposeOverrides(t *testing.T) {
 	dir := checkout(t)
 	list := lister(Sibling{Name: "jd", Service: "backend", Image: "just-dashboard-backend:latest",
@@ -103,6 +101,39 @@ func TestLocateRefusesToDropComposeOverrides(t *testing.T) {
 	}
 }
 
+func TestProjectAndCheckoutSurviveComposeOverrides(t *testing.T) {
+	dir := checkout(t)
+	list := lister(Sibling{Service: "backend", Image: "just-dashboard-backend:latest", Project: "panel",
+		WorkDir: dir, ConfigFiles: []string{"docker-compose.yml", "override.yml"}})
+	for _, explicit := range []string{"", dir} {
+		s := New(Options{DataDir: t.TempDir(), UpdateDir: explicit, List: list})
+		if got := s.Project(t.Context()); got != "panel" {
+			t.Fatalf("explicit=%q project = %q", explicit, got)
+		}
+		loc, err := s.discovery(t.Context()).checkout()
+		if err != nil || loc.Visible != dir {
+			t.Fatalf("explicit=%q checkout for ownership repair = %+v, %v", explicit, loc, err)
+		}
+		if loc, err := s.Location(t.Context()); err == nil || loc != nil || !strings.Contains(err.Error(), "multiple Compose files") {
+			t.Fatalf("explicit=%q lifecycle location = %+v, %v", explicit, loc, err)
+		}
+	}
+}
+
+func TestProjectSurvivesAnInvalidCheckout(t *testing.T) {
+	s := New(Options{DataDir: t.TempDir(), List: lister(Sibling{
+		Service: "backend", Image: "just-dashboard-backend:latest", Project: "panel", WorkDir: t.TempDir(),
+	})})
+	if loc, err := s.Location(t.Context()); err == nil || loc != nil {
+		t.Fatalf("accepted an invalid checkout: %+v, %v", loc, err)
+	}
+	if got := s.Project(t.Context()); got != "panel" {
+		t.Fatalf("project = %q, want panel even without a git checkout", got)
+	}
+}
+
+// The compose config_files label is compose's own record of which file made
+// the stack, and is right even where nothing would have guessed the name.
 func TestLocateUsesTheComposeFileTheStackWasMadeFrom(t *testing.T) {
 	dir := checkout(t)
 	if err := os.WriteFile(filepath.Join(dir, "stack.yml"), []byte("name: jd\n"), 0o644); err != nil {

@@ -65,7 +65,7 @@ func (s *Server) refuseTailnetShare(c dockerx.Container) error {
 	if s.modules.selfUpdate == nil || c.ComposeStack == "" {
 		return nil
 	}
-	if loc, err := s.modules.selfUpdate.Location(ctx); err == nil && loc.Project != "" && c.ComposeStack == loc.Project {
+	if c.ComposeStack == s.modules.selfUpdate.Project(ctx) {
 		return errors.New("the dashboard's own containers are reached by the dashboard's address, not shared on the tailnet")
 	}
 	return nil

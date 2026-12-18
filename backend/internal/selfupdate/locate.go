@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // Working out where this dashboard was installed from.
@@ -75,21 +76,45 @@ type Location struct {
 // outside the handful of directories mounted at their real names.
 const hostMount = "/host"
 
-// Locate works out where this install lives.
-//
-// explicitDir short-circuits everything: an operator who has moved their
-// checkout, or who runs the dashboard some way this cannot recognise, sets
-// JD_UPDATE_DIR and is believed. Otherwise the container is identified by the
-// one thing that is unmistakably ours — the bind mount backing our own data
-// directory — and only then by the weaker "a compose service called backend
-// running an image with our name in it".
+// Locate returns the checkout a lifecycle operation can use. JD_UPDATE_DIR
+// overrides the directory, but never the running stack's Compose file count.
 func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Location, error) {
+	return discover(ctx, explicitDir, dataDir, list).lifecycleLocation()
+}
+
+// The running project is known even when the checkout is missing. A valid
+// checkout can in turn need ownership repair even when it uses overrides.
+type installation struct {
+	project       string
+	multipleFiles bool
+	checkout      func() (*Location, error)
+}
+
+func discover(ctx context.Context, explicitDir, dataDir string, list Lister) installation {
 	self := findSelf(ctx, dataDir, list)
+	var install installation
+	if self != nil {
+		install.project = self.Project
+		install.multipleFiles = len(self.ConfigFiles) > 1
+	}
+	// Looking up a sibling needs only Docker's labels. Touch the filesystem
+	// only when a caller needs the checkout, once per cached discovery.
+	install.checkout = sync.OnceValues(func() (*Location, error) {
+		return locateCheckout(explicitDir, self)
+	})
+	return install
+}
+
+func (i installation) lifecycleLocation() (*Location, error) {
 	// The updater, port selection and rollback each pass one -f argument.
 	// Even a source build would silently drop an override on recreation.
-	if self != nil && len(self.ConfigFiles) > 1 {
+	if i.multipleFiles {
 		return nil, fmt.Errorf("this installation uses multiple Compose files. Update at the terminal with the same Compose files in their original order")
 	}
+	return i.checkout()
+}
+
+func locateCheckout(explicitDir string, self *Sibling) (*Location, error) {
 	if explicitDir != "" {
 		loc := &Location{Dir: filepath.Clean(explicitDir), Compose: "docker-compose.yml"}
 		visible, ok := visiblePath(loc.Dir)
@@ -102,7 +127,7 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 		}
 		// The image is still worth discovering: it is what the updater runs.
 		if self != nil {
-			if len(self.ConfigFiles) == 1 && filepath.Clean(self.WorkDir) == loc.Dir && strings.TrimSpace(self.ConfigFiles[0]) != "" {
+			if len(self.ConfigFiles) > 0 && filepath.Clean(self.WorkDir) == loc.Dir && strings.TrimSpace(self.ConfigFiles[0]) != "" {
 				loc.Compose = relativeTo(loc.Dir, strings.TrimSpace(self.ConfigFiles[0]))
 			}
 			loc.Image, loc.Project, loc.Container = namedImage(self.Image), self.Project, self.Name
@@ -205,7 +230,7 @@ func isHex(s string) bool {
 	return true
 }
 
-// findSelf picks this dashboard's backend container out of the listing.
+// A manual install can still supply JD_UPDATE_DIR when findSelf has no match.
 func findSelf(ctx context.Context, dataDir string, list Lister) *Sibling {
 	if list == nil {
 		return nil
@@ -214,6 +239,12 @@ func findSelf(ctx context.Context, dataDir string, list Lister) *Sibling {
 	if err != nil || len(all) == 0 {
 		return nil
 	}
+	return SelfContainer(dataDir, all)
+}
+
+// SelfContainer picks this dashboard's backend from a Docker listing, so an
+// operation on a sibling can identify both containers in the same listing.
+func SelfContainer(dataDir string, all []Sibling) *Sibling {
 	// The strongest signal available: a container bind-mounting *our* data
 	// directory is this dashboard, because that directory holds the database
 	// this process has open. Two dashboards on one host have two data

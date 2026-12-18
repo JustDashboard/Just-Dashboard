@@ -375,9 +375,12 @@ done by hand, and the UI refuses to fold it away.
   `nudgeInterval` (5 min), `Forced` waits. Both nudges answer from cache **immediately** and check behind
   the request — blocking would turn one unreachable repository into page loads that hang for fifteen
   seconds.
-- **Where the install lives is discovered, not configured**: which container bind-mounts our own data
-  directory (decisive where a service name is not), then its compose `working_dir` label. `JD_UPDATE_DIR`
-  is the escape hatch, and an unidentifiable install says so rather than showing a button that fails.
+- **The backend identifies its own container** by its data mount (`selfupdate.SelfContainer`), with
+  a unique `backend` service on a dashboard image as a fallback. Its Compose project label identifies
+  the dashboard's containers even when the checkout is missing or the stack uses several files.
+  The checkout comes from `working_dir` or `JD_UPDATE_DIR`. Startup ownership repair can use a
+  validated checkout with overrides. `Service.Location` refuses multiple files for lifecycle operations
+  even with an explicit directory, so a recreation cannot omit an override.
 - **The upgrade runs in a sibling container**, and that is the load-bearing decision: `compose up -d
   --build` recreates the container running the command, so a child process is killed mid-way with the
   frontend and proxy never recreated and nothing able to report it. The backend creates a separate
@@ -616,7 +619,9 @@ daemon of the machine running them.
   `tailscale cert` runs on the host through `hostexec` (tailscaled's socket is the host's, and this image
   deliberately carries no Tailscale client) and writes into `JD_DATA_DIR/certs`, which the proxy mounts
   read-only. Checked at boot and every 12 h, renewed with 30 days to spare, and the proxy is restarted
-  afterwards because Caddy reads a file-based certificate once. `deploy/proxy-entrypoint.sh` turns
+  afterwards because Caddy reads a file-based certificate once. `api.Server.restartProxy` finds the
+  backend and its project's `proxy` in one Docker listing. If the project is unknown, it leaves every
+  proxy running and reports an error. `deploy/proxy-entrypoint.sh` turns
   `JD_TLS` into the scheme and the `tls` directive (and `JD_SITE` into whether HSTS is sent: never for
   localhost or a `*.localhost` name, whatever its letter case, nor for an address;
   `scripts/test_proxy_entrypoint.py` runs it with a stand-in for Caddy): a Caddyfile cannot branch, and an installer that

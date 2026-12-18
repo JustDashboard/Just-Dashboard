@@ -771,16 +771,14 @@ func (s *Server) restartProxy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	loc, locErr := s.modules.selfUpdate.Location(ctx)
+	self := selfupdate.SelfContainer(s.Cfg.DataDir, list)
+	if self == nil || self.Project == "" {
+		return errors.New("could not identify this dashboard's Compose project to restart its proxy")
+	}
 	for _, c := range list {
-		if c.Service != "proxy" {
-			continue
+		if c.Service == "proxy" && c.Project == self.Project {
+			return s.modules.docker.Lifecycle(ctx, c.ID, dockerx.ActionRestart, nil)
 		}
-		// On a host running more than one of these stacks, only ours.
-		if locErr == nil && loc.Project != "" && c.Project != loc.Project {
-			continue
-		}
-		return s.modules.docker.Lifecycle(ctx, c.ID, dockerx.ActionRestart, nil)
 	}
 	return errors.New("no proxy container in this stack to restart")
 }

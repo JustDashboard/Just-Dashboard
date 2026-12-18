@@ -49,7 +49,7 @@ which is reachable already). Refused:
 | --- | --- |
 | Tailscale not installed, stopped or signed out on the host | `409 tailnet_unavailable`, with `selfcfg.DetectTailscale`'s sentence |
 | Not a running container, or not one of its loopback publications | `422 not_loopback` |
-| The dashboard's own Compose project, or its tailnet gate (`refuseTailnetShare`) | `403 tailnet_share_refused` |
+| The dashboard's own Compose project, or its tailnet gate (`refuseTailnetShare`). `selfupdate.Service.Project` reads the backend's project label even with Compose overrides or a missing checkout | `403 tailnet_share_refused` |
 | A deployment whose live release keeps visitors out at its front: a password on one of its domains, or a tailnet address that admits only the people it names (`deploy.OrchestrationStore.LiveAccessRule`). The share's front forwards to the container itself, past that check | `403 tailnet_share_refused`, with the rule in a sentence |
 | Every port of the range in use | `409 tailnet_ports_exhausted` |
 | The chosen port served by something else between the read and the write | `409 tailnet_port_taken` |
