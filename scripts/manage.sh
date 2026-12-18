@@ -387,7 +387,7 @@ case "$command" in
 		fi
 		if checkout_git merge-base --is-ancestor "$target" HEAD; then
 			printf 'The checkout is already on %s or past it, so there is nothing to update.\n' "$tag"
-			printf 'To rebuild what is here: sudo ./install.sh\n'
+			printf 'To rebuild what is here: sudo JD_BUILD_FROM_SOURCE=1 ./install.sh\n'
 			exit 0
 		fi
 		checkout_git merge-base --is-ancestor HEAD "$target" ||
@@ -399,10 +399,13 @@ case "$command" in
 		printf '  pull the signed release images or build locally, then recreate the containers\n'
 		printf 'The database is not copied first. The Version page does that; use it when the dashboard is up.\n'
 		confirm "Update to $tag?"
+		# Do not let an old :previous survive for one service while
+		# recording the other half of a new pair for rollback.
 		for name in "${images[@]}"; do
-			if image_exists "$name:latest"; then
-				docker image tag "$name:latest" "$name:previous" || die "Could not keep $name:latest as $name:previous. Nothing was changed."
-			fi
+			image_exists "$name:latest" || die "Missing $name:latest. Rebuild the current stack before updating so both images can be kept for rollback."
+		done
+		for name in "${images[@]}"; do
+			docker image tag "$name:latest" "$name:previous" || die "Could not keep $name:latest as $name:previous. The checkout and running containers are unchanged."
 		done
 		# What rollback reads when it is given no commit: the commit the images
 		# just kept ran at, where this takes the checkout, and which images
@@ -454,6 +457,18 @@ case "$command" in
 		if [ -n "$commit" ]; then
 			[ -n "$head" ] || die "$root is not a git checkout this can read. Nothing was changed."
 			full="$(checkout_git rev-parse --verify --quiet "$commit^{commit}")" || die "The checkout has no commit $commit. Nothing was changed."
+		fi
+		# A pre-rotation image derives passkey handles and alert subjects from
+		# the current master key. It cannot use the saved seed after rotation.
+		if [ -e "$data/master-key.pending" ] || [ -L "$data/master-key.pending" ]; then
+			die "Finish the pending master key rotation before rollback. Nothing was changed."
+		fi
+		if [ -s "$data/vpsd.db" ] && image_exists just-dashboard-backend:previous; then
+			usage="$(docker run --rm --entrypoint /usr/local/bin/just-dashboard just-dashboard-backend:previous --admin --help 2>/dev/null || true)"
+			if [[ "$usage" != *"--admin rotate-master-key"* ]]; then
+				"${compose[@]}" run --rm --no-deps -T backend --admin check-key-downgrade ||
+					die "Could not confirm that the previous backend can read this store. Nothing was changed."
+			fi
 		fi
 		# Only when the backend goes back: it is the half that reads sshd's files.
 		ssh_target="" ssh_step=0
@@ -545,7 +560,7 @@ case "$command" in
 		trap - INT TERM HUP
 		printf '\nThe previous version is back. Check it with: sudo ./scripts/manage.sh status\n'
 		copy="$(recorded databaseCopy)"
-		if [ -n "$copy" ]; then
+		if [ -n "$copy" ] && [ -f "$data/pre-update/${copy##*/}" ]; then
 			printf 'The database was not touched. The copy taken before the last update from the dashboard is %s;\n' "$copy"
 			printf '"Updating" in docs/guides/administration.md says how to put it back, if the data itself is wrong.\n'
 		fi

@@ -59,6 +59,8 @@ type Location struct {
 	Visible string
 	// Compose is the compose file to rebuild with, relative to Dir.
 	Compose string
+	// Multiple Compose files may override either local build context.
+	SourceOnly bool
 	// Image is the backend's own image, which is what the updater container
 	// runs: it already carries git, the docker CLI and the compose plugin, and
 	// it is on the machine by definition — no pull, no second image to keep
@@ -99,6 +101,7 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 		}
 		// The image is still worth discovering: it is what the updater runs.
 		if self := findSelf(ctx, dataDir, list); self != nil {
+			loc.SourceOnly = len(self.ConfigFiles) > 1
 			loc.Image, loc.Project, loc.Container = namedImage(self.Image), self.Project, self.Name
 		}
 		if loc.Image == "" {
@@ -125,6 +128,7 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 	}
 	// The config_files label is compose's own answer to "which file made this",
 	// and is right even when the operator used -f with a name nothing guesses.
+	loc.SourceOnly = len(self.ConfigFiles) > 1
 	for _, f := range self.ConfigFiles {
 		if f = strings.TrimSpace(f); f != "" {
 			loc.Compose = relativeTo(loc.Dir, f)

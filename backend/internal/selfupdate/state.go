@@ -77,7 +77,8 @@ type Run struct {
 	Ref string `json:"ref"`
 	Dir string `json:"dir"`
 	// Compose is the compose file to rebuild with, relative to Dir.
-	Compose string `json:"compose"`
+	Compose    string `json:"compose"`
+	SourceOnly bool   `json:"sourceOnly,omitempty"`
 	// Image is what the updater container runs, which is this dashboard's own
 	// backend image: it already carries git, the docker CLI and the compose
 	// plugin, and it is on the machine by definition.

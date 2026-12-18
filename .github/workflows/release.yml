@@ -183,11 +183,18 @@ jobs:
             -c gpg.minTrustLevel=fully verify-tag "$ref"
           [[ "$(git cat-file tag "$ref" | sed -n '/^$/q; s/^tag //p')" == "$TAG" ]]
           [[ "$(git rev-parse "$ref^{commit}")" == "$SHA" ]]
+          # The publishing token can see a private package. Verify the
+          # exact same indexes from a fresh installer's point of view.
+          anonymous=$(mktemp -d "$RUNNER_TEMP/anonymous.XXXXXXXX")
           for service in backend frontend; do
             digest=$(git cat-file tag "$ref" | sed -n "s/^JD-${service^}: //p")
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
             repo="ghcr.io/${GH_REPO,,}-$service"
-            docker buildx imagetools inspect "$repo@$digest" --raw | jq -e \
+            if ! DOCKER_CONFIG="$anonymous" docker buildx imagetools inspect "$repo@$digest" --raw > "$RUNNER_TEMP/$service-index.json"; then
+              echo "::error::Cannot pull $repo anonymously. Check the package's public visibility and rerun the failed job."
+              exit 1
+            fi
+            jq -e < "$RUNNER_TEMP/$service-index.json" \
               '([.manifests[].platform | .os + "/" + .architecture] | sort) == ["linux/amd64","linux/arm64"]'
             echo "[$service]($GITHUB_SERVER_URL/$GH_REPO/pkgs/container/just-dashboard-$service) · \`$repo@$digest\`" >> "$RUNNER_TEMP/notes.md"
           done

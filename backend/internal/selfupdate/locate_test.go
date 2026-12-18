@@ -91,6 +91,18 @@ func TestLocateRefusesToGuessBetweenTwoInstalls(t *testing.T) {
 
 // The compose config_files label is compose's own record of which file made
 // the stack, and is right even where nothing would have guessed the name.
+func TestMultipleComposeFilesKeepLocalBuilds(t *testing.T) {
+	dir := checkout(t)
+	list := lister(Sibling{Name: "jd", Service: "backend", Image: "just-dashboard-backend:latest",
+		WorkDir: dir, ConfigFiles: []string{filepath.Join(dir, "docker-compose.yml"), filepath.Join(dir, "custom.yml")}})
+	for _, explicit := range []string{"", dir} {
+		loc, err := Locate(t.Context(), explicit, "", list)
+		if err != nil || !loc.SourceOnly {
+			t.Fatalf("explicit=%q got %+v, %v", explicit, loc, err)
+		}
+	}
+}
+
 func TestLocateUsesTheComposeFileTheStackWasMadeFrom(t *testing.T) {
 	dir := checkout(t)
 	if err := os.WriteFile(filepath.Join(dir, "stack.yml"), []byte("name: jd\n"), 0o644); err != nil {

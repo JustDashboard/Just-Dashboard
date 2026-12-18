@@ -264,12 +264,16 @@ successful Verify push run for it. The two native runners push service images to
 `v<version>` index from the resulting digests, signs the commit and the `JD-Backend` and
 `JD-Frontend` SHA-256 index digests in one annotated Git tag, verifies the signature and platforms,
 then pushes the tag and creates the release page. Rerunning after a page failure checks the tag
-and reuses its immutable images. Never retarget a published tag. On first publication ensure both
-GHCR packages allow public pulls and verify them without registry credentials.
+and reuses its immutable images. Never retarget a published tag. Before pushing the tag, Release
+reads both indexes again with an empty Docker configuration. New GHCR packages normally start
+private. Open each package’s settings in the JustDashboard organization, change its visibility
+to public and rerun the failed publish job. The workflow checks the digests again.
 
 `prebuilt.go` only takes digests from the exact fetched object whose signature was checked and
 only uses them on its commit with clean build inputs and the standard Compose file. Setup and the
-terminal updater use `scripts/prebuilt-images.sh`. Both paths pull the complete pair by digest
+terminal updater use `scripts/prebuilt-images.sh`. Both keep local builds for multiple Compose files.
+The shell paths check Compose selectors in the environment and in `.env` and fetch a missing
+release tag as the checkout owner. Both paths pull the complete pair by digest
 before tagging the local images. Local edits, missing pins, a failed pull or tag, or an explicit
 rebuild use the existing source build. An invalid signature blocks an official update before
 the merge. Setup itself already runs code from the checkout and needs a trusted initial clone.

@@ -6,7 +6,18 @@ jd_release_git() {
 	if declare -F checkout_git >/dev/null; then
 		checkout_git --no-replace-objects "$@"
 	else
-		git --no-replace-objects -c "safe.directory=$(pwd -P)" "$@"
+		# Installation may fetch a missing release tag into a user's clone.
+		# Avoid leaving root-owned objects and FETCH_HEAD behind.
+		local owner
+		owner="$(stat -c %u -- .)" || return 1
+		if [ "$EUID" -eq 0 ] && [ "$owner" != 0 ]; then
+			local account
+			account="$(getent passwd "$owner" | cut -d: -f1)" || return 1
+			[ -n "$account" ] || return 1
+			runuser -u "$account" -- git --no-replace-objects "$@"
+		else
+			git --no-replace-objects "$@"
+		fi
 	fi
 }
 
@@ -15,7 +26,14 @@ jd_release_git() {
 jd_prebuilt_images() (
 	local version tag head object named body keys dirty service digest file repo
 	local -a images
-	[ "${JD_BUILD_FROM_SOURCE:-0}" != 1 ] && [ -z "${COMPOSE_FILE:-}" ] || return 1
+	[ "${JD_BUILD_FROM_SOURCE:-0}" != 1 ] && [ -z "${COMPOSE_FILE:-}${COMPOSE_ENV_FILES:-}" ] || return 1
+	# Compose reads its own selectors even when the shell did not export
+	# them. Do not source, expand or print any line of an operator's .env.
+	if [ -e .env ]; then
+		grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_(FILE|ENV_FILES)[[:space:]]*[:=]' .env &&
+			return 1
+		[ "$?" -eq 1 ] || return 1
+	fi
 	for file in {compose,docker-compose}.override.{yml,yaml} compose.{yml,yaml} docker-compose.yaml; do
 		[ ! -f "$file" ] || return 1
 	done

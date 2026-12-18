@@ -32,6 +32,7 @@ const Usage = `Local dashboard account tools:
 
 Offline administration (stop the backend first):
   --admin rotate-master-key [--dry-run]
+  --admin check-key-downgrade
 
 Link this server to a just-dashboard.com account:
   --admin link [--scope observe|operate|maintain] [--wait 15m]
@@ -80,6 +81,9 @@ func run(ctx context.Context, dataDir string, args []string, in io.Reader, out, 
 	info, err := os.Stat(filepath.Join(dataDir, store.DatabaseFile))
 	if err != nil || !info.Mode().IsRegular() {
 		return errors.New("dashboard database not found; finish installation and check JD_DATA_DIR")
+	}
+	if args[0] == "check-key-downgrade" {
+		return keyrotation.CheckDowngrade(ctx, dataDir)
 	}
 	// Opening a normal store would take the very guard rotation must exclude.
 	if args[0] == "rotate-master-key" {
@@ -212,7 +216,7 @@ func validateArgs(args []string) error {
 			return err
 		}
 		return nil
-	case "unlink", "link-status":
+	case "unlink", "link-status", "check-key-downgrade":
 		if len(args) == 1 {
 			return nil
 		}

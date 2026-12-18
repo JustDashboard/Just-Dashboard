@@ -18,11 +18,12 @@ import (
 )
 
 var (
-	assignment   = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?JD_MASTER_KEY\b[^\n]*`)
-	keyLine      = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?JD_MASTER_KEY[ \t]*=[ \t]*("[0-9A-Fa-f]{64}"|'[0-9A-Fa-f]{64}'|[0-9A-Fa-f]{64})[ \t]*(?:#[^\r\n]*)?\r?$`)
-	envBackup    = regexp.MustCompile(`^(?:\.env\.jd-(?:previous|tmp)|(?:\.env\.(?:backup\.|jd-port-previous-|jd-restore-)|\.jd-(?:ports|rotation)-)[0-9]{1,10})$`)
-	dbBackup     = regexp.MustCompile(`^vpsd-[a-zA-Z0-9_.-]+-[0-9]{8}T[0-9]{6}Z\.db$`)
-	recoveryName = regexp.MustCompile(`^master-key-recovery-[0-9]+\.db$`)
+	legacyAssignment = regexp.MustCompile(`(?m)^([ \t]*(?:export[ \t]+)?)VPSD_MASTER_KEY\b`)
+	assignment       = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?JD_MASTER_KEY\b[^\n]*`)
+	keyLine          = regexp.MustCompile(`^[ \t]*(?:export[ \t]+)?JD_MASTER_KEY[ \t]*=[ \t]*("[0-9A-Fa-f]{64}"|'[0-9A-Fa-f]{64}'|[0-9A-Fa-f]{64})[ \t]*(?:#[^\r\n]*)?\r?$`)
+	envBackup        = regexp.MustCompile(`^(?:\.env\.jd-(?:previous|tmp)|(?:\.env\.(?:backup\.|jd-port-previous-|jd-restore-)|\.jd-(?:ports|rotation)-)[0-9]{1,10})$`)
+	dbBackup         = regexp.MustCompile(`^vpsd-[a-zA-Z0-9_.-]+-[0-9]{8}T[0-9]{6}Z\.db$`)
+	recoveryName     = regexp.MustCompile(`^master-key-recovery-[0-9]+\.db$`)
 )
 
 func readFile(path string, private bool) ([]byte, error) {
@@ -163,6 +164,9 @@ func cleanup(ctx context.Context, data, install, previousKeyHash string, dry boo
 				if err != nil {
 					return err
 				}
+				// The installer saves the original file before migrating VPSD_
+				// names. Normalize copies only, still rejecting ambiguous assignments.
+				content = legacyAssignment.ReplaceAll(content, []byte("${1}JD_MASTER_KEY"))
 				offset, err := keyOffset(content)
 				if err != nil || auth.HashToken(strings.ToLower(string(content[offset:offset+64]))) != previousKeyHash {
 					fmt.Fprintf(out, "Skipped unmatched configuration %q. Inspect it manually.\n", path)

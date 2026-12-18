@@ -370,6 +370,9 @@ fi
 # left off and one that cannot open its own database's credentials.
 KEPT_ENV=/var/lib/just-dashboard/install.env
 RESTORED_ENV=0
+if [ -e /var/lib/just-dashboard/master-key.pending ] || [ -L /var/lib/just-dashboard/master-key.pending ]; then
+	die "Finish the interrupted key change with sudo ./scripts/manage.sh rotate-master-key before reinstalling."
+fi
 if [ ! -f .env ] && [ -f "$KEPT_ENV" ]; then
 	step "Settings kept by an earlier uninstall"
 	say "  $KEPT_ENV holds the key the kept data is sealed with."
@@ -378,7 +381,8 @@ if [ ! -f .env ] && [ -f "$KEPT_ENV" ]; then
 		RESTORED_ENV=1
 		ok ".env restored; the dashboard removes the kept copy once it is running on it"
 	else
-		warn "Starting fresh: the kept data's stored secrets stay unreadable to this install."
+		warn "A replacement key cannot open the stored secrets. A rotated store will refuse to start."
+		warn "If you have rotated the key, restore the matching .env before continuing."
 	fi
 fi
 
@@ -390,7 +394,8 @@ elif [ -f .env ]; then
 	step "An .env already exists"
 	warn "It holds JD_MASTER_KEY, which encrypts your stored secrets."
 	warn "Replacing it makes every stored TOTP seed, database password and"
-	warn "backup credential unreadable."
+	warn "backup credential unreadable. A store that has been through key rotation"
+	warn "will refuse to start without its matching key."
 	say ""
 	if yes_no "Keep the existing .env and just rebuild?" y; then
 		KEEP_ENV=1
@@ -436,7 +441,8 @@ if [ "$KEEP_ENV" -eq 0 ] && [ ! -f "$KEPT_ENV" ] && [ -s /var/lib/just-dashboard
 		done
 	fi
 	if [ -z "$EARLIER_KEY" ]; then
-		warn "Continuing with a new key. Databases found in containers, and servers that need"
+		warn "A rotated store will refuse to start without its matching key. Restore that key first."
+		warn "Continuing with a new key. With an unrotated store, databases found in containers and servers that need"
 		warn "no password, reconnect by themselves. Other database passwords, deploy variables"
 		warn "and backup credentials have to be entered again, and an account with two-factor"
 		warn "signs in with one of its recovery codes and sets its authenticator up again."

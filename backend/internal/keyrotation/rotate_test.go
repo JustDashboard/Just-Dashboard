@@ -257,6 +257,10 @@ func TestCleanupIsBoundedAndOnlyAfterCommit(t *testing.T) {
 	for _, path := range owned {
 		must(t, os.WriteFile(path, config, 0600))
 	}
+	legacy := filepath.Join(r.install, ".env.backup.1234567893")
+	oldConfig := bytes.ReplaceAll(config, []byte("JD_MASTER_KEY"), []byte("VPSD_MASTER_KEY"))
+	must(t, os.WriteFile(legacy, oldConfig, 0600))
+	owned = append(owned, legacy)
 	image, err := os.ReadFile(filepath.Join(r.data, store.DatabaseFile))
 	must(t, err)
 	copy := filepath.Join(pre, "vpsd-0.8.1-20261010T140000Z.db")
@@ -270,7 +274,9 @@ func TestCleanupIsBoundedAndOnlyAfterCommit(t *testing.T) {
 	must(t, os.WriteFile(foreign, []byte("JD_MASTER_KEY="+strings.Repeat("fa", 32)), 0600))
 	link := filepath.Join(r.install, ".env.backup.1234567892")
 	must(t, os.Symlink(keep[0], link))
-	keep = append(keep, foreign, link)
+	mixed := filepath.Join(r.install, ".env.backup.1234567894")
+	must(t, os.WriteFile(mixed, append(append(config, '\n'), oldConfig...), 0600))
+	keep = append(keep, foreign, link, mixed)
 	r.dry = true
 	must(t, r.run(t.Context()))
 	for _, path := range owned {
@@ -331,5 +337,21 @@ func TestRejectAmbiguousOrIndirectAssignment(t *testing.T) {
 		if _, err := keyOffset([]byte(raw)); err == nil {
 			t.Fatal("accepted ambiguous or indirect assignment")
 		}
+	}
+}
+
+func TestRollbackChecksRotationWithoutChangingTheStore(t *testing.T) {
+	r, st, _ := fixture(t)
+	must(t, CheckDowngrade(t.Context(), r.data))
+	must(t, st.Close())
+	pending := filepath.Join(r.data, store.RotationPending)
+	must(t, os.WriteFile(pending, []byte("pending"), 0600))
+	if CheckDowngrade(t.Context(), r.data) == nil {
+		t.Fatal("pending rotation allowed downgrade")
+	}
+	must(t, os.Remove(pending))
+	must(t, r.run(t.Context()))
+	if err := CheckDowngrade(t.Context(), r.data); err == nil || !strings.Contains(err.Error(), "rotated store") {
+		t.Fatalf("wrong downgrade verdict: %v", err)
 	}
 }

@@ -43,6 +43,11 @@ if "--admin" in args and any(x in args for x in ["create-user", "reset-password"
     entry["stdin"] = sys.stdin.read()
 with pathlib.Path(os.environ["TEST_CALLS"]).open("a") as calls:
     calls.write(json.dumps(entry) + "\\n")
+if args[-2:] == ["--admin", "check-key-downgrade"]:
+    sys.exit(int(os.environ.get("TEST_KEY_DOWNGRADE_EXIT", "0")))
+if args[-2:] == ["--admin", "--help"]:
+    print(os.environ.get("TEST_OLD_ADMIN", ""))
+    sys.exit(0)
 if admin_link:
     if os.environ.get("TEST_LINK_OUTPUT"):
         print(os.environ["TEST_LINK_OUTPUT"])
@@ -77,6 +82,8 @@ if args[:2] == ["image", "tag"] and args[-1].endswith(":latest"):
     sys.exit(int(os.environ.get("TEST_TAG_BACK_FAIL", "0")))
 if args[:1] == ["ps"] and os.environ.get("TEST_UPDATER_RUNNING") == "1":
     print("0123456789ab")
+if args[:2] == ["image", "inspect"] and args[-1] == os.environ.get("TEST_MISSING_IMAGE"):
+    sys.exit(1)
 if args[:2] == ["image", "inspect"] and args[-1].endswith(":previous"):
     if os.environ.get("TEST_NO_PREVIOUS", "0") == "0" and "--format" in args:
         print(os.environ.get("TEST_PREVIOUS_ID", "sha256:kept"))
@@ -275,6 +282,15 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         self.assertIn("The database is not copied first", result.stdout)
         self.assertEqual((self.data / "manage-update.last").read_text(), f"{first} {second} sha256:kept,sha256:kept\n")
 
+    def test_update_cannot_record_a_mixed_pair_for_rollback(self):
+        git, env, (first, _, _) = self.update_fixture()
+        result = self.run_tool("manage.sh", "update", "--yes", env={**env, "TEST_MISSING_IMAGE": "just-dashboard-frontend:latest"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing just-dashboard-frontend:latest", result.stderr)
+        self.assertEqual(git("rev-parse", "HEAD"), first)
+        self.assertFalse(any(call[:2] == ["image", "tag"] for call in self.docker_calls()))
+        self.assertFalse((self.data / "manage-update.last").exists())
+
     def test_update_changes_nothing_without_a_yes(self):
         git, env, (first, _second, _head) = self.update_fixture()
         result = self.run_tool("manage.sh", "update", env=env)
@@ -388,6 +404,29 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
     # 0.9.21 and earlier read only 99-just-dashboard.conf: before their images
     # come back, the running image checks for an open SSH change and moves the
     # dashboard's sshd lines back, told which version it is going back to.
+    def test_rollback_requires_a_compatible_backend_after_rotation(self):
+        git, env, (first, second, _) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        self.write_record(fromCommit=first, toCommit=second, databaseCopy="/var/lib/just-dashboard/pre-update/removed.db")
+        (self.data / "vpsd.db").write_bytes(b"fixture")
+        pending = self.data / "master-key.pending"
+        pending.touch()
+        result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pending master key rotation", result.stderr)
+        pending.unlink()
+        env["TEST_KEY_DOWNGRADE_EXIT"] = "1"
+        result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("previous backend", result.stderr)
+        self.assertEqual(git("rev-parse", "HEAD"), second)
+        self.assertFalse(any(c[:2] in (["image", "tag"], ["compose", "stop"]) for c in self.docker_calls()))
+        env["TEST_OLD_ADMIN"] = "--admin rotate-master-key [--dry-run]"
+        result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("removed.db", result.stdout)
+        self.assertEqual(git("rev-parse", "HEAD"), first)
+
     def test_rollback_moves_the_ssh_settings_back_first(self):
         git, env, (first, second, _head) = self.update_fixture()
         git("merge", "--quiet", "--ff-only", second)
@@ -633,6 +672,8 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         git, env, (first, second, head) = self.update_fixture()
         git("merge", "--quiet", "--ff-only", second)
         (self.root / "docker-compose.override.yml").write_text("# the operator's own\n")
+        (self.data / "pre-update").mkdir(exist_ok=True)
+        (self.data / "pre-update/vpsd-0.1.0-x.db").touch()
         self.write_record(fromCommit=first, toCommit=second, databaseCopy="/var/lib/just-dashboard/pre-update/vpsd-0.1.0-x.db")
         result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -1018,6 +1059,7 @@ JD_FRONTEND_PORT=42002
         result = self.run_installer(env_file=False, answers="n\n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Continuing with a new key", result.stdout)
+        self.assertIn("A rotated store will refuse to start", result.stdout)
         written = (self.root / ".env").read_text()
         self.assertRegex(written, r"JD_MASTER_KEY=[0-9a-f]{64}\n")
 

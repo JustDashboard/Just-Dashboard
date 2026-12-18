@@ -78,7 +78,9 @@ Choose how to connect privately.
 - **Tailscale (default):** the dashboard answers privately at an address like
   `https://your-box.tailnet-name.ts.net:8443` with a real certificate.
 - **SSH tunnel (fallback):** the dashboard is served on loopback only.
-- It generates the master key and a first password, builds the stack and prints how to get in.
+- It generates the master key and a first password, prepares the images and prints how to get in.
+  If reinstalling after a master key rotation, keep the matching `.env`. The database cannot
+  open with a replacement key. Finish any interrupted rotation before reinstalling.
   The password is removed from `.env` once the dashboard has answered, so a password you generated
   is shown only that once.
 - Every setup checks curl and OpenSSL and installs Docker where needed. It looks for git, ip,

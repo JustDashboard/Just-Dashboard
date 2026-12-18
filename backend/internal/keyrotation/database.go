@@ -146,3 +146,25 @@ func syncDir(dir string) error {
 	defer f.Close()
 	return f.Sync()
 }
+
+// CheckDowngrade is used before switching back to a backend that derives
+// passkey handles directly from the master key. Never migrate a live store
+// just to find out whether the previous image can read it.
+func CheckDowngrade(ctx context.Context, dir string) error {
+	if _, err := os.Lstat(filepath.Join(dir, store.RotationPending)); !os.IsNotExist(err) {
+		return errors.New("finish the pending master key rotation before rollback")
+	}
+	db, err := sql.Open("sqlite", databaseURI(filepath.Join(dir, store.DatabaseFile), "mode=ro"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var rotated bool
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM settings WHERE key='auth.derivation.v1')").Scan(&rotated); err != nil {
+		return fmt.Errorf("cannot check master key compatibility: %w", err)
+	}
+	if rotated {
+		return errors.New("the previous backend cannot read a rotated store; use a backend that supports master key rotation")
+	}
+	return nil
+}

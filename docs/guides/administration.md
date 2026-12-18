@@ -271,8 +271,11 @@ revoke its token. Check **Deployments → Log drains** and remove the managed *J
 still there. Earlier versions may list that row with an empty destination and no streams. They
 cannot use it to send logs. If you leave it in place, delivery can resume when you upgrade again.
 
-A rollback leaves the database alone, because the previous version can read it. If the data itself is
-wrong afterwards, put back the copy from before the update as [Updating](#updating) describes.
+A rollback leaves the database alone. Finish any pending [master key rotation](#rotate-the-master-key)
+first. After rotation, `manage.sh rollback` refuses a backend that cannot use the saved derivation
+key for passkeys and pending alerts. The terminal updater also checks that it can keep both images
+for rollback before moving the checkout. If the data itself is wrong, restore a database copy with
+the **matching** key as [Updating](#updating) describes. Rotation removes generated pre-update copies.
 
 To move forward instead, for example to a release that fixes what failed, while the dashboard is still
 down:
@@ -400,7 +403,7 @@ one and preserves enrolled passkeys. A sign-in already in progress may need to s
 
    Record the printed recovery path. The command replaces the key in `.env`, compacts the store,
    truncates its write-ahead log and removes recognized pre-update database copies and generated
-   configuration copies containing the previous key. These include `.env.backup.<epoch>`,
+   configuration copies containing the previous key. These include `.env.backup.<epoch>` (also with the old `VPSD_MASTER_KEY` name),
    `.env.jd-port-previous-<number>`, Settings rollback files and `install.env`. Check any
    skipped paths manually. Other backups, `set-aside/`, filesystem snapshots and copies you
    made yourself stay in place. Deletion cannot guarantee physical erasure.
