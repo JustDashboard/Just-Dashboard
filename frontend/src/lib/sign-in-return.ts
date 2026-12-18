@@ -18,9 +18,10 @@ import { comparisonAddress, comparisonHref } from "@/components/deploy/compariso
  *    behind the sign-in, so it can never be `/api/…`, a download, `/login` itself or another host;
  *  - of the query, only specific read-only views survive, each only on the pages where it chooses
  *    what is shown and nothing else: a tab anywhere, a log source on Logs, a system on the server
- *    map, a release comparison or the request window from a traffic alert. Every key that fills a field in, opens a dialog or seeds a command (`sql`, `url`,
- *    `create`, `path`, and `source` on Backups, where it opens a job form on a path) is dropped,
- *    so a link cannot put its own text in front of someone who has just typed a password;
+ *    map, a release comparison or the request window from a traffic alert. Keys that fill a
+ *    field, open a dialog or seed a command (`sql`, `url`, `create`, `path`, and `source` on
+ *    Backups, where it opens a job form on a path) are dropped, so a link cannot put its own
+ *    text in front of someone who has just typed a password;
  *  - the hub's Connect door keeps `connect`, as before, where it is still only a suggestion
  *    (`connectTarget` in `lib/hub-link.ts`, protocol §8.1);
  *  - the fragment is dropped.

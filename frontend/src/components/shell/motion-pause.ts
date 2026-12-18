@@ -18,11 +18,10 @@ import { MOTION_PAUSED, MOTION_STORAGE_KEY } from "@/lib/themes"
  *   `motion-reduce:` and `motion-safe:` variants answer to both (globals.css);
  * - script that decides its own motion. Components use `useReducedMotion`
  *   below to render differently when motion is reduced. The hook follows both
- *   answers while the component is on
- *   screen, where the motion library's hook of the same name reads its answer
- *   once, when the component mounts, so a conversation open when the switch
- *   was turned kept easing after its newest line (ESLint refuses the
- *   library's);
+ *   answers while the component is on screen. The motion library's hook of
+ *   the same name reads its answer once, when the component mounts, so a
+ *   conversation open when the switch was turned kept easing after its
+ *   newest line (ESLint refuses the library's);
  * - the motion library itself. Its elements read one module-level answer it
  *   takes from the media query, so the answer is written here instead:
  *   paused, or the system's setting. Each element reads it when it mounts, so
