@@ -50,8 +50,8 @@ runs, so a program on `PATH` says nothing about the daemon or the manager behind
   where it used to run and come back as 502 `command_failed` with "System has not been booted with
   systemd".
 
-`Server.Start(ctx)` is separate from `New` so failing to schedule background work is reported by `main`
-rather than swallowed in construction. It starts the metrics recorder (here, not lazily — its whole
+`Server.Start(ctx)` is separate from `New` so fatal startup errors reach `main`.
+It starts the metrics recorder (here, not lazily — its whole
 purpose is to have been running while nobody was looking), the database activity recorder, the repair
 of connections sealed under another master key (`database_stranded.go`), the Docker event log, the host alerts' pass once a minute (`hostAlerts.Start`, after both of those it reads), the independent off-host ping loop (`hostHeartbeat.run`, idle until enabled), the network module's interface sampler and its daily blocklist refresh, the self-update
 check, the backup scheduler, `selfupdate.Installer.Reconcile`,
@@ -218,12 +218,18 @@ by an older image.
 What liveness leaves out is `internal/storehealth`, started first in `Server.Start`. Every fifteen
 seconds it rewrites one `settings` row (`store_health_probe`), reads back if that fails, and measures
 the filesystem under `JD_DATA_DIR`. `GET /api/v1/dashboard/health` (every role, `handlers_self.go`)
-answers `{ok, store, tasks}` with the store's `code`: `disk_full` (SQLite or the kernel refused space, under
+answers `{ok, store, tasks, backupScheduler}` with the store's `code`: `disk_full` (SQLite or the kernel refused space, under
 4 MiB is free, or the reserve is spent), `store_unreadable` (not even `SELECT 1` answers), or
 `store_unwritable` (writes have failed for another reason for a full minute, so one busy answer during
 a migration is not a problem). The Overview draws a danger `Notice` from it
 (`components/overview/health-notice.tsx`, worded in `lib/dashboard-health.ts`), and the log says each
 change of state once.
+
+Where backups run, `backupScheduler` reports `ok` and the last successful reload time
+(`lastSuccessAt`, when known). A failed read or invalid schedule sets both its own and the overall
+`ok` to false and adds `since` and `code` (`reload_failed` or `invalid_schedule`). Overview warns
+until a pass succeeds. Job details and database errors stay in the backend log. Even an initial
+failure leaves the server running to [retry the schedules](../backend/git-backups-users.md#backups).
 
 The monitor also keeps a **space reserve**: 32 MiB of random bytes at
 `JD_DATA_DIR/staging/disk-reserve`, written only while that leaves eight times its size free, and not at

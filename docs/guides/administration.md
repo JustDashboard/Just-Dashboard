@@ -284,6 +284,13 @@ Docker's image and build-cache cleanup, old backups) and the reserve is written 
 about 256 MB is free. The container stays "healthy" throughout on purpose: restarting the dashboard, or
 rolling back an update, would not empty a disk.
 
+## When Overview warns about backup schedules
+
+If **Backup schedules may be out of date** appears, the dashboard could not read the saved schedules.
+It checks again every 30 seconds. A saved change still stands. If **A backup schedule is invalid**
+appears, check the backend log for the job id and edit that job in **Backups**. In either case, check
+the run history. The dashboard does not replay missed runs. Use **Run now** if a copy is due.
+
 ## When the dashboard itself is slow or large
 
 An administrator can ask the dashboard what its own process is using, with an API key of theirs

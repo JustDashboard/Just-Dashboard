@@ -32,6 +32,7 @@ A verdict on how exposed the host is, and a list of everything that is not backe
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
 - A list of everything that is *not* backed up yet, each Docker volume backed up from where its files are (a bind volume from the folder it binds), and a volume on a network share or in memory named as not backed up here rather than counted as a gap
 - What the Files page has deleted stays out: no backup copies its Trash
+- Overview warns if the dashboard cannot load a backup schedule. It checks again automatically, and a paused job stays paused even if the check fails
 - A destination can be tried before the job is saved, and a new job can write where another already does without typing its keys again
 - A job is checked when it is saved: a folder the dashboard's container does not share with the server, a destination inside what is backed up, an exclusion that would leave nothing out, a schedule that never comes round, half a pair of storage keys and a database connection with no database are all refused with what to do instead
 - The dashboard's own containers are never paused, and forgetting a database connection takes it off the backups that dump it

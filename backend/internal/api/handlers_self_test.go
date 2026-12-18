@@ -3,14 +3,17 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/storehealth"
 )
@@ -102,5 +105,46 @@ func TestAStoreProblemIsSaidToTheOperatorAndNotToLiveness(t *testing.T) {
 	c.h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"status":"ok"}` {
 		t.Fatalf("/healthz = %d %s with a full disk, want its fixed 200", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDashboardHealthReportsSchedulerFailureWithoutFailingACommittedPause(t *testing.T) {
+	admin, s := newClient(t)
+	reader := &client{t: t, h: admin.h, cookie: signInAs(t, s, "health-reader", auth.RoleReadOnly)}
+	s.modules.storeHealth.Check(t.Context())
+	s.modules.backupSched.Start(t.Context())
+	job, _ := fileBackupJob(t, s, admin, "scheduled", map[string]any{"schedule": "@every 12h"})
+	// The pause itself can commit, but reading the other job's revision
+	// fails. The scheduler must not expose the database error to readers.
+	if _, err := s.Store.DB.Exec(`INSERT INTO backup_jobs(name,sources,target_kind,created_at,schedule,revision)
+		VALUES('private-job','[]','local',1,'@daily','private-value')`); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/v1/backups/%d/enabled", job.ID)
+	resp := admin.do(http.MethodPost, path, `{"enabled":false}`, nil)
+	var paused backups.Job
+	if resp.Code != http.StatusOK || json.Unmarshal(resp.Body.Bytes(), &paused) != nil ||
+		paused.Enabled || paused.Revision != job.Revision+1 || paused.NextRun != nil {
+		t.Fatalf("pause: %d %s", resp.Code, resp.Body.String())
+	}
+	var audits int
+	if err := s.Store.DB.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='backup.job.pause' AND success=1`).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("successful pauses: %d, %v", audits, err)
+	}
+	health := dashboardHealthOf(t, reader)
+	if health.OK || !health.Store.OK || health.BackupScheduler == nil || health.BackupScheduler.OK ||
+		health.BackupScheduler.Code != "reload_failed" || health.BackupScheduler.Since.IsZero() {
+		t.Fatalf("scheduler failure not reported: %+v", health)
+	}
+	if raw := reader.do(http.MethodGet, "/api/v1/dashboard/health", "", nil); strings.Contains(raw.Body.String(), "private-") {
+		t.Fatalf("scheduler exposed job details: %s", raw.Body.String())
+	}
+	if _, err := s.Store.DB.Exec(`DELETE FROM backup_jobs WHERE name='private-job'`); err != nil {
+		t.Fatal(err)
+	}
+	s.modules.backupSched.Reload()
+	health = dashboardHealthOf(t, reader)
+	if !health.OK || !health.BackupScheduler.OK || health.BackupScheduler.LastSuccessAt.IsZero() {
+		t.Fatalf("scheduler did not recover: %+v", health)
 	}
 }

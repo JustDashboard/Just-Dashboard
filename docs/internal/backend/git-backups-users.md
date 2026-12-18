@@ -221,7 +221,11 @@ days (`retention_days`, additive), and the containers to pause for the archive s
 additive; names are trimmed and refused when option-shaped). `POST /backups/{id}/enabled` pauses or
 resumes the schedule alone — audited as `backup.job.pause`/`backup.job.resume`, and never re-sending the
 definition or touching sealed keys. The list and single-job reads carry the figures the page draws:
-`stored` (retained successful artifacts and their bytes) and `lastSuccessAt`. The automatic overdue
+`stored` (retained successful artifacts and their bytes) and `lastSuccessAt`. `Store.List` reads the
+definitions and the run figures in two queries in one snapshot on the read pool. The second groups
+by job and reads the full run, manifest and latest restore evidence only for the newest attempt
+(greatest id at the newest start time). A failed attempt or a success with no artifact can be
+`lastRun` without changing the retained count, bytes or last success. The automatic overdue
 detector and its response field were removed in 0.7.5. Displayable target configuration is separate
 from access keys; credentials are sealed by
 `auth.Sealer` and never returned by the API. A job may also encrypt its archives (see
@@ -284,8 +288,21 @@ back up, or delete it", and an edit that gives it a source and takes the dump of
 something else still to take that names a removed connection (one saved by an older version) says "edit it
 and take the connection off" instead.
 
-`Scheduler` rebuilds its in-memory robfig/cron entries from enabled jobs at start and after edits. Manual
-and scheduled runs share `Runner.Execute`; a per-job running set prevents overlap. Execution records a run,
+`Scheduler` reads only ids, revisions and expressions of enabled, scheduled, non-imported jobs.
+One supervised loop reconciles robfig/cron at startup, after changes and every 30 seconds. The read
+has five seconds on the scheduler's own context. Changes waiting for a pass share it, and a commit
+during that pass requests another. Unchanged entries keep their next time, including `@every`.
+A failed read leaves the installed entries in place. An invalid schedule leaves just that job out.
+Both failures appear on [Overview](../architecture/runtime-boundaries.md#the-dashboards-own-health)
+until a full pass succeeds. A missed firing is never replayed. `SetNextRuns` takes one snapshot of
+cron for the list and shows a time only for a matching definition.
+
+`Store.publishJob` builds the job response inside the write transaction. If that fails the edit rolls
+back. After commit, even a failed reload leaves the successful response and audit intact. A scheduled
+callback checks the saved revision, expression, enabled and import flags again in the statement that
+records its run. A pause, edit or deletion committed first therefore cancels even a callback already
+dispatched. Manual runs remain possible while paused. Manual and scheduled runs share the runner's
+per-job reservation and `finishBackup`. Execution records a run,
 streams a gzip-compressed tar archive to a `0600` staging file, fails on unreadable or changing files,
 applies exclusions to both full paths and basenames, then moves locally or uploads through the
 AWS S3 multipart client, SFTP or rclone. A source may contain the staging directory only when an exclusion covers it —
@@ -467,7 +484,8 @@ always encrypted and always pinned: `checkPartner` and `checkPartnerPin` refuse 
 encryption off, change the destination's kind, write an IP address off the tailnet or forget the host key,
 and the runner refuses to run one whose row says it does not encrypt. Its host must be a tailnet address, or
 a name that resolves only to tailnet addresses (`PartnerAddress`), checked again every time it connects
-(`partnerDialAddress`), and the connection dials the address checked. `Store.Peers` lists the keepers this
+(`partnerDialAddress`), and the connection dials the address checked. `Store.RetargetPartner` commits the
+keeper's name, destination and credentials in the same revision. `Store.Peers` lists the keepers this
 server sends to, and `Store.DeletePartnerJobs` deletes every partner job of one keeper or none: the running check
 and the deletions are one immediate transaction, so a run that starts meanwhile is either seen or refused by the
 foreign key.

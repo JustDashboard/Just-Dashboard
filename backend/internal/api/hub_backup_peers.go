@@ -200,7 +200,7 @@ func (h *hubPeers) PeerConnect(ctx context.Context, c accountlink.CommandContext
 		if err != nil {
 			return 0, err
 		}
-		h.reload(ctx)
+		h.reload()
 		h.record(ctx, c, "backup.job.update", job.Name, map[string]any{"target": job.TargetKind, "peer": a.Keeper, "sourceJobId": a.JobID, "encrypt": true})
 		return job.ID, nil
 	case !errors.Is(err, backups.ErrNotFound):
@@ -224,18 +224,16 @@ func (h *hubPeers) PeerConnect(ctx context.Context, c accountlink.CommandContext
 	if err != nil {
 		return 0, err
 	}
-	h.reload(ctx)
+	h.reload()
 	h.record(ctx, c, "backup.job.create", made.Name, map[string]any{"target": made.TargetKind, "peer": a.Keeper, "sourceJobId": a.JobID, "encrypt": true})
 	return made.ID, nil
 }
 
-func (h *hubPeers) reload(ctx context.Context) {
+func (h *hubPeers) reload() {
 	if h.s.modules.backupSched == nil {
 		return
 	}
-	if err := h.s.modules.backupSched.Reload(ctx); err != nil {
-		h.s.Log.Warn("backup schedule reload failed", "err", err)
-	}
+	h.s.modules.backupSched.Reload()
 }
 
 // PeerRemove takes this server's half of a pairing apart. It spends the
@@ -276,7 +274,7 @@ func (h *hubPeers) PeerRemove(ctx context.Context, c accountlink.CommandContext,
 		h.record(ctx, c, "backup.job.delete", j.Name, map[string]any{"peer": peer})
 	}
 	if len(jobs) > 0 {
-		h.reload(ctx)
+		h.reload()
 	}
 	return len(jobs) > 0, nil
 }

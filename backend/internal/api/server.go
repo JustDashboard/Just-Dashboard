@@ -219,9 +219,9 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, svc *auth.Servic
 
 func (s *Server) handle(fn httpx.Handler) http.Handler { return fn }
 
-// Start brings up the background workers the API owns. It is separate from
-// New so that a failure to schedule backups is reported by main rather than
-// swallowed during construction.
+// Start brings up the background workers the API owns. Fatal startup errors
+// reach main. Recoverable failures such as a backup schedule read are
+// reported on the dashboard while the worker retries.
 func (s *Server) Start(ctx context.Context) error {
 	background, stopBackground := context.WithCancel(ctx)
 	s.stopBackground = stopBackground
@@ -376,9 +376,7 @@ func (s *Server) Start(ctx context.Context) error {
 	// certificate this obtains lives 90 days and the install that most needs
 	// it is the one nobody has touched since.
 	s.modules.certKeeper.Start(ctx)
-	if err := s.modules.backupSched.Start(ctx); err != nil {
-		return err
-	}
+	s.modules.backupSched.Start(ctx)
 	s.startPITRSchedule(ctx)
 	// A container that started or stopped is the usual reason a deployment
 	// route needs repair, so the upkeep below looks again when Docker says

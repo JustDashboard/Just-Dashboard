@@ -9,7 +9,9 @@ it and the specs that check it.
 Host overview. While the dashboard itself has a problem (`GET /dashboard/health`: a full disk under
 its data, a database that refuses writes or reads) a danger `Notice` says so first, to every role,
 with the free space or the store's own error; a background task that panicked in the last half hour
-is a warning `Notice` naming the worst one and counting the rest. For an administrator, until one
+is a warning `Notice` naming the worst one and counting the rest. A warning about backup schedules
+says when the scheduler is retrying a failed read or when an administrator needs to repair a schedule.
+It clears after the next successful reload. For an administrator, until one
 answers, the [usage count](../../backend/usage-ping.md)'s one question comes first, with the report
 printed in it. Then the machine's identity line, laid out as a project's header (its distribution,
 processor and hypervisor drawn as their marks, kernel, uptime, processes; *Online* while the socket
