@@ -6,6 +6,7 @@ import {
   DETAIL,
   idOf,
   mockStackDetail,
+  NOW as fixtureTime,
   ROUTES,
   SPECS,
   statsFrame,
@@ -49,6 +50,8 @@ test("opens on the stack's identity line and says what is failing", async ({ pag
 test("the services are a table of live readings, under chips for the states they are in", async ({
   page,
 }) => {
+  // Workers can load these events long before this test reads the restart window.
+  await page.clock.setFixedTime(fixtureTime)
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1900, height: 1000 })
   await page.goto("/docker/stacks/shop")
@@ -181,6 +184,7 @@ test("an inferred port's reach is one line's height", async ({ page }) => {
 test("Recent says what happened to each service, and a pressed restart is not a crash", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(fixtureTime)
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1680, height: 1600 })
   await page.goto("/docker/stacks/shop")

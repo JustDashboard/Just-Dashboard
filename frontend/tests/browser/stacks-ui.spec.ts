@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test"
-import { CONTAINERS, EVENTS, STACKS, STATS, mockStacks, user } from "./stacks-fixture"
+import {
+  CONTAINERS,
+  EVENTS,
+  NOW as fixtureTime,
+  STACKS,
+  STATS,
+  mockStacks,
+  user,
+} from "./stacks-fixture"
 import { risen } from "./risen"
 
 /**
@@ -87,6 +95,8 @@ test("the page is the list: no band over it, no frame round it", async ({ page }
 })
 
 test("each row says how the stack is, what is wrong, and what it takes", async ({ page }) => {
+  // Read the exact uptime against the same clock that stamped the container.
+  await page.clock.setFixedTime(fixtureTime)
   await mockStacks(page)
   await open(page)
 
