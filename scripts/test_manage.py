@@ -84,6 +84,8 @@ if args[:1] == ["ps"] and os.environ.get("TEST_UPDATER_RUNNING") == "1":
     print("0123456789ab")
 if args[:2] == ["image", "inspect"] and args[-1] == os.environ.get("TEST_MISSING_IMAGE"):
     sys.exit(1)
+if args[:2] == ["image", "inspect"] and args[-1].endswith(":latest") and "--format" in args:
+    print(os.environ.get("TEST_LATEST_ID", "sha256:new"))
 if args[:2] == ["image", "inspect"] and args[-1].endswith(":previous"):
     if os.environ.get("TEST_NO_PREVIOUS", "0") == "0" and "--format" in args:
         print(os.environ.get("TEST_PREVIOUS_ID", "sha256:kept"))
@@ -385,6 +387,7 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
 
     def test_failed_update_build_names_the_way_back_and_rollback_takes_it(self):
         git, env, (first, second, _head) = self.update_fixture()
+        env["TEST_PREVIOUS_ID"] = "sha256:" + "a" * 64
         result = self.run_tool("manage.sh", "update", "--yes", env={**env, "TEST_BUILD_FAIL": "1"})
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"sudo ./scripts/manage.sh rollback {first[:12]}", result.stderr)
@@ -392,8 +395,13 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         self.assertEqual(git("rev-parse", "HEAD"), second)
 
         self.calls.unlink()
-        result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
+        # Neither image supports the new check when the first new build failed.
+        (self.data / "vpsd.db").write_bytes(b"existing store")
+        image = "sha256:" + "a" * 64
+        result = self.run_tool("manage.sh", "rollback", "--yes", env={
+            **env, "TEST_LATEST_ID": image, "TEST_PREVIOUS_ID": image, "TEST_KEY_DOWNGRADE_EXIT": "1"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(any("check-key-downgrade" in call for call in self.docker_calls()))
         self.assertEqual(git("rev-parse", "HEAD"), first)
         calls = self.docker_calls()
         for name in ("backend", "frontend"):
@@ -750,9 +758,10 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         version_dir = self.root / "backend/internal/version"
         version_dir.mkdir(parents=True)
         (version_dir / "version.go").write_text('package version\n\nconst Version = "0.1.0"\n')
-        self.write_record(status="success", fromCommit=first, toCommit=first)
+        self.write_record(status="success", fromCommit=first, toCommit=first, databaseCopy="/var/lib/just-dashboard/pre-update/removed.db")
         result = self.run_tool("manage.sh", "version", env={**env, "TEST_JD_SAYS": "jd 0.1.0+abc1234"})
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("removed.db", result.stdout)
         self.assertIn("Just Dashboard 0.1.0\n", result.stdout)
         self.assertIn(f"at {git('rev-parse', '--short', 'HEAD')} on main (not the 0.1.0 release)", result.stdout)
         self.assertIn("just-dashboard-backend:latest calls itself jd 0.1.0+abc1234", result.stdout)

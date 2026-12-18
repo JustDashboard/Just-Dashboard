@@ -95,6 +95,18 @@ class PrebuiltTests(unittest.TestCase):
         (self.root / ".env").write_text("# COMPOSE_FILE=unused.yml\n")
         self.assertEqual(len(self.attempt(True)), 4)
 
+    def test_missing_verifier_explains_source_fallback_before_pull(self):
+        self.sign()
+        tools = self.root / "minimal"
+        tools.mkdir()
+        for tool in ("bash", "git", "stat", "sed", "grep", "id", "cut", "getent"):
+            (tools / tool).symlink_to(shutil.which(tool))
+        result = subprocess.run(["bash", "-ec", 'source "$1"; jd_prebuilt_images', "test", str(SCRIPT)],
+                                cwd=self.root, text=True, capture_output=True, env={**self.env, "PATH": str(tools)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ssh-keygen", result.stderr)
+        self.assertIn("Building from source", result.stderr)
+
     def test_does_not_trust_the_registry_or_another_key(self):
         self.sign(key="untrusted")
         self.assertEqual(self.attempt(), [])

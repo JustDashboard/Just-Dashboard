@@ -59,6 +59,10 @@ jd_prebuilt_images() (
 	body=$(jd_release_git cat-file tag "$object") || return 1
 	named=$(sed -n '/^$/q; s/^tag //p' <<< "$body")
 	[ "$named" = "$tag" ] || return 1
+	if ! command -v ssh-keygen >/dev/null 2>&1; then
+		printf '%s\n' 'The OpenSSH client (ssh-keygen) is missing. Building from source. Install it to verify signed releases.' >&2
+		return 1
+	fi
 	keys=$(mktemp) || return 1
 	trap 'rm -f "$keys"' EXIT
 	jd_release_git show "$head:backend/internal/selfupdate/allowed_signers" >"$keys" || return 1

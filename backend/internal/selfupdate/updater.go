@@ -129,7 +129,7 @@ func upgrade(ctx context.Context, store *Store, run *Run, out io.Writer) error {
 		images: func() []string { return composeImages(ctx, run.Dir, compose) },
 		build: func() error {
 			docker := func(args ...string) error { return stream(ctx, run.Dir, out, "docker", args...) }
-			if !run.SourceOnly && landed.images.install(ctx, run.Dir, compose, landed.commit, docker, out) {
+			if landed.images.install(ctx, run.Dir, compose, landed.commit, docker, out) {
 				return nil
 			}
 			builtLocally = true

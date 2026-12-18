@@ -267,11 +267,14 @@ then pushes the tag and creates the release page. Rerunning after a page failure
 and reuses its immutable images. Never retarget a published tag. Before pushing the tag, Release
 reads both indexes again with an empty Docker configuration. New GHCR packages normally start
 private. Open each package’s settings in the JustDashboard organization, change its visibility
-to public and rerun the failed publish job. The workflow checks the digests again.
+to public and rerun the failed publish job. The workflow checks the digests again. If the tag was
+pushed but creating the release page failed, rerun all jobs so the plan reuses the signed tag.
 
 `prebuilt.go` only takes digests from the exact fetched object whose signature was checked and
 only uses them on its commit with clean build inputs and the standard Compose file. Setup and the
 terminal updater use `scripts/prebuilt-images.sh`. Both keep local builds for multiple Compose files.
+In-app updates and rebuilds refuse multiple files because the rollback and port checks each
+take only one file. The version report omits pre-update copies no longer present after cleanup.
 The shell paths check Compose selectors in the environment and in `.env` and fetch a missing
 release tag as the checkout owner. Both paths pull the complete pair by digest
 before tagging the local images. Local edits, missing pins, a failed pull or tag, or an explicit

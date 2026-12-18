@@ -313,6 +313,10 @@ verify_release_tag() {
 		rm -f "$keys"
 		return 0
 	fi
+	if ! command -v ssh-keygen >/dev/null 2>&1; then
+		rm -f "$keys"
+		die "Install the OpenSSH client (ssh-keygen) to verify signed releases. Nothing was changed."
+	fi
 	refuse() { rm -f "$keys"; die "The tag $tag $1, so it was not installed; nothing was changed. This version installs only a release signed with one of the keys it carries."; }
 	[ "$(checkout_git cat-file -t "$object" 2>/dev/null)" = tag ] || refuse "is a lightweight tag, which carries no signature"
 	named="$(checkout_git cat-file tag "$object" | sed -n '/^$/q; s/^tag //p' | head -n 1)"
@@ -345,7 +349,9 @@ case "$command" in
 			printf '  Last update  %s to %s, %s\n' "$(recorded fromVersion)" "$(recorded toVersion)" "$(recorded status)"
 			printf '  Transcript   %s\n' "$data/self-update.log"
 			copy="$(recorded databaseCopy)"
-			[ -z "$copy" ] || printf '  Database copy taken before it: %s\n' "$copy"
+			if [ -n "$copy" ] && [ -f "$data/pre-update/${copy##*/}" ] && [ ! -L "$data/pre-update/${copy##*/}" ]; then
+				printf '  Database copy taken before it: %s\n' "$copy"
+			fi
 		else
 			printf '  Last update  none recorded by the dashboard\n'
 		fi
@@ -431,7 +437,7 @@ case "$command" in
 			if image_exists "$name:previous"; then kept+=("$name"); fi
 		done
 		[ "${#kept[@]}" -gt 0 ] ||
-			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose stop backend, then sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21 (if that refuses, start the backend again with sudo docker compose start backend)"
+			die "No :previous image is kept on this server, so there is nothing built to go back to. Finish any pending key rotation and never rebuild an older backend without rotation support for a rotated store. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose stop backend, then sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21 (if that refuses, start the backend again with sudo docker compose start backend)"
 		commit="${1:-}"
 		head="$(checkout_git rev-parse HEAD 2>/dev/null || true)"
 		if [ -z "$commit" ] && [ -n "$head" ]; then
@@ -464,8 +470,14 @@ case "$command" in
 			die "Finish the pending master key rotation before rollback. Nothing was changed."
 		fi
 		if [ -s "$data/vpsd.db" ] && image_exists just-dashboard-backend:previous; then
+			# The first upgrade to a rotation-aware checkout can fail before
+			# it replaces the old backend. In that case there is no backend
+			# downgrade and the old binary cannot run the new command.
+			current_backend="$(docker image inspect --format '{{.Id}}' just-dashboard-backend:latest 2>/dev/null || true)"
+			previous_backend="$(docker image inspect --format '{{.Id}}' just-dashboard-backend:previous 2>/dev/null || true)"
 			usage="$(docker run --rm --entrypoint /usr/local/bin/just-dashboard just-dashboard-backend:previous --admin --help 2>/dev/null || true)"
-			if [[ "$usage" != *"--admin rotate-master-key"* ]]; then
+			if [[ "$usage" != *"--admin rotate-master-key"* ]] &&
+				[[ ! "$current_backend" =~ ^sha256:[a-f0-9]{64}$ || "$current_backend" != "$previous_backend" ]]; then
 				"${compose[@]}" run --rm --no-deps -T backend --admin check-key-downgrade ||
 					die "Could not confirm that the previous backend can read this store. Nothing was changed."
 			fi

@@ -59,8 +59,6 @@ type Location struct {
 	Visible string
 	// Compose is the compose file to rebuild with, relative to Dir.
 	Compose string
-	// Multiple Compose files may override either local build context.
-	SourceOnly bool
 	// Image is the backend's own image, which is what the updater container
 	// runs: it already carries git, the docker CLI and the compose plugin, and
 	// it is on the machine by definition — no pull, no second image to keep
@@ -86,6 +84,12 @@ const hostMount = "/host"
 // directory — and only then by the weaker "a compose service called backend
 // running an image with our name in it".
 func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Location, error) {
+	self := findSelf(ctx, dataDir, list)
+	// The updater, port selection and rollback each pass one -f argument.
+	// Even a source build would silently drop an override on recreation.
+	if self != nil && len(self.ConfigFiles) > 1 {
+		return nil, fmt.Errorf("this installation uses multiple Compose files. Update at the terminal with the same Compose files in their original order")
+	}
 	if explicitDir != "" {
 		loc := &Location{Dir: filepath.Clean(explicitDir), Compose: "docker-compose.yml"}
 		visible, ok := visiblePath(loc.Dir)
@@ -96,13 +100,15 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 		if name, ok := composeFileIn(visible); ok {
 			loc.Compose = name
 		}
+		// The image is still worth discovering: it is what the updater runs.
+		if self != nil {
+			if len(self.ConfigFiles) == 1 && filepath.Clean(self.WorkDir) == loc.Dir && strings.TrimSpace(self.ConfigFiles[0]) != "" {
+				loc.Compose = relativeTo(loc.Dir, strings.TrimSpace(self.ConfigFiles[0]))
+			}
+			loc.Image, loc.Project, loc.Container = namedImage(self.Image), self.Project, self.Name
+		}
 		if err := validCheckout(loc); err != nil {
 			return nil, err
-		}
-		// The image is still worth discovering: it is what the updater runs.
-		if self := findSelf(ctx, dataDir, list); self != nil {
-			loc.SourceOnly = len(self.ConfigFiles) > 1
-			loc.Image, loc.Project, loc.Container = namedImage(self.Image), self.Project, self.Name
 		}
 		if loc.Image == "" {
 			loc.Image = fallbackImage
@@ -110,7 +116,6 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 		return loc, nil
 	}
 
-	self := findSelf(ctx, dataDir, list)
 	if self == nil {
 		return nil, fmt.Errorf("could not find this dashboard's own container, so there is nothing to work out " +
 			"where it was installed from; set JD_UPDATE_DIR to the directory you cloned into")
@@ -128,7 +133,6 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 	}
 	// The config_files label is compose's own answer to "which file made this",
 	// and is right even when the operator used -f with a name nothing guesses.
-	loc.SourceOnly = len(self.ConfigFiles) > 1
 	for _, f := range self.ConfigFiles {
 		if f = strings.TrimSpace(f); f != "" {
 			loc.Compose = relativeTo(loc.Dir, f)

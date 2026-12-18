@@ -103,6 +103,13 @@ the original heartbeat.
 
 ## Updating
 
+If you started the dashboard with several Compose files, keep all of them in the same order.
+Update from the terminal with the same project and files, for example
+`sudo env COMPOSE_FILE=docker-compose.yml:custom.yml ./scripts/manage.sh update`.
+Use the same selectors for rollback. An in-app update or rebuild cannot safely recreate those
+overrides and will direct you to the terminal. The terminal verifier requires `ssh-keygen` and
+Git with SSH signing support.
+
 The dashboard is not at 1.0 yet because the API is still moving. Every release is in
 [CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** fetches the release, pulls or builds both images and
 restarts from a container that outlives the restart. A version is offered only once it has a release
@@ -244,7 +251,14 @@ when another drop-in such as `50-cloud-init.conf` would decide a setting once th
 the line), or when `sshd -T` cannot read the files as they are (or there is no sshd at all), so the check has
 nothing to compare. Name the
 commit, `rollback 98c9349`, when it cannot tell which one: `manage.sh version` and the transcript both
-show it. By hand, the same thing is:
+show it.
+
+**Before a manual rollback**, finish any pending key rotation. Manual image changes bypass
+the compatibility guard. Before moving to a version older than 0.10.0, run
+`sudo docker compose run --rm --no-deps -T backend --admin check-key-downgrade` with the
+rotation-aware image. Stop if it refuses. A rotated store needs a compatible backend.
+
+To switch the images and checkout by hand after those checks, run
 
 ```bash
 sudo docker image tag just-dashboard-backend:previous just-dashboard-backend:latest
@@ -271,7 +285,9 @@ cannot use it to send logs. If you leave it in place, delivery can resume when y
 
 A rollback leaves the database alone. Finish any pending [master key rotation](#rotate-the-master-key)
 first. After rotation, `manage.sh rollback` refuses a backend that cannot use the saved derivation
-key for passkeys and pending alerts. The terminal updater also checks that it can keep both images
+key for passkeys and pending alerts. If the first build fails before replacing the backend,
+identical image IDs let the previous checkout be restored without requiring a newer binary.
+The terminal updater also checks that it can keep both images
 for rollback before moving the checkout. If the data itself is wrong, restore a database copy with
 the **matching** key as [Updating](#updating) describes. Rotation removes generated pre-update copies.
 

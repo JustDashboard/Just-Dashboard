@@ -91,13 +91,13 @@ func TestLocateRefusesToGuessBetweenTwoInstalls(t *testing.T) {
 
 // The compose config_files label is compose's own record of which file made
 // the stack, and is right even where nothing would have guessed the name.
-func TestMultipleComposeFilesKeepLocalBuilds(t *testing.T) {
+func TestLocateRefusesToDropComposeOverrides(t *testing.T) {
 	dir := checkout(t)
 	list := lister(Sibling{Name: "jd", Service: "backend", Image: "just-dashboard-backend:latest",
 		WorkDir: dir, ConfigFiles: []string{filepath.Join(dir, "docker-compose.yml"), filepath.Join(dir, "custom.yml")}})
 	for _, explicit := range []string{"", dir} {
 		loc, err := Locate(t.Context(), explicit, "", list)
-		if err != nil || !loc.SourceOnly {
+		if err == nil || loc != nil || !strings.Contains(err.Error(), "multiple Compose files") {
 			t.Fatalf("explicit=%q got %+v, %v", explicit, loc, err)
 		}
 	}
@@ -112,12 +112,14 @@ func TestLocateUsesTheComposeFileTheStackWasMadeFrom(t *testing.T) {
 		Name: "jd", Service: "backend", Image: "just-dashboard-backend:latest",
 		WorkDir: dir, ConfigFiles: []string{filepath.Join(dir, "stack.yml")},
 	})
-	loc, err := Locate(context.Background(), "", "", list)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if loc.Compose != "stack.yml" {
-		t.Fatalf("compose file %q, want stack.yml", loc.Compose)
+	for _, explicit := range []string{"", dir} {
+		loc, err := Locate(context.Background(), explicit, "", list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loc.Compose != "stack.yml" {
+			t.Fatalf("compose file %q, want stack.yml", loc.Compose)
+		}
 	}
 }
 

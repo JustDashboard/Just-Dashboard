@@ -151,7 +151,6 @@ func (i *Installer) Start(ctx context.Context, loc *Location, req StartRequest) 
 		RequireTag:  req.RequireTag,
 		Dir:         loc.Dir,
 		Compose:     loc.Compose,
-		SourceOnly:  loc.SourceOnly,
 		Image:       loc.Image,
 		Container:   UpdaterContainer,
 		Health:      req.Health,
