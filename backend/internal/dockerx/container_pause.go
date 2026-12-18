@@ -33,31 +33,45 @@ func (c *Client) InspectPause(ctx context.Context, ref string) (PauseState, erro
 	return PauseState{ID: insp.ID, StartedAt: insp.State.StartedAt, Running: insp.State.Running, Paused: insp.State.Paused}, nil
 }
 
-// PauseChanged checks the daemon's recent events, including those while
-// this backend was down. An operator can unpause and pause the very same
-// process again without changing either its ID or StartedAt. A later event
-// rules out ownership. Docker's bounded history alone cannot establish it.
-func (c *Client) PauseChanged(ctx context.Context, id string, confirmed time.Time) (bool, error) {
+// PauseEvent returns a single uninterrupted pause. A later transition ends
+// ownership. An empty history proves nothing because the daemon evicts old
+// events, including the original pause, even while a writer stays frozen.
+func (c *Client) PauseEvent(ctx context.Context, id string, since time.Time) (time.Time, error) {
 	cli, err := c.api(ctx)
 	if err != nil {
-		return false, err
+		return time.Time{}, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Query from the start of the second to avoid losing the boundary
+	// event to timestamp rounding. Compare nanoseconds locally below.
 	msgs, errs := cli.Events(ctx, events.ListOptions{
-		Since: confirmed.UTC().Format(time.RFC3339Nano), Until: time.Now().UTC().Format(time.RFC3339Nano),
+		Since: since.Truncate(time.Second).UTC().Format(time.RFC3339Nano), Until: time.Now().UTC().Format(time.RFC3339Nano),
 		Filters: filters.NewArgs(filters.Arg("type", "container"), filters.Arg("container", id),
 			filters.Arg("event", "pause"), filters.Arg("event", "unpause")),
 	})
-	select {
-	case <-ctx.Done():
-		return false, ctx.Err()
-	case err := <-errs:
-		if errors.Is(err, io.EOF) {
-			return false, nil
+	var pause time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return time.Time{}, ctx.Err()
+		case err := <-errs:
+			if err != io.EOF {
+				return time.Time{}, err
+			}
+			if pause.IsZero() {
+				return time.Time{}, errors.New("Docker has no record of the original pause. Check the container manually before resuming it")
+			}
+			return pause, nil
+		case msg := <-msgs:
+			// Docker also matches container names by prefix.
+			if msg.Actor.ID != id || msg.TimeNano < since.UnixNano() || (msg.Action != "pause" && msg.Action != "unpause") {
+				continue
+			}
+			if msg.Action == "unpause" || !pause.IsZero() {
+				return time.Time{}, nil
+			}
+			pause = time.Unix(0, msg.TimeNano)
 		}
-		return false, err
-	case <-msgs:
-		return true, nil
 	}
 }

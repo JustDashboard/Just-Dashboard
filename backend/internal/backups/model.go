@@ -120,6 +120,7 @@ type Job struct {
 	// key, so the server is pinned again the next time it is reached.
 	ForgetHostKey bool       `json:"-"`
 	LastRun       *Run       `json:"lastRun,omitempty"`
+	LastFired     time.Time  `json:"-"` // latest dispatch of this installed schedule
 	NextRun       *time.Time `json:"nextRun,omitempty"`
 	// LastSuccessAt is when the newest successful artifact was taken, so a
 	// job whose last attempt failed still says when it was last protected.

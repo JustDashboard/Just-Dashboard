@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockStacks } from "./stacks-fixture"
+import { risen } from "./risen"
 
 /**
  * What a compose command run from the Stacks list says, and what it lets the
@@ -108,6 +109,7 @@ test("a stack mid-command keeps its verbs in place and takes no second one", asy
     await route.fallback()
   })
   await open(page)
+  await risen(page)
 
   const monitoring = row(page, "monitoring")
   const before = await monitoring.boundingBox()

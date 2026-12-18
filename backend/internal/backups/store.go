@@ -579,7 +579,14 @@ func (s *Store) scheduledJob(ctx context.Context, due schedule) (*Job, error) {
 }
 
 func (s *Store) startScheduledRun(ctx context.Context, due schedule) (int64, error) {
-	res, err := s.st.DB.ExecContext(ctx, `INSERT INTO backup_runs(job_id, started_at, status, trigger)
+	// A cancelled autocommit can report failure after the insert lands.
+	// Know the run ID before committing so every admitted run is finished.
+	tx, err := s.st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO backup_runs(job_id, started_at, status, trigger)
 		SELECT id, ?, 'running', 'schedule' FROM backup_jobs WHERE `+dueJob,
 		time.Now().Unix(), due.jobID, due.revision, due.expr)
 	if err != nil {
@@ -590,7 +597,14 @@ func (s *Store) startScheduledRun(ctx context.Context, due schedule) (int64, err
 	} else if n == 0 {
 		return 0, sql.ErrNoRows
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 func (s *Store) StartRun(ctx context.Context, jobID int64, trigger string) (int64, error) {

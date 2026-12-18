@@ -5581,6 +5581,10 @@
           "fresh": {
             "type": "boolean"
           },
+          "lastRunId": {
+            "format": "int64",
+            "type": "integer"
+          },
           "lastStatus": {
             "type": "string"
           },

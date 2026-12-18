@@ -320,7 +320,7 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 	}
 	if len(backupJobs) > 0 && s.modules.backupSched != nil {
 		// The dump list is part of the revision a cron callback must match.
-		s.modules.backupSched.Reload()
+		defer s.modules.backupSched.Reload()
 	}
 	s.modules.dbs.Close(id)
 	s.dbConns.forget(id)

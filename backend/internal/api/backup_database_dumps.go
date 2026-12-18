@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,12 +21,23 @@ type backupDatabaseDumper struct {
 	server *Server
 }
 
+// Hash the parsed target, excluding the DSN, passwords and display label.
+// Oracle normally dumps the session's own schema within the named service.
+func backupDatabaseSource(conn *dbConnection) string {
+	target := []string{string(conn.Driver), conn.Host, conn.Port, conn.Database}
+	if conn.Driver == dbx.DriverOracle {
+		target = append(target, conn.User)
+	}
+	endpoint, _ := json.Marshal(target)
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(endpoint))
+}
+
 func (d *backupDatabaseDumper) DescribeDatabase(ctx context.Context, id int64) (backups.DatabaseDescription, error) {
 	conn, dsn, err := d.server.dbConnRow(ctx, id)
 	if err != nil {
 		return backups.DatabaseDescription{}, errors.New("database connection was not found")
 	}
-	return backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: connectionDatabase(conn, dsn)}, nil
+	return backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: connectionDatabase(conn, dsn), SourceDigest: backupDatabaseSource(conn)}, nil
 }
 
 // connectionDatabase is the database a dump of the connection takes: the one
@@ -52,7 +65,7 @@ func (d *backupDatabaseDumper) DumpDatabase(ctx context.Context, id int64, direc
 		method = "built-in dump"
 	}
 	return backups.DatabaseDumpResult{
-		Description: backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: result.Database},
+		Description: backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: result.Database, SourceDigest: backupDatabaseSource(conn)},
 		Path:        result.Path, Method: method,
 	}, nil
 }

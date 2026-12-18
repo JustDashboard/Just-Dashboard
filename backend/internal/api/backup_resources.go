@@ -126,38 +126,71 @@ func (p *backupContainerPauser) InspectForPause(ctx context.Context, ref string)
 
 // Check ownership by the same ID that will be paused. A job saved before
 // the save check was introduced can still name the dashboard.
-func (p *backupContainerPauser) PauseContainer(ctx context.Context, id string) error {
+func (p *backupContainerPauser) PauseContainer(ctx context.Context, id, started string) (time.Time, error) {
 	own, err := p.own(ctx)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	if _, isOwn := own(id); isOwn {
-		return backups.ErrOwnContainer
+		return time.Time{}, backups.ErrOwnContainer
 	}
+	current, err := p.InspectForPause(ctx, id)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if current.ID != id || current.StartedAt != started {
+		return time.Time{}, errors.New("container restarted before pause, retry the backup")
+	}
+	if current.Paused {
+		return time.Time{}, backups.ErrAlreadyPaused
+	}
+	if !current.Running {
+		return time.Time{}, backups.ErrContainerStopped
+	}
+	before := time.Now()
 	err = p.docker.Lifecycle(ctx, id, dockerx.ActionPause, nil)
 	switch {
 	case cerrdefs.IsNotFound(err):
-		return backups.ErrContainerGone
+		return time.Time{}, backups.ErrContainerGone
 	case cerrdefs.IsConflict(err):
 		// The state can change between inspect and pause. Only an
 		// explicit refusal by Docker establishes that we own nothing.
 		msg := strings.ToLower(err.Error())
 		if strings.Contains(msg, "already paused") {
-			return backups.ErrAlreadyPaused
+			return time.Time{}, backups.ErrAlreadyPaused
 		}
 		if strings.Contains(msg, "is not running") {
-			return backups.ErrContainerStopped
+			return time.Time{}, backups.ErrContainerStopped
 		}
 	}
-	return err
+	if err != nil {
+		return time.Time{}, err
+	}
+	event, err := p.docker.PauseEvent(ctx, id, before)
+	if err == nil && event.IsZero() {
+		return time.Time{}, backups.ErrPauseChanged
+	}
+	return event, err
 }
 
-func (p *backupContainerPauser) UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error {
-	changed, err := p.docker.PauseChanged(ctx, id, confirmed)
+func (p *backupContainerPauser) WatchPause(id string, confirmed time.Time) backups.PauseWatch {
+	return p.docker.WatchPause(id, confirmed)
+}
+
+func (p *backupContainerPauser) UnpauseContainer(ctx context.Context, id string, confirmed time.Time, watch backups.PauseWatch) error {
+	var unchanged bool
+	var err error
+	if watch != nil {
+		unchanged, err = watch.Unchanged(ctx)
+	} else {
+		var event time.Time
+		event, err = p.docker.PauseEvent(ctx, id, confirmed)
+		unchanged = event.Equal(confirmed)
+	}
 	if err != nil {
 		return err
 	}
-	if changed {
+	if !unchanged {
 		return backups.ErrPauseChanged
 	}
 	return p.docker.Lifecycle(ctx, id, dockerx.ActionUnpause, nil)
@@ -210,6 +243,7 @@ type backupResource struct {
 	// mountpoint is that volume's mountpoint, which is not where its files
 	// are; empty for a plain volume and every other resource.
 	mountpoint string
+	dbSource   string
 }
 
 type backupSuggestion struct {
@@ -416,8 +450,8 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 			res := backupResource{
 				Kind: "database", ID: conn.Name, Name: conn.Name,
 				Detail:       string(conn.Driver) + " · " + firstNonEmpty(conn.Database, conn.Host),
-				ConnectionID: conn.ID,
-				Suggest:      backupSuggestion{Name: "Database " + conn.Name, DatabaseDumps: []int64{conn.ID}},
+				ConnectionID: conn.ID, dbSource: backupDatabaseSource(conn),
+				Suggest: backupSuggestion{Name: "Database " + conn.Name, DatabaseDumps: []int64{conn.ID}},
 			}
 			// A SQLite connection is also a file, and a job that snapshots
 			// that file protects it as well as a dump would.
@@ -535,12 +569,23 @@ func readBackupCoverage(ctx context.Context, store *backups.Store, resources []b
 	var requests []backups.CoverageRequest
 	for i := range resources {
 		res := &resources[i]
-		coverResource(res, jobs)
+		// Resolve bind volumes just like a job source. A parent directory
+		// archive takes the symlink itself without following it to the data.
+		match := *res
+		if res.Kind == "volume" && len(res.Paths) > 0 {
+			path, err := store.ResolveSource(res.Paths[0])
+			if err != nil {
+				continue
+			}
+			match.Paths = []string{path}
+		}
+		coverResource(&match, jobs)
+		res.Configured, res.CoveredBy, res.EmptyBy = match.Configured, match.CoveredBy, match.EmptyBy
 		for j := range res.CoveredBy {
 			c := &res.CoveredBy[j]
 			if c.job.Stored.Runs > 0 {
 				requests = append(requests, backups.CoverageRequest{
-					Job: c.job, Paths: res.Paths, ConnectionID: c.dumpID, Evidence: &c.CoverageEvidence,
+					Job: c.job, Paths: match.Paths, ConnectionID: c.dumpID, SourceDigest: res.dbSource, Evidence: &c.CoverageEvidence,
 				})
 			}
 		}
@@ -625,7 +670,9 @@ func (c backupCoverer) state(now time.Time) string {
 		if !ok {
 			return "invalid_schedule"
 		}
-		if now.After(due) {
+		// An @every timer counts from installation. A manual backup does
+		// not move its next firing or forgive a subsequent missed dispatch.
+		if now.After(due) || c.job.LastFired.After(*anchor) {
 			if last != nil && last.Status == backups.StatusRunning {
 				return "running"
 			}
@@ -633,6 +680,8 @@ func (c backupCoverer) state(now time.Time) string {
 		}
 	}
 	switch {
+	case c.job.NextRun == nil:
+		return "schedule_pending"
 	case c.LastBackupAt == nil:
 		return "configured"
 	case c.RestoreVerified:

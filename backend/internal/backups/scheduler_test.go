@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"modernc.org/sqlite"
 )
 
 func TestNextScheduledReadsTheSchedulersOwnZone(t *testing.T) {
@@ -218,4 +220,39 @@ func TestSchedulerIsIndependentOfTheSavingRequest(t *testing.T) {
 		t.Fatalf("a canceled request left its schedule installed: %+v", s.Status())
 	}
 	runJob(t, s.runner, paused)
+}
+
+func TestSchedulerCancellationDuringAdmissionCommit(t *testing.T) {
+	store, s, job := scheduledFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	store.st.DB.SetMaxOpenConns(1)
+	conn, err := store.st.DB.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = conn.Raw(func(driver any) error {
+		driver.(sqlite.HookRegisterer).RegisterCommitHook(func() int32 {
+			if ctx.Err() == nil {
+				cancel()
+				// Give the driver's cancellation goroutine time to interrupt
+				// an autocommit while SQLite finishes its disk write.
+				time.Sleep(12 * time.Millisecond)
+			}
+			return 0
+		})
+		return nil
+	})
+	conn.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.fire(ctx, schedule{job.ID, job.Revision, job.Schedule})
+	if ctx.Err() == nil {
+		t.Fatal("the admission commit did not run")
+	}
+	run, readErr := store.LastRun(t.Context(), job.ID)
+	if err != nil || readErr != nil || run.Status == StatusRunning {
+		t.Fatalf("lost admitted run: %+v %v %v", run, readErr, err)
+	}
 }

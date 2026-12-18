@@ -304,7 +304,7 @@ func TestTheDashboardsOwnContainersAreNeverPaused(t *testing.T) {
 
 	// A run of a job saved before leaves the container running.
 	pauser := &backupContainerPauser{docker: s.modules.docker, own: s.dashboardsOwnContainers}
-	if err := pauser.PauseContainer(t.Context(), "just-dashboard-caddy-1"); err != backups.ErrOwnContainer {
+	if _, err := pauser.PauseContainer(t.Context(), "just-dashboard-caddy-1", ""); err != backups.ErrOwnContainer {
 		t.Fatalf("a run paused the proxy: %v", err)
 	}
 

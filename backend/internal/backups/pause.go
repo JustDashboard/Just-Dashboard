@@ -19,9 +19,17 @@ type PauseTarget struct {
 // resolve that reference again.
 type ContainerPauser interface {
 	InspectForPause(ctx context.Context, ref string) (PauseTarget, error)
-	PauseContainer(ctx context.Context, id string) error
-	UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error
+	PauseContainer(ctx context.Context, id, started string) (time.Time, error)
+	WatchPause(id string, confirmed time.Time) PauseWatch
+	UnpauseContainer(ctx context.Context, id string, confirmed time.Time, watch PauseWatch) error
 	RecordContainerAction(ctx context.Context, runID int64, id, action string, err error)
+}
+
+// PauseWatch is scoped to a live capture. Restart recovery has only the
+// durable event recorded when Docker acknowledged the pause.
+type PauseWatch interface {
+	Unchanged(context.Context) (bool, error)
+	Close()
 }
 
 func (r *Runner) WithContainerPauser(pauser ContainerPauser) *Runner {
@@ -42,6 +50,7 @@ type containerPause struct {
 	// Zero is an intent, never authority to resume. Docker might have
 	// rejected the request because somebody paused the container first.
 	confirmed int64
+	watch     PauseWatch
 }
 
 // withPausedContainers installs cleanup before each mutation, including the
@@ -54,6 +63,14 @@ func (r *Runner) withPausedContainers(ctx context.Context, runID int64, names []
 	if r.pauser == nil {
 		return ErrPauseUnavailable
 	}
+	r.mu.Lock()
+	r.capturing[runID] = true
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		delete(r.capturing, runID)
+		r.mu.Unlock()
+	}()
 	seen := make(map[string]bool)
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
@@ -88,6 +105,9 @@ func (r *Runner) withPausedContainers(ctx context.Context, runID int64, names []
 			if released {
 				return
 			}
+			if p.watch != nil {
+				defer p.watch.Close()
+			}
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 			defer cancel()
 			note, resumeErr := r.resumeContainer(cleanup, p, true)
@@ -108,6 +128,7 @@ func (r *Runner) withPausedContainers(ctx context.Context, runID int64, names []
 			}
 			continue
 		}
+		p.watch = r.pauser.WatchPause(p.id, time.Unix(0, p.confirmed))
 		manifest.PausedContainers = append(manifest.PausedContainers, name)
 		fmt.Fprintf(log, "paused %s for the archive step (%s)\n", name, p.id)
 	}
@@ -154,14 +175,21 @@ func (r *Runner) takePause(ctx context.Context, p *containerPause, alreadyPaused
 	// Give it time to answer, and record a success even if the run timed out.
 	pauseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	err := r.pauser.PauseContainer(pauseCtx, p.id)
+	event, err := r.pauser.PauseContainer(pauseCtx, p.id, p.started)
 	defer r.pauser.RecordContainerAction(ctx, p.runID, p.id, "pause", err)
 	if err != nil {
 		return err
 	}
+	current, err := r.pauser.InspectForPause(pauseCtx, p.id)
+	if err != nil {
+		return fmt.Errorf("inspect paused container: %v", err)
+	}
+	if current.ID != p.id || current.StartedAt != p.started || !current.Paused || event.IsZero() {
+		return errors.New("container changed during pause, cannot confirm ownership")
+	}
 	// Keep the in-memory proof even if SQLite fails. The deferred resume
 	// still owns this pause and no archive may begin without durable proof.
-	p.confirmed = time.Now().UnixNano()
+	p.confirmed = event.UnixNano()
 	writeCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer stop()
 	res, err := r.store.st.DB.ExecContext(writeCtx, `UPDATE backup_container_pauses SET confirmed_ns=?

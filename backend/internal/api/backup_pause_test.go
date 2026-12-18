@@ -22,7 +22,8 @@ import (
 // name is reassigned during pause, before the next inspect or mutation.
 func TestBackupPauseDockerIdentityAndRecovery(t *testing.T) {
 	id, other, own := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
-	var paused, failResume, manual atomic.Bool
+	var paused, failResume, manual, evicted, checkpointOnly atomic.Bool
+	var event atomic.Int64
 	var resumes atomic.Int32
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -55,17 +56,28 @@ func TestBackupPauseDockerIdentityAndRecovery(t *testing.T) {
 			}
 			fmt.Fprintf(w, `{"Id":%q,"State":{"StartedAt":"2026-11-01T01:02:03.123456789Z","Running":true,"Paused":%t}}`, ref, ref == other || (ref == id && paused.Load()))
 		case path == "/containers/"+id+"/pause" && req.Method == http.MethodPost:
+			event.Store(time.Now().UnixNano())
 			if paused.Swap(true) {
 				t.Error("double pause")
 			}
 			w.WriteHeader(http.StatusNoContent)
 		case strings.HasSuffix(path, "/events"):
 			q := req.URL.Query()
-			if q.Get("since") == "" || q.Get("until") == "" || !strings.Contains(q.Get("filters"), id) {
+			if q.Get("since") == "" || q.Get("until") == "" || (q.Get("filters") != "" && !strings.Contains(q.Get("filters"), id)) {
 				t.Errorf("unbounded or misdirected event check: %s", req.URL)
 			}
+			fmt.Fprintf(w, `{"Type":"container","Action":"unpause","Actor":{"ID":%q},"timeNano":%d}`, other, event.Load())
+			if evicted.Load() {
+				return
+			}
+			if !checkpointOnly.Load() {
+				fmt.Fprintf(w, `{"Type":"container","Action":"pause","Actor":{"ID":%q},"timeNano":%d}`, id, event.Load())
+			}
+			if q.Get("filters") == "" {
+				fmt.Fprintf(w, `{"Type":"container","Action":"exec_die","Actor":{"ID":%q},"timeNano":%d}`, other, event.Load()+1)
+			}
 			if manual.Load() {
-				fmt.Fprintf(w, `{"Type":"container","Action":"unpause","Actor":{"ID":%q}}`, id)
+				fmt.Fprintf(w, `{"Type":"container","Action":"unpause","Actor":{"ID":%q},"timeNano":%d}`, id, event.Load()+2)
 			}
 		case path == "/containers/"+id+"/unpause" && req.Method == http.MethodPost:
 			resumes.Add(1)
@@ -114,10 +126,30 @@ func TestBackupPauseDockerIdentityAndRecovery(t *testing.T) {
 	}
 	// An operator unpaused and paused the same process again before the
 	// next start. StartedAt did not change, but Docker recorded the action.
-	manual.Store(true)
 	failResume.Store(false)
+	evicted.Store(true)
+	if err := r.RecoverInterruptedRuns(t.Context()); err == nil || !strings.Contains(err.Error(), "manually") || !paused.Load() || resumes.Load() != 2 {
+		t.Fatalf("accepted evicted history: %v", err)
+	}
+	evicted.Store(false)
+	manual.Store(true)
 	if err := r.RecoverInterruptedRuns(t.Context()); err != nil || !paused.Load() || resumes.Load() != 2 {
 		t.Fatalf("resumed an operator's newer pause: %v", err)
+	}
+
+	// A failed first resume can retry from its final overlapping event
+	// even when the original pause has since fallen out of the buffer.
+	paused.Store(false)
+	manual.Store(false)
+	failResume.Store(true)
+	run, err = r.Execute(t.Context(), job.ID, "manual")
+	if err != nil || run.Status != backups.StatusFailed || !paused.Load() || resumes.Load() != 3 {
+		t.Fatalf("expected failed first resume: %+v %v", run, err)
+	}
+	failResume.Store(false)
+	checkpointOnly.Store(true)
+	if err := r.RecoverInterruptedRuns(t.Context()); err != nil || paused.Load() || resumes.Load() != 4 {
+		t.Fatalf("lost final checkpoint on retry: %v", err)
 	}
 }
 
@@ -170,8 +202,13 @@ func TestLiveBackupContainerResumeAfterInterruption(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		before := time.Now()
 		change(dockerx.ActionPause)
-		confirmed := time.Now().UnixNano()
+		event, err := s.modules.docker.PauseEvent(ctx, id, before)
+		if err != nil || event.IsZero() {
+			t.Fatalf("pause event: %v %v", event, err)
+		}
+		confirmed := event.UnixNano()
 		state, err := s.modules.docker.InspectPause(ctx, id)
 		if err != nil || !state.Paused {
 			t.Fatalf("pause fixture: %+v %v", state, err)
