@@ -398,15 +398,6 @@ export function driftSorted(rows: DriftRow[]) {
     .map(({ row }) => row)
 }
 
-/** The worst status in a set of rows: what a domain's wire says. */
-export function driftWorst(rows: Pick<DriftRow, "status">[]): DriftStatus | undefined {
-  return rows.reduce<DriftStatus | undefined>(
-    (worst, row) =>
-      worst === undefined || driftSeverity(row.status) < driftSeverity(worst) ? row.status : worst,
-    undefined,
-  )
-}
-
 /**
  * The one sentence at the end of the identity line. A failed refresh is
  * said before anything the stale evidence says, and a configuration that

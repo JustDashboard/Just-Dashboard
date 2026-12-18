@@ -33,7 +33,7 @@ per browser under `just-dashboard.motion` (`lib/themes.ts`), and the document's 
 puts the attribute back before the first paint, so a paused page never starts moving. Everything
 that asks about reduced motion gets the same answer from it: Tailwind's `motion-reduce:` and
 `motion-safe:` are custom variants in `globals.css` that answer to the media query and to the
-attribute; a picture reads `useMotionHeld`; a component that renders differently when motion is
+attribute. A component that renders differently when motion is
 reduced reads `useReducedMotion` from `motion-pause.ts`, which follows both answers while it is on
 screen (the motion library's hook of that name reads once at mount, and ESLint refuses it); and the
 motion library's own answer is written from `motion-pause.ts` (paused, or the system setting). The

@@ -16,9 +16,9 @@ import { MOTION_PAUSED, MOTION_STORAGE_KEY } from "@/lib/themes"
  * - the stylesheet, which collapses every animation and transition under it
  *   exactly as it does under `prefers-reduced-motion`, and whose
  *   `motion-reduce:` and `motion-safe:` variants answer to both (globals.css);
- * - script that decides its own motion: `useMotionHeld` for the wires, and
- *   `useReducedMotion` below for every component that renders differently
- *   when motion is reduced. It follows both answers while the component is on
+ * - script that decides its own motion. Components use `useReducedMotion`
+ *   below to render differently when motion is reduced. The hook follows both
+ *   answers while the component is on
  *   screen, where the motion library's hook of the same name reads its answer
  *   once, when the component mounts, so a conversation open when the switch
  *   was turned kept easing after its newest line (ESLint refuses the

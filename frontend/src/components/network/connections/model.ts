@@ -11,7 +11,6 @@ import type { Peer } from "@/lib/types"
 /** The list's view in the address bar and its tab's session: retained across visits to an address. */
 export const CONNECTIONS_FILTER_KEY = "security.connections.filters"
 export const CONNECTIONS_FILTER_DEFAULTS = { q: "", scope: "all", when: "live", hour: "" }
-export type ConnectionsFilters = typeof CONNECTIONS_FILTER_DEFAULTS
 
 /** An address's two views: what it holds now, and what socket history kept of one hour. */
 export const ADDRESS_TABS = ["live", "past"] as const

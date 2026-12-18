@@ -158,16 +158,3 @@ export function kindLabel(link: Pick<NetworkLink, "kind" | "vlanId" | "vni">) {
 export function carrying(link: Pick<NetworkLink, "rxRate" | "txRate">) {
   return link.rxRate + link.txRate >= 1024
 }
-
-/**
- * How long a pulse takes to cross a wire for a device's throughput: a second
- * and a half at a hundred megabytes a second, four seconds near idle, so a
- * busy link is seen to be busier before a figure is read. Logarithmic, since
- * the range is eight orders of magnitude and a linear one would leave every
- * wire but the uplink's looking idle.
- */
-export function pulseDuration(bytesPerSecond: number) {
-  if (bytesPerSecond <= 1024) return 4
-  const scale = Math.min(Math.log10(bytesPerSecond / 1024) / 5, 1)
-  return Number((4 - scale * 2.5).toFixed(2))
-}

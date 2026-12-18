@@ -118,8 +118,8 @@ where the 127.0.0.1 link still reaches it. The button opens a popover that says 
 this server's alone and offers **Share on tailnet** (an administrator), says Tailscale is not running (and
 that an SSH tunnel still works), or, once shared, gives the tailnet address as a plain link (same tab,
 as links are) with **Stop sharing**. A shared port wears a link glyph. The shares are one poll for the
-whole page (`useTailnetShares`, key `/docker/tailnet-shares`). A Compose stack's service table
-(`PortLink`) drops the link on a loopback port seen from elsewhere and leaves the offer to the container.
+whole page (`useTailnetShares`, key `/docker/tailnet-shares`). A Compose stack's service table shows published ports
+as labels in `stack-services-table.tsx`. Sharing is offered on the container.
 
 ## Verification
 

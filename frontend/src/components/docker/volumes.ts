@@ -57,9 +57,6 @@ export const STANDING_COLOR: Record<Standing, string> = {
   anonymous: "color-mix(in oklab, var(--muted-foreground) 45%, transparent)",
 }
 
-/** The Volumes span's hue on the Docker overview's disk bar, so a size reads as its share of it. */
-export const VOLUME_HUE = "var(--chart-5)"
-
 const UP = new Set(["running", "restarting", "paused"])
 
 export function composeProject(volume: Pick<VolumeDetail, "labels">): string | undefined {
@@ -430,7 +427,6 @@ export function pruneShare(volumes: VolumeDetail[]) {
 
 /** A volume's views, the first the one its page opens on. */
 export const VOLUME_TABS = ["overview", "files", "configuration"] as const
-export type VolumeTab = (typeof VOLUME_TABS)[number]
 
 /** A volume's own page, opened on one of its views. */
 export function volumeHref(name: string, tab?: string): string {
