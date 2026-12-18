@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
+import { comparisonAddress, comparisonHref } from "../components/deploy/comparison-address"
+import { queryAround } from "../components/deploy/logs-model"
 import { KEPT_QUERY, SIGNED_IN_SECTIONS, returnAfterSignIn, signInAddress } from "./sign-in-return"
 
 describe("the page a signed-out browser asked for survives signing in", () => {
@@ -149,6 +151,26 @@ describe("deployment evidence survives both steps of signing in", () => {
     const login = new URL(signInAddress(path), "https://dashboard.example")
     return returnAfterSignIn(login.searchParams.get("next"))
   }
+
+  test("the comparison menu and traffic alert still open the same evidence", () => {
+    const address = { projectId: 7, environmentId: 12, fromReleaseId: 19, releaseId: 20, runId: 84 }
+    const comparison = new URL(roundTrip(comparisonHref(address)), "https://dashboard.example")
+    expect(comparisonAddress(comparison.pathname.split("/")[2], comparison.searchParams)).toEqual(
+      address,
+    )
+
+    // The exact path and query emitted in traffic_alerts_test.go.
+    const path = "/deploy/1/logs?moment=2026-09-19T03%3A12%3A00Z&view=requests"
+    const target = new URL(roundTrip(path), "https://dashboard.example")
+    expect(target.pathname).toBe("/deploy/1/logs")
+    expect(target.searchParams.get("view")).toBe("requests")
+    expect(
+      queryAround(target.searchParams.get("moment"), Date.parse("2026-09-20T00:00:00Z")),
+    ).toMatchObject({
+      since: "2026-09-19T02:42:00.000Z",
+      until: "2026-09-19T03:42:00.000Z",
+    })
+  })
 
   test("only a valid release pair survives, optionally with the run", () => {
     const pair = "environment=2&from=17&to=18"
