@@ -85,16 +85,31 @@ func (r rotation) run(ctx context.Context) error {
 			}
 			fmt.Fprintln(r.out, "Resuming the pending rotation.")
 		} else {
+			// The checkout may be on a different filesystem. Detect missing
+			// anonymous-file support there before committing to the new key.
+			for _, dir := range []string{r.data, r.install} {
+				f, err := anonymousFile(dir)
+				if err != nil {
+					return err
+				}
+				f.Close()
+			}
+		}
+		copies, err := recoveryDir(r.data, !resume)
+		if err != nil {
+			return err
+		}
+		defer copies.Close()
+		if !resume {
 			var key [32]byte
 			if _, err := rand.Read(key[:]); err != nil {
 				return err
 			}
 			p = pending{Key: hex.EncodeToString(key[:]), Before: before, PreviousKeyHash: auth.HashToken(strings.ToLower(r.key)), Inode: inode}
-			copyPath, err := snapshot(ctx, conn, r.data)
+			p.Copy, err = snapshot(ctx, conn, copies)
 			if err != nil {
 				return err
 			}
-			p.Copy = filepath.Base(copyPath)
 		}
 		after := bytes.Clone(env)
 		copy(after[offset:], p.Key)
@@ -103,12 +118,13 @@ func (r rotation) run(ctx context.Context) error {
 			return errors.New("pending rotation key or configuration changed")
 		}
 		p.After = digest
-		copyPath := filepath.Join(r.data, p.Copy)
+		copyPath := filepath.Join(pinnedDir(copies), p.Copy)
+		displayPath := filepath.Join(copies.Name(), p.Copy)
 		if r.dry {
 			defer os.Remove(copyPath)
-			fmt.Fprintf(r.out, "Dry run on temporary copy %q.\n", copyPath)
+			fmt.Fprintf(r.out, "Dry run on temporary copy %q.\n", displayPath)
 		} else {
-			fmt.Fprintf(r.out, "Recovery copy %q requires the previous master key. Keep that key separately. Delete the copy after verifying the new installation and its first fresh backup.\n", copyPath)
+			fmt.Fprintf(r.out, "Recovery copy %q requires the previous master key. Keep that key separately. Delete the copy after verifying the new installation and its first fresh backup.\n", displayPath)
 		}
 		copyHash, err := checkCopy(ctx, copyPath)
 		if err != nil || resume && p.CopyHash != copyHash {
@@ -145,7 +161,7 @@ func (r rotation) run(ctx context.Context) error {
 			}
 		}
 		if r.dry {
-			if err := cleanup(ctx, r.data, r.install, p.PreviousKeyHash, true, r.out); err != nil {
+			if err := cleanup(ctx, r.data, r.install, p, true, r.out); err != nil {
 				return err
 			}
 			fmt.Fprintln(r.out, "Dry run verified. No change committed.")
@@ -167,7 +183,7 @@ func (r rotation) run(ctx context.Context) error {
 		if err := conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done); err != nil || busy != 0 || frames != 0 || done != 0 {
 			return errors.New("WAL truncation failed; rerun rotate-master-key")
 		}
-		if err := cleanup(ctx, r.data, r.install, p.PreviousKeyHash, false, r.out); err != nil {
+		if err := cleanup(ctx, r.data, r.install, p, false, r.out); err != nil {
 			return err
 		}
 		if err := r.step("cleanup"); err != nil {
@@ -213,9 +229,13 @@ func (r rotation) change(ctx context.Context, conn *sql.Conn, path string, p pen
 		return err
 	}
 	if !resume {
-		if err = publish(path, raw); err != nil {
+		if err = r.publish(path, raw, "journal-written"); err != nil {
 			return err
 		}
+	} else if err = syncDir(r.data); err != nil {
+		// A previous process may have linked the journal but died before
+		// syncing its directory. COMMIT must never outrun the journal.
+		return err
 	}
 	if disk, err := readFile(path, true); err != nil || !bytes.Equal(disk, raw) {
 		return errors.New("could not verify the staged key before commit")

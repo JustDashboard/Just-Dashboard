@@ -389,6 +389,45 @@ func TestWipeDeletesDataAndKeyButNotBackupsUnlessAsked(t *testing.T) {
 	}
 }
 
+func TestWipeRecognizesStagedConfigurations(t *testing.T) {
+	store, run, host := fixture(t, ModeWipe, false)
+	remove := []string{".env.master-key-recovery-123.db.pending", ".jd-rotation-987", ".env.jd-restore-243", ".jd-ports-345", ".env.backup.1700000000"}
+	keep := []string{".env.backup.1", ".env.backup.20261218", ".env.backup.personal", ".env.jd-port-previous-mine",
+		".env.master-key-recovery-abc.db.pending", ".env.master-key-recovery-123.db.pending.old",
+		".jd-rotation-123.old", ".jd-rotation-4294967296", ".jd-ports-01", ".env.jd-restore-notes"}
+	content := []byte("JD_MASTER_KEY=" + strings.Repeat("ab", 32) + "\n")
+	for _, name := range append(remove, keep...) {
+		if err := os.WriteFile(host.Path(filepath.Join(run.Dir, name)), content, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := host.Path(filepath.Join(run.Dir, ".jd-rotation-456"))
+	if err := os.Symlink(".env.backup.personal", link); err != nil {
+		t.Fatal(err)
+	}
+	notes := host.Path(filepath.Join(run.Dir, ".jd-rotation-123"))
+	if err := os.WriteFile(notes, []byte("unrelated notes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := carryOut(t.Context(), store, run, &out, host); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range remove {
+		if exists(host.Path(filepath.Join(run.Dir, name))) {
+			t.Errorf("wipe left %s behind", name)
+		}
+	}
+	for _, name := range keep {
+		if !exists(host.Path(filepath.Join(run.Dir, name))) {
+			t.Errorf("wipe removed %s", name)
+		}
+	}
+	if !exists(link) || !exists(notes) || !strings.Contains(out.String(), "ambiguous backup name") {
+		t.Fatal("wipe removed an unrelated entry or missed the backup warning")
+	}
+}
+
 // A stack that will not come down is put back up, and the run fails without
 // deleting anything.
 func TestFailedStopStartsTheDashboardAgain(t *testing.T) {

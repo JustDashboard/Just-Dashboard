@@ -76,10 +76,41 @@ func singleFile(info os.FileInfo) bool {
 	return info.Mode().IsRegular() && info.Sys().(*syscall.Stat_t).Nlink == 1
 }
 
+// The suggested dashboard backup excludes pre-update. Even an interrupted
+// snapshot must start there, under a name the updater's vpsd-* prune ignores.
+func recoveryDir(data string, create bool) (*os.File, error) {
+	dir := filepath.Join(data, "pre-update")
+	if create {
+		if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+			return nil, err
+		}
+		// The directory may also be from a previous attempt killed after mkdir.
+		if err := syncDir(data); err != nil {
+			return nil, err
+		}
+	}
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || info.Mode().Perm()&0077 != 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		f.Close()
+		return nil, errors.New("expected a private pre-update directory owned by the rotation user")
+	}
+	return f, nil
+}
+
+// SQLite reopens the copy by path. Keep that path relative to the directory
+// we checked even if the pre-update entry is replaced with a symlink.
+func pinnedDir(dir *os.File) string {
+	return fmt.Sprintf("/proc/self/fd/%d", dir.Fd())
+}
+
 // Use the online backup API so that recovery keeps even implicit rowids,
 // including changes that exist only in the WAL.
-func snapshot(ctx context.Context, conn *sql.Conn, dir string) (string, error) {
-	file, err := os.CreateTemp(dir, "master-key-recovery-*.db")
+func snapshot(ctx context.Context, conn *sql.Conn, dir *os.File) (string, error) {
+	file, err := os.CreateTemp(pinnedDir(dir), "master-key-recovery-*.db")
 	if err != nil {
 		return "", err
 	}
@@ -99,11 +130,11 @@ func snapshot(ctx context.Context, conn *sql.Conn, dir string) (string, error) {
 		}
 		return errors.Join(err, backup.Finish())
 	})
-	if err != nil || file.Sync() != nil || syncDir(dir) != nil {
+	if err != nil || file.Sync() != nil || dir.Sync() != nil {
 		os.Remove(path)
 		return "", errors.New("cannot make a durable recovery copy; check free space")
 	}
-	return path, nil
+	return filepath.Base(path), nil
 }
 
 func checkCopy(ctx context.Context, path string) (string, error) {

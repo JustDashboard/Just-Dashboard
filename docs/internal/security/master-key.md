@@ -28,7 +28,8 @@ There is no list, and a list kept by hand would be wrong. What is known:
 - The queued alert envelope and the Compose job record, including saved output and audit context,
   are sealed. Reopening a queued alert also depends on preserving the subject derivation above.
 - Some never rest: a passkey challenge is sealed and opened again within minutes.
-- Copies of the store hold them too: `JD_DATA_DIR/pre-update/vpsd-*.db` from each update, a store
+- Copies of the store hold them too: `JD_DATA_DIR/pre-update/vpsd-*.db` from each update,
+  `pre-update/master-key-recovery-*.db` from rotations, a store
   moved to `set-aside/`, and every backup of the dashboard itself, on this server and wherever its
   jobs send them. A backup restores only with the key it was made under.
 - So do pages of `vpsd.db` that SQLite has freed and not reused, and the `-wal`.
@@ -46,14 +47,16 @@ kept the data, until the first start under the same key removes it; and the back
 environment, which `docker inspect` prints. Every role reads all but the last through the Files page
 ([what a role is](invariants.md#what-a-role-is-and-what-it-is-not)).
 
-Settings also uses `.env.jd-previous`, `.env.jd-tmp` and temporary restore files. The
+Settings also uses `.env.jd-previous`, `.env.jd-tmp` and temporary restore files. During rotation,
+`JD_DATA_DIR/master-key.pending` and the checkout's `.env.master-key-recovery-<number>.db.pending`
+hold the new key until the handoff finishes. The
 [operator procedure](../../guides/administration.md#rotate-the-master-key) covers these copies,
 the previous container environment, the recovery file and backups.
 
 ## Offline rotation
 
 Use `scripts/manage.sh rotate-master-key` from the installation checkout. Only the root CLI
-runs `internal/keyrotation`. Replacing the key by hand leaves stored secrets unreadable.
+runs the rotation. Replacing the key by hand leaves stored secrets unreadable.
 An account holder could already have copied those secrets. See [SECURITY.md](../../../SECURITY.md#when-someone-who-had-an-account-should-no-longer-be-trusted).
 
 The ten conditions for a rotation (SEC-07) are enforced as follows.
@@ -66,8 +69,12 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
    descriptor stay open through cleanup. Closing another descriptor for the live file could
    silently release the lock.
 2. **Check a recovery copy.** The locked connection uses SQLite's backup API to include
-   committed WAL frames in a new private `master-key-recovery-<number>.db`. Sync the file
-   and directory, reopen it independently, check integrity and dashboard tables, and bind
+   committed WAL frames in a new private `pre-update/master-key-recovery-<number>.db`.
+   Open the private directory without following a link, check its owner and pin it for
+   creation, verification and rehearsal. Sync its entry in the data directory, then the
+   file and its directory. Even an interrupted copy starts inside the suggested dashboard
+   backup's exclusion. Update pruning only considers `vpsd-*.db`. Reopen the copy
+   independently, check integrity and dashboard tables, and bind
    the copy's SHA-256 to any pending handoff. The CLI names the copy and when to delete it.
 3. **Discover mechanically.** Enumerate all application tables with `pragma_table_list`,
    including `WITHOUT ROWID` tables. Use an unshadowed rowid alias or the ordered primary
@@ -109,7 +116,13 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
    A normal open refuses a pending rotation. The next real invocation checks those
    bindings. If the pending key opens the saved seed the transaction committed. Otherwise
    the original configuration must still match and the transaction runs again with the
-   staged key. After commit, sync a private replacement next to `.env`, check the original
+   staged key. Both filesystems must support Linux `O_TMPFILE`, checked before a new
+   rotation and during rehearsal. Write and sync the journal and replacement configuration
+   in unnamed files. A kill before `linkat` leaves no directory entry, even mid-write.
+   Link each file directly to its one pending name without overwriting an existing entry.
+   Where `AT_EMPTY_PATH` requires privileges the container lacks, link through the
+   open file's `/proc/self/fd` entry. A retry syncs the journal directory again before commit.
+   After commit, sync a private replacement next to `.env`, check the original
    bytes again, rename and sync the checkout. A retry accepts either exact configuration.
    After cleanup the installed environment must still match the committed replacement.
    Keep the journal on a mismatch. Only a completed handoff removes it and syncs the data directory.
@@ -118,11 +131,15 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
 8. **Retire old copies.** Run `VACUUM` and verify `wal_checkpoint(TRUNCATE)`. Cleanup only
    considers regular, single-link files. It checks generated configuration names and the
    previous key's fingerprint, and exact updater names plus the dashboard schema in
-   `pre-update/`. Unrecognized candidates are reported. The named recovery file, earlier
+   `pre-update/`. For a leftover private rotation stage containing the new key,
+   require the entire file to match the verified replacement. Only a ten-digit
+   Unix timestamp no later than now qualifies as an
+   installer backup suffix. Report ambiguous names for manual inspection. A wipe also
+   checks staged configurations, including older `.jd-rotation-<number>` files, for
+   a master key assignment before removal. The named recovery file, earlier
    recovery files, operator copies, `set-aside/`, snapshots and backup archives require
-   operator attention. A crash during a private temporary write can leave a
-   `.jd-rotation-*` file. Never promise physical erasure. A new backup of the rotated
-   database is the first the old master key cannot open. Old dashboard backups require
+   operator attention. Never promise physical erasure. A new backup of the rotated
+   database with the suggested exclusions leaves out the recovery copies. Old dashboard backups require
    their original key. The archive encryption identity remains unchanged.
 9. **Rehearse.** `--dry-run` takes the same lock and verifies the copy, runs the complete
    transaction on that copy, prints the counts and cleanup candidates, rolls back and

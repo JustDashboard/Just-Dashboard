@@ -28,10 +28,16 @@ func TestExclusiveProofAndSnapshot(t *testing.T) {
 	}
 	st.Close()
 	err = offline(ctx, dir, func(conn *sql.Conn) error {
-		path, err := snapshot(ctx, conn, dir)
+		copies, err := recoveryDir(dir, true)
 		if err != nil {
 			return err
 		}
+		defer copies.Close()
+		name, err := snapshot(ctx, conn, copies)
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, "pre-update", name)
 		if _, err = checkCopy(ctx, path); err != nil {
 			return err
 		}

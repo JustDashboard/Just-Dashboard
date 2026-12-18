@@ -74,7 +74,7 @@ func TestRotateNestedValuesAndDryRun(t *testing.T) {
 	if envKey(t, r) != r.key || !strings.Contains(report.String(), `"settings"  4`) || !strings.Contains(report.String(), `name"  4`) {
 		t.Fatal("unexpected dry run totals or .env changed")
 	}
-	copies, _ := filepath.Glob(filepath.Join(r.data, "master-key-*"))
+	copies, _ := filepath.Glob(filepath.Join(r.data, "pre-update", "master-key-*"))
 	if len(copies) != 0 {
 		t.Fatal("dry run left recovery files")
 	}
@@ -145,7 +145,7 @@ func TestRotateNestedValuesAndDryRun(t *testing.T) {
 	if _, err = old.Open(obj["x"]); err == nil {
 		t.Fatal("old key opened rotated secret")
 	}
-	copies, _ = filepath.Glob(filepath.Join(r.data, "master-key-recovery-*.db"))
+	copies, _ = filepath.Glob(filepath.Join(r.data, "pre-update", "master-key-recovery-*.db"))
 	if len(copies) != 1 || !strings.Contains(report.String(), copies[0]) {
 		t.Fatal("missing recovery path")
 	}
@@ -178,7 +178,7 @@ func TestRotationCrashProcess(t *testing.T) {
 }
 
 func TestInterruptedRotationResumesWithStagedKey(t *testing.T) {
-	for _, point := range []string{"copy", "stage", "commit", "env-staged", "rename", "cleanup"} {
+	for _, point := range []string{"copy", "journal-written", "stage", "commit", "env-written", "env-staged", "rename", "cleanup"} {
 		t.Run(point, func(t *testing.T) {
 			r, st, _ := fixture(t)
 			must(t, st.Close())
@@ -188,8 +188,14 @@ func TestInterruptedRotationResumesWithStagedKey(t *testing.T) {
 			if out, err := cmd.CombinedOutput(); !errors.As(err, &exit) || exit.ExitCode() != 42 {
 				t.Fatalf("interruption not reached: %v %s", err, out)
 			}
+			copies, err := filepath.Glob(filepath.Join(r.data, "pre-update", "master-key-recovery-*.db"))
+			must(t, err)
+			if len(copies) != 1 {
+				t.Fatal("missing recovery copy in the backup exclusion")
+			}
 			var journal pending
-			if point != "copy" {
+			published := point != "copy" && point != "journal-written"
+			if published {
 				raw, err := readFile(filepath.Join(r.data, store.RotationPending), true)
 				must(t, err)
 				must(t, json.Unmarshal(raw, &journal))
@@ -197,14 +203,18 @@ func TestInterruptedRotationResumesWithStagedKey(t *testing.T) {
 					opened.Close()
 					t.Fatal("server started with pending rotation")
 				}
+			} else if _, err := os.Lstat(filepath.Join(r.data, store.RotationPending)); !os.IsNotExist(err) {
+				t.Fatal("journal visible before publication")
 			}
+			checkRotationFiles(t, r, point == "env-staged")
 			r.key = envKey(t, r)
 			must(t, r.run(t.Context()))
+			checkRotationFiles(t, r, false)
 			key := envKey(t, r)
-			if point != "copy" && key != journal.Key {
+			if published && key != journal.Key {
 				t.Fatal("resumption generated a third key")
 			}
-			st, err := store.Open(r.data)
+			st, err = store.Open(r.data)
 			must(t, err)
 			defer st.Close()
 			var n int
@@ -220,6 +230,70 @@ func TestInterruptedRotationResumesWithStagedKey(t *testing.T) {
 				t.Fatal("lost secret")
 			}
 		})
+	}
+}
+
+func checkRotationFiles(t *testing.T, r rotation, staged bool) {
+	t.Helper()
+	for _, dir := range []string{r.data, filepath.Join(r.data, "pre-update"), r.install} {
+		entries, err := os.ReadDir(dir)
+		must(t, err)
+		for _, e := range entries {
+			name := e.Name()
+			if strings.HasPrefix(name, ".jd-rotation-") || dir == r.data && recoveryName.MatchString(name) {
+				t.Fatalf("unexpected rotation file %s in %s", name, dir)
+			}
+			if dir == r.install && name != ".env" && !(staged && strings.HasSuffix(name, ".db.pending")) {
+				t.Fatalf("unexpected configuration copy %s", name)
+			}
+		}
+	}
+}
+
+func TestPublishRefusesExistingEntry(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, store.RotationPending)
+	target := filepath.Join(dir, "other")
+	must(t, os.WriteFile(target, []byte("unchanged"), 0600))
+	must(t, os.Symlink(target, path))
+	for _, name := range []string{target, path} {
+		if err := (rotation{}).publish(name, []byte("replacement"), "journal-written"); !os.IsExist(err) {
+			t.Fatalf("existing entry was not refused: %v", err)
+		}
+	}
+	if got, err := os.Readlink(path); err != nil || got != target {
+		t.Fatal("replaced the symlink")
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "unchanged" {
+		t.Fatal("overwrote an unrelated file")
+	}
+}
+
+func TestCleanupRecognizesOnlyExactReplacementStages(t *testing.T) {
+	r, st, _ := fixture(t)
+	must(t, st.Close())
+	stage := filepath.Join(r.install, ".jd-rotation-1337")
+	other := filepath.Join(r.install, ".jd-rotation-1338")
+	operator := filepath.Join(r.install, ".env.backup.1700000000")
+	r.interrupt = func(step string) error {
+		if step == "rename" {
+			// Simulate a file left by a previous writer, alongside two
+			// files which happen to contain the new key.
+			env, err := readFile(filepath.Join(r.install, ".env"), true)
+			must(t, err)
+			must(t, os.WriteFile(stage, env, 0600))
+			must(t, os.WriteFile(other, append(env, '\n'), 0600))
+			must(t, os.WriteFile(operator, env, 0600))
+		}
+		return nil
+	}
+	must(t, r.run(t.Context()))
+	if _, err := os.Lstat(stage); !os.IsNotExist(err) {
+		t.Fatal("left an exact staged replacement behind")
+	}
+	for _, path := range []string{other, operator} {
+		_, err := os.Lstat(path)
+		must(t, err)
 	}
 }
 
@@ -267,6 +341,10 @@ func TestCleanupIsBoundedAndOnlyAfterCommit(t *testing.T) {
 	must(t, os.WriteFile(copy, image, 0600))
 	owned = append(owned, copy)
 	keep := []string{filepath.Join(r.install, ".env.backup.mine"), filepath.Join(r.install, ".env.jd-port-previous-personal"), filepath.Join(pre, "vpsd-custom.db"), filepath.Join(pre, "vpsd-test-20261010T140000Z.db")}
+	ambiguous := []string{".env.backup.1", ".env.backup.20261218", ".env.backup.9999999999"}
+	for _, name := range ambiguous {
+		keep = append(keep, filepath.Join(r.install, name))
+	}
 	for _, path := range keep {
 		must(t, os.WriteFile(path, config, 0600))
 	}
@@ -277,6 +355,8 @@ func TestCleanupIsBoundedAndOnlyAfterCommit(t *testing.T) {
 	mixed := filepath.Join(r.install, ".env.backup.1234567894")
 	must(t, os.WriteFile(mixed, append(append(config, '\n'), oldConfig...), 0600))
 	keep = append(keep, foreign, link, mixed)
+	var report strings.Builder
+	r.out = &report
 	r.dry = true
 	must(t, r.run(t.Context()))
 	for _, path := range owned {
@@ -284,7 +364,13 @@ func TestCleanupIsBoundedAndOnlyAfterCommit(t *testing.T) {
 		must(t, err)
 	}
 	r.dry = false
+	report.Reset()
 	must(t, r.run(t.Context()))
+	for _, name := range ambiguous {
+		if !strings.Contains(report.String(), "Skipped ambiguous backup name \""+filepath.Join(r.install, name)+"\"") {
+			t.Errorf("missing warning for %s", name)
+		}
+	}
 	for _, path := range owned {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatal("generated copy left behind")
@@ -325,10 +411,52 @@ func TestRefuseWrongKeyAndAlteredRecovery(t *testing.T) {
 	var p pending
 	must(t, json.Unmarshal(raw, &p))
 	r.interrupt = nil
-	must(t, os.Truncate(filepath.Join(r.data, p.Copy), 64))
+	must(t, os.Truncate(filepath.Join(r.data, "pre-update", p.Copy), 64))
 	if err := r.run(t.Context()); err == nil || envKey(t, r) != original {
 		t.Fatal("unverified resumption")
 	}
+}
+
+func TestRecoveryRefusesRedirectedOrPublicDirectory(t *testing.T) {
+	r, st, _ := fixture(t)
+	must(t, st.Close())
+	dir := filepath.Join(r.data, "pre-update")
+	outside := t.TempDir()
+	must(t, os.Symlink(outside, dir))
+	if err := r.run(t.Context()); err == nil {
+		t.Fatal("accepted a symlink for recovery")
+	}
+	entries, err := os.ReadDir(outside)
+	must(t, err)
+	if len(entries) != 0 {
+		t.Fatal("wrote outside the excluded directory")
+	}
+	must(t, os.Remove(dir))
+	must(t, os.Mkdir(dir, 0700))
+	must(t, os.Chmod(dir, 0755))
+	if err := r.run(t.Context()); err == nil {
+		t.Fatal("accepted a public recovery directory")
+	}
+	must(t, os.Chmod(dir, 0700))
+	interrupted := errors.New("interrupted")
+	r.interrupt = func(step string) error {
+		if step == "commit" {
+			return interrupted
+		}
+		return nil
+	}
+	if !errors.Is(r.run(t.Context()), interrupted) {
+		t.Fatal("missed interruption after commit")
+	}
+	r.interrupt = nil
+	must(t, os.Rename(dir, dir+".moved"))
+	must(t, os.Symlink(dir+".moved", dir))
+	if err := r.run(t.Context()); err == nil || envKey(t, r) != r.key {
+		t.Fatal("followed a symlink to resume a rotation")
+	}
+	must(t, os.Remove(dir))
+	must(t, os.Rename(dir+".moved", dir))
+	must(t, r.run(t.Context()))
 }
 
 func TestRejectAmbiguousOrIndirectAssignment(t *testing.T) {
