@@ -92,6 +92,19 @@ func TestAnAccountChangeIsToldOnceWithNoRecovery(t *testing.T) {
 	current = accountSnapshot()
 	current.Keys = []string{"ubuntu SHA256:new laptop"}
 	h.now = h.now.Add(time.Minute)
+	observe := h.a.observe
+	h.a.observe = func(ctx context.Context, rules []hostAlertRule, now time.Time) map[int64]hostAlertReading {
+		readings := observe(ctx, rules, now)
+		if _, err := h.a.UpdateRule(ctx, rules[0].ID, hostAlertWrite{Kind: hostAlertAccountChanged}); err != nil {
+			t.Fatal(err)
+		}
+		return readings
+	}
+	h.evaluate(t)
+	h.a.observe = observe
+	if raw, _, err := h.s.Store.Setting(t.Context(), accountBaselineSetting); err != nil || strings.Contains(raw, "laptop") || len(h.sent) != 0 {
+		t.Fatalf("stale revision consumed account change: %v", err)
+	}
 	rejectAlertQueue(t, h.s, func() {
 		view := h.evaluate(t)
 		raw, ok, err := h.s.Store.Setting(t.Context(), accountBaselineSetting)

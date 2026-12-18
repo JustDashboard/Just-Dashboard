@@ -67,6 +67,7 @@ func (d *NotificationDispatcher) QueueAlert(ctx context.Context, tx *sql.Tx, env
 // After a long outage a page saying something is down may be actively
 // misleading. The retry count alone cannot bound the age across a restart.
 const alertDeliveryLifetime = 30 * time.Minute
+const alertSendBudget = 15 * time.Second
 
 type alertDelivery struct {
 	id, channelID, historyID, deliveryID int64
@@ -107,11 +108,19 @@ func (d *NotificationDispatcher) DispatchAlerts(ctx context.Context) {
 		d.warn(0, "alert delivery lookup failed", err)
 		return
 	}
+	// Leave enough time for a complete provider attempt. A busy database
+	// or a slow earlier channel must not consume the last retry of the next.
+	deadline, _ := ctx.Deadline()
+	claim, stop := context.WithDeadline(ctx, deadline.Add(-alertSendBudget))
+	defer stop()
 	for _, id := range ids {
-		if ctx.Err() != nil {
+		if claim.Err() != nil {
 			return
 		}
-		item, err := d.claimAlert(ctx, id)
+		item, err := d.claimAlert(claim, id)
+		if err != nil && claim.Err() != nil {
+			return
+		}
 		if err != nil {
 			d.warn(0, "alert delivery claim failed", err)
 			continue
@@ -243,7 +252,7 @@ func (a *alertDelivery) current(ctx context.Context, tx *sql.Tx, revision int64)
 }
 
 func (d *NotificationDispatcher) sendAlert(ctx context.Context, a *alertDelivery) error {
-	send, cancel := context.WithTimeout(ctx, 15*time.Second)
+	send, cancel := context.WithTimeout(ctx, alertSendBudget)
 	// Redirects could carry a private alert or custom headers outside the
 	// destination the operator authorized.
 	client := &http.Client{Timeout: 10 * time.Second}

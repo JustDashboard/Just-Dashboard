@@ -1190,7 +1190,14 @@ func (a *dbAlerts) UpdateRule(ctx context.Context, id int64, in dbAlertWrite, ki
 		return nil, err
 	}
 	channels, _ := json.Marshal(rule.Channels)
-	if _, err := a.db.ExecContext(ctx, `UPDATE db_alert_rules SET connection_id=?, kind=?, threshold=?, minutes=?,
+	// Publish the new revision with its state reset. An evaluator must
+	// never attribute an old firing to the new terms.
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE db_alert_rules SET connection_id=?, kind=?, threshold=?, minutes=?,
 		cooldown_minutes=?, notify_recovery=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=?`,
 		rule.ConnectionID, rule.Kind, rule.Threshold, rule.Minutes, rule.CooldownMinutes, boolInt(rule.NotifyRecovery),
 		string(channels), boolInt(rule.Enabled), a.now().UTC().Unix(), id); err != nil {
@@ -1200,9 +1207,12 @@ func (a *dbAlerts) UpdateRule(ctx context.Context, id int64, in dbAlertWrite, ki
 		(rule.ConnectionID == nil || *rule.ConnectionID == *current.ConnectionID)
 	if !rule.Enabled || rule.Kind != current.Kind || rule.Threshold != current.Threshold ||
 		rule.Minutes != current.Minutes || !sameConn {
-		if _, err := a.db.ExecContext(ctx, `DELETE FROM db_alert_state WHERE rule_id=?`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM db_alert_state WHERE rule_id=?`, id); err != nil {
 			return nil, err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return a.rule(ctx, id)
 }

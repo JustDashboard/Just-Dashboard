@@ -325,7 +325,11 @@ Deleting a channel cascades to its queue and attempt history. A mute cancels out
 across an unmute. A send already in progress can finish.
 
 The claim records a pending attempt and a five-minute lease. Provider I/O runs outside the transaction
-with a 15-second deadline and a ten-second default HTTP timeout. Queued requests refuse redirects.
+with a 15-second deadline and a ten-second default HTTP timeout. Only claim a message while
+that full budget remains. SMTP delivery is complete when the relay accepts DATA, even if it then
+closes the connection before QUIT. Queued requests refuse redirects. Rule edits commit their
+state reset with the revision. A changed set of account rules during a reading leaves the baseline
+and events for a fresh pass.
 A failure schedules that recipient again after one minute, then five minutes. A stale claim counts as
 an interrupted attempt. No claim starts a fourth attempt or sends an alert aged 30 minutes or more.
 Completion records just the outcome and response class. It removes the sealed message on success

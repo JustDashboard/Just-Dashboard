@@ -1341,7 +1341,10 @@ func sendSMTPMail(ctx context.Context, cfg NotificationConfig, body []byte) erro
 	if err := writer.Close(); err != nil {
 		return err
 	}
-	return client.Quit()
+	// Closing DATA read the relay's acceptance. A connection loss during
+	// QUIT must not turn that acknowledgement into another delivery.
+	_ = client.Quit()
+	return nil
 }
 
 // NotificationDispatcher turns engine run transitions into channel deliveries.
