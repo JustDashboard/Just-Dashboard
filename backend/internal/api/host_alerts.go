@@ -859,6 +859,22 @@ func (a *hostAlerts) CreateRule(ctx context.Context, in hostAlertWrite) (*hostAl
 	return a.rule(ctx, id)
 }
 
+var errAlertRuleChanged = errors.New("this alert rule changed while you were editing it. Reload and try again")
+
+// Channel and database validation can read from the same pool, so do it
+// outside the write transaction. Only reset state if the rule we compared
+// against is still current. All three evaluators use the same guard.
+func checkAlertRuleUpdate(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return errAlertRuleChanged
+	}
+	return err
+}
+
 func (a *hostAlerts) UpdateRule(ctx context.Context, id int64, in hostAlertWrite) (*hostAlertRule, error) {
 	current, err := a.rule(ctx, id)
 	if err != nil {
@@ -895,8 +911,8 @@ func (a *hostAlerts) UpdateRule(ctx context.Context, id int64, in hostAlertWrite
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE host_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, watch_from=?, updated_at=? WHERE id=?`,
-		in.Kind, string(params), string(channels), boolInt(enabled), watchFrom, now, id); err != nil {
+	if err := checkAlertRuleUpdate(tx.ExecContext(ctx, `UPDATE host_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, watch_from=?, updated_at=? WHERE id=? AND revision=?`,
+		in.Kind, string(params), string(channels), boolInt(enabled), watchFrom, now, id, current.revision)); err != nil {
 		return nil, err
 	}
 	if restart {
@@ -937,7 +953,7 @@ func (a *hostAlerts) SetMuted(ctx context.Context, ruleID int64, subject string,
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE host_alert_state SET muted=? WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
+	res, err := tx.ExecContext(ctx, `UPDATE host_alert_state SET muted=?, mute_revision=mute_revision+1 WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
 	if err != nil {
 		return err
 	}
@@ -1021,7 +1037,7 @@ type hostAlertEvent struct {
 
 func (a *hostAlerts) History(ctx context.Context, limit int) ([]hostAlertEvent, error) {
 	rows, err := a.db.QueryContext(ctx, `SELECT id, rule_id, kind, subject, label, event, detail, delivered, failed, muted, test, created_at,
-		(SELECT count(*) FROM deploy_alert_outbox WHERE source='host' AND history_id=host_alert_events.id) FROM host_alert_events ORDER BY id DESC LIMIT ?`, limit)
+		(SELECT count(*) FROM deploy_alert_outbox WHERE source='host' AND cancelled=0 AND history_id=host_alert_events.id) FROM host_alert_events ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}

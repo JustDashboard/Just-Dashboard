@@ -1351,6 +1351,7 @@ func sendSMTPMail(ctx context.Context, cfg NotificationConfig, body []byte) erro
 // It is the RunObserver that makes failed and cancelled runs reach the same
 // audience as successful ones.
 type NotificationDispatcher struct {
+	alerts  alertDispatch
 	store   *AutomationStore
 	runs    *OrchestrationStore
 	baseURL func() string
@@ -1359,7 +1360,10 @@ type NotificationDispatcher struct {
 }
 
 func NewNotificationDispatcher(store *AutomationStore, runs *OrchestrationStore, baseURL func() string, log *slog.Logger) *NotificationDispatcher {
-	return &NotificationDispatcher{store: store, runs: runs, baseURL: baseURL, log: log}
+	return &NotificationDispatcher{
+		store: store, runs: runs, baseURL: baseURL, log: log,
+		alerts: alertDispatch{slots: make(chan struct{}, alertConcurrency)},
+	}
 }
 
 // WithHTTPClient replaces the delivery client, for tests.

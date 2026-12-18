@@ -651,8 +651,8 @@ func (a *proxyAlerts) UpdateRule(ctx context.Context, id int64, in proxyAlertWri
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE proxy_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=?`,
-		in.Kind, string(params), string(channels), boolInt(enabled), a.now().UTC().Unix(), id); err != nil {
+	if err := checkAlertRuleUpdate(tx.ExecContext(ctx, `UPDATE proxy_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=? AND revision=?`,
+		in.Kind, string(params), string(channels), boolInt(enabled), a.now().UTC().Unix(), id, current.revision)); err != nil {
 		return nil, err
 	}
 	// A rule with new terms, or one paused, starts over: what it was firing
@@ -705,7 +705,7 @@ func (a *proxyAlerts) SetMuted(ctx context.Context, ruleID int64, subject string
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE proxy_alert_state SET muted=? WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
+	res, err := tx.ExecContext(ctx, `UPDATE proxy_alert_state SET muted=?, mute_revision=mute_revision+1 WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
 	if err != nil {
 		return err
 	}
@@ -786,7 +786,7 @@ func unixTime(seconds int64) *time.Time {
 
 func (a *proxyAlerts) History(ctx context.Context, limit int) ([]proxyAlertEvent, error) {
 	rows, err := a.db.QueryContext(ctx, `SELECT id, rule_id, kind, subject, level, label, event, detail, delivered, failed, muted, created_at,
-		(SELECT count(*) FROM deploy_alert_outbox WHERE source='proxy' AND history_id=proxy_alert_events.id) FROM proxy_alert_events ORDER BY id DESC LIMIT ?`, limit)
+		(SELECT count(*) FROM deploy_alert_outbox WHERE source='proxy' AND cancelled=0 AND history_id=proxy_alert_events.id) FROM proxy_alert_events ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}

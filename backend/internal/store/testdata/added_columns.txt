@@ -40,6 +40,7 @@ db_connections read_only
 db_query_history error
 db_query_history rows_affected
 db_saved_queries updated_at
+deploy_alert_outbox rule_id
 deploy_database_bindings detail
 deploy_database_networks network_id
 deploy_drafts adoption_enc
@@ -104,6 +105,7 @@ deploy_traffic_alerts revision
 deploy_variable_revisions copied_from_environment
 deploy_variable_revisions value_mode
 docker_stack_deployments other_configs
+host_alert_state mute_revision
 hub_link_commands report_tries
 hub_link_commands reported_at
 hub_link_commands result
@@ -152,6 +154,7 @@ metric_samples tcp_rtt_p90_ms
 metric_samples tcp_timewait
 network_vpn_clients client_routes
 proxy_alert_rules revision
+proxy_alert_state mute_revision
 remote_desktop_computers gfx
 remote_desktop_computers stream_host_id
 sessions auth_method

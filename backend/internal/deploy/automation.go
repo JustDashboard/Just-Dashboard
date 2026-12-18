@@ -1874,12 +1874,11 @@ func (s *AutomationStore) UpdateNotificationChannel(ctx context.Context, id int6
 // SetNotificationChannelEnabled pauses or resumes a channel without touching
 // its configuration or credentials.
 func (s *AutomationStore) SetNotificationChannelEnabled(ctx context.Context, id int64, enabled bool) (*NotificationChannel, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET revision=revision+(enabled<>?),enabled=?,updated_at=? WHERE id=?`, boolInt(enabled), boolInt(enabled), s.now().UTC().Unix(), id)
-	if err != nil {
+	// An UPDATE of updated_at also marks an edit for older binaries.
+	// Leave a channel already in the requested state untouched.
+	if _, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET revision=revision+1,enabled=?,updated_at=? WHERE id=? AND enabled<>?`,
+		boolInt(enabled), s.now().UTC().Unix(), id, boolInt(enabled)); err != nil {
 		return nil, err
-	}
-	if changed, _ := result.RowsAffected(); changed != 1 {
-		return nil, ErrTriggerNotFound
 	}
 	return s.notificationChannel(ctx, id)
 }

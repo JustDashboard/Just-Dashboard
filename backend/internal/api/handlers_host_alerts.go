@@ -100,6 +100,8 @@ func (s *Server) handleHostAlerts(w http.ResponseWriter, r *http.Request) error 
 
 func mapHostAlertError(err error) error {
 	switch {
+	case errors.Is(err, errAlertRuleChanged):
+		return httpx.Err(http.StatusConflict, "revision_conflict", err.Error())
 	case errors.Is(err, errHostAlertNotFound):
 		return httpx.Err(http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, errHostAlertInvalid):

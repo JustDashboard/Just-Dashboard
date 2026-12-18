@@ -2053,7 +2053,8 @@ rule, paused or not, by the rules it reads again just before it makes any.
   (the newest thousand, with how many channels were told and what was kept back and why) are new
   tables; rules and events of a forgotten connection go with it. A rule's `revision` moves on every
   edit and a pass writes a subject only while the revision it read still holds, so an edit made while
-  a pass was deciding is never overwritten and nothing decided on its old terms is told. An edit to
+  a pass was deciding is never overwritten and nothing decided on its old terms is told. A competing
+  edit that loses the revision check during validation returns 409 `revision_conflict`. An edit to
   the kind, the line, the minutes or the database, or a pause, starts the rule over; its channels,
   cooldown and recovery setting do not.
 - **The messages.** `database.alert.firing` and `database.alert.recovered` carry a `database` block

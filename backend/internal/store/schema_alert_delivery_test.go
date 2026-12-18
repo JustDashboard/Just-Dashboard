@@ -48,3 +48,115 @@ func TestAlertDeliveryUpgradePreservesExistingAttempts(t *testing.T) {
 		}
 	}
 }
+
+// Upgrade the tables a rollback can still edit, then open the retained file
+// without store.Open. These are the actual 0.9.27 writes, including their
+// same-second updated_at values. No new-binary callback runs on that handle.
+func TestAlertDeliveryLegacyEditsAfterUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, DatabaseFile)
+	openLegacy := func() *sql.DB {
+		t.Helper()
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	db := openLegacy()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`
+		CREATE TABLE deploy_notification_channels(id INTEGER PRIMARY KEY, name TEXT, url TEXT, target TEXT,
+			headers_enc TEXT, config_enc TEXT, secret_enc TEXT, events TEXT, enabled INTEGER, updated_at INTEGER);
+		CREATE TABLE host_alert_state(rule_id INTEGER, subject TEXT, muted INTEGER DEFAULT 0);
+		CREATE TABLE proxy_alert_state(rule_id INTEGER, subject TEXT, level TEXT, muted INTEGER DEFAULT 0, notified_at INTEGER);
+		CREATE TABLE proxy_alert_rules(id INTEGER PRIMARY KEY, kind TEXT, params TEXT, channels TEXT,
+			enabled INTEGER, updated_at INTEGER);
+		CREATE TABLE deploy_traffic_alerts(id INTEGER PRIMARY KEY, project_id INTEGER, kind TEXT, threshold REAL,
+			window_minutes INTEGER, channels TEXT, enabled INTEGER, state TEXT, state_since INTEGER,
+			observed REAL, checked_at INTEGER, fired_at INTEGER, updated_at INTEGER);
+		INSERT INTO deploy_notification_channels(id,name,enabled,updated_at) VALUES(1,'ops',1,10);
+		INSERT INTO proxy_alert_rules(id,enabled,updated_at) VALUES(1,1,10);
+		INSERT INTO deploy_traffic_alerts(id,project_id,enabled,updated_at) VALUES(1,7,1,10);`)
+	db.Close()
+	for range 2 {
+		st, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.Close()
+	}
+	db = openLegacy()
+	defer db.Close()
+	exec(`
+		INSERT INTO host_alert_rules(id,kind,created_at,updated_at) VALUES(1,'cpu_high',1,10);
+		INSERT INTO host_alert_state(rule_id,subject) VALUES(1,'a'),(1,'b');
+		INSERT INTO proxy_alert_state(rule_id,subject,level) VALUES(1,'a','7'),(1,'a','21'),(1,'b','7');
+		INSERT INTO host_alert_events(id,rule_id,kind,subject,event,created_at)
+			VALUES(1,1,'cpu_high','a','firing',1),(2,1,'cpu_high','b','firing',1);
+		INSERT INTO proxy_alert_events(id,rule_id,kind,subject,level,event,created_at)
+			VALUES(1,1,'cert_expiring','a','7','firing',1),(2,1,'cert_expiring','b','7','firing',1);`)
+	queue := func(source string, history int) {
+		t.Helper()
+		exec(`INSERT INTO deploy_alert_outbox(channel_id,channel_revision,source,history_id,rule_id,rule_revision,
+			subject_key,envelope_enc,created_at,due_at)
+			SELECT 1,revision,?,?,1,1,randomblob(32),'sealed',10,500 FROM deploy_notification_channels`, source, history)
+	}
+	check := func(channel, proxy, traffic, left int) {
+		t.Helper()
+		var c, p, tr, n int
+		err := db.QueryRow(`SELECT (SELECT revision FROM deploy_notification_channels),
+			(SELECT revision FROM proxy_alert_rules), (SELECT revision FROM deploy_traffic_alerts),
+			(SELECT COUNT(*) FROM deploy_alert_outbox)`).Scan(&c, &p, &tr, &n)
+		if err != nil || c != channel || p != proxy || tr != traffic || n != left {
+			t.Fatalf("revisions channel=%d proxy=%d traffic=%d queued=%d: %v", c, p, tr, n, err)
+		}
+	}
+	for _, source := range []string{"host", "proxy"} {
+		queue(source, 1)
+		queue(source, 2)
+		queue(source, 3) // already pruned, so a legacy mute must fail closed
+	}
+	queue("traffic", 0)
+	for _, column := range []string{"secret_enc", "config_enc", "headers_enc"} {
+		exec("UPDATE deploy_notification_channels SET "+column+"=? WHERE id=?", "resealed", 1)
+	}
+	exec(`UPDATE deploy_traffic_alerts SET state=?, observed=?, checked_at=?, state_since=?, fired_at=? WHERE id=?`,
+		"firing", 1, 10, 10, 10, 1)
+	exec(`UPDATE proxy_alert_state SET notified_at=? WHERE rule_id=? AND subject=? AND level=?`, 10, 1, "a", "7")
+	check(1, 1, 1, 7)
+	for _, muted := range []int{1, 0} {
+		exec(`UPDATE host_alert_state SET muted=? WHERE rule_id=? AND subject=?`, muted, 1, "a")
+		exec(`UPDATE proxy_alert_state SET muted=? WHERE rule_id=? AND subject=?`, muted, 1, "a")
+	}
+	check(1, 1, 1, 3)
+	var wrong int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM deploy_alert_outbox WHERE history_id IN (1,3)`).Scan(&wrong); err != nil || wrong != 0 {
+		t.Fatalf("mute cancelled the wrong subject: %d, %v", wrong, err)
+	}
+	exec(`UPDATE proxy_alert_rules SET kind=?, params=?, channels=?, enabled=?, updated_at=? WHERE id=?`,
+		"cert_expired", "{}", "[1]", 1, 10, 1)
+	check(1, 2, 1, 2)
+	exec(`UPDATE deploy_traffic_alerts SET kind=?, threshold=?, window_minutes=?, channels=?, enabled=?, state=?, state_since=0, observed=0, updated_at=? WHERE id=? AND project_id=?`,
+		"error_rate", 5, 10, "[1]", 1, "ok", 10, 1, 7)
+	check(1, 2, 2, 1)
+	exec(`UPDATE deploy_notification_channels SET name=?,url=?,target=?,headers_enc=?,config_enc=?,events=?,enabled=?,updated_at=? WHERE id=?`,
+		"ops", "https://replacement.invalid", "", "headers", "config", "[]", 1, 10, 1)
+	check(2, 2, 2, 0)
+	queue("host", 2)
+	exec(`UPDATE deploy_notification_channels SET secret_enc=?,updated_at=? WHERE id=?`, "replacement", 10, 1)
+	check(3, 2, 2, 0)
+	queue("host", 2)
+	for _, enabled := range []int{0, 1} {
+		exec(`UPDATE deploy_notification_channels SET enabled=?,updated_at=? WHERE id=?`, enabled, 10, 1)
+	}
+	check(5, 2, 2, 0)
+	// A modern edit must not double-increment or act like a legacy edit.
+	exec(`UPDATE deploy_notification_channels SET revision=revision+1, updated_at=? WHERE id=?`, 10, 1)
+	check(6, 2, 2, 0)
+}

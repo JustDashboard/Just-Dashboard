@@ -1369,6 +1369,7 @@ CREATE TABLE IF NOT EXISTS deploy_alert_outbox (
   channel_revision INTEGER NOT NULL,
   source           TEXT NOT NULL,
   history_id       INTEGER NOT NULL,
+  rule_id          INTEGER NOT NULL DEFAULT 0,
   rule_revision    INTEGER NOT NULL,
   subject_key      BLOB NOT NULL,
   envelope_enc     TEXT NOT NULL,
@@ -1382,7 +1383,7 @@ CREATE INDEX IF NOT EXISTS idx_alert_outbox_due ON deploy_alert_outbox(due_at, i
 CREATE INDEX IF NOT EXISTS idx_alert_outbox_subject ON deploy_alert_outbox(subject_key, channel_id, id);
 CREATE INDEX IF NOT EXISTS idx_alert_outbox_history ON deploy_alert_outbox(source, history_id);
 
--- Like watched_domains, proxy rules need to exist before applyAddedColumns.
+-- Like watched_domains, proxy rules and state must exist before applyAddedColumns.
 CREATE TABLE IF NOT EXISTS proxy_alert_rules (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     kind       TEXT NOT NULL,
@@ -1392,6 +1393,30 @@ CREATE TABLE IF NOT EXISTS proxy_alert_rules (
     enabled    INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
+);
+
+-- Proxy alerts. A rule is a kind (certificate expiring, engine down, ...)
+-- with its parameters and the notification channels it tells; channels = '[]'
+-- tells every enabled one. A state row is one subject the rule watches — a
+-- certificate's path, the engine's unit, an upstream, a watched endpoint, a
+-- site — at one level (a certificate crosses 21, then 7 days): firing_since
+-- is 0 while the subject is fine, notified_at is when its firing was told and
+-- recovered_at when its recovery was. seen counts the passes in a row that
+-- found it firing, for the kinds that must hold before they are told. muted
+-- keeps a subject's messages back while its state is still followed.
+CREATE TABLE IF NOT EXISTS proxy_alert_state (
+    rule_id      INTEGER NOT NULL,
+    subject      TEXT NOT NULL,
+    level        TEXT NOT NULL,
+    label        TEXT NOT NULL DEFAULT '',
+    detail       TEXT NOT NULL DEFAULT '',
+    seen         INTEGER NOT NULL DEFAULT 0,
+    firing_since INTEGER NOT NULL DEFAULT 0,
+    notified_at  INTEGER NOT NULL DEFAULT 0,
+    recovered_at INTEGER NOT NULL DEFAULT 0,
+    muted        INTEGER NOT NULL DEFAULT 0,
+    mute_revision INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (rule_id, subject, level)
 );
 
 CREATE TABLE IF NOT EXISTS deploy_traffic_alerts (
@@ -1807,7 +1832,7 @@ CREATE TABLE IF NOT EXISTS docker_compose_jobs (
 // them in schema makes an upgrade fail before the ALTERs can add those columns
 // to a 0.6.6 deploy_runs table; a fresh database reaches the same final shape
 // through this second block.
-const postColumnSchema = hubRestoreSchema + `
+const postColumnSchema = hubRestoreSchema + alertDeliveryTriggers + `
 CREATE TRIGGER IF NOT EXISTS deploy_run_source_revision_immutable
 BEFORE UPDATE OF source_revision ON deploy_runs
 BEGIN
@@ -1981,9 +2006,12 @@ var addedColumns = []struct{ table, column, spec string }{
 	// Alert work must still belong to the same rule and destination at
 	// dispatch. The legacy run-zero attempt sequence stays unique across
 	// messages, while the page numbers attempts within each alert.
+	{"deploy_alert_outbox", "rule_id", "INTEGER NOT NULL DEFAULT 0"},
 	{"deploy_notification_channels", "revision", "INTEGER NOT NULL DEFAULT 1"},
 	{"deploy_traffic_alerts", "revision", "INTEGER NOT NULL DEFAULT 1"},
 	{"proxy_alert_rules", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"host_alert_state", "mute_revision", "INTEGER NOT NULL DEFAULT 0"},
+	{"proxy_alert_state", "mute_revision", "INTEGER NOT NULL DEFAULT 0"},
 	{"deploy_notification_deliveries", "alert_delivery_id", "INTEGER NOT NULL DEFAULT 0"},
 	{"deploy_notification_deliveries", "alert_attempt", "INTEGER NOT NULL DEFAULT 0"},
 	// Commit statuses default on: an environment that already deploys from

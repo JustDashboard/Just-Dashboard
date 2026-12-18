@@ -98,6 +98,8 @@ func mapDBAlertError(err error) error {
 	switch {
 	case errors.As(err, &api):
 		return err
+	case errors.Is(err, errAlertRuleChanged):
+		return httpx.Err(http.StatusConflict, "revision_conflict", err.Error())
 	case errors.Is(err, errDBAlertNotFound):
 		return httpx.Err(http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, errDBAlertInvalid):

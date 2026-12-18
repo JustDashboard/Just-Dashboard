@@ -1197,10 +1197,10 @@ func (a *dbAlerts) UpdateRule(ctx context.Context, id int64, in dbAlertWrite, ki
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE db_alert_rules SET connection_id=?, kind=?, threshold=?, minutes=?,
-		cooldown_minutes=?, notify_recovery=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=?`,
+	if err := checkAlertRuleUpdate(tx.ExecContext(ctx, `UPDATE db_alert_rules SET connection_id=?, kind=?, threshold=?, minutes=?,
+		cooldown_minutes=?, notify_recovery=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=? AND revision=?`,
 		rule.ConnectionID, rule.Kind, rule.Threshold, rule.Minutes, rule.CooldownMinutes, boolInt(rule.NotifyRecovery),
-		string(channels), boolInt(rule.Enabled), a.now().UTC().Unix(), id); err != nil {
+		string(channels), boolInt(rule.Enabled), a.now().UTC().Unix(), id, current.revision)); err != nil {
 		return nil, err
 	}
 	sameConn := (rule.ConnectionID == nil) == (current.ConnectionID == nil) &&
@@ -1347,7 +1347,7 @@ func (a *dbAlerts) Subjects(ctx context.Context, connection *int64) ([]dbAlertSu
 // all.
 func (a *dbAlerts) Events(ctx context.Context, connection *int64, limit int) ([]dbAlertEvent, error) {
 	query := `SELECT id, rule_id, connection_id, job_id, kind, subject, label, event, detail, delivered, failed, kept, created_at,
-		(SELECT count(*) FROM deploy_alert_outbox WHERE source='database' AND history_id=db_alert_events.id) FROM db_alert_events`
+		(SELECT count(*) FROM deploy_alert_outbox WHERE source='database' AND cancelled=0 AND history_id=db_alert_events.id) FROM db_alert_events`
 	args := []any{}
 	if connection != nil {
 		jobs, err := a.jobsDumping(ctx, *connection)

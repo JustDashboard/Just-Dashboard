@@ -398,7 +398,8 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   not be taken, or a percentage between the line and five points under it, keeps the subject where it
   was. A subject the reading no longer finds is cleared, told it is over if it had fired. State rows
   exist only while a subject fires, holds or is muted; a rule's `revision` moves on every edit and a
-  pass writes a subject only while the revision it read still holds. New terms, a pause or a resume
+  pass writes a subject only while the revision it read still holds. An edit that loses the same
+  revision check during validation returns 409 `revision_conflict`. New terms, a pause or a resume
   start the rule over (mutes are kept, `watch_from` moves on); new channels alone do not. The newest 500
   events are kept, a test marked as one. A pass commits the shared account snapshot, subject
   changes, history and per-channel work together. History counts pending recipients until their
