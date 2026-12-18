@@ -43,13 +43,39 @@ exit 7
 		for _, job := range s.modules.jobs.List() {
 			if job.Status == jobs.StatusRunning && strings.HasPrefix(job.Kind, composeJobPrefix) {
 				s.modules.jobs.Cancel(job.ID)
-				waitForJob(t, s, job.ID)
+				waitForComposeStop(t, s, job.ID)
 			}
 		}
 	})
 	return s, r, capture, func() {
 		if err := os.WriteFile(release, nil, 0600); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// A child can hold the process group through its entire five-second
+// termination grace. Wait for the terminal record as well as that grace.
+func waitForComposeStop(t *testing.T, s *Server, id string) jobs.Job {
+	t.Helper()
+	_, _, lines, unsubscribe, ok := s.modules.jobs.Subscribe(id, 0)
+	if !ok {
+		t.Fatal("lost Compose job")
+	}
+	defer unsubscribe()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case _, open := <-lines:
+			if !open {
+				final, _, found := s.modules.jobs.Get(id)
+				if !found || final.EndedAt == nil {
+					t.Fatal("no terminal Compose record")
+				}
+				return final
+			}
+		case <-deadline:
+			t.Fatal("Compose job never stopped")
 		}
 	}
 }
@@ -205,7 +231,7 @@ func TestComposeJobsArePrivateAndDownRequiresConfirmation(t *testing.T) {
 	if res := admin.do(http.MethodPost, path+"/cancel", "{}", nil); res.Code != 204 {
 		t.Fatalf("cancel: %d %s", res.Code, res.Body)
 	}
-	if final := waitForJob(t, s, job.ID); final.Status != jobs.StatusCancelled || final.ExitCode == 0 {
+	if final := waitForComposeStop(t, s, job.ID); final.Status != jobs.StatusCancelled || final.ExitCode == 0 {
 		t.Fatalf("cancelled: %+v", final)
 	}
 }
