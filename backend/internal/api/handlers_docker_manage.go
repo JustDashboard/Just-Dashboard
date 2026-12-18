@@ -1244,22 +1244,14 @@ func underAnyRoot(path string, roots []string) bool {
 	return false
 }
 
-// handleStackRun is compose, watched rather than waited for.
-//
-// The action arrives as a query parameter rather than in the path because a
-// WebSocket handshake is a GET with no body, and the alternative — a socket
-// per action — would repeat the confirmation and capability logic six times.
-// The destructive actions are checked here with the same phrase and the same
-// budget the POST routes use, so the socket is not a way around either.
+// handleStackRun accepts older clients that start a run on a socket. The
+// upgrade (including the origin check) must succeed before anything runs.
+// After that this socket is just the first subscriber.
 func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 	if err := requireComposeAdmin(r); err != nil {
 		return err
 	}
 	name := httpx.URLParam(r, "name")
-	stack, err := s.findStack(r, name)
-	if err != nil {
-		return err
-	}
 	action := dockerx.ComposeAction(r.URL.Query().Get("action"))
 	if action == "" {
 		action = dockerx.ComposeUp
@@ -1271,76 +1263,58 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 		s.refusedRunAudit(r, "docker.stack.run", name, http.StatusBadRequest, "not a compose action")
 		return httpx.BadRequest("that is not a compose action this dashboard runs")
 	}
-	if err := s.refuseDashboardsOwnStack(r.Context(), stack); err != nil {
-		if !ownStackRefusal(err) {
-			return err
-		}
-		s.refusedRunAudit(r, "docker.stack."+string(action), name, http.StatusConflict, "the dashboard's own stack")
-		if !websocket.IsWebSocketUpgrade(r) {
-			return err
-		}
-		// Said on the socket, where the run console shows it: a refused
-		// handshake reaches a browser's page only as a socket that would
-		// not connect.
-		return s.streamLines(w, r, func(context.Context, chan<- dockerx.LogLine) (int, error) { return -1, err })
-	}
-	if !stack.Managed {
-		return httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
-	}
+	who := httpx.AuditEntry(r)
+	who.Action, who.Target = "docker.stack."+string(action), name
+	service := r.URL.Query().Get("service")
 	if composeIsDestructive(action) {
 		p := httpx.MustPrincipal(r)
 		if !p.Can(auth.CapDestructive) {
-			return httpx.Err(http.StatusForbidden, "forbidden",
-				"this action interrupts running services and needs the destructive capability")
+			s.refusedRunAudit(r, who.Action, name, http.StatusForbidden, "destructive capability required")
+			return httpx.ErrForbidden
 		}
 		if err := s.destrLim.Spend(p.Username(), "too many destructive actions; try again shortly"); err != nil {
+			s.refusedRunAudit(r, who.Action, name, http.StatusTooManyRequests, "destructive action limit")
 			return err
 		}
-		// The websocket variant: a browser cannot set a header on an upgrade
-		// request, so the phrase arrives as a query parameter here. wsx's
-		// origin check is what replaces the header's cross-origin guarantee.
-		if err := requireComposePhraseWS(w, r, action, name); err != nil {
-			return err
+	}
+	stack, err := s.checkStackAction(r.Context(), name, action, service,
+		func() error { return requireComposePhraseWS(w, r, action, name) })
+	if err != nil {
+		var refused *httpx.APIError
+		if errors.As(err, &refused) {
+			why := refused.Code
+			if ownStackRefusal(err) {
+				why = "the dashboard's own stack"
+			}
+			s.refusedRunAudit(r, who.Action, name, refused.Status, why)
+			if websocket.IsWebSocketUpgrade(r) && (ownStackRefusal(err) || refused.Code == "compose_refused") {
+				return s.streamLines(w, r, func(context.Context, chan<- dockerx.LogLine) (int, error) { return -1, err })
+			}
 		}
-	} else if !httpx.MustPrincipal(r).Can(auth.CapServiceControl) {
-		return httpx.Err(http.StatusForbidden, "forbidden", "this action needs the service.control capability")
+		return err
 	}
-
-	service := r.URL.Query().Get("service")
-	if service != "" && !dockerx.ValidComposeService(service) {
-		return httpx.BadRequest("%q is not a compose service name", service)
+	conn, err := s.WS.Upgrade(w, r)
+	if err != nil {
+		return nil
 	}
-	s.recordAudit(r, "docker.stack."+string(action), name, map[string]any{
-		"dir": stack.WorkingDir, "service": service, "streamed": true,
+	defer conn.Close()
+	job, err := s.startComposeJob(stack, action, service, who.Username, who)
+	if err != nil {
+		s.refusedRunAudit(r, who.Action, name, http.StatusConflict, "compose already running")
+		conn.SendError(err.Error())
+		return nil
+	}
+	s.recordAudit(r, who.Action, name, map[string]any{
+		"jobId": job.ID, "dir": stack.WorkingDir, "service": service, "streamed": true,
 	})
-	project := dockerx.StackProject(stack)
-	if err := project.Check(); errors.Is(err, dockerx.ErrComposeProject) {
-		// Refused before anything runs or is written down, and said on the
-		// socket, where the run console shows it, rather than as a failed
-		// upgrade the browser cannot read.
-		return s.streamLines(w, r, func(context.Context, chan<- dockerx.LogLine) (int, error) { return -1, err })
-	}
-	// The state being replaced, written down before it is replaced. Docker
-	// keeps no history of its own, so this is the only moment the previous
-	// compose file and the digests that were actually running can be captured;
-	// afterwards they are gone and "roll back" has no target.
-	s.recordStackDeployment(r, stack, string(action))
-	return s.streamLines(w, r, func(ctx context.Context, out chan<- dockerx.LogLine) (int, error) {
-		return s.modules.docker.RunComposeStream(ctx, project, action, service, out)
-	})
+	return s.streamJob(w, r, job.ID, 0, conn)
 }
 
-// recordStackDeployment snapshots a stack immediately before it is changed.
+// recordStackDeploymentAs snapshots a stack immediately before it is changed.
 //
 // Best effort by design: a stack whose compose file cannot be read is still
 // worth deploying, and a history table that could fail a deploy would be a
 // worse feature than no history at all. Failures are logged and dropped.
-func (s *Server) recordStackDeployment(r *http.Request, stack *dockerx.ComposeStack, action string) {
-	s.recordStackDeploymentAs(r.Context(), httpx.MustPrincipal(r).Username(), stack, action)
-}
-
-// recordStackDeploymentAs is recordStackDeployment for a caller that is not a
-// request: the actor is whoever started the change.
 func (s *Server) recordStackDeploymentAs(ctx context.Context, actor string, stack *dockerx.ComposeStack, action string) {
 	if s.modules.dockerDeploys == nil || !composeChangesState(dockerx.ComposeAction(action)) {
 		return

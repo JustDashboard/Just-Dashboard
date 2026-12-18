@@ -255,7 +255,7 @@ Each kind calls one existing service through `Host`, implemented in `api/account
 | Kind | Runs through |
 | --- | --- |
 | `container.start` / `.stop` / `.restart` | `Server.runContainerAction`, the body of the container buttons' handler; **refused for any container of the dashboard's own compose project** |
-| `stack.restart` | `Server.runStackAction`, the body of the stack page's POST handler, including the stack's history entry; **refused for the dashboard's own stack** |
+| `stack.restart` | `Server.runStackAction` waits for the same exclusive Compose job as the stack page, including the stack's history entry; **refused for the dashboard's own stack** |
 | `backup.run` | `Server.startBackupRunForCommand` starts the same supervised worker as Run now with trigger `account_link`. The response acknowledges the request. It does not wait for completion |
 | `dashboard.update.install` | `selfupdate.Service.Install`, after the same checks as `handleSelfUpdateInstall`; `version_moved` (reported as `refused`) when the version asked for is no longer the newest |
 | `dashboard.update.policy` | stored at `settings['account.link.update-policy']` |

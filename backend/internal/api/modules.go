@@ -465,6 +465,9 @@ func (s *Server) initModules() {
 	s.modules.network.OnFirewallChange(s.modules.netsec.FirewallChanged)
 	s.modules.ipam = netipam.New(s.Store, s.ipamInventory)
 	s.modules.jobs = jobs.New(s.Log)
+	if err := s.restoreComposeJobs(); err != nil {
+		s.Log.Warn("could not restore Compose operations", "error", err)
+	}
 	// Package commands run as units of the host's systemd, so the Docker
 	// restart an upgrade can cause does not cut dpkg off halfway; any still
 	// running, or finished while nothing watched, are taken back here.

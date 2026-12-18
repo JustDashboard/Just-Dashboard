@@ -111,10 +111,9 @@ dropped?, error?, empty?, onCancel?, onDismiss?, rise?, className? })`, each `li
 line. The header is the title, the state as a `Status` word spoken when it changes, and Stop or
 Dismiss. The well is one `max-h-80` `role="log"` region that follows the newest line, and its
 lines are `TranscriptRow`s. `JobConsole` maps job lines with `jobLineToTranscript` (status becomes
-a `note` heading, stderr a washed `warning`, the number is the job's `seq`). Docker's `RunConsole`
-maps compose lines with `streamKind` and puts the service before each line; a run that ended
-without an exit code of its own (the server's error frame, a lost socket) says why through
-`useRunConsole().failed()`, which a stack's toast says rather than "exited with status -1". A running job carries
+a `note` heading, stderr a washed `warning`, the number is the job's `seq`). Compose uses `JobConsole` and
+`RecentJobs`, with the action and service on each recent button. The console resumes by id after
+the last sequence it saw. Docker's image build still uses `RunConsole` and `streamKind`. A running job carries
 the Tag "Keeps running if you leave"; the recent list beside it is the way back. A new console
 uses `ConsoleView`, not a `Pane` of `<div>`s.
 
