@@ -166,11 +166,7 @@ export function ContainerEvents({
   )
   const entries = useMemo(() => foldRestarts(all), [all])
   const arrived = useArrivals(entries.map((entry) => entry.key))
-  const [held, hold] = useState<Held>(null)
-  // Let go with its row: a key the record no longer holds may come back on
-  // another row, which must not open by itself.
-  if (held !== null && !entries.some((entry) => entry.key === held.row)) hold(null)
-  const holding = useMemo(() => ({ held, hold }), [held])
+  const holding = useHeldRows(entries)
 
   if (feed.error && !data) {
     return (
@@ -473,17 +469,56 @@ function rowProduct(
   return (service && productOf?.(service)) || product
 }
 
-/**
- * Which row's popover is open, and on what. Held above the hour groups: a
- * loop's row moves to the next hour's group when it goes on past the hour,
- * and a row drawn anew there would close what was being read on it.
- */
-type Held = { row: string; what: "lines" | "events"; event?: DockerEvent } | null
+type LastOutput = {
+  lines?: LogLine[]
+  /** The lens the server read them through, for their event words. */
+  lens?: string
+  error?: string
+  gone?: boolean
+}
+
+/** Keep the open popover above the hour groups so it follows a row that changes groups. */
+type Held = {
+  row: string
+  what: "lines" | "events"
+  event?: DockerEvent
+  output?: LastOutput
+} | null
 
 const HeldRows = createContext<{
   held: Held
   hold: (next: Held | ((current: Held) => Held)) => void
 }>({ held: null, hold: () => {} })
+
+function useHeldRows(entries: EventEntry[]) {
+  const [held, hold] = useState<Held>(null)
+  // Let go with its row: a key the record no longer holds may come back on
+  // another row, which must not open by itself.
+  if (held !== null && !entries.some((entry) => entry.key === held.row)) hold(null)
+
+  // Keep the request and its result with the open exit. Moving to another
+  // hour remounts the row and must not ask Docker for those lines again.
+  const event = held?.event
+  useEffect(() => {
+    if (!event) return
+    const controller = new AbortController()
+    const finish = (output: LastOutput) => {
+      if (controller.signal.aborted) return
+      hold((current) => (current?.event === event ? { ...current, output } : current))
+    }
+    get<LogSearchResult>(
+      "/logs/search",
+      { source: dockerSource(event.id ?? event.name), ...lastLinesSearch(event.time) },
+      controller.signal,
+    ).then(
+      (result) => finish({ lines: result.lines ?? [], lens: result.lens }),
+      (err) =>
+        finish({ error: errorMessage(err), gone: err instanceof ApiError && err.status === 404 }),
+    )
+    return () => controller.abort()
+  }, [event])
+  return useMemo(() => ({ held, hold }), [held])
+}
 
 /** One row's popover, open while it is the one held. */
 function useHeldOpen(row: string, what: "lines" | "events") {
@@ -596,41 +631,14 @@ function LastLines({ row, event, loop }: { row: string; event: DockerEvent; loop
         <p className="border-b border-hairline px-3 py-2 text-hint text-muted-foreground">
           {before.charAt(0).toUpperCase() + before.slice(1)}
         </p>
-        {opened && <LastLinesBody event={opened} before={before} />}
+        {opened && <LastLinesBody state={held?.output} before={before} />}
       </PopoverContent>
     </Popover>
   )
 }
 
-function LastLinesBody({ event, before }: { event: DockerEvent; before: string }) {
+function LastLinesBody({ state = {}, before }: { state?: LastOutput; before: string }) {
   const { wrap, highlight, time } = useLogView()
-  const [state, setState] = useState<{
-    lines?: LogLine[]
-    /** The lens the server read them through, for their event words. */
-    lens?: string
-    error?: string
-    gone?: boolean
-  }>({})
-  const source = dockerSource(event.id ?? event.name)
-  useEffect(() => {
-    const controller = new AbortController()
-    get<LogSearchResult>(
-      "/logs/search",
-      { source, ...lastLinesSearch(event.time) },
-      controller.signal,
-    ).then(
-      (result) => setState({ lines: result.lines ?? [], lens: result.lens }),
-      (err) => {
-        if (controller.signal.aborted) return
-        setState({
-          error: errorMessage(err),
-          gone: err instanceof ApiError && err.status === 404,
-        })
-      },
-    )
-    return () => controller.abort()
-  }, [source, event.time])
-
   const lines = state.lines
   const eventColumn = lines ? eventColumnFor(lines, state.lens) : false
   if (state.gone) {

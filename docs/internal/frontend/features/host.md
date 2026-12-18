@@ -1544,14 +1544,13 @@ that does something.
   "All services" of its stack where it has one, the Docker daemon's journal — Live or History, the
   filter and the lens's chips) and the lines; no readings over the pane and no Insights. One
   container's events are said in their own words ("Exited with status 1", `ownWords`), its name being
-  the pane's; a stack's keep each container's name. An exit on
-  Events offers *Last lines* in a popover (held on the exit it was opened on while a loop goes on,
-  saying its time once it is no longer the last; a container's earliest loop is keyed by the
-  container, so the record letting its oldest events go does not draw the row anew, and a later loop
-  by its first event, so a new loop draws no older one anew; which popover is open is held above the
-  hour groups, so a loop that goes on past the hour keeps it open in its new group) and
-  *Output around this*, History on the minute either side on this container until another source is
-  picked, its label dated when it is not today's; an empty record says where it starts rather than
+  the pane's; a stack's keep each container's name. In Events, *Last lines* stays on the exit it
+  opened on and shows its time once the container exits again. The earliest loop uses the container
+  as its key so dropping old events does not recreate the row. Each later loop uses its first event
+  so a new loop leaves older rows alone. The open popover, its request and the returned lines stay
+  above the hour groups. A loop that moves into the next hour keeps its output without another read.
+  *Output around this* opens History on the minute either side of the exit on this container until
+  another source is picked. Its label includes the date for earlier days. An empty record says where it starts rather than
   "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
   (`container-configuration.tsx`, since 0.9.22 also what was the Inspect tab; `?tab=inspect` opens its
   Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
