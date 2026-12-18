@@ -33,7 +33,7 @@ CREATE INDEX IF NOT EXISTS idx_proxy_config_revisions_path ON proxy_config_revis
 -- Proxy alert rules and state live in schema so upgraded installs gain
 -- their revision columns before the delivery triggers are installed.
 -- What each pass told, or kept back, for the Alerts sheet's history. The
--- newest 500 are kept.
+-- newest 500 and any older events still needed for queued recipients are kept.
 CREATE TABLE IF NOT EXISTS proxy_alert_events (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     rule_id    INTEGER NOT NULL,

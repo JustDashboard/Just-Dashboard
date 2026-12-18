@@ -102,6 +102,7 @@ deploy_runs terminal_code
 deploy_runs terminal_reason
 deploy_stack_steps log_json
 deploy_traffic_alerts revision
+deploy_traffic_alerts transition_revision
 deploy_variable_revisions copied_from_environment
 deploy_variable_revisions value_mode
 docker_stack_deployments other_configs

@@ -276,9 +276,13 @@ func (e *TrafficAlertEvaluator) recordCheck(ctx context.Context, alert TrafficAl
 		return false, err
 	}
 	defer tx.Rollback()
+	// The rollback trigger must distinguish a queued transition from a
+	// direct send without changing the rule revision that orders retries.
 	res, err := tx.ExecContext(write, `UPDATE deploy_traffic_alerts SET state=?, observed=?, checked_at=?, state_since=?,
-		fired_at=CASE WHEN ? THEN ? ELSE fired_at END WHERE id=? AND enabled=1 AND revision=? AND state=?`,
-		state, observed, e.store.now().Unix(), since.Unix(), message != nil && state == trafficAlertStateFiring, since.Unix(),
+		transition_revision=transition_revision+?, fired_at=CASE WHEN ? THEN ? ELSE fired_at END
+		WHERE id=? AND enabled=1 AND revision=? AND state=?`,
+		state, observed, e.store.now().Unix(), since.Unix(), boolToInt(message != nil),
+		message != nil && state == trafficAlertStateFiring, since.Unix(),
 		alert.ID, alert.revision, alert.State)
 	if err != nil {
 		return false, err

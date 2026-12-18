@@ -358,7 +358,8 @@ CREATE TABLE IF NOT EXISTS db_alert_state (
 );
 -- What each pass told, or kept back and why (kept: 'cooldown', 'recovery'
 -- for a rule that does not tell recoveries), for the Alerts page. The rule
--- may since be gone; the newest 1000 are kept.
+-- may since be gone. Keep the newest 1000 and any older events still
+-- needed for queued recipients.
 CREATE TABLE IF NOT EXISTS db_alert_events (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   rule_id       INTEGER NOT NULL,
@@ -1428,6 +1429,7 @@ CREATE TABLE IF NOT EXISTS deploy_traffic_alerts (
   window_minutes INTEGER NOT NULL DEFAULT 5,
   channels       TEXT NOT NULL DEFAULT '[]',
   revision       INTEGER NOT NULL DEFAULT 1,
+  transition_revision INTEGER NOT NULL DEFAULT 0,
   enabled        INTEGER NOT NULL DEFAULT 1,
   state          TEXT NOT NULL DEFAULT 'ok',
   state_since    INTEGER NOT NULL DEFAULT 0,
@@ -2009,6 +2011,7 @@ var addedColumns = []struct{ table, column, spec string }{
 	{"deploy_alert_outbox", "rule_id", "INTEGER NOT NULL DEFAULT 0"},
 	{"deploy_notification_channels", "revision", "INTEGER NOT NULL DEFAULT 1"},
 	{"deploy_traffic_alerts", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"deploy_traffic_alerts", "transition_revision", "INTEGER NOT NULL DEFAULT 0"},
 	{"proxy_alert_rules", "revision", "INTEGER NOT NULL DEFAULT 1"},
 	{"host_alert_state", "mute_revision", "INTEGER NOT NULL DEFAULT 0"},
 	{"proxy_alert_state", "mute_revision", "INTEGER NOT NULL DEFAULT 0"},

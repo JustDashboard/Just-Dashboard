@@ -470,6 +470,8 @@ latency rule over nginx's duration-less record has nothing to say and is skipped
 changes nothing. The state, the reading and when it entered the state are written back so the page
 can say "firing since 03:12, 4.2%" without waiting a minute. A write checks the rule's revision and
 previous state and commits the transition with its [channel deliveries](notifications.md#alert-delivery).
+Each queued state change advances `transition_revision` so the store can distinguish a direct send
+by an older binary during rollback and cancel any older messages for that rule.
 The test action sends once and leaves the rule and its queue alone.
 
 Delivery is the notification channels' own: the two events are rendered by `renderTrafficAlert` into

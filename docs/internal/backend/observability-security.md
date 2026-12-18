@@ -401,7 +401,9 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   pass writes a subject only while the revision it read still holds. An edit that loses the same
   revision check during validation returns 409 `revision_conflict`. New terms, a pause or a resume
   start the rule over (mutes are kept, `watch_from` moves on); new channels alone do not. The newest 500
-  events are kept, a test marked as one. A pass commits the shared account snapshot, subject
+  events are kept, a test marked as one. Older events with active recipients stay until the next
+  history sweep after [delivery](../deployments/notifications.md#alert-delivery) settles.
+  A pass commits the shared account snapshot, subject
   changes, history and per-channel work together. History counts pending recipients until their
   last attempt settles. Muting cancels pending messages for that subject.
 - **Messages.** `host.alert.firing` / `host.alert.recovered` with `NotificationEnvelope.Host`, rendered
