@@ -447,7 +447,7 @@ done by hand, and the UI refuses to fold it away.
   answering) is listed with the commands, as a rollback's is. It all goes into the transcript after the
   dead updater's last line. Not covered: an updater killed *after* the backend was recreated on the new
   version is still settled as a success, though the frontend or proxy may not have been recreated yet.
-- **It copies the database first** (`dbcopy.go`). Additive columns keep the old binary able to open the
+- **It attempts a database copy first** (`dbcopy.go`). Additive columns keep the old binary able to open the
   store, but opening it is not only additive (`store.Open` rewrites archived project names in place and
   maps legacy deployments into new tables), and a release whose migration is wrong is not protected by
   the rule at all. So `Installer.Start`, before it writes the record or starts the updater, has the store
