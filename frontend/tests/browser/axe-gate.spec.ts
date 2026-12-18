@@ -236,6 +236,7 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
     "/dashboard/features",
     (page) => mockOnboarding(page, { needsOnboarding: false }),
   ],
+  ["dashboard__migration", "/dashboard/migration", mockShell],
   ["dashboard__configuration", "/dashboard/configuration", mockShell],
   ["dashboard__hub", "/dashboard/hub", mockShell],
   ["dashboard__link", "/dashboard/link", mockShell],

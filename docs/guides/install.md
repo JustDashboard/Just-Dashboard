@@ -113,6 +113,37 @@ cutover. Check **Proxy & TLS → Ports** and review the Compose files first. Dep
 from those files starts a separate copy, so check fixed container names, port bindings and
 writable volumes before starting one.
 
+### Review one service at a time
+
+Open **Settings → Server migration** whenever you need it. You can also choose **Server migration**
+from **Found on this server** during first sign-in. This guide is available to operators with service
+control, even when the destination is hidden from the sidebar.
+
+1. **Select** a specific service. Search by name, engine or port. Check the reported bindings and
+   who holds TCP 80 and 443 before planning another proxy. A published port can conflict with a
+   second listener even if the firewall keeps it private.
+2. **Review** the recovery plan. Keep known-good settings, make a consistent backup of any data
+   you might change and test restoring it separately. Keep the previous route or service available.
+3. **Manage** the selected service in its own tool. The guide itself only reads inventory. The
+   destination applies its usual permissions and confirmations.
+   - Inspect a running container or Compose project in Docker. Keep the original project name,
+     directory and volumes. A project without an accessible Compose file is for inspection only.
+   - In Databases an administrator can review a found instance and save a connection. Confirm
+     port-only guesses independently. A connection leaves the data where it is.
+   - Inspect an nginx site or Caddy configuration in Proxy & TLS. Routes owned by a deployment
+     belong in its Domains settings. With host nginx, a locally signed-in administrator can preview
+     a copy of Nginx Proxy Manager’s `database.sqlite` under **Sites → Import**. Check the imported sites
+     before any traffic switch. Keep the dashboard private.
+4. Return to **Settings → Server migration** in the same tab and press **Recheck**. Confirm the
+   expected application response, data or TLS policy yourself. **Finish** closes your review.
+   Opening a page never proves a migration succeeded. If something fails, restore the last
+   working configuration or route and check again before proceeding.
+
+The tab remembers one selection and its recovery acknowledgment. Selections with paths or other
+complex identifiers stay in memory and need to be picked again after a reload. Changed identities also need a fresh
+selection. Retry incomplete readings with **Try again**. Some inventories are cached, so allow
+time for a recent change to appear.
+
 ### First sign-in and later changes
 
 Press **Continue** to accept the starting workspace or choose individual extras. A project count,

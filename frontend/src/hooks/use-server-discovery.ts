@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
 import { discoverServices } from "@/lib/server-discovery"
-import type { ComposeStack, Container, Listener } from "@/lib/types"
+import type { ComposeStack, Container, Listener, VHost } from "@/lib/types"
 
 async function list<T>(path: string, signal: AbortSignal) {
   const rows = await get<T[]>(path, undefined, signal)
@@ -16,11 +16,12 @@ async function list<T>(path: string, signal: AbortSignal) {
 
 // The welcome screen already reads proxy status. Only operators get a Docker
 // count, and only opening the review asks for the more expensive inventories.
-export function useServerDiscovery(mode: "status" | "preview" | "review") {
+export function useServerDiscovery(mode: "status" | "preview" | "review" | "migration") {
   const { can } = useAuth()
   const preview = can("read") && can("service.control") && mode !== "status"
-  const review = preview && mode === "review"
-  const proxy = useProxyStatusRead(0, can("read"))
+  const migration = preview && mode === "migration"
+  const review = preview && (mode === "review" || migration)
+  const proxy = useProxyStatusRead(0, can("read"), migration ? "fresh" : "shared")
   const containers = usePoll((signal) => list<Container>("/docker/containers/", signal), 0, [], {
     enabled: preview,
   })
@@ -30,6 +31,9 @@ export function useServerDiscovery(mode: "status" | "preview" | "review") {
   const databases = usePoll(readInventory, 0, [], { enabled: review })
   const listeners = usePoll((signal) => list<Listener>("/ports", signal), 0, [], {
     enabled: review,
+  })
+  const sites = usePoll((signal) => list<VHost>("/proxy/vhosts", signal), 0, [], {
+    enabled: migration,
   })
   const status = proxy.data?.value
   const sources = [
@@ -44,20 +48,26 @@ export function useServerDiscovery(mode: "status" | "preview" | "review") {
       name: "proxy status",
       poll: proxy,
       partial:
-        status &&
-        (typeof status !== "object" || ("ingressProblem" in status && status.ingressProblem)),
+        !proxy.loading &&
+        (!status ||
+          typeof status.nginx !== "boolean" ||
+          typeof status.caddy !== "boolean" ||
+          ("ingressProblem" in status && status.ingressProblem)),
     },
     { name: "ports", poll: listeners },
+    { name: "proxy sites", poll: sites },
   ]
   const incomplete = sources.filter(({ poll, partial }) => poll.error || partial)
+  const inventory = {
+    containers: preview ? containers.data : undefined,
+    stacks: review ? stacks.data : undefined,
+    databases: review ? databases.data : undefined,
+    proxy: status,
+    listeners: review ? listeners.data : undefined,
+  }
   return {
-    found: discoverServices({
-      containers: preview ? containers.data : undefined,
-      stacks: review ? stacks.data : undefined,
-      databases: review ? databases.data : undefined,
-      proxy: status,
-      listeners: review ? listeners.data : undefined,
-    }),
+    found: discoverServices(inventory),
+    inventory: migration ? { ...inventory, sites: sites.data } : undefined,
     nginx: status?.nginx,
     hasProxy: status?.nginx || status?.caddy,
     loading: sources.filter(({ poll }) => poll.loading).map(({ name }) => name),

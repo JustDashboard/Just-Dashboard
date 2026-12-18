@@ -12,6 +12,8 @@
 
 [Essentials, Full and Custom](docs/guides/install.md#choose-a-setup) give you different starting
 workspaces. Open **Settings → Features** to add individual pages and choose how many tabs to show.
+On an existing host, [Server migration](docs/guides/install.md#review-one-service-at-a-time) guides
+you through managing containers, Compose projects, databases and proxy sites in place.
 
 <table>
 <tr>

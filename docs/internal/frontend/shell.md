@@ -275,7 +275,7 @@ selection in place. The step is optional even while inventory reads are pending 
 
 `useServerDiscovery` in `hooks/use-server-discovery.ts` shares the existing proxy read in
 `status` mode. The `preview` mode adds the Docker inventory for the invitation's container count.
-Only `review` adds the stack list, the role-filtered
+Both `review` and `migration` add the stack list, the role-filtered
 `GET /databases/inventory` and `GET /ports`. The sources settle independently. A failed read,
 an incomplete database scan or a proxy ingress problem can be retried without discarding other
 results. `lib/server-discovery.ts` combines Compose names with the stack list, excludes the
@@ -283,7 +283,10 @@ dashboard's own containers, and keeps database products without login details, p
 instances, private state or backups. A proxy image can suggest software. Only a listener or
 active Docker publication identifies an occupied port. The dashboard's own TCP Caddy listener
 supplies the private port when unambiguous. The review never calls a scan, connect, import or
-service action.
+service action. The Server migration choice opens the same
+[guide](features/workspace.md#dashboardmigration) as Settings. Only that guide requests
+`GET /proxy/vhosts` through the hook. Migration uses the fresh mode of `useProxyStatusRead`,
+so a recheck waits for its own response even when the rail has a recent reading.
 
 The choice changes no packages or permissions. Settings → Features keeps the personal
 workspace and the server defaults in separate drafts. A local administrator session alone can

@@ -107,12 +107,18 @@ export function engineUnit(status: ProxyStatus | undefined): string | undefined 
  * answer (`every` 0). They share a request and its answer by the poll's key,
  * so opening the section from a page whose rail already asked asks nothing.
  */
-export function useProxyStatusRead(every: number, enabled = true) {
+export function useProxyStatusRead(
+  every: number,
+  enabled = true,
+  scope: "shared" | "fresh" = "shared",
+) {
   return usePoll(
     (signal) => reading(get<ProxyStatus>("/proxy/status", undefined, signal)),
     every,
     [],
-    { key: "/proxy/status", enabled },
+    // A migration recheck must wait for its own answer, even if the rail
+    // has just read the status or is holding the last one through an error.
+    { key: scope === "shared" ? "/proxy/status" : undefined, enabled },
   )
 }
 

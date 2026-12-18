@@ -56,7 +56,9 @@ Choose how you will reach the dashboard. Setup prints the address and sign-in in
 - **SSH tunnel:** the dashboard is served on loopback only.
 
 Already running Compose projects or Nginx Proxy Manager? [Install alongside them](docs/guides/install.md#installing-alongside-existing-services)
-and review **Found on this server** at first sign-in.
+and review **Found on this server** at first sign-in. Open
+[Settings → Server migration](docs/guides/install.md#review-one-service-at-a-time) at any time
+to plan recovery, manage an existing service and check it again.
 
 Upgrade with **Update now** in the dashboard. [Everything about installing →](docs/guides/install.md)
 

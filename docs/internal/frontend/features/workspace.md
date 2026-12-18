@@ -204,6 +204,24 @@ reach the detailed Workspace editor. A local administrator can set defaults for 
 control background file indexing and open package searches for optional host tools.
 The [installer guide](../../../guides/install.md#choose-a-setup) describes the choices.
 
+## `/dashboard/migration`
+
+**Settings → Server migration** is also a first-run destination. The rail requires
+`service.control`, and the guide checks that and `read` before mounting discovery. It makes no
+writes. Docker and Compose, Databases and Proxy & TLS still own changes and their capability
+checks. It never creates a deployment from a running service.
+
+**Implementation.** `components/migration/guide.tsx` uses the flow register. `?step=` moves through
+selection, recovery review, management and verification. The tab remembers one account's selection
+(kind, simple identifier and recovery acknowledgment) with `useSessionState`. Other identifiers,
+including paths, use `useMemoryState`. The guide resolves links from the current inventory only.
+`hooks/use-server-discovery.ts` adds the site list in migration mode.
+`components/migration/plan.ts` joins the filtered inventory to port bindings, Compose availability,
+database actions and saved connection IDs, and site ownership. Recheck and retry mount fresh reads
+and clear manual confirmation. Verification requires the selected resource, the relevant readings
+and the operator's check. A finished review clears the selection and does not record a server
+migration. Checked by `components/migration/plan.test.js` and `tests/browser/server-migration.spec.ts`.
+
 ## `/dashboard/configuration`
 
 The panel's own settings. An identity line first, laid out as a project's header: the address it
