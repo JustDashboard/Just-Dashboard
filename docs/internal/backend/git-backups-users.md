@@ -438,8 +438,9 @@ the walk (`backups.Covers`), or for the connection's native dump. A SQLite file 
 through a file source. `configured` includes manual jobs and enabled schedules. Paused schedules still
 appear in the list. `protected` requires at least one current backup on an active schedule.
 
-- `Store.ReadCoverage` reads the retained local successes in one query, newest first for each job,
-  matching all the job's resources against each immutable manifest. A run must have an artifact and
+- `Store.ReadCoverage` uses the read pool so a long manifest scan leaves writer connections free.
+  One query reads the retained local successes, newest first for each job, and matches all the
+  job's resources against each immutable manifest. A run must have an artifact and
   a complete manifest with a valid digest. Every file path must be under a recorded unfiltered
   source (`Manifest.Covers`). Native dumps are separate from the file walk and must name the connection
   and a valid dump (`Manifest.CoversDatabase`). An edit cannot lend an earlier run a new path or dump.

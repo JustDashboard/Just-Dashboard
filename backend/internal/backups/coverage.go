@@ -63,7 +63,7 @@ func (s *Store) ReadCoverage(ctx context.Context, requests []CoverageRequest) er
 	if len(pending) == 0 {
 		return nil
 	}
-	rows, err := s.st.DB.QueryContext(ctx, `
+	rows, err := s.st.Reader().QueryContext(ctx, `
 		SELECT r.job_id, r.id, r.started_at, r.manifest_json,
 		       COALESCE((SELECT record_json FROM backup_restore_tests WHERE run_id = r.id ORDER BY id DESC LIMIT 1), '')
 		FROM backup_runs r

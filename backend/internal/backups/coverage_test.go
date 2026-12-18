@@ -1,6 +1,10 @@
 package backups
 
-import "testing"
+import (
+	"context"
+	"testing"
+	"time"
+)
 
 func TestReadCoverageBindsTheLatestCheckToOneArchiveAndPlan(t *testing.T) {
 	s, runner, job, run, _, source := recoveryFixture(t)
@@ -146,5 +150,27 @@ func TestReadCoverageRequiresTheRecordedNativeDump(t *testing.T) {
 	}
 	if dumped.RunID != run.ID || added.RunID != 0 {
 		t.Fatalf("dumped %+v, added %+v", dumped, added)
+	}
+}
+
+// A walk through all retained manifests must not compete with the writer
+// pool used for session checks, audits and recording backup outcomes.
+func TestReadCoverageDoesNotNeedAWriter(t *testing.T) {
+	source := t.TempDir()
+	s, _, job, run := manifestFixture(t, []string{source}, nil)
+	s.st.DB.SetMaxOpenConns(1)
+	conn, err := s.st.DB.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var result CoverageEvidence
+	if err := s.ReadCoverage(ctx, []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &result}}); err != nil {
+		t.Fatal(err)
+	}
+	if result.RunID != run.ID {
+		t.Fatalf("got run %d, want %d", result.RunID, run.ID)
 	}
 }
