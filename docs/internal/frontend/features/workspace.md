@@ -174,7 +174,10 @@ Deployment and backup links name the specific run. Maintenance links open Versio
 The page reads the existing APIs independently and keeps their retention limits. A failed read marks
 the results partial. A hidden Deployments or Backups section makes no request. Active work comes first.
 Search and the outcome chips narrow the remaining rows, with cancelled and superseded work under
-Finished and rollbacks under Failed. This page does not start or replay operations.
+Finished and rollbacks under Failed. This page does not start or replay operations. Here and on a stack, a fresh
+jobs list can finish an open console when the socket is unavailable. The console re-reads the
+job by id for the final transcript. A missing list item alone cannot dismiss it, but a confirmed
+404 frees the selection so a subsequent job can be followed.
 
 **Implementation:** `src/app/(dashboard)/dashboard/operations/page.tsx`,
 `components/operations/model.ts`, `components/job-console.tsx`. Covered by
