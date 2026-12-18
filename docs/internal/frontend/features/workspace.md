@@ -177,6 +177,23 @@ Finished and rollbacks under Failed. This page does not start or replay operatio
 `components/operations/model.ts`, `components/job-console.tsx`. Covered by
 `components/operations/model.test.js` and `tests/browser/operations.spec.ts`.
 
+## `/dashboard/recovery`
+
+Settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
+It combines `/backups/resources`, `/backups/`, the public status at `/backups/key`, the shared update
+report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
+urgency, keeping muted firing subjects visible and ignoring pending and quiet ones. Missing sources
+remain unknown. A failed refresh labels the retained answers.
+
+Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
+matching restore check. A remote destination is the current job configuration. Key export is an
+event. Neither proves that a copy will be available elsewhere. The page never reads private keys,
+starts a restore or changes a schedule. Its links go to the job, run, coverage, key, health report,
+host alerts or Version page where the operator can act.
+
+**Implementation:** `src/app/(dashboard)/dashboard/recovery/page.tsx`,
+`components/recovery/checklist.ts`, its unit tests and `tests/browser/recovery-checklist.spec.ts`.
+
 ## `/dashboard/features`
 
 The account can choose Essentials, Full or individual optional sections, show all tabs and

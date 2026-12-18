@@ -1,0 +1,89 @@
+import { test, expect } from "bun:test"
+import { checklist, recommendations } from "./checklist"
+
+const earlier = "2026-12-01T00:00:00Z"
+const copy = {
+  jobId: 2,
+  jobName: "Nightly",
+  enabled: true,
+  state: "backed_up",
+  lastBackupAt: earlier,
+  runId: 5,
+}
+const dashboard = {
+  kind: "dashboard",
+  id: "dashboard",
+  name: "Settings",
+  protected: true,
+  coveredBy: [copy],
+}
+const status = (checks, title) => checks.find((r) => r.title === title).status
+
+test("unknown inventory, a partial discovery or a manual copy never produces an all-clear", () => {
+  expect(checklist({}).every((r) => r.status === "Unknown")).toBe(true)
+  const partial = checklist({
+    report: { resources: [dashboard], unavailable: { docker: "offline" } },
+  })
+  expect(status(partial, "Scheduled coverage")).toBe("Unknown")
+  const checks = checklist({
+    report: { resources: [{ ...dashboard, coveredBy: [{ ...copy, manual: true }] }] },
+  })
+  expect(status(checks, "Dashboard data")).toBe("Urgent")
+  expect(status(checks, "Restore tests")).toBe("Unknown")
+})
+
+test("only current evidence counts and every failed check leads to its own remedy", () => {
+  const checks = checklist({
+    report: { resources: [dashboard, { elsewhere: true }] },
+    jobs: [{ id: 2, targetKind: "local" }],
+    key: { exists: true, encryptedArchives: 1 },
+    update: { databaseCopyError: "no space" },
+  })
+  expect(status(checks, "Scheduled coverage")).toBe("Checked")
+  expect(status(checks, "Remote destination")).toBe("Review")
+  expect(status(checks, "Backup key export")).toBe("Review")
+  expect(status(checks, "Pre-update database copy")).toBe("Review")
+  expect(checks.find((r) => r.title === "Restore tests")).toMatchObject({
+    status: "Review",
+    href: "/backups/2?run=5",
+  })
+  const failure = checklist({
+    report: {
+      resources: [
+        { ...dashboard, protected: false, coveredBy: [{ ...copy, state: "restore_failed" }] },
+      ],
+    },
+  })
+  expect(status(failure, "Restore tests")).toBe("Urgent")
+})
+
+test("the chosen archive's test, remote target and key export are independent", () => {
+  const checks = checklist({
+    report: {
+      resources: [
+        { ...dashboard, coveredBy: [{ ...copy, state: "verified", restoreVerified: true }] },
+      ],
+    },
+    jobs: [{ id: 2, targetKind: "sftp" }],
+    key: { exists: true, encryptedArchives: 2, exportedAt: earlier },
+  })
+  expect(checks.every((r) => r.status === "Checked")).toBe(true)
+  expect(checks.find((r) => r.title === "Backup key export").evidence).toContain("Confirm")
+})
+
+test("firing host rules are prioritized, muted ones visible and quiet ones omitted", () => {
+  const advice = recommendations(
+    { backupScheduler: { ok: false, code: "reload_failed" } },
+    {
+      subjects: [
+        { kind: "memory_high", state: "quiet" },
+        { kind: "container_down", label: "Web", state: "firing", muted: true, detail: "Stopped" },
+        { kind: "disk_filling", label: "Data", state: "firing", detail: "99%" },
+      ],
+    },
+  )
+  expect(advice).toHaveLength(3)
+  expect(advice[0]).toMatchObject({ status: "Urgent", title: "Free disk space" })
+  expect(advice.find((a) => a.href === "/backups")).toBeDefined()
+  expect(advice[2].evidence).toContain("muted")
+})

@@ -346,6 +346,16 @@ ID in the run log against Docker and check with anyone else who uses the server.
 only if it should be running. The dashboard clears the outstanding check when it sees that the
 pause has ended. Run the backup again to get a complete archive.
 
+## Check recovery readiness
+
+Open **Settings → Recovery** as an administrator. Follow the urgent items first. Check the archive
+for the dashboard itself and use the link to a specific run to review its restore test. Review the
+server alerts and check any resources missing from discovery before relying on the list.
+
+The page can show a remote destination and the time a backup key was exported. Check separately that
+a usable copy and the right keys are somewhere you can reach if this server fails. Test a restore on
+an isolated machine. A pass for one archive does not establish that later archives can be restored.
+
 ## Backing it up
 
 The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-dashboard`). Back up

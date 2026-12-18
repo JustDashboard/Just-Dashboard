@@ -437,6 +437,12 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
         children: [
           { title: "Version", href: "/dashboard", icon: CloudUpload },
           { title: "Operations", href: "/dashboard/operations", icon: ChartActivity },
+          {
+            title: "Recovery",
+            href: "/dashboard/recovery",
+            icon: Lifebuoy,
+            capability: "system.admin",
+          },
           { title: "Features", href: "/dashboard/features", icon: Puzzle },
           {
             title: "Configuration",
