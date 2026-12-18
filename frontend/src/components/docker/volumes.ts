@@ -1,3 +1,4 @@
+import { backupPaused, coverageReading, currentBackup } from "@/components/backups/coverage-model"
 import { imageProduct } from "@/components/product-logo"
 import { hueFor, LANES } from "@/lib/hue"
 import type {
@@ -229,8 +230,9 @@ export function holderHue(holder: Pick<Holder, "kind" | "name">): string {
 
 export type Backup = {
   /** `elsewhere`: no folder here holds its files at every moment, so no backup here can. */
-  state: "protected" | "paused" | "none" | "elsewhere"
-  jobs: { id: number; name: string; enabled: boolean }[]
+  state: "protected" | "configured" | "paused" | "none" | "elsewhere"
+  jobs: BackupResource["coveredBy"]
+  word?: string
   lastAt?: string
   /** Where its files are kept, for `elsewhere`. */
   kept?: VolumeKeptElsewhere
@@ -247,14 +249,11 @@ export function backupOf(resource: BackupResource | undefined): Backup | undefin
   if (!resource) return undefined
   const emptyBy = resource.emptyBy?.length ? resource.emptyBy.map((c) => c.jobName) : undefined
   if (resource.elsewhere) return { state: "elsewhere", jobs: [], kept: resource.elsewhere, emptyBy }
-  const jobs = resource.coveredBy.map((c) => ({
-    id: c.jobId,
-    name: c.jobName,
-    enabled: c.enabled,
-  }))
-  if (resource.protected) return { state: "protected", jobs, lastAt: resource.lastBackupAt }
-  if (resource.coveredBy.length > 0)
-    return { state: "paused", jobs, lastAt: resource.lastBackupAt, emptyBy }
+  const jobs = resource.coveredBy
+  if (currentBackup(resource)) return { state: "protected", jobs, lastAt: jobs[0].lastBackupAt }
+  if (jobs.length && !backupPaused(jobs[0]))
+    return { state: "configured", jobs, word: coverageReading(jobs[0]).word }
+  if (jobs.length > 0) return { state: "paused", jobs, emptyBy }
   return { state: "none", jobs, emptyBy }
 }
 
@@ -298,7 +297,12 @@ export function volumeBackupPath(volume: VolumeWhere): string | undefined {
  * its files at every moment (its backup line says where they are instead).
  */
 export function backUpFolder(volume: VolumeWhere, backup: Backup | undefined): string | undefined {
-  if (backup?.state === "protected" || backup?.state === "elsewhere") return undefined
+  if (
+    backup?.state === "protected" ||
+    backup?.state === "configured" ||
+    backup?.state === "elsewhere"
+  )
+    return undefined
   return volumeBackupPath(volume)
 }
 

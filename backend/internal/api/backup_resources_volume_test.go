@@ -54,7 +54,7 @@ func TestCoverageBacksAPlainVolumeUpFromItsMountpoint(t *testing.T) {
 	if res.Elsewhere != "" {
 		t.Fatalf("a plain volume is kept %q", res.Elsewhere)
 	}
-	if got := coveredByJob(t, v, "/var/lib/docker/volumes"); !got.Protected {
+	if got := coveredByJob(t, v, "/var/lib/docker/volumes"); !got.Configured {
 		t.Fatal("a job of the volumes folder does not cover a plain volume")
 	}
 }
@@ -78,12 +78,12 @@ func TestCoverageBacksABindVolumeUpFromTheFolderItBinds(t *testing.T) {
 		t.Fatalf("a bind volume is kept %q", res.Elsewhere)
 	}
 	for _, sources := range [][]string{{"/srv/media"}, {"/srv"}, {"/srv/media/"}} {
-		if got := coveredByJob(t, v, sources...); !got.Protected || len(got.CoveredBy) != 1 {
+		if got := coveredByJob(t, v, sources...); !got.Configured || len(got.CoveredBy) != 1 {
 			t.Errorf("a job of %v does not cover the bind volume: %+v", sources, got)
 		}
 	}
 	for _, sources := range [][]string{{"/var/lib/docker/volumes/media/_data"}, {"/srv/media/films"}, {"/srv/medias"}} {
-		if got := coveredByJob(t, v, sources...); got.Protected || len(got.CoveredBy) != 0 {
+		if got := coveredByJob(t, v, sources...); got.Configured || len(got.CoveredBy) != 0 {
 			t.Errorf("a job of %v covers the bind volume: %+v", sources, got)
 		}
 	}
@@ -120,7 +120,7 @@ func TestCoverageSaysWhereAVolumeIsKeptWhenNoFolderHereHoldsIt(t *testing.T) {
 		if len(res.Paths) != 0 || len(res.Suggest.Sources) != 0 || len(res.Suggest.PauseContainers) != 0 {
 			t.Errorf("%s: suggests a backup of %v / %+v", c.name, res.Paths, res.Suggest)
 		}
-		if got := coveredByJob(t, v, v.Mountpoint); got.Protected || len(got.CoveredBy) != 0 {
+		if got := coveredByJob(t, v, v.Mountpoint); got.Configured || len(got.CoveredBy) != 0 {
 			t.Errorf("%s: a job of its mountpoint covers it: %+v", c.name, got)
 		}
 	}
@@ -175,8 +175,8 @@ func TestCoverageNamesAJobThatTakesOnlyAVolumesEmptyMountpoint(t *testing.T) {
 	}
 	for _, c := range cases {
 		res := coveredByJob(t, c.volume, c.sources...)
-		if res.Protected != c.covered {
-			t.Errorf("%s: protected %v, want %v", c.name, res.Protected, c.covered)
+		if res.Configured != c.covered {
+			t.Errorf("%s: configured %v, want %v", c.name, res.Configured, c.covered)
 		}
 		named := len(res.EmptyBy) == 1 && res.EmptyBy[0].JobID == 7 && res.EmptyBy[0].JobName == "Nightly"
 		if named != c.empty || (!c.empty && len(res.EmptyBy) > 0) {

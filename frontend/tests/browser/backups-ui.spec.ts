@@ -246,7 +246,7 @@ test("the cover is read in words in the Coverage head, which holds still while i
     const count = head.locator("[data-slot=panel-count]")
     // No bar that grows (BarReading is retiring): the reading is the head's
     // count, with what only a paused job covers in the warning ink.
-    await expect(count).toHaveText("3 of 13 protected · 1 paused")
+    await expect(count).toHaveText("1 of 13 current · 1 paused")
     await expect(count.locator(".text-warning")).toHaveText("· 1 paused")
     await expect(page.locator("#coverage [class*=meter-track]")).toHaveCount(0)
     await risen(page)
@@ -258,9 +258,13 @@ test("what the server has is drawn as its products, under a count of the cover",
   page,
 }) => {
   await page.goto("/backups")
-  await expect(page.getByText("3 of 13 protected", { exact: true })).toBeVisible()
-  // Unprotected first: the covered databases wait behind Everything.
-  await expect(page.getByText("LOL", { exact: true })).toHaveCount(0)
+  await expect(page.getByText("1 of 13 current", { exact: true })).toBeVisible()
+  // Failed schedules need attention even with a previous dump.
+  const coverage = page.locator("#coverage")
+  await expect(coverage.getByRole("button", { name: /^Needs attention\s*12$/ })).toBeVisible()
+  await expect(coverage.getByText("LOL", { exact: true })).toBeVisible()
+  await expect(coverage.getByText("last run failed", { exact: true })).toHaveCount(2)
+  await expect(coverage.getByText("Nginx configuration", { exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: /^Everything\s*13$/ }).click()
   const row = (name: string) =>
     page.locator("li", { has: page.getByText(name, { exact: true }) }).last()
@@ -380,50 +384,63 @@ test("the identity line says no copy leaves this server only when none does", as
   await expect(identity).toContainText("no copy leaves this server")
 })
 
-test("a thing a job covers that has no backup yet is not drawn as safe", async ({ page }) => {
+test("coverage keeps a card's status, archive time and link on the same job", async ({ page }) => {
+  const at = new Date(Date.now() - 3_600_000).toISOString()
+  const active = { jobId: 1, jobName: "Nginx configuration", enabled: true }
+  const paused = {
+    jobId: 3,
+    jobName: "n8n data",
+    enabled: false,
+    state: "paused",
+    lastBackupAt: at,
+  }
+  const fresh = { ...active, state: "configured" }
+  const landed = { ...active, state: "backed_up", lastBackupAt: at }
+  const resource = (name: string, current: boolean, ...jobs: object[]) => ({
+    kind: "volume",
+    id: name,
+    name,
+    paths: [`/srv/${name}`],
+    suggest: { name, sources: [`/srv/${name}`] },
+    coveredBy: jobs,
+    configured: true,
+    protected: current,
+  })
   await page.route("**/api/v1/backups/resources", (route) =>
     route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({
+      json: {
         resources: [
-          {
-            kind: "volume",
-            id: "fresh",
-            name: "fresh",
-            detail: "Mounted by app",
-            paths: ["/var/lib/docker/volumes/fresh/_data"],
-            suggest: { name: "Volume fresh", sources: ["/var/lib/docker/volumes/fresh/_data"] },
-            coveredBy: [{ jobId: 1, jobName: "Nginx configuration", enabled: true }],
-            protected: true,
-          },
-          {
-            kind: "volume",
-            id: "landed",
-            name: "landed",
-            detail: "Mounted by app",
-            paths: ["/var/lib/docker/volumes/landed/_data"],
-            suggest: { name: "Volume landed", sources: ["/var/lib/docker/volumes/landed/_data"] },
-            coveredBy: [{ jobId: 1, jobName: "Nginx configuration", enabled: true }],
-            protected: true,
-            lastBackupAt: new Date(Date.now() - 3_600_000).toISOString(),
-          },
+          resource("fresh", false, fresh, paused),
+          resource("manual", false, { ...active, manual: true, state: "manual" }),
+          resource("late", false, { ...landed, state: "overdue" }),
+          resource("landed", true, landed),
+          resource("tested", true, { ...landed, state: "verified", restoreVerified: true }, paused),
         ],
         unavailable: {},
-      }),
+      },
     }),
   )
   await page.goto("/backups")
   const coverage = page.locator("#coverage")
-  await coverage.getByRole("button", { name: /^Everything\s*2$/ }).click()
-  const status = (name: string) =>
-    coverage
-      .locator("[data-slot=choice-row]", { has: page.getByText(name, { exact: true }) })
-      .locator("[data-slot=status]")
-  await expect(status("fresh")).toHaveText("Nginx configuration · no backup yet")
-  await expect(status("fresh").locator("[data-slot=status-dot]")).toHaveCount(1)
-  await expect(status("fresh").locator("span").last()).toHaveClass(/text-warning/)
-  await expect(status("landed")).toContainText("Nginx configuration · ")
-  await expect(status("landed").locator("span").last()).not.toHaveClass(/text-warning/)
+  const card = (name: string) =>
+    coverage.locator("[data-slot=choice-row]", { has: page.getByText(name, { exact: true }) })
+  await expect(coverage.locator("[data-slot=panel-count]")).toHaveText("2 of 5 current")
+  await expect(coverage.getByRole("button", { name: /^Needs attention\s*3$/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await expect(card("fresh")).toContainText("configured")
+  await expect(card("fresh")).toContainText("no matching backup")
+  await expect(card("fresh")).not.toContainText("ago")
+  await expect(card("fresh").getByRole("link")).toHaveAttribute("href", "/backups/1")
+  await expect(card("manual")).toContainText("manual only")
+  await expect(card("late")).toContainText("backup overdue")
+  await expect(card("late")).toContainText("backed up 1h")
+  await expect(card("tested")).toHaveCount(0)
+  await coverage.getByRole("button", { name: /^Everything\s*5$/ }).click()
+  await expect(card("landed").locator("[data-slot=status]")).toHaveText("backed up")
+  await expect(card("tested").locator("[data-slot=status]")).toHaveText("restore verified")
+  await expect(card("tested").getByRole("link")).toHaveAttribute("href", "/backups/1")
 })
 
 test("a server with no jobs says nothing is backed up yet, and offers the way to one", async ({
@@ -515,8 +532,8 @@ test("a bind volume is backed up from its folder, and a share is not counted as 
   await page.goto("/backups")
 
   const coverage = page.locator("#coverage")
-  await expect(coverage.getByText("0 of 2 protected", { exact: true })).toBeVisible()
-  await expect(coverage.getByRole("button", { name: /^Not backed up\s*2$/ })).toBeVisible()
+  await expect(coverage.getByText("0 of 2 current", { exact: true })).toBeVisible()
+  await expect(coverage.getByRole("button", { name: /^Needs attention\s*2$/ })).toBeVisible()
   await expect(coverage.getByText("media_share", { exact: true })).toHaveCount(0)
 
   await coverage.getByRole("button", { name: /^Everything\s*4$/ }).click()

@@ -157,7 +157,9 @@ function StorageForm({
         })
         .filter(
           (each): each is typeof each & { folder: string } =>
-            Boolean(each.volume && each.folder) && !each.resource?.protected,
+            Boolean(each.volume && each.folder) &&
+            !each.resource?.configured &&
+            !each.resource?.protected,
         )
     : []
 

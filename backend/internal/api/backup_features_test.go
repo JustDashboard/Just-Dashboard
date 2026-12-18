@@ -163,10 +163,10 @@ func TestBackupResourcesReportCoverageAndSuggestAJob(t *testing.T) {
 		t.Fatalf("resume: %d", response.Code)
 	}
 	report = read()
-	if proxy = find(report, "proxy"); !proxy.Protected {
-		t.Fatalf("enabled covering job not counted: %+v", proxy)
+	if proxy = find(report, "proxy"); !proxy.Configured || proxy.Protected || proxy.CoveredBy[0].State != "manual" {
+		t.Fatalf("manual job without an archive: %+v", proxy)
 	}
-	// Unprotected resources sort first, so the dashboard now precedes nginx.
+	// Both still need attention, in kind order.
 	if report.Resources[0].Kind != "dashboard" {
 		t.Fatalf("unprotected resource not first: %+v", report.Resources[0])
 	}

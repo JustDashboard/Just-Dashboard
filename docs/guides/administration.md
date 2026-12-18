@@ -339,6 +339,12 @@ The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-
 that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone will not restore. The
 Backups page lists the dashboard itself under Coverage and writes that job for you.
 
+The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
+Coverage marks a filtered file job as **filtered job** because the manifest alone cannot prove a
+complete copy of the folder. Open the job to check its runs and inspect the archive for `vpsd.db` and
+`requests.db`. For any resource, **restore verified** means the displayed archive passed the job's
+current recovery check. A newer backup needs its own test.
+
 To put the dashboard's own data back, onto the same server or a new one:
 
 1. Install the dashboard if it is not there (`sudo ./install.sh` in a clone), with the **same**

@@ -258,8 +258,9 @@ variable secret; a variable reading one draws the store's mark and name, linked 
 key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's
 `ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
-periods — `settings/shutdown.ts`) and the health-check editor; Settings → Storage names each
-protected volume's backup standing (`settings/volume-backup.ts`). The Runtime page's service cards carry the
+periods — `settings/shutdown.ts`) and the health-check editor. Settings → Storage shows each
+configured volume's backup status (`settings/volume-backup.ts`). A declared policy's failure or
+maximum age takes precedence, and any time shown belongs to that job's backup of this volume. The Runtime page's service cards carry the
 container's own Start, Stop, Restart and Pause/Resume verbs, every published port with its scope
 (`runtime-ports.tsx`); the card itself and **Open in Docker** lead to the container's page for
 everything else about it (its Details panel, a second copy of that page's facts, went in 0.9.22). The Console tab

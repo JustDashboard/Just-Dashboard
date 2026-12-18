@@ -431,10 +431,36 @@ the nginx directory and the Caddyfile's directory when they exist, Docker volume
 containers mounting them, compose stacks by working directory with their running containers, deployment
 checkouts (by name, with the project's id for its mark), discovered Git repositories, and saved database connections (a SQLite connection also as its
 file). Each carries the job it suggests (name, sources, excludes, SQLite paths, native dumps, containers
-to pause) and the jobs that already cover it: a file resource is covered when every path sits under a
-job source and none of the job's exclusions leaves it out (`backups.Covers`, the runner's own matching), a
-database when a job dumps it or, for SQLite, snapshots its file; only an enabled covering job counts as
-protection. A connection to a server rather than one database is not listed, since a dump has nothing to
+to pause). The report reads the saved connections together through `allConnections`.
+
+`coveredBy` lists local jobs configured for every path of the resource, allowing for exclusions along
+the walk (`backups.Covers`), or for the connection's native dump. A SQLite file may also be covered
+through a file source. `configured` includes manual jobs and enabled schedules. Paused schedules still
+appear in the list. `protected` requires at least one current backup on an active schedule.
+
+- `Store.ReadCoverage` reads the retained local successes in one query, newest first for each job,
+  matching all the job's resources against each immutable manifest. A run must have an artifact and
+  a complete manifest with a valid digest. Every file path must be under a recorded unfiltered
+  source (`Manifest.Covers`). Native dumps are separate from the file walk and must name the connection
+  and a valid dump (`Manifest.CoversDatabase`). An edit cannot lend an earlier run a new path or dump.
+  The report uses stored evidence only. The deployment gate separately checks the archive's bytes
+  and entries, including whether a child of a recorded source existed at capture.
+- Each job has its own `state` and, where available, `runId` and `lastBackupAt` (the start of the newest
+  matching run). `restoreVerified` requires that run's latest test to pass `RestoreVerification.Matches`
+  against the current recovery plan, including cleanup. A newer untested archive has no such mark.
+  A matching failed test (`restoreFailed`) retains the archive time and puts the job in
+  `restore_failed`. A test that could not run gives no verdict.
+- A successful scheduled copy is `backed_up` or `verified` until the next firing on the server clock
+  (`NextScheduled`). A missed firing is `overdue`, or `running` while a backup is in progress. For a
+  job with no success at all the first firing follows creation. A job with successes only for other
+  data stays `configured` until there is evidence for this resource. A failed latest attempt reads
+  `failed` even when a previous copy remains. `filtered`, `invalid_schedule`, `manual` and `paused`
+  also stay outside the current count.
+- The first job supplies the card and the resource's time. Current schedules come first, newest
+  matching copy first, followed by failing or overdue schedules, other schedules, manual jobs and
+  paused schedules. A paused job keeps its time on its own entry only.
+
+A connection to a server rather than one database is not listed, since a dump has nothing to
 take from it, and no suggestion pauses one of the dashboard's own containers. A volume is read where its files always are (`dataPath`, from
 `dockerx.VolumeFolder`): a plain local volume's mountpoint, which a job archives as a Docker volume
 and a restore makes again as one, and a bind volume's bound folder, which is a host path, so a job

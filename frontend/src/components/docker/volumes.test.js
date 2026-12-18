@@ -169,16 +169,23 @@ test("holders sum each stack, each lone container and what nothing mounts", () =
 
 test("backupOf tells a paused job from no job", () => {
   const base = { kind: "volume", id: "v", name: "v", suggest: { name: "v", sources: [] } }
+  const active = {
+    jobId: 1,
+    jobName: "Nightly",
+    enabled: true,
+    state: "backed_up",
+    lastBackupAt: "2026-10-08T00:00:00Z",
+  }
   expect(
     backupOf({
       ...base,
-      coveredBy: [{ jobId: 1, jobName: "Nightly", enabled: true }],
+      coveredBy: [active],
       protected: true,
       lastBackupAt: "2026-10-08T00:00:00Z",
     }),
   ).toEqual({
     state: "protected",
-    jobs: [{ id: 1, name: "Nightly", enabled: true }],
+    jobs: [active],
     lastAt: "2026-10-08T00:00:00Z",
   })
   expect(
@@ -189,6 +196,14 @@ test("backupOf tells a paused job from no job", () => {
     }).state,
   ).toBe("paused")
   expect(backupOf({ ...base, coveredBy: [], protected: false }).state).toBe("none")
+  const configured = { ...active, state: "configured", lastBackupAt: undefined }
+  expect(backupOf({ ...base, coveredBy: [configured], protected: false })).toMatchObject({
+    state: "configured",
+    word: "configured",
+  })
+  expect(
+    backupOf({ ...base, coveredBy: [{ ...active, state: "overdue" }], protected: false }).word,
+  ).toBe("backup overdue")
   expect(backupOf(undefined)).toBeUndefined()
 })
 
@@ -276,6 +291,7 @@ describe("backing a volume up", () => {
     expect(backUpFolder(bound, undefined)).toBe("/srv/media")
     expect(backUpFolder(bound, { state: "paused", jobs: [] })).toBe("/srv/media")
     expect(backUpFolder(bound, { state: "protected", jobs: [] })).toBeUndefined()
+    expect(backUpFolder(bound, { state: "configured", jobs: [] })).toBeUndefined()
     for (const kept of [share, memory, plugin]) {
       expect(backUpFolder(kept, none)).toBeUndefined()
       expect(backUpFolder(kept, undefined)).toBeUndefined()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -153,8 +154,10 @@ type backupResource struct {
 	ProjectID int64            `json:"projectId,omitempty"`
 	Suggest   backupSuggestion `json:"suggest"`
 	CoveredBy []backupCoverer  `json:"coveredBy"`
-	// Protected means an enabled job covers it — every path of it, or its
-	// native dump. A paused job is listed under coveredBy but does not count.
+	// Configured means a scheduled or manual job takes this resource. Protected also
+	// requires a current retained backup on a working schedule. CoveredBy
+	// lists the job behind the reading first, with its own archive and test.
+	Configured   bool       `json:"configured"`
 	Protected    bool       `json:"protected"`
 	LastBackupAt *time.Time `json:"lastBackupAt,omitempty"`
 	// Elsewhere is where a volume's files are kept when no folder on this
@@ -188,6 +191,12 @@ type backupCoverer struct {
 	JobID   int64  `json:"jobId"`
 	JobName string `json:"jobName"`
 	Enabled bool   `json:"enabled"`
+	Manual  bool   `json:"manual,omitempty"`
+	State   string `json:"state,omitempty"`
+	backups.CoverageEvidence
+
+	job    *backups.Job
+	dumpID int64
 }
 
 type backupResourceReport struct {
@@ -230,16 +239,8 @@ func (s *Server) disposableDataDirs() []string {
 
 // backupResources asks each owner what it has and folds the job list over
 // the answers. Owners that cannot answer are reported, not treated as empty.
-func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backupResourceReport {
+func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (backupResourceReport, error) {
 	report := backupResourceReport{Resources: []backupResource{}, Unavailable: map[string]string{}, TimeZone: backups.ScheduleTimeZone()}
-	// An imported job's sources are paths on the server it came from; that
-	// one of them is also a path here protects nothing here.
-	jobs := make([]*backups.Job, 0, len(all))
-	for _, job := range all {
-		if !job.Imported {
-			jobs = append(jobs, job)
-		}
-	}
 	add := func(res backupResource) {
 		if res.Suggest.Name == "" {
 			res.Suggest.Name = res.Name
@@ -371,23 +372,11 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 		report.Unavailable["git"] = "git is not installed on this host"
 	}
 
-	if rows, err := s.Store.DB.QueryContext(ctx, `SELECT id FROM db_connections ORDER BY name`); err == nil {
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err == nil {
-				ids = append(ids, id)
-			}
-		}
-		rows.Close()
-		for _, id := range ids {
-			conn, dsn, err := s.dbConnRow(ctx, id)
-			if err != nil {
-				continue
-			}
+	if connections, err := s.allConnections(ctx); err == nil {
+		for _, conn := range connections {
 			// A connection to a server rather than to one database has
 			// nothing a dump could take, and Backups nothing to offer for it.
-			if backups.DumpNeedsDatabase(string(conn.Driver)) && connectionDatabase(conn, dsn) == "" {
+			if conn.Broken || (backups.DumpNeedsDatabase(string(conn.Driver)) && conn.Database == "") {
 				continue
 			}
 			res := backupResource{
@@ -398,23 +387,23 @@ func (s *Server) backupResources(ctx context.Context, all []*backups.Job) backup
 			}
 			// A SQLite connection is also a file, and a job that snapshots
 			// that file protects it as well as a dump would.
-			if conn.Driver == dbx.DriverSQLite {
-				if info, err := dbx.ParseDSN(conn.Driver, dsn); err == nil && filepath.IsAbs(info.Database) {
-					res.Paths = []string{info.Database}
-				}
+			if conn.Driver == dbx.DriverSQLite && filepath.IsAbs(conn.Database) {
+				res.Paths = []string{conn.Database}
 			}
 			add(res)
 		}
+	} else {
+		report.Unavailable["databases"] = "Saved database connections could not be read."
 	}
 
-	for i := range report.Resources {
-		coverResource(&report.Resources[i], jobs)
+	if err := readBackupCoverage(ctx, s.modules.backupStore, report.Resources, jobs, time.Now()); err != nil {
+		return backupResourceReport{}, err
 	}
 	sortBackupResources(report.Resources)
-	return report
+	return report, nil
 }
 
-// sortBackupResources puts what needs a job first, then by kind and name, so
+// sortBackupResources puts what needs attention first, then by kind and name, so
 // what needs doing is at the top of the list. A volume kept elsewhere needs
 // nothing done here, and sorts with what is protected.
 func sortBackupResources(resources []backupResource) {
@@ -473,53 +462,149 @@ func volumeBackupResource(v dockerx.VolumeDetail) (backupResource, bool) {
 	return res, true
 }
 
-// coverResource decides which jobs protect a resource. A file resource is
-// covered when every one of its paths sits under a job source and none of
-// the job's exclusions leaves it out; a database
-// when a job dumps it natively, or, for SQLite, snapshots or archives its
-// file.
+// coverResource finds the jobs configured for a resource. A SQLite file,
+// including one explicitly snapshotted, must still be inside the sources and
+// reachable through the exclusions along the walk.
 func coverResource(res *backupResource, jobs []*backups.Job) {
 	for _, job := range jobs {
-		covers := false
-		if res.ConnectionID != 0 {
-			for _, id := range job.DatabaseDumps {
-				if id == res.ConnectionID {
-					covers = true
-				}
-			}
-			if !covers && len(res.Paths) > 0 {
-				for _, p := range job.SQLitePaths {
-					if filepath.Clean(p) == filepath.Clean(res.Paths[0]) {
-						covers = true
-					}
-				}
-			}
+		if job.Imported {
+			continue // The paths and connection ids belong to another server.
 		}
-		if !covers && len(res.Paths) > 0 {
-			// What the job's exclusions leave out it does not cover, the
-			// way its run passes over it.
-			covers = true
-			for _, p := range res.Paths {
-				if !backups.Covers(job.Sources, job.Excludes, p) {
-					covers = false
-					break
-				}
-			}
-		}
-		if !covers {
+		c := backupCoverer{JobID: job.ID, JobName: job.Name, Enabled: job.Enabled}
+		dump := res.ConnectionID != 0 && slices.Contains(job.DatabaseDumps, res.ConnectionID)
+		if !dump && !jobTakesPaths(job, res.Paths) {
 			if res.mountpoint != "" && anySourceCovers(job.Sources, res.mountpoint) {
-				res.EmptyBy = append(res.EmptyBy, backupCoverer{JobID: job.ID, JobName: job.Name, Enabled: job.Enabled})
+				res.EmptyBy = append(res.EmptyBy, c)
 			}
 			continue
 		}
-		res.CoveredBy = append(res.CoveredBy, backupCoverer{JobID: job.ID, JobName: job.Name, Enabled: job.Enabled})
-		if job.Enabled {
-			res.Protected = true
+		c.job = job
+		c.Manual = job.Schedule == ""
+		if dump {
+			c.dumpID = res.ConnectionID
 		}
-		if job.LastSuccessAt != nil && (res.LastBackupAt == nil || job.LastSuccessAt.After(*res.LastBackupAt)) {
-			at := *job.LastSuccessAt
-			res.LastBackupAt = &at
+		res.CoveredBy = append(res.CoveredBy, c)
+		res.Configured = res.Configured || job.Enabled || c.Manual
+	}
+}
+
+func jobTakesPaths(job *backups.Job, paths []string) bool {
+	for _, path := range paths {
+		if !backups.Covers(job.Sources, job.Excludes, path) {
+			return false
 		}
+	}
+	return len(paths) > 0
+}
+
+func readBackupCoverage(ctx context.Context, store *backups.Store, resources []backupResource, jobs []*backups.Job, now time.Time) error {
+	var requests []backups.CoverageRequest
+	for i := range resources {
+		res := &resources[i]
+		coverResource(res, jobs)
+		for j := range res.CoveredBy {
+			c := &res.CoveredBy[j]
+			if c.job.Stored.Runs > 0 {
+				requests = append(requests, backups.CoverageRequest{
+					Job: c.job, Paths: res.Paths, ConnectionID: c.dumpID, Evidence: &c.CoverageEvidence,
+				})
+			}
+		}
+	}
+	if err := store.ReadCoverage(ctx, requests); err != nil {
+		return err
+	}
+	for i := range resources {
+		res := &resources[i]
+		for j := range res.CoveredBy {
+			c := &res.CoveredBy[j]
+			c.State = c.state(now)
+		}
+		// A current schedule wins over one in trouble, then manual and
+		// paused jobs. The selected job owns the link, the time and the test.
+		sort.SliceStable(res.CoveredBy, func(i, j int) bool {
+			a, b := res.CoveredBy[i], res.CoveredBy[j]
+			if a.rank() != b.rank() {
+				return a.rank() < b.rank()
+			}
+			if a.LastBackupAt != nil && b.LastBackupAt != nil && !a.LastBackupAt.Equal(*b.LastBackupAt) {
+				return a.LastBackupAt.After(*b.LastBackupAt)
+			}
+			if a.LastBackupAt == nil || b.LastBackupAt == nil {
+				return a.LastBackupAt != nil
+			}
+			return a.RestoreVerified && !b.RestoreVerified
+		})
+		if len(res.CoveredBy) > 0 {
+			first := res.CoveredBy[0]
+			res.Protected = first.current()
+			if first.Enabled {
+				res.LastBackupAt = first.LastBackupAt
+			}
+		}
+	}
+	return nil
+}
+
+func (c backupCoverer) current() bool {
+	return c.State == "backed_up" || c.State == "verified"
+}
+
+func (c backupCoverer) rank() int {
+	switch {
+	case c.Manual:
+		return 3
+	case !c.Enabled:
+		return 4
+	case c.current():
+		return 0
+	case c.State == "failed" || c.State == "restore_failed" || c.State == "overdue":
+		return 1
+	default:
+		return 2
+	}
+}
+
+func (c backupCoverer) state(now time.Time) string {
+	last := c.job.LastRun
+	switch {
+	case !c.Enabled && !c.Manual:
+		return "paused"
+	case last != nil && !last.Imported && last.Status == backups.StatusFailed:
+		return "failed"
+	case c.RestoreFailed:
+		return "restore_failed"
+	case c.Manual:
+		return "manual"
+	case len(c.job.Excludes) > 0 && c.dumpID == 0:
+		return "filtered"
+	}
+	// An edit can add a resource to a job that has been running for years.
+	// Only date the first missed run from creation when the job has never
+	// succeeded. A success for something else gives no such clock.
+	anchor := c.LastBackupAt
+	if anchor == nil && c.job.LastSuccessAt == nil {
+		anchor = &c.job.CreatedAt
+	}
+	if anchor != nil {
+		due, ok := backups.NextScheduled(c.job.Schedule, *anchor)
+		if !ok {
+			return "invalid_schedule"
+		}
+		if now.After(due) {
+			if last != nil && last.Status == backups.StatusRunning {
+				return "running"
+			}
+			return "overdue"
+		}
+	}
+	switch {
+	case c.LastBackupAt == nil:
+		return "configured"
+	case c.RestoreVerified:
+		return "verified"
+	default:
+		return "backed_up"
 	}
 }
 

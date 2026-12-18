@@ -270,7 +270,11 @@ func (s *Server) handleBackupResources(w http.ResponseWriter, r *http.Request) e
 	// hold the page for longer than it takes to read the answer.
 	ctx, cancel := timeoutCtx(r, 20*time.Second)
 	defer cancel()
-	httpx.JSON(w, http.StatusOK, s.backupResources(ctx, jobs))
+	report, err := s.backupResources(ctx, jobs)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	httpx.JSON(w, http.StatusOK, report)
 	return nil
 }
 
