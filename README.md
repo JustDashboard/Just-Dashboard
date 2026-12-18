@@ -69,11 +69,17 @@ second has not.
 
 ### Tested and working
 
-On 17 December 2026, we tested Essentials at commit [`64af62cfc`](https://github.com/JustDashboard/Just-Dashboard/commit/64af62cfcccd2609cca7f5fef41bfb0290d75ad9)
-on a fresh x86_64 machine for each of the 24 releases below. The [distribution test](scripts/verify-distros/run.sh)
-ran `sudo ./install.sh` with SSH-tunnel access, signed in, called the 340 read-only API routes
-that take no ID and ran a command in the web terminal. It then restarted each machine and
-repeated the checks. All 24 passed. Alpine and Devuan stopped before setup because they lack systemd.
+On 18 December 2026, we tested Essentials on a fresh x86_64 machine for each of the 24 releases
+below. The [distribution test](scripts/verify-distros/run.sh) ran `sudo ./install.sh` with SSH-tunnel
+access and local builds, signed in, ran a command in the web terminal and called all 340 read-only
+API routes that take no ID. It repeated the checks after a restart. All 24 passed. Alpine and Devuan
+stopped before setup because they lack systemd.
+
+The run used [`b7922c28a`](https://github.com/JustDashboard/Just-Dashboard/commit/b7922c28a0080188502f32923d7f67b019db5fd6)
+for 16 results and [`7e7a8cc38`](https://github.com/JustDashboard/Just-Dashboard/commit/7e7a8cc38945c735cec8ec09f0a8000a5bb47235)
+for the other eight and a repeat on Linux Mint. The second revision opened the terminal before
+the API requests to stay within the request limit. Two package requests timed out on the first
+Mint install and succeeded after restart and on the repeat install.
 
 | Distribution | Releases |
 | --- | --- |
