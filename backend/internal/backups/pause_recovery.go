@@ -50,6 +50,18 @@ func (r *Runner) resumeContainer(ctx context.Context, p containerPause, capturin
 		}
 		return r.forgetPause(ctx, p)
 	})
+	// The pause itself may have aged out during a long walk. A failed
+	// unpause still leaves its last verified checkpoint for the next retry.
+	// The sampler stops with capture. A retry must prove overlap again.
+	if p.watch != nil {
+		r.mu.Lock()
+		if err != nil {
+			r.pauseRetries[p.id] = p
+		} else if r.pauseRetries[p.id].runID == p.runID {
+			delete(r.pauseRetries, p.id)
+		}
+		r.mu.Unlock()
+	}
 	if err != nil {
 		err = fmt.Errorf("could not finish resuming %s (%s) for backup run %d: %w. The dashboard will check again", p.name, p.id, p.runID, err)
 		return "WARNING: " + err.Error(), err
@@ -96,6 +108,10 @@ func (r *Runner) pendingPauses(ctx context.Context) ([]containerPause, error) {
 			return nil, err
 		}
 		if !r.capturing[p.runID] {
+			if prior, ok := r.pauseRetries[p.id]; ok && prior.runID == p.runID &&
+				prior.confirmed == p.confirmed && prior.started == p.started {
+				p.watch = prior.watch
+			}
 			pending = append(pending, p)
 		}
 	}

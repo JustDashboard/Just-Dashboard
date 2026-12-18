@@ -357,7 +357,9 @@ Docker's recent event history invalidates a claim. Docker retains 256 events acr
 During capture, `dockerx.PauseWatch` reads overlapping windows every five seconds and once more
 before resume. Each window must contain the previous checkpoint's exact timestamp, actor ID,
 type and action. Only a complete read advances that in-memory checkpoint. This allows a long
-backup to outlast the original event. After interruption only the persisted pause timestamp remains.
+backup to outlast the original event. A failed resume keeps the final checkpoint for retries of
+that exact run and writer. Polling ends with capture. A retry needs an overlapping window too.
+After a backend restart only the persisted pause timestamp remains.
 A gap with no evidence that the pause ended keeps the reservation for operator review. Docker has no
 conditional unpause operation. Avoid changing a writer's pause while a backup owns it.
 

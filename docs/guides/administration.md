@@ -345,7 +345,8 @@ If the backend restarts, it checks the original container by its full Docker ID.
 appears in the run log and the dashboard retries every minute. During a long backup it checks Docker's
 recent events every five seconds. If the dashboard lost Docker's reply, the container restarted
 during the request or there is a gap in the event history, the dashboard leaves the container paused
-for review. After a restart the original pause event must still be available. Compare the ID in the run log with Docker
+for review. A retry needs Docker to remember the last check. After a backend restart the original
+pause event must still be available. Compare the ID in the run log with Docker
 and check with anyone else who uses the server. Resume it manually
 only if it should be running. The dashboard clears the outstanding check when it sees that the
 pause has ended. Run the backup again to get a complete archive.
