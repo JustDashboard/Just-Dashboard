@@ -353,6 +353,10 @@ a stopped container or resumes a different start of the same container. A later 
 Docker's recent event history also invalidates a claim. Docker's history is bounded and its unpause
 operation has no conditional token, so avoid changing a writer's pause while a backup owns it.
 
+From `backend/`, `JD_DEPLOY_LIVE=1 go test ./internal/api -run '^TestLiveBackupContainerResumeAfterInterruption$' -count=1`
+checks the daemon's event window using an isolated Alpine container. It exercises a complete capture,
+then reconstructs a confirmed pause after interruption, with and without a later manual pause.
+
 New runs persist an immutable manifest of resolved sources, exclusions, destination and SHA-256 artifact
 digest, and since 0.8.2 its origin (this install's random identity, the host name, the job and the
 run), the archive's size and which sources are Docker volumes; the same manifest is written beside the
