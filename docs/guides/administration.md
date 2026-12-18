@@ -146,13 +146,14 @@ commits of your own, shows the commit it was built from after the version: `0.8.
 Version page and in `jd version`, where a release shows `0.8.5`. Quote the whole of it when you report
 a problem.
 
-Before an update builds anything, the dashboard copies its own database to
+Before an update builds anything, the dashboard tries to copy its own database to
 `/var/lib/just-dashboard/pre-update/`, as `vpsd-<the version you were on>-<when>.db`, and keeps the
 newest two. If the new version does not come up the update goes back to the previous one by itself; it
 puts back the code and the images, and leaves the database as it is, because the previous version can
-read it. The copy is for the case where the data itself is wrong afterwards. The update's transcript and
-the message of a failed update both give its path. To put it back, from the directory you installed
-into:
+read it. The copy is for the case where the data itself is wrong afterwards. The Version page and
+the update transcript show the path when the copy succeeds. If the copy fails, the update continues.
+The Version page warns you and gives the reason even if the update succeeds. Check your independent
+backups before attempting data recovery. To put back an existing copy, from the installation directory:
 
 ```bash
 sudo docker compose stop backend

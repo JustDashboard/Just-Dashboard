@@ -458,7 +458,9 @@ done by hand, and the UI refuses to fold it away.
   two are kept and only files of that name are ever removed. The copy is skipped when it would leave
   less than 512 MB free, and given up after three minutes; either way the update still runs, as it does
   when an image cannot be tagged, and the transcript's first lines say there is no copy and what that
-  costs. Its path is in the record (`Run.DatabaseCopy`), the transcript, and the message of every
+  costs. A failed copy persists its reason in `Run.DatabaseCopyError`, separately from the update
+  outcome. The Version page shows the warning or the copy path, leaving older records with neither
+  field alone. The path is in the record (`Run.DatabaseCopy`), the transcript, and the message of every
   rollback (`copyNote`). **It is never restored automatically**: going back to it discards everything
   written since, which after a rollback that worked is an hour of audit log lost for nothing, so that is
   left to a person, with the steps in the administration guide. The suggested "Dashboard data" backup job

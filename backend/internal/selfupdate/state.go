@@ -107,6 +107,8 @@ type Run struct {
 	// updater started, or "" when none could be made. A rollback names it and
 	// does not restore it; see dbcopy.go.
 	DatabaseCopy string `json:"databaseCopy,omitempty"`
+	// Older runs have neither field. Only a recorded failure warrants a warning.
+	DatabaseCopyError string `json:"databaseCopyError,omitempty"`
 	// SavedImages are the images this run tagged :previous before building
 	// over them. They are in the record, and not only in the updater's memory,
 	// so that a backend which finds the updater gone can put them back.
