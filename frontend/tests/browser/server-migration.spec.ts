@@ -131,10 +131,9 @@ test("first sign-in can open the guide and return through Settings to verify a p
     "/databases/new?mode=found&key=docker%3Apg",
   )
   await page.goto("/dashboard/features")
-  await page
-    .getByRole("navigation", { name: "Sidebar", exact: true })
-    .getByRole("link", { name: "Server migration" })
-    .click()
+  const rail = page.getByRole("navigation", { name: "Sidebar", exact: true })
+  await rail.getByRole("button", { name: "More pages" }).click()
+  await rail.getByRole("link", { name: "Server migration" }).click()
   await page.getByRole("button", { name: "Recheck" }).click()
   const finish = page.getByRole("button", { name: "Finish", exact: true })
   await expect(page.getByText(/No saved connection matches/)).toBeVisible()
