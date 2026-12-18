@@ -29,7 +29,8 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 ## Backups
 
 Administrators can open **Settings → Recovery** to check the dashboard's own backup, scheduled
-coverage, restore tests, remote destinations and key export. The most urgent server problems lead
+coverage, restore tests, remote destinations and key export. A current archive must match the job's
+remote destination for that check to pass. The most urgent server problems lead
 to the affected job or host alerts. Unavailable readings stay visible as gaps.
 
 - A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still

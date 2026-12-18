@@ -35,7 +35,6 @@ test("unknown inventory, a partial discovery or a manual copy never produces an 
 test("only current evidence counts and every failed check leads to its own remedy", () => {
   const checks = checklist({
     report: { resources: [dashboard, { elsewhere: true }] },
-    jobs: [{ id: 2, targetKind: "local" }],
     key: { exists: true, encryptedArchives: 1 },
     update: { databaseCopyError: "no space" },
   })
@@ -61,14 +60,35 @@ test("the chosen archive's test, remote target and key export are independent", 
   const checks = checklist({
     report: {
       resources: [
-        { ...dashboard, coveredBy: [{ ...copy, state: "verified", restoreVerified: true }] },
+        {
+          ...dashboard,
+          coveredBy: [{ ...copy, state: "verified", restoreVerified: true, remoteTarget: true }],
+        },
       ],
     },
-    jobs: [{ id: 2, targetKind: "sftp" }],
     key: { exists: true, encryptedArchives: 2, exportedAt: earlier },
   })
   expect(checks.every((r) => r.status === "Checked")).toBe(true)
   expect(checks.find((r) => r.title === "Backup key export").evidence).toContain("Confirm")
+})
+
+test("a remote target needs a current, unfiltered scheduled copy", () => {
+  for (const change of [
+    { manual: true },
+    { enabled: false },
+    { state: "filtered" },
+    { state: "overdue" },
+    { remoteTarget: false },
+  ]) {
+    const checks = checklist({
+      report: {
+        resources: [{ ...dashboard, coveredBy: [{ ...copy, remoteTarget: true, ...change }] }],
+      },
+    })
+    expect(status(checks, "Remote destination")).toBe("Review")
+    if (change.state === "filtered")
+      expect(checks.find((r) => r.title === "Dashboard data").evidence).toContain("vpsd.db")
+  }
 })
 
 test("firing host rules are prioritized, muted ones visible and quiet ones omitted", () => {

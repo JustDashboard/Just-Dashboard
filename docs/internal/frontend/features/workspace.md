@@ -186,14 +186,14 @@ job by id for the final transcript. A missing list item alone cannot dismiss it,
 ## `/dashboard/recovery`
 
 Settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
-It combines `/backups/resources`, `/backups/`, the public status at `/backups/key`, the shared update
+It combines `/backups/resources`, the public status at `/backups/key`, the shared update
 report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
 urgency, keeping muted firing subjects visible and ignoring pending and quiet ones. Missing sources
 remain unknown. A failed refresh labels the retained answers.
 
 Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
-matching restore check. A remote destination is the current job configuration. Key export is an
-event. Neither proves that a copy will be available elsewhere. The page never reads private keys,
+matching restore check. The remote check requires a current scheduled dashboard archive whose
+manifest matches the job's remote destination. Key export records an event. Neither proves that a copy will be available elsewhere. The page never reads private keys,
 starts a restore or changes a schedule. Its links go to the job, run, coverage, key, health report,
 host alerts or Version page where the operator can act.
 

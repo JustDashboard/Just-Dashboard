@@ -370,7 +370,10 @@ Open **Settings → Recovery** as an administrator. Follow the urgent items firs
 for the dashboard itself and use the link to a specific run to review its restore test. Review the
 server alerts and check any resources missing from discovery before relying on the list.
 
-The page can show a remote destination and the time a backup key was exported. Check separately that
+For a filtered dashboard backup, inspect the archive for `vpsd.db` and `requests.db`.
+The remote check needs a current scheduled copy whose recorded destination matches the job.
+After switching destinations, run a new backup. The page also shows when a backup key was exported.
+Check separately that
 a usable copy and the right keys are somewhere you can reach if this server fails. Test a restore on
 an isolated machine. A pass for one archive does not establish that later archives can be restored.
 

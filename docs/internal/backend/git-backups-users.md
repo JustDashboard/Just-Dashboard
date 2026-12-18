@@ -471,6 +471,9 @@ to pause). The report reads the saved connections together through `allConnectio
 the walk (`backups.Covers`), or for the connection's native dump. A SQLite file may also be covered
 through a file source. `configured` includes manual jobs and enabled schedules. Paused schedules still
 appear in the list. `protected` requires at least one current backup on an active schedule.
+`remoteTarget` means the manifest records the same remote kind and public destination as the job
+today (`sameDestination`). It does not compare sealed credentials or check reachability. For rclone
+only the backend type and path can be compared. Recovery also requires the copy to be current.
 
 - `Store.ReadCoverage` uses the read pool so a long manifest scan leaves writer connections free.
   One query reads the retained local successes, newest first for each job, and matches all the

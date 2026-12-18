@@ -2,7 +2,7 @@ import { currentBackup } from "@/components/backups/coverage-model"
 import { healthProblems, type DashboardHealth } from "@/lib/dashboard-health"
 import { relativeTime } from "@/lib/format"
 import type { HostAlerts, HostAlertKind } from "@/lib/host-alerts"
-import type { BackupArchiveKey, BackupJob, BackupResourceReport, UpdateRun } from "@/lib/types"
+import type { BackupArchiveKey, BackupResourceReport, UpdateRun } from "@/lib/types"
 
 export type Check = {
   title: string
@@ -46,12 +46,10 @@ export function recommendations(health?: DashboardHealth, alerts?: HostAlerts): 
 // ran, that a destination is on another machine, or that an exported key is safe.
 export function checklist({
   report,
-  jobs,
   key,
   update,
 }: {
   report?: BackupResourceReport
-  jobs?: BackupJob[]
   key?: BackupArchiveKey
   update?: UpdateRun
 }): Check[] {
@@ -74,9 +72,11 @@ export function checklist({
       ? "The dashboard data directory was not reported."
       : dashboardCurrent
         ? `${cover.jobName} · backed up ${relativeTime(cover.lastBackupAt)}`
-        : cover
-          ? `Review ${cover.jobName}. There is no current scheduled copy.`
-          : "Create a job for settings, accounts and deployment records.",
+        : cover?.state === "filtered"
+          ? `${cover.jobName} uses exclusions. Inspect the archive for vpsd.db and requests.db.`
+          : cover
+            ? `Review ${cover.jobName}. There is no current scheduled copy.`
+            : "Create a job for settings, accounts and deployment records.",
   })
   const current = resources?.filter(currentBackup) ?? []
   const gaps = resources?.filter((resource) => !currentBackup(resource)) ?? []
@@ -112,14 +112,9 @@ export function checklist({
         ? `${verified.length} of ${current.length} current resources have a matching restore test.${verified.length < current.length ? " Check untested copies in an isolated restore." : ""}`
         : "There is no current copy to assess.",
   })
-  const remoteIds = new Set(
-    jobs
-      ?.filter((job) => !job.imported && ["s3", "b2", "sftp", "rclone"].includes(job.targetKind))
-      .map((job) => job.id),
-  )
   const remote = dashboard?.coveredBy.find(
     (job) =>
-      remoteIds.has(job.jobId) &&
+      job.remoteTarget &&
       job.enabled &&
       !job.manual &&
       job.lastBackupAt &&
@@ -127,13 +122,13 @@ export function checklist({
   )
   rows.push({
     title: "Remote destination",
-    status: !jobs || !dashboard ? "Unknown" : remote ? "Checked" : "Review",
+    status: !dashboard ? "Unknown" : remote ? "Checked" : "Review",
     href: remote ? `/backups/${remote.jobId}` : jobHref,
     evidence: remote
-      ? `${remote.jobName} is set to a remote target. Verify a copy exists there and survives loss of this server.`
-      : !jobs || !dashboard
+      ? `${remote.jobName} recorded a backup at the configured remote destination. Confirm it survives loss of this server.`
+      : !dashboard
         ? "Destination evidence is unavailable."
-        : "No current remote target was found. Check that a copy is kept off this server.",
+        : "No current copy was confirmed at a configured remote destination. Check that a copy is kept off this server.",
   })
   if (!key || key.encryptedArchives || key.encryptingJobs) {
     rows.push({

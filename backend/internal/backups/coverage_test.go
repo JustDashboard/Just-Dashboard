@@ -178,3 +178,30 @@ func TestReadCoverageDoesNotNeedAWriter(t *testing.T) {
 		t.Fatalf("got run %d, want %d", result.RunID, run.ID)
 	}
 }
+
+func TestReadCoverageRequiresTheRecordedRemoteDestination(t *testing.T) {
+	source := t.TempDir()
+	s, _, job, run := manifestFixture(t, []string{source}, nil)
+	job.TargetKind, job.Target = TargetS3, TargetConfig{Bucket: "first"}
+	var proof CoverageEvidence
+	check := func(want bool) {
+		t.Helper()
+		if err := s.ReadCoverage(t.Context(), []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &proof}}); err != nil {
+			t.Fatal(err)
+		}
+		if proof.RunID != run.ID || proof.RemoteTarget != want {
+			t.Fatalf("got %+v, want run %d with remote target %v", proof, run.ID, want)
+		}
+	}
+	check(false) // The retained copy was made locally.
+	if _, err := s.st.DB.ExecContext(t.Context(), `UPDATE backup_runs SET manifest_json =
+		json_set(manifest_json, '$.targetKind', 's3', '$.target', json('{"bucket":"first"}')) WHERE id=?`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	job.Target.Bucket = "second"
+	check(false)
+	job.Target.Bucket = "first"
+	job.TargetKind = TargetB2
+	check(false)
+}

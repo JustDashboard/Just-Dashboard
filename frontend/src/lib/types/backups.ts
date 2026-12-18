@@ -140,6 +140,7 @@ export type BackupCoverer = {
     | "schedule_pending"
   runId?: number
   lastBackupAt?: string
+  remoteTarget?: boolean
   restoreVerified?: boolean
   restoreFailed?: boolean
 }

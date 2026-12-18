@@ -13,6 +13,7 @@ import (
 type CoverageEvidence struct {
 	RunID           int64      `json:"runId,omitempty"`
 	LastBackupAt    *time.Time `json:"lastBackupAt,omitempty"`
+	RemoteTarget    bool       `json:"remoteTarget,omitempty"`
 	RestoreVerified bool       `json:"restoreVerified,omitempty"`
 	RestoreFailed   bool       `json:"restoreFailed,omitempty"`
 }
@@ -110,6 +111,9 @@ func (s *Store) ReadCoverage(ctx context.Context, requests []CoverageRequest) er
 				continue
 			}
 			*q.Evidence = evidence
+			// A job may have changed destinations since this archive was written.
+			q.Evidence.RemoteTarget = run.Manifest.TargetKind.Remote() && q.Job.TargetKind == run.Manifest.TargetKind &&
+				sameDestination(run.Manifest.TargetKind, run.Manifest.Target, q.Job.Target)
 		}
 		if len(remaining) == 0 {
 			delete(pending, run.JobID)
