@@ -4,6 +4,31 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.10.0 — 18 December 2026
+
+**Signed releases and a lighter installation**
+
+Verify official updates, pull prebuilt images on supported Linux servers and adopt existing services one at a time.
+
+### Security
+
+- Require a signed tag for official updates
+  - Starting with this version the updater verifies the requested tag with an embedded SSH public key. Earlier versions still use their previous checks when installing this release.
+
+### Added
+
+- Install the prebuilt backend and frontend on amd64 and arm64
+  - Setup and updates use the image digests in the signed tag. If either image is unavailable or the build inputs have changed, both services build locally.
+- Rehearse and rotate the dashboard master key offline
+  - Back up the matching key separately. Copies created before rotation still need the old key.
+- Plan a migration for an existing service
+  - Review occupied ports, backup and rollback options, open the tool that manages the service, then return and check the result.
+
+### Fixed
+
+- Keep the same exit logs open across the hour
+  - When a restart loop moves into a new hour in Docker Events, Last lines keeps the original request and output without fetching them again.
+
 ## 0.9.28 — 18 December 2026
 
 **Follow operations and prepare for recovery**
