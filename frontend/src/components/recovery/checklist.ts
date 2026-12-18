@@ -1,7 +1,7 @@
 import { currentBackup } from "@/components/backups/coverage-model"
 import { healthProblems, type DashboardHealth } from "@/lib/dashboard-health"
 import { relativeTime } from "@/lib/format"
-import type { HostAlerts, HostAlertKind } from "@/lib/host-alerts"
+import { HOST_ALERT_WORDS, type HostAlerts, type HostAlertKind } from "@/lib/host-alerts"
 import type { BackupArchiveKey, BackupResourceReport, UpdateRun } from "@/lib/types"
 
 export type Check = {
@@ -30,8 +30,27 @@ export function recommendations(health?: DashboardHealth, alerts?: HostAlerts): 
     href: problem.key === "backup_scheduler" ? "/backups" : "/",
     status: problem.tone === "danger" ? "Urgent" : "Review",
   }))
+  const rules = new Map(alerts?.rules?.map((rule) => [rule.id, rule]))
+  for (const rule of rules.values()) {
+    if (!rule.enabled || !rule.unjudged) continue
+    const retained =
+      alerts?.subjects?.filter((item) => item.ruleId === rule.id && item.state === "firing") ?? []
+    rows.push({
+      title: `Check ${HOST_ALERT_WORDS[rule.kind]?.label ?? "host alert"} readings`,
+      evidence: [
+        rule.unjudged,
+        ...retained.map(
+          (item) =>
+            `Last known alert for ${item.label} · ${item.detail}${item.muted ? " · muted" : ""}`,
+        ),
+      ].join(" "),
+      status: "Unknown",
+      href: "/metrics/alerts",
+    })
+  }
   for (const item of alerts?.subjects ?? []) {
-    if (item.state !== "firing") continue
+    const rule = rules.get(item.ruleId)
+    if (item.state !== "firing" || rule?.unjudged || rule?.enabled === false) continue
     rows.push({
       title: hostAdvice[item.kind] ?? "Review the host alert",
       evidence: `${item.label} · ${item.detail}${item.muted ? " · muted" : ""}`,
@@ -86,7 +105,7 @@ export function checklist({
     href: "/backups#coverage",
     status: gaps.length ? "Review" : incomplete ? "Unknown" : "Checked",
     evidence: resources?.length
-      ? `${current.length} of ${resources.length} local resources have a current copy.${missing.length ? " Discovery incomplete for " + missing.join(", ") + "." : ""}`
+      ? `Current copies cover ${current.length} of ${resources.length} local resources.${missing.length ? " Discovery incomplete for " + missing.join(", ") + "." : ""}`
       : "No local inventory was reported.",
   })
   const failed = resources?.find((resource) => resource.coveredBy[0]?.state === "restore_failed")
@@ -109,26 +128,30 @@ export function checklist({
     evidence: failed
       ? `The restore test failed for ${failed.name}. Review that run before relying on it.`
       : current.length
-        ? `${verified.length} of ${current.length} current resources have a matching restore test.${verified.length < current.length ? " Check untested copies in an isolated restore." : ""}`
+        ? `Matching restore tests cover ${verified.length} of ${current.length} current copies.${verified.length < current.length ? " Check untested copies in an isolated restore." : ""}`
         : "There is no current copy to assess.",
   })
-  const remote = dashboard?.coveredBy.find(
+  const remoteCopies = dashboard?.coveredBy.filter(
     (job) =>
-      job.remoteTarget &&
       job.enabled &&
       !job.manual &&
       job.lastBackupAt &&
       (job.state === "backed_up" || job.state === "verified"),
   )
+  const remote = remoteCopies?.find((job) => job.remoteTarget)
+  const uncertain = remoteCopies?.find((job) => job.remoteUnconfirmed)
+  const target = remote ?? uncertain
   rows.push({
     title: "Remote destination",
-    status: !dashboard ? "Unknown" : remote ? "Checked" : "Review",
-    href: remote ? `/backups/${remote.jobId}` : jobHref,
+    status: remote ? "Checked" : !dashboard || uncertain ? "Unknown" : "Review",
+    href: target ? `/backups/${target.jobId}` : jobHref,
     evidence: remote
       ? `${remote.jobName} recorded a backup at the configured remote destination. Confirm it survives loss of this server.`
-      : !dashboard
-        ? "Destination evidence is unavailable."
-        : "No current copy was confirmed at a configured remote destination. Check that a copy is kept off this server.",
+      : uncertain
+        ? `Check the copy for ${uncertain.jobName}. The archive cannot confirm the current remote account or server key.`
+        : !dashboard
+          ? "Destination evidence is unavailable."
+          : "No current copy was confirmed at a configured remote destination. Check that a copy is kept off this server.",
   })
   if (!key || key.encryptedArchives || key.encryptingJobs) {
     rows.push({

@@ -2,12 +2,18 @@ package api
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/store/storetest"
 )
 
 func TestBackupCoverageKeepsEachJobsOwnTimeAndStatus(t *testing.T) {
@@ -188,5 +194,83 @@ func TestBackupCoverageManualRunDoesNotMoveCronInterval(t *testing.T) {
 	job.LastFired = last.Add(-time.Second)
 	if state := c.state(now); state != "backed_up" {
 		t.Fatalf("recent archive: %s", state)
+	}
+}
+
+func TestBackupCoverageOfTheSuggestedDashboardJob(t *testing.T) {
+	cfg := testServerConfig(t)
+	cfg.FileRoots = append(cfg.FileRoots, cfg.DataDir)
+	// The API fixture keeps its own store outside DataDir. Give the suggested
+	// job an actual dashboard database to snapshot at the production path.
+	db, err := storetest.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s := newTestServer(t, cfg, nil)
+	ctx := t.Context()
+	var uploaded atomic.Bool
+	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, err := io.Copy(io.Discard, r.Body)
+		if err != nil || n == 0 || r.Method != http.MethodPut || !strings.HasPrefix(r.URL.Path, "/dashboard-copies/") {
+			t.Errorf("unexpected upload %s %s: %d, %v", r.Method, r.URL.Path, n, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		uploaded.Store(true)
+		w.Header().Set("ETag", `"test"`)
+	}))
+	defer bucket.Close()
+	read := func(jobs []*backups.Job) backupResource {
+		t.Helper()
+		report, err := s.backupResources(ctx, jobs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range report.Resources {
+			if r.Kind == "dashboard" {
+				return r
+			}
+		}
+		t.Fatal("missing dashboard")
+		return backupResource{}
+	}
+	suggestion := read(nil).Suggest
+	st := s.modules.backupStore
+	job, err := st.Create(ctx, &backups.Job{
+		Name: suggestion.Name, Sources: suggestion.Sources, Excludes: suggestion.Excludes,
+		SQLitePaths: suggestion.SQLitePaths, Enabled: true, Schedule: "@daily",
+		TargetKind: backups.TargetS3, Target: backups.TargetConfig{Bucket: "dashboard-copies", Endpoint: bucket.URL},
+	}, &backups.TargetSecrets{AccessKeyID: "local", SecretAccessKey: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.modules.backupRunner.Execute(ctx, job.ID, "test")
+	if err != nil || run.Status != backups.StatusSuccess || !uploaded.Load() {
+		t.Fatalf("upload %+v, %v", run, err)
+	}
+	if run.Manifest.Covers(cfg.DataDir) {
+		t.Fatal("generic deployment coverage accepted a filtered archive")
+	}
+	jobs, err := st.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := time.Now().Add(time.Hour)
+	jobs[0].NextRun = &next
+	r := read(jobs)
+	if !r.Protected || len(r.CoveredBy) != 1 || !r.CoveredBy[0].RemoteTarget || r.CoveredBy[0].RunID != run.ID {
+		t.Fatalf("suggested job did not count: %+v", r.CoveredBy)
+	}
+	jobs[0].Excludes = append(jobs[0].Excludes, "*.pem")
+	if r = read(jobs); r.Protected || r.CoveredBy[0].State != "filtered" {
+		t.Fatalf("custom filter: %+v", r)
+	}
+	jobs[0].Excludes = suggestion.Excludes
+	if _, err := s.Store.DB.ExecContext(ctx, `UPDATE backup_runs SET manifest_json=json_remove(manifest_json,'$.sqliteSnapshots[0]') WHERE id=?`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r = read(jobs); r.Protected || r.CoveredBy[0].RunID != 0 {
+		t.Fatalf("missing required snapshot: %+v", r)
 	}
 }

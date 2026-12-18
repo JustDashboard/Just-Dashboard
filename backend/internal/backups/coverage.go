@@ -4,18 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
 // CoverageEvidence describes one retained archive. A restore test speaks only
 // for this run, even if an older run of the same job passed the same check.
 type CoverageEvidence struct {
-	RunID           int64      `json:"runId,omitempty"`
-	LastBackupAt    *time.Time `json:"lastBackupAt,omitempty"`
-	RemoteTarget    bool       `json:"remoteTarget,omitempty"`
-	RestoreVerified bool       `json:"restoreVerified,omitempty"`
-	RestoreFailed   bool       `json:"restoreFailed,omitempty"`
+	RunID             int64      `json:"runId,omitempty"`
+	LastBackupAt      *time.Time `json:"lastBackupAt,omitempty"`
+	RemoteUnconfirmed bool       `json:"remoteUnconfirmed,omitempty"`
+	RemoteTarget      bool       `json:"remoteTarget,omitempty"`
+	RestoreVerified   bool       `json:"restoreVerified,omitempty"`
+	RestoreFailed     bool       `json:"restoreFailed,omitempty"`
 }
 
 // CoverageRequest asks for the newest evidence of one resource in one job.
@@ -26,10 +29,60 @@ type CoverageRequest struct {
 	Paths        []string
 	ConnectionID int64
 	SourceDigest string
+	Dashboard    *DashboardCoverage
 	Evidence     *CoverageEvidence
 }
 
+// DashboardCoverage is specific to the dashboard inventory. Its own staging
+// area has to be excluded, so a generic unfiltered directory cannot prove it.
+// The required files and safe exclusions come from the server, never the job.
+type DashboardCoverage struct {
+	Snapshots []string
+	Excludes  []string
+}
+
+func (d *DashboardCoverage) allows(excludes []string) bool {
+	for _, path := range excludes {
+		if !filepath.IsAbs(path) || strings.ContainsAny(path, "*?[\\") || !slices.Contains(d.Excludes, path) {
+			return false
+		}
+	}
+	return true
+}
+
+func (d *DashboardCoverage) MatchesJob(job *Job) bool {
+	// The request history is also snapshotted automatically by the runner.
+	// The main store must be explicitly requested as a consistent snapshot.
+	return len(d.Snapshots) > 0 && slices.Contains(job.SQLitePaths, d.Snapshots[0]) && d.allows(job.Excludes)
+}
+
+func (d *DashboardCoverage) covered(m *Manifest, paths []string) bool {
+	if len(paths) != 1 || m.Version != 1 || !m.Complete || !d.allows(m.Excludes) {
+		return false
+	}
+	var sources []string
+	for _, source := range m.Sources {
+		if source.ArchivePath != "" && filepath.IsAbs(source.Path) {
+			sources = append(sources, source.Path)
+		}
+	}
+	if !Covers(sources, m.Excludes, paths[0]) {
+		return false
+	}
+	for _, path := range d.Snapshots {
+		if !Covers(sources, m.Excludes, path) || !slices.ContainsFunc(m.SQLiteSnapshots, func(s SQLiteSnapshot) bool {
+			return s.Path == path && s.Method == "sqlite_vacuum_into" && validSHA256(s.Digest)
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
 func (q CoverageRequest) covered(m *Manifest) bool {
+	if q.Dashboard != nil {
+		return q.Dashboard.MatchesJob(q.Job) && q.Dashboard.covered(m, q.Paths)
+	}
 	if q.ConnectionID != 0 {
 		if !m.CoversDatabase(q.ConnectionID) {
 			return false
@@ -112,8 +165,7 @@ func (s *Store) ReadCoverage(ctx context.Context, requests []CoverageRequest) er
 			}
 			*q.Evidence = evidence
 			// A job may have changed destinations since this archive was written.
-			q.Evidence.RemoteTarget = run.Manifest.TargetKind.Remote() && q.Job.TargetKind == run.Manifest.TargetKind &&
-				sameDestination(run.Manifest.TargetKind, run.Manifest.Target, q.Job.Target)
+			q.Evidence.remoteDestination(q.Job, run.Manifest)
 		}
 		if len(remaining) == 0 {
 			delete(pending, run.JobID)
@@ -122,4 +174,22 @@ func (s *Store) ReadCoverage(ctx context.Context, requests []CoverageRequest) er
 		}
 	}
 	return rows.Err()
+}
+
+// A matching folder on an rclone backend cannot identify the sealed account
+// or endpoint. A replaced or forgotten SFTP key needs fresh evidence too.
+func (e *CoverageEvidence) remoteDestination(job *Job, m *Manifest) {
+	if !m.TargetKind.Remote() || m.TargetKind != job.TargetKind || !sameDestination(m.TargetKind, m.Target, job.Target) {
+		return
+	}
+	switch m.TargetKind {
+	case TargetRclone:
+		e.RemoteUnconfirmed = true
+	case TargetSFTP:
+		e.RemoteTarget = m.Target.HostKey != "" && m.Target.HostKey == job.Target.HostKey &&
+			m.Target.HostKeyFingerprint == job.Target.HostKeyFingerprint
+		e.RemoteUnconfirmed = !e.RemoteTarget
+	default:
+		e.RemoteTarget = m.Target.Bucket != "" && m.Target.Region == job.Target.Region
+	}
 }

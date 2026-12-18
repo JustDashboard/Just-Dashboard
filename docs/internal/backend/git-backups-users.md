@@ -472,14 +472,22 @@ the walk (`backups.Covers`), or for the connection's native dump. A SQLite file 
 through a file source. `configured` includes manual jobs and enabled schedules. Paused schedules still
 appear in the list. `protected` requires at least one current backup on an active schedule.
 `remoteTarget` means the manifest records the same remote kind and public destination as the job
-today (`sameDestination`). It does not compare sealed credentials or check reachability. For rclone
-only the backend type and path can be compared. Recovery also requires the copy to be current.
+today (`sameDestination`). S3 and B2 also need the same region and a named bucket. SFTP requires
+the same pinned host key. A missing or changed pin, or an rclone account hidden in sealed settings,
+leaves `remoteUnconfirmed` for the operator to check. This comparison does not probe reachability.
+Recovery also requires the copy to be current.
 
 - `Store.ReadCoverage` uses the read pool so a long manifest scan leaves writer connections free.
   One query reads the retained local successes, newest first for each job, and matches all the
   job's resources against each immutable manifest. A run must have an artifact and
   a complete manifest with a valid digest. Every file path must be under a recorded unfiltered
-  source (`Manifest.Covers`). Native dumps are separate from the file walk and must name the connection
+  source (`Manifest.Covers`) except for the dashboard's own inventory row. Its staging directory
+  must be excluded. For this row only, `DashboardCoverage` checks both the job and manifest against
+  the exact exclusions in the server's suggestion. The job must request a snapshot of the main store.
+  The manifest must cover the directory and record a vacuum snapshot with a valid digest for every
+  database in that suggestion, including request history when present. Custom filters and globs
+  cannot establish coverage. The deployment gate continues to require unfiltered sources.
+  Native dumps are separate from the file walk and must name the connection
   and a valid dump (`Manifest.CoversDatabase`). The dump's `sourceDigest` must match the SHA-256
   of the parsed driver, host, port and database. Oracle includes the username because it
   selects the default schema. Labels and passwords are excluded. A legacy

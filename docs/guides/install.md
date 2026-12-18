@@ -92,8 +92,11 @@ just-dashboard.com account](linking-and-usage.md#linking-to-just-dashboardcom). 
 You can install Just Dashboard on a server that already runs two Compose projects and Nginx
 Proxy Manager ([issue #785](https://github.com/JustDashboard/Just-Dashboard/issues/785)).
 Leave both projects running and keep Nginx Proxy Manager serving your sites on TCP 80 and 443.
-Use a separate checkout for the dashboard and leave its Compose project name,
-`just-dashboard`, available for its own stack.
+Before running setup, check `docker compose ls --all` and use a separate checkout. Reserve
+both `just-dashboard` and the legacy name `vps-dashboard`. If an unrelated project uses either
+name, stop here. Setup treats `vps-dashboard` as an earlier install and can stop its containers
+and remove orphans. Check your environment and the checkout's `.env` for an inherited
+`COMPOSE_PROJECT_NAME` so setup cannot select another stack.
 
 The dashboard’s private Caddy listens on `JD_PORT`. A fresh install tries **8443** and moves
 up if it detects a listener there. Use the address or SSH tunnel command the installer prints.

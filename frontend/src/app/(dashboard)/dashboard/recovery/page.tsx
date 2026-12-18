@@ -91,12 +91,12 @@ function Recovery() {
   const advice = recommendations(health.data, alerts.data)
   const unknown =
     reads.some((read) => read.error) ||
-    checks.some((check) => check.status === "Unknown") ||
+    [...checks, ...advice].some((check) => check.status === "Unknown") ||
     !!Object.keys(coverage.data?.unavailable ?? {}).length
   const urgent = [...checks, ...advice].some((item) => item.status === "Urgent")
-  const attention =
-    checks.filter((item) => item.status === "Urgent" || item.status === "Review").length +
-    advice.length
+  const attention = [...checks, ...advice].filter(
+    (item) => item.status === "Urgent" || item.status === "Review",
+  ).length
   const state = urgent ? "Urgent" : attention ? "Review" : unknown ? "Unknown" : "Checked"
   return (
     <>

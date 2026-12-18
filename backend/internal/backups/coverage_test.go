@@ -205,3 +205,26 @@ func TestReadCoverageRequiresTheRecordedRemoteDestination(t *testing.T) {
 	job.TargetKind = TargetB2
 	check(false)
 }
+
+func TestReadCoverageRemoteIdentity(t *testing.T) {
+	sftp := TargetConfig{Host: "server", Username: "backup", Path: "/copies", HostKey: "original", HostKeyFingerprint: "first"}
+	for _, test := range []struct {
+		kind              TargetKind
+		target            TargetConfig
+		pinned, uncertain bool
+	}{
+		{TargetSFTP, sftp, true, false},
+		{TargetSFTP, TargetConfig{Host: "server", Username: "backup", Path: "/copies", HostKey: "replacement", HostKeyFingerprint: "second"}, false, true},
+		{TargetRclone, TargetConfig{Path: "copies", RemoteType: "webdav"}, false, true},
+	} {
+		var proof CoverageEvidence
+		m := &Manifest{TargetKind: test.kind, Target: test.target}
+		if test.kind == TargetSFTP {
+			m.Target = sftp
+		}
+		proof.remoteDestination(&Job{TargetKind: test.kind, Target: test.target}, m)
+		if proof.RemoteTarget != test.pinned || proof.RemoteUnconfirmed != test.uncertain {
+			t.Fatalf("%s destination: %+v", test.kind, proof)
+		}
+	}
+}

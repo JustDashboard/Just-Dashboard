@@ -107,3 +107,30 @@ test("firing host rules are prioritized, muted ones visible and quiet ones omitt
   expect(advice.find((a) => a.href === "/backups")).toBeDefined()
   expect(advice[2].evidence).toContain("muted")
 })
+
+test("lost alert readings are unknown even when the last pass was firing", () => {
+  const rows = recommendations(undefined, {
+    rules: [
+      { id: 1, enabled: true, kind: "cpu_high", unjudged: "Metrics disabled." },
+      { id: 2, enabled: true, kind: "disk_filling", unjudged: "Disk unavailable." },
+      { id: 3, enabled: false, kind: "memory_high", unjudged: "Disabled." },
+    ],
+    subjects: [
+      { ruleId: 2, label: "Home", state: "firing", kind: "disk_filling", detail: "98% full" },
+    ],
+  })
+  expect(rows).toHaveLength(2)
+  expect(rows.every((row) => row.status === "Unknown")).toBe(true)
+  expect(rows[0].evidence).toBe("Metrics disabled.")
+  expect(rows[1].evidence).toContain("Last known alert for Home")
+})
+
+test("an unconfirmed remote account leads to its job for a manual check", () => {
+  const checks = checklist({
+    report: { resources: [{ ...dashboard, coveredBy: [{ ...copy, remoteUnconfirmed: true }] }] },
+  })
+  expect(checks.find((r) => r.title === "Remote destination")).toMatchObject({
+    status: "Unknown",
+    href: "/backups/2",
+  })
+})

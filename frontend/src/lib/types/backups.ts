@@ -141,6 +141,7 @@ export type BackupCoverer = {
   runId?: number
   lastBackupAt?: string
   remoteTarget?: boolean
+  remoteUnconfirmed?: boolean
   restoreVerified?: boolean
   restoreFailed?: boolean
 }

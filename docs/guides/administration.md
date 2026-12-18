@@ -368,13 +368,15 @@ pause has ended. Run the backup again to get a complete archive.
 
 Open **Settings → Recovery** as an administrator. Follow the urgent items first. Check the archive
 for the dashboard itself and use the link to a specific run to review its restore test. Review the
-server alerts and check any resources missing from discovery before relying on the list.
+server alerts and check any resources missing from discovery before relying on the list. If a rule
+loses its readings, Recovery shows its last known alerts under **Unknown** until it can check again.
 
 For a filtered dashboard backup, inspect the archive for `vpsd.db` and `requests.db`.
 The remote check needs a current scheduled copy whose recorded destination matches the job.
-After switching destinations, run a new backup. The page also shows when a backup key was exported.
-Check separately that
-a usable copy and the right keys are somewhere you can reach if this server fails. Test a restore on
+After switching destinations, run a new backup. For **Unknown**, check the rclone account or verify
+the SFTP server key and the copy yourself. The page also shows when a backup key was exported.
+Check separately that a usable copy and the right keys are somewhere you can reach if this server
+fails. Test a restore on
 an isolated machine. A pass for one archive does not establish that later archives can be restored.
 
 ## Backing it up
@@ -384,9 +386,10 @@ that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone wil
 Backups page lists the dashboard itself under Coverage and writes that job for you.
 
 The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
-Coverage marks a filtered file job as **filtered job** because the manifest alone cannot prove a
-complete copy of the folder. Open the job to check its runs and inspect the archive for `vpsd.db` and
-`requests.db`. For any resource, **restore verified** means the displayed archive passed the job's
+For the dashboard itself, Coverage accepts those exclusions when the job snapshots the main store
+and the archive records all the required database snapshots. Additional filters still need manual
+review. Inspect the archive for `vpsd.db` and, where present, `requests.db`. For any resource,
+**restore verified** means the displayed archive passed the job's
 current recovery check. A newer backup needs its own test. **Schedule not loaded** means the
 saved schedule is waiting for the dashboard to start running it. Check Overview for a warning.
 

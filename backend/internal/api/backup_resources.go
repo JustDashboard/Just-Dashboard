@@ -263,8 +263,9 @@ type backupCoverer struct {
 	State   string `json:"state,omitempty"`
 	backups.CoverageEvidence
 
-	job    *backups.Job
-	dumpID int64
+	dashboard *backups.DashboardCoverage
+	job       *backups.Job
+	dumpID    int64
 }
 
 type backupResourceReport struct {
@@ -547,6 +548,9 @@ func coverResource(res *backupResource, jobs []*backups.Job) {
 			continue
 		}
 		c.job = job
+		if res.Kind == "dashboard" {
+			c.dashboard = &backups.DashboardCoverage{Snapshots: res.Suggest.SQLitePaths, Excludes: res.Suggest.Excludes}
+		}
 		c.Manual = job.Schedule == ""
 		if dump {
 			c.dumpID = res.ConnectionID
@@ -585,7 +589,7 @@ func readBackupCoverage(ctx context.Context, store *backups.Store, resources []b
 			c := &res.CoveredBy[j]
 			if c.job.Stored.Runs > 0 {
 				requests = append(requests, backups.CoverageRequest{
-					Job: c.job, Paths: match.Paths, ConnectionID: c.dumpID, SourceDigest: res.dbSource, Evidence: &c.CoverageEvidence,
+					Job: c.job, Paths: match.Paths, Dashboard: c.dashboard, ConnectionID: c.dumpID, SourceDigest: res.dbSource, Evidence: &c.CoverageEvidence,
 				})
 			}
 		}
@@ -655,7 +659,9 @@ func (c backupCoverer) state(now time.Time) string {
 		return "restore_failed"
 	case c.Manual:
 		return "manual"
-	case len(c.job.Excludes) > 0 && c.dumpID == 0:
+	case c.dashboard != nil && !c.dashboard.MatchesJob(c.job):
+		return "filtered"
+	case c.dashboard == nil && len(c.job.Excludes) > 0 && c.dumpID == 0:
 		return "filtered"
 	}
 	// An edit can add a resource to a job that has been running for years.
