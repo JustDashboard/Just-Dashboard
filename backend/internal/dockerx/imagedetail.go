@@ -687,7 +687,7 @@ func (c *Client) Build(ctx context.Context, opts BuildOptions, out chan<- LogLin
 }
 
 // streamCommand runs a command and forwards its output line by line, keeping
-// stdout and stderr apart so the image build console can colour them.
+// stdout and stderr apart for image builds and deployment Compose runs.
 func streamCommand(ctx context.Context, cmd *exec.Cmd, out chan<- LogLine) (int, error) {
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

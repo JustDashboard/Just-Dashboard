@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -150,6 +151,12 @@ func currentPortOverride(ctx context.Context, dir string, base, environment []st
 // The generated override is retained so subsequent stops, starts and recovery
 // refer to the same configuration. Docker's inspection remains the address source.
 func runComposePorts(ctx context.Context, dir string, base, action, environment []string, override string, emit func(LogLine) error) (int, error) {
+	return runComposePortsWith(ctx, dir, base, action, environment, override, emit, streamCommand)
+}
+
+// Dashboard jobs stop the whole process group. Deployment releases and
+// removal plans retain their own command lifetime through runComposePorts.
+func runComposePortsWith(ctx context.Context, dir string, base, action, environment []string, override string, emit func(LogLine) error, stream func(context.Context, *exec.Cmd, chan<- LogLine) (int, error)) (int, error) {
 	args := append([]string{}, base...)
 	if stat, err := os.Lstat(override); err == nil {
 		if !stat.Mode().IsRegular() {
@@ -203,7 +210,7 @@ func runComposePorts(ctx context.Context, dir string, base, action, environment 
 				}
 			}
 		}()
-		code, err := streamProcessGroup(ctx, command, lines, nil)
+		code, err := stream(ctx, command, lines)
 		close(lines)
 		<-done
 		if emitErr != nil {

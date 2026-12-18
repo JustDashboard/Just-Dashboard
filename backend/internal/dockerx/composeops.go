@@ -149,7 +149,8 @@ func (c *Client) FollowCompose(ctx context.Context, project ComposeProject, acti
 			return -1, err
 		}
 		environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false", "BUILDKIT_PROGRESS=plain")
-		code, err := runComposePorts(ctx, dir, base, step.Args, environment, filepath.Join(dir, ".just-dashboard-ports.yml"), emit)
+		code, err := runComposePortsWith(ctx, dir, base, step.Args, environment,
+			filepath.Join(dir, ".just-dashboard-ports.yml"), emit, streamComposeGroup)
 		if err != nil {
 			return code, err
 		}
@@ -158,6 +159,10 @@ func (c *Client) FollowCompose(ctx context.Context, project ComposeProject, acti
 		}
 	}
 	return 0, nil
+}
+
+func streamComposeGroup(ctx context.Context, cmd *exec.Cmd, lines chan<- LogLine) (int, error) {
+	return streamProcessGroup(ctx, cmd, lines, nil)
 }
 
 // ComposeReleaseSpec is an immutable deployment-owned Compose invocation.
