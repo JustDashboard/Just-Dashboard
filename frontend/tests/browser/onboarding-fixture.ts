@@ -45,12 +45,14 @@ export async function mockOnboarding(
   {
     profile = "essentials",
     canManage = true,
+    viewer = false,
     signedIn = true,
     needsOnboarding = true,
     hiddenSections = [] as string[],
   }: {
     profile?: string
     canManage?: boolean
+    viewer?: boolean
     signedIn?: boolean
     needsOnboarding?: boolean
     hiddenSections?: string[]
@@ -78,6 +80,7 @@ export async function mockOnboarding(
   const saved: string[][] = []
   const me = () => ({
     ...admin.user,
+    role: viewer ? "readonly" : admin.user.role,
     username: "ion",
     displayName: "Ion",
     avatarVersion: 0,
@@ -86,7 +89,7 @@ export async function mockOnboarding(
   })
   const session = () =>
     account.signedIn
-      ? { ...admin, user: me() }
+      ? { ...admin, capabilities: viewer ? ["read"] : admin.capabilities, user: me() }
       : { authenticated: false, needsTotp: false, needsEnrollment: false, require2fa: false }
 
   await page.route("**/api/v1/auth/session", (route) => json(route, session()))

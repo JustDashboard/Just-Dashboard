@@ -26,7 +26,7 @@ type Host interface {
 	UpdateStatus(ctx context.Context) (UpdateStatus, error)
 
 	Container(ctx context.Context, actor, name, action string) (string, error)
-	RestartStack(ctx context.Context, actor, name string) (string, error)
+	RestartStack(ctx context.Context, actor, name, commandID string) (string, error)
 	RunBackup(ctx context.Context, actor string, jobID int64) (string, error)
 	// InstallUpdate must return an error wrapping ErrVersionMoved when version
 	// is not the newest.
@@ -61,7 +61,7 @@ func (s *Service) execute(ctx context.Context, cmd Command, a Args, st State) (s
 	case KindContainerReboot:
 		return s.host.Container(ctx, actor, a.Container, ContainerRestart)
 	case KindStackRestart:
-		return s.host.RestartStack(ctx, actor, a.Name)
+		return s.host.RestartStack(ctx, actor, a.Name, cmd.ID)
 	case KindBackupRun:
 		if a.Project != "" {
 			h, ok := s.host.(interface {

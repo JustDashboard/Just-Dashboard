@@ -7,7 +7,7 @@
 Deploy apps, run Docker, manage databases, shape the network, open a real shell and keep it all
 backed up, behind one login that lives on your private network.
 
-**Version 0.9.27** · Free and self-hosted · AGPL-3.0
+**Version 0.9.28** · Free and self-hosted · AGPL-3.0
 
 [![Install](https://img.shields.io/badge/Install-CAE9FF?style=for-the-badge&logoColor=141414)](#install)
 [![Features](https://img.shields.io/badge/Features-1f2328?style=for-the-badge)](FEATURES.md)
@@ -51,9 +51,12 @@ features. You can change your workspace at any time in **Settings → Features**
 
 Choose how you will reach the dashboard. Setup prints the address and sign-in instructions.
 
-- **Tailscale (default):** the machine stays invisible to the internet, and the dashboard answers at
+- **Tailscale (default):** the dashboard answers privately at an address like
   `https://your-box.tailnet-name.ts.net:8443` with a real certificate.
 - **SSH tunnel:** the dashboard is served on loopback only.
+
+Already running Compose projects or Nginx Proxy Manager? [Install alongside them](docs/guides/install.md#installing-alongside-existing-services)
+and review **Found on this server** at first sign-in.
 
 Upgrade with **Update now** in the dashboard. [Everything about installing →](docs/guides/install.md)
 

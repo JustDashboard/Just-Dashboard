@@ -199,7 +199,7 @@ func (c *Client) ListStacks(ctx context.Context, roots []string) ([]ComposeStack
 		}
 		// Named as compose names the project there, so a folder whose file
 		// says which running project it is folds into it.
-		name, declared := diskProjectName(found.dir, files)
+		name, declared, _ := diskProjectName(found.dir, files)
 		if st, ok := stacks[name]; ok {
 			if st.WorkingDir == "" {
 				st.WorkingDir = found.dir

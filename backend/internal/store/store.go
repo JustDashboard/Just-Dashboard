@@ -358,7 +358,8 @@ CREATE TABLE IF NOT EXISTS db_alert_state (
 );
 -- What each pass told, or kept back and why (kept: 'cooldown', 'recovery'
 -- for a rule that does not tell recoveries), for the Alerts page. The rule
--- may since be gone; the newest 1000 are kept.
+-- may since be gone. Keep the newest 1000 and any older events still
+-- needed for queued recipients.
 CREATE TABLE IF NOT EXISTS db_alert_events (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   rule_id       INTEGER NOT NULL,
@@ -1338,6 +1339,7 @@ CREATE TABLE IF NOT EXISTS deploy_notification_channels (
   secret_enc  TEXT NOT NULL DEFAULT '',
   config_enc  TEXT NOT NULL DEFAULT '',
   events      TEXT NOT NULL DEFAULT '',
+  revision    INTEGER NOT NULL DEFAULT 1,
   enabled     INTEGER NOT NULL DEFAULT 1,
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL
@@ -1349,12 +1351,73 @@ CREATE TABLE IF NOT EXISTS deploy_notification_deliveries (
   run_id          INTEGER NOT NULL DEFAULT 0,
   event           TEXT NOT NULL,
   attempt         INTEGER NOT NULL DEFAULT 1,
+  alert_delivery_id INTEGER NOT NULL DEFAULT 0,
+  alert_attempt   INTEGER NOT NULL DEFAULT 0,
   status          TEXT NOT NULL,
   response_class  TEXT NOT NULL DEFAULT '',
   next_attempt_at INTEGER NOT NULL DEFAULT 0,
   created_at      INTEGER NOT NULL,
   completed_at    INTEGER NOT NULL DEFAULT 0,
   UNIQUE(channel_id, run_id, event, attempt)
+);
+
+-- One outstanding message per transition and selected channel. Only the
+-- envelope is sealed here. The credentials stay on the channel and changing
+-- it invalidates prior work, even across a pause and resume in one second.
+CREATE TABLE IF NOT EXISTS deploy_alert_outbox (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_id       INTEGER NOT NULL REFERENCES deploy_notification_channels(id) ON DELETE CASCADE,
+  channel_revision INTEGER NOT NULL,
+  source           TEXT NOT NULL,
+  history_id       INTEGER NOT NULL,
+  rule_id          INTEGER NOT NULL DEFAULT 0,
+  rule_revision    INTEGER NOT NULL,
+  subject_key      BLOB NOT NULL,
+  envelope_enc     TEXT NOT NULL,
+  created_at       INTEGER NOT NULL,
+  due_at           INTEGER NOT NULL,
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  delivery_id      INTEGER NOT NULL DEFAULT 0,
+  cancelled        INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_alert_outbox_due ON deploy_alert_outbox(due_at, id);
+CREATE INDEX IF NOT EXISTS idx_alert_outbox_subject ON deploy_alert_outbox(subject_key, channel_id, id);
+CREATE INDEX IF NOT EXISTS idx_alert_outbox_history ON deploy_alert_outbox(source, history_id);
+
+-- Like watched_domains, proxy rules and state must exist before applyAddedColumns.
+CREATE TABLE IF NOT EXISTS proxy_alert_rules (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,
+    params     TEXT NOT NULL DEFAULT '{}',
+    channels   TEXT NOT NULL DEFAULT '[]',
+    revision   INTEGER NOT NULL DEFAULT 1,
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+-- Proxy alerts. A rule is a kind (certificate expiring, engine down, ...)
+-- with its parameters and the notification channels it tells; channels = '[]'
+-- tells every enabled one. A state row is one subject the rule watches — a
+-- certificate's path, the engine's unit, an upstream, a watched endpoint, a
+-- site — at one level (a certificate crosses 21, then 7 days): firing_since
+-- is 0 while the subject is fine, notified_at is when its firing was told and
+-- recovered_at when its recovery was. seen counts the passes in a row that
+-- found it firing, for the kinds that must hold before they are told. muted
+-- keeps a subject's messages back while its state is still followed.
+CREATE TABLE IF NOT EXISTS proxy_alert_state (
+    rule_id      INTEGER NOT NULL,
+    subject      TEXT NOT NULL,
+    level        TEXT NOT NULL,
+    label        TEXT NOT NULL DEFAULT '',
+    detail       TEXT NOT NULL DEFAULT '',
+    seen         INTEGER NOT NULL DEFAULT 0,
+    firing_since INTEGER NOT NULL DEFAULT 0,
+    notified_at  INTEGER NOT NULL DEFAULT 0,
+    recovered_at INTEGER NOT NULL DEFAULT 0,
+    muted        INTEGER NOT NULL DEFAULT 0,
+    mute_revision INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (rule_id, subject, level)
 );
 
 CREATE TABLE IF NOT EXISTS deploy_traffic_alerts (
@@ -1365,6 +1428,8 @@ CREATE TABLE IF NOT EXISTS deploy_traffic_alerts (
   threshold      REAL NOT NULL DEFAULT 0,
   window_minutes INTEGER NOT NULL DEFAULT 5,
   channels       TEXT NOT NULL DEFAULT '[]',
+  revision       INTEGER NOT NULL DEFAULT 1,
+  transition_revision INTEGER NOT NULL DEFAULT 0,
   enabled        INTEGER NOT NULL DEFAULT 1,
   state          TEXT NOT NULL DEFAULT 'ok',
   state_since    INTEGER NOT NULL DEFAULT 0,
@@ -1753,13 +1818,23 @@ CREATE TABLE IF NOT EXISTS docker_stack_deployments (
 );
 CREATE INDEX IF NOT EXISTS idx_stack_deployments_project
   ON docker_stack_deployments(project, created_at DESC);
+
+-- A Compose command can print secrets. Keep even the completed job's
+-- error inside the sealed record, and never store a runnable command.
+CREATE TABLE IF NOT EXISTS docker_compose_jobs (
+  id TEXT PRIMARY KEY,
+  started_at INTEGER NOT NULL,
+  finished INTEGER NOT NULL,
+  record_enc TEXT NOT NULL
+);
+
 `
 
 // Indexes that name added columns must run after applyAddedColumns. Putting
 // them in schema makes an upgrade fail before the ALTERs can add those columns
 // to a 0.6.6 deploy_runs table; a fresh database reaches the same final shape
 // through this second block.
-const postColumnSchema = hubRestoreSchema + `
+const postColumnSchema = hubRestoreSchema + alertDeliveryTriggers + `
 CREATE TRIGGER IF NOT EXISTS deploy_run_source_revision_immutable
 BEFORE UPDATE OF source_revision ON deploy_runs
 BEGIN
@@ -1930,6 +2005,18 @@ var addedColumns = []struct{ table, column, spec string }{
 	{"deploy_notification_channels", "kind", "TEXT NOT NULL DEFAULT 'webhook'"},
 	{"deploy_notification_channels", "target", "TEXT NOT NULL DEFAULT ''"},
 	{"deploy_notification_channels", "config_enc", "TEXT NOT NULL DEFAULT ''"},
+	// Alert work must still belong to the same rule and destination at
+	// dispatch. The legacy run-zero attempt sequence stays unique across
+	// messages, while the page numbers attempts within each alert.
+	{"deploy_alert_outbox", "rule_id", "INTEGER NOT NULL DEFAULT 0"},
+	{"deploy_notification_channels", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"deploy_traffic_alerts", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"deploy_traffic_alerts", "transition_revision", "INTEGER NOT NULL DEFAULT 0"},
+	{"proxy_alert_rules", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"host_alert_state", "mute_revision", "INTEGER NOT NULL DEFAULT 0"},
+	{"proxy_alert_state", "mute_revision", "INTEGER NOT NULL DEFAULT 0"},
+	{"deploy_notification_deliveries", "alert_delivery_id", "INTEGER NOT NULL DEFAULT 0"},
+	{"deploy_notification_deliveries", "alert_attempt", "INTEGER NOT NULL DEFAULT 0"},
 	// Commit statuses default on: an environment that already deploys from
 	// GitHub gains them without an edit, and the policy editor can turn them off.
 	{"deploy_git_policies", "commit_statuses", "INTEGER NOT NULL DEFAULT 1"},

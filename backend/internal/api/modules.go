@@ -240,6 +240,7 @@ type moduleSet struct {
 	deployChecker    *deploy.DeploymentChecker
 	deployArtifacts  *deploy.ArtifactBuilder
 	deployAutomation *deploy.AutomationStore
+	notifications    *deploy.NotificationDispatcher
 	deploySchedule   *deploy.AutomationScheduler
 	deployGit        *deploy.GitWatcher
 	deployDatabases  *deploymentDatabaseNetworks
@@ -464,6 +465,9 @@ func (s *Server) initModules() {
 	s.modules.network.OnFirewallChange(s.modules.netsec.FirewallChanged)
 	s.modules.ipam = netipam.New(s.Store, s.ipamInventory)
 	s.modules.jobs = jobs.New(s.Log)
+	if err := s.restoreComposeJobs(); err != nil {
+		s.Log.Warn("could not restore Compose operations", "error", err)
+	}
 	// Package commands run as units of the host's systemd, so the Docker
 	// restart an upgrade can cause does not cut dpkg off halfway; any still
 	// running, or finished while nothing watched, are taken back here.
@@ -486,6 +490,7 @@ func (s *Server) initModules() {
 	s.modules.backupRunner = backups.NewRunner(s.modules.backupStore,
 		backupStaging, s.Log).
 		WithRecoveryChecker(&backupRecoveryChecker{server: s}).
+		WithDashboardCoverage(s.dashboardBackup).
 		WithDatabaseDumper(databaseDumper).
 		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, audit: s.Audit, own: s.dashboardsOwnContainers}).
 		WithVolumeProvisioner(&backupVolumeProvisioner{docker: s.modules.docker}).
@@ -649,15 +654,14 @@ func (s *Server) initModules() {
 		// lease that held every image back, so retention gets a pass.
 		s.modules.releaseImages,
 	)
+	s.modules.notifications = notifications
 	s.modules.deploySchedule = deploy.NewAutomationScheduler(s.modules.deployAutomation, s.dispatchDeploymentSchedule).
-		WithSweep(notifications.RetryFailedDeliveries)
+		WithSweep(notifications.RetryFailedDeliveries).
+		WithSweep(notifications.DispatchAlerts)
 	// Alerts reach the same channels a deployment's own outcome does, through
 	// the same delivery, with two more events those channels can carry.
 	s.modules.trafficAlerts = deploy.NewTrafficAlertEvaluator(
-		s.modules.deployAutomation, s.modules.requests,
-		func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error {
-			return s.modules.deployAutomation.DeliverNotification(ctx, nil, channelID, envelope)
-		},
+		s.modules.deployAutomation, s.modules.requests, notifications,
 		s.trafficAlertNames, s.Log)
 	// The windows read the same record the traffic alerts do, and ask for
 	// a rollback through the same enqueue an operator's press takes.

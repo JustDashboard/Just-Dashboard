@@ -1,5 +1,6 @@
 "use client"
 
+import { useBackupAnchor } from "./use-backup-anchor"
 import { useState } from "react"
 import { Key } from "@/components/icons"
 import { get, post, postFile } from "@/lib/api"
@@ -56,7 +57,17 @@ export function BackupKeyPanel({
   // Whether there is a key decides whether this block is on the page at all,
   // and what it says decides how tall it is: what is under it waits for that.
   const hold = <Hold until={!key.loading} />
-  if (!encrypting && !importing && !data?.exists && imported.length === 0 && !key.error) return hold
+  const visible = Boolean(
+    encrypting ||
+    importing ||
+    data?.exists ||
+    imported.length ||
+    key.error ||
+    data?.encryptedArchives ||
+    data?.encryptingJobs,
+  )
+  useBackupAnchor("backup-key", visible && !key.loading)
+  if (!visible) return hold
   const mayExport = can("system.admin") && can("destructive")
   const mayImport = can("system.admin")
 
@@ -97,7 +108,7 @@ export function BackupKeyPanel({
     })
 
   return (
-    <Panel plain aria-label="Backup key">
+    <Panel plain id="backup-key" aria-label="Backup key" className="scroll-mt-6">
       <PanelHeader
         title="Backup key"
         actions={
@@ -173,6 +184,12 @@ export function BackupKeyPanel({
               />
             ))}
           </RowList>
+        )}
+        {data && !data.exists && data.encryptedArchives > 0 && (
+          <Notice tone="warning" title="Check which key opens these archives">
+            Import the original key if it is missing. Exporting a new key will not unlock existing
+            archives.
+          </Notice>
         )}
         {data?.exists && !data.exportedAt && (
           <Notice tone="warning" title="Keep a copy of the key off this server">

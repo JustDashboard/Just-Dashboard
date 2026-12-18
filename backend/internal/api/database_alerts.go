@@ -184,12 +184,13 @@ func dbAlertFigure(kind string, value float64) string {
 // --- the evaluator -------------------------------------------------------------
 
 type dbAlerts struct {
-	db       *sql.DB
-	deliver  func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error
-	channels func(ctx context.Context) ([]deploy.NotificationChannel, error)
-	url      func() string
-	now      func() time.Time
-	log      *slog.Logger
+	db         *sql.DB
+	dispatcher *deploy.NotificationDispatcher
+	deliver    func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error
+	channels   func(ctx context.Context) ([]deploy.NotificationChannel, error)
+	url        func() string
+	now        func() time.Time
+	log        *slog.Logger
 
 	// mu keeps two passes from telling the same transition. A pass is the
 	// recorder's, which runs one at a time; a rule edit does not take it,
@@ -208,10 +209,11 @@ func (s *Server) newDBAlerts() *dbAlerts {
 		deliver: func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error {
 			return s.modules.deployAutomation.DeliverNotification(ctx, nil, channelID, envelope)
 		},
-		channels: s.modules.deployAutomation.ListNotificationChannels,
-		url:      s.dashboardEndpoint,
-		now:      time.Now,
-		log:      s.Log,
+		dispatcher: s.modules.notifications,
+		channels:   s.modules.deployAutomation.ListNotificationChannels,
+		url:        s.dashboardEndpoint,
+		now:        time.Now,
+		log:        s.Log,
 	}
 }
 
@@ -418,11 +420,7 @@ func (a *dbAlerts) Evaluate(ctx context.Context, conns []dbAlertConn, observed m
 			break
 		}
 	}
-	states, err := a.states(ctx)
-	if err != nil {
-		a.warn("database alert state unavailable", err)
-		return
-	}
+	base := alertBaseURL(a.url)
 	type told struct {
 		rule       dbAlertRule
 		state      dbAlertState
@@ -437,6 +435,11 @@ func (a *dbAlerts) Evaluate(ctx context.Context, conns []dbAlertConn, observed m
 		return
 	}
 	defer tx.Rollback()
+	states, err := dbAlertStates(write, tx)
+	if err != nil {
+		a.warn("database alert state unavailable", err)
+		return
+	}
 	for _, rule := range rules {
 		kept := states[rule.ID]
 		readings, judged := a.readings(rule, conns, observed, jobs, now)
@@ -474,11 +477,14 @@ func (a *dbAlerts) Evaluate(ctx context.Context, conns []dbAlertConn, observed m
 			if seen[subject] {
 				continue
 			}
-			if _, err := tx.ExecContext(write, `DELETE FROM db_alert_state WHERE rule_id=? AND subject=?`, rule.ID, subject); err != nil {
+			res, err := tx.ExecContext(write, `DELETE FROM db_alert_state WHERE rule_id=? AND subject=?
+				AND EXISTS (SELECT 1 FROM db_alert_rules WHERE id=? AND revision=? AND enabled=1)`,
+				rule.ID, subject, rule.ID, rule.revision)
+			if err != nil {
 				a.warn("database alert state not pruned", err)
 				return
 			}
-			if st.NotifiedAt > 0 {
+			if n, _ := res.RowsAffected(); n > 0 && st.NotifiedAt > 0 {
 				gone := *st
 				gone.Detail = "No longer watched by this rule."
 				transition := dbAlertEnded
@@ -489,14 +495,18 @@ func (a *dbAlerts) Evaluate(ctx context.Context, conns []dbAlertConn, observed m
 			}
 		}
 	}
+	for _, t := range transitions {
+		if err := a.record(write, tx, t.rule, t.state, t.transition, t.since, base); err != nil {
+			a.warn("database alert not queued", err)
+			return
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		a.warn("database alert state not written", err)
 		return
 	}
-	for _, t := range transitions {
-		a.announce(ctx, t.rule, t.state, t.transition, t.since)
-	}
 	if len(transitions) > 0 {
+		a.dispatcher.DispatchAlerts(ctx)
 		if _, err := a.db.ExecContext(write,
 			`DELETE FROM db_alert_events WHERE id <= (SELECT id FROM db_alert_events ORDER BY id DESC LIMIT 1 OFFSET ?)`, dbAlertHistory); err != nil {
 			a.warn("database alert history not pruned", err)
@@ -524,8 +534,8 @@ func upsertDBAlertState(ctx context.Context, tx *sql.Tx, rule dbAlertRule, st db
 	return n > 0, nil
 }
 
-func (a *dbAlerts) states(ctx context.Context) (map[int64]map[string]*dbAlertState, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT rule_id, subject, connection_id, job_id, label, reading, detail, unknown,
+func dbAlertStates(ctx context.Context, tx *sql.Tx) (map[int64]map[string]*dbAlertState, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT rule_id, subject, connection_id, job_id, label, reading, detail, unknown,
 		seen, clear, since, fired_at, notified_at, told_at, checked_at FROM db_alert_state`)
 	if err != nil {
 		return nil, err
@@ -923,9 +933,8 @@ func judgeBackupJob(rule dbAlertRule, job dbAlertJob, now time.Time) dbAlertRead
 
 // --- telling -----------------------------------------------------------------
 
-// announce tells the rule's channels, unless the transition is one nobody is
-// told of, and keeps what happened either way for the history.
-func (a *dbAlerts) announce(ctx context.Context, rule dbAlertRule, st dbAlertState, transition dbAlertTransition, since time.Time) {
+// A held transition belongs in history but has no delivery to retry.
+func (a *dbAlerts) record(ctx context.Context, tx *sql.Tx, rule dbAlertRule, st dbAlertState, transition dbAlertTransition, since time.Time, base string) error {
 	event, kept := "fired", ""
 	switch transition {
 	case dbAlertHeld:
@@ -939,28 +948,18 @@ func (a *dbAlerts) announce(ctx context.Context, rule dbAlertRule, st dbAlertSta
 			kept = "cooldown"
 		}
 	}
-	delivered, failed := 0, 0
-	if kept == "" {
-		envelope := a.envelope(rule, st, event, since)
-		for _, id := range a.recipients(ctx, rule) {
-			switch err := a.deliver(ctx, id, envelope); {
-			case err == nil:
-				delivered++
-			case errors.Is(err, deploy.ErrHookDisabled):
-				// A paused channel is told nothing, and that is not a failure.
-			default:
-				failed++
-				a.warn(fmt.Sprintf("database alert delivery failed for channel %d", id), err)
-			}
-		}
+	res, err := tx.ExecContext(ctx, `INSERT INTO db_alert_events
+		(rule_id, connection_id, job_id, kind, subject, label, event, detail, kept, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		rule.ID, st.ConnectionID, st.JobID, rule.Kind, st.Subject, st.Label, event, st.Detail, kept, a.now().Unix())
+	if err != nil || kept != "" {
+		return err
 	}
-	if _, err := a.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO db_alert_events
-		(rule_id, connection_id, job_id, kind, subject, label, event, detail, delivered, failed, kept, created_at)
-		SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM db_connections WHERE id=?)`,
-		rule.ID, st.ConnectionID, st.JobID, rule.Kind, st.Subject, st.Label, event, st.Detail, delivered, failed, kept,
-		a.now().UTC().Unix(), st.ConnectionID, st.ConnectionID); err != nil {
-		a.warn("database alert event not recorded", err)
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
 	}
+	return a.dispatcher.QueueAlert(ctx, tx, a.envelope(rule, st, event, since, base), rule.Channels, rule.revision, id)
 }
 
 // recipients is the rule's channels, or every enabled channel when it names
@@ -983,7 +982,7 @@ func (a *dbAlerts) recipients(ctx context.Context, rule dbAlertRule) []int64 {
 	return ids
 }
 
-func (a *dbAlerts) envelope(rule dbAlertRule, st dbAlertState, event string, since time.Time) deploy.NotificationEnvelope {
+func (a *dbAlerts) envelope(rule dbAlertRule, st dbAlertState, event string, since time.Time, base string) deploy.NotificationEnvelope {
 	notification := deploy.NotificationEventDatabaseFiring
 	if event == "recovered" {
 		notification = deploy.NotificationEventDatabaseRecovered
@@ -996,10 +995,8 @@ func (a *dbAlerts) envelope(rule dbAlertRule, st dbAlertState, event string, sin
 		alert.ConnectionID = *st.ConnectionID
 	}
 	envelope := deploy.NotificationEnvelope{Event: notification, SentAt: a.now().UTC(), Database: alert}
-	if a.url != nil {
-		if base := strings.TrimRight(strings.TrimSpace(a.url()), "/"); base != "" {
-			envelope.URL = base + dbAlertPage(rule.Kind, st.ConnectionID)
-		}
+	if base != "" {
+		envelope.URL = base + dbAlertPage(rule.Kind, st.ConnectionID)
 	}
 	return envelope
 }
@@ -1042,7 +1039,7 @@ func (a *dbAlerts) TestEnvelope(rule dbAlertRule, name string) deploy.Notificati
 	}
 	st := dbAlertState{Subject: "test", Label: name, ConnectionID: rule.ConnectionID,
 		Detail: testDBAlertDetail[rule.Kind] + " This is a test from the database's Alerts page; nothing is wrong."}
-	envelope := a.envelope(rule, st, "fired", a.now().UTC())
+	envelope := a.envelope(rule, st, "fired", a.now().UTC(), alertBaseURL(a.url))
 	envelope.Database.Test = true
 	return envelope
 }
@@ -1081,7 +1078,9 @@ func (a *dbAlerts) Rules(ctx context.Context, connection *int64, enabledOnly boo
 		}
 		rule.ConnectionID = nullID(conn)
 		rule.Channels = []int64{}
-		_ = json.Unmarshal([]byte(channels), &rule.Channels)
+		if err := json.Unmarshal([]byte(channels), &rule.Channels); err != nil {
+			return nil, err
+		}
 		rule.NotifyRecovery, rule.Enabled = recovery == 1, enabled == 1
 		rule.CreatedAt, rule.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 		out = append(out, rule)
@@ -1191,19 +1190,29 @@ func (a *dbAlerts) UpdateRule(ctx context.Context, id int64, in dbAlertWrite, ki
 		return nil, err
 	}
 	channels, _ := json.Marshal(rule.Channels)
-	if _, err := a.db.ExecContext(ctx, `UPDATE db_alert_rules SET connection_id=?, kind=?, threshold=?, minutes=?,
-		cooldown_minutes=?, notify_recovery=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=?`,
+	// Publish the new revision with its state reset. An evaluator must
+	// never attribute an old firing to the new terms.
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := checkAlertRuleUpdate(tx.ExecContext(ctx, `UPDATE db_alert_rules SET connection_id=?, kind=?, threshold=?, minutes=?,
+		cooldown_minutes=?, notify_recovery=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=? AND revision=?`,
 		rule.ConnectionID, rule.Kind, rule.Threshold, rule.Minutes, rule.CooldownMinutes, boolInt(rule.NotifyRecovery),
-		string(channels), boolInt(rule.Enabled), a.now().UTC().Unix(), id); err != nil {
+		string(channels), boolInt(rule.Enabled), a.now().UTC().Unix(), id, current.revision)); err != nil {
 		return nil, err
 	}
 	sameConn := (rule.ConnectionID == nil) == (current.ConnectionID == nil) &&
 		(rule.ConnectionID == nil || *rule.ConnectionID == *current.ConnectionID)
 	if !rule.Enabled || rule.Kind != current.Kind || rule.Threshold != current.Threshold ||
 		rule.Minutes != current.Minutes || !sameConn {
-		if _, err := a.db.ExecContext(ctx, `DELETE FROM db_alert_state WHERE rule_id=?`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM db_alert_state WHERE rule_id=?`, id); err != nil {
 			return nil, err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return a.rule(ctx, id)
 }
@@ -1252,6 +1261,7 @@ type dbAlertEvent struct {
 	// Event is "fired" or "recovered".
 	Event     string `json:"event"`
 	Detail    string `json:"detail"`
+	Pending   int    `json:"pending,omitempty"`
 	Delivered int    `json:"delivered"`
 	Failed    int    `json:"failed"`
 	// Kept says why nobody was told: "cooldown", or "recovery" for a rule
@@ -1336,7 +1346,8 @@ func (a *dbAlerts) Subjects(ctx context.Context, connection *int64) ([]dbAlertSu
 // Events is the newest of what was told or kept back, for one database or
 // all.
 func (a *dbAlerts) Events(ctx context.Context, connection *int64, limit int) ([]dbAlertEvent, error) {
-	query := `SELECT id, rule_id, connection_id, job_id, kind, subject, label, event, detail, delivered, failed, kept, created_at FROM db_alert_events`
+	query := `SELECT id, rule_id, connection_id, job_id, kind, subject, label, event, detail, delivered, failed, kept, created_at,
+		(SELECT count(*) FROM deploy_alert_outbox WHERE source='database' AND cancelled=0 AND history_id=db_alert_events.id) FROM db_alert_events`
 	args := []any{}
 	if connection != nil {
 		jobs, err := a.jobsDumping(ctx, *connection)
@@ -1368,7 +1379,7 @@ func (a *dbAlerts) Events(ctx context.Context, connection *int64, limit int) ([]
 		var conn sql.NullInt64
 		var created int64
 		if err := rows.Scan(&e.ID, &e.RuleID, &conn, &e.JobID, &e.Kind, &e.Subject, &e.Label, &e.Event, &e.Detail,
-			&e.Delivered, &e.Failed, &e.Kept, &created); err != nil {
+			&e.Delivered, &e.Failed, &e.Kept, &created, &e.Pending); err != nil {
 			return nil, err
 		}
 		e.ConnectionID = nullID(conn)

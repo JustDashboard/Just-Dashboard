@@ -4,6 +4,31 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.28 — 18 December 2026
+
+**Follow operations and prepare for recovery**
+
+Come back to a running Compose job, see which alert deliveries still need a retry, and check recovery readiness. A new server inventory helps you get started without disturbing existing services.
+
+### Added
+
+- See recovery checks and urgent server problems together
+  - Recovery links to missing or overdue copies, failed restore checks, remote destinations, backup key export and current host alerts.
+- Inspect what is already running during setup
+  - Found on this server lists containers, Compose projects, databases, reverse proxies and occupied ports. The review is optional and leaves the services running.
+- Find active work and recent failures in Operations
+  - Filter jobs, deployments, backups and maintenance together. Reopen the job output or the run that needs your attention.
+
+### Changed
+
+- Reconnect to a Compose operation after closing the tab or losing your connection
+  - Open the stack or Operations to follow the same job. If the backend itself was interrupted, check the stack before retrying. The dashboard never replays the command.
+
+### Fixed
+
+- Retry host, database, proxy and traffic alerts for each destination separately
+  - Pending sends survive restarts. A channel that already accepted the alert is skipped on retry. Editing a channel or rule cancels its pending sends.
+
 ## 0.9.27 — 18 December 2026
 
 **See what you can recover**

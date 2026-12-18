@@ -2566,7 +2566,7 @@
   costs its bytes once and no group or answer carries it whole. It stops between files once the
   request's context is done and says so. `scope=all` with a `site`, or any other `scope`, is a 400.
 - **Proxy alerts** (`api/proxy_alerts.go`, `api/handlers_proxy_alerts.go`; tables `proxy_alert_rules`,
-  `proxy_alert_state`, `proxy_alert_events` in `store/schema_proxy.go`): rules of kind `cert_expiring`
+  `proxy_alert_state` in `store/store.go`, `proxy_alert_events` in `store/schema_proxy.go`): rules of kind `cert_expiring`
   (`params.days` from 21/7/3/1), `cert_expired`, `renewal_failed` (the last certbot run or its reload
   hook failed, with an unreadable or running renewal left unjudged), `served_drift` (a TLS site serves a
   stale or mismatched certificate; unreachable and skipped sites are left unjudged), `engine_down`
@@ -2586,10 +2586,15 @@
   (rule, subject, level); a transition is told once — firing when the subject first holds (engine and
   unreachable: two passes and a minute; upstream: two passes and the rule's minutes), recovered once the
   reading no longer finds it — one message per subject at its most severe level; a source that cannot be
-  read, or a subject it cannot judge, keeps its state. Messages go through `DeliverNotification` as
+  read, or a subject it cannot judge, keeps its state. Each rule commits state, history and
+  [channel deliveries](../deployments/notifications.md#alert-delivery) together, guarded by its
+  revision. An edit that loses the revision check during validation returns 409 `revision_conflict`.
+  History counts pending recipients until delivery settles. Muting cancels outstanding
+  messages for the subject. The two events are
   `proxy.alert.firing` / `proxy.alert.recovered` with `NotificationEnvelope.Proxy`, rendered by
   `renderProxyAlert`; a rule with no channels tells every enabled one, a paused channel gets nothing, a
-  muted subject is followed but not told, and every transition is kept in the newest 500 events. Routes,
+  muted subject is followed but not told, and history keeps the newest 500 events. Older events with
+  active recipients stay until the next history sweep after delivery settles. Routes,
   all `system.admin` and audited (`proxy.alerts.*`): `GET /proxy/alerts` (rules, firing/pending/muted
   subjects, last 100 events), `POST /proxy/alerts/rules`, `POST /proxy/alerts/test {channelId}` (a
   `[test]` message to one existing channel), `POST /proxy/alerts/evaluate` (a pass now; holds still

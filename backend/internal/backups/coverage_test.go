@@ -178,3 +178,75 @@ func TestReadCoverageDoesNotNeedAWriter(t *testing.T) {
 		t.Fatalf("got run %d, want %d", result.RunID, run.ID)
 	}
 }
+
+func TestReadCoverageRequiresTheRecordedRemoteDestination(t *testing.T) {
+	source := t.TempDir()
+	s, _, job, run := manifestFixture(t, []string{source}, nil)
+	job.TargetKind, job.Target = TargetS3, TargetConfig{Bucket: "first"}
+	var proof CoverageEvidence
+	check := func(want bool) {
+		t.Helper()
+		if err := s.ReadCoverage(t.Context(), []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &proof}}); err != nil {
+			t.Fatal(err)
+		}
+		if proof.RunID != run.ID || proof.RemoteTarget != want {
+			t.Fatalf("got %+v, want run %d with remote target %v", proof, run.ID, want)
+		}
+	}
+	check(false) // The retained copy was made locally.
+	if _, err := s.st.DB.ExecContext(t.Context(), `UPDATE backup_runs SET manifest_json =
+		json_set(manifest_json, '$.targetKind', 's3', '$.target', json('{"bucket":"first"}')) WHERE id=?`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	job.Target.Bucket = "second"
+	check(false)
+	job.Target.Bucket = "first"
+	job.TargetKind = TargetB2
+	check(false)
+}
+
+func TestReadCoverageRemoteIdentity(t *testing.T) {
+	sftp := TargetConfig{Host: "server", Username: "backup", Path: "/copies", HostKey: "original", HostKeyFingerprint: "first"}
+	for _, test := range []struct {
+		kind              TargetKind
+		target            TargetConfig
+		pinned, uncertain bool
+	}{
+		{TargetSFTP, sftp, true, false},
+		{TargetSFTP, TargetConfig{Host: "server", Username: "backup", Path: "/copies", HostKey: "replacement", HostKeyFingerprint: "second"}, false, true},
+		{TargetRclone, TargetConfig{Path: "copies", RemoteType: "webdav"}, false, true},
+	} {
+		var proof CoverageEvidence
+		m := &Manifest{TargetKind: test.kind, Target: test.target}
+		if test.kind == TargetSFTP {
+			m.Target = sftp
+		}
+		proof.remoteDestination(&Job{TargetKind: test.kind, Target: test.target}, m)
+		if proof.RemoteTarget != test.pinned || proof.RemoteUnconfirmed != test.uncertain {
+			t.Fatalf("%s destination: %+v", test.kind, proof)
+		}
+	}
+}
+
+func TestReadCoverageObjectPathsAreCaseSensitive(t *testing.T) {
+	origin := TargetConfig{Bucket: "first", Endpoint: "https://example.test/TenantA", Prefix: "copies"}
+	for _, kind := range []TargetKind{TargetS3, TargetB2} {
+		for _, field := range []string{"endpoint", "prefix", "region"} {
+			target := origin
+			switch field {
+			case "endpoint":
+				target.Endpoint = "https://example.test/tenanta"
+			case "prefix":
+				target.Prefix = "../copies"
+			case "region":
+				target.Region = "us-east-2"
+			}
+			var proof CoverageEvidence
+			proof.remoteDestination(&Job{TargetKind: kind, Target: target}, &Manifest{TargetKind: kind, Target: origin})
+			if proof.RemoteTarget {
+				t.Errorf("%s still matched after %s changed", kind, field)
+			}
+		}
+	}
+}

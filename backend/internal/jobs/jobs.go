@@ -1,23 +1,6 @@
 // Package jobs runs the operations that take longer than a request should.
-//
-// The dashboard already streams `docker compose up` line by line, and that
-// runner is scoped to its socket: closing the tab kills the command, and
-// reconnecting re-issues the GET and runs it again. For compose that is a
-// defensible trade — the frontend refuses to reconnect for exactly that
-// reason — but it is the wrong shape for the operations here.
-//
-// A certbot issue takes up to a few minutes and a package upgrade can take
-// half an hour, and both are things an operator starts and then goes and does
-// something else. Neither should die because a VPN blinked, and neither should
-// start over because somebody reopened the page. So a job is *detached*: it
-// descends from context.Background() like the deploy and backup work does, it
-// buffers its own output, and a client attaches to it by id rather than by
-// starting it.
-//
-// That inverts the compose runner's compromise. Reconnecting is safe here
-// because the socket does not own the work; the sequence number on each line
-// is what lets a returning client pick up where it stopped rather than
-// replaying from the beginning.
+// A watcher attaches to the job by id. Only the runner owns the command,
+// so neither a dropped connection nor a second watcher can run it again.
 package jobs
 
 import (
@@ -32,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
@@ -97,12 +81,22 @@ type Spec struct {
 	// stopping it asks for the same (api.handleJobCancel). A job that does not
 	// name one takes system.admin to stop.
 	Capability auth.Capability
-	// Timeout bounds the work. It is the only bound: nothing joins these
-	// goroutines and shutdown does not cancel them, for the same reason a
-	// deploy halfway through is worse than one that finishes into a dashboard
-	// that is no longer running.
+	// Timeout bounds the work even when it has no caller deadline.
 	Timeout time.Duration
+	// Record saves the start before any work, then the outcome with the
+	// retained output. A failed first write must leave nothing to reconcile.
+	Record func(Job, []Line) error
 }
+
+// ExitError carries the exit status of a command run outside Emitter.RunCmd,
+// for example a Compose update with several steps and its own port handling.
+type ExitError struct {
+	Code int
+	Err  error
+}
+
+func (e *ExitError) Error() string { return e.Err.Error() }
+func (e *ExitError) Unwrap() error { return e.Err }
 
 // Emitter is what a Runner writes to.
 type Emitter interface {
@@ -143,6 +137,9 @@ const (
 	// maxLineBytes bounds a single line, for a command that emits a megabyte
 	// without a newline.
 	maxLineBytes = 64 * 1024
+	// Verbose build output can fill the line count with very long lines.
+	// Keep the same bounded tail in memory and in a saved transcript.
+	maxRecordedBytes = 1 << 20
 	// maxJobs is how many finished jobs are kept. Enough to answer "what
 	// happened this afternoon" and not enough to be a log store — the audit
 	// table is where a permanent record belongs.
@@ -160,7 +157,9 @@ type entry struct {
 	cancel context.CancelFunc
 	// exclusive is a job started with StartExclusive, and cancelling that
 	// it was asked to stop.
-	exclusive, cancelling bool
+	exclusive, cancelling, finishing bool
+	record                           func(Job, []Line) error
+	textBytes                        int
 }
 
 // Manager owns every job.
@@ -180,7 +179,7 @@ func New(log *slog.Logger) *Manager {
 
 // Start begins a job and returns immediately.
 func (m *Manager) Start(spec Spec, run Runner) Job {
-	job, _ := m.start(spec, run, "")
+	job, _ := m.StartExclusiveContext(context.Background(), "", spec, run)
 	return job
 }
 
@@ -192,10 +191,13 @@ func (m *Manager) Start(spec Spec, run Runner) Job {
 // running one on screen. Checking and starting under one lock is what keeps
 // two clicks, or two tabs, from both getting through.
 func (m *Manager) StartExclusive(prefix string, spec Spec, run Runner) (Job, bool) {
-	return m.start(spec, run, prefix)
+	return m.StartExclusiveContext(context.Background(), prefix, spec, run)
 }
 
-func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
+// StartExclusiveContext ties the work to its owner's lifetime. Browser
+// requests are only watchers and use a background context. A linked command
+// can expire even while its start marker is being saved.
+func (m *Manager) StartExclusiveContext(parent context.Context, exclusive string, spec Spec, run Runner) (Job, bool) {
 	if spec.Timeout <= 0 {
 		spec.Timeout = defaultTimeout
 	}
@@ -209,9 +211,7 @@ func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
 			}
 		}
 	}
-	// From Background, not from the request: the whole point is that this
-	// outlives the call that asked for it.
-	ctx, cancel := context.WithTimeout(context.Background(), spec.Timeout)
+	ctx, cancel := context.WithTimeout(parent, spec.Timeout)
 	// Answered with this value, not read back from the entry after the go
 	// below: a runner that returns at once could be over by then, and the job
 	// console (useJobConsole, frontend/src/components/job-console.tsx) opens a
@@ -222,8 +222,18 @@ func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
 		Status: StatusRunning, StartedAt: time.Now().UTC(), StartedBy: spec.StartedBy, Capability: spec.Capability,
 	}
 	e := m.registerLocked(job, cancel, exclusive != "")
+	e.record = spec.Record
 	m.mu.Unlock()
 
+	// Publish the start marker before returning an id. Keep storage I/O
+	// outside the manager lock so other jobs can still run and be read.
+	if spec.Record != nil {
+		if err := safego.Try(m.log, "saving job start", func() error { return spec.Record(job, nil) }); err != nil {
+			run = func(context.Context, Emitter) error {
+				return fmt.Errorf("could not save the operation before starting: %w", err)
+			}
+		}
+	}
 	go m.run(ctx, cancel, e, run)
 	return job, true
 }
@@ -250,13 +260,31 @@ func (m *Manager) registerLocked(job Job, cancel context.CancelFunc, exclusive b
 	return e
 }
 
+// Restore adds a previously completed record to the same list and stream
+// as a new job. A record has no runner and can never resume a command.
+func (m *Manager) Restore(job Job, lines []Line) {
+	if job.EndedAt == nil || job.Status == StatusRunning || job.ID == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.entries[job.ID] == nil {
+		e := m.registerLocked(job, nil, false)
+		e.lines = lines
+	}
+}
+
 func (m *Manager) run(ctx context.Context, cancel context.CancelFunc, e *entry, run Runner) {
 	defer cancel()
 	// A runner that panics fails its own job, with the reason on it. Nothing
 	// else recovers this goroutine, so it used to end the dashboard and every
 	// other job with it.
-	err := safego.Try(m.log, "job", func() error { return run(ctx, &emitter{entry: e, manager: m}) })
-	e.finish(err, ctx.Err())
+	err := safego.Try(m.log, "job", func() error {
+		return run(ctx, &emitter{entry: e, manager: m})
+	})
+	if saveErr := e.finish(err, ctx.Err(), m.log); saveErr != nil && m.log != nil {
+		m.log.Warn("could not save job outcome", "id", e.snapshotJob().ID, "err", saveErr)
+	}
 	// Pruned here as well as at Start. A burst of jobs can finish after
 	// the last one began, and pruning only on the way in left the cap
 	// exceeded until something else was started — which, on a dashboard
@@ -376,7 +404,7 @@ func (m *Manager) Cancel(id string) bool {
 		return false
 	}
 	e.mu.Lock()
-	running, again := e.job.Status == StatusRunning, e.cancelling
+	running, again := e.job.Status == StatusRunning && !e.finishing, e.cancelling
 	if running {
 		e.cancelling = true
 	}
@@ -420,11 +448,29 @@ func (e *entry) snapshotJob() Job {
 func (e *entry) appendLine(stream, text string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.finishing || e.job.EndedAt != nil {
+		return
+	}
+	if e.record != nil {
+		if len(text) > maxLineBytes {
+			const suffix = " [truncated]"
+			end := maxLineBytes - len(suffix)
+			for end > 0 && !utf8.RuneStart(text[end]) {
+				end--
+			}
+			text = text[:end] + suffix
+		}
+		e.textBytes += len(text)
+	}
 	e.job.Lines++
 	line := Line{Seq: e.job.Lines, Stream: stream, Text: text, At: time.Now().UTC()}
 	e.lines = append(e.lines, line)
-	if len(e.lines) > maxLines {
-		e.lines = e.lines[len(e.lines)-maxLines:]
+	for len(e.lines) > maxLines || e.textBytes > maxRecordedBytes {
+		if e.record != nil {
+			e.textBytes -= len(e.lines[0].Text)
+		}
+		e.lines[0] = Line{}
+		e.lines = e.lines[1:]
 		e.first = e.lines[0].Seq
 	}
 	// Sending and closing share the lock, so a disconnect cannot close a
@@ -454,32 +500,51 @@ func (e *entry) markCancelled() {
 	}
 }
 
-func (e *entry) finish(runErr, ctxErr error) {
+func (e *entry) finish(runErr, ctxErr error, log *slog.Logger) error {
 	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.finishing = true
+	final := e.job
 	now := time.Now().UTC()
-	e.job.EndedAt = &now
+	final.EndedAt = &now
+	var exit *ExitError
+	if errors.As(runErr, &exit) {
+		final.ExitCode = exit.Code
+	} else if runErr != nil && e.record != nil {
+		final.ExitCode = -1
+	}
 	switch {
-	case e.job.Status == StatusCancelled:
+	case final.Status == StatusCancelled:
 		// Already recorded by Cancel; the runner's error is the cancellation.
-	case e.cancelling && runErr != nil:
+	case (e.cancelling || ctxErr == context.Canceled) && runErr != nil:
 		// An exclusive job, stopped now.
-		e.job.Status = StatusCancelled
+		final.Status = StatusCancelled
 	case runErr != nil:
-		e.job.Status = StatusFailed
-		e.job.Error = runErr.Error()
+		final.Status = StatusFailed
+		final.Error = runErr.Error()
 		if ctxErr == context.DeadlineExceeded {
-			e.job.Error = "timed out: " + e.job.Error
+			final.Error = "timed out: " + final.Error
 		}
 	default:
-		e.job.Status = StatusSucceeded
+		final.Status = StatusSucceeded
 	}
+	var saveErr error
+	if e.record != nil {
+		// No more writes can arrive, but reads and new subscriptions
+		// remain possible until the terminal result has been recorded.
+		e.mu.Unlock()
+		saveErr = safego.Try(log, "saving job outcome", func() error { return e.record(final, e.lines) })
+		e.mu.Lock()
+		e.record = nil
+	}
+	e.job = final
+	defer e.mu.Unlock()
 	// Closing every subscriber is how a streaming client learns the job is
 	// over without polling for it.
 	for ch := range e.subs {
 		delete(e.subs, ch)
 		close(ch)
 	}
+	return saveErr
 }
 
 type emitter struct {

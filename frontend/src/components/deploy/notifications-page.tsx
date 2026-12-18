@@ -76,6 +76,7 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, VerbBar, type Verb } from "@/components/verbs"
+import { latestAttempts, retryAttempt } from "@/components/alerts/delivery"
 import { ChannelGlyph, channelMark, mailProduct } from "@/components/deploy/vocabulary"
 import { useBreakpoint } from "@/lib/breakpoints"
 
@@ -468,21 +469,6 @@ function retryLabel(next: string) {
   const seconds = (Date.parse(next) - Date.now()) / 1000
   // To the minute: a retry is minutes away, and "9m 59s" reads as a countdown.
   return seconds > 45 ? `retrying in ${duration(Math.round(seconds / 60) * 60)}` : "retrying now"
-}
-
-/**
- * The newest attempt at each message in a log that lists attempts newest
- * first: a retried run event is one message with several attempts, and it
- * went out if its last attempt did. A test is a message of its own each time.
- */
-function latestAttempts(log: NotificationDelivery[]) {
-  const seen = new Set<string>()
-  return log.filter((delivery) => {
-    const key = delivery.runId ? `${delivery.runId}:${delivery.event}` : `test:${delivery.id}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
 }
 
 /**
@@ -1478,7 +1464,7 @@ function AttemptRow({
       subtitle={[
         channel?.name,
         relativeTime(delivery.createdAt),
-        delivery.attempt > 1 && `attempt ${delivery.attempt}`,
+        retryAttempt(delivery),
         RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—"),
       ]
         .filter(Boolean)

@@ -3264,6 +3264,7 @@ export interface NotificationConfig {
 
 /** deploy.NotificationDelivery in the dashboard's source. */
 export interface NotificationDelivery {
+  alertDeliveryId?: number
   attempt?: number
   channelId?: number
   completedAt?: string | null

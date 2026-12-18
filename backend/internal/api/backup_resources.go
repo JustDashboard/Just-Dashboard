@@ -263,8 +263,9 @@ type backupCoverer struct {
 	State   string `json:"state,omitempty"`
 	backups.CoverageEvidence
 
-	job    *backups.Job
-	dumpID int64
+	dashboard *backups.DashboardCoverage
+	job       *backups.Job
+	dumpID    int64
 }
 
 type backupResourceReport struct {
@@ -305,6 +306,19 @@ func (s *Server) disposableDataDirs() []string {
 	}
 }
 
+// The dashboard suggestion and the restore checker must agree on the
+// databases and exclusions. Staging contains the archive being written,
+// and the environment left by a kept uninstall can contain the master key.
+func (s *Server) dashboardBackup() backups.DashboardCoverage {
+	dir := filepath.Clean(s.Cfg.DataDir)
+	return backups.DashboardCoverage{
+		Directory: dir,
+		Snapshots: append([]string{filepath.Join(dir, store.DatabaseFile)}, s.liveSQLiteFiles()...),
+		Excludes: []string{filepath.Join(dir, "staging"), filepath.Join(dir, "deployment-workspaces"),
+			filepath.Join(dir, selfupdate.PreUpdateDir), filepath.Join(dir, uninstall.KeptEnv)},
+	}
+}
+
 // backupResources asks each owner what it has and folds the job list over
 // the answers. Owners that cannot answer are reported, not treated as empty.
 func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (backupResourceReport, error) {
@@ -319,43 +333,30 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		report.Resources = append(report.Resources, res)
 	}
 
-	// The dashboard itself: its SQLite file, sealed secrets and settings.
-	// The staging directory lives inside it and is what the archive is
-	// written to, so the suggestion excludes it; deployment workspaces are
-	// build scratch and are excluded for size, and so are the copies of the
-	// database an update takes before it starts, which would put the store
-	// in every archive three times.
-	dataDir := filepath.Clean(s.Cfg.DataDir)
-	snapshots := []string{filepath.Join(dataDir, store.DatabaseFile)}
-	if s.modules.requestHistory != nil {
-		// The request history too, so an archive holds it as one moment
-		// rather than as a file copied while the recorder wrote to it.
-		snapshots = append(snapshots, s.modules.requestHistory.Path())
-	}
+	dashboard := s.dashboardBackup()
 	add(backupResource{
 		Kind: "dashboard", ID: "dashboard", Name: "Just Dashboard",
 		Detail: "Settings, accounts, saved connections and deployment records",
-		Paths:  []string{dataDir},
+		Paths:  []string{dashboard.Directory},
 		Suggest: backupSuggestion{
-			Name:    "Dashboard data",
-			Sources: []string{dataDir},
-			// The key a kept uninstall leaves beside the data must not travel
-			// with an archive of that data.
-			Excludes: []string{filepath.Join(dataDir, "staging"), filepath.Join(dataDir, "deployment-workspaces"),
-				filepath.Join(dataDir, selfupdate.PreUpdateDir), filepath.Join(dataDir, uninstall.KeptEnv)},
-			SQLitePaths: snapshots,
+			Name: "Dashboard data", Sources: []string{dashboard.Directory},
+			Excludes: dashboard.Excludes, SQLitePaths: dashboard.Snapshots,
 		},
 	})
 
 	if s.Cfg.NginxDir != "" {
-		if st, err := os.Stat(s.Cfg.NginxDir); err == nil && st.IsDir() {
+		if st, err := os.Stat(s.Cfg.NginxDir); err != nil && !os.IsNotExist(err) {
+			report.Unavailable["nginx"] = "The Nginx configuration directory could not be checked."
+		} else if err == nil && st.IsDir() {
 			dir := filepath.Clean(s.Cfg.NginxDir)
 			add(backupResource{Kind: "proxy", ID: "nginx", Name: "Nginx configuration", Detail: dir,
 				Paths: []string{dir}, Suggest: backupSuggestion{Sources: []string{dir}}})
 		}
 	}
 	if s.Cfg.CaddyFile != "" {
-		if st, err := os.Stat(s.Cfg.CaddyFile); err == nil && !st.IsDir() {
+		if st, err := os.Stat(s.Cfg.CaddyFile); err != nil && !os.IsNotExist(err) {
+			report.Unavailable["caddy"] = "The Caddy configuration could not be checked."
+		} else if err == nil && !st.IsDir() {
 			dir := filepath.Dir(filepath.Clean(s.Cfg.CaddyFile))
 			add(backupResource{Kind: "proxy", ID: "caddy", Name: "Caddy configuration", Detail: dir,
 				Paths: []string{dir}, Suggest: backupSuggestion{Sources: []string{dir}}})
@@ -373,11 +374,14 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		// The dashboard's own containers are never offered for a pause: the
 		// backend cannot resume itself, and a paused proxy takes the
 		// dashboard offline for the archive step.
-		own := func(string) (string, bool) { return "", false }
-		if answer, err := s.dashboardsOwnContainers(ctx); err == nil {
-			own = answer
+		own, ownErr := s.dashboardsOwnContainers(ctx)
+		if ownErr != nil {
+			report.Unavailable["containers"] = "Container ownership could not be checked. No pauses are suggested."
 		}
 		withoutOwn := func(names []string) []string {
+			if ownErr != nil {
+				return nil
+			}
 			var out []string
 			for _, name := range names {
 				if _, isOwn := own(name); !isOwn {
@@ -391,7 +395,9 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 				report.Resources[i].Suggest.PauseContainers = withoutOwn(report.Resources[i].Suggest.PauseContainers)
 			}
 		}
-		if stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots); err == nil {
+		if stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots); err != nil {
+			report.Unavailable["stacks"] = "Compose projects could not be listed."
+		} else {
 			for _, st := range stacks {
 				if !filepath.IsAbs(st.WorkingDir) {
 					continue
@@ -413,7 +419,9 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		}
 	}
 
-	if projects, err := s.modules.deployStore.List(ctx); err == nil {
+	if projects, err := s.modules.deployStore.List(ctx); err != nil {
+		report.Unavailable["deployments"] = "Deployment projects could not be listed."
+	} else {
 		for _, p := range projects {
 			if p.ArchivedAt != nil || !filepath.IsAbs(p.RepoPath) {
 				continue
@@ -427,7 +435,9 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 	}
 
 	if s.modules.git.Available() {
-		if repos, err := s.modules.git.Discover(ctx); err == nil {
+		if repos, err := s.modules.git.Discover(ctx); err != nil {
+			report.Unavailable["git"] = "Repositories could not be listed."
+		} else {
 			for _, repo := range repos {
 				add(backupResource{
 					Kind: "repository", ID: repo.Path, Name: repo.Name, Detail: repo.Path,
@@ -444,7 +454,11 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		for _, conn := range connections {
 			// A connection to a server rather than to one database has
 			// nothing a dump could take, and Backups nothing to offer for it.
-			if conn.Broken || (backups.DumpNeedsDatabase(string(conn.Driver)) && conn.Database == "") {
+			if conn.Broken {
+				report.Unavailable["databases"] = "Some saved database connections could not be read. Review them in Databases."
+				continue
+			}
+			if backups.DumpNeedsDatabase(string(conn.Driver)) && conn.Database == "" {
 				continue
 			}
 			res := backupResource{
@@ -547,6 +561,9 @@ func coverResource(res *backupResource, jobs []*backups.Job) {
 			continue
 		}
 		c.job = job
+		if res.Kind == "dashboard" && len(res.Paths) == 1 {
+			c.dashboard = &backups.DashboardCoverage{Directory: res.Paths[0], Snapshots: res.Suggest.SQLitePaths, Excludes: res.Suggest.Excludes}
+		}
 		c.Manual = job.Schedule == ""
 		if dump {
 			c.dumpID = res.ConnectionID
@@ -585,7 +602,7 @@ func readBackupCoverage(ctx context.Context, store *backups.Store, resources []b
 			c := &res.CoveredBy[j]
 			if c.job.Stored.Runs > 0 {
 				requests = append(requests, backups.CoverageRequest{
-					Job: c.job, Paths: match.Paths, ConnectionID: c.dumpID, SourceDigest: res.dbSource, Evidence: &c.CoverageEvidence,
+					Job: c.job, Paths: match.Paths, Dashboard: c.dashboard, ConnectionID: c.dumpID, SourceDigest: res.dbSource, Evidence: &c.CoverageEvidence,
 				})
 			}
 		}
@@ -655,7 +672,9 @@ func (c backupCoverer) state(now time.Time) string {
 		return "restore_failed"
 	case c.Manual:
 		return "manual"
-	case len(c.job.Excludes) > 0 && c.dumpID == 0:
+	case c.dashboard != nil && !c.dashboard.MatchesJob(c.job):
+		return "filtered"
+	case c.dashboard == nil && len(c.job.Excludes) > 0 && c.dumpID == 0:
 		return "filtered"
 	}
 	// An edit can add a resource to a job that has been running for years.

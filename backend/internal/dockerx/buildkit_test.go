@@ -1,6 +1,7 @@
 package dockerx
 
 import (
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -155,5 +156,20 @@ func TestBuildxCommandBuildsThroughAPinnedFrontendWithTheHashOutOfArgv(t *testin
 		if _, _, err := BuildxCommand(ImmutableBuildOptions{Dockerfile: "plan.json", Tag: "t:1", Frontend: options}, "/tmp/m.json"); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
+	}
+}
+
+func TestProcessGroupKeepsFailureAfterOversizedLine(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", `head -c 307200 /dev/zero >&2; printf '\nreal failure\n' >&2; exit 7`)
+	lines := make(chan LogLine, 5)
+	code, err := streamProcessGroup(t.Context(), cmd, lines, nil)
+	if err != nil || code != 7 || len(lines) != 2 {
+		t.Fatalf("exit %d, %v, %d lines", code, err, len(lines))
+	}
+	if first := <-lines; len(first.Text) > maxLogLine || !strings.HasSuffix(first.Text, "[truncated]") {
+		t.Fatal("first line was not bounded")
+	}
+	if last := <-lines; last.Text != "real failure" || last.Stream != "stderr" {
+		t.Fatalf("missing final error: %q", last.Text)
 	}
 }

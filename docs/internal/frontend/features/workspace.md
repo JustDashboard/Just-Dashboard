@@ -47,9 +47,12 @@ shared logo/state/controls; [shell](../shell.md#signing-in); checked by
 The [first-run question](../shell.md#the-first-run-question) accepts the starting profile or any
 selection of permitted extras in one step. It offers three suggestions on a phone and six on
 wider screens. **All features** reveals the rest and counts any hidden custom selections.
-`components/onboarding/welcome-flow.tsx` and
-`lib/features.ts` drive the page. `tests/browser/onboarding.spec.ts` covers the choice, personal
-and server saves, and the links into sections left out of the sidebar.
+New operators can review **Found on this server** and choose a starting page before saving.
+Viewers and accounts returning through Account → Workspace keep the single question.
+`components/onboarding/welcome-flow.tsx`, `components/onboarding/found-services.tsx` and
+`lib/features.ts` drive the page. `lib/server-discovery.test.js` checks the inventory and
+`tests/browser/onboarding.spec.ts` covers the review, partial reads, personal and server saves,
+and the links into sections left out of the sidebar.
 
 ## `/excalidraw`
 
@@ -160,6 +163,47 @@ brand-faced *Update*
 `update-notice.tsx`, `update-dialog.tsx`, `update-art.tsx`), `lib/release-kinds.ts` (unit-tested),
 `components/run-transcript.tsx`, self-update provider; checked by
 `tests/browser/dashboard-ui.spec.ts`
+
+## `/dashboard/operations`
+
+Settings → Operations collects the jobs this account can read, active and recent deployment runs,
+the last local run of each backup job and the dashboard's last update. Administrators also see the
+last configuration run. Opening a job reads its bounded transcript by id and follows it while active.
+Deployment and backup links name the specific run. Maintenance links open Version or Configuration.
+
+The page reads the existing APIs independently and keeps their retention limits. A failed read marks
+the results partial. A hidden Deployments or Backups section makes no request. Active work comes first.
+Search and the outcome chips narrow the remaining rows, with cancelled and superseded work under
+Finished and rollbacks under Failed. This page does not start or replay operations. Here and on a stack, a fresh
+jobs list can finish an open console when the socket is unavailable. The console re-reads the
+job by id for the final transcript. A missing list item alone cannot dismiss it, but a confirmed
+404 frees the selection so a subsequent job can be followed.
+
+**Implementation:** `src/app/(dashboard)/dashboard/operations/page.tsx`,
+`components/operations/model.ts`, `components/job-console.tsx`. Covered by
+`components/operations/model.test.js` and `tests/browser/operations.spec.ts`.
+
+## `/dashboard/recovery`
+
+Settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
+It combines `/backups/resources`, the public status at `/backups/key`, the shared update
+report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
+urgency, keeping muted firing subjects visible and ignoring disabled, pending and quiet ones.
+Enabled rules without a reading are Unknown. Any retained firing subjects are labelled as last
+known. Missing sources remain unknown. A failed refresh labels the retained answers.
+
+Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
+matching restore check. Count distinct current archive runs across all the jobs for each resource.
+A failed restore on an enabled job remains urgent even beside a verified copy. The remote check requires a current scheduled dashboard archive whose
+manifest matches the job's remote destination. An unconfirmed account or SFTP key is Unknown.
+Key export records an event. Neither proves that a copy will be available elsewhere. The page
+never reads private keys, starts a restore or changes a schedule. Its links go to the job, run,
+coverage, key, health report, host alerts or Version page where the operator can act. The Coverage
+and Backup key links scroll once their panels are visible. Encrypted archives keep the key panel
+visible even when the local key is missing.
+
+**Implementation:** `src/app/(dashboard)/dashboard/recovery/page.tsx`,
+`components/recovery/checklist.ts`, its unit tests and `tests/browser/recovery-checklist.spec.ts`.
 
 ## `/dashboard/features`
 
@@ -959,8 +1003,7 @@ In `xterm-pane.tsx` and the page, load-bearing and easy to undo:
   restarting, a laptop waking, the network) retries on its own, backing off from one second to ten,
   and the banner says the session is still running and that it is reconnecting; Reconnect only skips
   the wait. A window that has really ended leaves the next listing, which unmounts the pane and ends the
-  retrying. The compose runner, which shares the pane, never retries: re-issuing its GET runs the
-  command again. A failing listing poll no longer replaces the workbench with an error once it has
+  retrying. Compose has its own job console and reconnects by job id. A failing listing poll no longer replaces the workbench with an error once it has
   loaded, so a restart does not take the panes down with it.
 - **Visited windows keep their emulator and socket while hidden.** A TUI updates the screen incrementally;
   remounting xterm on each window/session switch loses its parser, alternate buffer and unchanged cells.

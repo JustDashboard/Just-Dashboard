@@ -263,6 +263,28 @@ func (r *Runner) WithRecoveryChecker(checker RecoveryChecker) *Runner {
 	return r
 }
 
+// WithDashboardCoverage supplies the server's own policy. Resolve it at
+// check time because request history may start after the runner is built.
+func (r *Runner) WithDashboardCoverage(policy func() DashboardCoverage) *Runner {
+	r.dashboard = policy
+	return r
+}
+
+// Only a locally created, dashboard-only backup can use the required
+// exclusions. Deployments, imports and moves still need unfiltered sources.
+func (r *Runner) dashboardRestore(job *Job, run *Run, trigger string) bool {
+	if r.dashboard == nil || job.Imported || run.Imported ||
+		(trigger != "" && trigger != RestoreManual && trigger != RestoreAutomatic) {
+		return false
+	}
+	d := r.dashboard()
+	m := run.Manifest
+	return len(job.Sources) == 1 && job.Sources[0] == d.Directory && len(job.DatabaseDumps) == 0 &&
+		len(m.Sources) == 1 && m.Sources[0].Path == d.Directory && m.Sources[0].ArchivePath == "source-0001" &&
+		len(m.DatabaseDumps) == 0 && validSHA256(m.ArtifactDigest) &&
+		d.MatchesJob(job) && d.covered(m, job.Sources)
+}
+
 func (v *RestoreVerification) Matches(run *Run, plan *RecoveryPlan) bool {
 	return v != nil && run != nil && run.Manifest != nil && plan != nil &&
 		v.State == "passed" && v.CleanupComplete && v.RunID == run.ID &&
@@ -463,7 +485,8 @@ func (r *Runner) verifyRestore(ctx context.Context, runID int64, trigger string,
 	if err := job.Recovery.Validate(); err != nil {
 		return nil, err
 	}
-	if run.Manifest == nil || !run.Manifest.Complete || len(run.Manifest.Excludes) != 0 {
+	if run.Manifest == nil || !run.Manifest.Complete ||
+		(len(run.Manifest.Excludes) != 0 && (move != nil || !r.dashboardRestore(job, run, trigger))) {
 		return nil, errors.New("restore verification needs a complete, unfiltered archive manifest")
 	}
 	if err := os.MkdirAll(r.stage, 0o700); err != nil {

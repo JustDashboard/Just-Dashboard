@@ -72,8 +72,7 @@ channels the rule names, or every enabled one. A webhook receives the envelope's
 e-mail render "Database disk filling up — shop" with the reading as the summary, and an e-mail's link
 line reads "Open it in Just Dashboard" rather than "Open the run". A database's Alerts page owns these
 rules and their history; see [Alerts](../backend/databases.md#alerts-told-when-a-server-or-its-backups-go-wrong).
-Like the proxy's and the traffic alerts' messages they are run-less deliveries (run 0), recorded in a
-channel's history and never deduplicated or retried.
+Like proxy and traffic alerts they have no run. Each channel records its own attempts in its history.
 
 Host alert rules send `host.alert.firing` and `host.alert.recovered` the same way: to the channels the
 rule names, or every enabled one. A webhook receives the envelope's `host` block (rule, kind, subject —
@@ -103,7 +102,7 @@ envelope, automatic or pressed by hand, carries a `rollback` block: `automatic`,
 release taken back), `restoredReleaseNumber` (the warm one serving again), `reason` and, for an
 automatic one, `rule` (`error_rate` or `latency`).
 
-Deliveries are recorded per `(channel, run, event, attempt)` with only a status class
+Run deliveries are recorded per `(channel, run, event, attempt)` with only a status class
 (`2xx`, `5xx`, `network`, `smtp`, `sealed`); response bodies are discarded. The dispatcher skips a
 channel that already has a delivered row for the same run and event, so a reclaimed lease or a
 restart cannot send the same message twice.
@@ -140,7 +139,7 @@ cached for five minutes.
 - `GET /deploy/notifications/{channel}/deliveries` lists recent attempts, the last 50 or `?limit=`
   of them (1 to 200; anything else reads 50), each naming the run it announced — `projectId`,
   `projectName` (an archived project's own name) and `runNumber`, so a row can say "api · run #12"
-  and link to it; a test message and a run since purged have none. `DELETE` removes.
+  and link to it. Alerts, test messages and runs since purged have none. `DELETE` removes.
 
 The history rides the list rather than a request per channel: `NotificationChannelsWithHistory` reads
 every channel's newest fourteen attempts in one windowed statement, and one more for the e-mail
@@ -308,9 +307,85 @@ stop until another token for the host is saved.
   path. The Teams card follows the Workflows template's documented shape, which an operator's own
   flow can change.
 
+## Alert delivery
+
+Host, database, proxy and traffic evaluators call `NotificationDispatcher.QueueAlert` inside the
+transaction that advances the rule or subject. History, where present, and the host account comparison
+snapshot commit with it. A failed insert rolls back the transition. An empty channel list selects all
+enabled channels at that instant. Each selected channel gets its own `deploy_alert_outbox` row with a
+sealed copy of the original envelope. Destination settings and credentials stay on the channel.
+There is no replay of history from before this queue existed.
+
+`DispatchAlerts` runs after evaluation and on the automation scheduler's startup and 30-second passes.
+It takes up to 50 due rows with a 20-second dispatch budget. All passes share four send slots,
+at most one per channel. The query selects one eligible message per channel before taking second
+messages. The next pass starts after the last channel given a slot, wrapping around by channel ID.
+This cursor is in memory. A restart preserves the leases and work in SQLite. A keyed digest of
+source, rule and subject keeps a recovery behind its firing on the same channel. Each claim uses
+an immediate transaction to read the enabled channel and validate its revision, the rule's revision
+and any applicable mute or database deletion.
+
+An edit to a rule or channel, even a pause followed by a resume, cancels its queued alerts in the
+same transaction. The outbox carries the rule ID so pruning history cannot break this link. A mute
+cancels by subject digest, even across an unmute. The cancellation trigger clears the last failed
+attempt's `nextAttemptAt` and retires the message immediately, including retries due in the future.
+An unattempted recipient adds no failure. A cancelled lease no longer counts as pending, but a send
+already in progress can finish. Its result counts once and cannot schedule another attempt. A crash
+leaves that lease to be retired at expiry. Channel deletion cascades to the queue and attempt log.
+
+`store/schema_alert_delivery.go` installs the triggers after column migration. They stay in the
+database on a binary rollback. Version 0.9.27 writes `updated_at` on channel, proxy and traffic
+edits, including a separate change of webhook secret. An update naming that column without advancing
+the revision advances it once, even within the same second. Evaluator state updates and offline
+resealing of individual encrypted columns leave it alone. Host and database rules already advanced
+their revisions. Current host and proxy mutes advance `mute_revision` and cancel by digest. For
+an older mute, the trigger matches subjects through event history. If the event is missing,
+it conservatively cancels that row of the same rule because SQLite cannot derive the subject key.
+
+A firing or recovery sent directly during rollback supersedes queued work for the same source,
+rule and subject across all its channels. Version 0.9.27 inserts host, database and proxy history
+after sending, with a nonzero total of delivered and failed recipients. The insert triggers ignore
+host tests and zero counts. A queued transition starts with zero counts and completion updates the
+row, so a current recovery still waits for its firing. If the older process stops between sending
+and recording history, there is no evidence of that send for these triggers to act on.
+
+The history sweeps defer pruning an event while any uncancelled recipient still needs its subject
+for this comparison. The next sweep after retirement can remove it. Deleting a database connection
+still removes its events immediately. Traffic has one subject per rule and no history. Its evaluator
+advances `transition_revision` on each queued state change. A state change that advances neither
+that counter nor the rule revision cancels the rule's backlog. A repeat reading leaves it alone.
+
+The claim records a pending attempt and a five-minute lease. Provider I/O runs outside the transaction
+with a 15-second deadline and a ten-second default HTTP timeout. Only claim a message while
+that full budget remains. SMTP delivery is complete when the relay accepts DATA, even if it then
+closes the connection before QUIT. All HTTP deliveries, including test sends and deployment events, refuse redirects. Rule edits commit their
+state reset with the revision. A changed set of account rules during a reading leaves the baseline
+and events for a fresh pass.
+A failure schedules that recipient again after one minute, then five minutes. A stale claim counts as
+an interrupted attempt. No claim starts a fourth attempt or sends an alert aged 30 minutes or more.
+Completion records just the outcome and response class. It removes the sealed message on success
+or retirement in the same transaction that updates any surviving event's recipient counts. A provider
+can accept a message before a timeout or a crash prevents the local success record. That recipient
+may see a duplicate. A recorded success is never retried.
+
+The channel history uses run zero and groups attempts by `alertDeliveryId`. The public attempt number
+starts at one for each queued recipient. Ungrouped sends, including manual tests, retain the public
+sequence number for that channel and event. Only a run or a queued alert can show a retry label.
+Host, database and proxy histories report `pending` from
+outstanding rows alongside terminal `delivered` and `failed` counts. Explicit tests still go directly
+through `DeliverNotification` once per request.
+
+`deploy/alert_delivery_test.go` and `api/alert_delivery_test.go` use temporary SQLite stores and
+loopback receivers to cover rollback, restart, independent retries, ordering, interruptions, policy
+changes, blocked recipients, concurrent rule edits and the information kept in history.
+`store/schema_alert_delivery_test.go` exercises the 0.9.27 statements, history sweeps and connection
+deletion on a migrated database. `TestAlertDeliveryRecoveryDuringBackoff` compares direct recovery
+during rollback with queued recovery while a firing awaits retry.
+`api/host_alert_accounts_test.go` covers snapshot rollback.
+
 ## Delivery reservation and retries
 
-`DeliverNotification` reserves the attempt before it sends. Inside one write transaction (the store
+For runs and explicit tests, `DeliverNotification` reserves the attempt before it sends. Inside one write transaction (the store
 opens write transactions `IMMEDIATE`, so two observers serialize here) it refuses when a row for
 (channel, run, event) is `delivered`, `pending` and younger than five minutes, or `failed` with a
 retry still ahead; otherwise it marks stale pending rows `failed`/`interrupted`, clears any older

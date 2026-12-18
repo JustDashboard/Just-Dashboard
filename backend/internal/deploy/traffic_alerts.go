@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/url"
 	"sort"
@@ -50,6 +49,7 @@ const (
 var TrafficAlertKinds = []string{TrafficAlertErrorRate, TrafficAlertLatency, TrafficAlertSilence}
 
 type TrafficAlert struct {
+	revision      int64
 	ID            int64   `json:"id"`
 	ProjectID     int64   `json:"projectId"`
 	EnvironmentID int64   `json:"environmentId"`
@@ -140,7 +140,7 @@ func (s *AutomationStore) EnabledTrafficAlerts(ctx context.Context) ([]TrafficAl
 	return scanTrafficAlerts(rows)
 }
 
-const trafficAlertColumns = `id, project_id, environment_id, kind, threshold, window_minutes, channels, enabled, state, state_since, observed, checked_at, fired_at, created_at, updated_at`
+const trafficAlertColumns = `id, project_id, environment_id, kind, threshold, window_minutes, channels, enabled, revision, state, state_since, observed, checked_at, fired_at, created_at, updated_at`
 
 func scanTrafficAlerts(rows *sql.Rows) ([]TrafficAlert, error) {
 	out := []TrafficAlert{}
@@ -149,13 +149,15 @@ func scanTrafficAlerts(rows *sql.Rows) ([]TrafficAlert, error) {
 		var channels string
 		var enabled int
 		var since, checked, fired, created, updated int64
-		if err := rows.Scan(&a.ID, &a.ProjectID, &a.EnvironmentID, &a.Kind, &a.Threshold, &a.WindowMinutes, &channels, &enabled,
+		if err := rows.Scan(&a.ID, &a.ProjectID, &a.EnvironmentID, &a.Kind, &a.Threshold, &a.WindowMinutes, &channels, &enabled, &a.revision,
 			&a.State, &since, &a.Observed, &checked, &fired, &created, &updated); err != nil {
 			return nil, err
 		}
 		a.Enabled = enabled == 1
 		a.Channels = []int64{}
-		_ = json.Unmarshal([]byte(channels), &a.Channels)
+		if err := json.Unmarshal([]byte(channels), &a.Channels); err != nil {
+			return nil, err
+		}
 		a.StateSince, a.CheckedAt, a.FiredAt = unixPointer(since), unixPointer(checked), unixPointer(fired)
 		a.CreatedAt, a.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 		out = append(out, a)
@@ -240,7 +242,7 @@ func (s *AutomationStore) UpdateTrafficAlert(ctx context.Context, projectID, id 
 	channels, _ := json.Marshal(in.Channels)
 	// A rule that changed its terms starts over: the state it was in was a
 	// verdict on the old ones.
-	if _, err := s.db.ExecContext(ctx, `UPDATE deploy_traffic_alerts SET kind=?, threshold=?, window_minutes=?, channels=?, enabled=?, state=?, state_since=0, observed=0, updated_at=? WHERE id=? AND project_id=?`,
+	if _, err := s.db.ExecContext(ctx, `UPDATE deploy_traffic_alerts SET kind=?, threshold=?, window_minutes=?, channels=?, enabled=?, revision=revision+1, state=?, state_since=0, observed=0, updated_at=? WHERE id=? AND project_id=?`,
 		in.Kind, in.Threshold, in.WindowMinutes, string(channels), boolToInt(enabled), trafficAlertStateOK, s.now().UTC().Unix(), id, projectID); err != nil {
 		return nil, err
 	}
@@ -265,24 +267,36 @@ func (s *AutomationStore) DeleteTrafficAlert(ctx context.Context, projectID, id 
 	return nil
 }
 
-// recordTrafficAlertCheck writes what the evaluator decided. Detached from
-// the caller's context for the same reason a delivery is: a verdict that was
-// reached must be recorded even if the pass's deadline expired reaching it.
-func (s *AutomationStore) recordTrafficAlertCheck(ctx context.Context, id int64, state string, observed float64, since time.Time, fired *time.Time) error {
-	now := s.now().UTC()
-	query := `UPDATE deploy_traffic_alerts SET state=?, observed=?, checked_at=?, state_since=? WHERE id=?`
-	args := []any{state, observed, now.Unix(), since.Unix(), id}
-	if fired != nil {
-		query = `UPDATE deploy_traffic_alerts SET state=?, observed=?, checked_at=?, state_since=?, fired_at=? WHERE id=?`
-		args = []any{state, observed, now.Unix(), since.Unix(), fired.Unix(), id}
+// A rule edit or a concurrent check can win while the request record or
+// the deployment names are read. Only commit a verdict on the state read.
+func (e *TrafficAlertEvaluator) recordCheck(ctx context.Context, alert TrafficAlert, state string, observed float64, since time.Time, message *NotificationEnvelope) (bool, error) {
+	write := context.WithoutCancel(ctx)
+	tx, err := e.store.db.BeginTx(write, nil)
+	if err != nil {
+		return false, err
 	}
-	_, err := s.db.ExecContext(context.WithoutCancel(ctx), query, args...)
-	return err
+	defer tx.Rollback()
+	// The rollback trigger must distinguish a queued transition from a
+	// direct send without changing the rule revision that orders retries.
+	res, err := tx.ExecContext(write, `UPDATE deploy_traffic_alerts SET state=?, observed=?, checked_at=?, state_since=?,
+		transition_revision=transition_revision+?, fired_at=CASE WHEN ? THEN ? ELSE fired_at END
+		WHERE id=? AND enabled=1 AND revision=? AND state=?`,
+		state, observed, e.store.now().Unix(), since.Unix(), boolToInt(message != nil),
+		message != nil && state == trafficAlertStateFiring, since.Unix(),
+		alert.ID, alert.revision, alert.State)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	if message != nil {
+		if err := e.dispatcher.QueueAlert(write, tx, *message, alert.Channels, alert.revision, 0); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
 }
-
-// TrafficAlertDeliverer sends one envelope to one channel — the same delivery
-// a deployment's own announcement takes.
-type TrafficAlertDeliverer func(ctx context.Context, channelID int64, envelope NotificationEnvelope) error
 
 // TrafficAlertNames supplies the words a message needs: the project's name,
 // the environment's, and the page to open.
@@ -290,17 +304,17 @@ type TrafficAlertNames func(ctx context.Context, projectID, environmentID int64)
 
 // TrafficAlertEvaluator takes every enabled rule's reading once a minute.
 type TrafficAlertEvaluator struct {
-	store    *AutomationStore
-	record   RequestRecord
-	deliver  TrafficAlertDeliverer
-	names    TrafficAlertNames
-	now      func() time.Time
-	interval time.Duration
-	log      *slog.Logger
+	store      *AutomationStore
+	record     RequestRecord
+	dispatcher *NotificationDispatcher
+	names      TrafficAlertNames
+	now        func() time.Time
+	interval   time.Duration
+	log        *slog.Logger
 }
 
-func NewTrafficAlertEvaluator(store *AutomationStore, record RequestRecord, deliver TrafficAlertDeliverer, names TrafficAlertNames, log *slog.Logger) *TrafficAlertEvaluator {
-	return &TrafficAlertEvaluator{store: store, record: record, deliver: deliver, names: names, now: time.Now, interval: time.Minute, log: log}
+func NewTrafficAlertEvaluator(store *AutomationStore, record RequestRecord, dispatcher *NotificationDispatcher, names TrafficAlertNames, log *slog.Logger) *TrafficAlertEvaluator {
+	return &TrafficAlertEvaluator{store: store, record: record, dispatcher: dispatcher, names: names, now: time.Now, interval: time.Minute, log: log}
 }
 
 // Start runs the evaluator until the context ends. A minute is the cadence:
@@ -344,11 +358,17 @@ func (e *TrafficAlertEvaluator) Evaluate(ctx context.Context) []TrafficAlertOutc
 		return nil
 	}
 	var outcomes []TrafficAlertOutcome
+	changed := false
 	for _, alert := range alerts {
 		if ctx.Err() != nil {
 			break
 		}
-		outcomes = append(outcomes, e.evaluateOne(ctx, alert))
+		outcome := e.evaluateOne(ctx, alert)
+		changed = changed || outcome.Changed
+		outcomes = append(outcomes, outcome)
+	}
+	if changed {
+		e.dispatcher.DispatchAlerts(ctx)
 	}
 	return outcomes
 }
@@ -384,30 +404,28 @@ func (e *TrafficAlertEvaluator) evaluateOne(ctx context.Context, alert TrafficAl
 	if firing {
 		state = trafficAlertStateFiring
 	}
-	if state == alert.State {
-		// Same verdict as last minute; record the reading and say nothing.
-		since := now
-		if alert.StateSince != nil {
-			since = *alert.StateSince
+	since := now
+	var message *NotificationEnvelope
+	if state != alert.State {
+		event := NotificationEventTrafficRecovered
+		if firing {
+			event = NotificationEventTrafficFiring
 		}
-		if err := e.store.recordTrafficAlertCheck(ctx, alert.ID, state, observed, since, nil); err != nil {
-			e.warn("traffic alert check not recorded", err)
-		}
-		return outcome
+		envelope := e.envelope(ctx, alert, event, observed, now)
+		message = &envelope
+	} else if alert.StateSince != nil {
+		since = *alert.StateSince
 	}
-	outcome.Changed = true
-	var fired *time.Time
-	if firing {
-		fired = &now
-	}
-	if err := e.store.recordTrafficAlertCheck(ctx, alert.ID, state, observed, now, fired); err != nil {
+	written, err := e.recordCheck(ctx, alert, state, observed, since, message)
+	switch {
+	case err != nil:
+		outcome.Skipped = "check not recorded"
 		e.warn("traffic alert check not recorded", err)
+	case !written:
+		outcome.Skipped = "rule changed"
+	default:
+		outcome.Changed = message != nil
 	}
-	event := NotificationEventTrafficRecovered
-	if firing {
-		event = NotificationEventTrafficFiring
-	}
-	e.announce(ctx, alert, event, observed, now)
 	return outcome
 }
 
@@ -438,33 +456,6 @@ func judgeTrafficAlert(alert TrafficAlert, window accesslog.Window) (observed fl
 		return float64(summary.Total), summary.Total == 0, true
 	}
 	return 0, false, false
-}
-
-// announce sends the transition to the rule's channels, or to every enabled
-// channel when the rule names none.
-func (e *TrafficAlertEvaluator) announce(ctx context.Context, alert TrafficAlert, event string, observed float64, since time.Time) {
-	if e.deliver == nil {
-		return
-	}
-	channels := alert.Channels
-	if len(channels) == 0 {
-		all, err := e.store.ListNotificationChannels(ctx)
-		if err != nil {
-			e.warn("notification channels unavailable", err)
-			return
-		}
-		for _, channel := range all {
-			if channel.Enabled {
-				channels = append(channels, channel.ID)
-			}
-		}
-	}
-	envelope := e.envelope(ctx, alert, event, observed, since)
-	for _, id := range channels {
-		if err := e.deliver(ctx, id, envelope); err != nil {
-			e.warn(fmt.Sprintf("traffic alert delivery failed for channel %d", id), err)
-		}
-	}
 }
 
 func (e *TrafficAlertEvaluator) envelope(ctx context.Context, alert TrafficAlert, event string, observed float64, since time.Time) NotificationEnvelope {

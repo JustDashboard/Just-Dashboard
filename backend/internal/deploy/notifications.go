@@ -1341,13 +1341,17 @@ func sendSMTPMail(ctx context.Context, cfg NotificationConfig, body []byte) erro
 	if err := writer.Close(); err != nil {
 		return err
 	}
-	return client.Quit()
+	// Closing DATA read the relay's acceptance. A connection loss during
+	// QUIT must not turn that acknowledgement into another delivery.
+	_ = client.Quit()
+	return nil
 }
 
 // NotificationDispatcher turns engine run transitions into channel deliveries.
 // It is the RunObserver that makes failed and cancelled runs reach the same
 // audience as successful ones.
 type NotificationDispatcher struct {
+	alerts  alertDispatch
 	store   *AutomationStore
 	runs    *OrchestrationStore
 	baseURL func() string
@@ -1356,7 +1360,10 @@ type NotificationDispatcher struct {
 }
 
 func NewNotificationDispatcher(store *AutomationStore, runs *OrchestrationStore, baseURL func() string, log *slog.Logger) *NotificationDispatcher {
-	return &NotificationDispatcher{store: store, runs: runs, baseURL: baseURL, log: log}
+	return &NotificationDispatcher{
+		store: store, runs: runs, baseURL: baseURL, log: log,
+		alerts: alertDispatch{slots: make(chan struct{}, alertConcurrency)},
+	}
 }
 
 // WithHTTPClient replaces the delivery client, for tests.

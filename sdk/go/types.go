@@ -3238,19 +3238,20 @@ type NotificationConfig struct {
 
 // NotificationDelivery is deploy.NotificationDelivery in the dashboard's source.
 type NotificationDelivery struct {
-	Attempt       int64      `json:"attempt,omitempty"`
-	ChannelID     int64      `json:"channelId,omitempty"`
-	CompletedAt   *time.Time `json:"completedAt,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt,omitzero"`
-	Event         string     `json:"event,omitempty"`
-	ID            int64      `json:"id,omitempty"`
-	NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty"`
-	ProjectID     int64      `json:"projectId,omitempty"`
-	ProjectName   string     `json:"projectName,omitempty"`
-	ResponseClass string     `json:"responseClass,omitempty"`
-	RunID         int64      `json:"runId,omitempty"`
-	RunNumber     int64      `json:"runNumber,omitempty"`
-	Status        string     `json:"status,omitempty"`
+	AlertDeliveryID int64      `json:"alertDeliveryId,omitempty"`
+	Attempt         int64      `json:"attempt,omitempty"`
+	ChannelID       int64      `json:"channelId,omitempty"`
+	CompletedAt     *time.Time `json:"completedAt,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt,omitzero"`
+	Event           string     `json:"event,omitempty"`
+	ID              int64      `json:"id,omitempty"`
+	NextAttemptAt   *time.Time `json:"nextAttemptAt,omitempty"`
+	ProjectID       int64      `json:"projectId,omitempty"`
+	ProjectName     string     `json:"projectName,omitempty"`
+	ResponseClass   string     `json:"responseClass,omitempty"`
+	RunID           int64      `json:"runId,omitempty"`
+	RunNumber       int64      `json:"runNumber,omitempty"`
+	Status          string     `json:"status,omitempty"`
 }
 
 // NotificationOutcome is deploy.NotificationOutcome in the dashboard's source.

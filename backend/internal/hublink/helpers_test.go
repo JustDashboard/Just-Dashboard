@@ -666,8 +666,8 @@ func (h *fakeHost) Container(_ context.Context, actor, name, action string) (str
 	return name + " " + action, h.record("Container", actor, name, action)
 }
 
-func (h *fakeHost) RestartStack(_ context.Context, actor, name string) (string, error) {
-	return "restarted " + name, h.record("RestartStack", actor, name)
+func (h *fakeHost) RestartStack(_ context.Context, actor, name, commandID string) (string, error) {
+	return "restarted " + name, h.record("RestartStack", actor, name, commandID)
 }
 
 func (h *fakeHost) RunBackup(_ context.Context, actor string, id int64) (string, error) {

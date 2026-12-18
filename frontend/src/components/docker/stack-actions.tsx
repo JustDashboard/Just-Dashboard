@@ -21,6 +21,7 @@ import type { ComposeStack } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import type { ConfirmFn } from "@/components/docker/shared"
 import { paced, type BulkProgress, type ContainerVerb } from "@/components/docker/container-actions"
+import { useRunningCompose } from "@/components/docker/use-compose-jobs"
 import { COMPOSE_ACTIONS } from "@/components/docker/stack-state"
 import {
   STACK_BULK_DONE,
@@ -76,6 +77,18 @@ const ALREADY = new Error("it is still running the last command")
  * project), and say compose's own last line where it exited badly.
  */
 export function useStackControl(onChanged?: () => void) {
+  const { can } = useAuth()
+  const { jobs } = useRunningCompose(can("system.admin"))
+  const held = useMemo(
+    () =>
+      new Set(
+        jobs
+          .filter((job) => job.status === "running")
+          .map((job) => job.target)
+          .filter((target): target is string => !!target),
+      ),
+    [jobs],
+  )
   const [pending, setPending] = useState<StackPending>({})
   // Read and written in the same tick as a press: state would let a second press through.
   const busy = useRef(new Set<string>())
@@ -90,7 +103,7 @@ export function useStackControl(onChanged?: () => void) {
 
   const act = useCallback<StackAct>(
     async ({ name, label }, action, progressive, phrase) => {
-      if (busy.current.has(name)) return
+      if (busy.current.has(name) || held.has(name)) return
       busy.current.add(name)
       setPending((p) => ({ ...p, [name]: progressive }))
       try {
@@ -106,7 +119,7 @@ export function useStackControl(onChanged?: () => void) {
         settle(name)
       }
     },
-    [onChanged, settle],
+    [held, onChanged, settle],
   )
 
   const actMany = useCallback(
@@ -118,7 +131,7 @@ export function useStackControl(onChanged?: () => void) {
     ) => {
       const failed: { name: string; error: unknown }[] = []
       const free = stacks.filter((stack) => {
-        if (!busy.current.has(stack.name)) return true
+        if (!busy.current.has(stack.name) && !held.has(stack.name)) return true
         failed.push({ name: stack.name, error: ALREADY })
         return false
       })
@@ -164,10 +177,17 @@ export function useStackControl(onChanged?: () => void) {
       onChanged?.()
       return failed
     },
-    [onChanged, settle],
+    [held, onChanged, settle],
   )
 
-  return { pending, act, actMany }
+  return {
+    pending: {
+      ...Object.fromEntries([...held].map((name) => [name, "Running Compose"])),
+      ...pending,
+    },
+    act,
+    actMany,
+  }
 }
 
 /**

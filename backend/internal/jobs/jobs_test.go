@@ -485,3 +485,81 @@ func TestEmitterRunSaysWhenABinaryIsMissing(t *testing.T) {
 		t.Fatalf("status %q error %q", j.Status, j.Error)
 	}
 }
+
+func TestRecordedJobRetainsBoundedOutputAndRealExitCode(t *testing.T) {
+	m := testManager(t)
+	recorded := make(chan Job, 2)
+	var saved []Line
+	job := m.Start(Spec{Kind: "recorded", Record: func(job Job, lines []Line) error {
+		saved = lines
+		recorded <- job
+		return nil
+	}}, func(ctx context.Context, out Emitter) error {
+		for range 100 {
+			out.Line("stderr", strings.Repeat("x", maxLineBytes+1))
+		}
+		return &ExitError{Code: 7, Err: errors.New("exit 7")}
+	})
+	if start := <-recorded; start.Status != StatusRunning || start.ID != job.ID {
+		t.Fatalf("start: %+v", start)
+	}
+	if final := <-recorded; final.Status != StatusFailed || final.ExitCode != 7 || final.Lines != 100 {
+		t.Fatalf("final: %+v", final)
+	}
+	if len(saved) != maxRecordedBytes/maxLineBytes || saved[len(saved)-1].Seq != 100 || len(saved[0].Text) != maxLineBytes {
+		t.Fatalf("wrong retained tail: %d", len(saved))
+	}
+}
+
+func TestRecordedJobMarksTruncatedLinesInTheStreamAndHistory(t *testing.T) {
+	const suffix = " [truncated]"
+	full := strings.Repeat("x", maxLineBytes)
+	prefix := full[:maxLineBytes-len(suffix)]
+	m := testManager(t)
+	run := make(chan struct{})
+	var saved []Line
+	job := m.Start(Spec{Kind: "recorded", Record: func(job Job, lines []Line) error {
+		saved = lines
+		return nil
+	}}, func(ctx context.Context, out Emitter) error {
+		<-run
+		out.Line("stdout", full)
+		out.Line("stdout", full+"x")
+		out.Line("stderr", strings.Repeat("x", (256<<10)-len(suffix))+suffix)
+		out.Line("stderr", prefix[:len(prefix)-1]+"界"+suffix)
+		out.Line("stderr", "later")
+		return nil
+	})
+	_, _, stream, unsubscribe, _ := m.Subscribe(job.ID, 0)
+	defer unsubscribe()
+	close(run)
+	var live []Line
+	for line := range stream {
+		live = append(live, line)
+	}
+	want := []string{full, prefix + suffix, prefix + suffix, prefix[:len(prefix)-1] + suffix, "later"}
+	for _, lines := range [][]Line{live, saved} {
+		if len(lines) != len(want) {
+			t.Fatalf("got %d lines, want %d", len(lines), len(want))
+		}
+		for i, line := range lines {
+			if line.Text != want[i] || len(line.Text) > maxLineBytes {
+				t.Errorf("line %d has incorrect text (%d bytes)", i, len(line.Text))
+			}
+		}
+	}
+}
+
+func TestAJobMissingItsStartRecordCannotRun(t *testing.T) {
+	m := testManager(t)
+	job := m.Start(Spec{Kind: "recorded", Record: func(job Job, lines []Line) error {
+		if job.EndedAt != nil {
+			panic("outcome failed too")
+		}
+		return errors.New("no space")
+	}}, func(context.Context, Emitter) error { t.Error("started before saving"); return nil })
+	waitFor(t, "failed start", func() bool {
+		j, _, _ := m.Get(job.ID)
+		return j.Status == StatusFailed && j.ExitCode == -1 && strings.Contains(j.Error, "no space")
+	})
+}

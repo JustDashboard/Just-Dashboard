@@ -255,7 +255,7 @@ Each kind calls one existing service through `Host`, implemented in `api/account
 | Kind | Runs through |
 | --- | --- |
 | `container.start` / `.stop` / `.restart` | `Server.runContainerAction`, the body of the container buttons' handler; **refused for any container of the dashboard's own compose project** |
-| `stack.restart` | `Server.runStackAction`, the body of the stack page's POST handler, including the stack's history entry; **refused for the dashboard's own stack** |
+| `stack.restart` | `Server.runStackAction` waits for the same exclusive Compose job as the stack page, including the stack's history entry; **refused for the dashboard's own stack** |
 | `backup.run` | `Server.startBackupRunForCommand` starts the same supervised worker as Run now with trigger `account_link`. The response acknowledges the request. It does not wait for completion |
 | `dashboard.update.install` | `selfupdate.Service.Install`, after the same checks as `handleSelfUpdateInstall`; `version_moved` (reported as `refused`) when the version asked for is no longer the newest |
 | `dashboard.update.policy` | stored at `settings['account.link.update-policy']` |
@@ -264,6 +264,11 @@ Each kind calls one existing service through `Host`, implemented in `api/account
 The three lifted methods are the one refactor of the handlers; the handlers call them and keep their audit
 entries and status codes. The container method takes no actor because nothing on that path records one. The
 stack and backup methods take the actor (`account:<owner>`) for the stack's history and the run's trigger.
+For both links, `stack.restart` passes the verified command id and the command's context to the
+exclusive Compose job. Cancellation or the ten-minute deadline prevents a pending launch and
+stops a running Compose client. The command waits for cleanup. The sealed start marker carries
+the link actor and command id, so the terminal transaction can write `docker.stack.restart.finished`
+with both the command and job ids even after an interruption. The transcript stays local.
 
 **A site cannot stop or restart the dashboard itself.** The dashboard's own stack lists as a managed one (its
 checkout is under a directory mounted at the same path), so `container.stop` of its backend would stop the

@@ -2,12 +2,19 @@ package api
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/store/storetest"
 )
 
 func TestBackupCoverageKeepsEachJobsOwnTimeAndStatus(t *testing.T) {
@@ -189,4 +196,117 @@ func TestBackupCoverageManualRunDoesNotMoveCronInterval(t *testing.T) {
 	if state := c.state(now); state != "backed_up" {
 		t.Fatalf("recent archive: %s", state)
 	}
+}
+
+func TestBackupCoverageOfTheSuggestedDashboardJob(t *testing.T) {
+	cfg := testServerConfig(t)
+	cfg.FileRoots = append(cfg.FileRoots, cfg.DataDir)
+	// The API fixture keeps its own store outside DataDir. Give the suggested
+	// job an actual dashboard database to snapshot at the production path.
+	db, err := storetest.Open(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s := newTestServer(t, cfg, nil)
+	ctx := t.Context()
+	var uploaded atomic.Bool
+	bucket := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, err := io.Copy(io.Discard, r.Body)
+		if err != nil || n == 0 || r.Method != http.MethodPut || !strings.HasPrefix(r.URL.Path, "/dashboard-copies/") {
+			t.Errorf("unexpected upload %s %s: %d, %v", r.Method, r.URL.Path, n, err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		uploaded.Store(true)
+		w.Header().Set("ETag", `"test"`)
+	}))
+	defer bucket.Close()
+	read := func(jobs []*backups.Job) backupResource {
+		t.Helper()
+		report, err := s.backupResources(ctx, jobs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range report.Resources {
+			if r.Kind == "dashboard" {
+				return r
+			}
+		}
+		t.Fatal("missing dashboard")
+		return backupResource{}
+	}
+	suggestion := read(nil).Suggest
+	st := s.modules.backupStore
+	job, err := st.Create(ctx, &backups.Job{
+		Name: suggestion.Name, Sources: suggestion.Sources, Excludes: suggestion.Excludes,
+		SQLitePaths: suggestion.SQLitePaths, Enabled: true, Schedule: "@daily",
+		TargetKind: backups.TargetS3, Target: backups.TargetConfig{Bucket: "dashboard-copies", Endpoint: bucket.URL},
+	}, &backups.TargetSecrets{AccessKeyID: "local", SecretAccessKey: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.modules.backupRunner.Execute(ctx, job.ID, "test")
+	if err != nil || run.Status != backups.StatusSuccess || !uploaded.Load() {
+		t.Fatalf("upload %+v, %v", run, err)
+	}
+	if run.Manifest.Covers(cfg.DataDir) {
+		t.Fatal("generic deployment coverage accepted a filtered archive")
+	}
+	jobs, err := st.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := time.Now().Add(time.Hour)
+	jobs[0].NextRun = &next
+	r := read(jobs)
+	if !r.Protected || len(r.CoveredBy) != 1 || !r.CoveredBy[0].RemoteTarget || r.CoveredBy[0].RunID != run.ID {
+		t.Fatalf("suggested job did not count: %+v", r.CoveredBy)
+	}
+	jobs[0].Excludes = append(jobs[0].Excludes, "*.pem")
+	if r = read(jobs); r.Protected || r.CoveredBy[0].State != "filtered" {
+		t.Fatalf("custom filter: %+v", r)
+	}
+	jobs[0].Excludes = suggestion.Excludes
+	if _, err := s.Store.DB.ExecContext(ctx, `UPDATE backup_runs SET manifest_json=json_remove(manifest_json,'$.sqliteSnapshots[0]') WHERE id=?`, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r = read(jobs); r.Protected || r.CoveredBy[0].RunID != 0 {
+		t.Fatalf("missing required snapshot: %+v", r)
+	}
+}
+
+func TestBackupCoverageReportsPartialInventory(t *testing.T) {
+	s := testServer(t)
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/_ping":
+			w.Header().Set("API-Version", "1.47")
+		case strings.HasSuffix(r.URL.Path, "/volumes"):
+			io.WriteString(w, `{"Volumes":[{"Name":"kept","Driver":"local","Mountpoint":"/var/lib/docker/volumes/kept/_data"}]}`)
+		default:
+			http.Error(w, `{"message":"failed"}`, http.StatusServiceUnavailable)
+		}
+	}))
+	defer engine.Close()
+	s.modules.docker = dockerx.New(engine.URL)
+	if _, err := s.Store.DB.ExecContext(t.Context(), `INSERT INTO db_connections(name,driver,dsn_enc,created_at) VALUES('unreadable','sqlite','invalid',0)`); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.backupResources(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []string{"containers", "stacks", "databases"} {
+		if report.Unavailable[owner] == "" {
+			t.Errorf("missing %s gap: %v", owner, report.Unavailable)
+		}
+	}
+	for _, res := range report.Resources {
+		if res.Kind == "volume" && res.Name == "kept" {
+			return
+		}
+	}
+	t.Fatal("successfully listed volume was dropped")
 }

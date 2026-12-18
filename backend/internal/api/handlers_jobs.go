@@ -10,17 +10,16 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/jobs"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netcapture"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/netdiag"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/wsx"
 	"github.com/go-chi/chi/v5"
 )
 
-// The operations that take longer than a request should.
-//
-// The compose runner streams over a socket that *owns* the command: closing
-// the tab kills it, and the frontend refuses to reconnect because reconnecting
-// would run it again. That is a defensible trade for `docker compose up` and
-// the wrong one for certbot and apt, which is why these are jobs instead —
-// started by a POST, watched by id, and unaffected by anything the watcher
-// does.
+// Compose can print expanded environment values, including in errors.
+// Keep the whole record under the same gate as the command.
+func privateJob(kind string) bool {
+	return strings.HasPrefix(kind, composeJobPrefix) || privateNetworkJob(kind)
+}
+
 func privateNetworkJob(kind string) bool {
 	return strings.HasPrefix(kind, netdiag.JobPrefix) || strings.HasPrefix(kind, netcapture.JobPrefix)
 }
@@ -48,7 +47,7 @@ func (s *Server) handleJobList(w http.ResponseWriter, r *http.Request) error {
 	if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
 		visible := make([]jobs.Job, 0, len(list))
 		for _, job := range list {
-			if !privateNetworkJob(job.Kind) {
+			if !privateJob(job.Kind) {
 				visible = append(visible, job)
 			}
 		}
@@ -64,7 +63,7 @@ func (s *Server) handleJobGet(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return httpx.ErrNotFound
 	}
-	if privateNetworkJob(job.Kind) {
+	if privateJob(job.Kind) {
 		if !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
 			return httpx.ErrForbidden
 		}
@@ -113,7 +112,7 @@ func (s *Server) handleJobCancel(w http.ResponseWriter, r *http.Request) error {
 // jobStopCapability is what stopping a job takes. One with none named is a
 // record from before jobs named one, and fails closed.
 func jobStopCapability(job jobs.Job) auth.Capability {
-	if job.Capability == "" {
+	if job.Capability == "" || privateJob(job.Kind) {
 		return auth.CapSystemAdmin
 	}
 	return job.Capability
@@ -122,44 +121,59 @@ func jobStopCapability(job jobs.Job) auth.Capability {
 // handleJobStream tails a job.
 //
 // `after` is what makes reconnecting cheap and correct: a client that saw up
-// to sequence 400 gets everything after 400 and nothing it already has. The
-// compose runner could not offer this, because there the socket was the job.
+// to sequence 400 gets everything after 400 and nothing it already has.
 func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	after := atoiDefault(r.URL.Query().Get("after"), 0)
 
+	return s.streamJob(w, r, id, after, nil)
+}
+
+// The legacy Compose socket is already upgraded. Its done frame stays
+// compatible while a job frame also gives it the id for a safe reconnect.
+func (s *Server) streamJob(w http.ResponseWriter, r *http.Request, id string, after int, legacy *wsx.Conn) error {
 	job, backlog, lines, unsubscribe, ok := s.modules.jobs.Subscribe(id, after)
 	if !ok {
+		if legacy != nil {
+			legacy.SendError("This operation is no longer in the recent list.")
+			return nil
+		}
 		return httpx.ErrNotFound
 	}
 	defer unsubscribe()
-	if privateNetworkJob(job.Kind) && !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+	if privateJob(job.Kind) && !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
 		return httpx.ErrForbidden
 	}
 
-	conn, err := s.WS.Upgrade(w, r)
-	if err != nil {
-		return nil
+	conn := legacy
+	if conn == nil {
+		var err error
+		conn, err = s.WS.Upgrade(w, r)
+		if err != nil {
+			return nil
+		}
+		defer conn.Close()
 	}
-	defer conn.Close()
 	ctx, cancel := contextWithCancel(r)
 	defer cancel()
 	go conn.Keepalive(ctx)
 	go conn.DrainControl(cancel)
 
-	// The job first, so a client attaching to something already finished sees
-	// the outcome before the output rather than after it.
-	if err := conn.Send("job", job); err != nil {
-		return nil
+	// A very short Compose run may already be over. A terminal frame
+	// closes its watcher, so send that frame after the retained output.
+	if job.EndedAt == nil || !strings.HasPrefix(job.Kind, composeJobPrefix) {
+		if err := conn.Send("job", job); err != nil {
+			return nil
+		}
 	}
 	if len(backlog) > 0 {
 		if err := conn.Send("output", backlog); err != nil {
 			return nil
 		}
+		after = backlog[len(backlog)-1].Seq
 	}
 
-	// Batched on a tick for the same reason the compose runner batches: a
-	// build emits hundreds of lines a second and a frame each would spend more
+	// A build emits hundreds of lines a second and a frame each would spend more
 	// time in the socket than in the terminal.
 	batch := make([]jobs.Line, 0, 64)
 	flush := time.NewTicker(120 * time.Millisecond)
@@ -171,23 +185,64 @@ func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) error {
 		if err := conn.Send("output", batch); err != nil {
 			return false
 		}
+		after = batch[len(batch)-1].Seq
 		batch = batch[:0]
 		return true
 	}
 
+	// A burst may fill the subscription channel. Catch up from the
+	// retained buffer before advancing the cursor across a gap.
+	catchUp := func(retained []jobs.Line) bool {
+		for len(retained) > 0 && retained[0].Seq <= after {
+			retained = retained[1:]
+		}
+		if len(retained) == 0 {
+			return true
+		}
+		if conn.Send("output", retained) != nil {
+			return false
+		}
+		after = retained[len(retained)-1].Seq
+		return true
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case line, open := <-lines:
 			if !open {
-				send()
-				// The job's final state, which is the whole reason a client
-				// stays attached to the end.
-				if final, _, ok := s.modules.jobs.Get(id); ok {
-					conn.Send("job", final)
+				if !send() {
+					return nil
+				}
+				final, retained, ok := s.modules.jobs.Get(id)
+				if !ok || final.EndedAt == nil {
+					return nil
+				}
+				if after < final.Lines && !catchUp(retained) {
+					return nil
+				}
+				conn.Send("job", final)
+				if legacy != nil {
+					if composeRunnerError(final) {
+						conn.SendError(final.Error)
+					} else {
+						conn.Send("done", map[string]any{"exitCode": final.ExitCode})
+					}
 				}
 				return nil
+			}
+			if line.Seq <= after {
+				continue
+			}
+			if line.Seq > after+len(batch)+1 {
+				if !send() {
+					return nil
+				}
+				_, retained, ok := s.modules.jobs.Get(id)
+				if !ok || !catchUp(retained) {
+					return nil
+				}
+				continue
 			}
 			batch = append(batch, line)
 			if len(batch) >= 64 && !send() {

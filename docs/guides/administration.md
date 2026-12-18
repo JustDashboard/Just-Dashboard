@@ -60,6 +60,23 @@ creates a new credential for your account; copy it into your tool and check it w
 **Revoked or expired** history. An administrator can use **Delete record** there to remove inactive
 metadata; the audit trail is kept. A key's secret is shown only once.
 
+## Check whether an alert arrived
+
+Open **Deployments → Notifications** and choose a channel to see its attempts and next retry.
+Host, database and proxy alert histories also count how many channels are still pending. Automatic
+alerts, including traffic alerts, survive a dashboard restart. Each failed channel gets up to two
+retries, after one minute and then five minutes. No new attempt starts after 30 minutes. **Send test**
+always sends once.
+
+A channel with a recorded success gets no retry. If the provider accepted a message but its reply was
+lost, that channel may receive a duplicate. Editing or pausing a channel or rule stops its outstanding
+alerts. Muting a subject stops pending messages for it, even if you unmute it later. A message already
+on its way can still arrive.
+
+If you roll back to 0.9.27 and it sends and records a recovery, upgrading again skips older
+queued alerts for that rule and subject. During normal operation a recovery waits for the
+earlier firing on each channel.
+
 ## Hear when the server goes offline
 
 A server that has lost power or its network connection cannot send its own alert. **Server heartbeat**
@@ -351,6 +368,21 @@ and check with anyone else who uses the server. Resume it manually
 only if it should be running. The dashboard clears the outstanding check when it sees that the
 pause has ended. Run the backup again to get a complete archive.
 
+## Check recovery readiness
+
+Open **Settings → Recovery** as an administrator. Follow the urgent items first. Check the archive
+for the dashboard itself and use the link to a specific run to review its restore test. Review the
+server alerts and check any resources missing from discovery before relying on the list. If a rule
+loses its readings, Recovery shows its last known alerts under **Unknown** until it can check again.
+
+For a filtered dashboard backup, inspect the archive for `vpsd.db` and `requests.db`.
+The remote check needs a current scheduled copy whose recorded destination matches the job.
+After switching destinations, run a new backup. For **Unknown**, check the rclone account or verify
+the SFTP server key and the copy yourself. The page also shows when a backup key was exported.
+Check separately that a usable copy and the right keys are somewhere you can reach if this server
+fails. Test a restore on
+an isolated machine. A pass for one archive does not establish that later archives can be restored.
+
 ## Backing it up
 
 The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-dashboard`). Back up
@@ -358,9 +390,13 @@ that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone wil
 Backups page lists the dashboard itself under Coverage and writes that job for you.
 
 The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
-Coverage marks a filtered file job as **filtered job** because the manifest alone cannot prove a
-complete copy of the folder. Open the job to check its runs and inspect the archive for `vpsd.db` and
-`requests.db`. For any resource, **restore verified** means the displayed archive passed the job's
+For the dashboard itself, Coverage accepts those exclusions when the job snapshots the main store
+and the archive records all the required database snapshots. Keep all four suggested exclusions,
+including the saved install environment. For automatic and manual restore tests, give the dashboard
+its own job with no other sources or database dumps. Choose a trusted checker image that can read
+the restored store and verify a known record. Recovery checks every current copy separately.
+Inspect the archive for `vpsd.db` and, where present, `requests.db`. For any resource,
+**restore verified** means the displayed archive passed the job's
 current recovery check. A newer backup needs its own test. **Schedule not loaded** means the
 saved schedule is waiting for the dashboard to start running it. Check Overview for a warning.
 

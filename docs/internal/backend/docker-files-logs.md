@@ -534,9 +534,13 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   folder, so a stack started with `-f compose.prod.yaml` was deployed from the folder's default file, one started
   with `-p shop` in `shop-prod` became a second project `shop-prod`, and an `--env-file` was dropped.
   A stack found only on disk keeps compose's default files (`COMPOSE_FILE` from the folder's `.env`,
-  else compose's own default file and its override) and gets `--project-name` only where its `.env`
-  (`COMPOSE_PROJECT_NAME`) or a top-level `name:` names it; discovery names it the same way
-  (`diskProjectName`: `.env`, then `name:`, then the folder normalised as compose normalises it), so a
+  else compose's own default file and its override). Discovery uses `diskProjectName` to read
+  `COMPOSE_PROJECT_NAME` in `.env`, then a top-level `name:`, then the normalised folder name. A
+  list can show a fallback name even if the actual name depends on interpolation. Before an
+  action, `StackActionProject` checks that the name on disk can be determined literally and matches
+  the selected stack. An uncertain or changed name fails with `compose_refused`. Each step checks
+  again and passes the checked name with `--project-name`, including for a folder with no declaration.
+  Where containers exist, their project label remains authoritative through file edits. A
   folder `/srv/shop-prod` whose file says `name: shop` folds into the running project `shop` instead
   of listing beside it. So does a folder a running project was started from under a name of its
   own (`docker compose -p shop up` in `shop-prod`, `runningFolders`): its containers' labels name the
@@ -593,8 +597,8 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   `-f` replaced by `-f -` and the draft on stdin, the stack's other files and env files kept and the
   environment stripped, so validate and save answer for the file compose will read, not a lone copy
   of it in the folder; a draft of a folder no stack runs yet (`ValidateCompose`) is checked with the
-  same stripped environment. `RunCompose` (the POST verbs) runs `composeSteps` as the runner does,
-  checking the stack again before each later step and allowing the runner's 30 minutes, so
+  same stripped environment. The POST verbs and compatibility socket share `FollowCompose`,
+  checking the stack again before each later step and allowing 30 minutes, so
   `build`, `update` and `recreate` exist on both and an update stops at a failed pull. `ServiceHashes`
   adds the port override (`.just-dashboard-ports.yml`) when its fingerprint is current, as the up
   that applied it did, so a remapped stack is not reported as about to be recreated. `GET /config`
@@ -660,8 +664,34 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   Compose model, including includes, substitution and plugins. Ordinary stack reads remain available;
   non-administrator detail requests retain static YAML service names and never execute Compose to
   resolve includes or environment substitutions.
-- **Compose.** `RunComposeStream` forwards output line by line, because a request that hangs for minutes
-  is indistinguishable from a broken dashboard. `composeSteps` maps actions to commands; `update` is a
+- **Running Compose.** `api/stack_jobs.go` starts one exclusive `docker.compose.<project>.<action>`
+  job for the whole project, even for one service. A second start while it runs or stops gets
+  `409 compose_running`. The winner alone records the pre-change deployment. The stack page sends
+  one POST with `async=true` and receives a running job (`202`). The list, bulk commands and
+  existing POST clients wait for that same job's `ComposeResult` (200 or 502). Disconnecting a
+  browser watcher leaves the job running. A linked account or hub owns its restart. Cancellation
+  or the command's ten-minute deadline stops the runner, which keeps the lock through cleanup.
+  A legacy `/run` socket must upgrade successfully before starting. It receives the job id and
+  retains its output and done/error frames. If automatic port recovery fails, the legacy socket
+  sends the cause in an error frame and synchronous output includes it alongside the initial
+  bind conflict. Ordinary nonzero exits still use the done frame with the command's exit code.
+  Reattach only through `/jobs/{id}/stream?after=N`.
+  The command and its Compose config reads run in process groups so cancellation reaches their
+  children. A service on `down` is rejected because removal always affects the whole project.
+  The Docker reader drains lines over 256 KiB without discarding later lines. The job marks
+  shortened lines with `[truncated]` inside its 64 KiB limit, both live and in history.
+- **History and outcome.** The jobs list, detail, stream and cancellation require `system.admin`
+  for this family. The audit records the requested verb and a separate `.finished` outcome for
+  dashboard actions, correlated by id, without command output. For a linked restart the
+  `docker.stack.restart.finished` entry carries the link actor, verified command id and job id,
+  including on cancellation or recovery of an interrupted job. The outcome and terminal record
+  commit in one transaction. Mirror the audit to the log only after commit. The sealed `docker_compose_jobs`
+  record holds the start marker and, on completion, the real exit code and up to 5,000 lines
+  (64 KiB each, 1 MiB of text in total). The store keeps 50 finished Compose records, and the
+  in-memory list shares the jobs manager's usual cap. A backend restart restores the saved history.
+  An unfinished marker becomes a failed job under its original id with exit code -1. Docker may
+  already have applied changes. There is no automatic replay or rollback.
+- **Compose steps.** `FollowCompose` forwards output line by line. `composeSteps` maps actions to commands. `update` is a
   pull **then** an up, so a registry that is down leaves the running stack alone. `ValidateCompose` and
   `ValidateStackCompose` feed the candidate to the parser on **stdin** so a syntax error never touches disk;
   `WriteComposeFileChecked` goes through a temp file in the same directory and keeps `<name>.bak`,

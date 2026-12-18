@@ -3029,6 +3029,7 @@ export type NotificationChannelConfig = {
 }
 
 export type NotificationDelivery = {
+  alertDeliveryId?: number
   id: number
   channelId: number
   runId?: number

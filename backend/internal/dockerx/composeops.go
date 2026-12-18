@@ -114,6 +114,19 @@ const (
 // sequence, because "pull failed, now recreating anyway" is the one thing an
 // update must not do.
 func (c *Client) RunComposeStream(ctx context.Context, project ComposeProject, action ComposeAction, service string, out chan<- LogLine) (int, error) {
+	return c.FollowCompose(ctx, project, action, service, func(line LogLine) error {
+		select {
+		case out <- line:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+}
+
+// FollowCompose lets a supervised job receive output directly. The job owns
+// the whole sequence, including a second step and any port-conflict retry.
+func (c *Client) FollowCompose(ctx context.Context, project ComposeProject, action ComposeAction, service string, emit func(LogLine) error) (int, error) {
 	defer c.forgetDiskUsage()
 	steps, err := composeSteps(action, service)
 	if err != nil {
@@ -125,7 +138,9 @@ func (c *Client) RunComposeStream(ctx context.Context, project ComposeProject, a
 
 	for i, step := range steps {
 		if len(steps) > 1 {
-			out <- LogLine{Stream: "status", Text: fmt.Sprintf("[%d/%d] %s", i+1, len(steps), step.Label)}
+			if err := emit(LogLine{Stream: "status", Text: fmt.Sprintf("[%d/%d] %s", i+1, len(steps), step.Label)}); err != nil {
+				return -1, err
+			}
 		}
 		// Checked again before every step: the first may have been a pull
 		// that took minutes, and the files are the ones on disk now.
@@ -134,14 +149,11 @@ func (c *Client) RunComposeStream(ctx context.Context, project ComposeProject, a
 			return -1, err
 		}
 		environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false", "BUILDKIT_PROGRESS=plain")
-		code, err := runComposePorts(ctx, dir, base, step.Args, environment, filepath.Join(dir, ".just-dashboard-ports.yml"), func(line LogLine) error {
-			select {
-			case out <- line:
-				return nil
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		})
+		code, err := runComposePortsWith(ctx, dir, base, step.Args, environment,
+			filepath.Join(dir, ".just-dashboard-ports.yml"), emit, streamComposeGroup, func(cmd *exec.Cmd) error {
+				_, err := hostexec.RunGroup(ctx, cmd, 5*time.Second)
+				return err
+			})
 		if err != nil {
 			return code, err
 		}
@@ -150,6 +162,10 @@ func (c *Client) RunComposeStream(ctx context.Context, project ComposeProject, a
 		}
 	}
 	return 0, nil
+}
+
+func streamComposeGroup(ctx context.Context, cmd *exec.Cmd, lines chan<- LogLine) (int, error) {
+	return streamProcessGroup(ctx, cmd, lines, nil)
 }
 
 // ComposeReleaseSpec is an immutable deployment-owned Compose invocation.

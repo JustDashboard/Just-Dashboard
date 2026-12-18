@@ -13,11 +13,12 @@ grep and level filters apply before lines are sent. A container log line is capp
 
 **`internal/jobs`** runs what takes minutes — certbot, package upgrades, sshd applies — which as ordinary
 handlers held a request open for the length of a certbot run and left a dropped VPN meaning nobody knew
-whether their SSH config had applied. It is deliberately **not** the compose runner's shape:
-`RunComposeStream` owns its command and refuses to reconnect, because re-issuing the GET runs the command
-again. A job inverts that — `context.Background()`, a ring buffer with a sequence per line, and
-`Subscribe(id, after)` resuming from what the client already has — so closing the tab leaves the work
-running and the transcript complete.
+whether their SSH config had applied. Compose stack and service commands use the same runner.
+A browser job's context comes from `context.Background()`. Closing a tab releases its subscription and
+leaves the command running. For a linked Compose restart, `StartExclusiveContext` derives the
+runner's context from the command so it inherits cancellation and the earlier deadline.
+Each buffered line carries a sequence number, so `Subscribe(id, after)`
+can resume after the last line a watcher received.
 
 - `Manager.Start(spec, run)` returns immediately with the job as it began, running however fast its
   runner is, and `api.startJob` answers `202` with it. `StartExclusive(prefix, …)` starts nothing
@@ -31,6 +32,13 @@ running and the transcript complete.
   `Emitter` gives runners `Status`, `Line`, `Run`/`RunEnv` through `hostexec.CommandOnHost`, and
   `RunCmd` for a command the caller built on the side it chose. A slow subscriber is skipped rather
   than allowed to stall the command — the buffer is the record, the channel only the tail.
+- **Compose history.** A `Spec.Record` callback saves a start marker before the manager returns
+  the id or calls the runner. A failed first write fails the job without starting Docker. The second
+  write saves the terminal result and bounded tail before subscribers see completion. A shortened
+  line includes `[truncated]` within 64 KiB, and the retained text totals at most 1 MiB. Storage runs
+  outside the manager and job locks. `ExitError` carries a process exit code from a multi-step runner.
+  On startup `Manager.Restore` accepts completed records only. See
+  [Docker](docker-files-logs.md) for the restart and authorization rules.
 - **`RunDetached` is for work that must finish even if the dashboard does not** — today every package
   install, upgrade and removal (`api.runPackageCommand`). A child of the backend lives in its container's
   cgroup and dies when the container stops, and an apt upgrade that configures docker-ce stops it:
@@ -58,7 +66,9 @@ running and the transcript complete.
 - `GET /jobs/{id}/stream` sends job, backlog, then batches every 120 ms. Subscribing after a job
   finishes still returns its retained backlog and closes the live stream immediately. Output delivery,
   disconnects and completion share the job lock so a closing subscriber cannot interrupt the runner.
-  Cancelling is `service.control`.
+  A finished Compose job sends its output before its terminal frame, even on the first connection.
+  Cancelling requires `service.control` and the job's own capability. Compose and private network
+  jobs require `system.admin` to list, open, stream or cancel.
 
 **Secrets, four places, one goal.** `main.scrubSecretEnv` unsets boot secrets (`JD_` and `VPSD_`) once
 consumed. `deploy.mergeEnv` strips every `JD_*`/`VPSD_*` from a deploy child's environment — the command

@@ -343,18 +343,31 @@ func (r drainReader) Read(buffer []byte) (int, error) {
 }
 
 func runGroupStream(ctx context.Context, cmd *exec.Cmd, out chan<- LogLine, failure *buildFailureReader) error {
+	code, err := streamProcessGroup(ctx, cmd, out, failure.observe)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return failure.failure(code)
+	}
+	return nil
+}
+
+// Both buildx and Compose can start children. Stop the whole group on
+// cancellation and keep the caller's own interpretation of a nonzero exit.
+func streamProcessGroup(ctx context.Context, cmd *exec.Cmd, out chan<- LogLine, observe func(string)) (int, error) {
 	// Plain pipes rather than StdoutPipe: Wait closes a StdoutPipe as soon as
 	// the process exits, which can drop the last lines still buffered in it,
 	// and BuildKit's last lines are the ones that name the failure.
 	stdout, stdoutWriter, err := os.Pipe()
 	if err != nil {
-		return err
+		return -1, err
 	}
 	defer stdout.Close()
 	stderr, stderrWriter, err := os.Pipe()
 	if err != nil {
 		stdoutWriter.Close()
-		return err
+		return -1, err
 	}
 	defer stderr.Close()
 	cmd.Stdout, cmd.Stderr = stdoutWriter, stderrWriter
@@ -364,14 +377,30 @@ func runGroupStream(ctx context.Context, cmd *exec.Cmd, out chan<- LogLine, fail
 	scan := func(file *os.File, stream string) {
 		defer wg.Done()
 		reader := drainReader{file: file, exited: &exited}
-		// Whatever stops the scanner, the pipe keeps being read so the build
-		// never blocks writing to it.
+		// Drop the excess of an oversized line, never the rest of the
+		// stream. Later lines often give the reason the command failed.
 		defer io.Copy(io.Discard, reader)
-		scanner := bufio.NewScanner(reader)
-		scanner.Buffer(make([]byte, 0, 64*1024), maxLogLine)
-		for scanner.Scan() {
-			line := LogLine{Stream: stream, Text: strings.TrimRight(scanner.Text(), "\r")}
-			failure.observe(line.Text)
+		buffered := bufio.NewReaderSize(reader, maxLogLine)
+		for {
+			raw, more, err := buffered.ReadLine()
+			if err != nil {
+				return
+			}
+			text := strings.TrimRight(string(raw), "\r")
+			if more {
+				const suffix = " [truncated]"
+				if len(text) > maxLogLine-len(suffix) {
+					text = text[:maxLogLine-len(suffix)]
+				}
+				text += suffix
+				for more && err == nil {
+					_, more, err = buffered.ReadLine()
+				}
+			}
+			line := LogLine{Stream: stream, Text: text}
+			if observe != nil {
+				observe(line.Text)
+			}
 			if out == nil {
 				continue
 			}
@@ -395,15 +424,9 @@ func runGroupStream(ctx context.Context, cmd *exec.Cmd, out chan<- LogLine, fail
 	wg.Wait()
 	var exit *exec.ExitError
 	if errors.As(runErr, &exit) {
-		return failure.failure(exit.ExitCode())
+		return exit.ExitCode(), nil
 	}
-	if runErr != nil {
-		return runErr
-	}
-	if result.ExitCode != 0 {
-		return failure.failure(result.ExitCode)
-	}
-	return nil
+	return result.ExitCode, runErr
 }
 
 func metadataDigest(metadata map[string]any) string {

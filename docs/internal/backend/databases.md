@@ -1991,12 +1991,14 @@ are decided here, not by the page.
 
 A database's **Alerts** page (`/databases/{id}/alerts`, in the rail under Operate) holds rules that
 tell the deployments' notification channels — webhook, Discord, Slack, Teams, Mattermost, Telegram,
-ntfy, Gotify, Pushover and e-mail, through
-`deploy.AutomationStore.DeliverNotification`, so a channel is configured once on
+ntfy, Gotify, Pushover and e-mail, through the
+[shared queue](../deployments/notifications.md#alert-delivery), so a channel is configured once on
 `/deploy/notifications` and nowhere else — when something is wrong with a database, and when it is
 over. There is no second delivery system and no second poll: the server kinds are judged on the
 recorder's own thirty-second pass (`api/database_metrics.go` hands `dbAlerts.Evaluate` what it read),
 and the backup kinds on the same pass from `backup_jobs` and `backup_runs`.
+A pass commits subject state, history and each channel's message together. History counts pending
+recipients separately from delivered and failed ones. Removing a connection stops its queued alerts.
 The control center's *Alerts* line (`components/database/fleet/fleet-protection.tsx`) reads every
 rule and the channels, and its *Turn on* creates the usual kinds as rules over every database
 (`connectionId: null`, no channels, each kind's defaults), skipping a kind that already has such a
@@ -2049,9 +2051,11 @@ rule, paused or not, by the rules it reads again just before it makes any.
 - **State is the store's.** `db_alert_rules` (a `connection_id` of NULL watches every database),
   `db_alert_state` (one row per rule and subject: a database, or `job:<id>`) and `db_alert_events`
   (the newest thousand, with how many channels were told and what was kept back and why) are new
-  tables; rules and events of a forgotten connection go with it. A rule's `revision` moves on every
+  tables. Older events with active recipients stay until the next history sweep after delivery
+  settles. Rules and events of a forgotten connection go with it. A rule's `revision` moves on every
   edit and a pass writes a subject only while the revision it read still holds, so an edit made while
-  a pass was deciding is never overwritten and nothing decided on its old terms is told. An edit to
+  a pass was deciding is never overwritten and nothing decided on its old terms is told. A competing
+  edit that loses the revision check during validation returns 409 `revision_conflict`. An edit to
   the kind, the line, the minutes or the database, or a pause, starts the rule over; its channels,
   cooldown and recovery setting do not.
 - **The messages.** `database.alert.firing` and `database.alert.recovered` carry a `database` block
