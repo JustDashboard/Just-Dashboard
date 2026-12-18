@@ -74,6 +74,10 @@ lost, that channel may receive a duplicate. Editing or pausing a channel or rule
 alerts. Muting a subject stops pending messages for it, even if you unmute it later. A message already
 on its way can still arrive.
 
+If you roll back to 0.9.27 and it sends and records a recovery, upgrading again skips older
+queued alerts for that rule and subject. During normal operation a recovery waits for the
+earlier firing on each channel.
+
 ## Hear when the server goes offline
 
 A server that has lost power or its network connection cannot send its own alert. **Server heartbeat**

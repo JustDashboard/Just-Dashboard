@@ -339,8 +339,21 @@ edits, including a separate change of webhook secret. An update naming that colu
 the revision advances it once, even within the same second. Evaluator state updates and offline
 resealing of individual encrypted columns leave it alone. Host and database rules already advanced
 their revisions. Current host and proxy mutes advance `mute_revision` and cancel by digest. For
-an older mute, the trigger matches subjects through event history. If an event was already pruned,
+an older mute, the trigger matches subjects through event history. If the event is missing,
 it conservatively cancels that row of the same rule because SQLite cannot derive the subject key.
+
+A firing or recovery sent directly during rollback supersedes queued work for the same source,
+rule and subject across all its channels. Version 0.9.27 inserts host, database and proxy history
+after sending, with a nonzero total of delivered and failed recipients. The insert triggers ignore
+host tests and zero counts. A queued transition starts with zero counts and completion updates the
+row, so a current recovery still waits for its firing. If the older process stops between sending
+and recording history, there is no evidence of that send for these triggers to act on.
+
+The history sweeps defer pruning an event while any uncancelled recipient still needs its subject
+for this comparison. The next sweep after retirement can remove it. Deleting a database connection
+still removes its events immediately. Traffic has one subject per rule and no history. Its evaluator
+advances `transition_revision` on each queued state change. A state change that advances neither
+that counter nor the rule revision cancels the rule's backlog. A repeat reading leaves it alone.
 
 The claim records a pending attempt and a five-minute lease. Provider I/O runs outside the transaction
 with a 15-second deadline and a ten-second default HTTP timeout. Only claim a message while
@@ -359,13 +372,15 @@ The channel history uses run zero and groups attempts by `alertDeliveryId`. The 
 starts at one for each queued recipient. Ungrouped sends, including manual tests, retain the public
 sequence number for that channel and event. Only a run or a queued alert can show a retry label.
 Host, database and proxy histories report `pending` from
-outstanding rows alongside terminal `delivered` and `failed` counts. The queue survives pruning of
-those histories. Explicit tests still go directly through `DeliverNotification` once per request.
+outstanding rows alongside terminal `delivered` and `failed` counts. Explicit tests still go directly
+through `DeliverNotification` once per request.
 
 `deploy/alert_delivery_test.go` and `api/alert_delivery_test.go` use temporary SQLite stores and
 loopback receivers to cover rollback, restart, independent retries, ordering, interruptions, policy
 changes, blocked recipients, concurrent rule edits and the information kept in history.
-`store/schema_alert_delivery_test.go` exercises the 0.9.27 statements on a migrated database.
+`store/schema_alert_delivery_test.go` exercises the 0.9.27 statements, history sweeps and connection
+deletion on a migrated database. `TestAlertDeliveryRecoveryDuringBackoff` compares direct recovery
+during rollback with queued recovery while a firing awaits retry.
 `api/host_alert_accounts_test.go` covers snapshot rollback.
 
 ## Delivery reservation and retries

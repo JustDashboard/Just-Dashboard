@@ -2593,7 +2593,8 @@
   messages for the subject. The two events are
   `proxy.alert.firing` / `proxy.alert.recovered` with `NotificationEnvelope.Proxy`, rendered by
   `renderProxyAlert`; a rule with no channels tells every enabled one, a paused channel gets nothing, a
-  muted subject is followed but not told, and every transition is kept in the newest 500 events. Routes,
+  muted subject is followed but not told, and history keeps the newest 500 events. Older events with
+  active recipients stay until the next history sweep after delivery settles. Routes,
   all `system.admin` and audited (`proxy.alerts.*`): `GET /proxy/alerts` (rules, firing/pending/muted
   subjects, last 100 events), `POST /proxy/alerts/rules`, `POST /proxy/alerts/test {channelId}` (a
   `[test]` message to one existing channel), `POST /proxy/alerts/evaluate` (a pass now; holds still

@@ -25,6 +25,60 @@ BEGIN
   UPDATE deploy_traffic_alerts SET revision=revision+1 WHERE id=NEW.id;
 END;
 
+-- A direct send during rollback supersedes older queued messages for
+-- that subject. Only a direct sender inserts a nonzero recipient count.
+-- Queue workers update counts later, and a host rule test is not a transition.
+CREATE TRIGGER IF NOT EXISTS alert_legacy_host_transition
+AFTER INSERT ON host_alert_events WHEN NEW.test=0 AND NEW.delivered+NEW.failed>0
+BEGIN
+  UPDATE deploy_alert_outbox SET cancelled=1 WHERE source='host' AND rule_id=NEW.rule_id
+    AND EXISTS (SELECT 1 FROM host_alert_events WHERE id=history_id AND subject=NEW.subject);
+END;
+CREATE TRIGGER IF NOT EXISTS alert_legacy_database_transition
+AFTER INSERT ON db_alert_events WHEN NEW.delivered+NEW.failed>0
+BEGIN
+  UPDATE deploy_alert_outbox SET cancelled=1 WHERE source='database' AND rule_id=NEW.rule_id
+    AND EXISTS (SELECT 1 FROM db_alert_events WHERE id=history_id AND subject=NEW.subject);
+END;
+CREATE TRIGGER IF NOT EXISTS alert_legacy_proxy_transition
+AFTER INSERT ON proxy_alert_events WHEN NEW.delivered+NEW.failed>0
+BEGIN
+  UPDATE deploy_alert_outbox SET cancelled=1 WHERE source='proxy' AND rule_id=NEW.rule_id
+    AND EXISTS (SELECT 1 FROM proxy_alert_events WHERE id=history_id AND subject=NEW.subject);
+END;
+
+-- Traffic has one subject per rule and no history. A current evaluator
+-- advances transition_revision with the state. An edit advances revision.
+CREATE TRIGGER IF NOT EXISTS alert_legacy_traffic_transition
+AFTER UPDATE OF state ON deploy_traffic_alerts
+WHEN NEW.state<>OLD.state AND NEW.transition_revision=OLD.transition_revision AND NEW.revision=OLD.revision
+BEGIN
+  UPDATE deploy_alert_outbox SET cancelled=1 WHERE source='traffic' AND rule_id=NEW.id;
+END;
+
+-- SQLite cannot derive the subject key. Defer pruning just the events
+-- still needed for a rollback until the first sweep after retirement.
+-- A connection deletion must still cascade through its database events.
+CREATE TRIGGER IF NOT EXISTS alert_host_keep_subject
+BEFORE DELETE ON host_alert_events
+WHEN EXISTS (SELECT 1 FROM deploy_alert_outbox WHERE source='host' AND history_id=OLD.id AND cancelled=0)
+BEGIN
+  SELECT RAISE(IGNORE);
+END;
+CREATE TRIGGER IF NOT EXISTS alert_database_keep_subject
+BEFORE DELETE ON db_alert_events
+WHEN (OLD.connection_id IS NULL OR EXISTS (SELECT 1 FROM db_connections WHERE id=OLD.connection_id))
+  AND EXISTS (SELECT 1 FROM deploy_alert_outbox WHERE source='database' AND history_id=OLD.id AND cancelled=0)
+BEGIN
+  SELECT RAISE(IGNORE);
+END;
+CREATE TRIGGER IF NOT EXISTS alert_proxy_keep_subject
+BEFORE DELETE ON proxy_alert_events
+WHEN EXISTS (SELECT 1 FROM deploy_alert_outbox WHERE source='proxy' AND history_id=OLD.id AND cancelled=0)
+BEGIN
+  SELECT RAISE(IGNORE);
+END;
+
 -- A channel deletion already cascades to its queue and delivery log.
 -- Rule history can be pruned independently, so bind each row to its rule.
 CREATE TRIGGER IF NOT EXISTS alert_channel_edit

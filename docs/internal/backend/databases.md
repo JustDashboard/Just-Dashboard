@@ -2055,7 +2055,8 @@ rule, paused or not, by the rules it reads again just before it makes any.
 - **State is the store's.** `db_alert_rules` (a `connection_id` of NULL watches every database),
   `db_alert_state` (one row per rule and subject: a database, or `job:<id>`) and `db_alert_events`
   (the newest thousand, with how many channels were told and what was kept back and why) are new
-  tables; rules and events of a forgotten connection go with it. A rule's `revision` moves on every
+  tables. Older events with active recipients stay until the next history sweep after delivery
+  settles. Rules and events of a forgotten connection go with it. A rule's `revision` moves on every
   edit and a pass writes a subject only while the revision it read still holds, so an edit made while
   a pass was deciding is never overwritten and nothing decided on its old terms is told. A competing
   edit that loses the revision check during validation returns 409 `revision_conflict`. An edit to

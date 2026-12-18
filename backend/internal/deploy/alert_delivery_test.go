@@ -3,12 +3,15 @@ package deploy
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -175,6 +178,107 @@ func TestAlertDeliverySurvivesRestartAndRetriesOnlyFailedChannels(t *testing.T) 
 	}
 	if log, err := d.store.NotificationDeliveries(ctx, okID, 50); err != nil || len(log) != 1 || log[0].Attempt != 1 {
 		t.Fatalf("successful peer history %+v %v", log, err)
+	}
+}
+
+// A single channel fails its first send, then accepts every message.
+type alertRetryTransport struct{ events []string }
+
+func (r *alertRetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req.Body.Close()
+	r.events = append(r.events, req.Header.Get("X-JD-Event"))
+	status := http.StatusNoContent
+	if len(r.events) == 1 {
+		status = http.StatusServiceUnavailable
+	}
+	return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+}
+
+func TestAlertDeliveryRecoveryDuringBackoff(t *testing.T) {
+	for _, writer := range []string{"direct", "queued"} {
+		t.Run(writer, func(t *testing.T) {
+			ctx := t.Context()
+			dir := t.TempDir()
+			st, err := storetest.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { st.Close() }()
+			sealer, err := auth.NewSealer(strings.Repeat("bc", 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			receiver := &alertRetryTransport{}
+			dispatcher := func() *NotificationDispatcher {
+				s := NewAutomationStore(st, sealer)
+				s.now = func() time.Time { return now }
+				return NewNotificationDispatcher(s, nil, nil, nil).WithHTTPClient(&http.Client{Transport: receiver})
+			}
+			d := dispatcher()
+			channel := alertChannel(t, d.store, "ops", "https://example.invalid")
+			queueHostAlerts(t, d, channel, 1)
+			d.DispatchAlerts(ctx)
+			log, err := d.store.NotificationDeliveries(ctx, channel, 10)
+			if err != nil || len(log) != 1 || log[0].NextAttemptAt == nil {
+				t.Fatalf("no retry scheduled: %+v, %v", log, err)
+			}
+
+			const recovery = `INSERT INTO host_alert_events(rule_id,kind,subject,event,delivered,failed,test,created_at)
+				VALUES(1,'disk_filling','/disk/0','host.alert.recovered',?,0,0,1)`
+			want := []string{NotificationEventHostFiring}
+			if writer == "direct" {
+				if err := st.Close(); err != nil {
+					t.Fatal(err)
+				}
+				legacy, err := sql.Open("sqlite", filepath.Join(dir, store.DatabaseFile))
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = legacy.Exec(recovery, 1)
+				legacy.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				reopened, err := store.Open(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				st = reopened
+				d = dispatcher()
+			} else {
+				tx, err := st.DB.BeginTx(ctx, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Rollback()
+				if _, err := tx.Exec(recovery, 0); err != nil {
+					t.Fatal(err)
+				}
+				message := NotificationEnvelope{Event: NotificationEventHostRecovered, Host: &HostAlertEnvelope{RuleID: 1, Subject: "/disk/0"}}
+				if err := d.QueueAlert(ctx, tx, message, nil, 1, 2); err != nil {
+					t.Fatal(err)
+				}
+				if err := tx.Commit(); err != nil {
+					t.Fatal(err)
+				}
+				want = append(want, NotificationEventHostFiring, NotificationEventHostRecovered)
+			}
+			d.DispatchAlerts(ctx)
+			if len(receiver.events) != 1 {
+				t.Fatalf("sent during backoff: %v", receiver.events)
+			}
+			now = now.Add(time.Minute)
+			d.DispatchAlerts(ctx)
+			d.DispatchAlerts(ctx)
+			var pending, scheduled, failed int
+			err = st.DB.QueryRow(`SELECT (SELECT count(*) FROM deploy_alert_outbox),
+				(SELECT count(*) FROM deploy_notification_deliveries WHERE next_attempt_at>0),
+				(SELECT failed FROM host_alert_events WHERE id=1)`).Scan(&pending, &scheduled, &failed)
+			if err != nil || pending != 0 || scheduled != 0 || failed != boolToInt(writer == "direct") || !slices.Equal(receiver.events, want) {
+				t.Fatalf("sent %v, pending %d scheduled %d failed %d: %v", receiver.events, pending, scheduled, failed, err)
+			}
+		})
 	}
 }
 

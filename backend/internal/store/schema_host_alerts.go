@@ -42,8 +42,8 @@ CREATE TABLE IF NOT EXISTS host_alert_state (
   PRIMARY KEY (rule_id, subject)
 );
 -- What each pass told, or kept back for a mute, and what each test sent, for
--- the Alerts page's history. The rule may since be gone; the newest 500 are
--- kept.
+-- the Alerts page's history. The rule may since be gone. Keep the newest
+-- 500 and any older events still needed for queued recipients.
 CREATE TABLE IF NOT EXISTS host_alert_events (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   rule_id    INTEGER NOT NULL,
