@@ -102,7 +102,10 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
    the original configuration must still match and the transaction runs again with the
    staged key. After commit, sync a private replacement next to `.env`, check the original
    bytes again, rename and sync the checkout. A retry accepts either exact configuration.
-   Only completed cleanup removes the journal and syncs the data directory.
+   After cleanup the installed environment must still match the committed replacement.
+   Keep the journal on a mismatch. Only a completed handoff removes it and syncs the data directory.
+   Agent mode permits the same two root-only key maintenance commands while continuing to refuse
+   account commands.
 8. **Retire old copies.** Run `VACUUM` and verify `wal_checkpoint(TRUNCATE)`. Cleanup only
    considers regular, single-link files. It checks generated configuration names and the
    previous key's fingerprint, and exact updater names plus the dashboard schema in

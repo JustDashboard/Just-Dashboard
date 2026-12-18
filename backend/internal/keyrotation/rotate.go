@@ -173,6 +173,11 @@ func (r rotation) run(ctx context.Context) error {
 		if err := r.step("cleanup"); err != nil {
 			return err
 		}
+		// Vacuum and cleanup can take long enough for another writer to
+		// replace .env. Keep the recovery key until the handoff still matches.
+		if installed, err := readFile(envPath, false); err != nil || auth.HashToken(string(installed)) != p.After {
+			return errors.New(".env changed during cleanup; keep the pending key and restore the matching configuration before retrying")
+		}
 		if err := os.Remove(path); err != nil {
 			return err
 		}

@@ -3,6 +3,8 @@ package selfupdate
 import (
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -245,6 +247,14 @@ func (s *Service) Report(ctx context.Context, freshness Freshness) Report {
 
 	run, err := s.store.Load()
 	if err == nil && run != nil {
+		// The transcript is historical. A rotation or cleanup may have
+		// removed this file since the update. Never advertise it for recovery.
+		if copy := run.DatabaseCopy; copy != "" {
+			expected := filepath.Join(s.dataDir, PreUpdateDir, filepath.Base(copy))
+			if info, err := os.Lstat(expected); copy != expected || err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+				run.DatabaseCopy = ""
+			}
+		}
 		rep.Run = run
 		rep.Log = s.store.Tail()
 	}

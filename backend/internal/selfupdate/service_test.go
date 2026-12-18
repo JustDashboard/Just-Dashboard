@@ -100,3 +100,28 @@ func TestAnUpdateFromTheProjectsOwnRepositoryIsRecordedAsTagOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestReportOmitsRemovedPreUpdateCopiesWithoutRewritingHistory(t *testing.T) {
+	srv, _ := repository(t, threeReleases, "v0.6")
+	svc := serviceFor(t, DefaultRepo, srv.URL, "0.6")
+	path := filepath.Join(svc.dataDir, PreUpdateDir, "vpsd-0.5-test.db")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "copy")
+	if err := svc.store.Save(&Run{DatabaseCopy: path}); err != nil {
+		t.Fatal(err)
+	}
+	if r := svc.Report(t.Context(), Forced).Run; r == nil || r.DatabaseCopy != path {
+		t.Fatal("missing existing copy")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if r := svc.Report(t.Context(), Cached).Run; r == nil || r.DatabaseCopy != "" || r.DatabaseCopyError != "" {
+		t.Fatal("retired copy presented as available or failed")
+	}
+	if r, err := svc.store.Load(); err != nil || r.DatabaseCopy != path {
+		t.Fatal("original record changed")
+	}
+}

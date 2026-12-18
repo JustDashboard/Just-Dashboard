@@ -355,3 +355,28 @@ func TestRollbackChecksRotationWithoutChangingTheStore(t *testing.T) {
 		t.Fatalf("wrong downgrade verdict: %v", err)
 	}
 }
+
+func TestRotationKeepsRecoveryKeyWhenConfigurationChangesDuringCleanup(t *testing.T) {
+	r, st, _ := fixture(t)
+	must(t, st.Close())
+	env := filepath.Join(r.install, ".env")
+	original, err := os.ReadFile(env)
+	must(t, err)
+	r.interrupt = func(step string) error {
+		if step == "cleanup" {
+			return os.WriteFile(env, original, 0600)
+		}
+		return nil
+	}
+	if err := r.run(t.Context()); err == nil || !strings.Contains(err.Error(), "changed during cleanup") {
+		t.Fatalf("configuration drift: %v", err)
+	}
+	if _, err := readFile(filepath.Join(r.data, store.RotationPending), true); err != nil {
+		t.Fatal("recovery key missing", err)
+	}
+	r.interrupt = nil
+	must(t, r.run(t.Context()))
+	if envKey(t, r) == r.key {
+		t.Fatal("the committed rotation was not recovered")
+	}
+}

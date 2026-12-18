@@ -98,7 +98,7 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--admin" {
-		if agent, _ := strconv.ParseBool(config.Env("JD_AGENT_MODE")); agent {
+		if agent, _ := strconv.ParseBool(config.Env("JD_AGENT_MODE")); agent && !keyMaintenance(os.Args[2:]) {
 			fmt.Fprintln(os.Stderr, "local dashboard accounts are unavailable in agent mode")
 			os.Exit(1)
 		}
@@ -250,6 +250,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "fatal:", err)
 		os.Exit(1)
 	}
+}
+
+// Agents have an encrypted store but no local dashboard accounts. Argument
+// validation and the root requirement still apply in admin.Run.
+func keyMaintenance(args []string) bool {
+	return len(args) > 0 && (args[0] == "rotate-master-key" || args[0] == "check-key-downgrade")
 }
 
 func run(agentFlag, agentReset bool) error {
