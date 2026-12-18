@@ -20,8 +20,8 @@
 # a shallow clone of this checkout's HEAD — commit first — and `./install.sh`,
 # answered the way a person answers it: install Docker, SSH tunnel, an admin
 # with a chosen password, terminal on, no forced two-factor, no account link.
-# Then check.mjs signs in, opens every page's data and runs a command in the
-# web terminal; the machine is restarted and that is done again.
+# Then check.mjs signs in, runs a command in the web terminal and opens each
+# page's data. The machine is restarted and the checks run again.
 #
 # What the machines share with the host: its kernel, and a pull-through cache
 # of Docker Hub (so two dozen builds stay under Hub's anonymous pull limit;

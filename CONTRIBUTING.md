@@ -237,9 +237,10 @@ never into `docs/audits/`.
 - A change to how setup installs packages or Docker (`install.sh`, `scripts/install-dependencies.sh`,
   `scripts/preflight.sh`), to a Dockerfile, or to what the backend runs on the host, is checked on the
   distributions themselves before it ships: `scripts/verify-distros/run.sh` installs on a fresh machine
-  of each release in `scripts/verify-distros/distros.txt`, signs in, opens every GET route that takes no
-  parameter, runs a command in the web terminal, restarts the machine and does it again (its header
-  says how the machines are made, and what they share with the host). Run one release while working
+  of each release in `scripts/verify-distros/distros.txt`, signs in, runs a command in the web terminal
+  and opens every GET route that takes no parameter. Checking the terminal first leaves enough of the
+  account's request budget to open and attach the socket. It restarts the machine and repeats the checks
+  (its header describes the machines and what they share with the host). Run one release while working
   (`run.sh one rocky-10`) and all of them before a release whose installer changed; `run.sh compare`
   then lists each page that answers differently from the Ubuntu 24.04 baseline. The README's
   Supported distributions table is the result, with the date and commit of the run it states. A full
