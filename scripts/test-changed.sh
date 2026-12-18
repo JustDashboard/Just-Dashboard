@@ -108,35 +108,50 @@ if [ "${#changed[@]}" -eq 0 ]; then
 fi
 echo "Against $base: ${#changed[@]} changed files."
 
-# The pages and layouts under app/ that reach this file through imports — by
-# the `@/` alias or relative to the importing file — the file itself included
-# when it is one.
+# Index imports once for the whole diff. Walking the tree twice per visited
+# module read tens of gigabytes for a shared type before any test could run.
+# Each output line pairs a changed source with one page or layout it reaches.
 pages_of() {
-	local -A seen=()
-	local queue=("$1") f spec module importer from
-	while [ "${#queue[@]}" -gt 0 ]; do
-		f=${queue[0]}
-		queue=("${queue[@]:1}")
-		[ -n "${seen[$f]:-}" ] && continue
-		seen[$f]=1
-		case $f in frontend/src/app/*/page.tsx | frontend/src/app/*/layout.tsx | frontend/src/app/page.tsx) echo "$f" ;; esac
-		spec=${f#frontend/src/}
-		spec=${spec%.*}
-		spec=${spec%/index}
-		mapfile -t -O "${#queue[@]}" queue < <(
-			grep -rlF --include='*.ts' --include='*.tsx' "from \"@/$spec\"" frontend/src || true
-		)
-		# And through relative imports: the parts of the data grid and of the
-		# diagram name each other as "./values", and a change to one of them
-		# reaches a page only by way of the files beside it.
-		module=${f%.*}
-		module=${module%/index}
-		while IFS= read -r importer; do
-			while IFS= read -r from; do
-				if [ "$(normalise "$(dirname "$importer")/$from")" = "$module" ]; then queue+=("$importer"); fi
-			done < <(grep -oE 'from "\.\.?/[^"]+"' "$importer" | sed -E 's/^from "(.*)"$/\1/')
-		done < <(grep -rlE --include='*.ts' --include='*.tsx' "from \"\.\.?/([^\"]*/)?$(basename "$module")\"" frontend/src || true)
-	done
+	python3 - "$@" <<'PYTHON'
+import os
+import re
+import sys
+from collections import defaultdict
+
+sources = [p for p in sys.argv[1:] if p.startswith("frontend/src/")
+           and p.endswith((".ts", ".tsx")) and os.path.isfile(p)]
+if not sources:
+    sys.exit(0)
+
+imports = re.compile(r'from "(@/|\.\.?/)([^"\n]+)"')
+used_by = defaultdict(set)
+for directory, _, names in os.walk("frontend/src"):
+    for name in names:
+        if not name.endswith((".ts", ".tsx")):
+            continue
+        path = os.path.join(directory, name)
+        with open(path, encoding="utf-8") as f:
+            for prefix, module in imports.findall(f.read()):
+                if prefix == "@/":
+                    target = "frontend/src/" + module
+                else:
+                    target = os.path.normpath(os.path.join(directory, prefix + module))
+                used_by[target].add(path)
+
+for source in sources:
+    todo, seen = [source], set()
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        if path.startswith("frontend/src/app/") and path.endswith(("/page.tsx", "/layout.tsx")):
+            print(source, path, sep="\t")
+        module = os.path.splitext(path)[0]
+        if module.endswith("/index"):
+            module = module[:-len("/index")]
+        todo.extend(used_by[module] - seen)
+PYTHON
 }
 
 # The address a page or layout serves, with `(group)` segments dropped.
@@ -205,6 +220,15 @@ specs_importing() {
 	done
 }
 
+# Capture errors from the indexer before picking specs. A failed scan must
+# never look like a source file with no callers.
+page_hits=$(pages_of "${changed[@]}")
+declare -A changed_pages=()
+while IFS=$'\t' read -r source page; do
+	[ -n "$source" ] || continue
+	changed_pages[$source]+="$page"$'\n'
+done <<<"$page_hits"
+
 lintable=()
 specs=()
 ui=
@@ -237,7 +261,8 @@ for f in "${changed[@]}"; do
 	frontend/src/app/layout.tsx | "frontend/src/app/(dashboard)/layout.tsx" | frontend/src/*.css) broad=1 ;;
 	frontend/src/*.ts | frontend/src/*.tsx)
 		[ -e "$f" ] || continue
-		mapfile -t reached < <(pages_of "$f")
+		[ -n "${changed_pages[$f]:-}" ] || continue
+		mapfile -t reached < <(printf '%s' "${changed_pages[$f]}")
 		sections=$(for p in "${reached[@]}"; do address_of "$p" | cut -d/ -f2; done | sort -u | wc -l)
 		if [ "$sections" -gt 1 ]; then
 			broad=1
