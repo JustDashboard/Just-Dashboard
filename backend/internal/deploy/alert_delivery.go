@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 )
 
@@ -253,14 +252,7 @@ func (a *alertDelivery) current(ctx context.Context, tx *sql.Tx, revision int64)
 
 func (d *NotificationDispatcher) sendAlert(ctx context.Context, a *alertDelivery) error {
 	send, cancel := context.WithTimeout(ctx, alertSendBudget)
-	// Redirects could carry a private alert or custom headers outside the
-	// destination the operator authorized.
-	client := &http.Client{Timeout: 10 * time.Second}
-	if d.client != nil {
-		*client = *d.client
-	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	class, sendErr := d.store.sendNotification(send, client, a.target, a.envelope)
+	class, sendErr := d.store.sendNotification(send, d.client, a.target, a.envelope)
 	cancel()
 
 	// Only the status class leaves the provider boundary. Finish even when

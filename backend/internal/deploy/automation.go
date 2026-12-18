@@ -1936,9 +1936,14 @@ func readNotificationTarget(row *sql.Row) (notificationTarget, error) {
 const notificationTargetSQL = `SELECT kind,url,headers_enc,secret_enc,config_enc,enabled FROM deploy_notification_channels WHERE id=?`
 
 func (s *AutomationStore) sendNotification(ctx context.Context, client *http.Client, t notificationTarget, envelope NotificationEnvelope) (string, error) {
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+	// Tests, deployment events and queued alerts can all contain credentials.
+	// Never forward the message or custom headers to a different destination.
+	bounded := http.Client{Timeout: 10 * time.Second}
+	if client != nil {
+		bounded = *client
 	}
+	bounded.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client = &bounded
 	switch t.kind {
 	case "", NotificationKindWebhook:
 		return s.deliverWebhook(ctx, client, t.url, t.headers, t.secret, envelope)

@@ -385,6 +385,13 @@ func TestAlertDeliveryRejectsRedirectsWithoutForwardingHeaders(t *testing.T) {
 	if err != nil || forwarded.Load() != 0 || len(log) != 1 || log[0].Status != "failed" || log[0].ResponseClass != "3xx" {
 		t.Fatalf("redirect: %d forwarded, %+v, %v", forwarded.Load(), log, err)
 	}
+	for _, event := range []string{NotificationEventTest, NotificationEventHostFiring, NotificationEventTrafficFiring,
+		NotificationEventDatabaseFiring, NotificationEventProxyFiring} {
+		err := f.automation.DeliverNotification(ctx, nil, id, NotificationEnvelope{Event: event})
+		if err == nil || err.Error() != "3xx" || forwarded.Load() != 0 {
+			t.Fatalf("%s test send: %d forwarded, %v", event, forwarded.Load(), err)
+		}
+	}
 }
 
 func TestSMTPAcceptThenDisconnectDoesNotRetry(t *testing.T) {

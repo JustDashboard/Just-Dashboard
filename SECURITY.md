@@ -52,6 +52,8 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - Automatic host, database, proxy and traffic alerts keep a sealed copy of the pending message for
   each channel. The dashboard removes that copy after delivery or retirement. Editing the channel
   cancels outstanding retries. A send already in progress can still reach the old destination.
+  HTTP notifications and test sends refuse redirects so that a receiver cannot forward the
+  request to another address through the dashboard. Configure the final URL directly.
 - A smart stack (the media server on the Stacks tab) creates its applications' API keys and one
   login itself: every application signs in as `admin` with the same password, generated here (or
   chosen when deploying, held to the dashboard's own password rule), sealed under the master key,
