@@ -109,3 +109,35 @@ test("one unavailable source leaves the other operations usable", async ({ page 
   await expect(page.getByRole("link", { name: "Open Shop #3" })).toBeVisible()
   await expect(page.getByText("Idle", { exact: true })).toHaveCount(0)
 })
+
+test("an interrupted Compose job reopens by its original ID without replaying it", async ({
+  page,
+}) => {
+  await fixture(page)
+  const writes: string[] = []
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/api/v1/"))
+      writes.push(new URL(request.url()).pathname)
+  })
+  const job = {
+    id: "saved-compose",
+    kind: "docker.compose.shop.restart",
+    target: "shop",
+    title: "Compose · shop · restart web",
+    capability: "system.admin",
+    status: "failed",
+    error: "Check the stack before trying again. Nothing was retried.",
+    startedAt: iso(now - 90000),
+    endedAt: iso(now - 30000),
+    exitCode: -1,
+    lines: 0,
+  }
+  await page.route("**/api/v1/jobs/", (route) => json(route, [job]))
+  await page.route("**/api/v1/jobs/saved-compose", (route) => json(route, { job, lines: null }))
+  await page.goto("/dashboard/operations")
+  await page.getByRole("button", { name: "Open Compose · shop · restart web" }).click()
+  const output = page.getByRole("dialog", { name: "Job output" })
+  await expect(output).toContainText(job.error)
+  await expect(output.getByRole("button", { name: "Stop" })).toHaveCount(0)
+  expect(writes).toEqual([])
+})
