@@ -184,7 +184,7 @@ with `just-dashboard-frontend:latest`. Omitting the implicit `:latest` tag works
 images `:previous` first and prints the `rollback` command that undoes it. The suggested rebuild,
 status and rollback commands preserve shell-selected Compose files, project, environment files,
 separator, profiles and dotenv switch with Bash quoting. The installer passes those same variables
-by name into its startup container, which mounts the checkout. It asks `origin` which
+by name into its startup container, which mounts the checkout. The terminal updater asks `origin` which
 tags it has (`ls-remote`), takes the newest `v<version>` tag (or the one named), fetches that tag
 alone (`fetch --tags` brought every branch too, the `pr-assets/*` ones included, and into a clone of
 depth one every older tag with the history below it), and fast-forwards with `merge --ff-only`. In a

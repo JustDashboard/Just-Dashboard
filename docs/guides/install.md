@@ -37,6 +37,10 @@ to select that signed version, or substitute a later published release.
 
 If the registry is unavailable or the build inputs have changed, setup compiles the images locally.
 You can also request that explicitly with `sudo JD_BUILD_FROM_SOURCE=1 ./install.sh`.
+If you use a Compose override, keep it and any environment files inside the checkout.
+The installer passes the selected Compose files and project to the startup container.
+Use the [same settings for updates and rollback](administration.md#updating).
+
 The local frontend build peaks between 2.5 and 3 GB. On a 2 GB machine, add swap before a local build.
 
 ```bash
