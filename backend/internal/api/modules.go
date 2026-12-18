@@ -487,7 +487,7 @@ func (s *Server) initModules() {
 		backupStaging, s.Log).
 		WithRecoveryChecker(&backupRecoveryChecker{server: s}).
 		WithDatabaseDumper(databaseDumper).
-		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, own: s.dashboardsOwnContainers}).
+		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, audit: s.Audit, own: s.dashboardsOwnContainers}).
 		WithVolumeProvisioner(&backupVolumeProvisioner{docker: s.modules.docker}).
 		WithSQLiteSnapshotter(func(ctx context.Context, source, directory string) (string, error) {
 			dump, err := dbx.Dump(ctx, dbx.DriverSQLite, source, "", directory)

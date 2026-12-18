@@ -39,7 +39,7 @@ const CHIPS: { value: Exclude<Show, "all">; label: string; dot: string; warning?
   { value: "stopped", label: "Stopped", dot: STANDING_COLOR.stopped },
   { value: "unmounted", label: "Not mounted", dot: STANDING_COLOR.loose },
   { value: "prunable", label: "Reclaimable", dot: STANDING_COLOR.down, warning: true },
-  { value: "unprotected", label: "Not backed up", dot: STANDING_COLOR.anonymous },
+  { value: "unprotected", label: "No current backup", dot: STANDING_COLOR.anonymous },
 ]
 
 const KIND_HEADS: { kind: VolumeOwnerKind; label: string }[] = [

@@ -43,7 +43,7 @@ original placements; [dialog progress](https://github.com/JustDashboard/Just-Das
 footer recordings.
 
 Network pages retain useful readings when a poll fails and mark them with
-`components/network/read-warning.tsx`; a failed initial read stays an error or loading state.
+`StaleNotice` in `components/stale.tsx`. A failed initial read stays an error or loading state.
 The workload traffic, bandwidth link inventory, eBPF and Firewall warnings include the last successful
 read time and a Refresh action. Each read owns its freshness independently: a working live sampler does
 not make a failed link inventory current. Docker attachment candidates retain failed-refresh context,

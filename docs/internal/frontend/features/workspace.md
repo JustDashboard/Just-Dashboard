@@ -31,8 +31,10 @@ the shell sent here carries the page it asked for as `?next=` and goes back to i
 a link from an alert still ends on its page the morning after the session expired;
 `returnAfterSignIn` in `lib/sign-in-return.ts` rebuilds that address from checked parts (a plain
 path whose first segment is a page behind the sign-in, `tab` anywhere, `source` on Logs, `system` on
-the map, and `connect` on the hub's Connect door `/dashboard/hub?connect=<hub host>`) and drops
-every other key, so a `next=` someone else wrote cannot prefill anything; anything that fails a
+the map, and `connect` on the hub's Connect door `/dashboard/hub?connect=<hub host>`). A project's
+comparison keeps its validated environment, release pair and optional run. Its Logs page accepts
+`view=requests` paired with one UTC `moment` to the second. Other keys are dropped so a `next=`
+someone else wrote cannot prefill anything. Anything that fails a
 check, a sign-out, and a session that ended under the reader (`?reason=session`) sign in to the
 Overview as before
 
@@ -144,8 +146,10 @@ installed version with the check's verdict beside it, the GitHub repository and 
 and how far behind it is as the facts, *Check now* and a brand-faced *Update to …* at the far end),
 what the update needs said first as a line each under it (that it wants something done by hand, with
 *Read the notes* going to that release's own note; that the checkout carries uncommitted edits the
-update keeps, with *Show* listing them in a popover), the upgrade while one runs, and the release
-history as a searchable timeline. The sidebar entry is "Settings" — inside a product called
+update keeps, with *Show* listing them in a popover), the current or last upgrade, and the release
+history as a searchable timeline. Upgrade progress includes the pre-update database copy path or a
+warning and reason when it failed. A successful upgrade can still carry that warning.
+The sidebar entry is "Settings" — inside a product called
 Dashboard, an entry called Dashboard said nothing — and this page is its "Version". It is also where
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
 what went wrong* all open this page. *Update to …* here and *Update now* on the notice open the same

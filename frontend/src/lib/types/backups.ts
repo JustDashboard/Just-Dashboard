@@ -40,7 +40,6 @@ export type BackupJob = {
   nextRun?: string
   /** When the newest successful artifact was taken. */
   lastSuccessAt?: string
-  /** A scheduled job that has gone two intervals without a successful run. */
   /** The retained artifacts and what they add up to. */
   stored: { runs: number; bytes: number }
   sqlitePaths?: string[]
@@ -120,6 +119,30 @@ export type BackupArchiveKey = {
 export type BackupResourceKind =
   "dashboard" | "proxy" | "volume" | "stack" | "deployment" | "repository" | "database"
 
+/** Evidence for this resource in this job's newest matching retained archive. */
+export type BackupCoverer = {
+  jobId: number
+  jobName: string
+  enabled: boolean
+  manual?: boolean
+  state?:
+    | "paused"
+    | "manual"
+    | "configured"
+    | "filtered"
+    | "backed_up"
+    | "verified"
+    | "overdue"
+    | "running"
+    | "failed"
+    | "restore_failed"
+    | "invalid_schedule"
+  runId?: number
+  lastBackupAt?: string
+  restoreVerified?: boolean
+  restoreFailed?: boolean
+}
+
 /**
  * One thing the dashboard already knows about that a backup could protect,
  * with the job it would write for it and the jobs that already cover it.
@@ -141,7 +164,11 @@ export type BackupResource = {
     databaseDumps?: number[]
     pauseContainers?: string[]
   }
-  coveredBy: { jobId: number; jobName: string; enabled: boolean }[]
+  /** The first job owns the resource's reading, time and link. */
+  coveredBy: BackupCoverer[]
+  /** A scheduled or manual job includes it, even if it hasn't run. */
+  configured?: boolean
+  /** A current backup on a working schedule. */
   protected: boolean
   lastBackupAt?: string
   /**

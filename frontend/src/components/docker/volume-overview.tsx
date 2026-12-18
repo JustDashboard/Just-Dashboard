@@ -4,7 +4,8 @@ import Link from "next/link"
 import { Box, CloudUpload, Servers, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
-import type { BackupJob, FileUsage, VolumeDetail } from "@/lib/types"
+import { backupPaused, coverageReading } from "@/components/backups/coverage-model"
+import type { BackupCoverer, BackupJob, FileUsage, VolumeDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { destinations } from "@/components/backups/marks"
 import { scheduleLabel, targetLabel } from "@/components/backups/shared"
@@ -287,10 +288,10 @@ function Backups({
         </TableHeader>
         <TableBody>
           {covering.map((entry) => {
-            const job = jobs?.find((j) => j.id === entry.id)
+            const job = jobs?.find((j) => j.id === entry.jobId)
             const destination = job ? destinations([job])[0] : undefined
             return (
-              <TableRow key={entry.id} data-slot="volume-backup">
+              <TableRow key={entry.jobId} data-slot="volume-backup">
                 <TableCell className="w-full max-w-0 py-2.5 pl-5">
                   <span className="flex min-w-0 items-center gap-3">
                     <ProductLogo
@@ -300,10 +301,10 @@ function Backups({
                     />
                     <span className="flex min-w-0 flex-col">
                       <Link
-                        href={`/backups/${entry.id}`}
+                        href={`/backups/${entry.jobId}`}
                         className="truncate rounded-sm font-medium focus-ring hover:underline"
                       >
-                        {entry.name}
+                        {entry.jobName}
                       </Link>
                       {/* A job the list did not name still holds its second line. */}
                       <span
@@ -319,11 +320,7 @@ function Backups({
                   {job ? scheduleLabel(job.schedule) : "—"}
                 </TableCell>
                 <TableCell className="py-2.5 pr-5 text-right whitespace-nowrap">
-                  <JobStanding
-                    enabled={job ? job.enabled : entry.enabled}
-                    job={job}
-                    last={job?.lastSuccessAt ?? backup?.lastAt}
-                  />
+                  <JobStanding entry={entry} job={job} />
                 </TableCell>
               </TableRow>
             )
@@ -335,8 +332,8 @@ function Backups({
 }
 
 /** How a covering job stands, in the words its row ends on. */
-function JobStanding({ enabled, job, last }: { enabled: boolean; job?: BackupJob; last?: string }) {
-  if (!enabled) return <span className="text-warning">paused</span>
+function JobStanding({ entry, job }: { entry: BackupCoverer; job?: BackupJob }) {
+  if (backupPaused(entry)) return <span className="text-warning">paused</span>
   if (job?.lastRun?.status === "running") return <TextShimmer>backing up…</TextShimmer>
   if (job?.lastRun?.status === "failed")
     return (
@@ -344,7 +341,11 @@ function JobStanding({ enabled, job, last }: { enabled: boolean; job?: BackupJob
         failed {relativeTime(job.lastRun.startedAt)}
       </span>
     )
-  if (!last) return <span className="text-muted-foreground">never ran</span>
+  const last = entry.lastBackupAt
+  const reading = coverageReading(entry)
+  if (!last || reading.tone !== "running") {
+    return <Status tone={reading.tone} label={reading.word} title={reading.detail} />
+  }
   return (
     <span className="text-success" title={timestamp(last)}>
       {relativeTime(last)}

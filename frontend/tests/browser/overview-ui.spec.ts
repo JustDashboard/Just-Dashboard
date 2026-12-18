@@ -154,6 +154,19 @@ test("a background task that keeps crashing is a warning beside nothing else", a
   await expect(page.getByText("The server's disk is full")).toHaveCount(0)
 })
 
+test("the Overview warns about missed backups while schedules cannot load", async ({ page }) => {
+  await page.route("**/api/v1/dashboard/health", (route) =>
+    json(route, {
+      ...dashboardHealth(),
+      ok: false,
+      backupScheduler: { ok: false, code: "reload_failed", since: iso(now - 60_000) },
+    }),
+  )
+  await page.goto("/")
+  await expect(page.getByText("Backup schedules may be out of date", { exact: true })).toBeVisible()
+  await expect(page.getByText(/retries automatically.*missed runs/)).toBeVisible()
+})
+
 test("a dashboard in working order says nothing of itself", async ({ page }) => {
   const asked = page.waitForResponse("**/api/v1/dashboard/health")
   await page.route("**/api/v1/dashboard/health", (route) => json(route, dashboardHealth()))

@@ -79,7 +79,7 @@ func TestAnUpdateCopiesTheDatabaseBeforeItStarts(t *testing.T) {
 	if info.Mode().Perm() != 0o600 {
 		t.Errorf("the copy is mode %o; it holds every password hash and sealed secret", info.Mode().Perm())
 	}
-	if recorded, _ := store.Load(); recorded == nil || recorded.DatabaseCopy != run.DatabaseCopy {
+	if recorded, _ := store.Load(); recorded == nil || recorded.DatabaseCopy != run.DatabaseCopy || recorded.DatabaseCopyError != "" {
 		t.Fatalf("the record the updater reads does not name the copy: %+v", recorded)
 	}
 	if !strings.Contains(store.Transcript(), "database copy: "+run.DatabaseCopy) {
@@ -157,7 +157,14 @@ func TestAnUpdateStillStartsWhenTheDatabaseCannotBeCopied(t *testing.T) {
 			if run.DatabaseCopy != "" {
 				t.Fatalf("recorded a copy that was not made: %q", run.DatabaseCopy)
 			}
+			recorded, err := store.Load()
+			if err != nil || recorded == nil || recorded.DatabaseCopyError == "" || recorded.DatabaseCopyError != run.DatabaseCopyError || recorded.DatabaseCopy != "" {
+				t.Fatalf("missing or incorrect persisted copy failure: %+v, %v", recorded, err)
+			}
 			transcript := store.Transcript()
+			if !strings.Contains(transcript, recorded.DatabaseCopyError) {
+				t.Errorf("copy failure differs from transcript: %q", recorded.DatabaseCopyError)
+			}
 			if !strings.Contains(transcript, "the database was not copied before the update") ||
 				!strings.Contains(transcript, "not the data") {
 				t.Errorf("the transcript does not say there is no copy:\n%s", transcript)

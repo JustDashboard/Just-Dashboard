@@ -166,6 +166,9 @@ func (i *Installer) Start(ctx context.Context, loc *Location, req StartRequest) 
 	// of the database the running version made.
 	copied, copyErr := copyDatabase(ctx, i.dataDir, i.database, run)
 	run.DatabaseCopy = copied
+	if copyErr != nil {
+		run.DatabaseCopyError = copyErr.Error()
+	}
 
 	// The transcript is opened first and truncated, so the log an operator
 	// reads is always this run's and never the tail of the last one.

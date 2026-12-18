@@ -458,7 +458,7 @@ func TestCoverageCountsWhatAJobLeavesOutAsNotCovered(t *testing.T) {
 	}
 	coverResource(&res, []*backups.Job{{ID: 2, Name: "volumes", Sources: []string{"/var/lib/docker/volumes"},
 		Excludes: []string{"*.log"}, Enabled: true}})
-	if !res.Protected {
+	if !res.Configured || res.Protected {
 		t.Fatalf("an unexcluded volume was not counted: %+v", res)
 	}
 }

@@ -221,7 +221,11 @@ days (`retention_days`, additive), and the containers to pause for the archive s
 additive; names are trimmed and refused when option-shaped). `POST /backups/{id}/enabled` pauses or
 resumes the schedule alone — audited as `backup.job.pause`/`backup.job.resume`, and never re-sending the
 definition or touching sealed keys. The list and single-job reads carry the figures the page draws:
-`stored` (retained successful artifacts and their bytes) and `lastSuccessAt`. The automatic overdue
+`stored` (retained successful artifacts and their bytes) and `lastSuccessAt`. `Store.List` reads the
+definitions and the run figures in two queries in one snapshot on the read pool. The second groups
+by job and reads the full run, manifest and latest restore evidence only for the newest attempt
+(greatest id at the newest start time). A failed attempt or a success with no artifact can be
+`lastRun` without changing the retained count, bytes or last success. The automatic overdue
 detector and its response field were removed in 0.7.5. Displayable target configuration is separate
 from access keys; credentials are sealed by
 `auth.Sealer` and never returned by the API. A job may also encrypt its archives (see
@@ -284,8 +288,21 @@ back up, or delete it", and an edit that gives it a source and takes the dump of
 something else still to take that names a removed connection (one saved by an older version) says "edit it
 and take the connection off" instead.
 
-`Scheduler` rebuilds its in-memory robfig/cron entries from enabled jobs at start and after edits. Manual
-and scheduled runs share `Runner.Execute`; a per-job running set prevents overlap. Execution records a run,
+`Scheduler` reads only ids, revisions and expressions of enabled, scheduled, non-imported jobs.
+One supervised loop reconciles robfig/cron at startup, after changes and every 30 seconds. The read
+has five seconds on the scheduler's own context. Changes waiting for a pass share it, and a commit
+during that pass requests another. Unchanged entries keep their next time, including `@every`.
+A failed read leaves the installed entries in place. An invalid schedule leaves just that job out.
+Both failures appear on [Overview](../architecture/runtime-boundaries.md#the-dashboards-own-health)
+until a full pass succeeds. A missed firing is never replayed. `SetNextRuns` takes one snapshot of
+cron for the list and shows a time only for a matching definition.
+
+`Store.publishJob` builds the job response inside the write transaction. If that fails the edit rolls
+back. After commit, even a failed reload leaves the successful response and audit intact. A scheduled
+callback checks the saved revision, expression, enabled and import flags again in the statement that
+records its run. A pause, edit or deletion committed first therefore cancels even a callback already
+dispatched. Manual runs remain possible while paused. Manual and scheduled runs share the runner's
+per-job reservation and `finishBackup`. Execution records a run,
 streams a gzip-compressed tar archive to a `0600` staging file, fails on unreadable or changing files,
 applies exclusions to both full paths and basenames, then moves locally or uploads through the
 AWS S3 multipart client, SFTP or rclone. A source may contain the staging directory only when an exclusion covers it —
@@ -299,22 +316,42 @@ that jobs saved before they existed are covered too: every Files Trash (`.jd-tra
 filesystem), and in the data directory the name index, the thumbnails and the records of unfinished
 uploads (`Runner.WithDisposable`, `Server.disposableDataDirs`). The run's log says what it left out. A
 job that names one of them as a source still archives it. `file-versions` is history rather than a
-cache and is archived. Database dumps are taken first, while the engines can
-still answer; then the job's containers are paused through `ContainerPauser` (the Docker owner's
-`Lifecycle` pause/unpause, wired in `modules.go`) for exactly the filesystem walk, and resumed with a
-context that cannot be cancelled, whatever the walk did. A stopped container needs no pause and is
-logged as skipped; one already paused is left paused; a container Docker no longer has ("No such
-container", after a project is renamed) is left out with a line in the log; any other refusal fails the run
-before a byte is archived, and a job naming containers with no Docker owner fails with `ErrPauseUnavailable`
-rather than archiving a volume it promised would be quiet. The dashboard's own containers are never paused:
+cache and is archived. B2 uses the same client with its endpoint and path-style addressing. Run logs
+are bounded before persistence.
+
+Database dumps come first while the engines can still answer. The pause covers only the filesystem
+walk. A stopped, already paused or missing container is logged and skipped. Other refusals fail the
+run before capture starts, including an unavailable Docker owner (`ErrPauseUnavailable`).
+The dashboard's own containers are never paused:
 the backend could not resume them or itself, and a paused proxy takes the dashboard offline. "Own" is what
 the stack routes call the dashboard's (`dashboardsOwnProjects`) plus the container mounting the data
 directory (`Server.dashboardsOwnContainers`, resolving a name or id as Docker does). A create or edit that
 names one is refused ("… is one of the dashboard's own containers; pausing it would stop the dashboard that
 has to resume it."), asking Docker only when the job pauses anything, so a job that pauses nothing saves
 while Docker is down and one that does is refused then. A run of a job saved before that leaves the
-container running and says so (`backups.ErrOwnContainer`). The manifest records `pausedContainers`. B2 uses the same client with its endpoint and path-style addressing. Run logs are
-bounded before persistence.
+container running and says so (`backups.ErrOwnContainer`).
+
+`Runner.withPausedContainers` resolves each name or prefix to a full Docker ID and records that
+ID, the container's `StartedAt`, the requested name and the run ID in `backup_container_pauses`
+before asking Docker to pause. The ID is unique across jobs. A second run naming the same writer
+fails even if it already looks paused. Multiple references in one job count once. Only a successful
+Docker reply sets `confirmed_ns` and adds that reference to the manifest's `pausedContainers`.
+An intent alone never authorizes a resume. If confirmation cannot be written, the worker uses the
+reply it holds to unwind immediately and fails the run. If the process dies between request and
+confirmation or loses Docker's reply, a still-paused container needs an operator check. The run log
+names the ID. Releasing it manually, if appropriate, lets the next check retire the reservation.
+
+Each pause has its own deferred cleanup and timeout independent of the walk's cancellation, including
+when a later pause or the walk panics. A failed resume or a pause lost during the walk fails the run
+before publication. The Docker adapter audits `backup.container.pause` and `backup.container.unpause`
+against the full ID with the run ID in the detail. Startup marks interrupted runs failed and checks
+outstanding pauses before scheduling. The supervised retry checks again every minute. It skips jobs
+the runner still holds, so a failed write that left the run marked `running` cannot prevent cleanup.
+It records the outcome on the original run without promoting it to success. Deleting the job
+does not erase a pending resume. Neither recovery nor ordinary cleanup follows a reused name, starts
+a stopped container or resumes a different start of the same container. A later pause or unpause in
+Docker's recent event history also invalidates a claim. Docker's history is bounded and its unpause
+operation has no conditional token, so avoid changing a writer's pause while a backup owns it.
 
 New runs persist an immutable manifest of resolved sources, exclusions, destination and SHA-256 artifact
 digest, and since 0.8.2 its origin (this install's random identity, the host name, the job and the
@@ -414,10 +451,37 @@ the nginx directory and the Caddyfile's directory when they exist, Docker volume
 containers mounting them, compose stacks by working directory with their running containers, deployment
 checkouts (by name, with the project's id for its mark), discovered Git repositories, and saved database connections (a SQLite connection also as its
 file). Each carries the job it suggests (name, sources, excludes, SQLite paths, native dumps, containers
-to pause) and the jobs that already cover it: a file resource is covered when every path sits under a
-job source and none of the job's exclusions leaves it out (`backups.Covers`, the runner's own matching), a
-database when a job dumps it or, for SQLite, snapshots its file; only an enabled covering job counts as
-protection. A connection to a server rather than one database is not listed, since a dump has nothing to
+to pause). The report reads the saved connections together through `allConnections`.
+
+`coveredBy` lists local jobs configured for every path of the resource, allowing for exclusions along
+the walk (`backups.Covers`), or for the connection's native dump. A SQLite file may also be covered
+through a file source. `configured` includes manual jobs and enabled schedules. Paused schedules still
+appear in the list. `protected` requires at least one current backup on an active schedule.
+
+- `Store.ReadCoverage` uses the read pool so a long manifest scan leaves writer connections free.
+  One query reads the retained local successes, newest first for each job, and matches all the
+  job's resources against each immutable manifest. A run must have an artifact and
+  a complete manifest with a valid digest. Every file path must be under a recorded unfiltered
+  source (`Manifest.Covers`). Native dumps are separate from the file walk and must name the connection
+  and a valid dump (`Manifest.CoversDatabase`). An edit cannot lend an earlier run a new path or dump.
+  The report uses stored evidence only. The deployment gate separately checks the archive's bytes
+  and entries, including whether a child of a recorded source existed at capture.
+- Each job has its own `state` and, where available, `runId` and `lastBackupAt` (the start of the newest
+  matching run). `restoreVerified` requires that run's latest test to pass `RestoreVerification.Matches`
+  against the current recovery plan, including cleanup. A newer untested archive has no such mark.
+  A matching failed test (`restoreFailed`) retains the archive time and puts the job in
+  `restore_failed`. A test that could not run gives no verdict.
+- A successful scheduled copy is `backed_up` or `verified` until the next firing on the server clock
+  (`NextScheduled`). A missed firing is `overdue`, or `running` while a backup is in progress. For a
+  job with no success at all the first firing follows creation. A job with successes only for other
+  data stays `configured` until there is evidence for this resource. A failed latest attempt reads
+  `failed` even when a previous copy remains. `filtered`, `invalid_schedule`, `manual` and `paused`
+  also stay outside the current count.
+- The first job supplies the card and the resource's time. Current schedules come first, newest
+  matching copy first, followed by failing or overdue schedules, other schedules, manual jobs and
+  paused schedules. A paused job keeps its time on its own entry only.
+
+A connection to a server rather than one database is not listed, since a dump has nothing to
 take from it, and no suggestion pauses one of the dashboard's own containers. A volume is read where its files always are (`dataPath`, from
 `dockerx.VolumeFolder`): a plain local volume's mountpoint, which a job archives as a Docker volume
 and a restore makes again as one, and a bind volume's bound folder, which is a host path, so a job
@@ -467,7 +531,8 @@ always encrypted and always pinned: `checkPartner` and `checkPartnerPin` refuse 
 encryption off, change the destination's kind, write an IP address off the tailnet or forget the host key,
 and the runner refuses to run one whose row says it does not encrypt. Its host must be a tailnet address, or
 a name that resolves only to tailnet addresses (`PartnerAddress`), checked again every time it connects
-(`partnerDialAddress`), and the connection dials the address checked. `Store.Peers` lists the keepers this
+(`partnerDialAddress`), and the connection dials the address checked. `Store.RetargetPartner` commits the
+keeper's name, destination and credentials in the same revision. `Store.Peers` lists the keepers this
 server sends to, and `Store.DeletePartnerJobs` deletes every partner job of one keeper or none: the running check
 and the deletions are one immediate transaction, so a run that starts meanwhile is either seen or refused by the
 foreign key.

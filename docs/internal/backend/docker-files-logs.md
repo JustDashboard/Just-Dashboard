@@ -1787,7 +1787,7 @@ its **quick views** (a question as fields and levels: Postgres's Slow, Auth, Loc
 **readings** (figures over the lens's window), its **groups** (a key ranked under the group's own
 predicates, with a sample and a measure: slow statements by their shape with the query beside it,
 attackers by address with the usernames they tried), its facets, measure, columns and **defaults** (the
-auth log's scans hidden), applied on first open as chips the reader can press away. `log-lenses.test.js`
+auth log's scans hidden), applied on first open as chips the reader can press away. `lib/log/lenses.test.js`
 reads the Go golden (`testdata/lenses.golden.json`) and holds the registry to what the parsers emit, both
 ways. `lens-bar.tsx` is the lens's one row, scrolling sideways: what is narrowed first, as chips that go
 on a press; one **Fields** chip opening a popover of each facet's top values (a press includes, an icon

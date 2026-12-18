@@ -10,12 +10,8 @@ import { Notice } from "@/components/state"
 const POLL = 30_000
 
 /**
- * What is wrong with the dashboard itself, said first on the Overview: a full disk under its
- * data, a database that refuses writes, a background task that keeps crashing. The reader has to
- * act on it, which is what a `Notice` is for, and nothing else in the product would tell them: the
- * container stays "healthy" on purpose, a failed save elsewhere reads as that page's problem, and a
- * task that is restarted after every panic fails without a sound. Nothing is drawn while all is
- * well.
+ * Overview reports problems even while the container stays healthy. A task
+ * can keep crashing or miss scheduled backups without stopping the server.
  */
 export function DashboardHealthNotice() {
   const health = usePoll(

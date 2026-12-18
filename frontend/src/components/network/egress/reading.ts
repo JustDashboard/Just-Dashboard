@@ -160,11 +160,6 @@ export function egressMemberState(
   return { label: "Measuring", tone: "default" }
 }
 
-/** The path a member stands for, without the verb: "203.0.113.1 · eth0". */
-export function egressPath(member: Pick<EgressMemberView, "kind" | "gateway" | "device">): string {
-  return member.kind === "tunnel" ? member.device : `${member.gateway} · ${member.device}`
-}
-
 /** What the rules would do now, as a sentence; nothing where they would do nothing. */
 export function egressAdvice(
   group: Pick<EgressGroup, "members" | "enabled">,

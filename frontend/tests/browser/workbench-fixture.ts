@@ -164,22 +164,46 @@ const resources = {
     res("proxy", "nginx", "Nginx configuration", "/etc/nginx", {
       paths: ["/etc/nginx"],
       protected: true,
-      coveredBy: [{ jobId: 1, jobName: "Nginx configuration", enabled: true }],
+      coveredBy: [
+        {
+          jobId: 1,
+          jobName: "Nginx configuration",
+          enabled: true,
+          state: "backed_up",
+          runId: 70,
+          lastBackupAt: iso(now - 3.9 * H),
+        },
+      ],
       lastBackupAt: iso(now - 3.9 * H),
     }),
     res("proxy", "caddy", "Caddy configuration", "/etc/caddy", { paths: ["/etc/caddy"] }),
-    // A native dump covers a saved connection, so the nightly job's two
-    // dumps protect these two the way a path protects a volume.
+    // The last attempt failed. The previous dumps remain available.
     res("database", "LOL", "LOL", "postgres · LOL", {
       connectionId: 1,
-      protected: true,
-      coveredBy: [{ jobId: 2, jobName: "Databases nightly", enabled: true }],
+      configured: true,
+      coveredBy: [
+        {
+          jobId: 2,
+          jobName: "Databases nightly",
+          enabled: true,
+          state: "failed",
+          lastBackupAt: iso(now - 29 * H),
+        },
+      ],
       lastBackupAt: iso(now - 29 * H),
     }),
     res("database", "Main", "Main", "postgres · app", {
       connectionId: 2,
-      protected: true,
-      coveredBy: [{ jobId: 2, jobName: "Databases nightly", enabled: true }],
+      configured: true,
+      coveredBy: [
+        {
+          jobId: 2,
+          jobName: "Databases nightly",
+          enabled: true,
+          state: "failed",
+          lastBackupAt: iso(now - 29 * H),
+        },
+      ],
       lastBackupAt: iso(now - 29 * H),
     }),
     res("database", "cache", "cache", "redis · 127.0.0.1", { connectionId: 3 }),

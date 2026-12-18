@@ -51,7 +51,7 @@ test("the page is the list: no band over it, no frame round it", async ({ page }
   await expect(identity.getByText("11 mounted")).toBeVisible()
   // Of the 14 a backup here can take: the CIFS share and rclone's volume are
   // kept where none reaches, and are not counted as short of one.
-  await expect(identity.getByText("4 of 14 backed up")).toBeVisible()
+  await expect(identity.getByText("4 of 14 backups current")).toBeVisible()
   await expect(identity.getByText("4 volumes a prune would delete")).toBeVisible()
   await expect(identity.getByRole("button", { name: "Create volume" })).toBeVisible()
 
@@ -236,7 +236,7 @@ test("the verdict, the chips and the holder menu narrow the list, and Escape let
     .click()
   await expect(rows(page)).toHaveCount(1)
   await chips(page)
-    .getByRole("button", { name: /^Not backed up/ })
+    .getByRole("button", { name: /^No current backup/ })
     .click()
   // The share and rclone's volume are not waiting for a job here.
   await expect(rows(page)).toHaveCount(10)
@@ -403,7 +403,7 @@ for (const width of [1440, 390]) {
 
     release()
     await expect(rows(page)).toHaveCount(VOLUMES.length)
-    await expect(identity.getByText("4 of 14 backed up")).toBeAttached()
+    await expect(identity.getByText("4 of 14 backups current")).toBeAttached()
     await risen(page)
     expect(await identity.boundingBox()).toEqual(before.identity)
     expect(await rows(page).first().boundingBox()).toEqual(before.row)
@@ -707,8 +707,8 @@ test("a reader sees the readings and none of the controls", async ({ page }) => 
   await expect(page.getByRole("button", { name: /^Remove/ })).toHaveCount(0)
   await expect(page.locator("[data-slot=volume-list] [role=checkbox]")).toHaveCount(0)
   // No coverage answer, so no backup chip or fact rather than a wrong one.
-  await expect(chips(page).getByRole("button", { name: /^Not backed up/ })).toHaveCount(0)
-  await expect(page.getByText(/backed up/)).toHaveCount(0)
+  await expect(chips(page).getByRole("button", { name: /^No current backup/ })).toHaveCount(0)
+  await expect(page.getByText(/backups current/)).toHaveCount(0)
 })
 
 test("on a phone each row keeps its name, standing, backup and size, none of it cut", async ({
