@@ -8,6 +8,7 @@ package audit
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"log/slog"
 	"strings"
@@ -73,6 +74,29 @@ func New(st *store.Store, log *slog.Logger) *Logger {
 // Record writes the entry to the audit table and mirrors it to the process log,
 // so an operator retains a trail even if the database is later tampered with.
 func (l *Logger) Record(ctx context.Context, e Entry) {
+	// The row outlives the request. A client that disconnects after its
+	// mutation applied cancels the request context, and a guest acceptance
+	// lost exactly that row ("context canceled") while the change stood.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	e = normalized(e)
+	if err := insert(ctx, l.st.DB, e); err != nil {
+		l.log.Error("audit write failed", "err", err, "action", e.Action)
+	}
+	l.mirror(e)
+}
+
+// RecordTx binds an outcome to its durable state change. Call the returned
+// function only after commit, so the process log cannot report a rolled-back event.
+func (l *Logger) RecordTx(ctx context.Context, tx *sql.Tx, e Entry) (func(), error) {
+	e = normalized(e)
+	if err := insert(ctx, tx, e); err != nil {
+		return nil, err
+	}
+	return func() { l.mirror(e) }, nil
+}
+
+func normalized(e Entry) Entry {
 	if e.TS.IsZero() {
 		e.TS = time.Now()
 	}
@@ -86,22 +110,25 @@ func (l *Logger) Record(ctx context.Context, e Entry) {
 	e.KeyName = truncate(e.KeyName, maxKeyNameLen)
 	e.SessionID = truncate(e.SessionID, maxSessionLen)
 	e.HubUser = truncate(e.HubUser, maxHubUserLen)
+	return e
+}
+
+func insert(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, e Entry) error {
 	success := 1
 	if !e.Success {
 		success = 0
 	}
-	// The row outlives the request. A client that disconnects after its
-	// mutation applied cancels the request context, and a guest acceptance
-	// lost exactly that row ("context canceled") while the change stood.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	if _, err := l.st.DB.ExecContext(ctx,
+	_, err := db.ExecContext(ctx,
 		`INSERT INTO audit_log(ts, user_id, username, role, ip, actor, action, target, method, path, status, success, detail, key_id, key_name, session_id, hub_user)
 		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		e.TS.Unix(), e.UserID, e.Username, e.Role, e.IP, e.Actor, e.Action, e.Target,
-		e.Method, e.Path, e.Status, success, e.Detail, e.KeyID, e.KeyName, e.SessionID, e.HubUser); err != nil {
-		l.log.Error("audit write failed", "err", err, "action", e.Action)
-	}
+		e.Method, e.Path, e.Status, success, e.Detail, e.KeyID, e.KeyName, e.SessionID, e.HubUser)
+	return err
+}
+
+func (l *Logger) mirror(e Entry) {
 	attrs := []any{"user", e.Username, "role", e.Role, "ip", e.IP, "actor", e.Actor,
 		"action", e.Action, "target", e.Target, "status", e.Status, "success", e.Success}
 	if e.KeyID != 0 {

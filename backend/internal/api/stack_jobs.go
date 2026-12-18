@@ -113,17 +113,6 @@ func (s *Server) saveComposeJob(rec composeRecord) error {
 	job := rec.Job
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if job.EndedAt != nil && rec.Who.Action != "" {
-		entry := rec.Who
-		entry.Action += ".finished"
-		entry.Success = job.Status == jobs.StatusSucceeded
-		entry.Status = http.StatusOK
-		if !entry.Success {
-			entry.Status = http.StatusBadGateway
-		}
-		entry.Detail = audit.Detail(map[string]any{"jobId": job.ID, "status": job.Status, "exitCode": job.ExitCode})
-		s.Audit.Record(ctx, entry)
-	}
 	raw, err := json.Marshal(rec)
 	if err != nil {
 		return err
@@ -148,7 +137,28 @@ func (s *Server) saveComposeJob(rec composeRecord) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	var mirror func()
+	if job.EndedAt != nil && rec.Who.Action != "" {
+		entry := rec.Who
+		entry.Action += ".finished"
+		entry.Success = job.Status == jobs.StatusSucceeded
+		entry.Status = http.StatusOK
+		if !entry.Success {
+			entry.Status = http.StatusBadGateway
+		}
+		entry.Detail = audit.Detail(map[string]any{"jobId": job.ID, "status": job.Status, "exitCode": job.ExitCode})
+		mirror, err = s.Audit.RecordTx(ctx, tx, entry)
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if mirror != nil {
+		mirror()
+	}
+	return nil
 }
 
 // Unlike systemd package units, the Compose client belongs to this backend.

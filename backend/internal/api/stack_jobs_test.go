@@ -135,6 +135,13 @@ func TestComposeWatcherCanLeaveAndResumeByID(t *testing.T) {
 func TestComposeJobsArePrivateAndDownRequiresConfirmation(t *testing.T) {
 	s, r, capture, _ := heldCompose(t)
 	const url = "/docker/stacks/shop/down?async=true"
+	scoped := httptest.NewRequest(http.MethodPost, url+"&service=web", nil)
+	scoped.Header.Set("X-Confirm", "shop")
+	denied := httptest.NewRecorder()
+	r.ServeHTTP(denied, scoped)
+	if denied.Code != http.StatusBadRequest {
+		t.Fatalf("service-scoped down: %d", denied.Code)
+	}
 	if w := gwDo(r, http.MethodPost, url+"&confirm=shop", ""); w.Code != http.StatusPreconditionRequired {
 		t.Fatalf("query confirmed POST: %d %s", w.Code, w.Body)
 	}
@@ -207,6 +214,20 @@ func TestComposeRestartNeverRetriesAnInterruptedOperation(t *testing.T) {
 	capture := fakeDockerOnPath(t)
 	job := jobs.Job{ID: "lost", Kind: composeFamily("shop") + "down", Target: "shop", Capability: auth.CapSystemAdmin, Status: jobs.StatusRunning, StartedAt: time.Now().UTC()}
 	if err := s.saveComposeJob(composeRecord{Job: job, Who: audit.Entry{Action: "docker.stack.down", Target: "shop"}}); err != nil {
+		t.Fatal(err)
+	}
+	// A failed terminal write must not leave a successful audit row behind
+	// for a job that recovery will have to report as interrupted.
+	if _, err := s.Store.DB.Exec("CREATE TRIGGER fail_compose BEFORE UPDATE ON docker_compose_jobs WHEN NEW.finished=1 BEGIN SELECT RAISE(ABORT,'fixture'); END"); err != nil {
+		t.Fatal(err)
+	}
+	ended := time.Now().UTC()
+	final := job
+	final.EndedAt, final.Status = &ended, jobs.StatusSucceeded
+	if err := s.saveComposeJob(composeRecord{Job: final, Who: audit.Entry{Action: "docker.stack.down", Target: "shop"}}); err == nil {
+		t.Fatal("terminal write unexpectedly succeeded")
+	}
+	if _, err := s.Store.DB.Exec("DROP TRIGGER fail_compose"); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

@@ -668,10 +668,13 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   restart also waits and keeps the output local. Disconnecting any watcher leaves the job running.
   A legacy `/run` socket must upgrade successfully before starting. It receives the job id and
   retains its output and done/error frames. Reattach only through `/jobs/{id}/stream?after=N`.
-  The command runs in a process group so cancellation reaches its children.
+  The command and its Compose config reads run in process groups so cancellation reaches their
+  children. A service on `down` is rejected because removal always affects the whole project.
+  A line over 256 KiB is truncated without discarding later lines on that stream.
 - **History and outcome.** The jobs list, detail, stream and cancellation require `system.admin`
   for this family. The audit records the requested verb and a separate `.finished` outcome for
-  dashboard actions, correlated by id, without command output. The sealed `docker_compose_jobs`
+  dashboard actions, correlated by id, without command output. The outcome and terminal record
+  commit in one transaction. Mirror the audit to the log only after commit. The sealed `docker_compose_jobs`
   record holds the start marker and, on completion, the real exit code and up to 5,000 lines
   (64 KiB each, 1 MiB of text in total). The store keeps 50 finished Compose records, and the
   in-memory list shares the jobs manager's usual cap. A backend restart restores the saved history.

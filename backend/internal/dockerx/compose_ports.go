@@ -151,12 +151,12 @@ func currentPortOverride(ctx context.Context, dir string, base, environment []st
 // The generated override is retained so subsequent stops, starts and recovery
 // refer to the same configuration. Docker's inspection remains the address source.
 func runComposePorts(ctx context.Context, dir string, base, action, environment []string, override string, emit func(LogLine) error) (int, error) {
-	return runComposePortsWith(ctx, dir, base, action, environment, override, emit, streamCommand)
+	return runComposePortsWith(ctx, dir, base, action, environment, override, emit, streamCommand, (*exec.Cmd).Run)
 }
 
 // Dashboard jobs stop the whole process group. Deployment releases and
 // removal plans retain their own command lifetime through runComposePorts.
-func runComposePortsWith(ctx context.Context, dir string, base, action, environment []string, override string, emit func(LogLine) error, stream func(context.Context, *exec.Cmd, chan<- LogLine) (int, error)) (int, error) {
+func runComposePortsWith(ctx context.Context, dir string, base, action, environment []string, override string, emit func(LogLine) error, stream func(context.Context, *exec.Cmd, chan<- LogLine) (int, error), config func(*exec.Cmd) error) (int, error) {
 	args := append([]string{}, base...)
 	if stat, err := os.Lstat(override); err == nil {
 		if !stat.Mode().IsRegular() {
@@ -174,7 +174,7 @@ func runComposePortsWith(ctx context.Context, dir string, base, action, environm
 		command.Env = environment
 		output := &boundedComposeBuffer{limit: 8 << 20}
 		command.Stdout = output
-		if err := command.Run(); err != nil {
+		if err := config(command); err != nil {
 			return -1, fmt.Errorf("read current Compose ports: %w", err)
 		}
 		current, err := composePortFingerprint(output.Bytes())
@@ -226,7 +226,7 @@ func runComposePortsWith(ctx context.Context, dir string, base, action, environm
 		configCommand.Env = environment
 		output := &boundedComposeBuffer{limit: 8 << 20}
 		configCommand.Stdout = output
-		if configErr := configCommand.Run(); configErr != nil {
+		if configErr := config(configCommand); configErr != nil {
 			return code, fmt.Errorf("read Compose ports after bind conflict: %w", configErr)
 		}
 		raw, configErr := composePortOverride(output.Bytes())
