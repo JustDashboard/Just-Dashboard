@@ -24,17 +24,7 @@ func TestProxyAlertsRequireAdminAndTellEachTransitionOnce(t *testing.T) {
 	a := s.modules.proxyExtras.alerts
 	now := time.Date(2026, time.September, 29, 12, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
-	a.channels = func(context.Context) ([]deploy.NotificationChannel, error) {
-		return []deploy.NotificationChannel{{ID: 42, Enabled: true}}, nil
-	}
-	var sent []deploy.NotificationEnvelope
-	a.deliver = func(_ context.Context, channelID int64, envelope deploy.NotificationEnvelope) error {
-		if channelID != 42 {
-			t.Errorf("alert sent to channel %d", channelID)
-		}
-		sent = append(sent, envelope)
-		return nil
-	}
+	hook := newAlertWebhook(t, s)
 	phase := "firing"
 	a.observe = func(_ context.Context, rules []proxyAlertRule, _ time.Time) map[int64]proxyAlertReading {
 		out := map[int64]proxyAlertReading{}
@@ -71,11 +61,12 @@ func TestProxyAlertsRequireAdminAndTellEachTransitionOnce(t *testing.T) {
 			t.Fatalf("invalid rule %s: %d %s", body, w.Code, w.Body.String())
 		}
 	}
-	w := admin.do(http.MethodPost, base+"/rules", `{"kind":"cert_expired","channels":[42]}`, nil)
+	w := admin.do(http.MethodPost, base+"/rules", `{"kind":"cert_expired","channels":[`+strconv.FormatInt(hook.id, 10)+`]}`, nil)
 	var rule proxyAlertRule
 	if err := json.Unmarshal(w.Body.Bytes(), &rule); err != nil || w.Code != http.StatusCreated || rule.ID <= 0 || rule.Kind != proxyAlertCertExpired {
 		t.Fatalf("create: %d %s, %v", w.Code, w.Body.String(), err)
 	}
+	var sent []deploy.NotificationEnvelope
 	run := func() proxyAlertsView {
 		t.Helper()
 		w := admin.do(http.MethodPost, base+"/evaluate", `{}`, nil)
@@ -83,6 +74,7 @@ func TestProxyAlertsRequireAdminAndTellEachTransitionOnce(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil || w.Code != http.StatusOK {
 			t.Fatalf("evaluate: %d %s, %v", w.Code, w.Body.String(), err)
 		}
+		sent = hook.received()
 		return view
 	}
 	view := run()

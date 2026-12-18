@@ -31,8 +31,10 @@ the shell sent here carries the page it asked for as `?next=` and goes back to i
 a link from an alert still ends on its page the morning after the session expired;
 `returnAfterSignIn` in `lib/sign-in-return.ts` rebuilds that address from checked parts (a plain
 path whose first segment is a page behind the sign-in, `tab` anywhere, `source` on Logs, `system` on
-the map, and `connect` on the hub's Connect door `/dashboard/hub?connect=<hub host>`) and drops
-every other key, so a `next=` someone else wrote cannot prefill anything; anything that fails a
+the map, and `connect` on the hub's Connect door `/dashboard/hub?connect=<hub host>`). A project's
+comparison keeps its validated environment, release pair and optional run. Its Logs page accepts
+`view=requests` paired with one UTC `moment` to the second. Other keys are dropped so a `next=`
+someone else wrote cannot prefill anything. Anything that fails a
 check, a sign-out, and a session that ended under the reader (`?reason=session`) sign in to the
 Overview as before
 
@@ -45,9 +47,12 @@ shared logo/state/controls; [shell](../shell.md#signing-in); checked by
 The [first-run question](../shell.md#the-first-run-question) accepts the starting profile or any
 selection of permitted extras in one step. It offers three suggestions on a phone and six on
 wider screens. **All features** reveals the rest and counts any hidden custom selections.
-`components/onboarding/welcome-flow.tsx` and
-`lib/features.ts` drive the page. `tests/browser/onboarding.spec.ts` covers the choice, personal
-and server saves, and the links into sections left out of the sidebar.
+New operators can review **Found on this server** and choose a starting page before saving.
+Viewers and accounts returning through Account → Workspace keep the single question.
+`components/onboarding/welcome-flow.tsx`, `components/onboarding/found-services.tsx` and
+`lib/features.ts` drive the page. `lib/server-discovery.test.js` checks the inventory and
+`tests/browser/onboarding.spec.ts` covers the review, partial reads, personal and server saves,
+and the links into sections left out of the sidebar.
 
 ## `/excalidraw`
 
@@ -144,8 +149,10 @@ installed version with the check's verdict beside it, the GitHub repository and 
 and how far behind it is as the facts, *Check now* and a brand-faced *Update to …* at the far end),
 what the update needs said first as a line each under it (that it wants something done by hand, with
 *Read the notes* going to that release's own note; that the checkout carries uncommitted edits the
-update keeps, with *Show* listing them in a popover), the upgrade while one runs, and the release
-history as a searchable timeline. The sidebar entry is "Settings" — inside a product called
+update keeps, with *Show* listing them in a popover), the current or last upgrade, and the release
+history as a searchable timeline. Upgrade progress includes the pre-update database copy path or a
+warning and reason when it failed. A successful upgrade can still carry that warning.
+The sidebar entry is "Settings" — inside a product called
 Dashboard, an entry called Dashboard said nothing — and this page is its "Version". It is also where
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
 what went wrong* all open this page. *Update to …* here and *Update now* on the notice open the same
@@ -156,6 +163,39 @@ brand-faced *Update*
 `update-notice.tsx`, `update-dialog.tsx`, `update-art.tsx`), `lib/release-kinds.ts` (unit-tested),
 `components/run-transcript.tsx`, self-update provider; checked by
 `tests/browser/dashboard-ui.spec.ts`
+
+## `/dashboard/operations`
+
+Settings → Operations collects the jobs this account can read, active and recent deployment runs,
+the last local run of each backup job and the dashboard's last update. Administrators also see the
+last configuration run. Opening a job reads its bounded transcript by id and follows it while active.
+Deployment and backup links name the specific run. Maintenance links open Version or Configuration.
+
+The page reads the existing APIs independently and keeps their retention limits. A failed read marks
+the results partial. A hidden Deployments or Backups section makes no request. Active work comes first.
+Search and the outcome chips narrow the remaining rows, with cancelled and superseded work under
+Finished and rollbacks under Failed. This page does not start or replay operations.
+
+**Implementation:** `src/app/(dashboard)/dashboard/operations/page.tsx`,
+`components/operations/model.ts`, `components/job-console.tsx`. Covered by
+`components/operations/model.test.js` and `tests/browser/operations.spec.ts`.
+
+## `/dashboard/recovery`
+
+Settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
+It combines `/backups/resources`, `/backups/`, the public status at `/backups/key`, the shared update
+report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
+urgency, keeping muted firing subjects visible and ignoring pending and quiet ones. Missing sources
+remain unknown. A failed refresh labels the retained answers.
+
+Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
+matching restore check. A remote destination is the current job configuration. Key export is an
+event. Neither proves that a copy will be available elsewhere. The page never reads private keys,
+starts a restore or changes a schedule. Its links go to the job, run, coverage, key, health report,
+host alerts or Version page where the operator can act.
+
+**Implementation:** `src/app/(dashboard)/dashboard/recovery/page.tsx`,
+`components/recovery/checklist.ts`, its unit tests and `tests/browser/recovery-checklist.spec.ts`.
 
 ## `/dashboard/features`
 

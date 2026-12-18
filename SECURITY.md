@@ -28,7 +28,8 @@ The signed message pins both multi-platform image indexes by SHA-256 digest. The
 prebuilt images from the project's fixed GHCR repositories only at those digests. If either pull
 fails, it can build from the verified source. A missing or invalid signature stops an official
 in-app update before the checkout moves. The updater keeps the running images, attempts to copy the
-database, and rolls back code and images when the new version fails its health check. See
+database, and rolls back code and images when the new version fails its health check. A failed
+database copy leaves a warning on Version and the update can still proceed. For data recovery see
 [If an update fails](docs/guides/administration.md#if-an-update-fails).
 
 ## How the dashboard protects your server

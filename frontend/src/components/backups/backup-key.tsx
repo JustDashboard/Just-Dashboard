@@ -97,7 +97,7 @@ export function BackupKeyPanel({
     })
 
   return (
-    <Panel plain aria-label="Backup key">
+    <Panel plain id="backup-key" aria-label="Backup key">
       <PanelHeader
         title="Backup key"
         actions={

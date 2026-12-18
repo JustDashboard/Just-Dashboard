@@ -1567,16 +1567,19 @@ type NotificationWrite struct {
 	Enabled bool               `json:"enabled"`
 }
 type NotificationDelivery struct {
-	ID            int64      `json:"id"`
-	ChannelID     int64      `json:"channelId"`
-	RunID         int64      `json:"runId,omitempty"`
-	Event         string     `json:"event"`
-	Attempt       int        `json:"attempt"`
-	Status        string     `json:"status"`
-	ResponseClass string     `json:"responseClass"`
-	NextAttemptAt *time.Time `json:"nextAttemptAt,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	CompletedAt   *time.Time `json:"completedAt,omitempty"`
+	// AlertDeliveryID groups one alert's attempts on this channel without
+	// identifying the subject, rule or any other recipient.
+	AlertDeliveryID int64      `json:"alertDeliveryId,omitempty"`
+	ID              int64      `json:"id"`
+	ChannelID       int64      `json:"channelId"`
+	RunID           int64      `json:"runId,omitempty"`
+	Event           string     `json:"event"`
+	Attempt         int        `json:"attempt"`
+	Status          string     `json:"status"`
+	ResponseClass   string     `json:"responseClass"`
+	NextAttemptAt   *time.Time `json:"nextAttemptAt,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	CompletedAt     *time.Time `json:"completedAt,omitempty"`
 	// ProjectID, ProjectName and RunNumber name the run a delivery announced,
 	// so its history row can say "api · run #12" and link to it. All three are
 	// absent for a test message and for a run that has since been purged.
@@ -1590,7 +1593,9 @@ func (s *AutomationStore) NotificationDeliveries(ctx context.Context, channelID 
 		limit = 50
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT d.id,d.channel_id,d.run_id,d.event,d.attempt,d.status,d.response_class,d.next_attempt_at,d.created_at,d.completed_at,
+		SELECT d.id,d.channel_id,d.run_id,d.event,d.alert_delivery_id,
+		       CASE WHEN d.run_id=0 THEN MAX(1,d.alert_attempt) ELSE d.attempt END,
+		       d.status,d.response_class,d.next_attempt_at,d.created_at,d.completed_at,
 		       COALESCE(r.project_id,0),COALESCE(NULLIF(p.archived_name,''),p.name,''),COALESCE(r.run_number,0)
 		  FROM deploy_notification_deliveries d
 		  LEFT JOIN deploy_runs r ON r.id=d.run_id AND d.run_id<>0
@@ -1604,7 +1609,7 @@ func (s *AutomationStore) NotificationDeliveries(ctx context.Context, channelID 
 	for rows.Next() {
 		var d NotificationDelivery
 		var next, created, completed int64
-		if err := rows.Scan(&d.ID, &d.ChannelID, &d.RunID, &d.Event, &d.Attempt, &d.Status, &d.ResponseClass, &next, &created, &completed, &d.ProjectID, &d.ProjectName, &d.RunNumber); err != nil {
+		if err := rows.Scan(&d.ID, &d.ChannelID, &d.RunID, &d.Event, &d.AlertDeliveryID, &d.Attempt, &d.Status, &d.ResponseClass, &next, &created, &completed, &d.ProjectID, &d.ProjectName, &d.RunNumber); err != nil {
 			return nil, err
 		}
 		d.CreatedAt = time.Unix(created, 0).UTC()
@@ -1846,23 +1851,22 @@ func (s *AutomationStore) UpdateNotificationChannel(ctx context.Context, id int6
 	if err != nil {
 		return nil, err
 	}
-	now := s.now().UTC().Unix()
-	result, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET name=?,url=?,target=?,headers_enc=?,config_enc=?,events=?,enabled=?,updated_at=? WHERE id=?`,
-		in.Name, resolved.URL, resolved.Target, sealedHeaders, sealedConfig, string(mustJSON(events)), boolInt(in.Enabled), now, id)
+	var sealedSecret string
+	if in.Secret != "" {
+		if sealedSecret, err = s.sealer.Seal(in.Secret); err != nil {
+			return nil, err
+		}
+	}
+	// Publish the destination, credentials and revision together. Otherwise
+	// a queued alert could pick up the new URL with the old signing key.
+	result, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET name=?,url=?,target=?,headers_enc=?,config_enc=?,
+		secret_enc=COALESCE(NULLIF(?,''),secret_enc),events=?,enabled=?,updated_at=?,revision=revision+1 WHERE id=?`,
+		in.Name, resolved.URL, resolved.Target, sealedHeaders, sealedConfig, sealedSecret, string(mustJSON(events)), boolInt(in.Enabled), s.now().Unix(), id)
 	if err != nil {
 		return nil, err
 	}
 	if changed, _ := result.RowsAffected(); changed != 1 {
 		return nil, ErrTriggerNotFound
-	}
-	if in.Secret != "" {
-		sealedSecret, sealErr := s.sealer.Seal(in.Secret)
-		if sealErr != nil {
-			return nil, sealErr
-		}
-		if _, err = s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET secret_enc=?,updated_at=? WHERE id=?`, sealedSecret, now, id); err != nil {
-			return nil, err
-		}
 	}
 	return s.notificationChannel(ctx, id)
 }
@@ -1870,7 +1874,7 @@ func (s *AutomationStore) UpdateNotificationChannel(ctx context.Context, id int6
 // SetNotificationChannelEnabled pauses or resumes a channel without touching
 // its configuration or credentials.
 func (s *AutomationStore) SetNotificationChannelEnabled(ctx context.Context, id int64, enabled bool) (*NotificationChannel, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET enabled=?,updated_at=? WHERE id=?`, boolInt(enabled), s.now().UTC().Unix(), id)
+	result, err := s.db.ExecContext(ctx, `UPDATE deploy_notification_channels SET revision=revision+(enabled<>?),enabled=?,updated_at=? WHERE id=?`, boolInt(enabled), boolInt(enabled), s.now().UTC().Unix(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -1911,23 +1915,47 @@ func (s *AutomationStore) DeleteNotificationChannel(ctx context.Context, id int6
 	return nil
 }
 
+// A target is read once, with the revision check for queued alerts. Provider
+// credentials never travel through the outbox or the log.
+type notificationTarget struct {
+	kind, url, headers, secret, config string
+}
+
+func readNotificationTarget(row *sql.Row) (notificationTarget, error) {
+	var t notificationTarget
+	var enabled int
+	if err := row.Scan(&t.kind, &t.url, &t.headers, &t.secret, &t.config, &enabled); err != nil {
+		return t, err
+	}
+	if enabled == 0 {
+		return t, ErrHookDisabled
+	}
+	return t, nil
+}
+
+const notificationTargetSQL = `SELECT kind,url,headers_enc,secret_enc,config_enc,enabled FROM deploy_notification_channels WHERE id=?`
+
+func (s *AutomationStore) sendNotification(ctx context.Context, client *http.Client, t notificationTarget, envelope NotificationEnvelope) (string, error) {
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	switch t.kind {
+	case "", NotificationKindWebhook:
+		return s.deliverWebhook(ctx, client, t.url, t.headers, t.secret, envelope)
+	case NotificationKindEmail:
+		return s.deliverEmail(ctx, t.config, envelope)
+	default:
+		return s.deliverProvider(ctx, client, t.kind, t.config, envelope)
+	}
+}
+
 // DeliverNotification renders and sends one envelope to one channel. Every
 // kind records only a status class in history: a remote endpoint or mail
 // relay cannot reflect a secret into this database or the deployment log.
 func (s *AutomationStore) DeliverNotification(ctx context.Context, client *http.Client, channelID int64, envelope NotificationEnvelope) error {
-	var kind, url, sealedHeaders, sealedSecret, sealedConfig, events string
-	var enabled int
-	if err := s.db.QueryRowContext(ctx, `SELECT kind,url,headers_enc,secret_enc,config_enc,events,enabled FROM deploy_notification_channels WHERE id=?`, channelID).Scan(&kind, &url, &sealedHeaders, &sealedSecret, &sealedConfig, &events, &enabled); err != nil {
+	target, err := readNotificationTarget(s.db.QueryRowContext(ctx, notificationTargetSQL, channelID))
+	if err != nil {
 		return err
-	}
-	if enabled == 0 {
-		return ErrHookDisabled
-	}
-	if kind == "" {
-		kind = NotificationKindWebhook
-	}
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
 	}
 	if envelope.SentAt.IsZero() {
 		envelope.SentAt = s.now().UTC()
@@ -1940,16 +1968,7 @@ func (s *AutomationStore) DeliverNotification(ctx context.Context, client *http.
 		// Another observer owns this event already: one message per outcome.
 		return nil
 	}
-	var sendErr error
-	responseClass := "network"
-	switch kind {
-	case NotificationKindWebhook:
-		responseClass, sendErr = s.deliverWebhook(ctx, client, url, sealedHeaders, sealedSecret, envelope)
-	case NotificationKindEmail:
-		responseClass, sendErr = s.deliverEmail(ctx, sealedConfig, envelope)
-	default:
-		responseClass, sendErr = s.deliverProvider(ctx, client, kind, sealedConfig, envelope)
-	}
+	responseClass, sendErr := s.sendNotification(ctx, client, target, envelope)
 	status := "delivered"
 	nextAttempt := int64(0)
 	if sendErr != nil {
@@ -1966,7 +1985,11 @@ func (s *AutomationStore) DeliverNotification(ctx context.Context, client *http.
 		status, responseClass, completed, nextAttempt, channelID, envelope.RunID, envelope.Event, attempt); storeErr != nil {
 		return storeErr
 	}
-	return sendErr
+	// Transport errors can quote a token-bearing URL or an SMTP reply.
+	if sendErr != nil {
+		return errors.New(responseClass)
+	}
+	return nil
 }
 
 // reserveNotificationAttempt claims the next attempt for (channel, run, event)

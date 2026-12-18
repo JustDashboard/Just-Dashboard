@@ -50,8 +50,8 @@ runs, so a program on `PATH` says nothing about the daemon or the manager behind
   where it used to run and come back as 502 `command_failed` with "System has not been booted with
   systemd".
 
-`Server.Start(ctx)` is separate from `New` so failing to schedule background work is reported by `main`
-rather than swallowed in construction. It starts the metrics recorder (here, not lazily — its whole
+`Server.Start(ctx)` is separate from `New` so fatal startup errors reach `main`.
+It starts the metrics recorder (here, not lazily — its whole
 purpose is to have been running while nobody was looking), the database activity recorder, the repair
 of connections sealed under another master key (`database_stranded.go`), the Docker event log, the host alerts' pass once a minute (`hostAlerts.Start`, after both of those it reads), the independent off-host ping loop (`hostHeartbeat.run`, idle until enabled), the network module's interface sampler and its daily blocklist refresh, the self-update
 check, the backup scheduler, `selfupdate.Installer.Reconcile`,
@@ -77,8 +77,10 @@ it stops before engine shutdown so no new automatic work arrives during the drai
 cursor survives restarts. See the [deployment guide](../deployments/implementation.md) for eligibility,
 failure handling and the unchanged health-gated activation contract.
 
-Startup marks interrupted archive runs failed and reconciles owned restore-check containers before
-scheduling new backups. Interrupted restore checks are cleaned and recorded as failed, never promoted
+Startup marks interrupted archive runs failed, checks [container pauses recorded by
+Backups](../backend/git-backups-users.md#backups) and reconciles owned restore-check containers
+before scheduling new backups. The supervised backup container recovery task retries outstanding
+resumes every minute and skips live runs. Interrupted restore checks are cleaned and recorded as failed, never promoted
 to recovery proof. Managed database network reconciliation follows retained environment bindings every
 five seconds and stops before deployment engine shutdown.
 Saved network diagnostics settle predecessor runs as interrupted at startup and never replay their
@@ -218,12 +220,18 @@ by an older image.
 What liveness leaves out is `internal/storehealth`, started first in `Server.Start`. Every fifteen
 seconds it rewrites one `settings` row (`store_health_probe`), reads back if that fails, and measures
 the filesystem under `JD_DATA_DIR`. `GET /api/v1/dashboard/health` (every role, `handlers_self.go`)
-answers `{ok, store, tasks}` with the store's `code`: `disk_full` (SQLite or the kernel refused space, under
+answers `{ok, store, tasks, backupScheduler}` with the store's `code`: `disk_full` (SQLite or the kernel refused space, under
 4 MiB is free, or the reserve is spent), `store_unreadable` (not even `SELECT 1` answers), or
 `store_unwritable` (writes have failed for another reason for a full minute, so one busy answer during
 a migration is not a problem). The Overview draws a danger `Notice` from it
 (`components/overview/health-notice.tsx`, worded in `lib/dashboard-health.ts`), and the log says each
 change of state once.
+
+Where backups run, `backupScheduler` reports `ok` and the last successful reload time
+(`lastSuccessAt`, when known). A failed read or invalid schedule sets both its own and the overall
+`ok` to false and adds `since` and `code` (`reload_failed` or `invalid_schedule`). Overview warns
+until a pass succeeds. Job details and database errors stay in the backend log. Even an initial
+failure leaves the server running to [retry the schedules](../backend/git-backups-users.md#backups).
 
 The monitor also keeps a **space reserve**: 32 MiB of random bytes at
 `JD_DATA_DIR/staging/disk-reserve`, written only while that leaves eight times its size free, and not at
@@ -530,7 +538,7 @@ make what they install unreadable to the accounts meant to read it.
 Tables are grouped by owner: authentication and audit (`users`, `recovery_codes`, `sessions`,
 `api_tokens`, `api_token_connections` — the databases an MCP key reaches —, `api_token_deployments` — the deployments a deploy key, or an MCP key's deployment grant, was narrowed to —, `audit_log`, whose `key_id` and `key_name` name the API key behind a request, and whose `session_id` and `hub_user` name the session a Just Hub sign-in ticket opened and its hub user); databases (`db_connections`, `db_saved_queries`, `db_query_history`, `db_diagram_layouts`, `db_inventory_ignored`, `db_metric_samples`, the statement history's `db_statement_intervals`, `db_statement_shapes` and `db_statement_samples`, point-in-time recovery's `db_wal_archives` — with the destination's keys and the archive's private key sealed — `db_wal_restore_points` and `db_wal_restores`, `db_upgrades`, and `db_tls_ca` and `db_server_tls` for the certificate authority, whose key is sealed, and the certificates issued from it); boards (`boards`, the images placed on them in `board_files`, the install's shape library in `board_library`, and `sticky_boards`, which nothing reads since Stickyboard was removed in 0.8 but which stays so the boards made with it in 0.7.2–0.7.5 survive an update); Remote Desktop (`remote_desktop_computers`, with sealed passwords and the stream bridge's id once paired, and
 `remote_desktop_sessions`); backups
-(`backup_jobs`, `backup_runs`, `backup_restore_tests`); legacy deployment compatibility (`deploy_projects`, `deploy_env`,
+(`backup_jobs`, `backup_runs`, `backup_container_pauses`, `backup_restore_tests`); legacy deployment compatibility (`deploy_projects`, `deploy_env`,
 `deploy_runs`); normalized deployment environments, credentials, sources, plans, releases, artifacts,
 runtimes, steps, logs, dependencies, checks, triggers, delivery records, variable and plan snapshots,
 blueprint installs, port and queue leases, removals, drafts, schedules, Git watch cursors, notifications,

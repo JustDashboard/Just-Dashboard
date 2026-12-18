@@ -440,7 +440,7 @@ done by hand, and the UI refuses to fold it away.
   answering) is listed with the commands, as a rollback's is. It all goes into the transcript after the
   dead updater's last line. Not covered: an updater killed *after* the backend was recreated on the new
   version is still settled as a success, though the frontend or proxy may not have been recreated yet.
-- **It copies the database first** (`dbcopy.go`). Additive columns keep the old binary able to open the
+- **It attempts a database copy first** (`dbcopy.go`). Additive columns keep the old binary able to open the
   store, but opening it is not only additive (`store.Open` rewrites archived project names in place and
   maps legacy deployments into new tables), and a release whose migration is wrong is not protected by
   the rule at all. So `Installer.Start`, before it writes the record or starts the updater, has the store
@@ -451,7 +451,9 @@ done by hand, and the UI refuses to fold it away.
   two are kept and only files of that name are ever removed. The copy is skipped when it would leave
   less than 512 MB free, and given up after three minutes; either way the update still runs, as it does
   when an image cannot be tagged, and the transcript's first lines say there is no copy and what that
-  costs. Its path is in the record (`Run.DatabaseCopy`), the transcript, and the message of every
+  costs. A failed copy persists its reason in `Run.DatabaseCopyError`, separately from the update
+  outcome. The Version page shows the warning or the copy path, leaving older records with neither
+  field alone. The path is in the record (`Run.DatabaseCopy`), the transcript, and the message of every
   rollback (`copyNote`). **It is never restored automatically**: going back to it discards everything
   written since, which after a rollback that worked is an hour of audit log lost for nothing, so that is
   left to a person, with the steps in the administration guide. The suggested "Dashboard data" backup job

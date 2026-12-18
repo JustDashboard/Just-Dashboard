@@ -39,15 +39,7 @@ CREATE INDEX IF NOT EXISTS idx_proxy_config_revisions_path ON proxy_config_revis
 -- recovered_at when its recovery was. seen counts the passes in a row that
 -- found it firing, for the kinds that must hold before they are told. muted
 -- keeps a subject's messages back while its state is still followed.
-CREATE TABLE IF NOT EXISTS proxy_alert_rules (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind       TEXT NOT NULL,
-    params     TEXT NOT NULL DEFAULT '{}',
-    channels   TEXT NOT NULL DEFAULT '[]',
-    enabled    INTEGER NOT NULL DEFAULT 1,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-);
+-- The rules table lives in schema so an upgraded install can add its revision.
 CREATE TABLE IF NOT EXISTS proxy_alert_state (
     rule_id      INTEGER NOT NULL,
     subject      TEXT NOT NULL,

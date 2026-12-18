@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { relativeTime } from "@/lib/format"
+import { coverageCounts, coverageReading, currentBackup } from "./coverage-model"
 import type {
   BackupResource,
   BackupResourceKind,
@@ -32,7 +32,7 @@ export type CoverageFilter = "unprotected" | "all"
 /**
  * What this server has and whether a backup covers it: every Docker volume,
  * compose stack, deployment, repository, saved database, the proxy's
- * configuration and the dashboard itself. Unprotected first, because that is
+ * configuration and the dashboard itself. Gaps in scheduled backups first, because that is
  * the list this block exists to empty.
  *
  * Every one of them is taken rather than read (§16): a thing a job covers
@@ -66,14 +66,9 @@ export function CoveragePanel({
   onKind: (kind: BackupResourceKind | "all") => void
 }) {
   const resources = useMemo(() => report?.resources ?? [], [report])
-  // A volume kept where no backup here reaches (a share, memory, another
-  // driver) is listed under Everything with why, and counted in neither the
-  // protected nor the not backed up: no job here could change it.
-  const coverable = resources.filter((r) => !r.elsewhere)
-  const unprotected = coverable.filter((r) => !r.protected)
-  const paused = unprotected.filter((r) => r.coveredBy.some((c) => !c.enabled)).length
+  const counts = coverageCounts(resources)
   const kinds = RESOURCE_KIND_ORDER.filter((k) => resources.some((r) => r.kind === k))
-  const inFilter = (r: BackupResource) => filter === "all" || (!r.protected && !r.elsewhere)
+  const inFilter = (r: BackupResource) => filter === "all" || (!r.elsewhere && !currentBackup(r))
   const visible = resources.filter((r) => inFilter(r) && (kind === "all" || r.kind === kind))
   const unavailable = Object.entries(report?.unavailable ?? {})
 
@@ -82,18 +77,14 @@ export function CoveragePanel({
       <PanelHeader
         title="Coverage"
         count={
-          coverable.length > 0 ? (
-            <CoverageCount
-              total={coverable.length}
-              protectedCount={coverable.length - unprotected.length}
-              paused={paused}
-            />
+          counts.total > 0 ? (
+            <CoverageCount {...counts} />
           ) : (
             loading &&
             !report && (
               // The line the reading will take, held while the report is read.
               <span aria-hidden className="invisible">
-                0 of 0 protected
+                0 of 0 current
               </span>
             )
           )
@@ -103,8 +94,8 @@ export function CoveragePanel({
         <PanelToolbar>
           <ChipStrip>
             <FilterChip selected={filter === "unprotected"} onClick={() => onFilter("unprotected")}>
-              Not backed up
-              <span className="numeric text-warning">{unprotected.length}</span>
+              Needs attention
+              <span className="numeric text-warning">{counts.needs}</span>
             </FilterChip>
             <FilterChip selected={filter === "all"} onClick={() => onFilter("all")}>
               Everything
@@ -136,8 +127,8 @@ export function CoveragePanel({
         {loading && !report && <LoadingRows rows={4} />}
         {report && visible.length === 0 && (
           <EmptyNote>
-            {filter === "unprotected" && unprotected.length === 0
-              ? "Everything the dashboard knows about is covered by an enabled job."
+            {filter === "unprotected" && counts.total > 0 && counts.needs === 0
+              ? "All listed resources that can be backed up here have a current backup on a schedule."
               : "Nothing matches these filters."}
           </EmptyNote>
         )}
@@ -181,9 +172,14 @@ function CoverageCard({
   index: number
   canCreate: boolean
 }) {
-  const covering = resource.coveredBy.find((c) => c.enabled)
-  const paused = resource.coveredBy.find((c) => !c.enabled)
-  const job = covering ?? paused
+  const [job, ...others] = resource.coveredBy
+  const reading = job && coverageReading(job)
+  const history = resource.coveredBy
+    .map((entry) => {
+      const { word, detail } = coverageReading(entry)
+      return `${entry.jobName} · ${word} · ${detail}`
+    })
+    .join("\n")
   const path = resource.paths?.[0]
   const kept = resource.elsewhere ? KEPT_ELSEWHERE[resource.elsewhere] : undefined
   // A job made for the volume that takes its empty mountpoint, named on hover.
@@ -217,6 +213,12 @@ function CoverageCard({
       disabled={Boolean(kept) || (!job && !canCreate)}
       description={
         <>
+          {job && (
+            <span title={history}>
+              {job.jobName}
+              {others.length > 0 && ` +${others.length}`} ·{" "}
+            </span>
+          )}
           {RESOURCE_KIND_LABEL[resource.kind]}
           {(path ?? resource.detail) && (
             <>
@@ -234,17 +236,13 @@ function CoverageCard({
             title={whyTitle(kept.why, empty)}
             data-kept={resource.elsewhere}
           />
-        ) : covering && resource.lastBackupAt ? (
-          <Status
-            state="success"
-            label={`${covering.jobName} · ${relativeTime(resource.lastBackupAt)}`}
-          />
-        ) : covering ? (
-          // A job that has never landed protects nothing yet: green here said
-          // a thing was safe on the strength of a schedule.
-          <Status tone="warning" label={`${covering.jobName} · no backup yet`} />
-        ) : paused ? (
-          <Status tone="warning" label={`${paused.jobName} is paused`} />
+        ) : reading ? (
+          <span className="flex max-w-40 flex-col items-end" title={history}>
+            <Status tone={reading.tone} label={reading.word} />
+            <span className="max-w-full truncate text-hint text-muted-foreground">
+              {reading.detail}
+            </span>
+          </span>
         ) : canCreate ? (
           <span className="flex shrink-0 items-center gap-3">
             <Status tone="warning" label="not backed up" title={empty} className="max-sm:hidden" />
@@ -275,17 +273,17 @@ function CoverageCard({
  */
 function CoverageCount({
   total,
-  protectedCount,
+  current,
   paused,
 }: {
   total: number
-  protectedCount: number
+  current: number
   paused: number
 }) {
   return (
     <>
-      <span>
-        <span className="font-medium text-foreground">{protectedCount}</span> of {total} protected
+      <span title="A current backup has a matching archive on an active schedule with no overdue or failed run.">
+        <span className="font-medium text-foreground">{current}</span> of {total} current
       </span>
       {paused > 0 && <span className="text-warning"> · {paused} paused</span>}
     </>

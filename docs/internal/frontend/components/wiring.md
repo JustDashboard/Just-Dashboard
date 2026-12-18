@@ -9,7 +9,7 @@ picture said is said in words, rows and facts; what stands on either side of a t
 (`Neighbours`, [List row](list-row.md)). `WireMark`, `WireHost` and `WireNode` stay as marks and
 tiles in lines and rows, and `MonoValue` wherever a mono value wraps.
 
-**Members:** `WireNode`, `WireMark`, `WireHost`, `WirePlaceholder` (`wire/wire.tsx`), `MonoValue` (`wire/mono-value.tsx`), `useMotionHeld` (`wire/use-motion-held.ts`)
+**Members:** `WireNode`, `WireMark`, `WireHost`, `WirePlaceholder` (`wire/wire.tsx`), `MonoValue` (`wire/mono-value.tsx`)
 and `AnimatedBeam` (`ui/animated-beam.tsx`).
 
 ## What went

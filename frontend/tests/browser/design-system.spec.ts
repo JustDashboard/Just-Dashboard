@@ -180,6 +180,8 @@ const SURFACES = [
   "/account/users",
   "/account/workspace",
   "/dashboard/features",
+  "/dashboard/operations",
+  "/dashboard/recovery",
   "/welcome",
   "/remote-desktop",
   "/remote-desktop/new",

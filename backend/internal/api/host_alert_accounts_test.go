@@ -45,12 +45,11 @@ func TestAReadThatFailsIsNotJudgedAndKeepsTheLine(t *testing.T) {
 		t.Fatal("a failed read stored a line")
 	}
 	reads := func(context.Context) (*linuxusers.Snapshot, error) { return accountSnapshot(), nil }
-	if got := s.accountChangeReading(ctx, hostAlertClock, reads); !got.Judged || len(got.Firing) != 0 {
+	if got := s.accountChangeReading(ctx, hostAlertClock, reads); !got.Judged || len(got.Firing) != 0 || !strings.Contains(got.accountBaseline, "ubuntu") {
 		t.Fatalf("got %+v", got)
 	}
-	raw, ok, _ := s.Store.Setting(ctx, accountBaselineSetting)
-	if !ok || !strings.Contains(raw, "ubuntu") {
-		t.Fatalf("stored %q", raw)
+	if _, ok, _ := s.Store.Setting(ctx, accountBaselineSetting); ok {
+		t.Fatal("a reading advanced the baseline before its transition committed")
 	}
 	// A line that does not parse sets a new one rather than failing every pass.
 	if err := s.Store.SetSetting(ctx, accountBaselineSetting, "{not json"); err != nil {
@@ -93,6 +92,13 @@ func TestAnAccountChangeIsToldOnceWithNoRecovery(t *testing.T) {
 	current = accountSnapshot()
 	current.Keys = []string{"ubuntu SHA256:new laptop"}
 	h.now = h.now.Add(time.Minute)
+	rejectAlertQueue(t, h.s, func() {
+		view := h.evaluate(t)
+		raw, ok, err := h.s.Store.Setting(t.Context(), accountBaselineSetting)
+		if err != nil || !ok || strings.Contains(raw, "laptop") || len(h.sent) != 0 || len(view.History) != 0 || len(view.Subjects) != 0 {
+			t.Fatalf("failed enqueue advanced account state: %q, %+v, %v", raw, view, err)
+		}
+	})
 	h.evaluate(t)
 	if len(h.sent) != 1 {
 		t.Fatalf("told %d", len(h.sent))

@@ -85,9 +85,10 @@ type proxyAlertParams struct {
 }
 
 type proxyAlertRule struct {
-	ID     int64            `json:"id"`
-	Kind   string           `json:"kind"`
-	Params proxyAlertParams `json:"params"`
+	revision int64
+	ID       int64            `json:"id"`
+	Kind     string           `json:"kind"`
+	Params   proxyAlertParams `json:"params"`
 	// Channels names the notification channels the rule tells; empty tells
 	// every enabled one.
 	Channels  []int64   `json:"channels"`
@@ -218,6 +219,7 @@ type proxyAlertEvent struct {
 	Label     string    `json:"label"`
 	Event     string    `json:"event"`
 	Detail    string    `json:"detail"`
+	Pending   int       `json:"pending,omitempty"`
 	Delivered int       `json:"delivered"`
 	Failed    int       `json:"failed"`
 	Muted     bool      `json:"muted"`
@@ -248,14 +250,15 @@ type proxyAlertObserver func(ctx context.Context, rules []proxyAlertRule, now ti
 type proxyAlertDeliverer func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error
 
 type proxyAlerts struct {
-	db       *sql.DB
-	observe  proxyAlertObserver
-	deliver  proxyAlertDeliverer
-	channels func(ctx context.Context) ([]deploy.NotificationChannel, error)
-	url      func() string
-	now      func() time.Time
-	interval time.Duration
-	log      *slog.Logger
+	db         *sql.DB
+	dispatcher *deploy.NotificationDispatcher
+	observe    proxyAlertObserver
+	deliver    proxyAlertDeliverer
+	channels   func(ctx context.Context) ([]deploy.NotificationChannel, error)
+	url        func() string
+	now        func() time.Time
+	interval   time.Duration
+	log        *slog.Logger
 
 	// mu keeps a pass on demand and the scheduled one from both telling the
 	// same transition. Rule edits do not take it: a pass can take a minute,
@@ -318,6 +321,9 @@ func (a *proxyAlerts) Evaluate(ctx context.Context) {
 	a.lastPass.Store(now.Unix())
 	_, _ = a.db.ExecContext(context.WithoutCancel(ctx),
 		`DELETE FROM proxy_alert_events WHERE id <= (SELECT id FROM proxy_alert_events ORDER BY id DESC LIMIT 1 OFFSET ?)`, proxyAlertHistory)
+	if len(rules) > 0 {
+		a.dispatcher.DispatchAlerts(ctx)
+	}
 }
 
 // proxyAlertHold is how many passes in a row, and how long, a kind must be
@@ -351,7 +357,21 @@ type proxyAlertStateRow struct {
 }
 
 func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, reading proxyAlertReading, now time.Time) error {
-	rows, err := a.db.QueryContext(ctx, `SELECT subject, level, label, detail, seen, firing_since, notified_at, recovered_at, muted FROM proxy_alert_state WHERE rule_id=?`, rule.ID)
+	base := alertBaseURL(a.url)
+	write := context.WithoutCancel(ctx)
+	tx, err := a.db.BeginTx(write, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var current int
+	if err := tx.QueryRowContext(write, `SELECT 1 FROM proxy_alert_rules WHERE id=? AND revision=? AND enabled=1`,
+		rule.ID, rule.revision).Scan(&current); errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(write, `SELECT subject, level, label, detail, seen, firing_since, notified_at, recovered_at, muted FROM proxy_alert_state WHERE rule_id=?`, rule.ID)
 	if err != nil {
 		return err
 	}
@@ -371,9 +391,6 @@ func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, rea
 		return err
 	}
 
-	// Detached: a transition that was decided must be written even when the
-	// pass ran out of time deciding it, or it would be told twice.
-	write := context.WithoutCancel(ctx)
 	ticks, hold := proxyAlertHold(rule)
 	active := map[string]bool{}
 	told := map[string][]*proxyAlertStateRow{}
@@ -388,7 +405,7 @@ func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, rea
 			// A new episode. A subject muted at any level stays muted at a
 			// level it reaches later.
 			row = &proxyAlertStateRow{subject: f.Subject, level: f.Level, seen: 1, firingSince: now.Unix()}
-			if _, err := a.db.ExecContext(write, `INSERT INTO proxy_alert_state (rule_id, subject, level, label, detail, seen, firing_since, notified_at, recovered_at, muted)
+			if _, err := tx.ExecContext(write, `INSERT INTO proxy_alert_state (rule_id, subject, level, label, detail, seen, firing_since, notified_at, recovered_at, muted)
 				VALUES (?,?,?,?,?,1,?,0,0,(SELECT COALESCE(MAX(muted),0) FROM proxy_alert_state WHERE rule_id=? AND subject=?))
 				ON CONFLICT(rule_id, subject, level) DO UPDATE SET label=excluded.label, detail=excluded.detail, seen=1, firing_since=excluded.firing_since, notified_at=0, recovered_at=0`,
 				rule.ID, f.Subject, f.Level, f.Label, f.Detail, now.Unix(), rule.ID, f.Subject); err != nil {
@@ -396,7 +413,7 @@ func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, rea
 			}
 		} else {
 			row.seen++
-			if _, err := a.db.ExecContext(write, `UPDATE proxy_alert_state SET label=?, detail=?, seen=? WHERE rule_id=? AND subject=? AND level=?`,
+			if _, err := tx.ExecContext(write, `UPDATE proxy_alert_state SET label=?, detail=?, seen=? WHERE rule_id=? AND subject=? AND level=?`,
 				f.Label, f.Detail, row.seen, rule.ID, f.Subject, f.Level); err != nil {
 				return err
 			}
@@ -404,7 +421,7 @@ func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, rea
 		row.label, row.detail = f.Label, f.Detail
 		if row.notifiedAt == 0 && row.seen >= ticks && now.Sub(time.Unix(row.firingSince, 0)) >= hold {
 			row.notifiedAt = now.Unix()
-			if _, err := a.db.ExecContext(write, `UPDATE proxy_alert_state SET notified_at=? WHERE rule_id=? AND subject=? AND level=?`,
+			if _, err := tx.ExecContext(write, `UPDATE proxy_alert_state SET notified_at=? WHERE rule_id=? AND subject=? AND level=?`,
 				now.Unix(), rule.ID, f.Subject, f.Level); err != nil {
 				return err
 			}
@@ -424,7 +441,7 @@ func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, rea
 			recoveredAt = now.Unix()
 			recovered[row.subject] = append(recovered[row.subject], row)
 		}
-		if _, err := a.db.ExecContext(write, `UPDATE proxy_alert_state SET seen=0, firing_since=0, notified_at=0, recovered_at=? WHERE rule_id=? AND subject=? AND level=?`,
+		if _, err := tx.ExecContext(write, `UPDATE proxy_alert_state SET seen=0, firing_since=0, notified_at=0, recovered_at=? WHERE rule_id=? AND subject=? AND level=?`,
 			recoveredAt, rule.ID, row.subject, row.level); err != nil {
 			return err
 		}
@@ -434,7 +451,9 @@ func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, rea
 	// seen at two days is told once, as two days, not as 21, 7 and 3.
 	for _, subject := range sortedKeys(told) {
 		row := mostSevere(told[subject])
-		a.announce(ctx, rule, row, deploy.NotificationEventProxyFiring, row.detail, time.Unix(row.firingSince, 0).UTC())
+		if err := a.record(write, tx, rule, row, deploy.NotificationEventProxyFiring, row.detail, time.Unix(row.firingSince, 0).UTC(), base); err != nil {
+			return err
+		}
 	}
 	for _, subject := range sortedKeys(recovered) {
 		row := mostSevere(recovered[subject])
@@ -442,9 +461,11 @@ func (a *proxyAlerts) evaluateRule(ctx context.Context, rule proxyAlertRule, rea
 		if detail == "" {
 			detail = "No longer found by this rule."
 		}
-		a.announce(ctx, rule, row, deploy.NotificationEventProxyRecovered, detail, now)
+		if err := a.record(write, tx, rule, row, deploy.NotificationEventProxyRecovered, detail, now, base); err != nil {
+			return err
+		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 func sortedKeys(m map[string][]*proxyAlertStateRow) []string {
@@ -466,53 +487,25 @@ func mostSevere(rows []*proxyAlertStateRow) *proxyAlertStateRow {
 	return best
 }
 
-// announce tells the rule's channels, unless the subject is muted, and keeps
-// what happened either way for the history.
-func (a *proxyAlerts) announce(ctx context.Context, rule proxyAlertRule, row *proxyAlertStateRow, event, detail string, since time.Time) {
+func (a *proxyAlerts) record(ctx context.Context, tx *sql.Tx, rule proxyAlertRule, row *proxyAlertStateRow, event, detail string, since time.Time, base string) error {
 	var muted int
-	_ = a.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(muted),0) FROM proxy_alert_state WHERE rule_id=? AND subject=?`, rule.ID, row.subject).Scan(&muted)
-	delivered, failed := 0, 0
-	if muted == 0 {
-		envelope := a.envelope(rule, row, event, detail, since)
-		for _, id := range a.recipients(ctx, rule) {
-			switch err := a.deliver(ctx, id, envelope); {
-			case err == nil:
-				delivered++
-			case errors.Is(err, deploy.ErrHookDisabled):
-				// A paused channel is told nothing, and that is not a failure.
-			default:
-				failed++
-				a.warn(fmt.Sprintf("proxy alert delivery failed for channel %d", id), err)
-			}
-		}
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(muted),0) FROM proxy_alert_state WHERE rule_id=? AND subject=?`,
+		rule.ID, row.subject).Scan(&muted); err != nil {
+		return err
 	}
-	if _, err := a.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO proxy_alert_events (rule_id, kind, subject, level, label, event, detail, delivered, failed, muted, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-		rule.ID, rule.Kind, row.subject, row.level, row.label, event, detail, delivered, failed, muted, a.now().UTC().Unix()); err != nil {
-		a.warn("proxy alert event not recorded", err)
+	res, err := tx.ExecContext(ctx, `INSERT INTO proxy_alert_events (rule_id, kind, subject, level, label, event, detail, muted, created_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, rule.ID, rule.Kind, row.subject, row.level, row.label, event, detail, muted, a.now().Unix())
+	if err != nil || muted != 0 {
+		return err
 	}
-}
-
-// recipients is the rule's channels, or every enabled channel when it names
-// none.
-func (a *proxyAlerts) recipients(ctx context.Context, rule proxyAlertRule) []int64 {
-	if len(rule.Channels) > 0 {
-		return rule.Channels
-	}
-	all, err := a.channels(ctx)
+	id, err := res.LastInsertId()
 	if err != nil {
-		a.warn("notification channels unavailable", err)
-		return nil
+		return err
 	}
-	ids := []int64{}
-	for _, channel := range all {
-		if channel.Enabled {
-			ids = append(ids, channel.ID)
-		}
-	}
-	return ids
+	return a.dispatcher.QueueAlert(ctx, tx, a.envelope(rule, row, event, detail, since, base), rule.Channels, rule.revision, id)
 }
 
-func (a *proxyAlerts) envelope(rule proxyAlertRule, row *proxyAlertStateRow, event, detail string, since time.Time) deploy.NotificationEnvelope {
+func (a *proxyAlerts) envelope(rule proxyAlertRule, row *proxyAlertStateRow, event, detail string, since time.Time, base string) deploy.NotificationEnvelope {
 	envelope := deploy.NotificationEnvelope{
 		Event: event, SentAt: a.now().UTC(),
 		Proxy: &deploy.ProxyAlertEnvelope{
@@ -520,10 +513,8 @@ func (a *proxyAlerts) envelope(rule proxyAlertRule, row *proxyAlertStateRow, eve
 			Label: row.label, Detail: detail, Since: since,
 		},
 	}
-	if a.url != nil {
-		if base := strings.TrimRight(strings.TrimSpace(a.url()), "/"); base != "" {
-			envelope.URL = base + "/proxy"
-		}
+	if base != "" {
+		envelope.URL = base + "/proxy"
 	}
 	return envelope
 }
@@ -533,7 +524,7 @@ func (a *proxyAlerts) envelope(rule proxyAlertRule, row *proxyAlertStateRow, eve
 func (a *proxyAlerts) TestEnvelope() deploy.NotificationEnvelope {
 	row := &proxyAlertStateRow{subject: "/etc/letsencrypt/live/example.com/fullchain.pem", level: "7d", label: "example.com"}
 	envelope := a.envelope(proxyAlertRule{Kind: proxyAlertCertExpiring}, row, deploy.NotificationEventProxyFiring,
-		"6 days left. This is a test from the proxy's Alerts sheet; nothing is expiring.", a.now().UTC())
+		"6 days left. This is a test from the proxy's Alerts sheet; nothing is expiring.", a.now().UTC(), alertBaseURL(a.url))
 	envelope.Proxy.Test = true
 	return envelope
 }
@@ -546,7 +537,7 @@ func (a *proxyAlerts) warn(message string, err error) {
 
 // --- rules ---
 
-const proxyAlertRuleColumns = `id, kind, params, channels, enabled, created_at, updated_at`
+const proxyAlertRuleColumns = `id, kind, params, channels, enabled, revision, created_at, updated_at`
 
 func (a *proxyAlerts) Rules(ctx context.Context, enabledOnly bool) ([]proxyAlertRule, error) {
 	query := `SELECT ` + proxyAlertRuleColumns + ` FROM proxy_alert_rules`
@@ -564,12 +555,14 @@ func (a *proxyAlerts) Rules(ctx context.Context, enabledOnly bool) ([]proxyAlert
 		var params, channels string
 		var enabled int
 		var created, updated int64
-		if err := rows.Scan(&rule.ID, &rule.Kind, &params, &channels, &enabled, &created, &updated); err != nil {
+		if err := rows.Scan(&rule.ID, &rule.Kind, &params, &channels, &enabled, &rule.revision, &created, &updated); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(params), &rule.Params)
 		rule.Channels = []int64{}
-		_ = json.Unmarshal([]byte(channels), &rule.Channels)
+		if err := json.Unmarshal([]byte(channels), &rule.Channels); err != nil {
+			return nil, err
+		}
 		rule.Enabled = enabled == 1
 		rule.CreatedAt, rule.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 		out = append(out, rule)
@@ -651,7 +644,7 @@ func (a *proxyAlerts) UpdateRule(ctx context.Context, id int64, in proxyAlertWri
 	}
 	params, _ := json.Marshal(in.Params)
 	channels, _ := json.Marshal(in.Channels)
-	if _, err := a.db.ExecContext(ctx, `UPDATE proxy_alert_rules SET kind=?, params=?, channels=?, enabled=?, updated_at=? WHERE id=?`,
+	if _, err := a.db.ExecContext(ctx, `UPDATE proxy_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=?`,
 		in.Kind, string(params), string(channels), boolInt(enabled), a.now().UTC().Unix(), id); err != nil {
 		return nil, err
 	}
@@ -697,7 +690,12 @@ func (a *proxyAlerts) DeleteRule(ctx context.Context, id int64) (*proxyAlertRule
 
 // SetMuted mutes or unmutes every level of one subject of one rule.
 func (a *proxyAlerts) SetMuted(ctx context.Context, ruleID int64, subject string, muted bool) error {
-	res, err := a.db.ExecContext(ctx, `UPDATE proxy_alert_state SET muted=? WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE proxy_alert_state SET muted=? WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
 	if err != nil {
 		return err
 	}
@@ -706,9 +704,14 @@ func (a *proxyAlerts) SetMuted(ctx context.Context, ruleID int64, subject string
 	}
 	// A quiet subject that is unmuted has nothing left to keep.
 	if !muted {
-		_, err = a.db.ExecContext(ctx, `DELETE FROM proxy_alert_state WHERE rule_id=? AND subject=? AND firing_since=0`, ruleID, subject)
+		_, err = tx.ExecContext(ctx, `DELETE FROM proxy_alert_state WHERE rule_id=? AND subject=? AND firing_since=0`, ruleID, subject)
+	} else {
+		err = a.dispatcher.CancelMutedAlerts(ctx, tx, "proxy", ruleID, subject)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Subjects lists every subject that is firing, pending or muted, one row per
@@ -772,7 +775,8 @@ func unixTime(seconds int64) *time.Time {
 }
 
 func (a *proxyAlerts) History(ctx context.Context, limit int) ([]proxyAlertEvent, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT id, rule_id, kind, subject, level, label, event, detail, delivered, failed, muted, created_at FROM proxy_alert_events ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := a.db.QueryContext(ctx, `SELECT id, rule_id, kind, subject, level, label, event, detail, delivered, failed, muted, created_at,
+		(SELECT count(*) FROM deploy_alert_outbox WHERE source='proxy' AND history_id=proxy_alert_events.id) FROM proxy_alert_events ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -782,7 +786,7 @@ func (a *proxyAlerts) History(ctx context.Context, limit int) ([]proxyAlertEvent
 		var e proxyAlertEvent
 		var muted int
 		var created int64
-		if err := rows.Scan(&e.ID, &e.RuleID, &e.Kind, &e.Subject, &e.Level, &e.Label, &e.Event, &e.Detail, &e.Delivered, &e.Failed, &muted, &created); err != nil {
+		if err := rows.Scan(&e.ID, &e.RuleID, &e.Kind, &e.Subject, &e.Level, &e.Label, &e.Event, &e.Detail, &e.Delivered, &e.Failed, &muted, &created, &e.Pending); err != nil {
 			return nil, err
 		}
 		e.Muted = muted == 1
@@ -801,11 +805,12 @@ func (s *Server) newProxyAlerts() *proxyAlerts {
 		deliver: func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error {
 			return s.modules.deployAutomation.DeliverNotification(ctx, nil, channelID, envelope)
 		},
-		channels: s.modules.deployAutomation.ListNotificationChannels,
-		url:      s.dashboardEndpoint,
-		now:      time.Now,
-		interval: proxyAlertInterval,
-		log:      s.Log,
+		dispatcher: s.modules.notifications,
+		channels:   s.modules.deployAutomation.ListNotificationChannels,
+		url:        s.dashboardEndpoint,
+		now:        time.Now,
+		interval:   proxyAlertInterval,
+		log:        s.Log,
 	}
 }
 

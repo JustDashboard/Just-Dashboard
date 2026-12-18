@@ -75,7 +75,7 @@ the same images, so the build requirements above apply to all three.
 
 Choose how to connect privately.
 
-- **Tailscale (default):** the machine stays invisible to the internet and the dashboard answers at
+- **Tailscale (default):** the dashboard answers privately at an address like
   `https://your-box.tailnet-name.ts.net:8443` with a real certificate.
 - **SSH tunnel (fallback):** the dashboard is served on loopback only.
 - It generates the master key and a first password, builds the stack and prints how to get in.
@@ -93,10 +93,42 @@ just-dashboard.com account](linking-and-usage.md#linking-to-just-dashboardcom). 
 (default `observe`). The install finishes whether or not the link is approved, and
 `JD_ACCOUNT_LINK=false` removes the question altogether.
 
+### Installing alongside existing services
+
+You can install Just Dashboard on a server that already runs two Compose projects and Nginx
+Proxy Manager ([issue #785](https://github.com/JustDashboard/Just-Dashboard/issues/785)).
+Leave both projects running and keep Nginx Proxy Manager serving your sites on TCP 80 and 443.
+Use a separate checkout for the dashboard and leave its Compose project name,
+`just-dashboard`, available for its own stack.
+
+The dashboard’s private Caddy listens on `JD_PORT`. A fresh install tries **8443** and moves
+up if it detects a listener there. Use the address or SSH tunnel command the installer prints.
+The backend and frontend use separate loopback ports. Keep the dashboard off the public proxy.
+Installing it does not move sites, certificates or DNS records.
+
+**Public apps** are a separate decision. The automatic public Caddy for deployments needs
+available TCP ports 80 and 443 or a compatible existing Docker Caddy. It cannot share those
+bindings with Nginx Proxy Manager. Keep managing your existing routes there until you plan a
+cutover. Check **Proxy & TLS → Ports** and review the Compose files first. Deploying a project
+from those files starts a separate copy, so check fixed container names, port bindings and
+writable volumes before starting one.
+
 ### First sign-in and later changes
 
 Press **Continue** to accept the starting workspace or choose individual extras. A project count,
-database count or nginx indicator is a suggestion. It never turns a feature on by itself.
+saved connection count or nginx indicator is a suggestion. It never turns a feature on by itself.
+
+On first sign-in, operators can also open **Found on this server** (or **Check existing services**
+if no other containers have been found yet). Review containers, Compose projects, detected
+databases including ones with no saved connection, proxy software and occupied ports. A partial
+reading lists what could not be checked. Retry it or carry on. A port in use says nothing about
+who can reach it.
+
+Choose a page to open after setup. For example, choose **Compose projects** to inspect the
+two projects in Docker, or **Occupied ports** to see which services hold the ports. **Back**
+keeps your workspace choices. **Open** saves those choices and takes you to the selected page,
+even if you left it out of your sidebar. The review never imports a stack, connects a database
+or changes a service. Read-only accounts go straight through the workspace question.
 
 **Settings → Features → My workspace** changes your sidebar, Overview and tabs. On a shorter sidebar
 you can also use **Add features**. **More pages** and **More tabs** reveal secondary views. Search and

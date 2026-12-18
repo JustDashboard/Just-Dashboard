@@ -156,7 +156,7 @@ export function VolumesPage() {
     return map
   }, [coverage.data])
 
-  // A remembered "Not backed up" waits for the coverage it filters by rather
+  // A remembered "No current backup" waits for the coverage it filters by rather
   // than drawing an empty list until the Backups page answers.
   const loaded = list.data !== undefined
   const failed = !loaded && list.error !== undefined
@@ -383,7 +383,7 @@ export function VolumesPage() {
                 <Fact className="numeric max-sm:hidden">{mounted} mounted</Fact>
                 {coverage.data && (
                   <Fact className="numeric max-sm:hidden">
-                    {covered} of {coverable} backed up
+                    {covered} of {coverable} backups current
                   </Fact>
                 )}
               </>

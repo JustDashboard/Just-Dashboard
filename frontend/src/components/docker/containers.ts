@@ -563,9 +563,6 @@ export function groupByOwner(
 
 export type BulkAction = "start" | "stop" | "restart" | "remove"
 
-/** The verbs in the order the bar offers them. */
-export const BULK_ACTIONS: readonly BulkAction[] = ["start", "restart", "stop", "remove"]
-
 /** Each verb as it is said once done, for the toast and the bar's count. */
 export const BULK_DONE: Record<BulkAction, string> = {
   start: "started",

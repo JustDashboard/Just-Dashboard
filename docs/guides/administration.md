@@ -60,6 +60,19 @@ creates a new credential for your account; copy it into your tool and check it w
 **Revoked or expired** history. An administrator can use **Delete record** there to remove inactive
 metadata; the audit trail is kept. A key's secret is shown only once.
 
+## Check whether an alert arrived
+
+Open **Deployments → Notifications** and choose a channel to see its attempts and next retry.
+Host, database and proxy alert histories also count how many channels are still pending. Automatic
+alerts, including traffic alerts, survive a dashboard restart. Each failed channel gets up to two
+retries, after one minute and then five minutes. No new attempt starts after 30 minutes. **Send test**
+always sends once.
+
+A channel with a recorded success gets no retry. If the provider accepted a message but its reply was
+lost, that channel may receive a duplicate. Editing or pausing a channel or rule stops its outstanding
+alerts. Muting a subject stops pending messages for it, even if you unmute it later. A message already
+on its way can still arrive.
+
 ## Hear when the server goes offline
 
 A server that has lost power or its network connection cannot send its own alert. **Server heartbeat**
@@ -147,13 +160,14 @@ commits of your own, shows the commit it was built from after the version: `0.8.
 Version page and in `jd version`, where a release shows `0.8.5`. Quote the whole of it when you report
 a problem.
 
-Before an update builds anything, the dashboard copies its own database to
+Before an update builds anything, the dashboard tries to copy its own database to
 `/var/lib/just-dashboard/pre-update/`, as `vpsd-<the version you were on>-<when>.db`, and keeps the
 newest two. If the new version does not come up the update goes back to the previous one by itself; it
 puts back the code and the images, and leaves the database as it is, because the previous version can
-read it. The copy is for the case where the data itself is wrong afterwards. The update's transcript and
-the message of a failed update both give its path. To put it back, from the directory you installed
-into:
+read it. The copy is for the case where the data itself is wrong afterwards. The Version page and
+the update transcript show the path when the copy succeeds. If the copy fails, the update continues.
+The Version page warns you and gives the reason even if the update succeeds. Check your independent
+backups before attempting data recovery. To put back an existing copy, from the installation directory:
 
 ```bash
 sudo docker compose stop backend
@@ -284,6 +298,13 @@ Docker's image and build-cache cleanup, old backups) and the reserve is written 
 about 256 MB is free. The container stays "healthy" throughout on purpose: restarting the dashboard, or
 rolling back an update, would not empty a disk.
 
+## When Overview warns about backup schedules
+
+If **Backup schedules may be out of date** appears, the dashboard could not read the saved schedules.
+It checks again every 30 seconds. A saved change still stands. If **A backup schedule is invalid**
+appears, check the backend log for the job id and edit that job in **Backups**. In either case, check
+the run history. The dashboard does not replay missed runs. Use **Run now** if a copy is due.
+
 ## When the dashboard itself is slow or large
 
 An administrator can ask the dashboard what its own process is using, with an API key of theirs
@@ -326,11 +347,40 @@ Either way, databases the dashboard created, proxy sites, firewall rules, WireGu
 settings are left as they are, and so is the checkout. The page follows the uninstall until the
 dashboard stops; the whole transcript is in `/var/log/just-dashboard-uninstall.log`.
 
+## When a backup pauses containers
+
+A backup can briefly pause a container while copying its files. The dashboard leaves a container
+you had already paused alone. A second job needing the same container fails if the first still has
+it paused. Let the first job finish before retrying. Avoid changing the pause yourself during a run.
+
+If the backend restarts, it checks the original container by its full Docker ID. A failed resume
+appears in the run log and the dashboard retries every minute. If the dashboard lost Docker's
+reply to a pause request, it cannot tell who paused the container and leaves it paused. Check the
+ID in the run log against Docker and check with anyone else who uses the server. Resume it manually
+only if it should be running. The dashboard clears the outstanding check when it sees that the
+pause has ended. Run the backup again to get a complete archive.
+
+## Check recovery readiness
+
+Open **Settings → Recovery** as an administrator. Follow the urgent items first. Check the archive
+for the dashboard itself and use the link to a specific run to review its restore test. Review the
+server alerts and check any resources missing from discovery before relying on the list.
+
+The page can show a remote destination and the time a backup key was exported. Check separately that
+a usable copy and the right keys are somewhere you can reach if this server fails. Test a restore on
+an isolated machine. A pass for one archive does not establish that later archives can be restored.
+
 ## Backing it up
 
 The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-dashboard`). Back up
 that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone will not restore. The
 Backups page lists the dashboard itself under Coverage and writes that job for you.
+
+The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
+Coverage marks a filtered file job as **filtered job** because the manifest alone cannot prove a
+complete copy of the folder. Open the job to check its runs and inspect the archive for `vpsd.db` and
+`requests.db`. For any resource, **restore verified** means the displayed archive passed the job's
+current recovery check. A newer backup needs its own test.
 
 To put the dashboard's own data back, onto the same server or a new one:
 

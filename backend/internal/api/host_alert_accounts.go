@@ -44,9 +44,8 @@ func accountChangeFindings(before *accountBaseline, after *linuxusers.Snapshot, 
 	return reading
 }
 
-// accountChangeReading is one pass: read the host, judge it against the stored
-// reading and store the new one. A pass that cannot store is not judged, or the
-// next would tell the same changes again.
+// Keep the next baseline on the reading until every rule sharing it has
+// queued its changes. Saving it first would hide a change after a crash.
 func (s *Server) accountChangeReading(
 	ctx context.Context, now time.Time,
 	read func(context.Context) (*linuxusers.Snapshot, error),
@@ -72,8 +71,6 @@ func (s *Server) accountChangeReading(
 	if err != nil {
 		return unjudgedHostAlert("The reading of the host's accounts could not be kept.")
 	}
-	if err := s.Store.SetSetting(ctx, accountBaselineSetting, string(encoded)); err != nil {
-		return unjudgedHostAlert("The reading of the host's accounts could not be kept.")
-	}
+	reading.accountBaseline = string(encoded)
 	return reading
 }

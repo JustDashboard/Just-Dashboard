@@ -272,3 +272,20 @@ func TestDatabaseDumpAdditionHandlesJobDeletedDuringValidation(t *testing.T) {
 		t.Fatalf("job deleted during validation returned %v", err)
 	}
 }
+
+func TestRetargetPartnerCannotCommitOnlyTheDestination(t *testing.T) {
+	s, _, job := partnerFixture(t)
+	if _, err := s.st.DB.Exec(`CREATE TRIGGER refuse_name BEFORE UPDATE OF peer_name ON backup_jobs
+		BEGIN SELECT RAISE(ABORT, 'failed to rename'); END`); err != nil {
+		t.Fatal(err)
+	}
+	moved := job.Target
+	moved.Host = "100.101.9.9"
+	if _, err := s.RetargetPartner(t.Context(), job.ID, moved, nil, "other"); err == nil {
+		t.Fatal("accepted a failed partner rename")
+	}
+	saved, err := s.Get(t.Context(), job.ID)
+	if err != nil || saved.Target != job.Target || saved.Revision != job.Revision {
+		t.Fatalf("refused retarget left a changed job: %+v, %v", saved, err)
+	}
+}

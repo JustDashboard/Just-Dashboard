@@ -615,8 +615,16 @@ func realAlerts(t *testing.T, s *Server) (secrets []string) {
 		}
 		for _, f := range reading.Firing {
 			st := hostAlertState{Subject: f.Subject, Label: f.Label, Detail: f.Detail, FiringSince: now.Unix(), NotifiedAt: now.Unix()}
-			if ok, err := s.modules.hostAlerts.writeState(ctx, *rule, st); err != nil || !ok {
+			tx, err := s.Store.DB.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := writeHostAlertState(ctx, tx, *rule, st); err != nil || !ok {
+				tx.Rollback()
 				t.Fatalf("%s: state not stored: %v %v", kind, ok, err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
 			}
 		}
 	}

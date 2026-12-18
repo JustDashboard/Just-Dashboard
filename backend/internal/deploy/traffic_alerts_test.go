@@ -2,7 +2,9 @@ package deploy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -38,11 +40,21 @@ func (c *cannedRecord) Window(_ context.Context, route string, _ accesslog.Filte
 	}, nil
 }
 
-type deliveries struct{ sent []NotificationEnvelope }
-
-func (d *deliveries) deliver(_ context.Context, _ int64, envelope NotificationEnvelope) error {
-	d.sent = append(d.sent, envelope)
-	return nil
+func trafficTestDispatcher(t *testing.T, store *AutomationStore) (*NotificationDispatcher, func() []NotificationEnvelope) {
+	t.Helper()
+	transport := &rewriteTransport{server: okServer(t)}
+	dispatcher := NewNotificationDispatcher(store, nil, nil, nil).WithHTTPClient(&http.Client{Transport: transport})
+	return dispatcher, func() []NotificationEnvelope {
+		var sent []NotificationEnvelope
+		for _, request := range transport.recorded() {
+			var envelope NotificationEnvelope
+			if err := json.Unmarshal([]byte(request.Body), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			sent = append(sent, envelope)
+		}
+		return sent
+	}
 }
 
 func TestTrafficAlertValidation(t *testing.T) {
@@ -119,11 +131,11 @@ func TestTrafficAlertFiresOnceAndRecoversOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	record := &cannedRecord{exists: true, held: 100, total: 100, rate: 0.05}
-	sent := &deliveries{}
+	dispatcher, received := trafficTestDispatcher(t, f.automation)
 	names := func(context.Context, int64, int64) (string, string, string) {
 		return "api", "production", "https://dash/deploy/1/logs"
 	}
-	evaluator := NewTrafficAlertEvaluator(f.automation, record, sent.deliver, names, nil)
+	evaluator := NewTrafficAlertEvaluator(f.automation, record, dispatcher, names, nil)
 	now := time.Date(2026, 9, 19, 3, 12, 0, 0, time.UTC)
 	evaluator.now = func() time.Time { return now }
 
@@ -134,20 +146,20 @@ func TestTrafficAlertFiresOnceAndRecoversOnce(t *testing.T) {
 	if !strings.HasSuffix(record.asked[0], "-"+itoa(f.environmentID)+".conf") {
 		t.Fatalf("asked %q, want the environment's own route", record.asked[0])
 	}
-	if len(sent.sent) != 1 || sent.sent[0].Event != NotificationEventTrafficFiring || sent.sent[0].Alert == nil || sent.sent[0].Alert.Observed != 5 {
-		t.Fatalf("firing delivery = %+v", sent.sent)
+	if len(received()) != 1 || received()[0].Event != NotificationEventTrafficFiring || received()[0].Alert == nil || received()[0].Alert.Observed != 5 {
+		t.Fatalf("firing delivery = %+v", received())
 	}
 	// The link opens the requests at the minute the rule fired, not at
 	// whatever "the last hour" is by the time somebody reads the message.
-	if sent.sent[0].ProjectName != "api" || sent.sent[0].URL != "https://dash/deploy/1/logs?moment=2026-09-19T03%3A12%3A00Z&view=requests" {
-		t.Fatalf("names not carried: %+v", sent.sent[0])
+	if received()[0].ProjectName != "api" || received()[0].URL != "https://dash/deploy/1/logs?moment=2026-09-19T03%3A12%3A00Z&view=requests" {
+		t.Fatalf("names not carried: %+v", received()[0])
 	}
 
 	// Still crossed a minute later: one message, not sixty.
 	now = now.Add(time.Minute)
 	out = evaluator.Evaluate(ctx)
-	if out[0].Changed || len(sent.sent) != 1 {
-		t.Fatalf("second pass re-announced: %+v deliveries %d", out, len(sent.sent))
+	if out[0].Changed || len(received()) != 1 {
+		t.Fatalf("second pass re-announced: %+v deliveries %d", out, len(received()))
 	}
 	stored, _ := f.automation.ListTrafficAlerts(ctx, f.projectID)
 	if stored[0].State != trafficAlertStateFiring || stored[0].StateSince == nil || !stored[0].StateSince.Equal(now.Add(-time.Minute)) || stored[0].Observed != 5 {
@@ -158,8 +170,8 @@ func TestTrafficAlertFiresOnceAndRecoversOnce(t *testing.T) {
 	record.rate = 0.002
 	now = now.Add(time.Minute)
 	out = evaluator.Evaluate(ctx)
-	if !out[0].Changed || out[0].Firing || len(sent.sent) != 2 || sent.sent[1].Event != NotificationEventTrafficRecovered {
-		t.Fatalf("recovery pass = %+v deliveries %+v", out, sent.sent)
+	if !out[0].Changed || out[0].Firing || len(received()) != 2 || received()[1].Event != NotificationEventTrafficRecovered {
+		t.Fatalf("recovery pass = %+v deliveries %+v", out, received())
 	}
 	stored, _ = f.automation.ListTrafficAlerts(ctx, f.projectID)
 	if stored[0].State != trafficAlertStateOK {
@@ -179,33 +191,33 @@ func TestTrafficAlertSilenceAndLatencyAndUnjudgeable(t *testing.T) {
 	if _, _, err := f.automation.CreateNotificationChannel(ctx, NotificationWrite{Name: "ops", URL: "https://hooks.example.test/ops", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	sent := &deliveries{}
+	dispatcher, received := trafficTestDispatcher(t, f.automation)
 
 	// A route nobody has ever reached is new, not silent; and nginx's record
 	// has no durations, so a latency rule over it has nothing to say.
 	fresh := &cannedRecord{exists: true, held: 0, total: 0}
-	evaluator := NewTrafficAlertEvaluator(f.automation, fresh, sent.deliver, nil, nil)
+	evaluator := NewTrafficAlertEvaluator(f.automation, fresh, dispatcher, nil, nil)
 	out := evaluator.Evaluate(ctx)
-	if len(out) != 2 || out[0].Skipped == "" || out[1].Skipped == "" || len(sent.sent) != 0 {
+	if len(out) != 2 || out[0].Skipped == "" || out[1].Skipped == "" || len(received()) != 0 {
 		t.Fatalf("fresh record judged: %+v", out)
 	}
 	// No record at all is skipped too.
 	none := &cannedRecord{exists: false}
-	if out := NewTrafficAlertEvaluator(f.automation, none, sent.deliver, nil, nil).Evaluate(ctx); out[0].Skipped != "no record yet" {
+	if out := NewTrafficAlertEvaluator(f.automation, none, dispatcher, nil, nil).Evaluate(ctx); out[0].Skipped != "no record yet" {
 		t.Fatalf("absent record: %+v", out)
 	}
 
 	// A busy site that went quiet is silent; a slow site is slow.
 	slow := 900.0
 	quiet := &cannedRecord{exists: true, held: 5000, total: 0, p95: &slow}
-	out = NewTrafficAlertEvaluator(f.automation, quiet, sent.deliver, nil, nil).Evaluate(ctx)
-	if !out[0].Firing || !out[1].Firing || len(sent.sent) != 2 {
-		t.Fatalf("quiet+slow = %+v deliveries %d", out, len(sent.sent))
+	out = NewTrafficAlertEvaluator(f.automation, quiet, dispatcher, nil, nil).Evaluate(ctx)
+	if !out[0].Firing || !out[1].Firing || len(received()) != 2 {
+		t.Fatalf("quiet+slow = %+v deliveries %d", out, len(received()))
 	}
 	// An unreadable record changes nothing and announces nothing.
 	broken := &cannedRecord{err: errors.New("docker exec: gone")}
-	out = NewTrafficAlertEvaluator(f.automation, broken, sent.deliver, nil, nil).Evaluate(ctx)
-	if out[0].Skipped != "record unreadable" || len(sent.sent) != 2 {
+	out = NewTrafficAlertEvaluator(f.automation, broken, dispatcher, nil, nil).Evaluate(ctx)
+	if out[0].Skipped != "record unreadable" || len(received()) != 2 {
 		t.Fatalf("broken record = %+v", out)
 	}
 }

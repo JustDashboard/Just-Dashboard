@@ -675,7 +675,7 @@ function BackupWord({ backup, short }: { backup: Backup; short?: boolean }) {
       </span>
     )
   }
-  const jobs = backup.jobs.map((j) => j.name).join(", ")
+  const jobs = backup.jobs.map((j) => j.jobName).join(", ")
   if (backup.state === "protected") {
     const when = backup.lastAt ? `backed up ${relativeTime(backup.lastAt)}` : "backup never ran"
     return (
@@ -688,10 +688,10 @@ function BackupWord({ backup, short }: { backup: Backup; short?: boolean }) {
       </span>
     )
   }
-  if (backup.state === "paused") {
+  if (backup.state === "configured" || backup.state === "paused") {
     return (
       <span className="truncate text-warning" title={jobs}>
-        backup paused
+        {backup.word ?? "backup paused"}
       </span>
     )
   }

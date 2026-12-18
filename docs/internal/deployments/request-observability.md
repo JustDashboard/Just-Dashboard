@@ -468,7 +468,9 @@ holds none for the window — at least five minutes, or a quiet minute is an out
 an hour is one message, not sixty. A route with no record is new, not silent, and is skipped; a
 latency rule over nginx's duration-less record has nothing to say and is skipped; an unreadable record
 changes nothing. The state, the reading and when it entered the state are written back so the page
-can say "firing since 03:12, 4.2%" without waiting a minute.
+can say "firing since 03:12, 4.2%" without waiting a minute. A write checks the rule's revision and
+previous state and commits the transition with its [channel deliveries](notifications.md#alert-delivery).
+The test action sends once and leaves the rule and its queue alone.
 
 Delivery is the notification channels' own: the two events are rendered by `renderTrafficAlert` into
 the same provider payloads a run's outcome takes (every chat, push and e-mail kind; a webhook gets the

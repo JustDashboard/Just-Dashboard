@@ -61,6 +61,7 @@ export type DbAlertEvent = {
   event: "fired" | "recovered"
   detail: string
   delivered: number
+  pending?: number
   failed: number
   /** Why nobody was told: the cooldown, or a rule that tells only firings. */
   kept?: "cooldown" | "recovery"

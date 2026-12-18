@@ -1,3 +1,5 @@
+import { comparisonAddress, comparisonHref } from "@/components/deploy/comparison-address"
+
 /**
  * Where a browser the shell sent to sign in comes back to afterwards: the page it asked for.
  *
@@ -14,11 +16,12 @@
  *  - the path is this origin's, plain (no scheme, no `//`, no backslash, no dot segment, nothing
  *    encoded that would be a separator once decoded), and its first segment is one of the pages
  *    behind the sign-in, so it can never be `/api/…`, a download, `/login` itself or another host;
- *  - of the query, only the keys in `KEPT_QUERY` survive, each only on the pages where it chooses
+ *  - of the query, only specific read-only views survive, each only on the pages where it chooses
  *    what is shown and nothing else: a tab anywhere, a log source on Logs, a system on the server
- *    map. Every key that fills a field in, opens a dialog or seeds a command (`sql`, `url`,
- *    `create`, `path`, and `source` on Backups, where it opens a job form on a path) is dropped,
- *    so a link cannot put its own text in front of someone who has just typed a password;
+ *    map, a release comparison or the request window from a traffic alert. Keys that fill a
+ *    field, open a dialog or seed a command (`sql`, `url`, `create`, `path`, and `source` on
+ *    Backups, where it opens a job form on a path) are dropped, so a link cannot put its own
+ *    text in front of someone who has just typed a password;
  *  - the hub's Connect door keeps `connect`, as before, where it is still only a suggestion
  *    (`connectTarget` in `lib/hub-link.ts`, protocol §8.1);
  *  - the fragment is dropped.
@@ -108,7 +111,31 @@ export function returnAfterSignIn(path: string | null | undefined): string | und
   if (!SIGNED_IN_SECTIONS.includes(segments[0])) return undefined
   if (!segments.every((segment) => plainSegment(segment) !== undefined)) return undefined
 
+  // Deployment links name one piece of evidence. Validate the whole selection on its own
+  // page so a key like "from" can never prefill an unrelated form.
+  const comparison = /^\/deploy\/([1-9]\d*)\/deployments\/compare$/.exec(pathname)
+  if (comparison) {
+    const pair = comparisonAddress(comparison[1], url.searchParams)
+    return pair ? comparisonHref(pair) : pathname
+  }
+
   const kept: string[] = []
+  const logs = /^\/deploy\/([1-9]\d*)\/logs$/.exec(pathname)
+  if (logs && Number.isSafeInteger(Number(logs[1]))) {
+    const views = url.searchParams.getAll("view")
+    const moments = url.searchParams.getAll("moment")
+    const moment = moments[0]
+    // requestsAt emits UTC to the second. Round-trip to reject dates that Date normalizes.
+    if (
+      views.length === 1 &&
+      views[0] === "requests" &&
+      moments.length === 1 &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(moment) &&
+      new Date(moment).toJSON() === moment.replace("Z", ".000Z")
+    ) {
+      kept.push("view=requests", `moment=${encodeURIComponent(moment)}`)
+    }
+  }
   for (const [key, here] of Object.entries(KEPT_QUERY)) {
     if (!here(pathname, segments[0])) continue
     const value = url.searchParams.get(key)?.trim()

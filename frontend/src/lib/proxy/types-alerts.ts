@@ -66,6 +66,7 @@ export type ProxyAlertEvent = {
   event: "proxy.alert.firing" | "proxy.alert.recovered"
   detail: string
   delivered: number
+  pending?: number
   failed: number
   muted: boolean
   createdAt: string

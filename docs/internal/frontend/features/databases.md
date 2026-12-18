@@ -108,7 +108,7 @@ as cards of one height, with when this server last read the database and the cha
 the head's line (`ops/alerts-rows.tsx`: the kind's tile, the rule's name over its condition, and
 where it stands in a column of its own with the reading against its line as a small mark; the status
 opens what the server read, the card opens the rule's form) and what was
-told lately; an administrator adds a rule for this database or every database from a sheet of the
+told lately, with channels reached, pending and failed. An administrator adds a rule for this database or every database from a sheet of the
 kinds its engine can be watched for (server down, disk, connections, replication, a backup failed or
 missed), with its line, how long it must hold, a cooldown and whether its recovery is told, and
 sends a test from the rule's menu. Settings is a group of pages in the rail, as a project's are

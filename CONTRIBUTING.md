@@ -81,6 +81,9 @@ never into `docs/audits/`.
   frontend's `package.json`, lock and build configuration each pick the packages or specs they reach,
   and a JSON file under `frontend/src` runs `bun test src` (the script's header has the rules, and
   `JD_TEST_CHANGED_PLAN=1` prints the picking alone).
+  The local browser test selector reads the frontend TypeScript imports once per diff and follows
+  them back to the pages that use each changed file. Run `python3 scripts/test_test_changed.py`
+  to check selection, including relative imports, cycles and changes that reach several sections.
   A new worktree has no `tsconfig.tsbuildinfo`, and a cold type-check is three minutes and 2.4 GB, so
   the script starts it from the copy the last passing check left in the git directory the clone's
   worktrees share (`jd-cache/`). Do not
@@ -693,6 +696,9 @@ never into `docs/audits/`.
   changes to the engine, run observers, notifications, runtime limits or health-gate diagnostics.
 - Notification channels (Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover,
   e-mail, signed webhook) and commit statuses are covered by component tests with fake providers.
+  For automatic alerts, run `go test -race ./internal/api ./internal/deploy -run TestAlertDelivery -count=1`
+  from `backend/`. The tests use temporary stores and loopback webhooks, including a failed recipient
+  beside a successful one and restarts on both sides of the first dispatch.
   Commit statuses and preview comments on GitLab, Gitea and Forgejo also run against the real servers:
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveForgesReceiveStatusesAndOneCommentPerPreview -count=1 -v`
   starts Gitea and Forgejo; add `JD_FORGE_LIVE_GITLAB=1` (and `-timeout 25m`) for GitLab, which takes

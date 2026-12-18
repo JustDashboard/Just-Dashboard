@@ -48,7 +48,9 @@ files that are not source: the installer, the scripts, the compose file, `deploy
 the Dockerfiles run the `scripts/test_*.py` that name them, a non-Go file under `backend/` runs its
 package, and `go.mod` runs the packages its changed modules reach, which is every package when the
 toolchain line moves. The Go picking for files that are not Go is `scripts/ci-plan.py`'s own, imported,
-so the local gate and the workflow's plan cannot drift apart again.
+so the local gate and the workflow's plan cannot drift apart again. For browser selection the local
+script indexes TypeScript imports in one pass over the frontend, then walks that index separately
+from each changed source. A shared module and a page changed together keep their own selections.
 
 In CI the same script deals the browser specs a change reaches into jobs. A spec weighs the tests it
 really runs, read from its source: a test written once in a loop counts for every item of the loop's

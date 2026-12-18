@@ -65,7 +65,15 @@ const resources = {
         excludes: ["/var/lib/just-dashboard/staging"],
         sqlitePaths: ["/var/lib/just-dashboard/vpsd.db"],
       },
-      coveredBy: [{ jobId: 5, jobName: "Application backup", enabled: true }],
+      coveredBy: [
+        {
+          jobId: 5,
+          jobName: "Application backup",
+          enabled: true,
+          state: "backed_up",
+          lastBackupAt: now,
+        },
+      ],
       protected: true,
       lastBackupAt: now,
     },
@@ -542,9 +550,8 @@ test("coverage lists what the server has and writes a job for an unprotected vol
 }) => {
   const api = await mockBackups(page, true)
   await page.goto("/backups")
-  // What is not covered is the coverage list's to say, under its meter; the
-  // attention list is for jobs that failed or went quiet.
-  await expect(page.getByText("1 of 2 protected", { exact: true })).toBeVisible()
+  // The Coverage head counts the current backup of the dashboard.
+  await expect(page.getByText("1 of 2 current", { exact: true })).toBeVisible()
   await expect(page.getByText("shop_data", { exact: true })).toBeVisible()
   await expect(page.getByText("shop_data has no backup", { exact: true })).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)

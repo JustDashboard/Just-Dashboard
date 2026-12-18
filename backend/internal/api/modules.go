@@ -240,6 +240,7 @@ type moduleSet struct {
 	deployChecker    *deploy.DeploymentChecker
 	deployArtifacts  *deploy.ArtifactBuilder
 	deployAutomation *deploy.AutomationStore
+	notifications    *deploy.NotificationDispatcher
 	deploySchedule   *deploy.AutomationScheduler
 	deployGit        *deploy.GitWatcher
 	deployDatabases  *deploymentDatabaseNetworks
@@ -487,7 +488,7 @@ func (s *Server) initModules() {
 		backupStaging, s.Log).
 		WithRecoveryChecker(&backupRecoveryChecker{server: s}).
 		WithDatabaseDumper(databaseDumper).
-		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, own: s.dashboardsOwnContainers}).
+		WithContainerPauser(&backupContainerPauser{docker: s.modules.docker, audit: s.Audit, own: s.dashboardsOwnContainers}).
 		WithVolumeProvisioner(&backupVolumeProvisioner{docker: s.modules.docker}).
 		WithSQLiteSnapshotter(func(ctx context.Context, source, directory string) (string, error) {
 			dump, err := dbx.Dump(ctx, dbx.DriverSQLite, source, "", directory)
@@ -649,15 +650,14 @@ func (s *Server) initModules() {
 		// lease that held every image back, so retention gets a pass.
 		s.modules.releaseImages,
 	)
+	s.modules.notifications = notifications
 	s.modules.deploySchedule = deploy.NewAutomationScheduler(s.modules.deployAutomation, s.dispatchDeploymentSchedule).
-		WithSweep(notifications.RetryFailedDeliveries)
+		WithSweep(notifications.RetryFailedDeliveries).
+		WithSweep(notifications.DispatchAlerts)
 	// Alerts reach the same channels a deployment's own outcome does, through
 	// the same delivery, with two more events those channels can carry.
 	s.modules.trafficAlerts = deploy.NewTrafficAlertEvaluator(
-		s.modules.deployAutomation, s.modules.requests,
-		func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error {
-			return s.modules.deployAutomation.DeliverNotification(ctx, nil, channelID, envelope)
-		},
+		s.modules.deployAutomation, s.modules.requests, notifications,
 		s.trafficAlertNames, s.Log)
 	// The windows read the same record the traffic alerts do, and ask for
 	// a rollback through the same enqueue an operator's press takes.

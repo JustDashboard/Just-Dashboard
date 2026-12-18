@@ -67,7 +67,7 @@ class SpecSelectionTest(unittest.TestCase):
 SECTION_PROBE = (
     'eval "$(sed -n "/^pages_of() {/,/^}/p; /^address_of() {/,/^}/p; '
     '/^home_section() {/,/^}/p; /^pages_under() {/,/^}/p; /^normalise() {/,/^}/p" "$1")"\n'
-    'mapfile -t reached < <(pages_of "$2")\n'
+    'mapfile -t reached < <(pages_of "$2" | cut -f2)\n'
     'home=$(home_section "$2")\n'
     'if [ -n "$home" ]; then pages_under "$home" "${reached[@]}"; fi\n'
 )
@@ -125,6 +125,23 @@ class SectionSelectionTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return sorted(result.stdout.splitlines())
+
+    def test_a_batch_keeps_each_sources_own_pages_even_through_a_cycle(self):
+        grid = self.root / "frontend/src/components/database/grid"
+        with (grid / "values.ts").open("a") as f:
+            f.write('import { Row } from "./grid-row"\n')
+        paths = ["frontend/src/components/database/" + name for name in
+                 ("grid/values.ts", "kit/values.ts", "grid/unused.ts")]
+        result = subprocess.run(
+            ["bash", "-c", 'eval "$(sed -n \'/^pages_of() {/,/^}/p\' "$1")"; shift; pages_of "$@"',
+             "probe", str(SCRIPT), *paths],
+            cwd=self.root, capture_output=True, text=True, check=True,
+        )
+        data = "frontend/src/app/(dashboard)/databases/[id]/data/page.tsx"
+        query = "frontend/src/app/(dashboard)/databases/[id]/query/page.tsx"
+        self.assertCountEqual(result.stdout.splitlines(), [
+            paths[0] + "\t" + data, paths[0] + "\t" + query, paths[1] + "\t" + query,
+        ])
 
     def test_a_section_module_the_shell_reads_keeps_its_own_pages(self):
         self.assertEqual(

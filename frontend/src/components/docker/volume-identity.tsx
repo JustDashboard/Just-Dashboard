@@ -182,11 +182,11 @@ function backupFact(backup: Backup) {
       title={
         backup.state === "none"
           ? emptyMountpointWhy(backup.emptyBy)
-          : backup.jobs.map((job) => job.name).join(", ") || undefined
+          : backup.jobs.map((job) => job.jobName).join(", ") || undefined
       }
       className={cn(
         backup.state === "protected" && "text-success",
-        backup.state === "paused" && "text-warning",
+        (backup.state === "configured" || backup.state === "paused") && "text-warning",
       )}
     >
       {backup.state === "protected" ? (
@@ -195,8 +195,8 @@ function backupFact(backup: Backup) {
         ) : (
           "backup never ran"
         )
-      ) : backup.state === "paused" ? (
-        "backup paused"
+      ) : backup.state === "configured" || backup.state === "paused" ? (
+        (backup.word ?? "backup paused")
       ) : (
         "not backed up"
       )}

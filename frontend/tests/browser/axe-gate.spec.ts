@@ -239,6 +239,8 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
   ["dashboard__configuration", "/dashboard/configuration", mockShell],
   ["dashboard__hub", "/dashboard/hub", mockShell],
   ["dashboard__link", "/dashboard/link", mockShell],
+  ["dashboard__operations", "/dashboard/operations", mockShell],
+  ["dashboard__recovery", "/dashboard/recovery", mockShell],
   ["excalidraw", "/excalidraw", mockShell],
   ["excalidraw__id", "/excalidraw/1", mockShell],
   ["files", "/files?path=%2Fhome%2Fubuntu", mockShell],

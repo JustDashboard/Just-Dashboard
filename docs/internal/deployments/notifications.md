@@ -58,7 +58,7 @@ matched by prefix: the backend shares the host's network, so a server published 
 reached without crossing a network. This is the rule SMTP sign-in is held to. Mattermost's webhook URL
 takes the same loopback exception.
 
-Two more events reach a channel without being selected on it: `traffic.firing` and `traffic.recovered`, sent by a traffic alert rule to the channels the rule names (see [`request-observability.md`](request-observability.md)); a webhook receives the envelope with an `alert` block, the providers a rendered sentence with the reading and the limit. Its `url` opens the project's Logs page on the requests around the moment the rule changed state (`?view=requests&moment=`), not on whatever the last hour holds when it is read.
+Two more events reach a channel without being selected on it: `traffic.firing` and `traffic.recovered`, sent by a traffic alert rule to the channels the rule names (see [`request-observability.md`](request-observability.md)); a webhook receives the envelope with an `alert` block, the providers a rendered sentence with the reading and the limit. Its `url` opens the project's Logs page on the requests around the moment the rule changed state (`?view=requests&moment=`), not on whatever the last hour holds when it is read. A signed-out browser keeps the request view and its UTC timestamp through sign-in.
 
 Proxy rules likewise send `proxy.alert.firing` and `proxy.alert.recovered` to the channels the rule
 names, or every enabled channel when it names none. A webhook receives the envelope's `proxy` block;
@@ -72,8 +72,7 @@ channels the rule names, or every enabled one. A webhook receives the envelope's
 e-mail render "Database disk filling up — shop" with the reading as the summary, and an e-mail's link
 line reads "Open it in Just Dashboard" rather than "Open the run". A database's Alerts page owns these
 rules and their history; see [Alerts](../backend/databases.md#alerts-told-when-a-server-or-its-backups-go-wrong).
-Like the proxy's and the traffic alerts' messages they are run-less deliveries (run 0), recorded in a
-channel's history and never deduplicated or retried.
+Like proxy and traffic alerts they have no run. Each channel records its own attempts in its history.
 
 Host alert rules send `host.alert.firing` and `host.alert.recovered` the same way: to the channels the
 rule names, or every enabled one. A webhook receives the envelope's `host` block (rule, kind, subject —
@@ -103,7 +102,7 @@ envelope, automatic or pressed by hand, carries a `rollback` block: `automatic`,
 release taken back), `restoredReleaseNumber` (the warm one serving again), `reason` and, for an
 automatic one, `rule` (`error_rate` or `latency`).
 
-Deliveries are recorded per `(channel, run, event, attempt)` with only a status class
+Run deliveries are recorded per `(channel, run, event, attempt)` with only a status class
 (`2xx`, `5xx`, `network`, `smtp`, `sealed`); response bodies are discarded. The dispatcher skips a
 channel that already has a delivered row for the same run and event, so a reclaimed lease or a
 restart cannot send the same message twice.
@@ -140,7 +139,7 @@ cached for five minutes.
 - `GET /deploy/notifications/{channel}/deliveries` lists recent attempts, the last 50 or `?limit=`
   of them (1 to 200; anything else reads 50), each naming the run it announced — `projectId`,
   `projectName` (an archived project's own name) and `runNumber`, so a row can say "api · run #12"
-  and link to it; a test message and a run since purged have none. `DELETE` removes.
+  and link to it. Alerts, test messages and runs since purged have none. `DELETE` removes.
 
 The history rides the list rather than a request per channel: `NotificationChannelsWithHistory` reads
 every channel's newest fourteen attempts in one windowed statement, and one more for the e-mail
@@ -308,9 +307,44 @@ stop until another token for the host is saved.
   path. The Teams card follows the Workflows template's documented shape, which an operator's own
   flow can change.
 
+## Alert delivery
+
+Host, database, proxy and traffic evaluators call `NotificationDispatcher.QueueAlert` inside the
+transaction that advances the rule or subject. History, where present, and the host account comparison
+snapshot commit with it. A failed insert rolls back the transition. An empty channel list selects all
+enabled channels at that instant. Each selected channel gets its own `deploy_alert_outbox` row with a
+sealed copy of the original envelope. Destination settings and credentials stay on the channel.
+There is no replay of history from before this queue existed.
+
+`DispatchAlerts` runs after evaluation and on the automation scheduler's startup and 30-second passes.
+It takes up to 50 due rows with a 20-second dispatch budget. A keyed digest of source, rule and subject
+keeps a recovery behind its firing on the same channel. Each claim uses an immediate transaction to
+read the enabled channel and validate its revision, the rule's revision and any applicable mute or
+database deletion. Editing a rule or channel, even pausing and resuming, invalidates outstanding work.
+Deleting a channel cascades to its queue and attempt history. A mute cancels outstanding work even
+across an unmute. A send already in progress can finish.
+
+The claim records a pending attempt and a five-minute lease. Provider I/O runs outside the transaction
+with a 15-second deadline and a ten-second default HTTP timeout. Queued requests refuse redirects.
+A failure schedules that recipient again after one minute, then five minutes. A stale claim counts as
+an interrupted attempt. No claim starts a fourth attempt or sends an alert aged 30 minutes or more.
+Completion records just the outcome and response class. It removes the sealed message on success
+or retirement in the same transaction that updates any surviving event's recipient counts. A provider
+can accept a message before a timeout or a crash prevents the local success record. That recipient
+may see a duplicate. A recorded success is never retried.
+
+The channel history uses run zero and groups attempts by `alertDeliveryId`. The public attempt number
+starts at one for each queued recipient. Host, database and proxy histories report `pending` from
+outstanding rows alongside terminal `delivered` and `failed` counts. The queue survives pruning of
+those histories. Explicit tests still go directly through `DeliverNotification` once per request.
+
+`deploy/alert_delivery_test.go` and `api/alert_delivery_test.go` use temporary SQLite stores and
+loopback receivers to cover rollback, restart, independent retries, ordering, interruptions, policy
+changes and the information kept in history. `api/host_alert_accounts_test.go` covers snapshot rollback.
+
 ## Delivery reservation and retries
 
-`DeliverNotification` reserves the attempt before it sends. Inside one write transaction (the store
+For runs and explicit tests, `DeliverNotification` reserves the attempt before it sends. Inside one write transaction (the store
 opens write transactions `IMMEDIATE`, so two observers serialize here) it refuses when a row for
 (channel, run, event) is `delivered`, `pending` and younger than five minutes, or `failed` with a
 retry still ahead; otherwise it marks stale pending rows `failed`/`interrupted`, clears any older
