@@ -11,7 +11,7 @@ The host itself and the people on it: packages, system users, roles, keys and th
 - Host package updates on apt, dnf, yum, zypper, pacman or apk; an upgrade a connected Just Hub asks for (with its switch on) is the page's own Upgrade, listed as the hub's
 - System users, an audit log of every change and the panel's own settings
 - Address, certificate, allowlist and ports applied with automatic rollback
-- One-click self-update with release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed
+- One-click self-update with signed release tags, digest-pinned prebuilt images, release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed
 
 ## Accounts
 

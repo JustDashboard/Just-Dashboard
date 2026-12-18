@@ -77,7 +77,7 @@ A verdict on the host, fail2ban, CrowdSec and Suricata, encrypted backups, curre
 <td width="50%" valign="top">
 <a href="docs/features/server-accounts.md"><img src="docs/readme/system-users.png" alt="System users"></a>
 <h3><a href="docs/features/server-accounts.md">Server & accounts</a></h3>
-Package updates, system users, roles, passkeys, API keys, an audit log and one-click self-update.
+Package updates, system users, roles, passkeys, API keys, an audit log and signed updates with prebuilt images.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/everywhere.md"><img src="docs/readme/command-palette.png" alt="The command palette"></a>

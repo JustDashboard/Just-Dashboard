@@ -120,6 +120,7 @@ func upgrade(ctx context.Context, store *Store, run *Run, out io.Writer) error {
 	if compose == "" {
 		compose = "docker-compose.yml"
 	}
+	builtLocally := false
 	err = replaceStack(store, run, compose, updateSteps{
 		docker: func(args ...string) error {
 			fmt.Fprintf(out, "\n$ docker %s\n", strings.Join(args, " "))
@@ -131,6 +132,7 @@ func upgrade(ctx context.Context, store *Store, run *Run, out io.Writer) error {
 			if landed.images.install(ctx, run.Dir, compose, landed.commit, docker, out) {
 				return nil
 			}
+			builtLocally = true
 			return BuildEachService(ctx, run.Dir, compose, docker)
 		},
 		start: func() error {
@@ -153,6 +155,11 @@ func upgrade(ctx context.Context, store *Store, run *Run, out io.Writer) error {
 			return restoreCheckout(ctx, run.Dir, from, commit, out)
 		},
 		tidy: func() {
+			// Pulling a release left no build cache to reclaim. Avoid touching
+			// layers from other projects on a machine that never builds us.
+			if !builtLocally {
+				return
+			}
 			PruneBuildCache(out, func(args ...string) ([]byte, error) {
 				ctx, cancel := context.WithTimeout(ctx, PruneTimeout)
 				defer cancel()

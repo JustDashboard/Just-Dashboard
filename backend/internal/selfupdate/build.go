@@ -87,7 +87,7 @@ func BuildCommit(ctx context.Context, dir string) string {
 
 // buildCachePrune removes the build cache nothing has used for a week.
 //
-// Every update builds both images without cache mounts (backend/Dockerfile
+// A source update builds both images without cache mounts (backend/Dockerfile
 // says why), and each build leaves its layers in BuildKit's cache. Docker
 // collects that on its own schedule, which by default lets an entry sit for
 // sixty days and the cache grow until a fifth of the disk is left; on the

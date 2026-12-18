@@ -103,7 +103,7 @@ the original heartbeat.
 ## Updating
 
 The dashboard is not at 1.0 yet because the API is still moving. Every release is in
-[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** pulls, rebuilds and
+[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** fetches the release, pulls or builds both images and
 restarts from a container that outlives the restart. A version is offered only once it has a release
 tag (`v0.8.6`) on the project's repository, which is made after that version's checks have passed, and
 the update installs exactly the tagged commit. The Version page says so beside the offer, and names a
@@ -285,7 +285,7 @@ It fetches the tags, fast-forwards the checkout to the release, keeps the runnin
 `:previous`, pulls or builds the new images, restarts, and prints the `rollback` command that undoes it. It installs only
 a release tag, and checks its signature against the checkout's committed keys. Unlike **Update
 now** it copies no database first and does not go back by itself, so use the Version page whenever the
-dashboard is up. `sudo ./install.sh` remains the way to rebuild the checkout exactly as it stands.
+dashboard is up. Use `sudo JD_BUILD_FROM_SOURCE=1 ./install.sh` to rebuild from the current checkout.
 
 ## When the server's disk fills
 

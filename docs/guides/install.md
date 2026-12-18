@@ -68,8 +68,8 @@ sudo ./install.sh --profile custom --features deploy,proxy,backups
 Custom accepts a comma-separated list from `deploy`, `databases`, `proxy`, `backups`, `git`, `github`,
 `network`, `remote-desktop`, `excalidraw`, `map` and `assistant`. Piped answers keep their old order.
 A fresh non-interactive run uses Essentials when no profile is specified. The other questions,
-including how to connect, still apply. The profiles use the same three-service stack and build
-the same images, so the build requirements above apply to all three.
+including how to connect, still apply. All profiles use the same images. If setup builds locally, the
+same build requirements apply to each profile.
 
 ## What the installer does
 
@@ -175,8 +175,9 @@ work. To add a missing tool, use the links to **Packages** and review the instal
 certificate setup in **Proxy & TLS** when you need Certbot. Each tool still requires its normal
 permissions and configuration.
 
-**Upgrading:** use **Update now**, rerun `sudo ./install.sh` or use `git pull` followed by
-`docker compose up -d --build`. Keep the existing `.env` on a rerun. Existing accounts keep their
+For an upgrade, use **Update now** or `sudo ./scripts/manage.sh update` to verify the release
+before installing it. A manual branch pull and local build bypass the signed update path.
+Keep the existing `.env` when rerunning setup. Existing accounts keep their
 workspace. A retained installation with no profile keeps the Full tool selection. The installer
 uses the saved install profile on reruns. Server defaults changed on the dashboard stay in its
 database, so they survive updates without changing which host packages setup provisions.
