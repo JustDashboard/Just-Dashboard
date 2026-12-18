@@ -22,13 +22,19 @@ contributor checks compare a change with the branch it started from.
 | Architecture | x86_64 (amd64) or arm64 (aarch64). Nothing else can build the images. |
 | Init system | systemd. The dashboard manages services and timers through it and uses it to uninstall itself. |
 | Distribution | One with systemd. [Supported distributions](../../README.md#supported-distributions) lists the releases tested end to end apart from those that should work but were not tested; see [Docker on each distribution](#docker-on-each-distribution) for how setup gets Docker on them. Without systemd (Alpine, Devuan, Void) setup stops before changing anything. |
-| Memory | 2 GB of memory with 2 GB of swap, or 3 GB of memory. |
-| Disk | 10 GB free where Docker keeps its images (`/var/lib/docker`). |
-| Access | root, and outbound HTTPS to GitHub, Docker Hub and your distribution's packages. |
+| Memory | For local builds, 2 GB of memory with 2 GB of swap, or 3 GB of memory. |
+| Disk | Allow 10 GB free where Docker keeps its images (`/var/lib/docker`). |
+| Access | root, and outbound HTTPS to GitHub, ghcr.io, Docker Hub and your distribution's packages. |
 
-The memory is for building, not for running: the running stack idles in a little over 100 MB, but setup
-and every update compile the frontend on the server, which peaks between 2.5 and 3 GB. A 1 GB server can
-run the dashboard and cannot install it. On a 2 GB server, add swap first:
+On an unmodified signed release, setup checks the tag against the public keys in the checkout,
+then pulls the backend and frontend images for your architecture. The tag pins both image digests.
+Use a trusted checkout. This check cannot protect you from a compromised installer.
+If the main branch is ahead of the release, clone with `--branch v0.10.0` in place of `--branch main`
+to select that signed version, or substitute a later published release.
+
+If the registry is unavailable or the build inputs have changed, setup compiles the images locally.
+You can also request that explicitly with `sudo JD_BUILD_FROM_SOURCE=1 ./install.sh`.
+The local frontend build peaks between 2.5 and 3 GB. On a 2 GB machine, add swap before a local build.
 
 ```bash
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile

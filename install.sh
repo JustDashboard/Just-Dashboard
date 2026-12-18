@@ -221,6 +221,8 @@ source scripts/dotenv.sh
 source scripts/password.sh
 # shellcheck source=scripts/build-stamp.sh
 source scripts/build-stamp.sh
+# shellcheck source=scripts/prebuilt-images.sh
+source scripts/prebuilt-images.sh
 # A kept .env may be restored later. Read just the profile, without sourcing
 # either file or moving the recovery questions ahead of their safeguards.
 if [ -n "$FEATURES" ] && [ "$PROFILE" != custom ]; then
@@ -920,38 +922,41 @@ if command -v dpkg >/dev/null 2>&1 && dpkg --audit 2>/dev/null | grep -q .; then
 	die "dpkg reports half-configured packages. Finish them first with 'sudo dpkg --configure -a' (it restarts Docker, so the dashboard drops for a couple of minutes — run it from SSH, not the web terminal), then re-run this script."
 fi
 
-step "Building and starting the stack"
-say "  ${DIM}First build compiles the Go backend and the Next.js frontend; give it a few minutes.${RESET}"
-say ""
-
-# One image at a time. Compose builds every service at once, so the two
-# compilers peak together: between 2.5 and 3 GB for the frontend and more than
-# 1 GB for the backend. In turn they need only the larger of the two, which is
-# what decides how small a server can install this. If the services cannot be
-# listed, the single build below fails exactly as it always did.
-#
-# A checkout that is not on a release's own commit (a patch branch, a fork, a
-# clone with commits of its own) is built with that commit stamped in, so the
-# Version page and `jd version` say 0.8.5+98c9349 where a release says 0.8.5.
-build_args=()
-build_commit="$(jd_build_commit .)"
-if [ -n "$build_commit" ]; then
-	build_args=(--build-arg "JD_COMMIT=$build_commit")
-	say "  ${DIM}This checkout is not a release: the build is stamped with commit $build_commit.${RESET}"
-fi
-build_failed() {
-	[ -z "$PREFLIGHT_WARNINGS" ] ||
-		die "The build failed, and this server is below what building needs: $PREFLIGHT_WARNINGS Fix that and run this again; nothing has been started."
-	die "The build failed; the reason is above. Fix it and run this again; nothing has been started."
-}
-if services=$($COMPOSE config --services) && [ -n "$services" ]; then
-	for service in $services; do
-		$COMPOSE build ${build_args[@]+"${build_args[@]}"} "$service" || build_failed
-	done
+step "Preparing and starting the stack"
+if jd_prebuilt_images; then
+	ok "Using the signed release's images."
 else
-	$COMPOSE build ${build_args[@]+"${build_args[@]}"} || build_failed
+	say "  ${DIM}Prebuilt images are unavailable or disabled for this checkout. Compiling locally may take a few minutes.${RESET}"
+
+	# One image at a time. Compose builds every service at once, so the two
+	# compilers peak together: between 2.5 and 3 GB for the frontend and more than
+	# 1 GB for the backend. In turn they need only the larger of the two, which is
+	# what decides how small a server can install this. If the services cannot be
+	# listed, the single build below fails exactly as it always did.
+	#
+	# A checkout that is not on a release's own commit (a patch branch, a fork, a
+	# clone with commits of its own) is built with that commit stamped in, so the
+	# Version page and `jd version` say 0.8.5+98c9349 where a release says 0.8.5.
+	build_args=()
+	build_commit="$(jd_build_commit .)"
+	if [ -n "$build_commit" ]; then
+		build_args=(--build-arg "JD_COMMIT=$build_commit")
+		say "  ${DIM}This checkout is not a release: the build is stamped with commit $build_commit.${RESET}"
+	fi
+	build_failed() {
+		[ -z "$PREFLIGHT_WARNINGS" ] ||
+			die "The build failed, and this server is below what building needs: $PREFLIGHT_WARNINGS Fix that and run this again; nothing has been started."
+		die "The build failed; the reason is above. Fix it and run this again; nothing has been started."
+	}
+	if services=$($COMPOSE config --services) && [ -n "$services" ]; then
+		for service in $services; do
+			$COMPOSE build ${build_args[@]+"${build_args[@]}"} "$service" || build_failed
+		done
+	else
+		$COMPOSE build ${build_args[@]+"${build_args[@]}"} || build_failed
+	fi
 fi
-# Use the freshly built backend so installs and in-app lifecycle operations
+# Use the new backend so installs and in-app lifecycle operations
 # share port ownership detection and update every consumer through .env.
 docker run --rm --network host --pid host \
   -v /var/run/docker.sock:/var/run/docker.sock \

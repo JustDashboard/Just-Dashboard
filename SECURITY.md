@@ -16,11 +16,19 @@ host can be configured, and `JD_UPDATE_REPO` only names a different repository t
 is fetched from the `origin` of the checkout you installed from. A version is
 offered and installed only once it has a release tag (`v0.8.6`), which the project's release job makes
 after the checks pass on `main`, and the update installs exactly the tagged commit by fast-forwarding
-your checkout, never by resetting it. Release tags are **not signed yet**: the trust is in GitHub and
-in who can push to the repository. The updater can already require a tag signed by a release key built
-into the running version; it is switched off until that key is published, and this section will say so
-when it is on. Before it builds, an update keeps the running images and copies the dashboard's database,
-and it goes back by itself when the new version does not answer; see
+your checkout, never by resetting it. From **0.10.0**, the official updater requires a signed SSH
+tag with the exact requested name and verifies it against the public keys embedded in the running
+version. The initial Ed25519 fingerprint is `SHA256:IEzJOnd56j+BBp1JWwXfYY/9cE0ABfyIkIYd5hud2/0`.
+The SSH update command uses the keys committed in the current checkout. An update from an older
+version still depends on GitHub and its maintainers for this first trusted copy. Protect the initial
+checkout, the release workflow and its signing secret. Someone who controls the release job can sign
+a release. A fork configured with `JD_UPDATE_REPO` has its own trust boundary.
+
+The signed message pins both multi-platform image indexes by SHA-256 digest. The updater accepts
+prebuilt images from the project's fixed GHCR repositories only at those digests. If either pull
+fails, it can build from the verified source. A missing or invalid signature stops an official
+in-app update before the checkout moves. The updater keeps the running images, attempts to copy the
+database, and rolls back code and images when the new version fails its health check. See
 [If an update fails](docs/guides/administration.md#if-an-update-fails).
 
 ## How the dashboard protects your server

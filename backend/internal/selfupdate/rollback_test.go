@@ -455,7 +455,9 @@ func TestWithoutATagNothingIsInstalledFromTheProjectsOwnRepository(t *testing.T)
 func TestATaggedReleaseIsInstalledFromTheProjectsOwnRepository(t *testing.T) {
 	upstream, checkout := installed(t)
 	tagged := head(t, upstream, "HEAD")
-	git(t, upstream, "tag", "v0.6")
+	key, allowed := signingKey(t, "release")
+	ship(t, allowed)
+	signedTag(t, upstream, key, "v0.6", "HEAD")
 	release(t, upstream, "0.7")
 	var log bytes.Buffer
 	landed, err := fastForward(context.Background(), checkout, request{ref: "main", version: "0.6", tagOnly: true}, &log)
@@ -491,11 +493,11 @@ func TestAnOriginThatCannotBeAskedForTheTagIsNotInstalledFromWhenTagsAreRequired
 	before := head(t, checkout, "HEAD")
 
 	var log bytes.Buffer
-	_, _, err := updateTarget(context.Background(), checkout, request{ref: "main", version: "0.6", tagOnly: true}, &log)
+	_, _, _, err := updateTarget(context.Background(), checkout, request{ref: "main", version: "0.6", tagOnly: true}, &log)
 	if err == nil || !strings.Contains(err.Error(), "could not confirm that 0.6 has been released") {
 		t.Fatalf("error = %v\n%s", err, log.String())
 	}
-	target, tagged, err := updateTarget(context.Background(), checkout, request{ref: "main", version: "0.6"}, &log)
+	target, tagged, _, err := updateTarget(context.Background(), checkout, request{ref: "main", version: "0.6"}, &log)
 	if err != nil || tagged || target != "origin/main" {
 		t.Fatalf("a fork was given %q (tagged %v): %v\n%s", target, tagged, err, log.String())
 	}

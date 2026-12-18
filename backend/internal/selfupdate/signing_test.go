@@ -12,10 +12,8 @@ import (
 	"testing"
 )
 
-// Signature checking against a real git and a real ssh-keygen, with a key made
-// here. The project has no release key yet, so this is the only place the
-// check runs until it does, and every case below is a release the updater
-// would otherwise have built and started as root.
+// These fixtures use disposable keys. They exercise git and ssh-keygen
+// without needing the key that signs public releases.
 
 // signingKey makes an SSH key and returns its private half's path and the
 // allowed-signers line that trusts it.
@@ -187,6 +185,9 @@ func TestWithNoKeyShippedNoSignatureIsAskedFor(t *testing.T) {
 // One mistyped line in allowed_signers is every install refusing every release
 // from the one after it, so the file that ships is held to the format here.
 func TestTheShippedSignersFileIsWellFormed(t *testing.T) {
+	if len(signerLines(shippedSigners)) == 0 {
+		t.Fatal("release signature enforcement is disabled")
+	}
 	if err := checkSigners(shippedSigners); err != nil {
 		t.Fatalf("backend/internal/selfupdate/allowed_signers: %v", err)
 	}

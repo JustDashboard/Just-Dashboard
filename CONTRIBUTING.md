@@ -315,11 +315,11 @@ never into `docs/audits/`.
   `python3 scripts/test_release_tags.py` checks both. A push run is cancelled by a push of the same
   commit to another branch while it runs, because push runs share one concurrency group per commit,
   so push a merge's commit to a new `patch/*` branch only once `main`'s run of it has finished.
-  Release tags can also be required to be
-  signed (`backend/internal/selfupdate/allowed_signers`, which names no key yet, so nothing is checked);
-  "Signed releases" in `docs/internal/backend/platform.md` has the order to turn it on in.
-  Do not add a key to that file as part of other work. Never tag or publish a release by hand; a manual run of the
-  workflow on `main` retries one that failed.
+  Release builds both images natively for linux/amd64 and linux/arm64 and publishes the two versioned
+  indexes to GHCR. It signs the tag and index digests using the Actions secret `JD_RELEASE_SIGNING_KEY`.
+  Only the public key belongs in `backend/internal/selfupdate/allowed_signers`. See
+  [Signed releases](docs/internal/backend/platform.md#signed-releases) for recovery and rollover.
+  Never tag or publish a release by hand. A manual run on verified `main` retries a failed publish.
   Real-nginx tests that use `http2 on;` probe the installed nginx first and skip if it lacks that
   directive; the other nginx tests still run. `TestLiveSiteControlsAreMeasured` instead writes its
   site for the build it finds — HTTP/2 in the listen before 1.25.1, a QUIC listen only with

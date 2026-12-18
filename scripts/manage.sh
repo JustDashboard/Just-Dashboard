@@ -196,9 +196,9 @@ checkout_git() {
 	owner="$(stat -c %U -- "$root" 2>/dev/null || echo root)"
 	if [ "$owner" != root ] && [ "$owner" != UNKNOWN ] && command -v runuser >/dev/null 2>&1; then
 		home="$(getent passwd "$owner" 2>/dev/null | cut -d: -f6 || true)"
-		runuser -u "$owner" -- env HOME="${home:-/}" git -C "$root" "$@"
+		runuser -u "$owner" -- env HOME="${home:-/}" git --no-replace-objects -C "$root" "$@"
 	else
-		git -c "safe.directory=$root" -C "$root" "$@"
+		git --no-replace-objects -c "safe.directory=$root" -C "$root" "$@"
 	fi
 }
 
@@ -288,20 +288,24 @@ ssh_downgrade() {
 # the checkout has it committed. Every setting that decides the verdict is
 # given here, so the checkout's own git configuration cannot vouch for a tag.
 verify_release_tag() {
-	local tag="$1" keys named
+	local tag="$1" object="$2" keys named
 	keys="$(mktemp)" || die "Could not write the release keys to check the signature against."
 	chmod 0644 "$keys"
-	if ! checkout_git show "HEAD:$signers" >"$keys" 2>/dev/null || ! grep -qEv '^[[:space:]]*(#|$)' "$keys"; then
+	if ! checkout_git show "HEAD:$signers" >"$keys" 2>/dev/null; then
+		rm -f "$keys"
+		die "Could not read the current release keys. Nothing was changed."
+	fi
+	if ! grep -qEv '^[[:space:]]*(#|$)' "$keys"; then
 		rm -f "$keys"
 		return 0
 	fi
 	refuse() { rm -f "$keys"; die "The tag $tag $1, so it was not installed; nothing was changed. This version installs only a release signed with one of the keys it carries."; }
-	[ "$(checkout_git cat-file -t "refs/tags/$tag" 2>/dev/null)" = tag ] || refuse "is a lightweight tag, which carries no signature"
-	named="$(checkout_git cat-file tag "refs/tags/$tag" | sed -n '/^$/q; s/^tag //p' | head -n 1)"
+	[ "$(checkout_git cat-file -t "$object" 2>/dev/null)" = tag ] || refuse "is a lightweight tag, which carries no signature"
+	named="$(checkout_git cat-file tag "$object" | sed -n '/^$/q; s/^tag //p' | head -n 1)"
 	[ "$named" = "$tag" ] || refuse "is a signed tag made for \"$named\", not for this release"
 	checkout_git -c "gpg.ssh.allowedSignersFile=$keys" -c gpg.ssh.program=ssh-keygen -c gpg.minTrustLevel=fully \
 		-c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false \
-		verify-tag "refs/tags/$tag" || refuse "is not signed by a Just Dashboard release key"
+		verify-tag "$object" || refuse "is not signed by a Just Dashboard release key"
 	rm -f "$keys"
 }
 
@@ -355,7 +359,10 @@ case "$command" in
 		printf '%s\n' "$listed" | awk -v ref="refs/tags/$tag" '$2 == ref { found = 1 } END { exit !found }' ||
 			die "There is no release tag $tag. Nothing was changed."
 		checkout_git fetch origin "refs/tags/$tag:refs/tags/$tag" || die "Could not fetch $tag from origin. Nothing was changed."
-		target="$(checkout_git rev-parse --verify --quiet "refs/tags/$tag^{commit}")" || die "There is no release tag $tag. Nothing was changed."
+		# Verify the same immutable object we resolve, even if a concurrent
+		# fetch moves the ref during the history check.
+		object="$(checkout_git rev-parse --verify --quiet "refs/tags/$tag")" || die "The tag $tag could not be read. Nothing was changed."
+		target="$(checkout_git rev-parse --verify --quiet "$object^{commit}")" || die "There is no release tag $tag. Nothing was changed."
 		# A checkout cloned with --depth has nothing below the commit it was
 		# cloned at, so git cannot tell a tag that is behind HEAD from one on
 		# another line. The history is fetched once, when the answer needs it.
@@ -371,11 +378,11 @@ case "$command" in
 		fi
 		checkout_git merge-base --is-ancestor HEAD "$target" ||
 			die "The checkout has commits that $tag does not have, so it cannot be fast-forwarded. Nothing was changed."
-		verify_release_tag "$tag"
+		verify_release_tag "$tag" "$object"
 		printf '\nThis will:\n'
 		printf '  keep the images that are running as :previous\n'
 		printf '  fast-forward the checkout from %s to %s (%s); your own edits stay, and git refuses if one is in the way\n' "${from:0:7}" "$tag" "${target:0:7}"
-		printf '  rebuild both images, which takes a few minutes, and recreate the containers\n'
+		printf '  pull the signed release images or build locally, then recreate the containers\n'
 		printf 'The database is not copied first. The Version page does that; use it when the dashboard is up.\n'
 		confirm "Update to $tag?"
 		for name in "${images[@]}"; do
@@ -390,7 +397,12 @@ case "$command" in
 		printf '%s %s %s\n' "$from" "$target" "$(previous_ids)" >"$data/manage-update.last" 2>/dev/null || true
 		checkout_git merge --ff-only "$target" || die "git would not fast-forward the checkout (the reason is above). The dashboard is running as it was."
 		undo="sudo ./scripts/manage.sh rollback ${from:0:12}"
-		build_stack || die "The build failed. The previous version is still running. Put the checkout and the images back with: $undo"
+		if [ -f scripts/prebuilt-images.sh ] && source scripts/prebuilt-images.sh && jd_prebuilt_images; then
+			printf 'Using the signed release images.\n'
+		else
+			printf 'Prebuilt images are unavailable or disabled for this checkout. Building locally.\n'
+			build_stack || die "The build failed. The previous version is still running. Put the checkout and the images back with: $undo"
+		fi
 		"${compose[@]}" up -d --remove-orphans || die "The new version could not be started. Go back with: $undo"
 		printf '\nUpdated to %s. Check it with: sudo ./scripts/manage.sh status\n' "$tag"
 		printf 'If it does not come up, go back with: %s\n' "$undo"

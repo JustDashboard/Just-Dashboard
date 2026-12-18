@@ -32,8 +32,8 @@ browser. It needs no fleet, no cloud account and no paid tier: **every feature i
 You need a Linux server you have root on:
 
 - **x86_64 or arm64**, running **systemd**: one of the [supported distributions](#supported-distributions).
-- **2 GB of memory with 2 GB of swap, or 3 GB of memory.** Running the dashboard takes far less; building
-  it during setup and every update is what needs the room.
+- Official releases can pull prebuilt images for both architectures from GitHub Container Registry.
+  For a local build, allow **2 GB of memory with 2 GB of swap, or 3 GB of memory**.
 - **10 GB of free disk** for the images.
 - Docker, which the installer installs when it is missing.
 

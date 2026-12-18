@@ -100,17 +100,18 @@ while pages are being opened; `JD_UPDATE_CHECK=false` turns it off.
 
 ### What an update trusts
 
-An update runs as root on your server and builds whatever the repository's release tag names, so it is
-worth knowing what stands behind that:
+The updater runs as root. Its trust starts with the copy you installed.
 
-- **GitHub, and the project's repository on it.** The changelog and the tag are read over HTTPS from
-  `JustDashboard/Just-Dashboard`, and the code is fetched from the `origin` of your checkout. Nothing
-  else is contacted, and no host can be configured in its place. `JD_UPDATE_REPO` follows a fork
-  instead, and then the trust is in that fork: it is offered the head of its branch when it has no tags.
-- **The release tag.** It is made by the project's release job only after the checks have passed on
-  `main`. A tag is not yet signed, so anyone who could push to the repository could make one. The
-  dashboard can already require a signature from a release key built into the version you are running;
-  that is switched off until the project publishes its key.
+- **GitHub and the checkout.** Version checks read the project's repository over HTTPS. The actual
+  commit comes from the checkout's `origin`. Setting `JD_UPDATE_REPO` to a fork trusts that fork,
+  including its branch head when there is no tag.
+- **The signed tag.** From 0.10.0 the official updater verifies the exact tag name and SSH signature
+  against the keys in the running version before fast-forwarding. The first upgrade from an older
+  install relies on the older version's checks. A tag can appear in an offer and still fail verification.
+- **Prebuilt images.** On a clean release the updater pulls from `ghcr.io/justdashboard` using the
+  two digests in the signed tag. It pulls both before replacing either local image. If either is
+  unavailable, or local edits affect the build, both services build locally. Rebuild from Settings
+  always builds from source. A failed signature check stops the update.
 - **Docker Hub, for exact images.** The images the dashboard is built on (Debian, Go, Node, Bun) and
   the Caddy that fronts it are named in the release by digest, so every install of a version builds on
   and runs the same bytes, whatever the registry serves under those names later. An update contacts
@@ -267,8 +268,8 @@ sudo ./scripts/manage.sh update 0.8.6      # or a version you name
 ```
 
 It fetches the tags, fast-forwards the checkout to the release, keeps the running images as
-`:previous`, rebuilds and restarts, and prints the `rollback` command that undoes it. It installs only
-a release tag, and checks the tag's signature once a release key is in the checkout. Unlike **Update
+`:previous`, pulls or builds the new images, restarts, and prints the `rollback` command that undoes it. It installs only
+a release tag, and checks its signature against the checkout's committed keys. Unlike **Update
 now** it copies no database first and does not go back by itself, so use the Version page whenever the
 dashboard is up. `sudo ./install.sh` remains the way to rebuild the checkout exactly as it stands.
 

@@ -21,7 +21,7 @@ class TerminalToolsTest(unittest.TestCase):
         self.scripts = self.root / "scripts"
         self.scripts.mkdir(parents=True)
         for name in ("manage.sh", "create-user.sh", "reset-password.sh", "dotenv.sh", "password.sh",
-                     "build-stamp.sh", "preflight.sh"):
+                     "build-stamp.sh", "prebuilt-images.sh", "preflight.sh"):
             shutil.copy2(REPO / "scripts" / name, self.scripts / name)
         self.bin = pathlib.Path(self.temp.name) / "bin"
         self.bin.mkdir()
@@ -208,10 +208,10 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         commits = []
         for number, tag in enumerate(("v0.1.0", "v0.2.0", "")):
             (origin / "release").write_text(str(number))
-            if signer and number == 0:
+            if signer is not False and number == 0:
                 keys = origin / "backend/internal/selfupdate"
                 keys.mkdir(parents=True)
-                (keys / "allowed_signers").write_text("# release keys\n" + signer + "\n")
+                (keys / "allowed_signers").write_text("# release keys\n" + (signer or "") + "\n")
             upstream("add", "-A")
             upstream("commit", "--quiet", "-m", f"commit {number}")
             commits.append(upstream("rev-parse", "HEAD"))
@@ -233,6 +233,14 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
 
     def docker_calls(self):
         return [call["args"] for call in self.read_calls()]
+
+    def test_update_refuses_when_the_committed_key_file_cannot_be_read(self):
+        git, env, (first, _, _) = self.update_fixture(signer=False)
+        result = self.run_tool("manage.sh", "update", "--yes", env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not read the current release keys", result.stderr)
+        self.assertEqual(git("rev-parse", "HEAD"), first)
+        self.assertFalse([call for call in self.docker_calls() if call[:2] == ["image", "tag"]])
 
     def test_update_installs_the_newest_release_tag_and_keeps_what_ran(self):
         git, env, (first, second, _head) = self.update_fixture()

@@ -383,7 +383,7 @@ func Dirty(ctx context.Context, loc *Location) []string {
 // setting is scoped to the one directory rather than set globally, so nothing
 // this process does later inherits it.
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	full := append([]string{"-c", "safe.directory=" + filepath.Clean(dir), "-C", dir}, args...)
+	full := append([]string{"--no-replace-objects", "-c", "safe.directory=" + filepath.Clean(dir), "-C", dir}, args...)
 	cmd := exec.CommandContext(ctx, "git", full...)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf

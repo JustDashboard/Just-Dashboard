@@ -177,8 +177,8 @@ installed with 2.11.7 was still on it under 0.8.5 with 2.11.9 out. With a digest
 nor the updater needs `--pull`: a digest that is not on the machine is fetched, by the build for a base
 image and by `compose up` for Caddy, and one that is there is not asked about, so an update no longer
 needs Docker Hub at all unless the release moved an image. Run it, then `docker compose build`, before
-the release is merged: no check builds the images (OPS-10's job is a proposal), so this is the one
-place a moved base is tried. A release cut without it keeps the previous release's images, which is
+the release is merged. Release builds both architectures after Verify, so this local build is
+the first place a moved base is tried. A release cut without it keeps the previous release's images, which is
 safe and is how base images age: nothing forces the step. Not covered: the Caddy containers
 `internal/proxysvc` starts by name for the deployments' ingress and the tailnet gate
 (`docker run ... caddy:2-alpine`), which keep the image they were created from until they are removed.
@@ -245,35 +245,29 @@ commit shows.
 
 ### Signed releases
 
-A tag says a version was released, not by whom: whoever can push to the repository can push a tag, and an
-update builds and runs what it names as root. `internal/selfupdate/signing.go` can require the tag to be
-signed with a key the *running* release was built with, so a stolen token or a compromised workflow
-secret cannot ship code to installs by itself. **It ships switched off**: `allowed_signers` (embedded
-beside the changelog) names no key, `SignaturesRequired()` is false and nothing is verified. Making the
-key, guarding it and signing with it are the project owner's steps, and this is the order to do them in.
-`scripts/manage.sh update`, the update over SSH, makes the same checks against the `allowed_signers`
-committed in the checkout ([terminal tools](../operations/terminal-tools.md#version-update-and-rollback)),
-so the two are changed together:
+From 0.10.0, `internal/selfupdate/signing.go` requires a tag signed by a public key embedded
+from `allowed_signers` for the official repository. `scripts/manage.sh update` uses the keys
+committed in the checkout before the update. An older install cannot enforce a key it never received.
+The release private key is the Actions secret `JD_RELEASE_SIGNING_KEY`. Keep a restricted recovery
+copy outside the repository. Anyone controlling this workflow could sign an update.
 
-1. Make a key that lives nowhere in the repository: `ssh-keygen -t ed25519 -C release@just-dashboard.com
-   -f jd-release`. Keep `jd-release` offline or in the one secret the release job reads; a second copy
-   in a safe is what makes losing it survivable.
-2. Have the release sign. `.github/workflows/release.yml` makes a lightweight tag today; it has to make a
-   signed one instead, with the key from a repository secret:
-   `git -c gpg.format=ssh -c user.signingkey=<path to the private key> tag -s v<version> -m "Just Dashboard <version>"`.
-   That is a change to CI, which is the operator's to ask for by name (`AGENTS.md`).
-3. Add the public half to `backend/internal/selfupdate/allowed_signers` as one line,
-   `release@just-dashboard.com namespaces="git" ssh-ed25519 AAAA…`, and release.
-   `TestTheShippedSignersFileIsWellFormed` holds the line to that form, because `ssh-keygen` stops at the
-   first line it cannot parse and a file it cannot parse verifies nothing.
-4. **Sign that release's own tag and every one after it.** Installs older than it check nothing and take
-   it either way. Installs *on* it refuse any later tag that is not signed, so one unsigned release after
-   the key ships leaves every install unable to update from the dashboard until a signed one follows.
+Release checks that the planned SHA is still the head of `main`. Manual dispatch also requires a
+successful Verify push run for it. The two native runners push service images to
+`ghcr.io/justdashboard/just-dashboard-{backend,frontend}`. The publish job assembles each
+`v<version>` index from the resulting digests, signs the commit and the `JD-Backend` and
+`JD-Frontend` SHA-256 index digests in one annotated Git tag, verifies the signature and platforms,
+then pushes the tag and creates the release page. Rerunning after a page failure checks the tag
+and reuses its immutable images. Never retarget a published tag. On first publication ensure both
+GHCR packages allow public pulls and verify them without registry credentials.
 
-Do steps 2 and 3 in the same release, in that order of readiness: a key in the file before the workflow
-can sign is the outage in step 4.
+`prebuilt.go` only takes digests from the exact fetched object whose signature was checked and
+only uses them on its commit with clean build inputs and the standard Compose file. Setup and the
+terminal updater use `scripts/prebuilt-images.sh`. Both paths pull the complete pair by digest
+before tagging the local images. Local edits, missing pins, a failed pull or tag, or an explicit
+rebuild use the existing source build. An invalid signature blocks an official update before
+the merge. Setup itself already runs code from the checkout and needs a trusted initial clone.
 
-What is checked, once a key is there (`verifyReleaseTag`, from `updateTarget`, for the project's own
+What is checked (`verifyReleaseTag`, from `updateTarget`, for the project's own
 repository only): the fetched ref is a tag object, not a lightweight tag; the tag object's own name is
 `v<ToVersion>`, since a signature covers the name and a real signed tag for an older release pushed again
 under a newer name would otherwise verify; and `git verify-tag` accepts it with every deciding setting
@@ -284,7 +278,7 @@ the transcript. A refusal changes nothing and says so. The image already carries
 and `openssh-client`'s `ssh-keygen`.
 
 A fork named with `JD_UPDATE_REPO` is not held to the project's key, which did not sign its tags; a fork
-that wants the same check replaces the file with its own key. The check that *offers* a version cannot
+that wants the same check must configure its own trusted default repository and public keys. The check that *offers* a version cannot
 see a signature (it reads one file over HTTPS), so an unsigned tag is still offered and then refused at
 install with the reason.
 
@@ -292,8 +286,7 @@ To replace a key, add the new line in a release signed with the old key and remo
 release later; installs must pass through the release that carries both. If the key is lost with no
 successor shipped, installs cannot verify anything new and are updated by hand from the shell (a
 fast-forward of the checkout and `sudo ./install.sh`) to a release that ships the new key. The tests make their
-own key with `ssh-keygen` and sign real tags in a real repository (`signing_test.go`); there is no
-release key to test with until step 1 is done.
+own key with `ssh-keygen` and sign real tags in a real repository (`signing_test.go`). They never access the production key.
 
 A changelog entry is written for the person deciding whether to upgrade a root-equivalent panel on their
 own server. Each change has a `kind` (`added`, `changed`, `fixed`, `removed`, `security`, `deprecated` —

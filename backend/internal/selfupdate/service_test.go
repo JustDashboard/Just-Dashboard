@@ -92,7 +92,7 @@ func TestAnUpdateFromTheProjectsOwnRepositoryIsRecordedAsTagOnly(t *testing.T) {
 			t.Errorf("%s: requireTag %v, want %v", repo, run.RequireTag, want)
 		}
 		transcript := service.Transcript()
-		if want != strings.Contains(transcript, "origin's tag v0.6, or nothing") {
+		if want != strings.Contains(transcript, "origin's tag v0.6, signed with a release key, or nothing") {
 			t.Errorf("%s: the transcript's first lines are %q", repo, transcript)
 		}
 		if got := strings.Join(calls(), "\n"); !strings.Contains(got, "run --detach") {
