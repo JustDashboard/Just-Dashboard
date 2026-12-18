@@ -282,9 +282,23 @@ terminal updater use `scripts/prebuilt-images.sh`. Both keep local builds for mu
 In-app updates and rebuilds refuse multiple files because the rollback and port checks each
 take only one file. The version report omits pre-update copies no longer present after cleanup.
 The shell paths check Compose selectors in the environment and in `.env` and fetch a missing
-release tag as the checkout owner. Both paths pull the complete pair by digest
-before tagging the local images. Local edits, missing pins, a failed pull or tag, or an explicit
-rebuild use the existing source build. An invalid signature blocks an official update before
+release tag as the checkout owner. Both paths check tracked changes with `git status` and look
+for extra files with `git ls-files --others` using only the two build contexts’ `.dockerignore`
+exclusions. Keep those exclusions in sync in `prebuilt.go` and `scripts/prebuilt-images.sh`.
+Git ignores `frontend/public/data/`, for example, but Docker copies it into the image. Such
+files require a local build. The check skips `frontend/node_modules/` and `frontend/.next/`.
+
+Both paths pull the complete pair by digest before tagging the local images. After tagging,
+or if either pull or tag fails, they try to remove each temporary GHCR reference with
+`docker image rm --no-prune <repository>@<digest>`. Docker must have reported that exact
+reference missing before the pull and show it present at cleanup. The containerd image store
+can also remove tags for that digest in the same repository, so a matching tag stops cleanup
+for that reference. An inconclusive inspection leaves it alone too. Each service keeps
+`:latest` and `:previous` in a local repository distinct from its GHCR repository. Cleanup
+never forces removal or uses an image ID.
+
+Local edits, missing pins, a failed pull or tag, or an explicit rebuild use the existing
+source build. An invalid signature blocks an official update before
 the merge. Setup itself already runs code from the checkout and needs a trusted initial clone.
 
 What is checked (`verifyReleaseTag`, from `updateTarget`, for the project's own

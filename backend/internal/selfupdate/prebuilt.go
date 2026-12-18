@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -46,6 +48,55 @@ func signedImages(tag string) releaseImages {
 	return pair
 }
 
+func cleanReleaseInputs(ctx context.Context, dir, compose string) bool {
+	status, err := gitOutput(ctx, dir, "status", "--porcelain", "--untracked-files=no", "--", "backend", "frontend", compose)
+	if err != nil || status != "" {
+		return false
+	}
+	// COPY . . includes Git-ignored files too. Give ls-files only the two
+	// .dockerignore lists, anchored to their contexts, as in prebuilt-images.sh.
+	extra, err := gitOutput(ctx, dir, "ls-files", "--others", "--directory", "--no-empty-directory",
+		"--exclude=/backend/jd", "--exclude=/backend/**/*_test.go", "--exclude=/backend/**/testdata",
+		"--exclude=/frontend/node_modules", "--exclude=/frontend/.next", "--exclude=/frontend/.env*",
+		"--exclude=/frontend/*.log", "--exclude=/frontend/tests", "--", "backend", "frontend", compose)
+	return err == nil && extra == ""
+}
+
+// An inspect failure alone cannot establish that a subsequent pull owns the
+// reference. Only Docker's missing-image diagnostic for this exact name can.
+func inspectReleaseImage(ctx context.Context, dir, ref string) (names []string, missing bool) {
+	cmd := exec.CommandContext(ctx, "docker", "image", "inspect", "--format",
+		"{{range .RepoDigests}}{{.}} {{end}}{{range .RepoTags}}{{.}} {{end}}", ref)
+	cmd.Dir = dir
+	output, err := cmd.Output()
+	if err == nil {
+		return strings.Fields(string(output)), false
+	}
+	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
+		switch strings.TrimSpace(string(exit.Stderr)) {
+		case "Error response from daemon: No such image: " + ref, "Error: No such image: " + ref:
+			return nil, true
+		}
+	}
+	return nil, false
+}
+
+func removeReleaseRef(ctx context.Context, dir, ref string, docker func(...string) error, out io.Writer) {
+	// With the containerd store, removing repo@digest can untag every tag
+	// for that digest in the same repo. Recheck in case one appeared during
+	// the pull. The local :latest and :previous share a separate repo.
+	names, _ := inspectReleaseImage(ctx, dir, ref)
+	repo, _, _ := strings.Cut(ref, "@")
+	if !slices.Contains(names, ref) || slices.ContainsFunc(names, func(name string) bool {
+		return strings.HasPrefix(name, repo+":")
+	}) {
+		return
+	}
+	if err := docker("image", "rm", "--no-prune", ref); err != nil {
+		fmt.Fprintf(out, "Could not remove temporary image reference %s: %v\n", ref, err)
+	}
+}
+
 // replaceStack has already saved :previous. Pull the complete pair before
 // touching either local tag. The normal build and rollback paths still work
 // on a customized checkout or when the registry is unavailable.
@@ -57,8 +108,7 @@ func (pair releaseImages) install(ctx context.Context, dir, compose, commit stri
 	if err != nil || strings.TrimSpace(head) != commit {
 		return false
 	}
-	status, err := gitOutput(ctx, dir, "status", "--porcelain", "--untracked-files=normal", "--", "backend", "frontend", compose)
-	if err != nil || status != "" {
+	if !cleanReleaseInputs(ctx, dir, compose) {
 		fmt.Fprintln(out, "Could not confirm a clean release checkout. Building from local source.")
 		return false
 	}
@@ -66,6 +116,10 @@ func (pair releaseImages) install(ctx context.Context, dir, compose, commit stri
 	services := []string{"backend", "frontend"}
 	refs := []string{registry + "backend@" + pair.backend, registry + "frontend@" + pair.frontend}
 	for _, ref := range refs {
+		// A pull can create the reference and still report failure.
+		if _, missing := inspectReleaseImage(ctx, dir, ref); missing {
+			defer removeReleaseRef(ctx, dir, ref, docker, out)
+		}
 		fmt.Fprintf(out, "\n$ docker pull %s\n", ref)
 		if err := docker("pull", ref); err != nil {
 			fmt.Fprintln(out, "Could not pull both signed release images. Building from local source.")
