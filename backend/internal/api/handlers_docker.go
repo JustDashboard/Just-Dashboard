@@ -1274,6 +1274,9 @@ func (s *Server) checkStackAction(ctx context.Context, name string, action docke
 	if !stack.Managed {
 		return nil, httpx.BadRequest("stack %q has no compose file on disk that this dashboard can reach", name)
 	}
+	if action == dockerx.ComposeDown && service != "" {
+		return nil, httpx.BadRequest("Down removes the whole stack and cannot target a service")
+	}
 	if service != "" && !dockerx.ValidComposeService(service) {
 		// Refused before anything is written down: it reaches compose's argv
 		// after the verb, where one starting with a dash is an option.

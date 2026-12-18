@@ -644,7 +644,14 @@ func (a *proxyAlerts) UpdateRule(ctx context.Context, id int64, in proxyAlertWri
 	}
 	params, _ := json.Marshal(in.Params)
 	channels, _ := json.Marshal(in.Channels)
-	if _, err := a.db.ExecContext(ctx, `UPDATE proxy_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=?`,
+	// Publish the new revision with its state reset. An evaluator must
+	// never attribute an old firing to the new terms.
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE proxy_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, updated_at=? WHERE id=?`,
 		in.Kind, string(params), string(channels), boolInt(enabled), a.now().UTC().Unix(), id); err != nil {
 		return nil, err
 	}
@@ -652,12 +659,15 @@ func (a *proxyAlerts) UpdateRule(ctx context.Context, id int64, in proxyAlertWri
 	// on was a verdict on the old terms, and a paused rule follows nothing.
 	// Mutes are the operator's and are kept.
 	if in.Kind != current.Kind || string(params) != mustJSON(current.Params) || !enabled {
-		if _, err := a.db.ExecContext(ctx, `DELETE FROM proxy_alert_state WHERE rule_id=? AND muted=0`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM proxy_alert_state WHERE rule_id=? AND muted=0`, id); err != nil {
 			return nil, err
 		}
-		if _, err := a.db.ExecContext(ctx, `UPDATE proxy_alert_state SET seen=0, firing_since=0, notified_at=0, recovered_at=0 WHERE rule_id=?`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE proxy_alert_state SET seen=0, firing_since=0, notified_at=0, recovered_at=0 WHERE rule_id=?`, id); err != nil {
 			return nil, err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return a.rule(ctx, id)
 }

@@ -62,7 +62,7 @@ export default function OperationsPage() {
     { enabled: admin },
   )
   const update = useSelfUpdate()
-  const monitor = useJobConsole()
+  const monitor = useJobConsole({ recentJobs: jobs.data })
   const [search, setSearch] = useSessionState("operations.search", "")
   const [filter, setFilter] = useSessionState<OperationFilter>("operations.filter", "All")
   const [limit, setLimit] = useState(50)

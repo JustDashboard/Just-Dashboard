@@ -436,6 +436,36 @@ func (a *hostAlerts) recordPass(ctx context.Context, rules []hostAlertRule, read
 		}
 	}
 	if baseline != "" {
+		// A rule can change during observation. If the active set no
+		// longer matches, leave the baseline and transitions together for
+		// the next pass, which reads the new terms and recipients.
+		observed := make(map[int64]int64)
+		for _, rule := range rules {
+			if rule.Kind == hostAlertAccountChanged {
+				observed[rule.ID] = rule.revision
+			}
+		}
+		rows, err := tx.QueryContext(ctx, "SELECT id,revision FROM host_alert_rules WHERE kind=? AND enabled=1", hostAlertAccountChanged)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, revision int64
+			if err := rows.Scan(&id, &revision); err != nil {
+				return err
+			}
+			if v, ok := observed[id]; !ok || v != revision {
+				return errors.New("account rules changed during observation")
+			}
+			delete(observed, id)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(observed) != 0 {
+			return errors.New("account rules changed during observation")
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,?)
 			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, accountBaselineSetting, baseline); err != nil {
 			return err
@@ -858,17 +888,29 @@ func (a *hostAlerts) UpdateRule(ctx context.Context, id int64, in hostAlertWrite
 	if restart {
 		watchFrom = now
 	}
-	if _, err := a.db.ExecContext(ctx, `UPDATE host_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, watch_from=?, updated_at=? WHERE id=?`,
+	// Publish the new revision with its state reset. An evaluator must
+	// never attribute an old firing to the new terms.
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE host_alert_rules SET kind=?, params=?, channels=?, enabled=?, revision=revision+1, watch_from=?, updated_at=? WHERE id=?`,
 		in.Kind, string(params), string(channels), boolInt(enabled), watchFrom, now, id); err != nil {
 		return nil, err
 	}
 	if restart {
-		if _, err := a.db.ExecContext(ctx, `DELETE FROM host_alert_state WHERE rule_id=? AND muted=0`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM host_alert_state WHERE rule_id=? AND muted=0`, id); err != nil {
 			return nil, err
 		}
-		if _, err := a.db.ExecContext(ctx, `UPDATE host_alert_state SET seen=0, firing_since=0, notified_at=0 WHERE rule_id=?`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE host_alert_state SET seen=0, firing_since=0, notified_at=0 WHERE rule_id=?`, id); err != nil {
 			return nil, err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if restart {
 		a.unjudged.Delete(id)
 	}
 	return a.rule(ctx, id)

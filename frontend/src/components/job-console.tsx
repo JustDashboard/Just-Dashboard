@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CheckCircle, CrossCircle, Slash } from "@/components/icons"
 import { notify } from "@/lib/toast"
-import { get, post } from "@/lib/api"
+import { ApiError, get, post } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { recentLabels } from "@/lib/recent-jobs"
 import { cn } from "@/lib/utils"
@@ -17,7 +17,7 @@ import { Tag } from "@/components/tag"
 import { jobLineToTranscript } from "@/components/transcript-line"
 
 /** A console watches by id. Only a separate, explicit action starts a job. */
-export function useJobConsole(options?: { onSuccess?: () => void }) {
+export function useJobConsole(options?: { onSuccess?: () => void; recentJobs?: Job[] }) {
   const [job, setJob] = useState<Job | null>(null)
   const [lines, setLines] = useState<JobLine[]>([])
   // The highest sequence seen, kept in a ref because a reconnect must ask for
@@ -101,6 +101,37 @@ export function useJobConsole(options?: { onSuccess?: () => void }) {
     lastSeq.current = 0
     lastStatus.current = undefined
   }, [])
+
+  // A socket can remain down even while HTTP polls succeed. Only a new
+  // list can trigger a check. Missing from the list is not proof of eviction,
+  // especially when a POST and an older list response cross on the wire.
+  const recent = options?.recentJobs
+  const previous = useRef(recent)
+  useEffect(() => {
+    if (previous.current === recent) return
+    previous.current = recent
+    if (!recent || !job || job.status !== "running") return
+    const id = job.id
+    if (recent.some((row) => row.id === id && row.status === "running")) return
+    const request = selection.current
+    void get<{ job: Job; lines: JobLine[] | null }>(`/jobs/${encodeURIComponent(id)}`)
+      .then((res) => {
+        if (selection.current !== request || lastStatus.current !== "running") return
+        if (res.job.id !== id || res.job.status === "running") return
+        const next = res.lines ?? []
+        lastSeq.current = next.at(-1)?.seq ?? 0
+        lastStatus.current = res.job.status
+        setLines(next.slice(-4000))
+        setJob(res.job)
+      })
+      .catch((err) => {
+        if (selection.current !== request || lastStatus.current !== "running") return
+        if (err instanceof ApiError && err.status === 404) {
+          dismiss()
+          notify.error("This operation is no longer in the job history", err)
+        }
+      })
+  }, [dismiss, job, recent])
 
   const cancel = useCallback(async () => {
     if (!job) return

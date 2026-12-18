@@ -1,8 +1,11 @@
 package deploy
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -141,6 +144,13 @@ func TestAlertDeliverySurvivesRestartAndRetriesOnlyFailedChannels(t *testing.T) 
 		t.Fatalf("retry history: %+v %v", log, err)
 	}
 	now = now.Add(time.Second)
+	short, cancel := context.WithTimeout(ctx, time.Second)
+	d.DispatchAlerts(short)
+	cancel()
+	assertState(1, 1)
+	if flaky.Load() != 1 {
+		t.Fatal("a partial dispatch budget consumed a retry")
+	}
 	var wg sync.WaitGroup
 	for range 6 {
 		wg.Go(func() { d.DispatchAlerts(ctx) })
@@ -370,5 +380,44 @@ func TestAlertDeliveryRejectsRedirectsWithoutForwardingHeaders(t *testing.T) {
 	log, err := f.automation.NotificationDeliveries(ctx, id, 50)
 	if err != nil || forwarded.Load() != 0 || len(log) != 1 || log[0].Status != "failed" || log[0].ResponseClass != "3xx" {
 		t.Fatalf("redirect: %d forwarded, %+v, %v", forwarded.Load(), log, err)
+	}
+}
+
+func TestSMTPAcceptThenDisconnectDoesNotRetry(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		io.WriteString(conn, "220 localhost ready\r\n")
+		scanner := bufio.NewScanner(conn)
+		data := false
+		for scanner.Scan() {
+			line := scanner.Text()
+			if data {
+				if line == "." {
+					io.WriteString(conn, "250 queued\r\n")
+					return
+				}
+				continue
+			}
+			if line == "DATA" {
+				data = true
+				io.WriteString(conn, "354 send mail\r\n")
+				continue
+			}
+			io.WriteString(conn, "250 ok\r\n")
+		}
+	}()
+	cfg := NotificationConfig{SMTPHost: "127.0.0.1", SMTPPort: ln.Addr().(*net.TCPAddr).Port, SMTPSecurity: SMTPSecurityNone, From: "sender@example.invalid", To: []string{"recipient@example.invalid"}}
+	if err := sendSMTPMail(t.Context(), cfg, []byte("Subject: fixture\r\n\r\nTest\r\n")); err != nil {
+		t.Fatal(err)
 	}
 }

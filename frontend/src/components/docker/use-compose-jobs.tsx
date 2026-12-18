@@ -33,7 +33,7 @@ export function useRunningCompose(admin: boolean) {
 export function useComposeJobs(name: string, admin: boolean, onEnd: (job: Job) => void) {
   const prefix = `docker.compose.${name}.`
   const { jobs, refresh } = useRunningCompose(admin)
-  const { job, lines, open, attach, dismiss, cancel, running } = useJobConsole()
+  const { job, lines, open, attach, dismiss, cancel, running } = useJobConsole({ recentJobs: jobs })
   const [selected, select] = useSessionState(`docker.stack.${name}.job`, "")
   const [starting, setStarting] = useState<{ service?: string; label: string }>()
   const sending = useRef(false)
@@ -62,9 +62,6 @@ export function useComposeJobs(name: string, admin: boolean, onEnd: (job: Job) =
     if (!admin || sending.current) return
     if (job?.status === "running") {
       watching.current = job.id
-      // A socket can be unavailable even after HTTP is back. A terminal
-      // list entry then leads to the authoritative final transcript.
-      if (remembered?.id === job.id && remembered.status !== "running") void open(job.id)
       return
     }
     if (job && watching.current === job.id) {

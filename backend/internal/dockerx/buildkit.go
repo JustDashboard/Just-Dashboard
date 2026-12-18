@@ -377,13 +377,27 @@ func streamProcessGroup(ctx context.Context, cmd *exec.Cmd, out chan<- LogLine, 
 	scan := func(file *os.File, stream string) {
 		defer wg.Done()
 		reader := drainReader{file: file, exited: &exited}
-		// Whatever stops the scanner, the pipe keeps being read so the build
-		// never blocks writing to it.
+		// Drop the excess of an oversized line, never the rest of the
+		// stream. Later lines often give the reason the command failed.
 		defer io.Copy(io.Discard, reader)
-		scanner := bufio.NewScanner(reader)
-		scanner.Buffer(make([]byte, 0, 64*1024), maxLogLine)
-		for scanner.Scan() {
-			line := LogLine{Stream: stream, Text: strings.TrimRight(scanner.Text(), "\r")}
+		buffered := bufio.NewReaderSize(reader, maxLogLine)
+		for {
+			raw, more, err := buffered.ReadLine()
+			if err != nil {
+				return
+			}
+			text := strings.TrimRight(string(raw), "\r")
+			if more {
+				const suffix = " [truncated]"
+				if len(text) > maxLogLine-len(suffix) {
+					text = text[:maxLogLine-len(suffix)]
+				}
+				text += suffix
+				for more && err == nil {
+					_, more, err = buffered.ReadLine()
+				}
+			}
+			line := LogLine{Stream: stream, Text: text}
 			if observe != nil {
 				observe(line.Text)
 			}

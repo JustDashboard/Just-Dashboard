@@ -150,7 +150,10 @@ func (c *Client) FollowCompose(ctx context.Context, project ComposeProject, acti
 		}
 		environment := composeEnvironment("COMPOSE_PROGRESS=plain", "DOCKER_CLI_HINTS=false", "BUILDKIT_PROGRESS=plain")
 		code, err := runComposePortsWith(ctx, dir, base, step.Args, environment,
-			filepath.Join(dir, ".just-dashboard-ports.yml"), emit, streamComposeGroup)
+			filepath.Join(dir, ".just-dashboard-ports.yml"), emit, streamComposeGroup, func(cmd *exec.Cmd) error {
+				_, err := hostexec.RunGroup(ctx, cmd, 5*time.Second)
+				return err
+			})
 		if err != nil {
 			return code, err
 		}

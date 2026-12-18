@@ -1684,3 +1684,35 @@ test("without the fleet, a deployment's stack keeps its compose name on its line
   await expect(identity.getByText("jd-e111", { exact: true })).toBeVisible()
   await expect(identity.getByRole("link", { name: "Deployment", exact: true })).toHaveCount(0)
 })
+
+test("an evicted Compose job cannot hold a stack after its socket disconnects", async ({
+  page,
+}) => {
+  const mocks = await mockStackDetail(page)
+  const job = {
+    id: "old-compose",
+    target: "shop",
+    kind: "docker.compose.shop.up",
+    title: "Compose · shop · up",
+    status: "running" as const,
+    capability: "system.admin" as const,
+    exitCode: 0,
+    lines: 0,
+    startedAt: new Date().toISOString(),
+  }
+  mocks.job = job
+  await page.routeWebSocket(/\/jobs\/(old-compose|new-compose)\/stream/, () => {})
+  await page.route("**/api/v1/jobs/old-compose", (route) =>
+    route.fulfill({ status: 404, json: { error: { code: "not_found", message: "No such job" } } }),
+  )
+  await page.goto("/docker/stacks/shop")
+  await expect(page.getByRole("log", { name: job.title })).toBeVisible()
+  mocks.job = {
+    ...job,
+    id: "new-compose",
+    kind: "docker.compose.shop.restart",
+    title: "Compose · shop · restart",
+  }
+  await expect(page.getByRole("log", { name: mocks.job.title })).toBeVisible({ timeout: 20000 })
+  expect(mocks.runs).toEqual([])
+})

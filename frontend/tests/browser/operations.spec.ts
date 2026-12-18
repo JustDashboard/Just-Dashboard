@@ -141,3 +141,46 @@ test("an interrupted Compose job reopens by its original ID without replaying it
   await expect(output.getByRole("button", { name: "Stop" })).toHaveCount(0)
   expect(writes).toEqual([])
 })
+
+test("a disconnected console follows the completed job from the next poll", async ({ page }) => {
+  await fixture(page)
+  const job = {
+    id: "offline",
+    kind: "docker.compose.shop.restart",
+    target: "shop",
+    title: "Compose · shop · restart",
+    capability: "system.admin",
+    status: "running",
+    startedAt: iso(now - 90000),
+    lines: 0,
+  }
+  let finished = false
+  const result = () =>
+    finished
+      ? {
+          ...job,
+          status: "failed",
+          exitCode: 7,
+          error: "Compose exited with status 7",
+          endedAt: iso(now - 2000),
+          lines: 1,
+        }
+      : job
+  await page.routeWebSocket(/\/jobs\/offline\/stream/, () => {})
+  await page.route("**/api/v1/jobs/", (route) => json(route, [result()]))
+  await page.route("**/api/v1/jobs/offline", (route) =>
+    json(route, {
+      job: result(),
+      lines: finished
+        ? [{ seq: 1, text: "Could not restart web", stream: "stderr", at: iso(now - 2000) }]
+        : [],
+    }),
+  )
+  await page.goto("/dashboard/operations")
+  await page.getByRole("button", { name: "Open Compose · shop · restart" }).click()
+  const output = page.getByRole("dialog", { name: "Job output" })
+  await expect(output).toBeVisible()
+  finished = true
+  await expect(output).toContainText("Could not restart web", { timeout: 20000 })
+  await expect(output).toContainText("Compose exited with status 7")
+})
