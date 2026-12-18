@@ -250,6 +250,37 @@ func checkRotationFiles(t *testing.T, r rotation, staged bool) {
 	}
 }
 
+func TestCheckoutProbeFailureLeavesNoPendingRotation(t *testing.T) {
+	r, st, _ := fixture(t)
+	must(t, st.Close())
+	denied := errors.New("checkout refused publication")
+	for _, dry := range []bool{true, false} {
+		r.dry = dry
+		probes := 0
+		r.interrupt = func(point string) error {
+			if point == "probe" {
+				probes++
+				if probes == 2 {
+					return denied
+				}
+			}
+			return nil
+		}
+		if err := r.run(t.Context()); !errors.Is(err, denied) || envKey(t, r) != r.key {
+			t.Fatalf("dry=%v: did not stop at checkout probe: %v", dry, err)
+		}
+		for _, dir := range []string{r.data, r.install} {
+			entries, err := os.ReadDir(dir)
+			must(t, err)
+			for _, entry := range entries {
+				if strings.HasPrefix(entry.Name(), ".jd-rotation-") || entry.Name() == store.RotationPending || entry.Name() == "pre-update" {
+					t.Fatalf("probe left %s", entry.Name())
+				}
+			}
+		}
+	}
+}
+
 func TestPublishRefusesExistingEntry(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, store.RotationPending)

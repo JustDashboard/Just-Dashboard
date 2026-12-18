@@ -116,8 +116,9 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
    A normal open refuses a pending rotation. The next real invocation checks those
    bindings. If the pending key opens the saved seed the transaction committed. Otherwise
    the original configuration must still match and the transaction runs again with the
-   staged key. Both filesystems must support Linux `O_TMPFILE`, checked before a new
-   rotation and during rehearsal. Write and sync the journal and replacement configuration
+   staged key. Before a new rotation and during rehearsal, publish and remove an empty
+   probe on both filesystems to check Linux `O_TMPFILE` and `linkat` together.
+   Write and sync the journal and replacement configuration
    in unnamed files. A kill before `linkat` leaves no directory entry, even mid-write.
    Link each file directly to its one pending name without overwriting an existing entry.
    Where `AT_EMPTY_PATH` requires privileges the container lacks, link through the

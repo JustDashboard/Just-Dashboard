@@ -88,11 +88,15 @@ func (r rotation) run(ctx context.Context) error {
 			// The checkout may be on a different filesystem. Detect missing
 			// anonymous-file support there before committing to the new key.
 			for _, dir := range []string{r.data, r.install} {
-				f, err := anonymousFile(dir)
-				if err != nil {
+				// A filesystem can permit O_TMPFILE but deny linkat. Exercise
+				// the complete publish path with an empty file before COMMIT.
+				probe := filepath.Join(dir, ".jd-rotation-probe-"+rand.Text())
+				if err := r.publish(probe, nil, "probe"); err != nil {
+					return fmt.Errorf("cannot stage a key in %s: %w", dir, err)
+				}
+				if err := os.Remove(probe); err != nil {
 					return err
 				}
-				f.Close()
 			}
 		}
 		copies, err := recoveryDir(r.data, !resume)
