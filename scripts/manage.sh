@@ -196,8 +196,8 @@ else
 fi
 cd -- "$root"
 
-# What version, update and rollback share. The dashboard's data is at one path
-# on the host (docker-compose.yml mounts it there); the override is for tests.
+# The host-side update records. Compose can mount the backend's store from
+# somewhere else, so these paths cannot establish whether rotation is safe.
 data="${JD_HOST_DATA_DIR:-/var/lib/just-dashboard}"
 images=(just-dashboard-backend just-dashboard-frontend)
 updater=just-dashboard-updater
@@ -226,6 +226,50 @@ confirm() {
 
 updater_running() { [ -n "$(docker ps --quiet --filter "name=^${updater}\$" 2>/dev/null)" ]; }
 image_exists() { docker image inspect "$1" >/dev/null 2>&1; }
+
+# Read only the service image fields of Compose's canonical output. Both
+# Compose generations render this mapping, and --images can include a
+# dependency's image. Never print the rendered environment or source .env.
+check_managed_images() {
+	"${compose[@]}" config 2>/dev/null | awk -v backend="${images[0]}" -v frontend="${images[1]}" '
+		/^[^ ]/ { services = ($0 == "services:"); next }
+		!services || !NF { next }
+		{
+			indent = match($0, /[^ ]/) - 1
+			if (!step) step = indent
+			if (indent == step) service = $1
+			if (indent == 2 * step && $1 == "image:" && NF == 2) image[service] = $2
+		}
+		function matches(service, name) {
+			return image[service] == name || image[service] == name ":latest"
+		}
+		END { exit !(matches("backend:", backend) && matches("frontend:", frontend)) }
+	' || die "Cannot verify the managed images. Check the selected Compose files and use ${images[0]}:latest for backend and ${images[1]}:latest for frontend. Nothing was changed."
+}
+
+# Use the service's own mounts, even with a stopped backend or an override
+# selected by Compose itself. A shell is available even in images that
+# predate --admin check-key-downgrade. Require a positive answer from it.
+check_rollback_store() {
+	local state
+	# Compose run can build a missing image, even before confirmation.
+	image_exists just-dashboard-backend:latest ||
+		die "Missing just-dashboard-backend:latest. Restore the current backend image to check the store before rollback. Nothing was changed."
+	state="$("${compose[@]}" run --rm --no-deps -T --entrypoint /bin/sh backend -ec '
+		dir=${JD_DATA_DIR:-${VPSD_DATA_DIR:-/var/lib/just-dashboard}}
+		case "$dir" in /*[![:space:]]) ;; *) exit 1 ;; esac
+		if [ -e "$dir/master-key.pending" ] || [ -L "$dir/master-key.pending" ]; then
+			echo pending
+		elif [ -f "$dir/vpsd.db" ] && [ -s "$dir/vpsd.db" ]; then
+			echo ready
+		fi
+	')" || state=""
+	case "$state" in
+		ready) ;;
+		pending) die "Finish the pending master key rotation before rollback. Nothing was changed." ;;
+		*) die "Could not verify the backend database. Check the selected Compose files and the backend data mount before rollback. Nothing was changed." ;;
+	esac
+}
 
 # Which images the :previous tags name now, as one word. A record of an update
 # says which commit those images ran at, and that is true only until something
@@ -361,6 +405,7 @@ case "$command" in
 		;;
 	update)
 		updater_running && die "An update started from the dashboard is still running. Follow it with: docker logs -f $updater"
+		check_managed_images
 		command -v git >/dev/null 2>&1 || die "git is not installed."
 		from="$(checkout_git rev-parse HEAD 2>/dev/null)" || die "$root is not a git checkout this can read."
 		# Origin is asked which tags it has, and only the one being installed
@@ -432,6 +477,7 @@ case "$command" in
 		;;
 	rollback)
 		updater_running && die "An update is still running, and it goes back by itself when it fails. Follow it with: docker logs -f $updater"
+		check_managed_images
 		kept=()
 		for name in "${images[@]}"; do
 			if image_exists "$name:previous"; then kept+=("$name"); fi
@@ -466,10 +512,8 @@ case "$command" in
 		fi
 		# A pre-rotation image derives passkey handles and alert subjects from
 		# the current master key. It cannot use the saved seed after rotation.
-		if [ -e "$data/master-key.pending" ] || [ -L "$data/master-key.pending" ]; then
-			die "Finish the pending master key rotation before rollback. Nothing was changed."
-		fi
-		if [ -s "$data/vpsd.db" ] && image_exists just-dashboard-backend:previous; then
+		check_rollback_store
+		if image_exists just-dashboard-backend:previous; then
 			# The first upgrade to a rotation-aware checkout can fail before
 			# it replaces the old backend. In that case there is no backend
 			# downgrade and the old binary cannot run the new command.
@@ -478,7 +522,7 @@ case "$command" in
 			usage="$(docker run --rm --entrypoint /usr/local/bin/just-dashboard just-dashboard-backend:previous --admin --help 2>/dev/null || true)"
 			if [[ "$usage" != *"--admin rotate-master-key"* ]] &&
 				[[ ! "$current_backend" =~ ^sha256:[a-f0-9]{64}$ || "$current_backend" != "$previous_backend" ]]; then
-				"${compose[@]}" run --rm --no-deps -T backend --admin check-key-downgrade ||
+				"${compose[@]}" run --rm --no-deps -T --entrypoint /usr/local/bin/just-dashboard backend --admin check-key-downgrade ||
 					die "Could not confirm that the previous backend can read this store. Nothing was changed."
 			fi
 		fi

@@ -171,6 +171,15 @@ release (the rule of `scripts/build-stamp.sh`), what `just-dashboard-backend:lat
 call themselves (`jd version` run from each image), and the last run in `self-update.json` with the
 path of its transcript and of its database copy.
 
+Before either `update` or `rollback` uses the local image tags, `check_managed_images` reads
+`compose config` in the installation directory with the same project and file selectors as
+the other commands. It checks each service's own image in the rendered services mapping.
+`config --images` can include a dependency's image. The plugin and legacy `docker-compose`
+both render the mapping without a separate YAML tool. The configuration contains secrets
+and stays in the pipe. A failed render or a missing or renamed service or image stops the
+command. The supported pairs are `backend` with `just-dashboard-backend:latest` and `frontend`
+with `just-dashboard-frontend:latest`. Omitting the implicit `:latest` tag works too.
+
 `update [VERSION]` is the by-hand update with the two things an operator forgets: it tags the running
 images `:previous` first and prints the `rollback` command that undoes it. It asks `origin` which
 tags it has (`ls-remote`), takes the newest `v<version>` tag (or the one named), fetches that tag
@@ -204,7 +213,16 @@ checkout two versions back under images one version back. A checkout somebody ha
 images kept since, stay where they are and the plan says so. With no `:previous` image it changes
 nothing.
 
-When a `:previous` backend image is kept, `rollback` first asks it whether it knows `--ssh-downgrade`
+Before the SSH check, `check_rollback_store` uses `compose run --rm --no-deps -T` with
+`/bin/sh` in the current backend image. This checks the actual service mount even when
+an override binds a different host directory or the backend is stopped. A missing image,
+a pending rotation (including a dangling link), a missing or empty database or an inconclusive
+probe stops rollback. For a kept backend that lacks `--admin rotate-master-key`, the current
+backend's `--admin check-key-downgrade` must also accept the store. Both probes pin the
+entrypoint. Identical full image IDs skip only the downgrade check so a failed first build
+can return to the old checkout even when the old binary lacks that command.
+
+When a `:previous` backend image is kept, `rollback` then asks it whether it knows `--ssh-downgrade`
 (one that does reads `00-` itself, and nothing below happens), then what it calls itself (`jd version`),
 and runs `--ssh-downgrade --check VERSION` with the running image (`compose run backend`). For 0.9.21 or
 earlier, which read only `sshd_config.d/99-just-dashboard.conf`, it refuses while an SSH change is
@@ -227,7 +245,8 @@ signal's status (130, 143 or 129). A running image from before the command answe
 
 Both ask before changing anything and refuse without a terminal unless `--yes` is appended. git runs
 as the owner of the checkout (`runuser`), so nothing in `.git` ends up owned by root.
-`JD_HOST_DATA_DIR` moves the data directory for the tests only.
+The host-side update records still use `/var/lib/just-dashboard` (`JD_HOST_DATA_DIR` in tests).
+With a custom bind and no matching record, use the explicit commit printed by `update`.
 
 ## Verification
 
@@ -235,7 +254,8 @@ Run `scripts/test-changed.sh main`. For a change to `install.sh` or anything und
 `bash -n` on the changed scripts and every `scripts/test_*.py` that names one of them, which for
 `manage.sh` and the installer is `python3 scripts/test_manage.py`.
 The Python fixtures check command arguments, stdin preservation, root and input checks, checkout paths
-with spaces, Compose fallback, restoring a kept uninstall's `.env`, refusing a weak first password, removing
+with spaces, Compose fallback, image overrides, pending and rotated stores on custom binds,
+restoring a kept uninstall's `.env`, refusing a weak first password, removing
 the first password after a healthy fresh install and never from a kept `.env`, asking for the key of a store left
 without one, installing jd from the image (and finishing without it), `install-cli`, and the installer's successful/failing
 completion flows without changing

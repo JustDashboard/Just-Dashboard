@@ -38,11 +38,33 @@ if args == ["--version"]:
     print("Docker version 29.8.1")
     sys.exit(0)
 entry = {"args": args, "cwd": os.getcwd()}
+if args[:1] == ["compose"]:
+    entry["files"] = os.environ.get("COMPOSE_FILE")
+    entry["project"] = os.environ.get("COMPOSE_PROJECT_NAME")
 admin_link = "--admin" in args and any(x in args for x in ["link", "unlink", "link-status", "hub-connect", "hub-disconnect", "hub-status"])
 if "--admin" in args and any(x in args for x in ["create-user", "reset-password"]) or admin_link:
     entry["stdin"] = sys.stdin.read()
 with pathlib.Path(os.environ["TEST_CALLS"]).open("a") as calls:
     calls.write(json.dumps(entry) + "\\n")
+if args == ["compose", "config"]:
+    print(os.environ.get("TEST_COMPOSE_CONFIG", """name: just-dashboard
+services:
+  backend:
+    environment:
+      JD_MASTER_KEY: never-print-the-rendered-configuration
+    image: just-dashboard-backend:latest
+  frontend:
+    image: just-dashboard-frontend:latest
+  proxy:
+    image: caddy:latest"""))
+    sys.exit(int(os.environ.get("TEST_CONFIG_EXIT", "0")))
+if args[:8] == ["compose", "run", "--rm", "--no-deps", "-T", "--entrypoint", "/bin/sh", "backend"]:
+    if os.environ.get("TEST_PROBE_FAIL"):
+        print("ready")
+        sys.exit(1)
+    # Run the actual probe, mapping the service's data directory to its fixture bind.
+    os.environ["JD_DATA_DIR"] = os.environ.get("TEST_BIND_SOURCE", os.environ["JD_HOST_DATA_DIR"])
+    os.execv("/bin/sh", ["/bin/sh", *args[8:]])
 if args[-2:] == ["--admin", "check-key-downgrade"]:
     sys.exit(int(os.environ.get("TEST_KEY_DOWNGRADE_EXIT", "0")))
 if args[-2:] == ["--admin", "--help"]:
@@ -250,6 +272,7 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         git("checkout", "--quiet", "-B", "main", commits[0])
         self.data = pathlib.Path(self.temp.name) / "data"
         self.data.mkdir()
+        (self.data / "vpsd.db").write_bytes(b"existing store")
         # manage.sh runs git as the checkout's owner; here that is this user.
         self.tool("runuser", '#!/bin/bash\n[ "$1" = -u ] && shift 2\n[ "$1" = -- ] && shift\nexec "$@"\n')
         self.tool("getent", f'#!/bin/bash\necho "fixture:x:1:1::{self.temp.name}:/bin/sh"\n')
@@ -257,6 +280,45 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
 
     def docker_calls(self):
         return [call["args"] for call in self.read_calls()]
+
+    def assert_release_unchanged(self, git, commit):
+        self.assertEqual(git("rev-parse", "HEAD"), commit)
+        for call in self.docker_calls():
+            self.assertNotIn(call[:2], (["image", "tag"], ["compose", "stop"], ["compose", "up"],
+                                       ["compose", "build"]))
+
+    def test_update_and_rollback_require_the_selected_services_to_use_the_managed_images(self):
+        git, env, (first, second, _) = self.update_fixture()
+        env.update(COMPOSE_FILE="docker-compose.yml:custom.yml", COMPOSE_PROJECT_NAME="custom")
+        backend, frontend = "just-dashboard-backend:latest", "just-dashboard-frontend:latest"
+        for command, head, args in (("update", first, []), ("rollback", second, [first[:10]])):
+            if command == "rollback":
+                git("merge", "--quiet", "--ff-only", second)
+            for images in (("private/backend:latest", frontend), (backend, "private/frontend:latest"),
+                           (frontend, backend), None):
+                with self.subTest(command=command, images=images):
+                    self.calls.unlink(missing_ok=True)
+                    # A partial render can look valid even when Compose failed.
+                    config = {"TEST_CONFIG_EXIT": "1"} if images is None else {"TEST_COMPOSE_CONFIG": f"""services:
+  backend:
+    environment:
+      JD_MASTER_KEY: never-print-the-rendered-configuration
+    image: {images[0]}
+  frontend:
+    image: {images[1]}
+  unrelated:
+    image: {backend}
+  another:
+    image: {frontend}"""}
+                    result = self.run_tool("manage.sh", command, *args, "--yes", env={**env, **config})
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(backend, result.stderr)
+                    self.assertIn(frontend, result.stderr)
+                    self.assertNotIn("never-print-the-rendered-configuration", result.stdout + result.stderr)
+                    self.assert_release_unchanged(git, head)
+                    self.assertEqual(self.docker_calls()[-1], ["compose", "config"])
+                    self.assertEqual(self.read_calls()[-1]["files"], env["COMPOSE_FILE"])
+                    self.assertFalse((self.data / "manage-update.last").exists())
 
     def test_update_refuses_when_the_committed_key_file_cannot_be_read(self):
         git, env, (first, _, _) = self.update_fixture(signer=False)
@@ -396,7 +458,6 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
 
         self.calls.unlink()
         # Neither image supports the new check when the first new build failed.
-        (self.data / "vpsd.db").write_bytes(b"existing store")
         image = "sha256:" + "a" * 64
         result = self.run_tool("manage.sh", "rollback", "--yes", env={
             **env, "TEST_LATEST_ID": image, "TEST_PREVIOUS_ID": image, "TEST_KEY_DOWNGRADE_EXIT": "1"})
@@ -409,14 +470,10 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         self.assertEqual(calls[-1], ["compose", "up", "-d", "--no-build", "--remove-orphans"])
         self.assertFalse([call for call in calls if call[:2] == ["compose", "build"]])
 
-    # 0.9.21 and earlier read only 99-just-dashboard.conf: before their images
-    # come back, the running image checks for an open SSH change and moves the
-    # dashboard's sshd lines back, told which version it is going back to.
     def test_rollback_requires_a_compatible_backend_after_rotation(self):
         git, env, (first, second, _) = self.update_fixture()
         git("merge", "--quiet", "--ff-only", second)
         self.write_record(fromCommit=first, toCommit=second, databaseCopy="/var/lib/just-dashboard/pre-update/removed.db")
-        (self.data / "vpsd.db").write_bytes(b"fixture")
         pending = self.data / "master-key.pending"
         pending.touch()
         result = self.run_tool("manage.sh", "rollback", "--yes", env=env)
@@ -435,6 +492,80 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         self.assertNotIn("removed.db", result.stdout)
         self.assertEqual(git("rev-parse", "HEAD"), first)
 
+    def test_rollback_checks_the_selected_bind_even_without_a_default_host_database(self):
+        git, env, (first, second, _) = self.update_fixture()
+        bind = pathlib.Path(self.temp.name) / "custom data"
+        self.data.rename(bind)
+        env.update(COMPOSE_FILE="docker-compose.yml:custom.yml", COMPOSE_PROJECT_NAME="custom",
+                   TEST_BIND_SOURCE=str(bind), TEST_KEY_DOWNGRADE_EXIT="1")
+        git("merge", "--quiet", "--ff-only", second)
+        pending = bind / "master-key.pending"
+        pending.symlink_to("missing")
+        image = "sha256:" + "b" * 64
+        unchanged = {"TEST_PREVIOUS_ID": image, "TEST_LATEST_ID": image}
+        for flags in (unchanged, {"TEST_OLD_ADMIN": "--admin rotate-master-key"}):
+            with self.subTest(flags=flags):
+                result = self.run_tool("manage.sh", "rollback", first[:10], "--yes", env={**env, **flags})
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("pending master key rotation", result.stderr)
+                self.assert_release_unchanged(git, second)
+                self.assertFalse(any("check-key-downgrade" in c for c in self.docker_calls()))
+
+        pending.unlink()
+        result = self.run_tool("manage.sh", "rollback", first[:10], "--yes", env=env)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("previous backend", result.stderr)
+        self.assert_release_unchanged(git, second)
+        self.assertEqual(self.docker_calls()[-1],
+                         ["compose", "run", "--rm", "--no-deps", "-T", "--entrypoint",
+                          "/usr/local/bin/just-dashboard", "backend", "--admin", "check-key-downgrade"])
+        for call in self.read_calls():
+            if call["args"][0] == "compose":
+                self.assertEqual(call["files"], env["COMPOSE_FILE"])
+                self.assertEqual(call["project"], env["COMPOSE_PROJECT_NAME"])
+                self.assertEqual(call["cwd"], str(self.root))
+        self.assertFalse(self.data.exists())
+        result = self.run_tool("manage.sh", "rollback", first[:10], "--yes", env={**env, **unchanged})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(git("rev-parse", "HEAD"), first)
+
+    def test_rollback_refuses_an_unverified_mount_even_with_a_default_host_database(self):
+        git, env, (first, second, _) = self.update_fixture()
+        git("merge", "--quiet", "--ff-only", second)
+        env["COMPOSE_FILE"] = "docker-compose.yml:custom.yml"
+        for flags, message in (({"TEST_BIND_SOURCE": str(self.root)}, "verify the backend database"),
+                               ({"TEST_PROBE_FAIL": "1"}, "verify the backend database"),
+                               ({"TEST_MISSING_IMAGE": "just-dashboard-backend:latest"}, "Missing just-dashboard-backend")):
+            with self.subTest(flags=flags):
+                self.calls.unlink(missing_ok=True)
+                result = self.run_tool("manage.sh", "rollback", first[:10], "--yes", env={**env, **flags})
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assert_release_unchanged(git, second)
+                if "TEST_MISSING_IMAGE" in flags:
+                    self.assertFalse(any(c[:2] == ["compose", "run"] for c in self.docker_calls()))
+
+    def test_update_and_rollback_support_overrides_and_legacy_compose_with_stock_images(self):
+        git, env, (first, second, _) = self.update_fixture()
+        self.tool("docker-compose", '#!/bin/bash\nexec docker compose "$@"\n')
+        env.update(TEST_COMPOSE_FAIL="1", COMPOSE_FILE="docker-compose.yml:custom.yml",
+                   TEST_COMPOSE_CONFIG="""services:
+  frontend:
+    image: just-dashboard-frontend
+  backend:
+    image: just-dashboard-backend:latest
+    volumes:
+    - /srv/jd-data:/var/lib/just-dashboard:rw
+version: '3.8'""")
+        for command, target in (("update", second), ("rollback", first)):
+            result = self.run_tool("manage.sh", command, "--yes", env=env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(git("rev-parse", "HEAD"), target)
+        self.assertTrue(any("check-key-downgrade" in c for c in self.docker_calls()))
+
+    # 0.9.21 and earlier read only 99-just-dashboard.conf: before their images
+    # come back, the running image checks for an open SSH change and moves the
+    # dashboard's sshd lines back, told which version it is going back to.
     def test_rollback_moves_the_ssh_settings_back_first(self):
         git, env, (first, second, _head) = self.update_fixture()
         git("merge", "--quiet", "--ff-only", second)
@@ -447,7 +578,7 @@ if args[:4] == ["run", "--rm", "--entrypoint", "cat"]:
         self.assertIn("  stop the backend, then move the dashboard's SSH settings back\n", result.stdout)
         calls = self.docker_calls()
         probe = [i for i, call in enumerate(calls) if call[:4] == ["run", "--rm", "--entrypoint", "/usr/local/bin/just-dashboard"]]
-        self.assertEqual([calls[i][-2:] for i in probe], [["just-dashboard-backend:previous", "--ssh-downgrade"]])
+        self.assertEqual([calls[i][-2:] for i in probe], [["--admin", "--help"], ["just-dashboard-backend:previous", "--ssh-downgrade"]])
         ssh = self.ssh_steps(calls)
         self.assertEqual([calls[i][-3:] for i in ssh],
                          [["--ssh-downgrade", "--check", "jd 0.9.21"], ["backend", "--ssh-downgrade", "jd 0.9.21"]])

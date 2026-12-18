@@ -110,9 +110,17 @@ the original heartbeat.
 If you started the dashboard with several Compose files, keep all of them in the same order.
 Update from the terminal with the same project and files, for example
 `sudo env COMPOSE_FILE=docker-compose.yml:custom.yml ./scripts/manage.sh update`.
-Use the same selectors for rollback. An in-app update or rebuild cannot safely recreate those
-overrides and will direct you to the terminal. The terminal verifier requires `ssh-keygen` and
-Git with SSH signing support.
+Use the same selectors for rollback and for any manual Compose commands below. An in-app
+update or rebuild cannot safely recreate those overrides and will direct you to the terminal.
+The terminal verifier requires `ssh-keygen` and Git with SSH signing support.
+
+You can override the backend data bind, for example with
+`/srv/jd-data:/var/lib/just-dashboard`. Keep the services named `backend` and `frontend` and
+their images set to `just-dashboard-backend:latest` and `just-dashboard-frontend:latest`
+respectively. Both terminal commands check the effective Compose configuration before changing
+the checkout or the tags. Custom image names require a manual update or rollback using your
+own tags and the [compatibility checks below](#if-an-update-fails). Keep the commit printed by
+`update` so you can pass it to `rollback` if the host has no update record at the default path.
 
 The dashboard is not at 1.0 yet because the API is still moving. Every release is in
 [CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** fetches the release, pulls or builds both images and
@@ -265,7 +273,7 @@ the compatibility guard. Before moving to a version older than 0.10.0, run
 `sudo docker compose run --rm --no-deps -T backend --admin check-key-downgrade` with the
 rotation-aware image. Stop if it refuses. A rotated store needs a compatible backend.
 
-To switch the images and checkout by hand after those checks, run
+For the standard image names, switch the images and checkout by hand after those checks with
 
 ```bash
 sudo docker image tag just-dashboard-backend:previous just-dashboard-backend:latest
@@ -291,7 +299,9 @@ still there. Earlier versions may list that row with an empty destination and no
 cannot use it to send logs. If you leave it in place, delivery can resume when you upgrade again.
 
 A rollback leaves the database alone. Finish any pending [master key rotation](#rotate-the-master-key)
-first. After rotation, `manage.sh rollback` refuses a backend that cannot use the saved derivation
+first. `manage.sh rollback` checks the data directory inside a one-off backend container, including
+when the service is stopped. If it cannot find a nonempty database, check the selected Compose files
+and the data mount before retrying. After rotation, it refuses a backend that cannot use the saved derivation
 key for passkeys and pending alerts. If the first build fails before replacing the backend,
 identical image IDs let the previous checkout be restored without requiring a newer binary.
 The terminal updater also checks that it can keep both images
