@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test"
-import { deliveryOutcome, latestAttempts } from "./delivery"
+import { deliveryOutcome, latestAttempts, retryAttempt } from "./delivery"
+
+test("only retries for a particular run or queued alert carry an attempt label", () => {
+  expect(retryAttempt({ attempt: 3, event: "test" })).toBeUndefined()
+  expect(retryAttempt({ attempt: 7, event: "traffic.firing", runId: 0 })).toBeUndefined()
+  expect(retryAttempt({ attempt: 1, alertDeliveryId: 7 })).toBeUndefined()
+  expect(retryAttempt({ attempt: 2, alertDeliveryId: 7 })).toBe("attempt 2")
+  expect(retryAttempt({ attempt: 3, runId: 4 })).toBe("attempt 3")
+})
 
 test("alert histories count pending, delivered and exhausted channels separately", () => {
   expect(deliveryOutcome({ delivered: 0, failed: 0, pending: 1 })).toBe("1 pending")

@@ -270,7 +270,11 @@ func TestAlertDeliveryBoundsInterruptedAttemptsAndDoesNotRetryTests(t *testing.T
 	now = now.Add(time.Hour)
 	d.DispatchAlerts(ctx)
 	log, err = f.automation.NotificationDeliveries(ctx, id, 50)
-	if err != nil || len(log) != 5 || sent.Load() != 4 || log[0].AlertDeliveryID != 0 || log[1].AlertDeliveryID != 0 || log[0].Attempt != 1 || log[1].Attempt != 1 || log[2].Attempt != 3 {
+	// Test sends keep the existing run-zero sequence for this channel and
+	// event. Only queued messages have their own retry counter.
+	if err != nil || len(log) != 5 || sent.Load() != 4 ||
+		log[0].AlertDeliveryID != 0 || log[1].AlertDeliveryID != 0 || log[0].Attempt != 5 || log[1].Attempt != 4 ||
+		log[2].AlertDeliveryID != q || log[2].Attempt != 3 || log[3].Attempt != 2 || log[4].Attempt != 1 {
 		t.Fatalf("attempt limit or test handling: %+v, %d sent, %v", log, sent.Load(), err)
 	}
 	for _, a := range log {

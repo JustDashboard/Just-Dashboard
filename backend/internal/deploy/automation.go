@@ -1594,7 +1594,7 @@ func (s *AutomationStore) NotificationDeliveries(ctx context.Context, channelID 
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT d.id,d.channel_id,d.run_id,d.event,d.alert_delivery_id,
-		       CASE WHEN d.run_id=0 THEN MAX(1,d.alert_attempt) ELSE d.attempt END,
+		       CASE WHEN d.alert_delivery_id<>0 THEN d.alert_attempt ELSE d.attempt END,
 		       d.status,d.response_class,d.next_attempt_at,d.created_at,d.completed_at,
 		       COALESCE(r.project_id,0),COALESCE(NULLIF(p.archived_name,''),p.name,''),COALESCE(r.run_number,0)
 		  FROM deploy_notification_deliveries d

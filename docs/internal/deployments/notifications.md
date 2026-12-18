@@ -338,7 +338,9 @@ can accept a message before a timeout or a crash prevents the local success reco
 may see a duplicate. A recorded success is never retried.
 
 The channel history uses run zero and groups attempts by `alertDeliveryId`. The public attempt number
-starts at one for each queued recipient. Host, database and proxy histories report `pending` from
+starts at one for each queued recipient. Ungrouped sends, including manual tests, retain the public
+sequence number for that channel and event. Only a run or a queued alert can show a retry label.
+Host, database and proxy histories report `pending` from
 outstanding rows alongside terminal `delivered` and `failed` counts. The queue survives pruning of
 those histories. Explicit tests still go directly through `DeliverNotification` once per request.
 

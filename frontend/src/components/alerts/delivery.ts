@@ -21,6 +21,12 @@ export function deliveryOutcome({
     .join(", ")
 }
 
+/** For an ungrouped send the number is a channel sequence, not a retry. */
+export function retryAttempt(delivery: NotificationDelivery) {
+  if (!delivery.runId && !delivery.alertDeliveryId) return
+  if (delivery.attempt > 1) return `attempt ${delivery.attempt}`
+}
+
 /** The channel log is newest first. Keep each explicit test and each separate
  * firing or recovery, even if several carry the same event name. */
 export function latestAttempts(log: NotificationDelivery[]) {
