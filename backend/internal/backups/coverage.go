@@ -37,13 +37,17 @@ type CoverageRequest struct {
 // area has to be excluded, so a generic unfiltered directory cannot prove it.
 // The required files and safe exclusions come from the server, never the job.
 type DashboardCoverage struct {
+	Directory string
 	Snapshots []string
 	Excludes  []string
 }
 
 func (d *DashboardCoverage) allows(excludes []string) bool {
-	for _, path := range excludes {
-		if !filepath.IsAbs(path) || strings.ContainsAny(path, "*?[\\") || !slices.Contains(d.Excludes, path) {
+	if len(d.Excludes) == 0 || len(excludes) != len(d.Excludes) {
+		return false
+	}
+	for _, path := range d.Excludes {
+		if !filepath.IsAbs(path) || strings.ContainsAny(path, "*?[\\") || !slices.Contains(excludes, path) {
 			return false
 		}
 	}
@@ -57,7 +61,7 @@ func (d *DashboardCoverage) MatchesJob(job *Job) bool {
 }
 
 func (d *DashboardCoverage) covered(m *Manifest, paths []string) bool {
-	if len(paths) != 1 || m.Version != 1 || !m.Complete || !d.allows(m.Excludes) {
+	if len(paths) != 1 || paths[0] != d.Directory || m.Version != 1 || !m.Complete || !d.allows(m.Excludes) {
 		return false
 	}
 	var sources []string

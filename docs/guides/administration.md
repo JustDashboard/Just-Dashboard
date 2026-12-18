@@ -387,8 +387,11 @@ Backups page lists the dashboard itself under Coverage and writes that job for y
 
 The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
 For the dashboard itself, Coverage accepts those exclusions when the job snapshots the main store
-and the archive records all the required database snapshots. Additional filters still need manual
-review. Inspect the archive for `vpsd.db` and, where present, `requests.db`. For any resource,
+and the archive records all the required database snapshots. Keep all four suggested exclusions,
+including the saved install environment. For automatic and manual restore tests, give the dashboard
+its own job with no other sources or database dumps. Choose a trusted checker image that can read
+the restored store and verify a known record. Recovery checks every current copy separately.
+Inspect the archive for `vpsd.db` and, where present, `requests.db`. For any resource,
 **restore verified** means the displayed archive passed the job's
 current recovery check. A newer backup needs its own test. **Schedule not loaded** means the
 saved schedule is waiting for the dashboard to start running it. Check Overview for a warning.

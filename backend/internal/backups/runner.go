@@ -40,6 +40,7 @@ type Runner struct {
 	restoreMu       sync.Mutex
 	pauseRecoveryMu sync.Mutex
 	recovery        RecoveryChecker
+	dashboard       func() DashboardCoverage
 	sqliteSnapshot  SQLiteSnapshotter
 	// liveSQLite names the SQLite files this process writes all the time,
 	// snapshotted whenever a job archives them (WithLiveSQLite).

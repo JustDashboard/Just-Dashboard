@@ -193,7 +193,8 @@ Enabled rules without a reading are Unknown. Any retained firing subjects are la
 known. Missing sources remain unknown. A failed refresh labels the retained answers.
 
 Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
-matching restore check. The remote check requires a current scheduled dashboard archive whose
+matching restore check. Count distinct current archive runs across all the jobs for each resource.
+A failed restore on an enabled job remains urgent even beside a verified copy. The remote check requires a current scheduled dashboard archive whose
 manifest matches the job's remote destination. An unconfirmed account or SFTP key is Unknown.
 Key export records an event. Neither proves that a copy will be available elsewhere. The page
 never reads private keys, starts a restore or changes a schedule. Its links go to the job, run,

@@ -2,7 +2,7 @@ import { currentBackup } from "@/components/backups/coverage-model"
 import { healthProblems, type DashboardHealth } from "@/lib/dashboard-health"
 import { relativeTime } from "@/lib/format"
 import { HOST_ALERT_WORDS, type HostAlerts, type HostAlertKind } from "@/lib/host-alerts"
-import type { BackupArchiveKey, BackupResourceReport, UpdateRun } from "@/lib/types"
+import type { BackupCoverer, BackupArchiveKey, BackupResourceReport, UpdateRun } from "@/lib/types"
 
 export type Check = {
   title: string
@@ -61,6 +61,16 @@ export function recommendations(health?: DashboardHealth, alerts?: HostAlerts): 
   return rows.sort((a, b) => attention.indexOf(a.status) - attention.indexOf(b.status))
 }
 
+function currentCopy(job: BackupCoverer) {
+  return (
+    job.enabled &&
+    !job.manual &&
+    job.runId &&
+    job.lastBackupAt &&
+    (job.state === "backed_up" || job.state === "verified")
+  )
+}
+
 // These are separate claims. A retained archive does not prove that a drill
 // ran, that a destination is on another machine, or that an exported key is safe.
 export function checklist({
@@ -92,7 +102,7 @@ export function checklist({
       : dashboardCurrent
         ? `${cover.jobName} · backed up ${relativeTime(cover.lastBackupAt)}`
         : cover?.state === "filtered"
-          ? `${cover.jobName} uses exclusions. Inspect the archive for vpsd.db and requests.db.`
+          ? `${cover.jobName} needs the suggested exclusions and database snapshots. Check the job and archive.`
           : cover
             ? `Review ${cover.jobName}. There is no current scheduled copy.`
             : "Create a job for settings, accounts and deployment records.",
@@ -108,36 +118,34 @@ export function checklist({
       ? `Current copies cover ${current.length} of ${resources.length} local resources.${missing.length ? " Discovery incomplete for " + missing.join(", ") + "." : ""}`
       : "No local inventory was reported.",
   })
-  const failed = resources?.find((resource) => resource.coveredBy[0]?.state === "restore_failed")
-  const verified = current.filter((resource) => resource.coveredBy[0]?.restoreVerified)
-  const check =
-    failed?.coveredBy[0] ??
-    current.find((resource) => !resource.coveredBy[0]?.restoreVerified)?.coveredBy[0]
+  // A resource's first job can be healthy while its other copy has
+  // never been tested. One archive can also cover several resources.
+  const jobs = resources?.flatMap((resource) => resource.coveredBy) ?? []
+  const failed = jobs.find(
+    (job) => job.enabled && (job.restoreFailed || job.state === "restore_failed"),
+  )
+  const copies = [...new Map(jobs.filter(currentCopy).map((job) => [job.runId, job])).values()]
+  const verified = copies.filter((job) => job.restoreVerified)
+  const check = failed ?? copies.find((job) => !job.restoreVerified)
   rows.push({
     title: "Restore tests",
     status: failed
       ? "Urgent"
-      : !current.length
+      : !copies.length
         ? "Unknown"
-        : verified.length < current.length
+        : verified.length < copies.length
           ? "Review"
           : incomplete
             ? "Unknown"
             : "Checked",
     href: check?.runId ? `/backups/${check.jobId}?run=${check.runId}` : "/backups",
     evidence: failed
-      ? `The restore test failed for ${failed.name}. Review that run before relying on it.`
-      : current.length
-        ? `Matching restore tests cover ${verified.length} of ${current.length} current copies.${verified.length < current.length ? " Check untested copies in an isolated restore." : ""}`
+      ? `The restore test failed for ${failed.jobName}. Review that run before relying on it.`
+      : copies.length
+        ? `Matching restore tests cover ${verified.length} of ${copies.length} current ${copies.length === 1 ? "copy" : "copies"}.${verified.length < copies.length ? " Check untested copies in an isolated restore." : ""}`
         : "There is no current copy to assess.",
   })
-  const remoteCopies = dashboard?.coveredBy.filter(
-    (job) =>
-      job.enabled &&
-      !job.manual &&
-      job.lastBackupAt &&
-      (job.state === "backed_up" || job.state === "verified"),
-  )
+  const remoteCopies = dashboard?.coveredBy.filter(currentCopy)
   const remote = remoteCopies?.find((job) => job.remoteTarget)
   const uncertain = remoteCopies?.find((job) => job.remoteUnconfirmed)
   const target = remote ?? uncertain

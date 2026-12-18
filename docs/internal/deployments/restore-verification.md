@@ -88,7 +88,11 @@ it; the evidence's artifact digest is the ciphertext's
 ([archive encryption](../backend/git-backups-users.md#archive-encryption)). Verification extraction limits entries to 200,000,
 enforces the configured byte limit and reserves 256 MiB of free space before each file. File ownership
 is restored when running as root, so a non-root image can access its own data. Source paths and local
-artifacts continue through the file resolver. Staging must be outside every backup source.
+artifacts continue through the file resolver. Staging must be outside the capture or explicitly excluded.
+Manual and automatic restore tests accept the suggested dashboard job's exact exclusions when
+both the job and archive cover only the local dashboard directory and the manifest records
+all required database snapshots. Deployment gates, hub checks, imports and moves still require
+an unfiltered archive. The usual pinned image, canary, digest, extraction and cleanup checks apply.
 
 The Docker owner runs one disposable container with only the restored directory bound at `/restore`.
 It supplies no deployment variables or database credentials, publishes no ports, and uses

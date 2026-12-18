@@ -306,6 +306,19 @@ func (s *Server) disposableDataDirs() []string {
 	}
 }
 
+// The dashboard suggestion and the restore checker must agree on the
+// databases and exclusions. Staging contains the archive being written,
+// and the environment left by a kept uninstall can contain the master key.
+func (s *Server) dashboardBackup() backups.DashboardCoverage {
+	dir := filepath.Clean(s.Cfg.DataDir)
+	return backups.DashboardCoverage{
+		Directory: dir,
+		Snapshots: append([]string{filepath.Join(dir, store.DatabaseFile)}, s.liveSQLiteFiles()...),
+		Excludes: []string{filepath.Join(dir, "staging"), filepath.Join(dir, "deployment-workspaces"),
+			filepath.Join(dir, selfupdate.PreUpdateDir), filepath.Join(dir, uninstall.KeptEnv)},
+	}
+}
+
 // backupResources asks each owner what it has and folds the job list over
 // the answers. Owners that cannot answer are reported, not treated as empty.
 func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (backupResourceReport, error) {
@@ -320,31 +333,14 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		report.Resources = append(report.Resources, res)
 	}
 
-	// The dashboard itself: its SQLite file, sealed secrets and settings.
-	// The staging directory lives inside it and is what the archive is
-	// written to, so the suggestion excludes it; deployment workspaces are
-	// build scratch and are excluded for size, and so are the copies of the
-	// database an update takes before it starts, which would put the store
-	// in every archive three times.
-	dataDir := filepath.Clean(s.Cfg.DataDir)
-	snapshots := []string{filepath.Join(dataDir, store.DatabaseFile)}
-	if s.modules.requestHistory != nil {
-		// The request history too, so an archive holds it as one moment
-		// rather than as a file copied while the recorder wrote to it.
-		snapshots = append(snapshots, s.modules.requestHistory.Path())
-	}
+	dashboard := s.dashboardBackup()
 	add(backupResource{
 		Kind: "dashboard", ID: "dashboard", Name: "Just Dashboard",
 		Detail: "Settings, accounts, saved connections and deployment records",
-		Paths:  []string{dataDir},
+		Paths:  []string{dashboard.Directory},
 		Suggest: backupSuggestion{
-			Name:    "Dashboard data",
-			Sources: []string{dataDir},
-			// The key a kept uninstall leaves beside the data must not travel
-			// with an archive of that data.
-			Excludes: []string{filepath.Join(dataDir, "staging"), filepath.Join(dataDir, "deployment-workspaces"),
-				filepath.Join(dataDir, selfupdate.PreUpdateDir), filepath.Join(dataDir, uninstall.KeptEnv)},
-			SQLitePaths: snapshots,
+			Name: "Dashboard data", Sources: []string{dashboard.Directory},
+			Excludes: dashboard.Excludes, SQLitePaths: dashboard.Snapshots,
 		},
 	})
 
@@ -565,8 +561,8 @@ func coverResource(res *backupResource, jobs []*backups.Job) {
 			continue
 		}
 		c.job = job
-		if res.Kind == "dashboard" {
-			c.dashboard = &backups.DashboardCoverage{Snapshots: res.Suggest.SQLitePaths, Excludes: res.Suggest.Excludes}
+		if res.Kind == "dashboard" && len(res.Paths) == 1 {
+			c.dashboard = &backups.DashboardCoverage{Directory: res.Paths[0], Snapshots: res.Suggest.SQLitePaths, Excludes: res.Suggest.Excludes}
 		}
 		c.Manual = job.Schedule == ""
 		if dump {

@@ -87,7 +87,9 @@ test("a remote target needs a current, unfiltered scheduled copy", () => {
     })
     expect(status(checks, "Remote destination")).toBe("Review")
     if (change.state === "filtered")
-      expect(checks.find((r) => r.title === "Dashboard data").evidence).toContain("vpsd.db")
+      expect(checks.find((r) => r.title === "Dashboard data").evidence).toContain(
+        "database snapshots",
+      )
   }
 })
 
@@ -133,4 +135,27 @@ test("an unconfirmed remote account leads to its job for a manual check", () => 
     status: "Unknown",
     href: "/backups/2",
   })
+})
+
+test("restore checks count each current archive once and include secondary destinations", () => {
+  const local = { ...copy, state: "verified", restoreVerified: true }
+  const remote = { ...copy, jobId: 7, runId: 12, jobName: "Off site", remoteTarget: true }
+  const restore = (changes) =>
+    checklist({
+      report: {
+        resources: [
+          { ...dashboard, coveredBy: [local, { ...remote, ...changes }] },
+          { ...dashboard, id: "files", kind: "volume", coveredBy: [local] },
+        ],
+      },
+    }).find((row) => row.title === "Restore tests")
+  expect(restore({})).toMatchObject({ status: "Review", href: "/backups/7?run=12" })
+  expect(restore({}).evidence).toContain("1 of 2")
+  for (const state of ["restore_failed", "failed"]) {
+    const row = restore({ state, restoreFailed: true })
+    expect(row).toMatchObject({ status: "Urgent", href: "/backups/7?run=12" })
+    expect(row.evidence).toContain("Off site")
+  }
+  expect(restore({ state: "verified", restoreVerified: true }).status).toBe("Checked")
+  expect(restore({ state: "paused", enabled: false, restoreFailed: true }).status).toBe("Checked")
 })

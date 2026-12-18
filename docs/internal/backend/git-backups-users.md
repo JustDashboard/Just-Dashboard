@@ -489,7 +489,9 @@ Recovery also requires the copy to be current.
   the exact exclusions in the server's suggestion. The job must request a snapshot of the main store.
   The manifest must cover the directory and record a vacuum snapshot with a valid digest for every
   database in that suggestion, including request history when present. Custom filters and globs
-  cannot establish coverage. The deployment gate continues to require unfiltered sources.
+  cannot establish coverage. Missing exclusions also invalidate the evidence. The same policy
+  admits automatic and manual restore checks for dashboard-only jobs and local runs with just
+  that source and no additional dumps. The deployment gate continues to require unfiltered sources.
   Native dumps are separate from the file walk and must name the connection
   and a valid dump (`Manifest.CoversDatabase`). The dump's `sourceDigest` must match the SHA-256
   of the parsed driver, host, port and database. Oracle includes the username because it
