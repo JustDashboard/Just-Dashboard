@@ -17989,7 +17989,7 @@
     },
     "summary": "The deployment routes of a Just Dashboard, as its router mounts them.",
     "title": "Just Dashboard deployment API",
-    "version": "0.9.27"
+    "version": "0.9.28"
   },
   "openapi": "3.1.0",
   "paths": {
