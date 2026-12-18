@@ -58,7 +58,7 @@ matched by prefix: the backend shares the host's network, so a server published 
 reached without crossing a network. This is the rule SMTP sign-in is held to. Mattermost's webhook URL
 takes the same loopback exception.
 
-Two more events reach a channel without being selected on it: `traffic.firing` and `traffic.recovered`, sent by a traffic alert rule to the channels the rule names (see [`request-observability.md`](request-observability.md)); a webhook receives the envelope with an `alert` block, the providers a rendered sentence with the reading and the limit. Its `url` opens the project's Logs page on the requests around the moment the rule changed state (`?view=requests&moment=`), not on whatever the last hour holds when it is read.
+Two more events reach a channel without being selected on it: `traffic.firing` and `traffic.recovered`, sent by a traffic alert rule to the channels the rule names (see [`request-observability.md`](request-observability.md)); a webhook receives the envelope with an `alert` block, the providers a rendered sentence with the reading and the limit. Its `url` opens the project's Logs page on the requests around the moment the rule changed state (`?view=requests&moment=`), not on whatever the last hour holds when it is read. A signed-out browser keeps the request view and its UTC timestamp through sign-in.
 
 Proxy rules likewise send `proxy.alert.firing` and `proxy.alert.recovered` to the channels the rule
 names, or every enabled channel when it names none. A webhook receives the envelope's `proxy` block;

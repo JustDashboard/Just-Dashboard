@@ -256,9 +256,7 @@ func (s *Server) handleBackupJobList(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return httpx.Internal(err)
 	}
-	for _, j := range jobs {
-		j.NextRun = s.modules.backupSched.NextRun(j.ID)
-	}
+	s.modules.backupSched.SetNextRuns(jobs...)
 	httpx.JSON(w, http.StatusOK, jobs)
 	return nil
 }
@@ -268,11 +266,16 @@ func (s *Server) handleBackupResources(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return httpx.Internal(err)
 	}
+	s.modules.backupSched.SetNextRuns(jobs...)
 	// Discovery walks the Git roots and asks Docker; a slow host must not
 	// hold the page for longer than it takes to read the answer.
 	ctx, cancel := timeoutCtx(r, 20*time.Second)
 	defer cancel()
-	httpx.JSON(w, http.StatusOK, s.backupResources(ctx, jobs))
+	report, err := s.backupResources(ctx, jobs)
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	httpx.JSON(w, http.StatusOK, report)
 	return nil
 }
 
@@ -296,10 +299,8 @@ func (s *Server) handleBackupJobEnabled(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return mapBackupError(err)
 	}
-	if err := s.modules.backupSched.Reload(r.Context()); err != nil {
-		s.Log.Warn("backup schedule reload failed", "err", err)
-	}
-	job.NextRun = s.modules.backupSched.NextRun(id)
+	s.modules.backupSched.Reload()
+	s.modules.backupSched.SetNextRuns(job)
 	action := "backup.job.pause"
 	if req.Enabled {
 		action = "backup.job.resume"
@@ -402,7 +403,7 @@ func (s *Server) handleBackupJobGet(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return mapBackupError(err)
 	}
-	job.NextRun = s.modules.backupSched.NextRun(id)
+	s.modules.backupSched.SetNextRuns(job)
 	httpx.JSON(w, http.StatusOK, job)
 	return nil
 }
@@ -429,9 +430,7 @@ func (s *Server) handleBackupJobCreate(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return mapBackupSaveError(err, req.Name)
 	}
-	if err := s.modules.backupSched.Reload(r.Context()); err != nil {
-		s.Log.Warn("backup schedule reload failed", "err", err)
-	}
+	s.modules.backupSched.Reload()
 	detail := map[string]any{"target": job.TargetKind, "schedule": job.Schedule, "sources": len(job.Sources), "recoveryCheck": job.Recovery != nil, "sqliteSnapshots": len(job.SQLitePaths), "databaseDumps": len(job.DatabaseDumps), "encrypt": job.Encrypt}
 	if req.DestinationFrom > 0 {
 		detail["destinationFrom"] = req.DestinationFrom
@@ -478,9 +477,7 @@ func (s *Server) handleBackupJobUpdate(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return mapBackupSaveError(err, req.Name)
 	}
-	if err := s.modules.backupSched.Reload(r.Context()); err != nil {
-		s.Log.Warn("backup schedule reload failed", "err", err)
-	}
+	s.modules.backupSched.Reload()
 	detail := map[string]any{"target": job.TargetKind, "schedule": job.Schedule, "enabled": job.Enabled, "recoveryCheck": job.Recovery != nil, "sqliteSnapshots": len(job.SQLitePaths), "databaseDumps": len(job.DatabaseDumps), "encrypt": job.Encrypt}
 	if req.DestinationFrom > 0 && req.DestinationFrom != id {
 		detail["destinationFrom"] = req.DestinationFrom
@@ -508,9 +505,7 @@ func (s *Server) handleBackupJobAddDatabaseDump(w http.ResponseWriter, r *http.R
 	if err != nil {
 		return mapBackupError(err)
 	}
-	if err := s.modules.backupSched.Reload(r.Context()); err != nil {
-		s.Log.Warn("backup schedule reload failed", "err", err)
-	}
+	s.modules.backupSched.Reload()
 	httpx.SetAudit(r, "backup.job.database_dump.add", job.Name, map[string]any{"connectionId": req.ConnectionID})
 	httpx.JSON(w, http.StatusOK, job)
 	return nil
@@ -530,9 +525,7 @@ func (s *Server) handleBackupJobDelete(w http.ResponseWriter, r *http.Request) e
 	if err := s.modules.backupStore.Delete(r.Context(), id); err != nil {
 		return mapBackupError(err)
 	}
-	if err := s.modules.backupSched.Reload(r.Context()); err != nil {
-		s.Log.Warn("backup schedule reload failed", "err", err)
-	}
+	s.modules.backupSched.Reload()
 	// Stored artifacts are deliberately left alone: deleting the job should
 	// not destroy the backups it already took.
 	httpx.SetAudit(r, "backup.job.delete", job.Name, nil)

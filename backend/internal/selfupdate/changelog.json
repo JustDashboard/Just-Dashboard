@@ -1,6 +1,49 @@
 {
-  "latest": "0.9.26",
+  "latest": "0.9.27",
   "releases": [
+    {
+      "version": "0.9.27",
+      "date": "2026-12-18",
+      "title": "See what you can recover",
+      "summary": "Tell a configured backup apart from one that ran and one that passed a restore check. See when an update could not copy the dashboard database, and keep the evidence an alert linked to through sign-in.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "fixed",
+          "text": "Recover containers left paused by an interrupted backup",
+          "detail": "After a restart the dashboard checks for unfinished backup pauses. It leaves containers you had already paused alone."
+        },
+        {
+          "kind": "changed",
+          "text": "See which backups ran and which passed a restore check",
+          "detail": "A job definition alone no longer counts as a successful backup. Coverage distinguishes a recent copy, a verified restore, a failure and an overdue job."
+        },
+        {
+          "kind": "fixed",
+          "text": "Open a deployment comparison or traffic alert after signing in",
+          "detail": "The link keeps the selected releases and optional run, or the request window around the alert. Unrelated form values and commands are discarded."
+        },
+        {
+          "kind": "fixed",
+          "text": "Retry failed backup schedule reloads and report the problem",
+          "detail": "A saved change that the scheduler could not apply is visible until scheduling catches up."
+        },
+        {
+          "kind": "changed",
+          "text": "Check the pre-update database copy on the Version page",
+          "detail": "The last update shows the path or explains why there is no copy. Updates can still succeed when the copy fails. Automatic rollback restores only code and images."
+        },
+        {
+          "kind": "changed",
+          "text": "Load backup job details in batches",
+          "detail": "Opening Backups no longer needs a separate set of database queries for every job."
+        },
+        {
+          "kind": "removed",
+          "text": "Remove ten unused frontend declarations and correct stale contributor references"
+        }
+      ]
+    },
     {
       "version": "0.9.26",
       "date": "2026-12-17",

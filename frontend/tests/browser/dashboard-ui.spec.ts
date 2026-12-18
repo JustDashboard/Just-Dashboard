@@ -307,6 +307,38 @@ test("the settling read after a load is one read, and the idle cadence it sets a
   expect(reads).toBe(2)
 })
 
+const finishedUpdate = {
+  id: "update-1",
+  status: "success",
+  phase: "finished",
+  fromVersion: "0.6.6",
+  toVersion: "0.6.7",
+  startedAt: earlier,
+  finishedAt: now,
+}
+
+test("an update can succeed without a database copy and still explain the risk", async ({
+  page,
+}) => {
+  await mockApi(page, {
+    ...update,
+    run: { ...finishedUpdate, databaseCopyError: "disk I/O error" },
+  })
+  await page.goto("/dashboard")
+  await expect(page.getByText("Updated to 0.6.7", { exact: true })).toBeVisible()
+  const warning = page.getByRole("alert").filter({ hasText: "No pre-update database copy" })
+  await expect(warning).toContainText("disk I/O error")
+  await expect(warning).toContainText("Recovering data requires a separate backup")
+})
+
+test("the last update gives the database copy path even without a transcript", async ({ page }) => {
+  const databaseCopy = "/var/lib/just-dashboard/pre-update/vpsd-0.6.6-20261011T201100Z.db"
+  await mockApi(page, { ...update, run: { ...finishedUpdate, databaseCopy } })
+  await page.goto("/dashboard")
+  await expect(page.getByText(databaseCopy)).toBeVisible()
+  await expect(page.getByText("No pre-update database copy")).toHaveCount(0)
+})
+
 test("the version page is the history, with the update in the header", async ({ page }) => {
   await mockApi(page)
   // Every read of the report that is polled says it wants no changelog in it.

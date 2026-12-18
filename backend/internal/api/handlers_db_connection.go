@@ -318,6 +318,10 @@ func (s *Server) forgetConnection(ctx context.Context, id int64, actor string) (
 	if err := tx.Commit(); err != nil {
 		return forgottenConnection{}, httpx.Internal(err)
 	}
+	if len(backupJobs) > 0 && s.modules.backupSched != nil {
+		// The dump list is part of the revision a cron callback must match.
+		defer s.modules.backupSched.Reload()
+	}
 	s.modules.dbs.Close(id)
 	s.dbConns.forget(id)
 	// Its assistant's chats go with it, as a deployment's do with the deployment:

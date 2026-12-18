@@ -35,11 +35,13 @@ imported job and its runs ([importing](../backend/git-backups-users.md#importing
 are another server's: they cover nothing in the coverage report, and their dumps never answer when a
 connection here was last dumped, since the connection ids they record are that server's.
 
-The coverage report on `/backups` (`coverResource`) counts a job as covering a thing only when one
-of its sources holds every path of it and none of its exclusions leaves a path out, on the way down
-from the source included (`backups.Covers`): what a run passes over, the report does not call
-protected. It lists no connection that names no database (there is nothing a dump could take), and
-its suggested pause lists never name one of the dashboard's own containers.
+The [coverage report on Backups](../backend/git-backups-users.md#backups) separates the current
+configuration (`coverResource`) from retained manifest evidence (`Store.ReadCoverage`). It shows
+the latest matching archive and restore test for each covering job and counts only current scheduled
+copies. Project Storage compares the observed backup job's `lastRunId` with the volume's
+`runId` before applying the policy's freshness verdict. A different or unknown run leaves the
+volume unconfirmed. The report does not fetch archives. The gate below independently verifies the required data in the
+actual archive and applies the deployment's own freshness and restore policies.
 
 Full persistent-data coverage rejects any exclusion filter. Every requested path must be under a recorded
 source and present in the verified tar archive. Checking actual entries prevents a directory created after

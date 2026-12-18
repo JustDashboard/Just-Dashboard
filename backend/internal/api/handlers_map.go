@@ -325,10 +325,8 @@ func (s *Server) mapReadBackups(ctx context.Context) ([]*backups.Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, j := range jobs {
-		if s.modules.backupSched != nil {
-			j.NextRun = s.modules.backupSched.NextRun(j.ID)
-		}
+	if s.modules.backupSched != nil {
+		s.modules.backupSched.SetNextRuns(jobs...)
 	}
 	return jobs, nil
 }

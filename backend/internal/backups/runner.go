@@ -26,18 +26,21 @@ import (
 // job whose schedule fires again would otherwise pile up transfers and fight
 // itself over the staging directory.
 type Runner struct {
-	store   *Store
-	stage   string
-	log     *slog.Logger
-	mu      sync.Mutex
-	running map[int64]string // job to keeper, empty for an ordinary destination
-	moving  map[string]bool
+	store        *Store
+	stage        string
+	log          *slog.Logger
+	mu           sync.Mutex
+	pauseRetries map[string]containerPause // last checkpoint of a failed resume, keyed by full ID
+	capturing    map[int64]bool            // run IDs owning live pause reservations
+	running      map[int64]string          // job to keeper, empty for an ordinary destination
+	moving       map[string]bool
 	// Retention must reserve deletion atomically against new readers. A
 	// check-then-delete of a reference count still lets a restore race pruning.
-	artifactMu     sync.RWMutex
-	restoreMu      sync.Mutex
-	recovery       RecoveryChecker
-	sqliteSnapshot SQLiteSnapshotter
+	artifactMu      sync.RWMutex
+	restoreMu       sync.Mutex
+	pauseRecoveryMu sync.Mutex
+	recovery        RecoveryChecker
+	sqliteSnapshot  SQLiteSnapshotter
 	// liveSQLite names the SQLite files this process writes all the time,
 	// snapshotted whenever a job archives them (WithLiveSQLite).
 	liveSQLite func() []string
@@ -59,6 +62,7 @@ type Runner struct {
 func NewRunner(store *Store, stageDir string, log *slog.Logger) *Runner {
 	return &Runner{
 		store: store, stage: stageDir, log: log,
+		pauseRetries: map[string]containerPause{}, capturing: map[int64]bool{},
 		running: map[int64]string{}, moving: map[string]bool{}, made: time.Now(),
 	}
 }
@@ -113,20 +117,22 @@ var ErrAlreadyRunning = fmt.Errorf("a run for this job is already in progress")
 // before scheduling new work, retaining the record for diagnosis.
 func (r *Runner) RecoverInterruptedRuns(ctx context.Context) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if len(r.running) != 0 {
+		r.mu.Unlock()
 		return ErrAlreadyRunning
 	}
-	return r.markInterrupted(ctx, 0)
+	err := r.markInterrupted(ctx, 0, "")
+	r.mu.Unlock()
+	return errors.Join(err, r.recoverPauses(ctx))
 }
 
 // Only startup can interrupt every unfinished run. A worker fault must
 // preserve concurrent jobs and an archive already completed before pruning.
-func (r *Runner) markInterrupted(ctx context.Context, runID int64) error {
+func (r *Runner) markInterrupted(ctx context.Context, runID int64, log string) error {
 	_, err := r.store.st.DB.ExecContext(ctx, `UPDATE backup_runs
 		SET status='failed',ended_at=?,log=substr(log || ?, -16000)
 		WHERE status='running' AND (?=0 OR id=?)`,
-		time.Now().UTC().Unix(), "\nFAILED: backup was interrupted before completion\n", runID, runID)
+		time.Now().UTC().Unix(), log+"\nFAILED: backup was interrupted before completion\n", runID, runID)
 	return err
 }
 
@@ -166,6 +172,7 @@ func (r *Runner) execute(ctx context.Context, jobID int64, trigger, serverID, co
 
 func (r *Runner) finishBackup(ctx context.Context, job *Job, runID int64, serverID, commandID string, move *moveRun) (*Run, error) {
 	jobID := job.ID
+	var logBuf bytes.Buffer
 
 	// The supervisor keeps the server alive, so there may be no restart
 	// to settle this row. Let it report the fault after the row is safe.
@@ -173,14 +180,13 @@ func (r *Runner) finishBackup(ctx context.Context, job *Job, runID int64, server
 		if fault := recover(); fault != nil {
 			finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
-			if err := r.markInterrupted(finishCtx, runID); err != nil {
+			if err := r.markInterrupted(finishCtx, runID, logBuf.String()); err != nil {
 				r.log.Error("could not mark an interrupted backup", "run", runID, "err", err)
 			}
 			panic(fault)
 		}
 	}()
 
-	var logBuf bytes.Buffer
 	artifact, size, manifest, err := r.capture(ctx, job, runID, &logBuf, move)
 	status := StatusSuccess
 	if err != nil {
@@ -330,14 +336,14 @@ func (r *Runner) capture(ctx context.Context, job *Job, runID int64, logBuf *byt
 	// Dumps come first, while the engines can still answer; the pause covers
 	// only the filesystem walk, which is the one step a writing container
 	// can corrupt.
-	resume, err := r.pauseContainers(ctx, job, logBuf)
-	if err != nil {
-		return "", 0, manifest, err
-	}
-	manifest.PausedContainers = append([]string{}, job.PauseContainers...)
-	fmt.Fprintf(logBuf, "archiving %d source(s) and %d database dump(s) into %s\n", len(job.Sources), len(dumps), name)
-	size, count, err := r.archiveWithSnapshots(ctx, job, local, logBuf, seal, snapshots, dumps...)
-	resume()
+	var size int64
+	var count int
+	err = r.withPausedContainers(ctx, runID, job.PauseContainers, manifest, logBuf, func() error {
+		fmt.Fprintf(logBuf, "archiving %d source(s) and %d database dump(s) into %s\n", len(job.Sources), len(dumps), name)
+		var walkErr error
+		size, count, walkErr = r.archiveWithSnapshots(ctx, job, local, logBuf, seal, snapshots, dumps...)
+		return walkErr
+	})
 	if err != nil {
 		return "", 0, manifest, err
 	}

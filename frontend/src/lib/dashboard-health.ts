@@ -36,9 +36,18 @@ export type TroubledTask = {
   restartAt?: string
 }
 
+/** The last attempt to match cron to the saved backup jobs. */
+export type BackupSchedulerHealth = {
+  ok: boolean
+  code?: "reload_failed" | "invalid_schedule"
+  since?: string
+  lastSuccessAt?: string
+}
+
 export type DashboardHealth = {
   ok: boolean
   store: StoreHealth
+  backupScheduler?: BackupSchedulerHealth
   tasks?: TroubledTask[]
 }
 
@@ -55,7 +64,26 @@ export type HealthProblem = {
 
 /** The problems a health report holds, worst first; none while it is unread or healthy. */
 export function healthProblems(health: DashboardHealth | undefined): HealthProblem[] {
-  return [...storeProblems(health?.store), ...taskProblems(health?.tasks)]
+  return [
+    ...storeProblems(health?.store),
+    ...schedulerProblems(health?.backupScheduler),
+    ...taskProblems(health?.tasks),
+  ]
+}
+
+function schedulerProblems(scheduler: BackupSchedulerHealth | undefined): HealthProblem[] {
+  if (!scheduler || scheduler.ok) return []
+  const invalid = scheduler.code === "invalid_schedule"
+  return [
+    {
+      key: "backup_scheduler",
+      tone: "warning",
+      title: invalid ? "A backup schedule is invalid" : "Backup schedules may be out of date",
+      body: invalid
+        ? "The affected jobs will miss their runs. Ask an administrator to check the backend log and correct the schedules in Backups."
+        : "The dashboard could not load the saved schedules. It retries automatically. Check the run history in Backups for missed runs.",
+    },
+  ]
 }
 
 /**

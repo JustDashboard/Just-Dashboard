@@ -9,7 +9,9 @@ it and the specs that check it.
 Host overview. While the dashboard itself has a problem (`GET /dashboard/health`: a full disk under
 its data, a database that refuses writes or reads) a danger `Notice` says so first, to every role,
 with the free space or the store's own error; a background task that panicked in the last half hour
-is a warning `Notice` naming the worst one and counting the rest. For an administrator, until one
+is a warning `Notice` naming the worst one and counting the rest. A warning about backup schedules
+says when the scheduler is retrying a failed read or when an administrator needs to repair a schedule.
+It clears after the next successful reload. For an administrator, until one
 answers, the [usage count](../../backend/usage-ping.md)'s one question comes first, with the report
 printed in it. Then the machine's identity line, laid out as a project's header (its distribution,
 processor and hypervisor drawn as their marks, kernel, uptime, processes; *Online* while the socket
@@ -108,15 +110,18 @@ an identity line: how the jobs stand as its state (a job that failed, one being 
 backed up, with paused ones after), the jobs, what they hold, the next backup and, only when it is
 true, that no copy leaves this server as its facts (`components/backups/readings.ts`, unit-tested),
 New backup as its command for an administrator (a link to `/backups/new`) and a `⋯` menu holding
-Import from a destination… and Refresh. Under it, in this order: the jobs, the coverage (what on
-this server no job covers; its head's count reads "N of M protected", with "· N paused" in the
-warning ink when a paused job is all that covers some, in words and not as a bar that grows, and
-holds its line while the report is read), the Backup key and the servers this one keeps copies for. No picture
+Import from a destination… and Refresh. Under it come the jobs, Coverage, the Backup key and the
+servers this one keeps copies for. Coverage counts "N of M current" with "· N paused" when paused
+schedules alone cover some. **Needs attention** shows every local resource without a current
+scheduled copy, including jobs configured without a matching archive, manual-only and paused jobs,
+filtered file jobs, overdue or failed schedules and failed restore tests. **Everything** also shows current copies as
+**backed up** or **restore verified**. The card opens the first job in `coveredBy` and uses that job's
+own archive time and verification. Hover for the other jobs and their individual readings
+(`components/backups/coverage-model.ts`, unit-tested). No picture
 stands on the page (the wiring picture that opened it was removed on 11 Dec 2026 at the operator's
 request) and no card on it ends in an arrow: a job's card is its own link, a covered thing's card
 names the job it opens, and a thing nothing covers carries the face of a button, Back up, and opens
-`/backups/new?resource=<kind>:<id>` with it picked. A covering job that has never landed reads
-"no backup yet" in the warning ink, not green. `?source=` and `?database=`, which other pages
+`/backups/new?resource=<kind>:<id>` with it picked. `?source=` and `?database=`, which other pages
 linked until then, are passed on to `/backups/new`; a `?source=` folder that is exactly one thing's
 (a volume's data folder, from its menu or its page) arrives with that thing picked
 (`resourceForFolder`), so its name and the containers to hold still come with it. Manual runs, restore, retention and job
@@ -190,13 +195,14 @@ the page offers the available runs and leaves restore closed. Choosing another r
 restore request from the link. Backups returns to the list of jobs.
 Automatic overdue/attention recommendations were removed in 0.7.5
 
+Coverage shows **schedule not loaded** if the saved revision has no active cron entry.
 A volume in the coverage is backed up from where its files always are: a bind volume's card names
 the folder it binds, and its Back up opens New backup with that folder as the source. A share's,
 a tmpfs's, another mount's or another driver's volume (the report's `elsewhere`) is listed, so
 the reader sees the server has it, but is never counted: its card has no action, says "not backed
 up here" (a tmpfs's "nothing to back up") in the notice ink with the reason on hover
 (`KEPT_ELSEWHERE` in `components/backups/shared.ts`), and it stays out of the Coverage head's "N of M
-protected" count, the Not backed up filter and the New backup picker
+current" count, the Needs attention filter and the New backup picker
 (`tests/browser/backups-ui.spec.ts`). A job that takes only a volume's mountpoint (the report's
 `emptyBy`, what Back up… made of a bind volume before it read the folder) is named on the hover of
 the card's status, as on the volume's line and its row in Volumes: it is why a job made for the
@@ -282,7 +288,9 @@ from `xl` the volumes nothing mounts can be chosen and deleted together (`volume
 volume whose files are not in a folder here (a share, a tmpfs, another mount or driver:
 `volumeKeptElsewhere`) has no Back up… on its line, its row's menu or the palette; its backup fact
 and the list's Backup cell say "not backed up here" (a tmpfs "nothing to back up") with the reason
-on hover, and the list's "N of M backed up" leaves it out of M.
+on hover, and the list's "N of M backups current" leaves it out of M. **No current backup**
+uses the same scheduled coverage as Backups. A volume with an existing active job shows its state
+without suggesting a second job. The volume's job rows use each job's own time for this volume.
 Specs: `tests/browser/docker-volumes.spec.ts`, `tests/browser/docker-volume-page.spec.ts`.
 
 A volume's **Files** view (`volume-files-tab.tsx`, `VolumeFilesTab`) is the Files manager held

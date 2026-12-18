@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/storehealth"
@@ -19,9 +20,8 @@ import (
 // dashboard is the tool for finding what filled the disk. A problem is said
 // here instead, to somebody signed in, and changes nothing by itself.
 func (s *Server) mountSelfRoutes(r chi.Router) {
-	// Every role: the Overview draws it for whoever is looking, and it says
-	// nothing the metrics page does not (how full a disk is) beyond whether
-	// the dashboard can still save.
+	// Every role sees the Overview. Keep job details and raw scheduler
+	// errors out of this report.
 	r.Method(http.MethodGet, "/health", s.handle(s.handleDashboardHealth))
 	// What the process uses and how its background work is going, and
 	// profiles of it: an administrator's (handlers_self_stat.go).
@@ -33,7 +33,8 @@ func (s *Server) mountSelfRoutes(r chi.Router) {
 type dashboardHealth struct {
 	OK bool `json:"ok"`
 	// Store is the dashboard's own database and the disk it is on.
-	Store storehealth.Status `json:"store"`
+	Store           storehealth.Status       `json:"store"`
+	BackupScheduler *backups.SchedulerStatus `json:"backupScheduler,omitempty"`
 	// Tasks are the background tasks that panicked in the last half hour
 	// (internal/safego). Each was logged with its stack and started again;
 	// one listed here is one that keeps failing, or just did.
@@ -55,7 +56,13 @@ func (s *Server) handleDashboardHealth(w http.ResponseWriter, _ *http.Request) e
 		faulted = s.faultedTasks
 	}
 	tasks := troubledTasks(faulted(), time.Now())
-	httpx.JSON(w, http.StatusOK, dashboardHealth{OK: store.OK && len(tasks) == 0, Store: store, Tasks: tasks})
+	report := dashboardHealth{OK: store.OK && len(tasks) == 0, Store: store, Tasks: tasks}
+	if s.modules.backupSched != nil {
+		status := s.modules.backupSched.Status()
+		report.BackupScheduler = &status
+		report.OK = report.OK && status.OK
+	}
+	httpx.JSON(w, http.StatusOK, report)
 	return nil
 }
 

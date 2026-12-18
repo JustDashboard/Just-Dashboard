@@ -774,7 +774,7 @@ holder with its bytes and count, and the list **cut by holder** (List / By holde
 only while there are two), each group's head its name, a link to its page, its count and bytes,
 and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
 volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,
-Reclaimable and Not backed up, each with its count after its standing's dot, drawn only while there
+Reclaimable and No current backup, each with its count after its standing's dot, drawn only while there
 is one (In use always, and none over a list that could not be read); until the list lands every
 chip and the holder menu stand with no count, so a tablet's second line of them is there from the
 first paint, as the Containers toolbar's room is. A server with no volumes has no counts on the
@@ -823,8 +823,9 @@ form the folder the files are always in: a bind volume's mountpoint is an empty 
 container runs, so a job of it archived nothing. A share's, a tmpfs's, another mount's or another
 driver's volume has no folder here a job could archive, so it has no Back up… anywhere (line, row
 menu, palette, the coverage card): its backup fact says "not backed up here" (a tmpfs's "nothing to
-back up") with the reason on hover, and the counts that nag (the list's "N of M backed up", the
-Coverage head's "N of M protected" and Not backed up) leave it out rather than naming it a gap no job here can close.
+back up") with the reason on hover, and the list's "N of M backups current" and
+the Coverage head's "N of M current" both leave it out. It stays out of No current backup and Needs
+attention too.
 A job that takes only the empty mountpoint (`emptyBy`, made by Back up… before it read the folder)
 is named on the backup word's hover, so a volume that reads not backed up beside a job made for it
 says why rather than dropping the job without a word.

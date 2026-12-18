@@ -132,8 +132,10 @@ async function mockEncryption(
 }
 
 const keyPanel = (page: Page) => page.getByRole("region", { name: "Backup key" })
-const card = (page: Page, name: string) =>
-  page.locator("[data-slot=choice-row]").filter({ hasText: name })
+// Coverage rows also name the jobs that protect each resource.
+const jobCards = (page: Page) =>
+  page.locator("[data-slot=choice-list]").first().locator("[data-slot=choice-row]")
+const card = (page: Page, name: string) => jobCards(page).filter({ hasText: name })
 const settled = (locator: Locator) =>
   locator.evaluate((el) =>
     Promise.all(
@@ -305,9 +307,7 @@ test("a page whose jobs all write in the clear has no key to show", async ({ pag
   await page.goto("/backups")
   await expect(card(page, "Databases nightly")).toBeVisible()
   await expect(keyPanel(page)).toHaveCount(0)
-  await expect(page.locator("[data-slot=choice-row]").filter({ hasText: "encrypted" })).toHaveCount(
-    0,
-  )
+  await expect(jobCards(page).filter({ hasText: "encrypted" })).toHaveCount(0)
 })
 
 test("a key that cannot be read says so and can be read again", async ({ page }) => {

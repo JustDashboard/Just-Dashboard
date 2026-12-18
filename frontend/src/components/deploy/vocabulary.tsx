@@ -1068,12 +1068,6 @@ export function shortRevision(value: string | undefined) {
   return /^[0-9a-f]{12,64}$/i.test(value) ? value.slice(0, 7) : shortDigest(value)
 }
 
-export function releaseLabel(deployment: DeploymentSummary) {
-  if (!deployment.liveReleaseId) return "No live release"
-  const source = deployment.sourceRevision || deployment.sourceRef
-  return source ? shortDigest(source) : `Release ${deployment.liveReleaseId}`
-}
-
 export function reachableAt(deployment: DeploymentSummary) {
   if (deployment.endpoint) return deployment.endpoint
   if (deployment.hostPort) return `:${deployment.hostPort}`

@@ -98,3 +98,24 @@ test("a store that refuses writes or reads is its own problem", () => {
   })
   expect(unreadable.title).toBe("The dashboard's database cannot be read")
 })
+
+test("scheduler trouble explains retries or a schedule to repair and clears on recovery", () => {
+  const ok = store({ ok: true })
+  const [problem] = healthProblems({
+    ok: false,
+    store: ok,
+    backupScheduler: { ok: false, code: "reload_failed" },
+  })
+  expect(problem.tone).toBe("warning")
+  expect(problem.body).toContain("retries automatically")
+  expect(problem.body).toContain("missed runs")
+  const problems = healthProblems({
+    ok: false,
+    store: store({ code: "disk_full" }),
+    backupScheduler: { ok: false, code: "invalid_schedule" },
+    tasks: [{ name: "metrics recorder", running: true, panics: 1 }],
+  })
+  expect(problems.map((p) => p.key)).toEqual(["disk_full", "backup_scheduler", "tasks"])
+  expect(problems[1].body).toContain("correct the schedules")
+  expect(healthProblems({ ok: true, store: ok, backupScheduler: { ok: true } })).toEqual([])
+})

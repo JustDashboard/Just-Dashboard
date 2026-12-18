@@ -1,6 +1,6 @@
 # Security & backups
 
-A verdict on how exposed the host is, and a list of everything that is not backed up yet.
+A verdict on how exposed the host is, with backup coverage and restore checks for its data.
 
 <a href="../readme/security.png"><img src="../readme/security.png" alt="The security overview: what needs attention with the button that fixes it, each layer of protection as a table row, and the access boundary"></a>
 
@@ -30,10 +30,13 @@ A verdict on how exposed the host is, and a list of everything that is not backe
 
 - A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
-- A list of everything that is *not* backed up yet, each Docker volume backed up from where its files are (a bind volume from the folder it binds), and a volume on a network share or in memory named as not backed up here rather than counted as a gap
+- **Coverage** shows which resources have a current scheduled backup and which of those archives passed a restore test. **Needs attention** includes manual-only and paused jobs, missing or filtered copies, failed restore checks, and failed, unloaded or overdue schedules
+- Docker volumes are backed up from where their files are (a bind volume from the folder it binds). Volumes on a network share or in memory are listed separately and left out of the count
 - What the Files page has deleted stays out: no backup copies its Trash
+- Overview warns if the dashboard cannot load a backup schedule. It checks again automatically, and a paused job stays paused even if the check fails
 - A destination can be tried before the job is saved, and a new job can write where another already does without typing its keys again
 - A job is checked when it is saved: a folder the dashboard's container does not share with the server, a destination inside what is backed up, an exclusion that would leave nothing out, a schedule that never comes round, half a pair of storage keys and a database connection with no database are all refused with what to do instead
+- After a restart, the dashboard [recovers containers a backup paused](../guides/administration.md#when-a-backup-pauses-containers). A failed resume appears in the run log and is retried automatically. An uncertain pause needs your review
 - The dashboard's own containers are never paused, and forgetting a database connection takes it off the backups that dump it
 - Import one archive or all eligible archives of a job. Review the selection and decide whether to keep local copies before importing. For local backups, choose a different folder for copies to protect the originals
 - Single-file and in-place restore, on this server or a fresh one: import what a destination holds and restore it there, its Docker volumes made again

@@ -304,7 +304,7 @@ func TestTheDashboardsOwnContainersAreNeverPaused(t *testing.T) {
 
 	// A run of a job saved before leaves the container running.
 	pauser := &backupContainerPauser{docker: s.modules.docker, own: s.dashboardsOwnContainers}
-	if err := pauser.PauseContainer(t.Context(), "just-dashboard-caddy-1"); err != backups.ErrOwnContainer {
+	if _, err := pauser.PauseContainer(t.Context(), "just-dashboard-caddy-1", ""); err != backups.ErrOwnContainer {
 		t.Fatalf("a run paused the proxy: %v", err)
 	}
 
@@ -458,7 +458,7 @@ func TestCoverageCountsWhatAJobLeavesOutAsNotCovered(t *testing.T) {
 	}
 	coverResource(&res, []*backups.Job{{ID: 2, Name: "volumes", Sources: []string{"/var/lib/docker/volumes"},
 		Excludes: []string{"*.log"}, Enabled: true}})
-	if !res.Protected {
+	if !res.Configured || res.Protected {
 		t.Fatalf("an unexcluded volume was not counted: %+v", res)
 	}
 }

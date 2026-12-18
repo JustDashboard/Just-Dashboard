@@ -146,13 +146,16 @@ commits of your own, shows the commit it was built from after the version: `0.8.
 Version page and in `jd version`, where a release shows `0.8.5`. Quote the whole of it when you report
 a problem.
 
-Before an update builds anything, the dashboard copies its own database to
+### Restore the database after an update
+
+Before an update builds anything, the dashboard tries to copy its own database to
 `/var/lib/just-dashboard/pre-update/`, as `vpsd-<the version you were on>-<when>.db`, and keeps the
 newest two. If the new version does not come up the update goes back to the previous one by itself; it
 puts back the code and the images, and leaves the database as it is, because the previous version can
-read it. The copy is for the case where the data itself is wrong afterwards. The update's transcript and
-the message of a failed update both give its path. To put it back, from the directory you installed
-into:
+read it. The copy is for the case where the data itself is wrong afterwards. The Version page and
+the update transcript show the path when the copy succeeds. If the copy fails, the update continues.
+The Version page warns you and gives the reason even if the update succeeds. Check your independent
+backups before attempting data recovery. To put back an existing copy, from the installation directory:
 
 ```bash
 sudo docker compose stop backend
@@ -283,6 +286,13 @@ Docker's image and build-cache cleanup, old backups) and the reserve is written 
 about 256 MB is free. The container stays "healthy" throughout on purpose: restarting the dashboard, or
 rolling back an update, would not empty a disk.
 
+## When Overview warns about backup schedules
+
+If **Backup schedules may be out of date** appears, the dashboard could not read the saved schedules.
+It checks again every 30 seconds. A saved change still stands. If **A backup schedule is invalid**
+appears, check the backend log for the job id and edit that job in **Backups**. In either case, check
+the run history. The dashboard does not replay missed runs. Use **Run now** if a copy is due.
+
 ## When the dashboard itself is slow or large
 
 An administrator can ask the dashboard what its own process is using, with an API key of theirs
@@ -325,11 +335,39 @@ Either way, databases the dashboard created, proxy sites, firewall rules, WireGu
 settings are left as they are, and so is the checkout. The page follows the uninstall until the
 dashboard stops; the whole transcript is in `/var/log/just-dashboard-uninstall.log`.
 
+## When a backup pauses containers
+
+A backup can briefly pause a container while copying its files. The dashboard leaves a container
+you had already paused alone. A second job needing the same container fails if the first still has
+it paused. Let the first job finish before retrying. Avoid changing the pause yourself during a run.
+
+If the backend restarts, it checks the original container by its full Docker ID. A failed resume
+appears in the run log and the dashboard retries every minute. During a long backup it checks Docker's
+recent events every five seconds. If the dashboard lost Docker's reply, the container restarted
+during the request or there is a gap in the event history, the dashboard leaves the container paused
+for review. A retry needs Docker to remember the last check. After a backend restart the original
+pause event must still be available. Compare the ID in the run log with Docker
+and check with anyone else who uses the server. Resume it manually
+only if it should be running. The dashboard clears the outstanding check when it sees that the
+pause has ended. Run the backup again to get a complete archive.
+
 ## Backing it up
 
 The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-dashboard`). Back up
 that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone will not restore. The
 Backups page lists the dashboard itself under Coverage and writes that job for you.
+
+The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
+Coverage marks a filtered file job as **filtered job** because the manifest alone cannot prove a
+complete copy of the folder. Open the job to check its runs and inspect the archive for `vpsd.db` and
+`requests.db`. For any resource, **restore verified** means the displayed archive passed the job's
+current recovery check. A newer backup needs its own test. **Schedule not loaded** means the
+saved schedule is waiting for the dashboard to start running it. Check Overview for a warning.
+
+After changing a database connection's target or upgrading from a version before 0.9.27, take a
+new native dump. Older dumps remain available to restore. Coverage needs a dump that identifies
+the current database server and database. For Oracle, changing the user can also change the
+schema to be backed up. Take a new dump after that change too.
 
 To put the dashboard's own data back, onto the same server or a new one:
 

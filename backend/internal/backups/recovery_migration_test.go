@@ -33,6 +33,10 @@ func TestRecoveryMigrationPreservesExistingJobsAndDoesNotInventEvidence(t *testi
 		t.Fatal(err)
 	}
 	defer upgraded.Close()
+	var pauses int
+	if err := upgraded.DB.QueryRow("SELECT count(*) FROM backup_container_pauses").Scan(&pauses); err != nil || pauses != 0 {
+		t.Fatalf("migration invented container ownership: %d %v", pauses, err)
+	}
 	s := NewStore(upgraded, nil)
 	job, err := s.Get(t.Context(), 42)
 	if err != nil || job.Name != "existing-job" || job.Schedule != "0 3 * * *" || job.Sources[0] != "/srv/important" || job.Recovery != nil || len(job.SQLitePaths) != 0 || job.Revision != 1 {

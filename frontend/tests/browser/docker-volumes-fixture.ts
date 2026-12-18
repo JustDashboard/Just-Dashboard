@@ -450,7 +450,15 @@ function covered(
     name,
     paths: [`/var/lib/docker/volumes/${name}/_data`],
     suggest: { name: `Volume ${name}`, sources: [`/var/lib/docker/volumes/${name}/_data`] },
-    coveredBy: [{ jobId: job.id, jobName: job.name, enabled: job.enabled ?? true }],
+    coveredBy: [
+      {
+        jobId: job.id,
+        jobName: job.name,
+        enabled: job.enabled ?? true,
+        state: job.enabled === false ? "paused" : "backed_up",
+        lastBackupAt: lastBackupHours === undefined ? undefined : ago(lastBackupHours),
+      },
+    ],
     protected: job.enabled ?? true,
     lastBackupAt: lastBackupHours === undefined ? undefined : ago(lastBackupHours),
   }

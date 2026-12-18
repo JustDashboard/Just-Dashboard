@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckCircle, CrossCircle, Information } from "@/components/icons"
+import { CheckCircle, CrossCircle, Information, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { duration, relativeTime } from "@/lib/format"
 import { transcriptLines } from "@/lib/transcript"
@@ -93,6 +93,24 @@ export function UpdateProgress({
           {run.error}
         </p>
       )}
+
+      {run.databaseCopyError ? (
+        <div role="alert" className="flex min-w-0 items-start gap-2 text-xs leading-relaxed">
+          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          <div className="min-w-0">
+            <p className="font-medium">No pre-update database copy</p>
+            <p className="break-words text-muted-foreground">{run.databaseCopyError}</p>
+            <p>
+              Rollback restores only the code and images. Recovering data requires a separate
+              backup.
+            </p>
+          </div>
+        </div>
+      ) : run.databaseCopy ? (
+        <p className="text-xs text-muted-foreground">
+          Pre-update database copy <code className="break-all">{run.databaseCopy}</code>
+        </p>
+      ) : null}
 
       <RunPhases phases={updatePhases(run, log)} />
 

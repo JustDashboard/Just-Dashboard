@@ -4,12 +4,21 @@ import { volumeBackup } from "./volume-backup"
 const covered = {
   protected: true,
   lastBackupAt: "2026-10-01T03:00:00Z",
-  coveredBy: [{ jobId: 7, enabled: true }],
+  coveredBy: [
+    {
+      jobId: 7,
+      runId: 41,
+      enabled: true,
+      state: "backed_up",
+      lastBackupAt: "2026-10-01T03:00:00Z",
+    },
+  ],
 }
 const policy = (fields) => ({
   resourceId: "7",
   required: true,
   status: "present",
+  lastRunId: 41,
   fresh: true,
   ...fields,
 })
@@ -17,7 +26,7 @@ const policy = (fields) => ({
 describe("volumeBackup", () => {
   test("says nothing for a volume no job copies, or before the coverage has loaded", () => {
     expect(volumeBackup(undefined, [])).toBeUndefined()
-    expect(volumeBackup({ ...covered, protected: false }, [])).toBeUndefined()
+    expect(volumeBackup({ ...covered, protected: false, coveredBy: [] }, [])).toBeUndefined()
   })
 
   test("a volume kept where no backup here reaches says so, with why on hover", () => {
@@ -33,9 +42,14 @@ describe("volumeBackup", () => {
       word: "Backed up",
       at: covered.lastBackupAt,
     })
-    expect(volumeBackup({ ...covered, lastBackupAt: undefined }, [])).toEqual({
-      tone: "notice",
-      word: "Protected · not run yet",
+    expect(
+      volumeBackup(
+        { ...covered, coveredBy: [{ jobId: 7, enabled: true, state: "configured" }] },
+        [],
+      ),
+    ).toEqual({
+      tone: "warning",
+      word: "Backup configured",
     })
   })
 
@@ -50,11 +64,43 @@ describe("volumeBackup", () => {
     )
   })
 
+  test("the latest policy verdict cannot be borrowed from another archive", () => {
+    for (const fresh of [false, true]) {
+      for (const lastRunId of [42, undefined]) {
+        expect(
+          volumeBackup(covered, [policy({ lastStatus: "success", lastRunId, fresh })]),
+        ).toEqual({
+          tone: "warning",
+          word: "Latest backup unconfirmed for this volume",
+          at: covered.lastBackupAt,
+        })
+      }
+    }
+  })
+
+  test("a policy's time comes from its own matching archive", () => {
+    const other = {
+      jobId: 9,
+      runId: 41,
+      enabled: true,
+      state: "backed_up",
+      lastBackupAt: "2026-09-26T10:00:00Z",
+    }
+    const resource = { ...covered, coveredBy: [...covered.coveredBy, other] }
+    expect(
+      volumeBackup(resource, [policy({ resourceId: "9", lastStatus: "success", fresh: false })])
+        ?.at,
+    ).toBe(other.lastBackupAt)
+    expect(
+      volumeBackup(resource, [policy({ resourceId: "9", lastStatus: "failed" })])?.at,
+    ).toBeUndefined()
+  })
+
   test("a policy for some other job, or a disabled one, does not speak for the volume", () => {
     expect(volumeBackup(covered, [policy({ resourceId: "9", lastStatus: "failed" })])?.tone).toBe(
       "running",
     )
     const paused = { ...covered, coveredBy: [{ jobId: 7, enabled: false }] }
-    expect(volumeBackup(paused, [policy({ lastStatus: "failed" })])?.tone).toBe("running")
+    expect(volumeBackup(paused, [policy({ lastStatus: "failed" })])).toBeUndefined()
   })
 })

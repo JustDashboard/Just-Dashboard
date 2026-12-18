@@ -171,7 +171,7 @@ func healthyOperationsOwners(environmentID int64) (OperationsOwners, *countingDe
 	dependencies := &countingDependencyObserver{byKey: map[string]DependencyObservation{
 		dependencyKey("docker_volume", "app-data"):               {Available: true, Status: "available", DeepLink: "/docker/volumes/app-data"},
 		dependencyKey("bind_path", "/srv/release-fixture/media"): {Available: true, Status: "available"},
-		dependencyKey("backup_job", "4"):                         {Available: true, Status: "success", Fresh: true, DeepLink: "/backups"},
+		dependencyKey("backup_job", "4"):                         {Available: true, Status: "success", BackupRunID: 41, Fresh: true, DeepLink: "/backups"},
 		dependencyKey("database_connection", "2"):                {Available: true, Status: "primary", DeepLink: "/databases/2"},
 	}}
 	proxy := &countingProxyObserver{
@@ -232,7 +232,7 @@ func TestOperationsSummaryReadsEveryOwnerOnceAndDiagnosesNothing(t *testing.T) {
 		t.Fatalf("bind mount = %#v", operations.Storage.Mounts[1])
 	}
 	if operations.Backups.Status != statusAvailable || len(operations.Backups.Jobs) != 1 ||
-		!operations.Backups.Jobs[0].Required || !operations.Backups.Jobs[0].Fresh {
+		!operations.Backups.Jobs[0].Required || !operations.Backups.Jobs[0].Fresh || operations.Backups.Jobs[0].LastRunID != 41 {
 		t.Fatalf("backups = %#v", operations.Backups)
 	}
 	if operations.Dependencies.Status != statusAvailable || len(operations.Dependencies.Items) != 1 ||

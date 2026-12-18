@@ -95,7 +95,8 @@ func TestLiveBackupDumpsAndRestoresAPostgresDatabase(t *testing.T) {
 		t.Fatalf("backup run = %+v, %v\n%s", run, err, run.Log)
 	}
 	if run.Manifest == nil || len(run.Manifest.DatabaseDumps) != 1 || run.Manifest.DatabaseDumps[0].Driver != "postgres" ||
-		run.Manifest.DatabaseDumps[0].Database != "app" || run.Manifest.DatabaseDumps[0].Bytes == 0 {
+		run.Manifest.DatabaseDumps[0].Database != "app" || run.Manifest.DatabaseDumps[0].Bytes == 0 ||
+		run.Manifest.DatabaseDumps[0].SourceDigest != backupDatabaseSource(&conn) {
 		t.Fatalf("dump evidence = %#v", run.Manifest)
 	}
 	t.Logf("dump captured with %s: %d bytes", run.Manifest.DatabaseDumps[0].Method, run.Manifest.DatabaseDumps[0].Bytes)

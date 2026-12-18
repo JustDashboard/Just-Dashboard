@@ -282,11 +282,5 @@ func (s *Store) RetargetPartner(ctx context.Context, id int64, target TargetConf
 	next := *current
 	next.Target = target
 	next.Encrypt = true
-	if _, err := s.Update(ctx, id, &next, secrets); err != nil {
-		return nil, err
-	}
-	if _, err := s.st.DB.ExecContext(ctx, `UPDATE backup_jobs SET peer_name = ? WHERE id = ?`, peerName, id); err != nil {
-		return nil, err
-	}
-	return s.Get(ctx, id)
+	return s.updateJob(ctx, id, &next, secrets, &peerName)
 }
