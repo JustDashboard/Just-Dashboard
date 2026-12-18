@@ -667,7 +667,10 @@ start. Cleanup removes only objects carrying its run's label and verifies none r
   existing POST clients wait for that same job's `ComposeResult` (200 or 502). The linked site's
   restart also waits and keeps the output local. Disconnecting any watcher leaves the job running.
   A legacy `/run` socket must upgrade successfully before starting. It receives the job id and
-  retains its output and done/error frames. Reattach only through `/jobs/{id}/stream?after=N`.
+  retains its output and done/error frames. If automatic port recovery fails, the legacy socket
+  sends the cause in an error frame and synchronous output includes it alongside the initial
+  bind conflict. Ordinary nonzero exits still use the done frame with the command's exit code.
+  Reattach only through `/jobs/{id}/stream?after=N`.
   The command and its Compose config reads run in process groups so cancellation reaches their
   children. A service on `down` is rejected because removal always affects the whole project.
   A line over 256 KiB is truncated without discarding later lines on that stream.

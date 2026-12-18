@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -20,6 +21,17 @@ const composeJobPrefix = "docker.compose."
 // A project name contains no dots. The trailing separator keeps shop from
 // holding shop-test, while a single service still holds its whole project.
 func composeFamily(name string) string { return composeJobPrefix + name + "." }
+
+func composeExitMessage(action string, code int) string {
+	return fmt.Sprintf("docker compose %s exited with status %d", action, code)
+}
+
+// The legacy responses already carry the exit code. A port recovery error
+// can accompany that same code and is not in the original command's output.
+func composeRunnerError(job jobs.Job) bool {
+	action := strings.TrimPrefix(job.Kind, composeFamily(job.Target))
+	return job.Error != "" && (job.ExitCode < 0 || job.Error != composeExitMessage(action, job.ExitCode))
+}
 
 func (s *Server) startComposeJob(stack *dockerx.ComposeStack, action dockerx.ComposeAction, service, actor string, who audit.Entry) (jobs.Job, error) {
 	family := composeFamily(stack.Name)
@@ -52,7 +64,7 @@ func (s *Server) startComposeJob(stack *dockerx.ComposeStack, action dockerx.Com
 			err = ctx.Err()
 		}
 		if err == nil {
-			err = fmt.Errorf("docker compose %s exited with status %d", action, code)
+			err = errors.New(composeExitMessage(string(action), code))
 		}
 		if code == 0 {
 			code = -1
@@ -91,7 +103,7 @@ func (s *Server) waitCompose(ctx context.Context, job jobs.Job, action dockerx.C
 			for _, line := range output {
 				fmt.Fprintln(&text, line.Text)
 			}
-			if final.Error != "" && (final.ExitCode < 0 || text.Len() == 0) {
+			if composeRunnerError(final) || (text.Len() == 0 && final.Error != "") {
 				fmt.Fprintln(&text, final.Error)
 			}
 			return &dockerx.ComposeResult{Action: action, Stack: job.Target, ExitCode: final.ExitCode,
