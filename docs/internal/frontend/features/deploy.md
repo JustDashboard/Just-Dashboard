@@ -213,6 +213,8 @@ Telegram, ntfy, Gotify, Pushover, e-mail and signed webhook channels with event 
 It opens on the channels as cards, each drawn as the service it posts to with how its last message
 went and a strip of its last fourteen, beside the messages, newest first; with none, an
 administrator is offered a card per kind. A channel's history sheet is titled `{name} · history`.
+It shows each attempt. Recent messages and daily counts group retries by run and event or by
+`alertDeliveryId` for queued alerts. Each explicit test stands alone (`components/alerts/delivery.ts`).
 `/deploy/variables` (`components/deploy/shared-variables-page.tsx` over the list in
 `shared-variables.tsx`, Deployments → Shared variables) lists the
 server's shared variables and Settings → Variables a project's own under *Project variables*, the same

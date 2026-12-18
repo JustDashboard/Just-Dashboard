@@ -1991,12 +1991,14 @@ are decided here, not by the page.
 
 A database's **Alerts** page (`/databases/{id}/alerts`, in the rail under Operate) holds rules that
 tell the deployments' notification channels — webhook, Discord, Slack, Teams, Mattermost, Telegram,
-ntfy, Gotify, Pushover and e-mail, through
-`deploy.AutomationStore.DeliverNotification`, so a channel is configured once on
+ntfy, Gotify, Pushover and e-mail, through the
+[shared queue](../deployments/notifications.md#alert-delivery), so a channel is configured once on
 `/deploy/notifications` and nowhere else — when something is wrong with a database, and when it is
 over. There is no second delivery system and no second poll: the server kinds are judged on the
 recorder's own thirty-second pass (`api/database_metrics.go` hands `dbAlerts.Evaluate` what it read),
 and the backup kinds on the same pass from `backup_jobs` and `backup_runs`.
+A pass commits subject state, history and each channel's message together. History counts pending
+recipients separately from delivered and failed ones. Removing a connection stops its queued alerts.
 The control center's *Alerts* line (`components/database/fleet/fleet-protection.tsx`) reads every
 rule and the channels, and its *Turn on* creates the usual kinds as rules over every database
 (`connectionId: null`, no channels, each kind's defaults), skipping a kind that already has such a

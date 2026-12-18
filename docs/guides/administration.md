@@ -60,6 +60,19 @@ creates a new credential for your account; copy it into your tool and check it w
 **Revoked or expired** history. An administrator can use **Delete record** there to remove inactive
 metadata; the audit trail is kept. A key's secret is shown only once.
 
+## Check whether an alert arrived
+
+Open **Deployments → Notifications** and choose a channel to see its attempts and next retry.
+Host, database and proxy alert histories also count how many channels are still pending. Automatic
+alerts, including traffic alerts, survive a dashboard restart. Each failed channel gets up to two
+retries, after one minute and then five minutes. No new attempt starts after 30 minutes. **Send test**
+always sends once.
+
+A channel with a recorded success gets no retry. If the provider accepted a message but its reply was
+lost, that channel may receive a duplicate. Editing or pausing a channel or rule stops its outstanding
+alerts. Muting a subject stops pending messages for it, even if you unmute it later. A message already
+on its way can still arrive.
+
 ## Hear when the server goes offline
 
 A server that has lost power or its network connection cannot send its own alert. **Server heartbeat**

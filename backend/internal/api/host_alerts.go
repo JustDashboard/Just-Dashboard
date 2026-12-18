@@ -286,7 +286,8 @@ type hostAlertReading struct {
 	Now     map[string]string
 	// Labels names the subjects in Now, so a recovery says the name the
 	// firing did.
-	Labels map[string]string
+	Labels          map[string]string
+	accountBaseline string
 }
 
 func newHostAlertReading() hostAlertReading {
@@ -304,11 +305,12 @@ type hostAlertObserver func(ctx context.Context, rules []hostAlertRule, now time
 // --- the evaluator -------------------------------------------------------------
 
 type hostAlerts struct {
-	db       *sql.DB
-	observe  hostAlertObserver
-	deliver  func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error
-	channels func(ctx context.Context) ([]deploy.NotificationChannel, error)
-	url      func() string
+	db         *sql.DB
+	dispatcher *deploy.NotificationDispatcher
+	observe    hostAlertObserver
+	deliver    func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error
+	channels   func(ctx context.Context) ([]deploy.NotificationChannel, error)
+	url        func() string
 	// server is the machine's name for the messages, since one channel often
 	// hears from several dashboards.
 	server   func(ctx context.Context) string
@@ -393,15 +395,29 @@ func (a *hostAlerts) Evaluate(ctx context.Context) {
 		return
 	}
 	now := a.now().UTC()
-	readings := map[int64]hostAlertReading{}
 	if len(rules) > 0 {
-		readings = a.observe(ctx, rules, now)
-	}
-	server := a.machine(ctx)
-	for _, rule := range rules {
-		if ctx.Err() != nil {
-			break
+		readings := a.observe(ctx, rules, now)
+		if err := a.recordPass(context.WithoutCancel(ctx), rules, readings, now, a.machine(ctx), alertBaseURL(a.url)); err != nil {
+			a.warn("host alert pass not recorded", err)
+			return
 		}
+		a.dispatcher.DispatchAlerts(ctx)
+	}
+	a.lastPass.Store(now.Unix())
+	_, _ = a.db.ExecContext(context.WithoutCancel(ctx),
+		`DELETE FROM host_alert_events WHERE id <= (SELECT id FROM host_alert_events ORDER BY id DESC LIMIT 1 OFFSET ?)`, hostAlertHistory)
+}
+
+// Account rules share a baseline. Commit it once, with every transition that
+// used it, so a failed insert leaves the same change visible next pass.
+func (a *hostAlerts) recordPass(ctx context.Context, rules []hostAlertRule, readings map[int64]hostAlertReading, now time.Time, server, base string) error {
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var baseline string
+	for _, rule := range rules {
 		reading, ok := readings[rule.ID]
 		if !ok || !reading.Judged {
 			why := reading.Why
@@ -412,31 +428,36 @@ func (a *hostAlerts) Evaluate(ctx context.Context) {
 			continue
 		}
 		a.unjudged.Delete(rule.ID)
-		if err := a.evaluateRule(ctx, rule, reading, now, server); err != nil {
-			a.warn(fmt.Sprintf("host alert rule %d not evaluated", rule.ID), err)
+		if err := a.evaluateRule(ctx, tx, rule, reading, now, server, base); err != nil {
+			return fmt.Errorf("rule %d: %w", rule.ID, err)
+		}
+		if reading.accountBaseline != "" {
+			baseline = reading.accountBaseline
 		}
 	}
-	a.lastPass.Store(now.Unix())
-	_, _ = a.db.ExecContext(context.WithoutCancel(ctx),
-		`DELETE FROM host_alert_events WHERE id <= (SELECT id FROM host_alert_events ORDER BY id DESC LIMIT 1 OFFSET ?)`, hostAlertHistory)
+	if baseline != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES(?,?)
+			ON CONFLICT(key) DO UPDATE SET value=excluded.value`, accountBaselineSetting, baseline); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
-type hostAlertTold struct {
-	state  hostAlertState
-	event  string
-	detail string
-	since  time.Time
+// Looking up the dashboard endpoint can involve Docker. Resolve it outside
+// the write transaction used to record an alert.
+func alertBaseURL(endpoint func() string) string {
+	if endpoint == nil {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(endpoint()), "/")
 }
 
-func (a *hostAlerts) evaluateRule(ctx context.Context, rule hostAlertRule, reading hostAlertReading, now time.Time, server string) error {
-	states, err := a.states(ctx, rule.ID)
+func (a *hostAlerts) evaluateRule(ctx context.Context, tx *sql.Tx, rule hostAlertRule, reading hostAlertReading, now time.Time, server, base string) error {
+	states, err := hostAlertStates(ctx, tx, rule.ID)
 	if err != nil {
 		return err
 	}
-	// Detached: a transition that was decided must be written even when the
-	// pass ran out of time deciding it, or it would be told twice.
-	write := context.WithoutCancel(ctx)
-	var told []hostAlertTold
 	seen := map[string]bool{}
 	step := func(subject string, verdict hostAlertVerdict, label, detail string) error {
 		seen[subject] = true
@@ -450,16 +471,16 @@ func (a *hostAlerts) evaluateRule(ctx context.Context, rule hostAlertRule, readi
 			before = hostAlertState{Subject: subject}
 		}
 		after, transition := stepHostAlert(rule, before, verdict, label, detail, now)
-		written, err := a.writeState(write, rule, after)
+		written, err := writeHostAlertState(ctx, tx, rule, after)
 		if err != nil || !written {
 			return err
 		}
 		switch transition {
 		case hostAlertFired:
-			told = append(told, hostAlertTold{after, deploy.NotificationEventHostFiring, after.Detail, time.Unix(after.FiringSince, 0).UTC()})
+			return a.record(ctx, tx, rule, after, deploy.NotificationEventHostFiring, time.Unix(after.FiringSince, 0).UTC(), server, base)
 		case hostAlertRecovered:
 			if !hostAlertSpecs[rule.Kind].oneShot {
-				told = append(told, hostAlertTold{after, deploy.NotificationEventHostRecovered, after.Detail, now})
+				return a.record(ctx, tx, rule, after, deploy.NotificationEventHostRecovered, now, server, base)
 			}
 		}
 		return nil
@@ -494,9 +515,6 @@ func (a *hostAlerts) evaluateRule(ctx context.Context, rule hostAlertRule, readi
 			return err
 		}
 	}
-	for _, t := range told {
-		a.announce(ctx, rule, t.state, t.event, t.detail, t.since, server, false)
-	}
 	return nil
 }
 
@@ -518,8 +536,8 @@ func sortedStateKeys(m map[string]hostAlertState) []string {
 	return keys
 }
 
-func (a *hostAlerts) states(ctx context.Context, ruleID int64) (map[string]hostAlertState, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT subject, label, detail, seen, firing_since, notified_at, muted FROM host_alert_state WHERE rule_id=?`, ruleID)
+func hostAlertStates(ctx context.Context, tx *sql.Tx, ruleID int64) (map[string]hostAlertState, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT subject, label, detail, seen, firing_since, notified_at, muted FROM host_alert_state WHERE rule_id=?`, ruleID)
 	if err != nil {
 		return nil, err
 	}
@@ -537,13 +555,13 @@ func (a *hostAlerts) states(ctx context.Context, ruleID int64) (map[string]hostA
 	return out, rows.Err()
 }
 
-// writeState keeps a subject's state, unless the rule changed while the pass
+// writeHostAlertState keeps a subject's state, unless the rule changed while the pass
 // was deciding it: a verdict on the old terms is not kept, and is not told.
 // A quiet subject nobody muted leaves the table, which is what keeps it from
 // growing with every container name a host has ever had.
-func (a *hostAlerts) writeState(ctx context.Context, rule hostAlertRule, st hostAlertState) (bool, error) {
+func writeHostAlertState(ctx context.Context, tx *sql.Tx, rule hostAlertRule, st hostAlertState) (bool, error) {
 	if st.FiringSince == 0 {
-		res, err := a.db.ExecContext(ctx, `UPDATE host_alert_state SET label=?, detail=?, seen=0, firing_since=0, notified_at=0
+		res, err := tx.ExecContext(ctx, `UPDATE host_alert_state SET label=?, detail=?, seen=0, firing_since=0, notified_at=0
 			WHERE rule_id=? AND subject=? AND EXISTS (SELECT 1 FROM host_alert_rules WHERE id=? AND revision=? AND enabled=1)`,
 			st.Label, st.Detail, rule.ID, st.Subject, rule.ID, rule.revision)
 		if err != nil {
@@ -553,10 +571,10 @@ func (a *hostAlerts) writeState(ctx context.Context, rule hostAlertRule, st host
 		if n == 0 {
 			return false, nil
 		}
-		_, err = a.db.ExecContext(ctx, `DELETE FROM host_alert_state WHERE rule_id=? AND subject=? AND firing_since=0 AND muted=0`, rule.ID, st.Subject)
+		_, err = tx.ExecContext(ctx, `DELETE FROM host_alert_state WHERE rule_id=? AND subject=? AND firing_since=0 AND muted=0`, rule.ID, st.Subject)
 		return true, err
 	}
-	res, err := a.db.ExecContext(ctx, `INSERT INTO host_alert_state (rule_id, subject, label, detail, seen, firing_since, notified_at, muted)
+	res, err := tx.ExecContext(ctx, `INSERT INTO host_alert_state (rule_id, subject, label, detail, seen, firing_since, notified_at, muted)
 		SELECT ?,?,?,?,?,?,?,0 FROM host_alert_rules WHERE id=? AND revision=? AND enabled=1
 		ON CONFLICT(rule_id, subject) DO UPDATE SET label=excluded.label, detail=excluded.detail, seen=excluded.seen,
 		  firing_since=excluded.firing_since, notified_at=excluded.notified_at`,
@@ -568,33 +586,17 @@ func (a *hostAlerts) writeState(ctx context.Context, rule hostAlertRule, st host
 	return n > 0, nil
 }
 
-// announce tells the rule's channels, unless the subject is muted, and keeps
-// what happened either way for the history.
-func (a *hostAlerts) announce(ctx context.Context, rule hostAlertRule, st hostAlertState, event, detail string, since time.Time, server string, test bool) (delivered, failed int) {
-	var muted int
-	if !test {
-		_ = a.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(muted),0) FROM host_alert_state WHERE rule_id=? AND subject=?`, rule.ID, st.Subject).Scan(&muted)
+func (a *hostAlerts) record(ctx context.Context, tx *sql.Tx, rule hostAlertRule, st hostAlertState, event string, since time.Time, server, base string) error {
+	res, err := tx.ExecContext(ctx, `INSERT INTO host_alert_events (rule_id, kind, subject, label, event, detail, muted, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		rule.ID, rule.Kind, st.Subject, st.Label, event, st.Detail, boolInt(st.Muted), a.now().Unix())
+	if err != nil || st.Muted {
+		return err
 	}
-	if muted == 0 {
-		envelope := a.envelope(rule, st, event, detail, since, server)
-		envelope.Host.Test = test
-		for _, id := range a.recipients(ctx, rule) {
-			switch err := a.deliver(ctx, id, envelope); {
-			case err == nil:
-				delivered++
-			case errors.Is(err, deploy.ErrHookDisabled):
-				// A paused channel is told nothing, and that is not a failure.
-			default:
-				failed++
-				a.warn(fmt.Sprintf("host alert delivery failed for channel %d", id), err)
-			}
-		}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
 	}
-	if _, err := a.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO host_alert_events (rule_id, kind, subject, label, event, detail, delivered, failed, muted, test, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-		rule.ID, rule.Kind, st.Subject, st.Label, event, detail, delivered, failed, muted, boolInt(test), a.now().UTC().Unix()); err != nil {
-		a.warn("host alert event not recorded", err)
-	}
-	return delivered, failed
+	return a.dispatcher.QueueAlert(ctx, tx, a.envelope(rule, st, event, since, server, base), rule.Channels, rule.revision, id)
 }
 
 // recipients is the rule's channels, or every enabled channel when it names
@@ -617,18 +619,16 @@ func (a *hostAlerts) recipients(ctx context.Context, rule hostAlertRule) []int64
 	return ids
 }
 
-func (a *hostAlerts) envelope(rule hostAlertRule, st hostAlertState, event, detail string, since time.Time, server string) deploy.NotificationEnvelope {
+func (a *hostAlerts) envelope(rule hostAlertRule, st hostAlertState, event string, since time.Time, server, base string) deploy.NotificationEnvelope {
 	envelope := deploy.NotificationEnvelope{
 		Event: event, SentAt: a.now().UTC(),
 		Host: &deploy.HostAlertEnvelope{
 			RuleID: rule.ID, Kind: rule.Kind, Subject: st.Subject, Label: st.Label, Server: server,
-			Detail: detail, Threshold: rule.Params.Threshold, Since: since,
+			Detail: st.Detail, Threshold: rule.Params.Threshold, Since: since,
 		},
 	}
-	if a.url != nil {
-		if base := strings.TrimRight(strings.TrimSpace(a.url()), "/"); base != "" {
-			envelope.URL = base + hostAlertPage(rule.Kind, st.Subject)
-		}
+	if base != "" {
+		envelope.URL = base + hostAlertPage(rule.Kind, st.Subject)
 	}
 	return envelope
 }
@@ -703,7 +703,24 @@ func (a *hostAlerts) testState(kind, server string) hostAlertState {
 func (a *hostAlerts) SendTest(ctx context.Context, rule hostAlertRule) (delivered, failed int) {
 	server := a.machine(ctx)
 	st := a.testState(rule.Kind, server)
-	return a.announce(ctx, rule, st, deploy.NotificationEventHostFiring, st.Detail, a.now().UTC(), server, true)
+	envelope := a.envelope(rule, st, deploy.NotificationEventHostFiring, a.now().UTC(), server, alertBaseURL(a.url))
+	envelope.Host.Test = true
+	for _, id := range a.recipients(ctx, rule) {
+		switch err := a.deliver(ctx, id, envelope); {
+		case err == nil:
+			delivered++
+		case errors.Is(err, deploy.ErrHookDisabled):
+		default:
+			failed++
+			a.warn(fmt.Sprintf("host alert test failed for channel %d", id), err)
+		}
+	}
+	if _, err := a.db.ExecContext(context.WithoutCancel(ctx), `INSERT INTO host_alert_events
+		(rule_id, kind, subject, label, event, detail, delivered, failed, test, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)`,
+		rule.ID, rule.Kind, st.Subject, st.Label, envelope.Event, st.Detail, delivered, failed, a.now().Unix()); err != nil {
+		a.warn("host alert test not recorded", err)
+	}
+	return delivered, failed
 }
 
 // TestEnvelope is what a channel's "Send test" delivers: a host alert as one
@@ -712,7 +729,7 @@ func (a *hostAlerts) TestEnvelope(ctx context.Context) deploy.NotificationEnvelo
 	server := a.machine(ctx)
 	rule := hostAlertRule{Kind: hostAlertDiskFilling, Params: hostAlertParams{Threshold: 90}}
 	st := a.testState(rule.Kind, server)
-	envelope := a.envelope(rule, st, deploy.NotificationEventHostFiring, st.Detail, a.now().UTC(), server)
+	envelope := a.envelope(rule, st, deploy.NotificationEventHostFiring, a.now().UTC(), server, alertBaseURL(a.url))
 	envelope.Host.Test = true
 	return envelope
 }
@@ -742,7 +759,9 @@ func (a *hostAlerts) Rules(ctx context.Context, enabledOnly bool) ([]hostAlertRu
 		}
 		_ = json.Unmarshal([]byte(params), &rule.Params)
 		rule.Channels = []int64{}
-		_ = json.Unmarshal([]byte(channels), &rule.Channels)
+		if err := json.Unmarshal([]byte(channels), &rule.Channels); err != nil {
+			return nil, err
+		}
 		rule.Enabled = enabled == 1
 		rule.watchFrom = time.Unix(watchFrom, 0).UTC()
 		rule.CreatedAt, rule.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
@@ -871,7 +890,12 @@ func (a *hostAlerts) DeleteRule(ctx context.Context, id int64) (*hostAlertRule, 
 // SetMuted mutes or unmutes one subject of one rule. A subject can be muted
 // only once a rule has followed it, which is when it has a row.
 func (a *hostAlerts) SetMuted(ctx context.Context, ruleID int64, subject string, muted bool) error {
-	res, err := a.db.ExecContext(ctx, `UPDATE host_alert_state SET muted=? WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE host_alert_state SET muted=? WHERE rule_id=? AND subject=?`, boolInt(muted), ruleID, subject)
 	if err != nil {
 		return err
 	}
@@ -880,9 +904,14 @@ func (a *hostAlerts) SetMuted(ctx context.Context, ruleID int64, subject string,
 	}
 	// A quiet subject that is unmuted has nothing left to keep.
 	if !muted {
-		_, err = a.db.ExecContext(ctx, `DELETE FROM host_alert_state WHERE rule_id=? AND subject=? AND firing_since=0`, ruleID, subject)
+		_, err = tx.ExecContext(ctx, `DELETE FROM host_alert_state WHERE rule_id=? AND subject=? AND firing_since=0`, ruleID, subject)
+	} else {
+		err = a.dispatcher.CancelMutedAlerts(ctx, tx, "host", ruleID, subject)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // hostAlertSubject is one subject a rule follows, as the page lists it.
@@ -940,6 +969,7 @@ type hostAlertEvent struct {
 	Label     string    `json:"label"`
 	Event     string    `json:"event"`
 	Detail    string    `json:"detail"`
+	Pending   int       `json:"pending,omitempty"`
 	Delivered int       `json:"delivered"`
 	Failed    int       `json:"failed"`
 	Muted     bool      `json:"muted"`
@@ -948,7 +978,8 @@ type hostAlertEvent struct {
 }
 
 func (a *hostAlerts) History(ctx context.Context, limit int) ([]hostAlertEvent, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT id, rule_id, kind, subject, label, event, detail, delivered, failed, muted, test, created_at FROM host_alert_events ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := a.db.QueryContext(ctx, `SELECT id, rule_id, kind, subject, label, event, detail, delivered, failed, muted, test, created_at,
+		(SELECT count(*) FROM deploy_alert_outbox WHERE source='host' AND history_id=host_alert_events.id) FROM host_alert_events ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -958,7 +989,7 @@ func (a *hostAlerts) History(ctx context.Context, limit int) ([]hostAlertEvent, 
 		var e hostAlertEvent
 		var muted, test int
 		var created int64
-		if err := rows.Scan(&e.ID, &e.RuleID, &e.Kind, &e.Subject, &e.Label, &e.Event, &e.Detail, &e.Delivered, &e.Failed, &muted, &test, &created); err != nil {
+		if err := rows.Scan(&e.ID, &e.RuleID, &e.Kind, &e.Subject, &e.Label, &e.Event, &e.Detail, &e.Delivered, &e.Failed, &muted, &test, &created, &e.Pending); err != nil {
 			return nil, err
 		}
 		e.Muted, e.Test = muted == 1, test == 1

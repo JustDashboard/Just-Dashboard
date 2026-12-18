@@ -14,12 +14,13 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
 )
 
-// hostAlertHarness is the server with its host alerts' clock, channels and
-// delivery replaced, so a test sees every envelope and moves time itself.
+// hostAlertHarness is the server with its host alerts' clock replaced and
+// deliveries captured by a signed webhook on loopback.
 type hostAlertHarness struct {
 	s     *Server
 	a     *hostAlerts
 	now   time.Time
+	hook  *alertWebhook
 	sent  []deploy.NotificationEnvelope
 	admin *client
 }
@@ -31,15 +32,11 @@ func newHostAlertHarness(t *testing.T) *hostAlertHarness {
 	h.a.now = func() time.Time { return h.now }
 	h.a.server = func(context.Context) string { return "web-01" }
 	h.a.url = func() string { return "https://dash.example.test/" }
-	h.a.channels = func(context.Context) ([]deploy.NotificationChannel, error) {
-		return []deploy.NotificationChannel{{ID: 42, Enabled: true}, {ID: 43, Enabled: false}}, nil
-	}
-	h.a.deliver = func(_ context.Context, channelID int64, envelope deploy.NotificationEnvelope) error {
-		if channelID != 42 {
-			t.Errorf("host alert sent to channel %d", channelID)
-		}
-		h.sent = append(h.sent, envelope)
-		return nil
+	h.hook = newAlertWebhook(t, h.s)
+	if _, _, err := h.s.modules.deployAutomation.CreateNotificationChannel(t.Context(), deploy.NotificationWrite{
+		Name: "paused", URL: "http://127.0.0.1:1", Enabled: false,
+	}); err != nil {
+		t.Fatal(err)
 	}
 	h.admin = &client{t: t, h: h.s.Routes(), cookie: signIn(t, h.s)}
 	return h
@@ -52,6 +49,7 @@ func (h *hostAlertHarness) evaluate(t *testing.T) hostAlertsView {
 	if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil || w.Code != http.StatusOK {
 		t.Fatalf("evaluate: %d %s, %v", w.Code, w.Body.String(), err)
 	}
+	h.sent = h.hook.received()
 	return view
 }
 
@@ -82,7 +80,7 @@ func TestHostAlertsRequireAdminAndTellEachTransitionOnce(t *testing.T) {
 		{http.MethodGet, base, ""},
 		{http.MethodPost, base + "/rules", `{"kind":"container_down"}`},
 		{http.MethodPost, base + "/rules/1/test", `{}`},
-		{http.MethodPost, base + "/test", `{"channelId":42}`},
+		{http.MethodPost, base + "/test", `{"channelId":` + strconv.FormatInt(h.hook.id, 10) + `}`},
 		{http.MethodPost, base + "/evaluate", `{}`},
 		{http.MethodPut, base + "/rules/1", `{"kind":"container_down"}`},
 		{http.MethodDelete, base + "/rules/1", ""},
@@ -152,10 +150,11 @@ func TestHostAlertsRequireAdminAndTellEachTransitionOnce(t *testing.T) {
 
 	// A rule's test reaches its channels and is kept in the history as one.
 	w = h.admin.do(http.MethodPost, base+"/rules/"+id+"/test", `{}`, nil)
+	h.sent = h.hook.received()
 	if w.Code != http.StatusOK || len(h.sent) != 4 || !h.sent[3].Host.Test || h.sent[3].Host.Label != "example-api-1" {
 		t.Fatalf("rule test: %d %s, %+v", w.Code, w.Body.String(), h.sent)
 	}
-	if w := h.admin.do(http.MethodPost, base+"/test", `{"channelId":42}`, nil); w.Code != http.StatusOK || !h.sent[4].Host.Test {
+	if w := h.admin.do(http.MethodPost, base+"/test", `{"channelId":`+strconv.FormatInt(h.hook.id, 10)+`}`, nil); w.Code != http.StatusOK || len(h.hook.received()) != 5 || !h.hook.received()[4].Host.Test {
 		t.Fatalf("channel test: %d %s", w.Code, w.Body.String())
 	}
 
@@ -194,7 +193,7 @@ func TestHostAlertPassDoesNotWriteOverAnEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.a.observe = func(ctx context.Context, rules []hostAlertRule, _ time.Time) map[int64]hostAlertReading {
-		if _, err := h.a.UpdateRule(ctx, rule.ID, hostAlertWrite{Kind: hostAlertBackupFailed, Channels: []int64{42}}); err != nil {
+		if _, err := h.a.UpdateRule(ctx, rule.ID, hostAlertWrite{Kind: hostAlertBackupFailed, Channels: []int64{h.hook.id}}); err != nil {
 			t.Fatal(err)
 		}
 		reading := newHostAlertReading()
@@ -202,6 +201,7 @@ func TestHostAlertPassDoesNotWriteOverAnEdit(t *testing.T) {
 		return map[int64]hostAlertReading{rule.ID: reading}
 	}
 	h.a.Evaluate(ctx)
+	h.sent = h.hook.received()
 	var states int
 	h.s.Store.DB.QueryRow(`SELECT COUNT(*) FROM host_alert_state`).Scan(&states)
 	if len(h.sent) != 0 || states != 0 {

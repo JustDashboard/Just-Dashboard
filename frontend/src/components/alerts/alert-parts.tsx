@@ -11,6 +11,7 @@ import { channelMark } from "@/components/deploy/vocabulary"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { deliveryOutcome } from "@/components/alerts/delivery"
 import { reaches, type AlertRuleView } from "@/components/alerts/kinds"
 
 /**
@@ -39,6 +40,7 @@ export type AlertEventView = {
   label: string
   detail: string
   delivered: number
+  pending?: number
   failed: number
   muted: boolean
   createdAt: string
@@ -52,8 +54,7 @@ export function isFiring(subject: AlertSubjectView) {
 /** What became of a transition: told, kept back by a mute, or told nobody. */
 export function alertOutcome(event: AlertEventView) {
   if (event.muted) return "muted, nobody told"
-  if (event.delivered === 0 && event.failed === 0) return "no channel to tell"
-  return `told ${plural(event.delivered, "channel")}${event.failed > 0 ? `, ${event.failed} failed` : ""}`
+  return deliveryOutcome(event)
 }
 
 /**

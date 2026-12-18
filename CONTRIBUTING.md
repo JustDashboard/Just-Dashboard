@@ -693,6 +693,9 @@ never into `docs/audits/`.
   changes to the engine, run observers, notifications, runtime limits or health-gate diagnostics.
 - Notification channels (Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover,
   e-mail, signed webhook) and commit statuses are covered by component tests with fake providers.
+  For automatic alerts, run `go test -race ./internal/api ./internal/deploy -run TestAlertDelivery -count=1`
+  from `backend/`. The tests use temporary stores and loopback webhooks, including a failed recipient
+  beside a successful one and restarts on both sides of the first dispatch.
   Commit statuses and preview comments on GitLab, Gitea and Forgejo also run against the real servers:
   `JD_DEPLOY_LIVE=1 go test ./internal/deploy -run TestLiveForgesReceiveStatusesAndOneCommentPerPreview -count=1 -v`
   starts Gitea and Forgejo; add `JD_FORGE_LIVE_GITLAB=1` (and `-timeout 25m`) for GitLab, which takes

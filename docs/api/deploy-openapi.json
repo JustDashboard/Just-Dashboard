@@ -11252,6 +11252,10 @@
       },
       "deploy.NotificationDelivery": {
         "properties": {
+          "alertDeliveryId": {
+            "format": "int64",
+            "type": "integer"
+          },
           "attempt": {
             "format": "int64",
             "type": "integer"

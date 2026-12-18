@@ -2586,7 +2586,10 @@
   (rule, subject, level); a transition is told once — firing when the subject first holds (engine and
   unreachable: two passes and a minute; upstream: two passes and the rule's minutes), recovered once the
   reading no longer finds it — one message per subject at its most severe level; a source that cannot be
-  read, or a subject it cannot judge, keeps its state. Messages go through `DeliverNotification` as
+  read, or a subject it cannot judge, keeps its state. Each rule commits state, history and
+  [channel deliveries](../deployments/notifications.md#alert-delivery) together, guarded by its
+  revision. History counts pending recipients until delivery settles. Muting cancels outstanding
+  messages for the subject. The two events are
   `proxy.alert.firing` / `proxy.alert.recovered` with `NotificationEnvelope.Proxy`, rendered by
   `renderProxyAlert`; a rule with no channels tells every enabled one, a paused channel gets nothing, a
   muted subject is followed but not told, and every transition is kept in the newest 500 events. Routes,

@@ -107,6 +107,8 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 - Request history kept for 30 days whether or not anybody has the page open, so "last 7 days" is seven days; the list scrolls back through all of it and says where the record starts
 - A request opened whole: who sent it, its address and query, the connection's TLS, every header the proxy logged with credentials withheld, and the log entry itself
 - Notifications to Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover, e-mail and webhooks
+- Host, database, proxy and traffic alerts retry failed channels independently across restarts.
+  Each channel's history shows its attempts and when it will try again.
 - Commit statuses and preview comments on GitHub, GitLab, Gitea and Forgejo
 - Log drains send container output and requests to OpenTelemetry, Grafana Loki or a JSON-lines endpoint.
   A [linked Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub) can set up its own drain with

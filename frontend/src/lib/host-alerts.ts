@@ -63,6 +63,7 @@ export type HostAlertEvent = {
   event: "host.alert.firing" | "host.alert.recovered"
   detail: string
   delivered: number
+  pending?: number
   failed: number
   muted: boolean
   /** Sent from a rule's "Send test", not by a pass. */

@@ -1338,6 +1338,7 @@ CREATE TABLE IF NOT EXISTS deploy_notification_channels (
   secret_enc  TEXT NOT NULL DEFAULT '',
   config_enc  TEXT NOT NULL DEFAULT '',
   events      TEXT NOT NULL DEFAULT '',
+  revision    INTEGER NOT NULL DEFAULT 1,
   enabled     INTEGER NOT NULL DEFAULT 1,
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL
@@ -1349,12 +1350,48 @@ CREATE TABLE IF NOT EXISTS deploy_notification_deliveries (
   run_id          INTEGER NOT NULL DEFAULT 0,
   event           TEXT NOT NULL,
   attempt         INTEGER NOT NULL DEFAULT 1,
+  alert_delivery_id INTEGER NOT NULL DEFAULT 0,
+  alert_attempt   INTEGER NOT NULL DEFAULT 0,
   status          TEXT NOT NULL,
   response_class  TEXT NOT NULL DEFAULT '',
   next_attempt_at INTEGER NOT NULL DEFAULT 0,
   created_at      INTEGER NOT NULL,
   completed_at    INTEGER NOT NULL DEFAULT 0,
   UNIQUE(channel_id, run_id, event, attempt)
+);
+
+-- One outstanding message per transition and selected channel. Only the
+-- envelope is sealed here. The credentials stay on the channel and changing
+-- it invalidates prior work, even across a pause and resume in one second.
+CREATE TABLE IF NOT EXISTS deploy_alert_outbox (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel_id       INTEGER NOT NULL REFERENCES deploy_notification_channels(id) ON DELETE CASCADE,
+  channel_revision INTEGER NOT NULL,
+  source           TEXT NOT NULL,
+  history_id       INTEGER NOT NULL,
+  rule_revision    INTEGER NOT NULL,
+  subject_key      BLOB NOT NULL,
+  envelope_enc     TEXT NOT NULL,
+  created_at       INTEGER NOT NULL,
+  due_at           INTEGER NOT NULL,
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  delivery_id      INTEGER NOT NULL DEFAULT 0,
+  cancelled        INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_alert_outbox_due ON deploy_alert_outbox(due_at, id);
+CREATE INDEX IF NOT EXISTS idx_alert_outbox_subject ON deploy_alert_outbox(subject_key, channel_id, id);
+CREATE INDEX IF NOT EXISTS idx_alert_outbox_history ON deploy_alert_outbox(source, history_id);
+
+-- Like watched_domains, proxy rules need to exist before applyAddedColumns.
+CREATE TABLE IF NOT EXISTS proxy_alert_rules (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,
+    params     TEXT NOT NULL DEFAULT '{}',
+    channels   TEXT NOT NULL DEFAULT '[]',
+    revision   INTEGER NOT NULL DEFAULT 1,
+    enabled    INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS deploy_traffic_alerts (
@@ -1365,6 +1402,7 @@ CREATE TABLE IF NOT EXISTS deploy_traffic_alerts (
   threshold      REAL NOT NULL DEFAULT 0,
   window_minutes INTEGER NOT NULL DEFAULT 5,
   channels       TEXT NOT NULL DEFAULT '[]',
+  revision       INTEGER NOT NULL DEFAULT 1,
   enabled        INTEGER NOT NULL DEFAULT 1,
   state          TEXT NOT NULL DEFAULT 'ok',
   state_since    INTEGER NOT NULL DEFAULT 0,
@@ -1930,6 +1968,14 @@ var addedColumns = []struct{ table, column, spec string }{
 	{"deploy_notification_channels", "kind", "TEXT NOT NULL DEFAULT 'webhook'"},
 	{"deploy_notification_channels", "target", "TEXT NOT NULL DEFAULT ''"},
 	{"deploy_notification_channels", "config_enc", "TEXT NOT NULL DEFAULT ''"},
+	// Alert work must still belong to the same rule and destination at
+	// dispatch. The legacy run-zero attempt sequence stays unique across
+	// messages, while the page numbers attempts within each alert.
+	{"deploy_notification_channels", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"deploy_traffic_alerts", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"proxy_alert_rules", "revision", "INTEGER NOT NULL DEFAULT 1"},
+	{"deploy_notification_deliveries", "alert_delivery_id", "INTEGER NOT NULL DEFAULT 0"},
+	{"deploy_notification_deliveries", "alert_attempt", "INTEGER NOT NULL DEFAULT 0"},
 	// Commit statuses default on: an environment that already deploys from
 	// GitHub gains them without an edit, and the policy editor can turn them off.
 	{"deploy_git_policies", "commit_statuses", "INTEGER NOT NULL DEFAULT 1"},

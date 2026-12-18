@@ -307,8 +307,9 @@ what each reads are tabled in
 
 The host's **Alerts** page (`/metrics/alerts`, under Monitoring beside Metrics, for administrators;
 Metrics' identity line links there with the firing count) holds rules that tell the deployments'
-notification channels — through `deploy.AutomationStore.DeliverNotification`, so a channel is set up
-once on `/deploy/notifications` — when the machine is in trouble, and when that is over. It is the
+notification channels through [the shared queue](../deployments/notifications.md#alert-delivery).
+Set up a channel once on `/deploy/notifications` to hear when the machine is in trouble and when that
+is over. It is the
 proxy alerts' shape ([Proxy alerts](proxy.md#proxy)): rules, subjects, mutes and a
 bounded history, a reading line for each area saying whether a rule watches it, the channels with the
 ones no rule tells marked, and a test per channel and per rule. Source: `api/host_alerts.go` (rules, the pass, `stepHostAlert`, history), `api/host_alert_readings.go`
@@ -399,7 +400,9 @@ proxy's page in the alerts kit (`components/alerts/kit.tsx`, `kinds.ts`, `alert-
   exist only while a subject fires, holds or is muted; a rule's `revision` moves on every edit and a
   pass writes a subject only while the revision it read still holds. New terms, a pause or a resume
   start the rule over (mutes are kept, `watch_from` moves on); new channels alone do not. The newest 500
-  events are kept, a test marked as one.
+  events are kept, a test marked as one. A pass commits the shared account snapshot, subject
+  changes, history and per-channel work together. History counts pending recipients until their
+  last attempt settles. Muting cancels pending messages for that subject.
 - **Messages.** `host.alert.firing` / `host.alert.recovered` with `NotificationEnvelope.Host`, rendered
   by `renderHostAlert` ([notifications](../deployments/notifications.md)); a rule with no channels tells
   every enabled one, a paused channel gets nothing, a muted subject is followed but not told.

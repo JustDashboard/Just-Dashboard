@@ -27,8 +27,9 @@ func (s *Server) newHostAlerts() *hostAlerts {
 		deliver: func(ctx context.Context, channelID int64, envelope deploy.NotificationEnvelope) error {
 			return s.modules.deployAutomation.DeliverNotification(ctx, nil, channelID, envelope)
 		},
-		channels: s.modules.deployAutomation.ListNotificationChannels,
-		url:      s.dashboardEndpoint,
+		dispatcher: s.modules.notifications,
+		channels:   s.modules.deployAutomation.ListNotificationChannels,
+		url:        s.dashboardEndpoint,
 		server: func(ctx context.Context) string {
 			info, err := s.modules.sys.Host(ctx)
 			if err != nil || info == nil {
@@ -92,8 +93,14 @@ func (s *Server) observeHostAlerts(ctx context.Context, rules []hostAlertRule, n
 
 	out := map[int64]hostAlertReading{}
 	for _, rule := range rules {
+		// Every account rule consumes the same snapshot. Include them all
+		// even if a later metrics read ran out of time.
+		if rule.Kind == hostAlertAccountChanged {
+			out[rule.ID] = accounts
+			continue
+		}
 		if ctx.Err() != nil {
-			break
+			continue
 		}
 		switch rule.Kind {
 		case hostAlertCPUHigh, hostAlertMemoryHigh:
@@ -143,8 +150,6 @@ func (s *Server) observeHostAlerts(ctx context.Context, rules []hostAlertRule, n
 				continue
 			}
 			out[rule.ID] = imageAlertReading(scans)
-		case hostAlertAccountChanged:
-			out[rule.ID] = accounts
 		}
 	}
 	return out
