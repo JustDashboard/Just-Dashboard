@@ -26,6 +26,10 @@ func reseal(ctx context.Context, tx *sql.Tx, current, next string) (report, erro
 	if err != nil {
 		return nil, err
 	}
+	history, err := readDatabaseHistory(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	if err := old.PreserveDerivation(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -43,6 +47,9 @@ func reseal(ctx context.Context, tx *sql.Tx, current, next string) (report, erro
 	}
 	if !old.HasStoredDerivation() && write.count == 1 {
 		return nil, errors.New("no existing value authenticates under JD_MASTER_KEY; verify the original key before rotating")
+	}
+	if err := history.move(ctx, tx); err != nil {
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, store.VariableRevisionTrigger); err != nil {
 		return nil, err
@@ -67,6 +74,13 @@ func reseal(ctx context.Context, tx *sql.Tx, current, next string) (report, erro
 	}
 	if !maps.Equal(written, read) || !maps.Equal(write.rows, check.rows) {
 		return nil, errors.New("rotated cells or their plaintexts failed exact verification")
+	}
+	verified, err := readDatabaseHistory(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if history.proof != verified.proof {
+		return nil, errors.New("database history failed verification")
 	}
 	return written, nil
 }

@@ -77,9 +77,15 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
    count. Excessive nesting of encoded documents or seals aborts the walk. A damaged or
    foreign token which already fails authentication cannot be identified by the cipher.
    The first rotation refuses a key that authenticates no existing value.
-4. **Change one transaction.** Substitute only authenticated token spans. For an escaped
+4. **Change one transaction.** Within sealed data, substitute only authenticated token spans. For an escaped
    JSON string, map offsets back to its original bytes. Rewrap nested tokens inside out.
-   Close each table cursor before applying its updates, each affecting exactly one row.
+   Close each table cursor before applying its ciphertext updates, each affecting exactly one row.
+   [Database history](../backend/databases.md) identifies a saved target by its connection ID
+   and the hex SHA-256 of the driver, a NUL byte and `db_connections.dsn_enc`
+   (`store.DatabaseHistoryIdentity`). Resealing changes that hash. In the same transaction,
+   update `identity` in `db_metric_samples`, `db_statement_intervals` and `db_statement_shapes`
+   only where both the connection ID and its previous hash match. Earlier targets keep their
+   own history. Updating shapes in place preserves the `shape_id` links from `db_statement_samples`.
    The immutable variable revision trigger guards the ciphertext itself. Drop it inside
    this transaction and reinstall it from the store's own DDL before verification.
    A rollback restores the guard too. The successful root CLI audit row shares the commit.
@@ -88,7 +94,10 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
    replacement bytes and the hash of every expected plaintext after substituting children.
    Re-read the transaction and compute the same digests from actual new-key opens.
    Every candidate on that walk must also fail old-key authentication, even inside new
-   envelopes. A mismatch rolls back. Logs and audit detail carry no tokens or plaintext.
+   envelopes. Separately compare a streaming digest of the history links before and after rotation.
+   It binds each table, rowid and connection ID to either the current target, recomputed on each
+   pass, or the exact identity of an earlier target. These links add nothing to the sealed-value
+   counts. A mismatch rolls back. Logs and audit detail carry no tokens or plaintext.
 6. **Preserve derivations.** The first transaction stores the domain-tagged original seed
    in `settings['auth.derivation.v1']` sealed under the current key. The same walk rotates
    this setting every time. `cmd/server`, `admin/link.go` and `admin/hub.go` all use
@@ -122,5 +131,6 @@ The ten conditions for a rotation (SEC-07) are enforced as follows.
     a software WebAuthn authenticator, two rotations, TOTP and package writers and
     readers. Package-private paths use `rotationtest` and `TestOfflineMasterKeyRotation`
     beside their writers. Additional tests cover byte-preserving nested JSON, nested
-    seals, substitution at equal counts, a live WAL guard, a damaged recovery copy,
+    seals, substitution at equal counts, database history across two rotations and rollback
+    on a missed history update, a live WAL guard, a damaged recovery copy,
     bounded cleanup and subprocess death at the handoff boundaries.

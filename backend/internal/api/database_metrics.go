@@ -2,9 +2,7 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,6 +13,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
 )
 
 const databaseMetricEvery = 30 * time.Second
@@ -62,8 +61,7 @@ func (s *Server) readDatabaseStats(ctx context.Context, conn *dbConnection, dsn 
 }
 
 func databaseMetricIdentity(rec *dbConnRecord) string {
-	sum := sha256.Sum256([]byte(string(rec.conn.Driver) + "\x00" + rec.dsnEnc))
-	return hex.EncodeToString(sum[:])
+	return store.DatabaseHistoryIdentity(string(rec.conn.Driver), rec.dsnEnc)
 }
 
 func (s *Server) startDatabaseMetrics(ctx context.Context) {
