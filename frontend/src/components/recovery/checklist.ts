@@ -60,7 +60,7 @@ export function checklist({
   const missing = Object.keys(report?.unavailable ?? {})
   const dashboard = resources?.find((r) => r.kind === "dashboard")
   const cover = dashboard?.coveredBy[0]
-  const dashboardCurrent = dashboard && currentBackup(dashboard)
+  const dashboardCurrent = dashboard && cover && currentBackup(dashboard)
   const jobHref = cover
     ? `/backups/${cover.jobId}`
     : dashboard
