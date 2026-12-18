@@ -421,6 +421,10 @@ first. **Keep the existing key separately in a secure place** and check your bac
 starting. Never paste a key into a command or change it by hand. The command generates the new
 one and preserves enrolled passkeys. A sign-in already in progress may need to start again.
 
+The checkout and data directory must support anonymous temporary files (`O_TMPFILE`).
+This lets the command stage a key without leaving a partial key file after a crash. The
+dry run checks both filesystems. If either check fails, leave the existing key in place.
+
 1. Stop the backend and close any SQLite readers. Leave the backend stopped between commands.
 
    ```bash
