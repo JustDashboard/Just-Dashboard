@@ -265,7 +265,31 @@ func dotenvValue(env, key string) string {
 		if k != key {
 			continue
 		}
-		value = strings.Trim(strings.TrimSpace(line[at+1:]), `"'`)
+		value = strings.TrimSpace(line[at+1:])
+		// Compose permits a comment after a quoted value or after
+		// whitespace in a bare value. Keep hashes inside the value.
+		if len(value) > 0 && (value[0] == '"' || value[0] == '\'') {
+			for i := 1; i < len(value); i++ {
+				if value[i] == '\\' {
+					i++
+					continue
+				}
+				if value[i] != value[0] {
+					continue
+				}
+				if tail := strings.TrimSpace(value[i+1:]); tail == "" || strings.HasPrefix(tail, "#") {
+					value = value[1:i]
+				}
+				break
+			}
+		} else {
+			for i := 1; i < len(value); i++ {
+				if value[i] == '#' && (value[i-1] == ' ' || value[i-1] == '\t') {
+					value = strings.TrimSpace(value[:i])
+					break
+				}
+			}
+		}
 	}
 	return value
 }
