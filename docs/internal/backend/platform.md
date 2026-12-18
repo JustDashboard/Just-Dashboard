@@ -272,6 +272,9 @@ reads both indexes again with an empty Docker configuration. New GHCR packages n
 private. Open each package’s settings in the JustDashboard organization, change its visibility
 to public and rerun the failed publish job. The workflow checks the digests again. If the tag was
 pushed but creating the release page failed, rerun all jobs so the plan reuses the signed tag.
+If `main` has advanced, run Release on its verified tip while it still names the same version.
+The tag must name that commit or an ancestor. The title and notes come from the signed commit.
+Failure to read the current head fails planning. Only a confirmed newer head skips an older run.
 
 `prebuilt.go` only takes digests from the exact fetched object whose signature was checked and
 only uses them on its commit with clean build inputs and the standard Compose file. Setup and the

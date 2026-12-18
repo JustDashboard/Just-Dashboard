@@ -47,7 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$SHA" ]]
-          [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$SHA" ]] || exit 0
+          main_sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          [[ "$main_sha" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$main_sha" == "$SHA" ]] || exit 0
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             gh api "repos/$GH_REPO/actions/workflows/verify.yml/runs?branch=main&event=push&head_sha=$SHA&status=success" \
               --jq '.workflow_runs | length' | grep -Eq '^[1-9][0-9]*$'
@@ -118,19 +120,13 @@ jobs:
     steps:
       - *checkout
       - *login
-      - name: Prepare the release notes and check for a previously signed tag
+      - name: Check for a previously signed tag
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ needs.plan.outputs.build }}
         run: |
           set -euo pipefail
           [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$SHA" ]]
-          version=${TAG#v}
-          awk -v v="$version" '
-            /^## / { if (found) exit; if (index($0, "## " v " ") == 1) { found = 1; next } }
-            found
-          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          test -s "$RUNNER_TEMP/notes.md"
           if [[ "$BUILD" != true ]]; then
             git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
           else
@@ -182,7 +178,23 @@ jobs:
           git -c gpg.ssh.allowedSignersFile="$PWD/backend/internal/selfupdate/allowed_signers" \
             -c gpg.minTrustLevel=fully verify-tag "$ref"
           [[ "$(git cat-file tag "$ref" | sed -n '/^$/q; s/^tag //p')" == "$TAG" ]]
-          [[ "$(git rev-parse "$ref^{commit}")" == "$SHA" ]]
+          release_sha=$(git rev-parse "$ref^{commit}")
+          if [[ "$release_sha" != "$SHA" ]]; then
+            # A later verified commit can finish the page for the same
+            # version. Never move a tag or publish from unrelated history.
+            [[ "$BUILD" != true ]]
+            ancestor=$(gh api "repos/$GH_REPO/compare/$release_sha...$SHA" --jq .merge_base_commit.sha)
+            [[ "$ancestor" == "$release_sha" ]]
+          fi
+          git show "$release_sha:backend/internal/selfupdate/changelog.json" > "$RUNNER_TEMP/changelog.json"
+          git show "$release_sha:CHANGELOG.md" > "$RUNNER_TEMP/changelog.md"
+          [[ "$(jq -er .latest "$RUNNER_TEMP/changelog.json")" == "${TAG#v}" ]]
+          version=${TAG#v}
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "## " v " ") == 1) { found = 1; next } }
+            found
+          ' "$RUNNER_TEMP/changelog.md" > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
           # The publishing token can see a private package. Verify the
           # exact same indexes from a fresh installer's point of view.
           anonymous=$(mktemp -d "$RUNNER_TEMP/anonymous.XXXXXXXX")
@@ -198,8 +210,7 @@ jobs:
               '([.manifests[].platform | .os + "/" + .architecture] | sort) == ["linux/amd64","linux/arm64"]'
             echo "[$service]($GITHUB_SERVER_URL/$GH_REPO/pkgs/container/just-dashboard-$service) · \`$repo@$digest\`" >> "$RUNNER_TEMP/notes.md"
           done
-          version=${TAG#v}
-          title=$(jq -er --arg v "$version" '.releases[] | select(.version == $v) | .title' backend/internal/selfupdate/changelog.json)
+          title=$(jq -er --arg v "$version" '.releases[] | select(.version == $v) | .title' "$RUNNER_TEMP/changelog.json")
           [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$SHA" ]]
           if [[ "$BUILD" == true ]]; then
             git -c credential.helper='!gh auth git-credential' push origin "$ref"
