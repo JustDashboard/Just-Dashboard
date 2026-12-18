@@ -180,7 +180,8 @@ func TestDiagnosticCancellationStopsForkedDescendants(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		data, err := os.ReadFile(pidFile)
-		if err == nil {
+		// The shell creates the file before echo writes the child's PID.
+		if err == nil && strings.HasSuffix(string(data), "\n") {
 			pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
 			break
 		}
