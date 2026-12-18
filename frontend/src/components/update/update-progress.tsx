@@ -81,9 +81,8 @@ export function UpdateProgress({
         <p className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
           <Information aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0">
-            Every container is rebuilt, this one included, so the page loses the server for a moment
-            and picks back up on its own. Keep this tab open — a reload during the restart is the
-            one thing that cannot recover itself.
+            The updater pulls both images or builds them locally. Keep this tab open while the
+            dashboard restarts. The page reconnects on its own.
           </span>
         </p>
       )}
@@ -130,12 +129,12 @@ export function UpdateProgress({
 /**
  * The upgrade's stages, from the phase the record is in. A failed run's
  * record says only `finished`, so where it stopped is read off the transcript:
- * the first `docker` command is the build starting, and the wait for an answer
+ * the first `docker` command starts image preparation, and the wait for an answer
  * is the updater's own line. The sidebar notice draws the same stages as bars
  * alone, so the two cannot disagree about where a run is.
  */
 export function updatePhases(run: UpdateRun, log: string | undefined) {
-  const labels = ["Fetch the new version", "Build and restart", "Wait for an answer"]
+  const labels = ["Fetch the new version", "Prepare images and restart", "Wait for an answer"]
   if (run.status === "success") return phaseStates(labels, labels.length, "success")
   if (run.status === "failed") {
     const lines = log ? transcriptLines(log) : []

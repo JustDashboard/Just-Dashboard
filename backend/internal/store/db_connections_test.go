@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+// Activity and statement history written before rotation support must still
+// be found by both the recorder and the offline command.
+func TestDatabaseHistoryIdentity(t *testing.T) {
+	if got := DatabaseHistoryIdentity("postgres", "sealed"); got != "27b2abb309f713bf0e56b6f1780a2c7c1680e93f9bfb45c64139ccaa4cdabb8d" {
+		t.Fatal("database history identity changed")
+	}
+}
+
 // A connection saved before it could be labelled or protected has to open as
 // what it was: unlabelled, writable, with no notes. The columns arrive through
 // applyAddedColumns, and a missing default would be a boot failure on exactly

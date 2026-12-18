@@ -12,6 +12,8 @@
 
 [Essentials, Full and Custom](docs/guides/install.md#choose-a-setup) give you different starting
 workspaces. Open **Settings → Features** to add individual pages and choose how many tabs to show.
+On an existing host, [Server migration](docs/guides/install.md#review-one-service-at-a-time) guides
+you through managing containers, Compose projects, databases and proxy sites in place.
 
 <table>
 <tr>
@@ -75,7 +77,7 @@ Review host security, fail2ban, CrowdSec and Suricata. Check encrypted backups, 
 <td width="50%" valign="top">
 <a href="docs/features/server-accounts.md"><img src="docs/readme/system-users.png" alt="System users"></a>
 <h3><a href="docs/features/server-accounts.md">Server & accounts</a></h3>
-Package updates, system users, roles, passkeys, API keys, an audit log and one-click self-update.
+Package updates, system users, roles, passkeys, API keys, an audit log and signed updates with prebuilt images.
 </td>
 <td width="50%" valign="top">
 <a href="docs/features/everywhere.md"><img src="docs/readme/command-palette.png" alt="The command palette"></a>

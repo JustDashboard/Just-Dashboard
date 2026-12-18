@@ -11,13 +11,14 @@ The host itself and the people on it: packages, system users, roles, keys and th
 - Host package updates on apt, dnf, yum, zypper, pacman or apk; an upgrade a connected Just Hub asks for (with its switch on) is the page's own Upgrade, listed as the hub's
 - System users, an audit log of every change and the panel's own settings
 - Address, certificate, allowlist and ports applied with automatic rollback
-- One-click self-update with release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed
+- One-click self-update with signed release tags, digest-pinned prebuilt images, release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed
 
 ## Accounts
 
 - Roles, two-factor, passkeys, sessions and API keys for every account
 - Search and replace API keys, with explicit revocation and inactive-record cleanup
 - [Essentials, Full and Custom](../guides/install.md#choose-a-setup) with personal choices for the sidebar, Overview and tabs
+- [Server migration](../guides/install.md#review-one-service-at-a-time) in Settings lets operators revisit each service, review port conflicts and recovery options, then verify it after working in the owning tool
 - [Found on this server](../guides/install.md#installing-alongside-existing-services) lets new operators inspect existing containers, Compose projects, databases, proxies and ports before choosing where to start
 - **Settings → Features** lets a local administrator choose defaults for new accounts and turn background file indexing on or off
 - Optionally linked to your just-dashboard.com account, at a scope you choose, to see this server from the site ([what it sends](../guides/linking-and-usage.md))

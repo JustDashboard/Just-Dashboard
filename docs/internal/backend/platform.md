@@ -187,8 +187,8 @@ installed with 2.11.7 was still on it under 0.8.5 with 2.11.9 out. With a digest
 nor the updater needs `--pull`: a digest that is not on the machine is fetched, by the build for a base
 image and by `compose up` for Caddy, and one that is there is not asked about, so an update no longer
 needs Docker Hub at all unless the release moved an image. Run it, then `docker compose build`, before
-the release is merged: no check builds the images (OPS-10's job is a proposal), so this is the one
-place a moved base is tried. A release cut without it keeps the previous release's images, which is
+the release is merged. Release builds both architectures after Verify, so this local build is
+the first place a moved base is tried. A release cut without it keeps the previous release's images, which is
 safe and is how base images age: nothing forces the step. Not covered: the Caddy containers
 `internal/proxysvc` starts by name for the deployments' ingress and the tailnet gate
 (`docker run ... caddy:2-alpine`), which keep the image they were created from until they are removed.
@@ -255,35 +255,53 @@ commit shows.
 
 ### Signed releases
 
-A tag says a version was released, not by whom: whoever can push to the repository can push a tag, and an
-update builds and runs what it names as root. `internal/selfupdate/signing.go` can require the tag to be
-signed with a key the *running* release was built with, so a stolen token or a compromised workflow
-secret cannot ship code to installs by itself. **It ships switched off**: `allowed_signers` (embedded
-beside the changelog) names no key, `SignaturesRequired()` is false and nothing is verified. Making the
-key, guarding it and signing with it are the project owner's steps, and this is the order to do them in.
-`scripts/manage.sh update`, the update over SSH, makes the same checks against the `allowed_signers`
-committed in the checkout ([terminal tools](../operations/terminal-tools.md#version-update-and-rollback)),
-so the two are changed together:
+From 0.10.0, `internal/selfupdate/signing.go` requires a tag signed by a public key embedded
+from `allowed_signers` for the official repository. `scripts/manage.sh update` uses the keys
+committed in the checkout before the update. An older install cannot enforce a key it never received.
+The release private key is the Actions secret `JD_RELEASE_SIGNING_KEY`. Keep a restricted recovery
+copy outside the repository. Anyone controlling this workflow could sign an update.
 
-1. Make a key that lives nowhere in the repository: `ssh-keygen -t ed25519 -C release@just-dashboard.com
-   -f jd-release`. Keep `jd-release` offline or in the one secret the release job reads; a second copy
-   in a safe is what makes losing it survivable.
-2. Have the release sign. `.github/workflows/release.yml` makes a lightweight tag today; it has to make a
-   signed one instead, with the key from a repository secret:
-   `git -c gpg.format=ssh -c user.signingkey=<path to the private key> tag -s v<version> -m "Just Dashboard <version>"`.
-   That is a change to CI, which is the operator's to ask for by name (`AGENTS.md`).
-3. Add the public half to `backend/internal/selfupdate/allowed_signers` as one line,
-   `release@just-dashboard.com namespaces="git" ssh-ed25519 AAAA…`, and release.
-   `TestTheShippedSignersFileIsWellFormed` holds the line to that form, because `ssh-keygen` stops at the
-   first line it cannot parse and a file it cannot parse verifies nothing.
-4. **Sign that release's own tag and every one after it.** Installs older than it check nothing and take
-   it either way. Installs *on* it refuse any later tag that is not signed, so one unsigned release after
-   the key ships leaves every install unable to update from the dashboard until a signed one follows.
+Release checks that the planned SHA is still the head of `main`. Manual dispatch also requires a
+successful Verify push run for it. The two native runners push service images to
+`ghcr.io/justdashboard/just-dashboard-{backend,frontend}`. The publish job assembles each
+`v<version>` index from the resulting digests, signs the commit and the `JD-Backend` and
+`JD-Frontend` SHA-256 index digests in one annotated Git tag, verifies the signature and platforms,
+then pushes the tag and creates the release page. Rerunning after a page failure checks the tag
+and reuses its immutable images. Never retarget a published tag. Before pushing the tag, Release
+reads both indexes again with an empty Docker configuration. New GHCR packages normally start
+private. Open each package’s settings in the JustDashboard organization, change its visibility
+to public and rerun the failed publish job. The workflow checks the digests again. If the tag was
+pushed but creating the release page failed, rerun all jobs so the plan reuses the signed tag.
+If `main` has advanced, run Release on its verified tip while it still names the same version.
+The tag must name that commit or an ancestor. The title and notes come from the signed commit.
+Failure to read the current head fails planning. Only a confirmed newer head skips an older run.
 
-Do steps 2 and 3 in the same release, in that order of readiness: a key in the file before the workflow
-can sign is the outage in step 4.
+`prebuilt.go` only takes digests from the exact fetched object whose signature was checked and
+only uses them on its commit with clean build inputs and the standard Compose file. Setup and the
+terminal updater use `scripts/prebuilt-images.sh`. Both keep local builds for multiple Compose files.
+In-app updates and rebuilds refuse multiple files because the rollback and port checks each
+take only one file. The version report omits pre-update copies no longer present after cleanup.
+The shell paths check Compose selectors in the environment and in `.env` and fetch a missing
+release tag as the checkout owner. Both paths check tracked changes with `git status` and look
+for extra files with `git ls-files --others` using only the two build contexts’ `.dockerignore`
+exclusions. Keep those exclusions in sync in `prebuilt.go` and `scripts/prebuilt-images.sh`.
+Git ignores `frontend/public/data/`, for example, but Docker copies it into the image. Such
+files require a local build. The check skips `frontend/node_modules/` and `frontend/.next/`.
 
-What is checked, once a key is there (`verifyReleaseTag`, from `updateTarget`, for the project's own
+Both paths pull the complete pair by digest before tagging the local images. After tagging,
+or if either pull or tag fails, they try to remove each temporary GHCR reference with
+`docker image rm --no-prune <repository>@<digest>`. Docker must have reported that exact
+reference missing before the pull and show it present at cleanup. The containerd image store
+can also remove tags for that digest in the same repository, so a matching tag stops cleanup
+for that reference. An inconclusive inspection leaves it alone too. Each service keeps
+`:latest` and `:previous` in a local repository distinct from its GHCR repository. Cleanup
+never forces removal or uses an image ID.
+
+Local edits, missing pins, a failed pull or tag, or an explicit rebuild use the existing
+source build. An invalid signature blocks an official update before
+the merge. Setup itself already runs code from the checkout and needs a trusted initial clone.
+
+What is checked (`verifyReleaseTag`, from `updateTarget`, for the project's own
 repository only): the fetched ref is a tag object, not a lightweight tag; the tag object's own name is
 `v<ToVersion>`, since a signature covers the name and a real signed tag for an older release pushed again
 under a newer name would otherwise verify; and `git verify-tag` accepts it with every deciding setting
@@ -294,7 +312,7 @@ the transcript. A refusal changes nothing and says so. The image already carries
 and `openssh-client`'s `ssh-keygen`.
 
 A fork named with `JD_UPDATE_REPO` is not held to the project's key, which did not sign its tags; a fork
-that wants the same check replaces the file with its own key. The check that *offers* a version cannot
+that wants the same check must configure its own trusted default repository and public keys. The check that *offers* a version cannot
 see a signature (it reads one file over HTTPS), so an unsigned tag is still offered and then refused at
 install with the reason.
 
@@ -302,8 +320,7 @@ To replace a key, add the new line in a release signed with the old key and remo
 release later; installs must pass through the release that carries both. If the key is lost with no
 successor shipped, installs cannot verify anything new and are updated by hand from the shell (a
 fast-forward of the checkout and `sudo ./install.sh`) to a release that ships the new key. The tests make their
-own key with `ssh-keygen` and sign real tags in a real repository (`signing_test.go`); there is no
-release key to test with until step 1 is done.
+own key with `ssh-keygen` and sign real tags in a real repository (`signing_test.go`). They never access the production key.
 
 A changelog entry is written for the person deciding whether to upgrade a root-equivalent panel on their
 own server. Each change has a `kind` (`added`, `changed`, `fixed`, `removed`, `security`, `deprecated` —
@@ -358,9 +375,17 @@ done by hand, and the UI refuses to fold it away.
   `nudgeInterval` (5 min), `Forced` waits. Both nudges answer from cache **immediately** and check behind
   the request — blocking would turn one unreachable repository into page loads that hang for fifteen
   seconds.
-- **Where the install lives is discovered, not configured**: which container bind-mounts our own data
-  directory (decisive where a service name is not), then its compose `working_dir` label. `JD_UPDATE_DIR`
-  is the escape hatch, and an unidentifiable install says so rather than showing a button that fails.
+- **The backend identifies its own container** by its data mount (`selfupdate.SelfContainer`), with
+  a unique `backend` service on a dashboard image as a fallback. When multiple backends mount
+  different stores at the same container path, Docker's default hostname can distinguish them by
+  container ID. Without a unique match, proxy renewal refuses to restart a container and tailnet
+  sharing protects every candidate project. An ambiguous match blocks checkout selection,
+  including ownership repair, even with `JD_UPDATE_DIR`. A manual install with no matching
+  container can still supply that directory. The Compose project label identifies
+  the dashboard's containers even when the checkout is missing or the stack uses several files.
+  The checkout comes from `working_dir` or `JD_UPDATE_DIR`. Startup ownership repair can use a
+  validated checkout with overrides. `Service.Location` refuses multiple files for lifecycle operations
+  even with an explicit directory, so a recreation cannot omit an override.
 - **The upgrade runs in a sibling container**, and that is the load-bearing decision: `compose up -d
   --build` recreates the container running the command, so a child process is killed mid-way with the
   frontend and proxy never recreated and nothing able to report it. The backend creates a separate
@@ -369,7 +394,7 @@ done by hand, and the UI refuses to fold it away.
   backend can read what the old one was doing. `Installer.Reconcile` at boot: alive → leave it; gone with
   the version moved → it worked (this process running is the proof); gone with the version unchanged → it
   stopped, and what it had changed is put back (below).
-- It **builds one service at a time** (`selfupdate.BuildEachService`, also used by Settings' rebuild,
+- On the local fallback it **builds one service at a time** (`selfupdate.BuildEachService`, also used by Settings' rebuild,
   and the same loop in `install.sh`). Compose builds every service at once, so the frontend's Turbopack
   peak (2.5–3 GB) and the backend's Go compile (over 1 GB) used to land together; in turn the server
   needs only the larger. The services are read with `compose config --services` from the file being
@@ -427,7 +452,8 @@ done by hand, and the UI refuses to fold it away.
   new backend may already have migrated; it does not put the database back. The `:previous` images stay
   until the next update replaces them, so a server holds one older generation on disk, and an uninstall
   removes them.
-- **It prunes the build cache it has outgrown** (`PruneBuildCache`). Both images are built without cache
+- **After local builds it prunes the build cache it has outgrown** (`PruneBuildCache`). Prebuilt
+  image pulls skip daemon-wide builder cleanup. Local builds use no cache
   mounts, on purpose (`backend/Dockerfile` records why: the updater that builds a release is always one
   release older than the file it builds, and a classic builder refuses `--mount` outright), so every
   update leaves its layers in BuildKit's cache. Docker's own collector lets an entry sit for sixty days
@@ -598,7 +624,9 @@ daemon of the machine running them.
   `tailscale cert` runs on the host through `hostexec` (tailscaled's socket is the host's, and this image
   deliberately carries no Tailscale client) and writes into `JD_DATA_DIR/certs`, which the proxy mounts
   read-only. Checked at boot and every 12 h, renewed with 30 days to spare, and the proxy is restarted
-  afterwards because Caddy reads a file-based certificate once. `deploy/proxy-entrypoint.sh` turns
+  afterwards because Caddy reads a file-based certificate once. `api.Server.restartProxy` finds the
+  backend and its project's `proxy` in one Docker listing. If the project is unknown, it leaves every
+  proxy running and reports an error. `deploy/proxy-entrypoint.sh` turns
   `JD_TLS` into the scheme and the `tls` directive (and `JD_SITE` into whether HSTS is sent: never for
   localhost or a `*.localhost` name, whatever its letter case, nor for an address;
   `scripts/test_proxy_entrypoint.py` runs it with a stand-in for Caddy): a Caddyfile cannot branch, and an installer that
@@ -701,8 +729,11 @@ so it is built around the moment the page watching it loses its API.
   jd-terminal-*` on the host) — and leaves everything the dashboard made: deployments keep running, and
   `JD_DATA_DIR`, the backups and the checkout's `.env` stay, with a copy of the `.env` written to
   `JD_DATA_DIR/install.env`. `wipe` also removes the deployments and deletes `JD_DATA_DIR`, the proxy's
-  two Compose volumes (its CA) and every copy of the `.env` in the checkout (`.env`, `.env.jd-previous`,
-  `.env.jd-port-previous-*`, `.env.jd-tmp`, `.env.backup.*`). `deleteBackups` deletes `JD_BACKUP_DIR` too
+  two Compose volumes (its CA), the checkout's `.env` and recognized copies containing a master key
+  assignment. These include `.env.jd-previous`, `.env.jd-port-previous-<number>`, `.env.jd-tmp`,
+  `.env.backup.<epoch>` and staged files from Settings, port changes and
+  [key rotation](../security/master-key.md#offline-rotation). The transcript flags ambiguous
+  installer backup names and unsafe candidates for inspection. `deleteBackups` deletes `JD_BACKUP_DIR` too
   and is honoured only with a wipe. Neither mode touches databases the dashboard provisioned, proxy sites and their `jd-*` files,
   certificates, the network module's `/etc/just-dashboard/network` and its boot units (the docs promise a
   reinstall finds them), SSH and fail2ban drop-ins, Linux accounts, or the checkout itself.

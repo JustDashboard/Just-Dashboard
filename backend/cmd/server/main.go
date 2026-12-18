@@ -98,7 +98,7 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "--admin" {
-		if agent, _ := strconv.ParseBool(config.Env("JD_AGENT_MODE")); agent {
+		if agent, _ := strconv.ParseBool(config.Env("JD_AGENT_MODE")); agent && !keyMaintenance(os.Args[2:]) {
 			fmt.Fprintln(os.Stderr, "local dashboard accounts are unavailable in agent mode")
 			os.Exit(1)
 		}
@@ -106,7 +106,7 @@ func main() {
 		if dataDir == "" {
 			dataDir = "/var/lib/just-dashboard"
 		}
-		// Account commands are quick. Linking waits for a person to approve a
+		// Rotation may scan a large store. Linking waits for a person to approve a
 		// code on another device, so it gets the time it asks for, and an
 		// interrupt ends the wait cleanly instead of leaving a request behind.
 		timeout := 30 * time.Second
@@ -125,7 +125,7 @@ func main() {
 				}
 				os.Exit(exit.Code)
 			}
-			fmt.Fprintln(os.Stderr, "account command failed:", err)
+			fmt.Fprintln(os.Stderr, "admin command failed:", err)
 			os.Exit(1)
 		}
 		cancel()
@@ -252,6 +252,12 @@ func main() {
 	}
 }
 
+// Agents have an encrypted store but no local dashboard accounts. Argument
+// validation and the root requirement still apply in admin.Run.
+func keyMaintenance(args []string) bool {
+	return len(args) > 0 && (args[0] == "rotate-master-key" || args[0] == "check-key-downgrade")
+}
+
 func run(agentFlag, agentReset bool) error {
 	level := slog.LevelInfo
 	if config.Env("JD_LOG_LEVEL") == "debug" {
@@ -273,7 +279,7 @@ func run(agentFlag, agentReset bool) error {
 	}
 	defer st.Close()
 
-	sealer, err := auth.NewSealer(cfg.MasterKeyHex)
+	sealer, err := auth.SealerForStore(context.Background(), st.DB, cfg.MasterKeyHex)
 	if err != nil {
 		return err
 	}

@@ -4,9 +4,9 @@
 //
 //   node check.mjs <port> <username> <password> <routes file> [phase]
 //
-// It signs in through the proxy, opens every page's data (each GET route that
-// takes no parameter, from the routes file), opens a terminal on the host and
-// runs a command in it, and prints one JSON object. Phase "reboot" does the
+// It signs in through the proxy, runs a command in a terminal on the host,
+// opens every page's data (each GET route that takes no parameter, from the
+// routes file), and prints one JSON object. Phase "reboot" does the
 // same after the machine has restarted. A route answering 5xx is a failure,
 // except a 503 that names what this server lacks; a route that takes longer
 // than the timeout to send its headers is reported as slow, because a few
@@ -104,20 +104,9 @@ async function worker() {
     result.routes[route] = entry;
   }
 }
-await Promise.all(Array.from({ length: 3 }, worker));
-// A 503 that names what is missing is a page saying "not on this server"
-// (fail2ban not installed, no stream bridge), which run.sh compares with the
-// baseline rather than failing. Anything else at 5xx is the dashboard broken.
-for (const [route, r] of Object.entries(result.routes)) {
-  if (r.status >= 500 && !(r.status === 503 && r.code)) {
-    result.failures.push(`GET ${route} answered ${r.status}: ${r.body}`);
-  }
-  if (r.status === 0 && r.error !== "timeout") result.failures.push(`GET ${route} failed: ${r.error}`);
-  if (r.status === 429) result.failures.push(`GET ${route} was still rate limited after twenty waits`);
-}
 
-// The terminal is a shell on the host, so it is where a distribution's own
-// shell, accounts and namespaces show.
+// Opening a terminal and attaching the socket need two requests together.
+// Do both before the route scan can exhaust the account's minute budget.
 const created = await call("/api/v1/terminal/", { method: "POST", body: { rows: 24, cols: 100 } });
 if (created.status !== 201) {
   result.failures.push(`opening a terminal answered ${created.status}: ${(created.text || created.error || "").slice(0, 300)}`);
@@ -151,6 +140,18 @@ if (created.status !== 201) {
   result.terminal.ran = Boolean(match);
   result.terminal.os = match?.[1] ?? null;
   if (!match) result.failures.push(`the terminal did not run a command; it showed: ${output.slice(-400)}`);
+}
+
+await Promise.all(Array.from({ length: 3 }, worker));
+// A 503 that names what is missing is a page saying "not on this server"
+// (fail2ban not installed, no stream bridge), which run.sh compares with the
+// baseline rather than failing. Anything else at 5xx is the dashboard broken.
+for (const [route, r] of Object.entries(result.routes)) {
+  if (r.status >= 500 && !(r.status === 503 && r.code)) {
+    result.failures.push(`GET ${route} answered ${r.status}: ${r.body}`);
+  }
+  if (r.status === 0 && r.error !== "timeout") result.failures.push(`GET ${route} failed: ${r.error}`);
+  if (r.status === 429) result.failures.push(`GET ${route} was still rate limited after twenty waits`);
 }
 
 result.counts = Object.values(result.routes).reduce((acc, r) => {

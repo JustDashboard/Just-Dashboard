@@ -1,6 +1,40 @@
 {
-  "latest": "0.9.28",
+  "latest": "0.10.0",
   "releases": [
+    {
+      "version": "0.10.0",
+      "date": "2026-12-18",
+      "title": "Signed releases and a lighter installation",
+      "summary": "Verify official updates, pull prebuilt images on supported Linux servers and adopt existing services one at a time.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "security",
+          "text": "Require a signed tag for official updates",
+          "detail": "Starting with this version the updater verifies the requested tag with an embedded SSH public key. Earlier versions still use their previous checks when installing this release."
+        },
+        {
+          "kind": "added",
+          "text": "Install the prebuilt backend and frontend on amd64 and arm64",
+          "detail": "Setup and updates use the image digests in the signed tag. If either image is unavailable or the build inputs have changed, both services build locally."
+        },
+        {
+          "kind": "added",
+          "text": "Rehearse and rotate the dashboard master key offline",
+          "detail": "Back up the matching key separately. Copies created before rotation still need the old key."
+        },
+        {
+          "kind": "added",
+          "text": "Plan a migration for an existing service",
+          "detail": "Review occupied ports, backup and rollback options, open the tool that manages the service, then return and check the result."
+        },
+        {
+          "kind": "fixed",
+          "text": "Keep the same exit logs open across the hour",
+          "detail": "When a restart loop moves into a new hour in Docker Events, Last lines keeps the original request and output without fetching them again."
+        }
+      ]
+    },
     {
       "version": "0.9.28",
       "date": "2026-12-18",

@@ -530,6 +530,8 @@ test("a loop's last lines stay on the exit they were opened on as it restarts", 
 
 test("what is open on a loop stays open as the loop goes on past the hour", async ({ page }) => {
   await mockContainerPage(page)
+  const asked = searches(page)
+  const lastLines = () => asked.filter((one) => one.get("limit") === "20")
   // The loop's restarts straddle the top of an hour (browsers run in UTC):
   // its row moves to the next hour's group as it goes on.
   const top = Math.floor((Date.now() - 3 * 60_000) / 3_600_000) * 3_600_000
@@ -579,6 +581,9 @@ test("what is open on a loop stays open as the loop goes on past the hour", asyn
   await expect(
     page.getByRole("dialog", { name: "Last lines, the minute before its last exit" }),
   ).toBeVisible()
+  const output = page.getByRole("dialog").getByText(/Pruned 214 executions/)
+  await expect(output).toBeVisible()
+  expect(lastLines()).toHaveLength(1)
 
   await expect.poll(() => feed !== undefined).toBe(true)
   feed!.send(JSON.stringify({ type: "events", data: cycle(top + 5_000).reverse() }))
@@ -587,6 +592,9 @@ test("what is open on a loop stays open as the loop goes on past the hour", asyn
   await expect(
     page.getByRole("dialog", { name: /^Last lines, the minute before its exit at \d{1,2}:\d{2}/ }),
   ).toBeVisible()
+  // Moving the row must not discard an exit's output and read it again.
+  await expect(output).toBeVisible()
+  expect(lastLines()).toHaveLength(1)
   // Closed, it stays closed when the loop goes round once more.
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)

@@ -75,3 +75,19 @@ func (g *walGuard) release() {
 	}
 	g.files = nil
 }
+
+// CheckExclusive confirms the rotation connection actually owns SQLite's
+// exclusive database lock. BEGIN EXCLUSIVE alone is only a writer lock in WAL
+// mode. An OFD probe sees even this process's POSIX lock. Keep f open until
+// after SQLite closes, since any close would surrender the lock we just saw.
+func CheckExclusive(f *os.File) error {
+	probe := unix.Flock_t{Type: unix.F_RDLCK, Whence: io.SeekStart, Start: sqliteSharedFirst, Len: sqliteSharedSize}
+	if err := unix.FcntlFlock(f.Fd(), unix.F_OFD_GETLK, &probe); err != nil {
+		return err
+	}
+	if probe.Type != unix.F_WRLCK || int(probe.Pid) != os.Getpid() ||
+		probe.Start > sqliteSharedFirst || (probe.Len != 0 && probe.Start+probe.Len < sqliteSharedFirst+sqliteSharedSize) {
+		return fmt.Errorf("SQLite has no exclusive database lock")
+	}
+	return nil
+}

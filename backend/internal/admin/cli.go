@@ -1,6 +1,6 @@
 // Package admin is the server binary's --admin mode, which manage.sh runs for
 // the host operator: local account recovery (users, create-user,
-// reset-password, revoke-sessions), and linking this server to a site account
+// reset-password, revoke-sessions), offline key rotation and linking this server to a site account
 // or a Just Hub and reading the link's state (link.go, hub.go). It has no HTTP
 // surface and never starts the dashboard's modules or listeners.
 package admin
@@ -19,6 +19,8 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/config"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/keyrotation"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
 )
 
@@ -27,6 +29,10 @@ const Usage = `Local dashboard account tools:
   --admin create-user USER [readonly|limited|admin]
   --admin reset-password USER
   --admin revoke-sessions USER
+
+Offline administration (stop the backend first):
+  --admin rotate-master-key [--dry-run]
+  --admin check-key-downgrade
 
 Link this server to a just-dashboard.com account:
   --admin link [--scope observe|operate|maintain] [--wait 15m]
@@ -75,6 +81,13 @@ func run(ctx context.Context, dataDir string, args []string, in io.Reader, out, 
 	info, err := os.Stat(filepath.Join(dataDir, store.DatabaseFile))
 	if err != nil || !info.Mode().IsRegular() {
 		return errors.New("dashboard database not found; finish installation and check JD_DATA_DIR")
+	}
+	if args[0] == "check-key-downgrade" {
+		return keyrotation.CheckDowngrade(ctx, dataDir)
+	}
+	// Opening a normal store would take the very guard rotation must exclude.
+	if args[0] == "rotate-master-key" {
+		return keyrotation.Run(ctx, dataDir, "/jd-install", config.Env("JD_MASTER_KEY"), len(args) == 2, out)
 	}
 	st, err := store.Open(dataDir)
 	if err != nil {
@@ -194,12 +207,16 @@ func run(ctx context.Context, dataDir string, args []string, in io.Reader, out, 
 
 func validateArgs(args []string) error {
 	switch args[0] {
+	case "rotate-master-key":
+		if len(args) == 1 || len(args) == 2 && args[1] == "--dry-run" {
+			return nil
+		}
 	case "link":
 		if _, err := parseLinkFlags(args[1:]); err != nil {
 			return err
 		}
 		return nil
-	case "unlink", "link-status":
+	case "unlink", "link-status", "check-key-downgrade":
 		if len(args) == 1 {
 			return nil
 		}

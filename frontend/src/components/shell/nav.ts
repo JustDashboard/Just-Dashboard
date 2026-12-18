@@ -445,6 +445,12 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           },
           { title: "Features", href: "/dashboard/features", icon: Puzzle },
           {
+            title: "Server migration",
+            href: "/dashboard/migration",
+            icon: ArrowLeftRight,
+            capability: "service.control",
+          },
+          {
             title: "Configuration",
             href: "/dashboard/configuration",
             icon: SettingsSliders,

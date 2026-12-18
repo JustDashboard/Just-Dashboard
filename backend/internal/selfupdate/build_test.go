@@ -140,7 +140,9 @@ func TestABuildIsStampedUnlessItIsTheRelease(t *testing.T) {
 // that follows, and every rebuild after it, unstamped.
 func TestAnInstalledReleaseIsRememberedAsOne(t *testing.T) {
 	upstream, checkout := installed(t)
-	git(t, upstream, "tag", "v0.6")
+	key, allowed := signingKey(t, "release")
+	ship(t, allowed)
+	signedTag(t, upstream, key, "v0.6", "HEAD")
 	git(t, checkout, "config", "remote.origin.tagOpt", "--no-tags")
 	var log strings.Builder
 	landed, err := fastForward(context.Background(), checkout, request{ref: "main", version: "0.6", tagOnly: true}, &log)

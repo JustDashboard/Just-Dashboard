@@ -8,6 +8,7 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 
 ## Security
 
+- [Offline master key rotation](../guides/administration.md#rotate-the-master-key) with a dry run, a checked recovery copy and preservation of enrolled passkeys
 - A verdict on the host: exposure, SSH, logins and who is attacking
 - fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
 - CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
@@ -32,7 +33,8 @@ Administrators can open **Settings → Recovery** to check the dashboard's own b
 coverage, restore tests, remote destinations and key export. A current archive must match the job's
 remote destination for that check to pass. Check rclone accounts and missing or changed SFTP keys
 manually. The suggested dashboard backup can count with its required exclusions when the archive
-records the database snapshots. The most urgent server problems lead to the affected job or host
+records the database snapshots. Keep `pre-update/` excluded so old recovery copies stay out of
+new backups after key rotation. The most urgent server problems lead to the affected job or host
 alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as last known.
 
 - A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still

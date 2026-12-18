@@ -93,3 +93,16 @@ func TestBootRefreshUpdatesTheServersJDWithoutAHostMount(t *testing.T) {
 		t.Fatalf("the boot refresh would write %s", got)
 	}
 }
+
+func TestAgentMaintenanceExcludesAccountCommands(t *testing.T) {
+	for _, args := range [][]string{{"rotate-master-key", "--dry-run"}, {"rotate-master-key"}, {"check-key-downgrade"}} {
+		if !keyMaintenance(args) {
+			t.Errorf("denied %v", args)
+		}
+	}
+	for _, args := range [][]string{nil, {"create-user"}, {"users"}, {"reset-password", "rotate-master-key"}, {"hub-connect"}} {
+		if keyMaintenance(args) {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}

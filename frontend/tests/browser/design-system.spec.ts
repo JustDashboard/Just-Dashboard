@@ -182,6 +182,7 @@ const SURFACES = [
   "/dashboard/features",
   "/dashboard/operations",
   "/dashboard/recovery",
+  "/dashboard/migration",
   "/welcome",
   "/remote-desktop",
   "/remote-desktop/new",

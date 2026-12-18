@@ -5,25 +5,37 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/keyrotation"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store/storetest"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/uninstall"
 )
 
-type dashboardCanary struct{ calls int }
+type dashboardCanary struct {
+	calls int
+	key   string
+}
 
 func (c *dashboardCanary) CheckRecovery(ctx context.Context, req backups.RecoveryCheckRequest) (backups.RecoveryCheckResult, error) {
 	c.calls++
 	dir := filepath.Join(req.Directory, "source-0001")
-	if _, err := os.Stat(filepath.Join(dir, uninstall.KeptEnv)); !os.IsNotExist(err) {
-		return backups.RecoveryCheckResult{}, fmt.Errorf("install environment was restored")
+	for _, name := range []string{uninstall.KeptEnv, selfupdate.PreUpdateDir, store.RotationPending} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			return backups.RecoveryCheckResult{}, fmt.Errorf("unexpected %s in restored archive", name)
+		}
+	}
+	if copies, err := filepath.Glob(filepath.Join(dir, "master-key-recovery-*.db")); err != nil || len(copies) != 0 {
+		return backups.RecoveryCheckResult{}, fmt.Errorf("recovery copy in restored archive")
 	}
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, store.DatabaseFile)+"?mode=ro")
 	if err != nil {
@@ -32,6 +44,14 @@ func (c *dashboardCanary) CheckRecovery(ctx context.Context, req backups.Recover
 	defer db.Close()
 	var marker string
 	if err := db.QueryRowContext(ctx, "SELECT value FROM recovery_canary").Scan(&marker); err != nil {
+		return backups.RecoveryCheckResult{}, err
+	}
+	sealer, err := auth.SealerForStore(ctx, db, c.key)
+	if err != nil {
+		return backups.RecoveryCheckResult{}, err
+	}
+	marker, err = sealer.Open(marker)
+	if err != nil {
 		return backups.RecoveryCheckResult{}, err
 	}
 	return backups.RecoveryCheckResult{ImageDigest: req.Plan.Image, OutputDigest: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(marker)))}, nil
@@ -45,10 +65,39 @@ func TestBackupCoverageVerifiesOnlyTheSuggestedDashboardArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.DB.Exec("CREATE TABLE recovery_canary(value TEXT); INSERT INTO recovery_canary VALUES('original')")
+	key := strings.Repeat("42", 32)
+	sealer, err := auth.NewSealer(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := sealer.Seal("original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.DB.Exec("CREATE TABLE recovery_canary(value TEXT); INSERT INTO recovery_canary VALUES(?)", sealed)
 	db.Close()
 	if err != nil {
 		t.Fatal(err)
+	}
+	// An operator may still have multiple old copies at the first scheduled backup.
+	install := t.TempDir()
+	env := filepath.Join(install, ".env")
+	if err := os.WriteFile(env, []byte("JD_MASTER_KEY="+key), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := keyrotation.Run(t.Context(), cfg.DataDir, install, key, false, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key = strings.TrimPrefix(string(data), "JD_MASTER_KEY=")
+	}
+	copies, err := filepath.Glob(filepath.Join(cfg.DataDir, selfupdate.PreUpdateDir, "master-key-recovery-*.db"))
+	if err != nil || len(copies) != 2 {
+		t.Fatalf("expected two recovery copies before backup, got %d (%v)", len(copies), err)
 	}
 	if err := os.WriteFile(filepath.Join(cfg.DataDir, uninstall.KeptEnv), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
@@ -56,7 +105,7 @@ func TestBackupCoverageVerifiesOnlyTheSuggestedDashboardArchive(t *testing.T) {
 	s := newTestServer(t, cfg, nil)
 	ctx := t.Context()
 	policy := s.dashboardBackup()
-	checker := &dashboardCanary{}
+	checker := &dashboardCanary{key: key}
 	runner := s.modules.backupRunner.WithRecoveryChecker(checker)
 	st := s.modules.backupStore
 	job, err := st.Create(ctx, &backups.Job{
@@ -69,8 +118,11 @@ func TestBackupCoverageVerifiesOnlyTheSuggestedDashboardArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	run, err := runner.Execute(ctx, job.ID, "test")
-	if err != nil || run.Status != backups.StatusSuccess || !run.RestoreVerification.Matches(run, job.Recovery) || checker.calls != 1 {
-		t.Fatalf("automatic dashboard check: %+v %v", run, err)
+	if err != nil || run.Status != backups.StatusSuccess {
+		t.Fatalf("automatic dashboard backup: %+v %v", run, err)
+	}
+	if !run.RestoreVerification.Matches(run, job.Recovery) || checker.calls != 1 {
+		t.Fatalf("automatic dashboard check: %+v, checker calls: %d", run.RestoreVerification, checker.calls)
 	}
 	verify := func(trigger string, want bool) {
 		t.Helper()

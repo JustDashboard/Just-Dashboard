@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { webBindings } from "@/lib/server-discovery"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import {
   FlowActions,
@@ -10,7 +11,16 @@ import {
   FlowPanelHeader,
   FlowSteps,
 } from "@/components/flow"
-import { Box, Check, Database, Globe, GridMasonry, Home, Router } from "@/components/icons"
+import {
+  ArrowLeftRight,
+  Box,
+  Check,
+  Database,
+  Globe,
+  GridMasonry,
+  Home,
+  Router,
+} from "@/components/icons"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -24,11 +34,7 @@ function sample(values: string[]) {
 
 function PortGuidance({ found }: { found: Discovery["found"] }) {
   const web = [80, 443].filter((port) => found.ports.has(`${port}/tcp`))
-  const owners = web.map((port) => [...found.ports.get(`${port}/tcp`)!].sort().join(", "))
-  const same = web.length === 2 && owners[0] === owners[1]
-  const occupied = web.map((port, i) =>
-    owners[i] && (!same || i > 0) ? `${port} (${owners[i]})` : port,
-  )
+  const occupied = webBindings(found)
   const otherProxies = found.proxies.filter(
     (product) => !web.some((port) => found.ports.get(`${port}/tcp`)?.has(product)),
   )
@@ -82,6 +88,12 @@ export function FoundServices({
   const choices = [
     { href: "/", title: "Overview", mark: Home, detail: "Monitor the server" },
     {
+      href: "/dashboard/migration",
+      title: "Server migration",
+      mark: ArrowLeftRight,
+      detail: "Review one service at a time",
+    },
+    {
       href: "/docker/containers",
       title: "Containers",
       mark: Box,
@@ -122,6 +134,9 @@ export function FoundServices({
       count: ports.size,
     },
   ].filter((choice) => choice.count !== 0)
+  const hasServices = choices.some(
+    (choice) => choice.href !== "/" && choice.href !== "/dashboard/migration",
+  )
   const selected = choices.find(({ href }) => href === destination) ?? choices[0]
   return (
     <>
@@ -143,7 +158,7 @@ export function FoundServices({
           <PortGuidance found={found} />
           {loading.length > 0 && (
             <div role="status" className="space-y-2 text-hint text-muted-foreground">
-              Checking {loading.join(", ")}…{choices.length === 1 && <Skeleton className="h-20" />}
+              Checking {loading.join(", ")}…{!hasServices && <Skeleton className="h-20" />}
             </div>
           )}
           {incomplete.length > 0 && (
@@ -157,7 +172,7 @@ export function FoundServices({
               </Button>
             </div>
           )}
-          {choices.length > 1 ? (
+          {hasServices ? (
             <ChoiceGrid mode="single" columns={2} label="Open after setup">
               {choices.map(({ href, title, mark: Mark, detail, count }) => (
                 <ChoiceCard

@@ -237,9 +237,10 @@ never into `docs/audits/`.
 - A change to how setup installs packages or Docker (`install.sh`, `scripts/install-dependencies.sh`,
   `scripts/preflight.sh`), to a Dockerfile, or to what the backend runs on the host, is checked on the
   distributions themselves before it ships: `scripts/verify-distros/run.sh` installs on a fresh machine
-  of each release in `scripts/verify-distros/distros.txt`, signs in, opens every GET route that takes no
-  parameter, runs a command in the web terminal, restarts the machine and does it again (its header
-  says how the machines are made, and what they share with the host). Run one release while working
+  of each release in `scripts/verify-distros/distros.txt`, signs in, runs a command in the web terminal
+  and opens every GET route that takes no parameter. Checking the terminal first leaves enough of the
+  account's request budget to open and attach the socket. It restarts the machine and repeats the checks
+  (its header describes the machines and what they share with the host). Run one release while working
   (`run.sh one rocky-10`) and all of them before a release whose installer changed; `run.sh compare`
   then lists each page that answers differently from the Ubuntu 24.04 baseline. The README's
   Supported distributions table is the result, with the date and commit of the run it states. A full
@@ -251,13 +252,11 @@ never into `docs/audits/`.
   new service there that needs the host's network is a decision to write into invariant 7 first.
 - **`bun run build` is the final frontend type-check gate.** `frontend/Dockerfile`
   sets `JD_IMAGE_BUILD=1`, which tells `next.config.ts` to skip the type-check pass and the
-  prerender source maps. That is deliberate: install and update are both
-  `docker compose up --build`, so the image build runs on the operator's own server, where
-  repeating a check that already passed here buys nothing and costs roughly a gigabyte — tsc runs
-  in a second Node process while the compiler still holds its graph, which is what made a 2 GB
-  machine fail the install intermittently. The emitted application is byte-for-byte identical
-  either way. So a type error you do not catch with `bun run build` will not be caught anywhere
-  later; it will ship.
+  prerender source maps. Release builds the images after Verify. A custom checkout or a failed
+  image pull can still send a build to the operator's machine. Repeating the type check there
+  costs roughly a gigabyte because a second Node process runs while the compiler holds its graph.
+  That overlap made installs on 2 GB servers fail intermittently. Run the production build locally
+  before opening the pull request. The image build cannot catch a type error.
 - `.github/workflows/verify.yml` (Verify) and `.github/workflows/release.yml` (Release) are the
   project's only workflows, and neither is added to nor changed unless the operator asks for that by
   name (`AGENTS.md`). Verify checks again what `scripts/test-changed.sh` checked before the pull request
@@ -318,11 +317,11 @@ never into `docs/audits/`.
   `python3 scripts/test_release_tags.py` checks both. A push run is cancelled by a push of the same
   commit to another branch while it runs, because push runs share one concurrency group per commit,
   so push a merge's commit to a new `patch/*` branch only once `main`'s run of it has finished.
-  Release tags can also be required to be
-  signed (`backend/internal/selfupdate/allowed_signers`, which names no key yet, so nothing is checked);
-  "Signed releases" in `docs/internal/backend/platform.md` has the order to turn it on in.
-  Do not add a key to that file as part of other work. Never tag or publish a release by hand; a manual run of the
-  workflow on `main` retries one that failed.
+  Release builds both images natively for linux/amd64 and linux/arm64 and publishes the two versioned
+  indexes to GHCR. It signs the tag and index digests using the Actions secret `JD_RELEASE_SIGNING_KEY`.
+  Only the public key belongs in `backend/internal/selfupdate/allowed_signers`. See
+  [Signed releases](docs/internal/backend/platform.md#signed-releases) for recovery and rollover.
+  Never tag or publish a release by hand. A manual run on verified `main` retries a failed publish.
   Real-nginx tests that use `http2 on;` probe the installed nginx first and skip if it lacks that
   directive; the other nginx tests still run. `TestLiveSiteControlsAreMeasured` instead writes its
   site for the build it finds — HTTP/2 in the listen before 1.25.1, a QUIC listen only with

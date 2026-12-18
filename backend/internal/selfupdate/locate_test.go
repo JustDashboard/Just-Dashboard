@@ -89,6 +89,79 @@ func TestLocateRefusesToGuessBetweenTwoInstalls(t *testing.T) {
 	}
 }
 
+func TestLocateDoesNotChooseTheFirstBackendWithTheSameMountDestination(t *testing.T) {
+	dir := "/var/lib/just-dashboard"
+	first := Sibling{Service: "backend", Project: "one", WorkDir: checkout(t), Mounts: []Mount{{Source: "/one", Destination: dir}}}
+	second := Sibling{Service: "backend", Project: "two", WorkDir: checkout(t), Mounts: []Mount{{Source: "/two", Destination: dir}}}
+	if self := SelfContainer(dir, []Sibling{first, second}); self != nil {
+		t.Fatalf("picked ambiguous backend %+v", self)
+	}
+	s := New(Options{DataDir: dir, List: lister(second, first)})
+	if loc, err := s.Location(t.Context()); loc != nil || err == nil {
+		t.Fatalf("accepted ambiguous checkout %+v, error %v", loc, err)
+	}
+	if !s.ProtectsProject(t.Context(), "one") || !s.ProtectsProject(t.Context(), "two") || s.ProtectsProject(t.Context(), "other") {
+		t.Fatal("did not protect exactly the two candidate projects")
+	}
+	first.ConfigFiles = []string{"docker-compose.yml", "one.yml"}
+	second.ConfigFiles = []string{"docker-compose.yml", "two.yml"}
+	explicit := New(Options{DataDir: dir, UpdateDir: first.WorkDir, List: lister(first, second)})
+	if loc, err := explicit.Location(t.Context()); loc != nil || err == nil {
+		t.Fatalf("explicit directory bypassed ambiguous Compose files: %+v, %v", loc, err)
+	}
+	if loc, err := explicit.discovery(t.Context()).checkout(); loc != nil || err == nil {
+		t.Fatalf("accepted ambiguous ownership repair: %+v, %v", loc, err)
+	}
+	first.ID, second.ID = strings.Repeat("a", 64), strings.Repeat("b", 64)
+	got := matchBackendID([]*Sibling{&first, &second}, second.ID[:12])
+	if len(got) != 1 || got[0] != &second {
+		t.Fatal("ignored Docker's default container hostname")
+	}
+}
+
+func TestLocateRefusesToDropComposeOverrides(t *testing.T) {
+	dir := checkout(t)
+	list := lister(Sibling{Name: "jd", Service: "backend", Image: "just-dashboard-backend:latest",
+		WorkDir: dir, ConfigFiles: []string{filepath.Join(dir, "docker-compose.yml"), filepath.Join(dir, "custom.yml")}})
+	for _, explicit := range []string{"", dir} {
+		loc, err := Locate(t.Context(), explicit, "", list)
+		if err == nil || loc != nil || !strings.Contains(err.Error(), "multiple Compose files") {
+			t.Fatalf("explicit=%q got %+v, %v", explicit, loc, err)
+		}
+	}
+}
+
+func TestProjectAndCheckoutSurviveComposeOverrides(t *testing.T) {
+	dir := checkout(t)
+	list := lister(Sibling{Service: "backend", Image: "just-dashboard-backend:latest", Project: "panel",
+		WorkDir: dir, ConfigFiles: []string{"docker-compose.yml", "override.yml"}})
+	for _, explicit := range []string{"", dir} {
+		s := New(Options{DataDir: t.TempDir(), UpdateDir: explicit, List: list})
+		if !s.ProtectsProject(t.Context(), "panel") {
+			t.Fatalf("explicit=%q lost project identity", explicit)
+		}
+		loc, err := s.discovery(t.Context()).checkout()
+		if err != nil || loc.Visible != dir {
+			t.Fatalf("explicit=%q checkout for ownership repair = %+v, %v", explicit, loc, err)
+		}
+		if loc, err := s.Location(t.Context()); err == nil || loc != nil || !strings.Contains(err.Error(), "multiple Compose files") {
+			t.Fatalf("explicit=%q lifecycle location = %+v, %v", explicit, loc, err)
+		}
+	}
+}
+
+func TestProjectSurvivesAnInvalidCheckout(t *testing.T) {
+	s := New(Options{DataDir: t.TempDir(), List: lister(Sibling{
+		Service: "backend", Image: "just-dashboard-backend:latest", Project: "panel", WorkDir: t.TempDir(),
+	})})
+	if loc, err := s.Location(t.Context()); err == nil || loc != nil {
+		t.Fatalf("accepted an invalid checkout: %+v, %v", loc, err)
+	}
+	if !s.ProtectsProject(t.Context(), "panel") {
+		t.Fatal("lost project identity without a git checkout")
+	}
+}
+
 // The compose config_files label is compose's own record of which file made
 // the stack, and is right even where nothing would have guessed the name.
 func TestLocateUsesTheComposeFileTheStackWasMadeFrom(t *testing.T) {
@@ -100,12 +173,14 @@ func TestLocateUsesTheComposeFileTheStackWasMadeFrom(t *testing.T) {
 		Name: "jd", Service: "backend", Image: "just-dashboard-backend:latest",
 		WorkDir: dir, ConfigFiles: []string{filepath.Join(dir, "stack.yml")},
 	})
-	loc, err := Locate(context.Background(), "", "", list)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if loc.Compose != "stack.yml" {
-		t.Fatalf("compose file %q, want stack.yml", loc.Compose)
+	for _, explicit := range []string{"", dir} {
+		loc, err := Locate(context.Background(), explicit, "", list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loc.Compose != "stack.yml" {
+			t.Fatalf("compose file %q, want stack.yml", loc.Compose)
+		}
 	}
 }
 

@@ -221,6 +221,8 @@ source scripts/dotenv.sh
 source scripts/password.sh
 # shellcheck source=scripts/build-stamp.sh
 source scripts/build-stamp.sh
+# shellcheck source=scripts/prebuilt-images.sh
+source scripts/prebuilt-images.sh
 # A kept .env may be restored later. Read just the profile, without sourcing
 # either file or moving the recovery questions ahead of their safeguards.
 if [ -n "$FEATURES" ] && [ "$PROFILE" != custom ]; then
@@ -368,6 +370,9 @@ fi
 # left off and one that cannot open its own database's credentials.
 KEPT_ENV=/var/lib/just-dashboard/install.env
 RESTORED_ENV=0
+if [ -e /var/lib/just-dashboard/master-key.pending ] || [ -L /var/lib/just-dashboard/master-key.pending ]; then
+	die "Finish the interrupted key change with sudo ./scripts/manage.sh rotate-master-key before reinstalling."
+fi
 if [ ! -f .env ] && [ -f "$KEPT_ENV" ]; then
 	step "Settings kept by an earlier uninstall"
 	say "  $KEPT_ENV holds the key the kept data is sealed with."
@@ -376,7 +381,8 @@ if [ ! -f .env ] && [ -f "$KEPT_ENV" ]; then
 		RESTORED_ENV=1
 		ok ".env restored; the dashboard removes the kept copy once it is running on it"
 	else
-		warn "Starting fresh: the kept data's stored secrets stay unreadable to this install."
+		warn "A replacement key cannot open the stored secrets. A rotated store will refuse to start."
+		warn "If you have rotated the key, restore the matching .env before continuing."
 	fi
 fi
 
@@ -388,7 +394,8 @@ elif [ -f .env ]; then
 	step "An .env already exists"
 	warn "It holds JD_MASTER_KEY, which encrypts your stored secrets."
 	warn "Replacing it makes every stored TOTP seed, database password and"
-	warn "backup credential unreadable."
+	warn "backup credential unreadable. A store that has been through key rotation"
+	warn "will refuse to start without its matching key."
 	say ""
 	if yes_no "Keep the existing .env and just rebuild?" y; then
 		KEEP_ENV=1
@@ -434,7 +441,8 @@ if [ "$KEEP_ENV" -eq 0 ] && [ ! -f "$KEPT_ENV" ] && [ -s /var/lib/just-dashboard
 		done
 	fi
 	if [ -z "$EARLIER_KEY" ]; then
-		warn "Continuing with a new key. Databases found in containers, and servers that need"
+		warn "A rotated store will refuse to start without its matching key. Restore that key first."
+		warn "Continuing with a new key. With an unrotated store, databases found in containers and servers that need"
 		warn "no password, reconnect by themselves. Other database passwords, deploy variables"
 		warn "and backup credentials have to be entered again, and an account with two-factor"
 		warn "signs in with one of its recovery codes and sets its authenticator up again."
@@ -920,40 +928,46 @@ if command -v dpkg >/dev/null 2>&1 && dpkg --audit 2>/dev/null | grep -q .; then
 	die "dpkg reports half-configured packages. Finish them first with 'sudo dpkg --configure -a' (it restarts Docker, so the dashboard drops for a couple of minutes — run it from SSH, not the web terminal), then re-run this script."
 fi
 
-step "Building and starting the stack"
-say "  ${DIM}First build compiles the Go backend and the Next.js frontend; give it a few minutes.${RESET}"
-say ""
-
-# One image at a time. Compose builds every service at once, so the two
-# compilers peak together: between 2.5 and 3 GB for the frontend and more than
-# 1 GB for the backend. In turn they need only the larger of the two, which is
-# what decides how small a server can install this. If the services cannot be
-# listed, the single build below fails exactly as it always did.
-#
-# A checkout that is not on a release's own commit (a patch branch, a fork, a
-# clone with commits of its own) is built with that commit stamped in, so the
-# Version page and `jd version` say 0.8.5+98c9349 where a release says 0.8.5.
-build_args=()
-build_commit="$(jd_build_commit .)"
-if [ -n "$build_commit" ]; then
-	build_args=(--build-arg "JD_COMMIT=$build_commit")
-	say "  ${DIM}This checkout is not a release: the build is stamped with commit $build_commit.${RESET}"
-fi
-build_failed() {
-	[ -z "$PREFLIGHT_WARNINGS" ] ||
-		die "The build failed, and this server is below what building needs: $PREFLIGHT_WARNINGS Fix that and run this again; nothing has been started."
-	die "The build failed; the reason is above. Fix it and run this again; nothing has been started."
-}
-if services=$($COMPOSE config --services) && [ -n "$services" ]; then
-	for service in $services; do
-		$COMPOSE build ${build_args[@]+"${build_args[@]}"} "$service" || build_failed
-	done
+step "Preparing and starting the stack"
+if jd_prebuilt_images; then
+	ok "Using the signed release's images."
 else
-	$COMPOSE build ${build_args[@]+"${build_args[@]}"} || build_failed
+	say "  ${DIM}Prebuilt images are unavailable or disabled for this checkout. Compiling locally may take a few minutes.${RESET}"
+
+	# One image at a time. Compose builds every service at once, so the two
+	# compilers peak together: between 2.5 and 3 GB for the frontend and more than
+	# 1 GB for the backend. In turn they need only the larger of the two, which is
+	# what decides how small a server can install this. If the services cannot be
+	# listed, the single build below fails exactly as it always did.
+	#
+	# A checkout that is not on a release's own commit (a patch branch, a fork, a
+	# clone with commits of its own) is built with that commit stamped in, so the
+	# Version page and `jd version` say 0.8.5+98c9349 where a release says 0.8.5.
+	build_args=()
+	build_commit="$(jd_build_commit .)"
+	if [ -n "$build_commit" ]; then
+		build_args=(--build-arg "JD_COMMIT=$build_commit")
+		say "  ${DIM}This checkout is not a release: the build is stamped with commit $build_commit.${RESET}"
+	fi
+	build_failed() {
+		[ -z "$PREFLIGHT_WARNINGS" ] ||
+			die "The build failed, and this server is below what building needs: $PREFLIGHT_WARNINGS Fix that and run this again; nothing has been started."
+		die "The build failed; the reason is above. Fix it and run this again; nothing has been started."
+	}
+	if services=$($COMPOSE config --services) && [ -n "$services" ]; then
+		for service in $services; do
+			$COMPOSE build ${build_args[@]+"${build_args[@]}"} "$service" || build_failed
+		done
+	else
+		$COMPOSE build ${build_args[@]+"${build_args[@]}"} || build_failed
+	fi
 fi
-# Use the freshly built backend so installs and in-app lifecycle operations
+# Use the new backend so installs and in-app lifecycle operations
 # share port ownership detection and update every consumer through .env.
+# Carry the same Compose selectors as the host build into the startup helper.
 docker run --rm --network host --pid host \
+  -e COMPOSE_FILE -e COMPOSE_PROJECT_NAME -e COMPOSE_ENV_FILES \
+  -e COMPOSE_PATH_SEPARATOR -e COMPOSE_PROFILES -e COMPOSE_DISABLE_ENV_FILE \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "$PWD:$PWD" \
   just-dashboard-backend:latest -prepare-ports "$PWD" -start-stack

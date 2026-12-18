@@ -195,6 +195,7 @@ segment under `/api/v1`.
 | **System** | | | | | | |
 | Settings → Version | `dashboard/` | `update/` | `/dashboard` → `handlers_selfupdate.go`, which mounts everything under `/dashboard` | `selfupdate`, `version` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
 | Settings → Features | `dashboard/features/` | `lib/features.ts` | `/dashboard/features` → `handlers_features.go`, `/account/workspace` → `handlers_account.go` | `config`, `auth` | `onboarding.spec.ts` | [Shell](../frontend/shell.md) |
+| Settings → Server migration | `dashboard/migration/` | `migration/`, `hooks/use-server-discovery.ts` | Reads Docker, database inventory, proxy sites and ports through their existing routes | See Docker, Databases and Proxy & TLS | `server-migration.spec.ts` | [Workspace](../frontend/features/workspace.md#dashboardmigration) |
 | Settings → Configuration | `dashboard/configuration/` | `config/` | `/dashboard` → `handlers_selfconfig.go`, `handlers_uninstall.go` | `selfcfg`, `uninstall`, `stackports` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
 | Settings → Connect | `dashboard/link/` | `account-link/` | `/dashboard/link` → `handlers_accountlink.go` | `accountlink` | `account-link.spec.ts`, `app-domain-link.spec.ts` | [`account-link.md`](../backend/account-link.md) |
 | Settings → Connect → just-dashboard.com address | `dashboard/link/` | `account-link/` | `/dashboard/link/domain` → `handlers_appdomain.go`; `/deploy/app-domain` | `appdomain`, `accountlink/domain.go`, `proxysvc/app_domain*.go` | `app-domain-link.spec.ts`, `app-domain-deploy.spec.ts` | [`app-domains.md`](../backend/app-domains.md) |
@@ -346,7 +347,7 @@ Read [`../security/invariants.md`](../security/invariants.md) before changing an
 | --- | --- | --- |
 | The stack | `docker-compose.yml`, `deploy/Caddyfile`, `deploy/proxy-entrypoint.sh`, `backend/Dockerfile`, `frontend/Dockerfile` | [`implementation.md`](../deployments/implementation.md), [`overview.md`](../overview.md) |
 | Installer | `install.sh`, and the helpers it sources: `scripts/preflight.sh`, `scripts/install-dependencies.sh`, `scripts/dotenv.sh`, `scripts/password.sh` | [`terminal-tools.md`](../operations/terminal-tools.md), [`install.md`](../../guides/install.md) |
-| Operator's terminal tools | `scripts/manage.sh`; its account and link commands run `backend/internal/admin/` | [`terminal-tools.md`](../operations/terminal-tools.md) |
+| Operator's terminal tools | `scripts/manage.sh`; its account, link and master key commands run `backend/internal/admin/`, which calls `backend/internal/keyrotation/` for rotation | [`terminal-tools.md`](../operations/terminal-tools.md) |
 | Release | `scripts/release.sh`, `scripts/release-tags.sh`, `backend/internal/selfupdate/changelog.json`, `backend/scripts/gen-changelog.go`, `backend/internal/version/`, `.github/workflows/release.yml` | [`platform.md`](../backend/platform.md) |
 | Self-update | `backend/internal/selfupdate/`; the `-self-update` mode in `backend/cmd/server/main.go` | [`platform.md`](../backend/platform.md) |
 | Local checks and CI | `scripts/test-changed.sh`, `scripts/ci-plan.py`, `.github/workflows/verify.yml` | [`AGENTS.md`](../../../AGENTS.md#required-checks), [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) |

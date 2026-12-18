@@ -3,6 +3,9 @@ package selfupdate
 import (
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,10 +38,9 @@ type Service struct {
 	// rebuilt one will bind too.
 	health string
 
-	mu     sync.Mutex
-	loc    *Location
-	locErr error
-	locAt  time.Time
+	mu    sync.Mutex
+	loc   installation
+	locAt time.Time
 }
 
 // Options is what the API knows and this package does not.
@@ -245,6 +247,14 @@ func (s *Service) Report(ctx context.Context, freshness Freshness) Report {
 
 	run, err := s.store.Load()
 	if err == nil && run != nil {
+		// The transcript is historical. A rotation or cleanup may have
+		// removed this file since the update. Never advertise it for recovery.
+		if copy := run.DatabaseCopy; copy != "" {
+			expected := filepath.Join(s.dataDir, PreUpdateDir, filepath.Base(copy))
+			if info, err := os.Lstat(expected); copy != expected || err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+				run.DatabaseCopy = ""
+			}
+		}
 		rep.Run = run
 		rep.Log = s.store.Tail()
 	}
@@ -271,22 +281,32 @@ func (s *Service) Report(ctx context.Context, freshness Freshness) Report {
 // their install.
 const locationTTL = 2 * time.Minute
 
-// Location is where this install lives, cached.
+// ProtectsProject keeps a possible dashboard off the tailnet even when its
+// checkout cannot be used for an update or two backends look alike.
+func (s *Service) ProtectsProject(ctx context.Context, project string) bool {
+	return project != "" && slices.Contains(s.discovery(ctx).projects, project)
+}
+
+// Location is the checkout for updates, reconfiguration and uninstall.
 func (s *Service) Location(ctx context.Context) (*Location, error) {
+	return s.discovery(ctx).lifecycleLocation()
+}
+
+func (s *Service) discovery(ctx context.Context) installation {
 	s.mu.Lock()
-	if time.Since(s.locAt) < locationTTL && (s.loc != nil || s.locErr != nil) {
-		loc, err := s.loc, s.locErr
+	if time.Since(s.locAt) < locationTTL {
+		loc := s.loc
 		s.mu.Unlock()
-		return loc, err
+		return loc
 	}
 	s.mu.Unlock()
 
-	loc, err := Locate(ctx, s.updateDir, s.dataDir, s.list)
+	loc := discover(ctx, s.updateDir, s.dataDir, s.list)
 
 	s.mu.Lock()
-	s.loc, s.locErr, s.locAt = loc, err, time.Now()
+	s.loc, s.locAt = loc, time.Now()
 	s.mu.Unlock()
-	return loc, err
+	return loc
 }
 
 // Install starts an upgrade to target. It returns the recorded run, which the

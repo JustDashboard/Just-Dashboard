@@ -152,6 +152,8 @@ what the update needs said first as a line each under it (that it wants somethin
 update keeps, with *Show* listing them in a popover), the current or last upgrade, and the release
 history as a searchable timeline. Upgrade progress includes the pre-update database copy path or a
 warning and reason when it failed. A successful upgrade can still carry that warning.
+The building phase covers both pulling verified images and compiling locally. The sidebar and
+Version page describe this as image preparation until the restart.
 The sidebar entry is "Settings" — inside a product called
 Dashboard, an entry called Dashboard said nothing — and this page is its "Version". It is also where
 the sidebar's update notice leads: *View patch notes*, *View progress*, *See what's new* and *See
@@ -211,6 +213,27 @@ The account can choose Essentials, Full or individual optional sections, show al
 reach the detailed Workspace editor. A local administrator can set defaults for new accounts,
 control background file indexing and open package searches for optional host tools.
 The [installer guide](../../../guides/install.md#choose-a-setup) describes the choices.
+
+## `/dashboard/migration`
+
+**Settings → Server migration** is also a first-run destination. The rail requires
+`service.control`, and the guide checks that and `read` before mounting discovery. It makes no
+writes. Docker and Compose, Databases and Proxy & TLS still own changes and their capability
+checks. It never creates a deployment from a running service.
+
+**Implementation.** `components/migration/guide.tsx` uses the flow register. `?step=` moves through
+selection, recovery review, management and verification. The tab remembers one account's selection
+(kind, simple identifier and recovery acknowledgment) with `useSessionState`. Other identifiers,
+including paths, use `useMemoryState`. The guide resolves links from the current inventory only.
+Complex database keys open Found without a key in the URL. The operator picks the instance again.
+`hooks/use-server-discovery.ts` adds the site list in migration mode.
+`components/migration/plan.ts` joins the filtered inventory to port bindings, Compose availability,
+database actions and saved connection IDs, and site ownership. It checks listener addresses for
+explicit binds and loopback upstreams. An incomplete database scan warns across the inventory but
+blocks only instances that rely on that collector. Recheck and retry mount fresh reads
+and clear manual confirmation. Verification requires the selected resource, the relevant readings
+and the operator's check. A finished review clears the selection and does not record a server
+migration. Checked by `components/migration/plan.test.js` and `tests/browser/server-migration.spec.ts`.
 
 ## `/dashboard/configuration`
 

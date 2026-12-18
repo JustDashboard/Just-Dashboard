@@ -26,7 +26,7 @@ import (
 // its parent directory. It is quiet by design: there is nothing for an
 // operator to decide, and an install it does not apply to is the common case.
 func (s *Service) adoptCheckout(ctx context.Context) {
-	loc, err := s.Location(ctx)
+	loc, err := s.discovery(ctx).checkout()
 	if err != nil || loc.Visible == "" {
 		return
 	}

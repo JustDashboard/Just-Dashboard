@@ -31,7 +31,8 @@ type Sealer struct {
 	// DeriveHMAC's output reaches request handlers (a suggested hostname), so
 	// it must not be computable from the same bytes that decrypt every secret
 	// sealed at rest.
-	hmacKey []byte
+	hmacKey          []byte
+	storedDerivation bool
 }
 
 func NewSealer(masterKeyHex string) (*Sealer, error) {
@@ -55,7 +56,7 @@ func NewSealer(masterKeyHex string) (*Sealer, error) {
 }
 
 // DeriveHMAC returns HMAC-SHA256(derivedKey, label || 0x00 || data), where
-// derivedKey is sha256("jd-derive-v1" || masterKey): a value stable for the
+// derivedKey is sha256("jd-derive-v1" || originalMasterKey): a value stable for the
 // life of this install and unique to label+data, without exposing the key
 // that seals secrets at rest. Callers use it where a deterministic
 // per-install secret is needed — a hostname suggestion, for instance, that

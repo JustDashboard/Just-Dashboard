@@ -8,7 +8,7 @@ The installer writes the settings that matter, and **Settings → Configuration*
 
 | Variable | Description |
 | --- | --- |
-| `JD_MASTER_KEY` | 64 hex characters. Encrypts every stored secret. `openssl rand -hex 32`. Set it once: [it cannot be changed yet](../../SECURITY.md#when-someone-who-had-an-account-should-no-longer-be-trusted) without losing them. |
+| `JD_MASTER_KEY` | 64 hex characters. Encrypts every stored secret. Generate once with `openssl rand -hex 32`. To change it, use [offline rotation](administration.md#rotate-the-master-key). Replacing it by hand loses access to stored secrets. |
 
 **Network perimeter**
 
@@ -56,7 +56,7 @@ The installer writes the settings that matter, and **Settings → Configuration*
 | `JD_HUB_LINK` | `true` | Whether this server may be [connected to a Just Hub](linking-and-usage.md#connecting-to-just-hub) on its own tailnet. Connecting is always something an administrator does; `false` removes the hub's discovery answer, the Settings page's controls and the terminal command, and silences a connection that already exists, so nothing is ever sent. Independent of `JD_ACCOUNT_LINK`. |
 | `JD_HUB_SIGNIN` | `false` | Whether the Just Hub this server is connected to may [sign people in](linking-and-usage.md#signing-in-from-just-hub): open this server for an account that chose "Let Just Hub sign me in" in **Settings → Hub**, without this server asking for its own code. Anyone who takes over the hub could then sign in as those accounts, with what each may do (the Files page and, for an administrator, the terminal included), so a session opened this way lasts at most two hours, the dashboard's own forms refuse it keys, accounts, passwords, revealed secrets, links and **Settings → Configuration**, and the audit log marks what it does. Counts as off while `JD_HUB_LINK` is `false`; found off at a start, every such choice and session is ended before anything is served. |
 | `JD_USAGE_PING` | `true` | Whether an administrator may be asked to [count this server](linking-and-usage.md#the-usage-count) in the public install numbers. Nothing is sent until one says yes. `false` means nobody is asked and nothing is ever sent; `JD_ACCOUNT_LINK=false` does the same. |
-| `JD_UPDATE_DIR` | discovered | The directory you cloned into. Normally empty: the dashboard asks Docker where its own stack was deployed from. Set it only if the Version page says that failed. |
+| `JD_UPDATE_DIR` | discovered | The directory you cloned into. Leave empty for Docker discovery. Set it for an undiscovered checkout. If multiple backends match or your stack uses overrides, [update at the terminal](administration.md#updating) with the same Compose files and project. |
 | `JD_AGENT_MODE` | `false` | Run as an agent managed by a hub: no login, mutual TLS only, served on `JD_ADDR`. A hub on another machine needs a routable `JD_ADDR`, so `JD_ALLOWED_CIDRS` must name it. Not useful on its own yet. |
 | `JD_DEV` | `false` | Development only. Drops `Secure` from the session cookie, which is then `jd_session` rather than `__Host-jd_session`, so the UI works over plain HTTP. `docker-compose.yml` does not pass it to the backend, so setting it in `.env` does nothing; it applies only when you run the binary yourself. Never set it on a real host. |
 | `JD_LOG_LEVEL` | `info` | `debug` for verbose logs. |

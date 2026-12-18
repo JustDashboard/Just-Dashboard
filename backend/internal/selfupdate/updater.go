@@ -120,6 +120,7 @@ func upgrade(ctx context.Context, store *Store, run *Run, out io.Writer) error {
 	if compose == "" {
 		compose = "docker-compose.yml"
 	}
+	builtLocally := false
 	err = replaceStack(store, run, compose, updateSteps{
 		docker: func(args ...string) error {
 			fmt.Fprintf(out, "\n$ docker %s\n", strings.Join(args, " "))
@@ -127,9 +128,12 @@ func upgrade(ctx context.Context, store *Store, run *Run, out io.Writer) error {
 		},
 		images: func() []string { return composeImages(ctx, run.Dir, compose) },
 		build: func() error {
-			return BuildEachService(ctx, run.Dir, compose, func(args ...string) error {
-				return stream(ctx, run.Dir, out, "docker", args...)
-			})
+			docker := func(args ...string) error { return stream(ctx, run.Dir, out, "docker", args...) }
+			if landed.images.install(ctx, run.Dir, compose, landed.commit, docker, out) {
+				return nil
+			}
+			builtLocally = true
+			return BuildEachService(ctx, run.Dir, compose, docker)
 		},
 		start: func() error {
 			return stackports.Start(ctx, run.Dir, compose, out, func() error {
@@ -151,6 +155,11 @@ func upgrade(ctx context.Context, store *Store, run *Run, out io.Writer) error {
 			return restoreCheckout(ctx, run.Dir, from, commit, out)
 		},
 		tidy: func() {
+			// Pulling a release left no build cache to reclaim. Avoid touching
+			// layers from other projects on a machine that never builds us.
+			if !builtLocally {
+				return
+			}
 			PruneBuildCache(out, func(args ...string) ([]byte, error) {
 				ctx, cancel := context.WithTimeout(ctx, PruneTimeout)
 				defer cancel()
@@ -188,6 +197,7 @@ type landing struct {
 	// tagged says the commit is the one origin's tag v<version> names, rather
 	// than wherever the branch was at the time.
 	tagged bool
+	images releaseImages
 }
 
 // updateTarget chooses what the checkout moves to, once fetched.
@@ -211,7 +221,7 @@ type landing struct {
 // Once this build carries a release key (SignaturesRequired), the tag from the
 // project's own repository must also be signed with it; see signing.go. A
 // fork's tags are not held to the project's key, which did not sign them.
-func updateTarget(ctx context.Context, dir string, want request, out io.Writer) (target string, tagged bool, err error) {
+func updateTarget(ctx context.Context, dir string, want request, out io.Writer) (target string, tagged bool, images releaseImages, err error) {
 	to := want.version
 	tag := "v" + Normalise(to)
 	fetched, tagged, asked := fetchReleaseTag(ctx, dir, tag, out)
@@ -219,12 +229,14 @@ func updateTarget(ctx context.Context, dir string, want request, out io.Writer) 
 	switch {
 	case tagged:
 		if want.tagOnly && SignaturesRequired() {
-			if err := verifyReleaseTag(ctx, dir, tag, fetched.object, releaseSigners, out); err != nil {
-				return "", false, err
+			body, err := verifyReleaseTag(ctx, dir, tag, fetched.object, releaseSigners, out)
+			if err != nil {
+				return "", false, releaseImages{}, err
 			}
+			images = signedImages(body)
 		}
 	case want.tagOnly && asked != nil:
-		return "", false, fmt.Errorf("could not confirm that %s has been released, because origin could not be asked for the tag %s (%v); "+
+		return "", false, releaseImages{}, fmt.Errorf("could not confirm that %s has been released, because origin could not be asked for the tag %s (%v); "+
 			"nothing was changed. Only a tagged release is installed from this repository", to, tag, asked)
 	case want.tagOnly:
 		// The check offers a version only after it has seen this tag on the
@@ -232,7 +244,7 @@ func updateTarget(ctx context.Context, dir string, want request, out io.Writer) 
 		// likely reader is somebody whose origin is a fork or a mirror the tag
 		// never reached, and "check again later" would send them round the
 		// same refusal for ever.
-		return "", false, fmt.Errorf("origin has no tag %s, so %s was not installed; nothing was changed. "+
+		return "", false, releaseImages{}, fmt.Errorf("origin has no tag %s, so %s was not installed; nothing was changed. "+
 			"Only a tagged release is installed from this repository. %s was offered because the project's repository "+
 			"had that tag when it was last asked: if this checkout's origin is a fork or a mirror, fetch the tag into it, "+
 			"or name the fork in JD_UPDATE_REPO to follow its branch instead. If origin is the project's repository, "+
@@ -247,17 +259,17 @@ func updateTarget(ctx context.Context, dir string, want request, out io.Writer) 
 	}
 	raw, err := gitOutput(ctx, dir, "show", target+":"+ManifestPath)
 	if err != nil {
-		return "", false, fmt.Errorf("could not read the changelog at %s, so it cannot be confirmed as %s; nothing was changed: %w", target, to, err)
+		return "", false, releaseImages{}, fmt.Errorf("could not read the changelog at %s, so it cannot be confirmed as %s; nothing was changed: %w", target, to, err)
 	}
 	manifest, err := ParsePublishedManifest([]byte(raw))
 	if err != nil {
-		return "", false, fmt.Errorf("the changelog at %s could not be read, so it cannot be confirmed as %s; nothing was changed: %w", target, to, err)
+		return "", false, releaseImages{}, fmt.Errorf("the changelog at %s could not be read, so it cannot be confirmed as %s; nothing was changed: %w", target, to, err)
 	}
 	if _, ok := manifest.Find(to); !ok {
-		return "", false, fmt.Errorf("%s does not contain release %s (its newest is %s); nothing was changed", target, to, manifest.Latest)
+		return "", false, releaseImages{}, fmt.Errorf("%s does not contain release %s (its newest is %s); nothing was changed", target, to, manifest.Latest)
 	}
 	if !tagged && Compare(manifest.Latest, to) > 0 {
-		return "", false, fmt.Errorf("%s has moved on to %s since %s was offered, and origin has no tag %s to install exactly; "+
+		return "", false, releaseImages{}, fmt.Errorf("%s has moved on to %s since %s was offered, and origin has no tag %s to install exactly; "+
 			"nothing was changed. Check for updates again to install %s", target, manifest.Latest, to, tag, manifest.Latest)
 	}
 	if tagged {
@@ -265,7 +277,7 @@ func updateTarget(ctx context.Context, dir string, want request, out io.Writer) 
 	} else {
 		fmt.Fprintf(out, "%s carries release %s (newest %s)\n", target, to, manifest.Latest)
 	}
-	return target, tagged, nil
+	return target, tagged, images, nil
 }
 
 // fetchedTag is a tag as origin has it.
@@ -382,7 +394,7 @@ func fastForward(ctx context.Context, dir string, want request, out io.Writer) (
 		return landing{}, err
 	}
 
-	target, tagged, err := updateTarget(ctx, dir, want, out)
+	target, tagged, images, err := updateTarget(ctx, dir, want, out)
 	if err != nil {
 		return landing{}, err
 	}
@@ -403,6 +415,7 @@ func fastForward(ctx context.Context, dir string, want request, out io.Writer) (
 	// A checkout already past the tag is not on it, whatever was merged.
 	landed.tagged = tagged && landed.commit == target
 	if landed.tagged {
+		landed.images = images
 		// Remembered in the checkout, in a namespace of this dashboard's own.
 		// The tag this was verified against was asked of origin and not
 		// stored, and the checkout's own tag of that name may be missing or
@@ -503,7 +516,7 @@ func waitHealthy(ctx context.Context, url, dir string, window time.Duration, out
 // gitStream is gitOutput's streaming twin: same safe.directory handling, but
 // the output goes to the transcript as it appears rather than being collected.
 func gitStream(ctx context.Context, dir string, out io.Writer, args ...string) error {
-	full := append([]string{"-c", "safe.directory=" + dir, "-C", dir}, args...)
+	full := append([]string{"--no-replace-objects", "-c", "safe.directory=" + dir, "-C", dir}, args...)
 	// A credential prompt would hang the upgrade forever with no way to answer
 	// it — there is no terminal attached to this container — so git is told to
 	// fail instead. A private fork needs a checkout whose remote authenticates

@@ -22,13 +22,26 @@ contributor checks compare a change with the branch it started from.
 | Architecture | x86_64 (amd64) or arm64 (aarch64). Nothing else can build the images. |
 | Init system | systemd. The dashboard manages services and timers through it and uses it to uninstall itself. |
 | Distribution | One with systemd. [Supported distributions](../../README.md#supported-distributions) lists the releases tested end to end apart from those that should work but were not tested; see [Docker on each distribution](#docker-on-each-distribution) for how setup gets Docker on them. Without systemd (Alpine, Devuan, Void) setup stops before changing anything. |
-| Memory | 2 GB of memory with 2 GB of swap, or 3 GB of memory. |
-| Disk | 10 GB free where Docker keeps its images (`/var/lib/docker`). |
-| Access | root, and outbound HTTPS to GitHub, Docker Hub and your distribution's packages. |
+| Memory | For local builds, 2 GB of memory with 2 GB of swap, or 3 GB of memory. |
+| Disk | Allow 10 GB free where Docker keeps its images (`/var/lib/docker`). |
+| Access | root, and outbound HTTPS to GitHub, ghcr.io, Docker Hub and your distribution's packages. |
 
-The memory is for building, not for running: the running stack idles in a little over 100 MB, but setup
-and every update compile the frontend on the server, which peaks between 2.5 and 3 GB. A 1 GB server can
-run the dashboard and cannot install it. On a 2 GB server, add swap first:
+On an unmodified signed release, setup checks the tag against the public keys in the checkout,
+then pulls the backend and frontend images for your architecture. The tag pins both image digests.
+Use a trusted checkout. This check cannot protect you from a compromised installer.
+Host verification needs Git with SSH signature support and `ssh-keygen`. On minimal hosts, install
+the OpenSSH client before setup. If it is absent, setup builds locally and terminal updates that
+require a signature stop before changing the checkout.
+If the main branch is ahead of the release, clone with `--branch v0.10.0` in place of `--branch main`
+to select that signed version, or substitute a later published release.
+
+If the registry is unavailable or the build inputs have changed, setup compiles the images locally.
+You can also request that explicitly with `sudo JD_BUILD_FROM_SOURCE=1 ./install.sh`.
+If you use a Compose override, keep it and any environment files inside the checkout.
+The installer passes the selected Compose files and project to the startup container.
+Use the [same settings for updates and rollback](administration.md#updating).
+
+The local frontend build peaks between 2.5 and 3 GB. On a 2 GB machine, add swap before a local build.
 
 ```bash
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
@@ -62,8 +75,8 @@ sudo ./install.sh --profile custom --features deploy,proxy,backups
 Custom accepts a comma-separated list from `deploy`, `databases`, `proxy`, `backups`, `git`, `github`,
 `network`, `remote-desktop`, `excalidraw`, `map` and `assistant`. Piped answers keep their old order.
 A fresh non-interactive run uses Essentials when no profile is specified. The other questions,
-including how to connect, still apply. The profiles use the same three-service stack and build
-the same images, so the build requirements above apply to all three.
+including how to connect, still apply. All profiles use the same images. If setup builds locally, the
+same build requirements apply to each profile.
 
 ## What the installer does
 
@@ -72,7 +85,9 @@ Choose how to connect privately.
 - **Tailscale (default):** the dashboard answers privately at an address like
   `https://your-box.tailnet-name.ts.net:8443` with a real certificate.
 - **SSH tunnel (fallback):** the dashboard is served on loopback only.
-- It generates the master key and a first password, builds the stack and prints how to get in.
+- It generates the master key and a first password, prepares the images and prints how to get in.
+  If reinstalling after a master key rotation, keep the matching `.env`. The database cannot
+  open with a replacement key. Finish any interrupted rotation before reinstalling.
   The password is removed from `.env` once the dashboard has answered, so a password you generated
   is shown only that once.
 - Every setup checks curl and OpenSSL and installs Docker where needed. It looks for git, ip,
@@ -110,6 +125,39 @@ cutover. Check **Proxy & TLS → Ports** and review the Compose files first. Dep
 from those files starts a separate copy, so check fixed container names, port bindings and
 writable volumes before starting one.
 
+### Review one service at a time
+
+Open **Settings → Server migration** whenever you need it. You can also choose **Server migration**
+from **Found on this server** during first sign-in. This guide is available to operators with service
+control, even when the destination is hidden from the sidebar.
+
+1. **Select** a specific service. Search by name, engine or port. Check the reported bindings and
+   who holds TCP 80 and 443 before planning another proxy. A published port can conflict with a
+   second listener even if the firewall keeps it private.
+2. **Review** the recovery plan. Keep known-good settings, make a consistent backup of any data
+   you might change and test restoring it separately. Keep the previous route or service available.
+3. **Manage** the selected service in its own tool. The guide itself only reads inventory. The
+   destination applies its usual permissions and confirmations.
+   - Inspect a running container or Compose project in Docker. Keep the original project name,
+     directory and volumes. A project without an accessible Compose file is for inspection only.
+   - In Databases an administrator can review a found instance and save a connection. Confirm
+     port-only guesses independently. For a file or socket path, select the instance again in
+     **Found**. The guide keeps the path out of the link. A connection leaves the data where it is.
+   - Inspect an nginx site or Caddy configuration in Proxy & TLS. Routes owned by a deployment
+     belong in its Domains settings. With host nginx, a locally signed-in administrator can preview
+     a copy of Nginx Proxy Manager’s `database.sqlite` under **Sites → Import**. Check the imported sites
+     before any traffic switch. Keep the dashboard private.
+4. Return to **Settings → Server migration** in the same tab and press **Recheck**. Confirm the
+   expected application response, data or TLS policy yourself. **Finish** closes your review.
+   Opening a page never proves a migration succeeded. If something fails, restore the last
+   working configuration or route and check again before proceeding.
+
+The tab remembers one selection and its recovery acknowledgment. Selections with paths or other
+complex identifiers stay in memory and need to be picked again after a reload. Changed identities also need a fresh
+selection. Retry incomplete readings with **Try again**. A partial file scan can leave the
+inventory incomplete while a running database found by Docker is ready to verify. Some inventories
+are cached, so allow time for a recent change to appear.
+
 ### First sign-in and later changes
 
 Press **Continue** to accept the starting workspace or choose individual extras. A project count,
@@ -141,8 +189,9 @@ work. To add a missing tool, use the links to **Packages** and review the instal
 certificate setup in **Proxy & TLS** when you need Certbot. Each tool still requires its normal
 permissions and configuration.
 
-**Upgrading:** use **Update now**, rerun `sudo ./install.sh` or use `git pull` followed by
-`docker compose up -d --build`. Keep the existing `.env` on a rerun. Existing accounts keep their
+For an upgrade, use **Update now** or `sudo ./scripts/manage.sh update` to verify the release
+before installing it. A manual branch pull and local build bypass the signed update path.
+Keep the existing `.env` when rerunning setup. Existing accounts keep their
 workspace. A retained installation with no profile keeps the Full tool selection. The installer
 uses the saved install profile on reruns. Server defaults changed on the dashboard stay in its
 database, so they survive updates without changing which host packages setup provisions.

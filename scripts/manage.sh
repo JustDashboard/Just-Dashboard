@@ -40,6 +40,11 @@ Connecting to Just Hub on your tailnet (optional)
   hub disconnect                     Disconnect it
   hub status                         Say whether it is connected
 
+Offline maintenance (stop the backend first)
+  rotate-master-key [--dry-run|--yes] Verify on a copy, or change JD_MASTER_KEY and reseal
+                                     the store. Save the old key separately first. Read
+                                     docs/guides/administration.md before proceeding.
+
 Stack
   status                             Show containers and their health
   logs [backend|frontend|proxy]       Follow logs (default: backend; Ctrl+C exits)
@@ -114,6 +119,15 @@ case "$command" in
 		fi
 		;;
 	users|status|restart|unlink|link-status|install-cli|version) [ "$#" -eq 0 ] || die "$command does not accept arguments. See --help." ;;
+	rotate-master-key)
+		[ "$#" -le 1 ] || die "rotate-master-key takes only --dry-run or --yes."
+		case "${1:-}" in
+			--dry-run) ;;
+			--yes) assume_yes=1; shift ;;
+			"") [ "$#" -eq 0 ] || die "Invalid argument." ;;
+			*) die "rotate-master-key takes only --dry-run or --yes." ;;
+		esac
+		;;
 	update|rollback)
 		if [ "${!#:-}" = "--yes" ]; then
 			assume_yes=1
@@ -182,8 +196,8 @@ else
 fi
 cd -- "$root"
 
-# What version, update and rollback share. The dashboard's data is at one path
-# on the host (docker-compose.yml mounts it there); the override is for tests.
+# The host-side update records. Compose can mount the backend's store from
+# somewhere else, so these paths cannot establish whether rotation is safe.
 data="${JD_HOST_DATA_DIR:-/var/lib/just-dashboard}"
 images=(just-dashboard-backend just-dashboard-frontend)
 updater=just-dashboard-updater
@@ -196,9 +210,9 @@ checkout_git() {
 	owner="$(stat -c %U -- "$root" 2>/dev/null || echo root)"
 	if [ "$owner" != root ] && [ "$owner" != UNKNOWN ] && command -v runuser >/dev/null 2>&1; then
 		home="$(getent passwd "$owner" 2>/dev/null | cut -d: -f6 || true)"
-		runuser -u "$owner" -- env HOME="${home:-/}" git -C "$root" "$@"
+		runuser -u "$owner" -- env HOME="${home:-/}" git --no-replace-objects -C "$root" "$@"
 	else
-		git -c "safe.directory=$root" -C "$root" "$@"
+		git --no-replace-objects -c "safe.directory=$root" -C "$root" "$@"
 	fi
 }
 
@@ -212,6 +226,50 @@ confirm() {
 
 updater_running() { [ -n "$(docker ps --quiet --filter "name=^${updater}\$" 2>/dev/null)" ]; }
 image_exists() { docker image inspect "$1" >/dev/null 2>&1; }
+
+# Read only the service image fields of Compose's canonical output. Both
+# Compose generations render this mapping, and --images can include a
+# dependency's image. Never print the rendered environment or source .env.
+check_managed_images() {
+	"${compose[@]}" config 2>/dev/null | awk -v backend="${images[0]}" -v frontend="${images[1]}" '
+		/^[^ ]/ { services = ($0 == "services:"); next }
+		!services || !NF { next }
+		{
+			indent = match($0, /[^ ]/) - 1
+			if (!step) step = indent
+			if (indent == step) service = $1
+			if (indent == 2 * step && $1 == "image:" && NF == 2) image[service] = $2
+		}
+		function matches(service, name) {
+			return image[service] == name || image[service] == name ":latest"
+		}
+		END { exit !(matches("backend:", backend) && matches("frontend:", frontend)) }
+	' || die "Cannot verify the managed images. Check the selected Compose files and use ${images[0]}:latest for backend and ${images[1]}:latest for frontend. Nothing was changed."
+}
+
+# Use the service's own mounts, even with a stopped backend or an override
+# selected by Compose itself. A shell is available even in images that
+# predate --admin check-key-downgrade. Require a positive answer from it.
+check_rollback_store() {
+	local state
+	# Compose run can build a missing image, even before confirmation.
+	image_exists just-dashboard-backend:latest ||
+		die "Missing just-dashboard-backend:latest. Restore the current backend image to check the store before rollback. Nothing was changed."
+	state="$("${compose[@]}" run --rm --no-deps -T --entrypoint /bin/sh backend -ec '
+		dir=${JD_DATA_DIR:-${VPSD_DATA_DIR:-/var/lib/just-dashboard}}
+		case "$dir" in /*[![:space:]]) ;; *) exit 1 ;; esac
+		if [ -e "$dir/master-key.pending" ] || [ -L "$dir/master-key.pending" ]; then
+			echo pending
+		elif [ -f "$dir/vpsd.db" ] && [ -s "$dir/vpsd.db" ]; then
+			echo ready
+		fi
+	')" || state=""
+	case "$state" in
+		ready) ;;
+		pending) die "Finish the pending master key rotation before rollback. Nothing was changed." ;;
+		*) die "Could not verify the backend database. Check the selected Compose files and the backend data mount before rollback. Nothing was changed." ;;
+	esac
+}
 
 # Which images the :previous tags name now, as one word. A record of an update
 # says which commit those images ran at, and that is true only until something
@@ -288,20 +346,28 @@ ssh_downgrade() {
 # the checkout has it committed. Every setting that decides the verdict is
 # given here, so the checkout's own git configuration cannot vouch for a tag.
 verify_release_tag() {
-	local tag="$1" keys named
+	local tag="$1" object="$2" keys named
 	keys="$(mktemp)" || die "Could not write the release keys to check the signature against."
 	chmod 0644 "$keys"
-	if ! checkout_git show "HEAD:$signers" >"$keys" 2>/dev/null || ! grep -qEv '^[[:space:]]*(#|$)' "$keys"; then
+	if ! checkout_git show "HEAD:$signers" >"$keys" 2>/dev/null; then
+		rm -f "$keys"
+		die "Could not read the current release keys. Nothing was changed."
+	fi
+	if ! grep -qEv '^[[:space:]]*(#|$)' "$keys"; then
 		rm -f "$keys"
 		return 0
 	fi
+	if ! command -v ssh-keygen >/dev/null 2>&1; then
+		rm -f "$keys"
+		die "Install the OpenSSH client (ssh-keygen) to verify signed releases. Nothing was changed."
+	fi
 	refuse() { rm -f "$keys"; die "The tag $tag $1, so it was not installed; nothing was changed. This version installs only a release signed with one of the keys it carries."; }
-	[ "$(checkout_git cat-file -t "refs/tags/$tag" 2>/dev/null)" = tag ] || refuse "is a lightweight tag, which carries no signature"
-	named="$(checkout_git cat-file tag "refs/tags/$tag" | sed -n '/^$/q; s/^tag //p' | head -n 1)"
+	[ "$(checkout_git cat-file -t "$object" 2>/dev/null)" = tag ] || refuse "is a lightweight tag, which carries no signature"
+	named="$(checkout_git cat-file tag "$object" | sed -n '/^$/q; s/^tag //p' | head -n 1)"
 	[ "$named" = "$tag" ] || refuse "is a signed tag made for \"$named\", not for this release"
 	checkout_git -c "gpg.ssh.allowedSignersFile=$keys" -c gpg.ssh.program=ssh-keygen -c gpg.minTrustLevel=fully \
 		-c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false \
-		verify-tag "refs/tags/$tag" || refuse "is not signed by a Just Dashboard release key"
+		verify-tag "$object" || refuse "is not signed by a Just Dashboard release key"
 	rm -f "$keys"
 }
 
@@ -327,7 +393,9 @@ case "$command" in
 			printf '  Last update  %s to %s, %s\n' "$(recorded fromVersion)" "$(recorded toVersion)" "$(recorded status)"
 			printf '  Transcript   %s\n' "$data/self-update.log"
 			copy="$(recorded databaseCopy)"
-			[ -z "$copy" ] || printf '  Database copy taken before it: %s\n' "$copy"
+			if [ -n "$copy" ] && [ -f "$data/pre-update/${copy##*/}" ] && [ ! -L "$data/pre-update/${copy##*/}" ]; then
+				printf '  Database copy taken before it: %s\n' "$copy"
+			fi
 		else
 			printf '  Last update  none recorded by the dashboard\n'
 		fi
@@ -337,6 +405,16 @@ case "$command" in
 		;;
 	update)
 		updater_running && die "An update started from the dashboard is still running. Follow it with: docker logs -f $updater"
+		check_managed_images
+		# Keep the command usable even when the operator selected overrides
+		# for this invocation alone. Never print the rendered environment.
+		prefix=sudo
+		for selector in COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_ENV_FILES COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_DISABLE_ENV_FILE; do
+			if [[ -v $selector ]]; then
+				if [ "$prefix" = sudo ]; then prefix="sudo env"; fi
+				printf -v prefix '%s %s=%q' "$prefix" "$selector" "${!selector}"
+			fi
+		done
 		command -v git >/dev/null 2>&1 || die "git is not installed."
 		from="$(checkout_git rev-parse HEAD 2>/dev/null)" || die "$root is not a git checkout this can read."
 		# Origin is asked which tags it has, and only the one being installed
@@ -355,7 +433,10 @@ case "$command" in
 		printf '%s\n' "$listed" | awk -v ref="refs/tags/$tag" '$2 == ref { found = 1 } END { exit !found }' ||
 			die "There is no release tag $tag. Nothing was changed."
 		checkout_git fetch origin "refs/tags/$tag:refs/tags/$tag" || die "Could not fetch $tag from origin. Nothing was changed."
-		target="$(checkout_git rev-parse --verify --quiet "refs/tags/$tag^{commit}")" || die "There is no release tag $tag. Nothing was changed."
+		# Verify the same immutable object we resolve, even if a concurrent
+		# fetch moves the ref during the history check.
+		object="$(checkout_git rev-parse --verify --quiet "refs/tags/$tag")" || die "The tag $tag could not be read. Nothing was changed."
+		target="$(checkout_git rev-parse --verify --quiet "$object^{commit}")" || die "There is no release tag $tag. Nothing was changed."
 		# A checkout cloned with --depth has nothing below the commit it was
 		# cloned at, so git cannot tell a tag that is behind HEAD from one on
 		# another line. The history is fetched once, when the answer needs it.
@@ -366,22 +447,25 @@ case "$command" in
 		fi
 		if checkout_git merge-base --is-ancestor "$target" HEAD; then
 			printf 'The checkout is already on %s or past it, so there is nothing to update.\n' "$tag"
-			printf 'To rebuild what is here: sudo ./install.sh\n'
+			printf 'To rebuild what is here: %s JD_BUILD_FROM_SOURCE=1 ./install.sh\n' "$prefix"
 			exit 0
 		fi
 		checkout_git merge-base --is-ancestor HEAD "$target" ||
 			die "The checkout has commits that $tag does not have, so it cannot be fast-forwarded. Nothing was changed."
-		verify_release_tag "$tag"
+		verify_release_tag "$tag" "$object"
 		printf '\nThis will:\n'
 		printf '  keep the images that are running as :previous\n'
 		printf '  fast-forward the checkout from %s to %s (%s); your own edits stay, and git refuses if one is in the way\n' "${from:0:7}" "$tag" "${target:0:7}"
-		printf '  rebuild both images, which takes a few minutes, and recreate the containers\n'
+		printf '  pull the signed release images or build locally, then recreate the containers\n'
 		printf 'The database is not copied first. The Version page does that; use it when the dashboard is up.\n'
 		confirm "Update to $tag?"
+		# Do not let an old :previous survive for one service while
+		# recording the other half of a new pair for rollback.
 		for name in "${images[@]}"; do
-			if image_exists "$name:latest"; then
-				docker image tag "$name:latest" "$name:previous" || die "Could not keep $name:latest as $name:previous. Nothing was changed."
-			fi
+			image_exists "$name:latest" || die "Missing $name:latest. Rebuild the current stack before updating so both images can be kept for rollback."
+		done
+		for name in "${images[@]}"; do
+			docker image tag "$name:latest" "$name:previous" || die "Could not keep $name:latest as $name:previous. The checkout and running containers are unchanged."
 		done
 		# What rollback reads when it is given no commit: the commit the images
 		# just kept ran at, where this takes the checkout, and which images
@@ -389,20 +473,26 @@ case "$command" in
 		# is never older than the tags it describes, also when git then refuses.
 		printf '%s %s %s\n' "$from" "$target" "$(previous_ids)" >"$data/manage-update.last" 2>/dev/null || true
 		checkout_git merge --ff-only "$target" || die "git would not fast-forward the checkout (the reason is above). The dashboard is running as it was."
-		undo="sudo ./scripts/manage.sh rollback ${from:0:12}"
-		build_stack || die "The build failed. The previous version is still running. Put the checkout and the images back with: $undo"
+		undo="$prefix ./scripts/manage.sh rollback ${from:0:12}"
+		if [ -f scripts/prebuilt-images.sh ] && source scripts/prebuilt-images.sh && jd_prebuilt_images; then
+			printf 'Using the signed release images.\n'
+		else
+			printf 'Prebuilt images are unavailable or disabled for this checkout. Building locally.\n'
+			build_stack || die "The build failed. The previous version is still running. Put the checkout and the images back with: $undo"
+		fi
 		"${compose[@]}" up -d --remove-orphans || die "The new version could not be started. Go back with: $undo"
-		printf '\nUpdated to %s. Check it with: sudo ./scripts/manage.sh status\n' "$tag"
+		printf '\nUpdated to %s. Check it with: %s ./scripts/manage.sh status\n' "$tag" "$prefix"
 		printf 'If it does not come up, go back with: %s\n' "$undo"
 		;;
 	rollback)
 		updater_running && die "An update is still running, and it goes back by itself when it fails. Follow it with: docker logs -f $updater"
+		check_managed_images
 		kept=()
 		for name in "${images[@]}"; do
 			if image_exists "$name:previous"; then kept+=("$name"); fi
 		done
 		[ "${#kept[@]}" -gt 0 ] ||
-			die "No :previous image is kept on this server, so there is nothing built to go back to. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose stop backend, then sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21 (if that refuses, start the backend again with sudo docker compose start backend)"
+			die "No :previous image is kept on this server, so there is nothing built to go back to. Finish any pending key rotation and never rebuild an older backend without rotation support for a rotated store. To go back by rebuilding: git reset --keep COMMIT, then sudo ./install.sh. Going back to 0.9.21 or earlier, first run: sudo docker compose stop backend, then sudo docker compose run --rm --no-deps -T backend --ssh-downgrade 0.9.21 (if that refuses, start the backend again with sudo docker compose start backend)"
 		commit="${1:-}"
 		head="$(checkout_git rev-parse HEAD 2>/dev/null || true)"
 		if [ -z "$commit" ] && [ -n "$head" ]; then
@@ -428,6 +518,22 @@ case "$command" in
 		if [ -n "$commit" ]; then
 			[ -n "$head" ] || die "$root is not a git checkout this can read. Nothing was changed."
 			full="$(checkout_git rev-parse --verify --quiet "$commit^{commit}")" || die "The checkout has no commit $commit. Nothing was changed."
+		fi
+		# A pre-rotation image derives passkey handles and alert subjects from
+		# the current master key. It cannot use the saved seed after rotation.
+		check_rollback_store
+		if image_exists just-dashboard-backend:previous; then
+			# The first upgrade to a rotation-aware checkout can fail before
+			# it replaces the old backend. In that case there is no backend
+			# downgrade and the old binary cannot run the new command.
+			current_backend="$(docker image inspect --format '{{.Id}}' just-dashboard-backend:latest 2>/dev/null || true)"
+			previous_backend="$(docker image inspect --format '{{.Id}}' just-dashboard-backend:previous 2>/dev/null || true)"
+			usage="$(docker run --rm --entrypoint /usr/local/bin/just-dashboard just-dashboard-backend:previous --admin --help 2>/dev/null || true)"
+			if [[ "$usage" != *"--admin rotate-master-key"* ]] &&
+				[[ ! "$current_backend" =~ ^sha256:[a-f0-9]{64}$ || "$current_backend" != "$previous_backend" ]]; then
+				"${compose[@]}" run --rm --no-deps -T --entrypoint /usr/local/bin/just-dashboard backend --admin check-key-downgrade ||
+					die "Could not confirm that the previous backend can read this store. Nothing was changed."
+			fi
 		fi
 		# Only when the backend goes back: it is the half that reads sshd's files.
 		ssh_target="" ssh_step=0
@@ -519,7 +625,7 @@ case "$command" in
 		trap - INT TERM HUP
 		printf '\nThe previous version is back. Check it with: sudo ./scripts/manage.sh status\n'
 		copy="$(recorded databaseCopy)"
-		if [ -n "$copy" ]; then
+		if [ -n "$copy" ] && [ -f "$data/pre-update/${copy##*/}" ]; then
 			printf 'The database was not touched. The copy taken before the last update from the dashboard is %s;\n' "$copy"
 			printf '"Updating" in docs/guides/administration.md says how to put it back, if the data itself is wrong.\n'
 		fi
@@ -529,6 +635,16 @@ case "$command" in
 		printf 'Recreating Just Dashboard with current .env settings...\n'
 		# Compose restart keeps the old container environment after an .env edit.
 		exec "${compose[@]}" up -d --force-recreate
+		;;
+	rotate-master-key)
+		if [ "$#" -eq 0 ]; then
+			printf '%s\n' 'Save the current key separately. Old dashboard backups need it.' \
+				'This replaces .env, reseals the database and removes generated pre-update and matching key copies.'
+			confirm "Rotate the master key, or resume an interrupted rotation?"
+		fi
+		# A file bind mount cannot be replaced by rename. Mount the checkout
+		# for this one-off command only. Never put a key in argv.
+		exec "${compose[@]}" run --rm --no-deps -T -v "$root:/jd-install" backend --admin "$command" "$@"
 		;;
 	users|revoke-sessions|unlink|link-status)
 		exec "${compose[@]}" run --rm --no-deps -T backend --admin "$command" "$@"

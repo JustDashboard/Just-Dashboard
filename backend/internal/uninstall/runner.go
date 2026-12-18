@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/keyrotation"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
 )
 
@@ -266,11 +267,18 @@ func removeEnv(host Host, out io.Writer, warn func(string, ...any), dir string) 
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !(name == ".env" || name == ".env.jd-previous" || name == ".env.jd-tmp" ||
-			strings.HasPrefix(name, ".env.backup.") || strings.HasPrefix(name, ".env.jd-port-previous-")) {
+		path := filepath.Join(dir, name)
+		if name != ".env" {
+			copy, err := keyrotation.IsEnvCopy(host.Path(path))
+			if err != nil {
+				warn("skipped %q: %v. Inspect it manually", path, err)
+			}
+			if !copy {
+				continue
+			}
+		} else if entry.IsDir() {
 			continue
 		}
-		path := filepath.Join(dir, name)
 		if err := os.Remove(host.Path(path)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			warn("could not remove %s: %v", path, err)
 			continue

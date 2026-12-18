@@ -20,19 +20,9 @@ import type { NextConfig } from "next"
 const apiPort = process.env.JD_BACKEND_PORT ?? "8080"
 const apiTarget = process.env.JD_API_URL ?? `http://127.0.0.1:${apiPort}`
 
-// Work that belongs to a developer, not to an operator's install.
-//
-// Install and update are both `docker compose up --build`, so every server
-// that runs the dashboard also compiles it. `next build` runs tsc over the
-// whole project in a second Node process while the compiler still holds its
-// own graph, and that overlap — not the compile — is what pushed the image
-// build past the memory a 2 GB server has, intermittently, which is worse
-// than failing outright. The code being built here was already type-checked
-// before it was released; repeating that on every operator's machine buys
-// nothing and costs them the install.
-//
-// Only the Dockerfile sets this. A developer running `bun run build` does not,
-// so the gate documented in AGENTS.md still type-checks exactly as before.
+// The Dockerfile builds the published images and the local fallback. Running
+// tsc in a second Node process alongside the compiler can exhaust a 2 GB host.
+// The production build outside Docker keeps the full check before release.
 const imageBuild = process.env.JD_IMAGE_BUILD === "1"
 
 /**

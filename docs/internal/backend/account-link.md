@@ -390,7 +390,7 @@ commands and keep their exit status.
 | A response that is not protocol 1 (unknown fields, trailing content, over 256 KiB) | Refused as an error; never partially trusted |
 | A redirect | Refused |
 | A site key announced in a heartbeat | Added if it is a 32-byte key; a pinned key's material is never replaced; keys past `notAfter` are dropped, but never the last one |
-| `JD_MASTER_KEY` changed | The stored identity cannot be opened. An install that is not linked makes a new one; a linked one reports the error and needs an unlink |
+| Key replaced by hand before any [offline rotation](../security/master-key.md) | The stored identity cannot be opened. An install that is not linked makes a new one; a linked one reports the error and needs an unlink |
 | `JD_ACCOUNT_URL` changed after linking | The connector goes idle and says so; set it back or unlink. Nothing is sent to the new site on the old link's account: a manual sync is refused (`site_changed`), an unlink clears the link without telling anyone, and a heartbeat's answer is never merged into keys pinned for another site |
 | The scope is narrowed while a heartbeat is being built or waiting for the rate window | The scope is read again after the machine has been read and the body is cut to it, and says so; a link that ended meanwhile sends nothing |
 | The dashboard restarts mid-command | The row is closed as failed on the next start and reported; the effect, if any, shows in the next snapshot |

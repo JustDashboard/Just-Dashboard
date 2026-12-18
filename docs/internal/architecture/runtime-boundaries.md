@@ -171,8 +171,9 @@ there after Compose restarted the container, it went down again.
   The two cron schedulers (backups, base backups) wrap each job the same way, since `robfig/cron`
   recovers nothing.
 - `safego.Try(log, name, fn)` is for work that has somebody to tell: the panic comes back as `fn`'s
-  error. `jobs.Manager.run` calls every job's runner through it, so a job that panics is a failed job
-  with the reason on it, not the end of the dashboard and of every other job. The hub link's fleet
+  error. `jobs.Manager.StartExclusiveContext` starts one goroutine per job. Its entry in
+  `safego/boot_test.go` covers that launch because `jobs.Manager.run` calls the runner through
+  `Try`. A panic fails that job with the reason and leaves other jobs running. The hub link's fleet
   readings (`hublink/fleet.go`) run through it too, so a source that panics is a failed reading, left
   out of the heartbeat and read again two minutes later.
 
@@ -475,6 +476,11 @@ strings, deploy env, backup credentials, the backup key encrypted archives are s
 ([archive encryption](../backend/git-backups-users.md#archive-encryption)), and the SQL editor
 assistant's provider and key (one sealed row of `settings`, `databases.assistant`).
 
+The server and both link commands build it with `auth.SealerForStore`. After the first
+[offline rotation](../security/master-key.md), this also authenticates and loads the original
+derivation key. A mismatched key stops startup. A pending rotation blocks `store.Open` until
+the root command has finished installing the matching configuration and cleaning up.
+
 An account has two names. `username` is the sign-in key and the actor every audit entry and
 deployment record names: trimmed, lower-cased, one word, unique. `display_name` is what the account
 shows as — the username as typed at creation, case kept, until it is changed. Both are renamed by the
@@ -710,7 +716,7 @@ it was registered under and the name its owner gave it; `ON DELETE CASCADE` with
   only a press of the button reports it: the autofill offer stays quiet.
 - **Ceremonies.** Registration asks for a discoverable credential with user verification required,
   excludes the account's existing ones, and takes no attestation. Sign-in is discoverable (no
-  username): the authenticator's user handle — an HMAC of the account id under the install's key, so
+  username): the authenticator's user handle — an HMAC of the account id under the install's stable derivation key, so
   it names nobody — says whose it is, and must match the credential's account. A challenge is not
   stored while in flight: its session data, kind, account, session, origin and a five-minute expiry
   are sealed with the install's key and handed to the browser as the challenge id, so beginning a

@@ -143,7 +143,9 @@ explicitly rather than silently changing the contract.
 - Never edit `CHANGELOG.md` directly. Add release notes to
   `backend/internal/selfupdate/changelog.json`, then run `scripts/release.sh <version>`.
 - Do not create Git tags or GitHub releases by hand. Once Verify passes on a push to `main` whose version
-  has no release yet, `.github/workflows/release.yml` tags it `v<version>` and publishes the release.
+  has no release yet, `.github/workflows/release.yml` publishes prebuilt amd64 and arm64 images to GHCR,
+  signs the tag `v<version>` with both index digests and publishes the release. Only the public keys
+  belong in `backend/internal/selfupdate/allowed_signers`. Keep signing keys out of Git and logs.
   That tag is the release: installs are offered a version, and install it, only once it exists.
   Release tags only the version `main`'s changelog names as latest, so a version whose run on `main`
   failed or was cancelled is never published once a later one reaches `main`. `scripts/release.sh`

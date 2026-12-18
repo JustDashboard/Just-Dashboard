@@ -22,6 +22,7 @@ while the backend is stopped.
 | `sudo ./scripts/manage.sh hub connect hub.example.ts.net` | [Connect this server to a Just Hub](linking-and-usage.md#connecting-to-just-hub) on its tailnet (prints a code to approve in the hub; `--scope`, `--token-stdin`, `--wait`) |
 | `sudo ./scripts/manage.sh hub disconnect` | Disconnect it |
 | `sudo ./scripts/manage.sh hub status` | Say whether it is connected |
+| `sudo ./scripts/manage.sh rotate-master-key --dry-run` | [Rehearse a master key change](#rotate-the-master-key) with the backend stopped |
 | `sudo ./scripts/manage.sh status` | Show the containers and their health |
 | `sudo ./scripts/manage.sh logs [backend\|frontend\|proxy]` | Follow logs (Ctrl+C exits) |
 | `sudo ./scripts/manage.sh restart` | Recreate the stack to apply `.env` edits |
@@ -106,8 +107,25 @@ the original heartbeat.
 
 ## Updating
 
+If you started the dashboard with several Compose files, keep all of them in the same order.
+Update from the terminal with the same project and files, for example
+`sudo env COMPOSE_FILE=docker-compose.yml:custom.yml ./scripts/manage.sh update`.
+Keep the override and environment files inside the checkout so the installer can read them
+when starting the stack. Use the same selectors for rollback and for any manual Compose
+commands below. The terminal updater includes the selectors in its suggested commands. An in-app
+update or rebuild cannot safely recreate those overrides and will direct you to the terminal.
+The terminal verifier requires `ssh-keygen` and Git with SSH signing support.
+
+You can override the backend data bind, for example with
+`/srv/jd-data:/var/lib/just-dashboard`. Keep the services named `backend` and `frontend` and
+their images set to `just-dashboard-backend:latest` and `just-dashboard-frontend:latest`
+respectively. Both terminal commands check the effective Compose configuration before changing
+the checkout or the tags. Custom image names require a manual update or rollback using your
+own tags and the [compatibility checks below](#if-an-update-fails). Keep the commit printed by
+`update` so you can pass it to `rollback` if the host has no update record at the default path.
+
 The dashboard is not at 1.0 yet because the API is still moving. Every release is in
-[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** pulls, rebuilds and
+[CHANGELOG.md](../../CHANGELOG.md) and in the dashboard itself, where **Update now** fetches the release, pulls or builds both images and
 restarts from a container that outlives the restart. A version is offered only once it has a release
 tag (`v0.8.6`) on the project's repository, which is made after that version's checks have passed, and
 the update installs exactly the tagged commit. The Version page says so beside the offer, and names a
@@ -117,22 +135,21 @@ while pages are being opened; `JD_UPDATE_CHECK=false` turns it off.
 
 ### What an update trusts
 
-An update runs as root on your server and builds whatever the repository's release tag names, so it is
-worth knowing what stands behind that:
+The updater runs as root. Its trust starts with the copy you installed.
 
-- **GitHub, and the project's repository on it.** The changelog and the tag are read over HTTPS from
-  `JustDashboard/Just-Dashboard`, and the code is fetched from the `origin` of your checkout. Nothing
-  else is contacted, and no host can be configured in its place. `JD_UPDATE_REPO` follows a fork
-  instead, and then the trust is in that fork: it is offered the head of its branch when it has no tags.
-- **The release tag.** It is made by the project's release job only after the checks have passed on
-  `main`. A tag is not yet signed, so anyone who could push to the repository could make one. The
-  dashboard can already require a signature from a release key built into the version you are running;
-  that is switched off until the project publishes its key.
-- **Docker Hub, for exact images.** The images the dashboard is built on (Debian, Go, Node, Bun) and
-  the Caddy that fronts it are named in the release by digest, so every install of a version builds on
-  and runs the same bytes, whatever the registry serves under those names later. An update contacts
-  Docker Hub only when the release moved one of them, and that is also how a newer Caddy reaches a
-  server: up to 0.8.5 the proxy stayed on the Caddy of the day you installed.
+- **GitHub and the checkout.** Version checks read the project's repository over HTTPS. The actual
+  commit comes from the checkout's `origin`. Setting `JD_UPDATE_REPO` to a fork trusts that fork,
+  including its branch head when there is no tag.
+- **The signed tag.** From 0.10.0 the official updater verifies the exact tag name and SSH signature
+  against the keys in the running version before fast-forwarding. The first upgrade from an older
+  install relies on the older version's checks. A tag can appear in an offer and still fail verification.
+- **Prebuilt images.** On a clean release the updater pulls from `ghcr.io/justdashboard` using the
+  two digests in the signed tag. It pulls both before replacing either local image. If either is
+  unavailable, or local edits affect the build, both services build locally. Rebuild from Settings
+  always builds from source. A failed signature check stops the update.
+- **Docker Hub.** The Caddy proxy and the base images for a local build are pinned by digest.
+  A registry changing a tag cannot silently change those images. Installing the prebuilt services
+  skips the base image downloads. Docker still needs to pull Caddy if its digest is missing locally.
 - **Your own checkout.** The update fast-forwards it and never resets it, so your edits stay; it
   refuses, changing nothing, when one of them collides with the new version.
 
@@ -187,8 +204,9 @@ cd - && sudo docker compose start backend
 Move the `-wal` and `-shm` files away with the database, never leave them beside the restored one:
 they belong to the file you set aside. Everything the dashboard recorded after the copy was taken is in
 `set-aside/` and not in what is now running. The copy opens with the same `JD_MASTER_KEY`, which has not
-changed. A copy uses as much disk as the database; delete the files in `pre-update/` if you need the
-room.
+changed. A copy uses as much disk as the database. To reclaim space, remove only the
+`vpsd-*.db` copies you no longer need. The same directory can hold recovery copies from
+[master key rotation](#rotate-the-master-key), each of which needs its original key.
 
 ## If an update fails
 
@@ -250,7 +268,14 @@ when another drop-in such as `50-cloud-init.conf` would decide a setting once th
 the line), or when `sshd -T` cannot read the files as they are (or there is no sshd at all), so the check has
 nothing to compare. Name the
 commit, `rollback 98c9349`, when it cannot tell which one: `manage.sh version` and the transcript both
-show it. By hand, the same thing is:
+show it.
+
+**Before a manual rollback**, finish any pending key rotation. Manual image changes bypass
+the compatibility guard. Before moving to a version older than 0.10.0, run
+`sudo docker compose run --rm --no-deps -T backend --admin check-key-downgrade` with the
+rotation-aware image. Stop if it refuses. A rotated store needs a compatible backend.
+
+For the standard image names, switch the images and checkout by hand after those checks with
 
 ```bash
 sudo docker image tag just-dashboard-backend:previous just-dashboard-backend:latest
@@ -275,8 +300,15 @@ revoke its token. Check **Deployments → Log drains** and remove the managed *J
 still there. Earlier versions may list that row with an empty destination and no streams. They
 cannot use it to send logs. If you leave it in place, delivery can resume when you upgrade again.
 
-A rollback leaves the database alone, because the previous version can read it. If the data itself is
-wrong afterwards, put back the copy from before the update as [Updating](#updating) describes.
+A rollback leaves the database alone. Finish any pending [master key rotation](#rotate-the-master-key)
+first. `manage.sh rollback` checks the data directory inside a one-off backend container, including
+when the service is stopped. If it cannot find a nonempty database, check the selected Compose files
+and the data mount before retrying. After rotation, it refuses a backend that cannot use the saved derivation
+key for passkeys and pending alerts. If the first build fails before replacing the backend,
+identical image IDs let the previous checkout be restored without requiring a newer binary.
+The terminal updater also checks that it can keep both images
+for rollback before moving the checkout. If the data itself is wrong, restore a database copy with
+the **matching** key as [Updating](#updating) describes. Rotation removes generated pre-update copies.
 
 To move forward instead, for example to a release that fixes what failed, while the dashboard is still
 down:
@@ -287,10 +319,10 @@ sudo ./scripts/manage.sh update 0.8.6      # or a version you name
 ```
 
 It fetches the tags, fast-forwards the checkout to the release, keeps the running images as
-`:previous`, rebuilds and restarts, and prints the `rollback` command that undoes it. It installs only
-a release tag, and checks the tag's signature once a release key is in the checkout. Unlike **Update
+`:previous`, pulls or builds the new images, restarts, and prints the `rollback` command that undoes it. It installs only
+a release tag, and checks its signature against the checkout's committed keys. Unlike **Update
 now** it copies no database first and does not go back by itself, so use the Version page whenever the
-dashboard is up. `sudo ./install.sh` remains the way to rebuild the checkout exactly as it stands.
+dashboard is up. Use `sudo JD_BUILD_FROM_SOURCE=1 ./install.sh` to rebuild from the current checkout.
 
 ## When the server's disk fills
 
@@ -383,17 +415,88 @@ Check separately that a usable copy and the right keys are somewhere you can rea
 fails. Test a restore on
 an isolated machine. A pass for one archive does not establish that later archives can be restored.
 
+## Rotate the master key
+
+Run this over SSH from the install directory. Allow downtime and free space for a database copy,
+a rewrite and the SQLite write-ahead log. Finish any update, rollback or configuration change
+first. **Keep the existing key separately in a secure place** and check your backup before
+starting. Never paste a key into a command or change it by hand. The command generates the new
+one and preserves enrolled passkeys. A sign-in already in progress may need to start again.
+
+The checkout and data directory must support creating anonymous temporary files
+(`O_TMPFILE`) and linking them into place (`linkat`).
+This lets the command stage a key without leaving a partial key file after a crash. The
+dry run checks both filesystems. If either check fails, leave the existing key in place.
+
+1. Stop the backend and close any SQLite readers. Leave the backend stopped between commands.
+
+   ```bash
+   sudo docker compose stop backend
+   sudo ./scripts/manage.sh rotate-master-key --dry-run
+   ```
+
+   The rehearsal takes the same exclusive lock, checks a temporary copy, rewrites and verifies
+   that copy, then rolls the transaction back. Read the counts per table and the proposed
+   cleanup. An active backend, a mismatched configuration or no verifiable existing seal stops
+   the command. It can recognize only values that still open under the current key. Resolve any
+   already unreadable credentials separately.
+
+2. Run the change and confirm at the prompt. For unattended use, `--yes` skips the prompt.
+
+   ```bash
+   sudo ./scripts/manage.sh rotate-master-key
+   ```
+
+   Record the recovery path printed under `JD_DATA_DIR/pre-update/`. The command replaces the
+   key in `.env`, compacts the store, truncates its write-ahead log and removes recognized
+   pre-update database copies and generated configuration copies containing the previous key.
+   These include installer backups named `.env.backup.<10-digit Unix timestamp>` (including
+   those with the old `VPSD_MASTER_KEY` name), `.env.jd-port-previous-<number>`, Settings
+   rollback files and `install.env`. Check any skipped paths manually. Other backups,
+   `set-aside/`, filesystem snapshots and copies you made yourself stay in place.
+   Deletion cannot guarantee physical erasure.
+
+3. **After success**, secure the new key separately. Move the printed recovery copy outside
+   the directory you back up and protect it until verification. Recreate the containers so
+   Docker discards the stopped backend's old environment.
+
+   ```bash
+   sudo ./scripts/manage.sh restart
+   sudo ./scripts/manage.sh status
+   ```
+
+   Sign in, check your connections and take a fresh dashboard backup. Verify it and then
+   delete the recovery copy. The first fresh backup of the rotated database is the first one
+   the old master key cannot open. **Every earlier dashboard backup needs its own original
+   master key**, including the recovery copy. Retain each key separately until you retire the
+   last backup that needs it. Archive encryption uses a separate age identity which rotation
+   preserves. Replace any credentials that someone may already have copied
+   ([security advice](../../SECURITY.md#when-someone-who-had-an-account-should-no-longer-be-trusted)).
+
+**If interrupted**, keep the backend stopped and rerun the real command from the same checkout.
+Leave `.env`, `master-key.pending`, any staged configuration and the recovery copy alone.
+The pending file in the data directory is private and contains the new key. Startup refuses
+while it exists. If the copy or configuration no longer matches, preserve all files, including
+the SQLite sidecars, and restore the matching files before retrying. For a full rollback, set
+aside the interrupted database, its sidecars and pending file together and follow the restore
+procedure below with the original recovery copy and its original key. A rollback loses later
+writes. Never start an older backend that lacks rotation support against a rotated database.
+An interruption before staging can leave an extra `master-key-recovery-*.db` under
+`pre-update/`. Inspect and retire any extra copies after verification.
+
 ## Backing it up
 
 The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-dashboard`). Back up
 that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone will not restore. The
 Backups page lists the dashboard itself under Coverage and writes that job for you.
 
-The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
-For the dashboard itself, Coverage accepts those exclusions when the job snapshots the main store
-and the archive records all the required database snapshots. Keep all four suggested exclusions,
-including the saved install environment. For automatic and manual restore tests, give the dashboard
-its own job with no other sources or database dumps. Choose a trusted checker image that can read
+Keep all four suggested exclusions. They leave out temporary folders, the saved install
+environment and `pre-update/`, which can contain older databases sealed with previous keys.
+Check custom jobs and jobs created before 0.8.6 for the `pre-update/` exclusion before
+rotating the key. Coverage accepts the suggested exclusions when the job snapshots the main
+store and the archive records all the required database snapshots. For automatic and manual
+restore tests, give the dashboard its own job with no other sources or database dumps.
+Choose a trusted checker image that can read
 the restored store and verify a known record. Recovery checks every current copy separately.
 Inspect the archive for `vpsd.db` and, where present, `requests.db`. For any resource,
 **restore verified** means the displayed archive passed the job's
@@ -418,13 +521,13 @@ To put the dashboard's own data back, onto the same server or a new one:
    with. `requests.db` beside it is the deployments' request history (30 days); restore it the same
    way with its own `-wal` and `-shm`, or leave it out and the dashboard starts a new one from what
    the proxy still holds.
-4. Start it again: `sudo docker compose start backend`, then `sudo ./scripts/manage.sh status`. With a
-   different key the dashboard still starts, but the secrets it stored cannot be read and have to be
-   entered again.
+4. Recreate the stack with `sudo ./scripts/manage.sh restart`, then check `sudo ./scripts/manage.sh status`.
+   A rotated database refuses to start under a different master key.
 
 If you install again on a server that still has that directory but no `.env`, `install.sh` asks for
-the earlier key. Without it, database connections the dashboard made from containers on the server
-repair themselves under the new key; other stored secrets have to be entered again.
+the earlier key. Only a database that has never been rotated can still start without it. In
+that case, connections the dashboard made from containers on the server can repair themselves
+under the new key. Other stored secrets have to be entered again.
 
 A backup job can encrypt its archives, and a new one that writes to S3 or B2 does unless you turn it
 off. They are sealed with [age](https://age-encryption.org) to one backup key this server keeps, itself

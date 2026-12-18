@@ -389,8 +389,10 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   `database.connection.delete` and `database.drop`, `ignoredServers` in `deploy.resources.remove`. The
   connection's JSON carries `origin`, the inventory key of the found server or file it was made from, and
   `""` for one typed in by hand.
-- **A connection sealed under another master key is repaired from its server.** A reinstall that keeps
-  `/var/lib/just-dashboard` but writes a new `JD_MASTER_KEY` leaves every `dsn_enc` unreadable. Such a
+- **A connection sealed under another master key is repaired from its server.** Before the first
+  [offline rotation](../security/master-key.md), a reinstall that keeps `/var/lib/just-dashboard`
+  but writes a new `JD_MASTER_KEY` leaves every `dsn_enc` unreadable. After rotation the backend
+  refuses a key that cannot open the saved derivation key. Such a
   row is not attached to its found server (`savedConnections` skips what will not unseal), so the
   server used to be found as unconnected and connecting it added `name-2` beside the red row and the
   jobs and deployments bound to it. `database_stranded.go` keeps the row instead: a row with an
@@ -1518,6 +1520,8 @@ are decided here, not by the page.
   in for it where an average would corrupt every counter. History is
   keyed by connection and a hash of the saved driver and sealed DSN, so a replaced connection target
   cannot inherit another target's history; an in-flight read is saved only if that target still matches.
+  [Offline master key rotation](../security/master-key.md#offline-rotation) moves the current target's
+  activity and statement history to the hash of the resealed DSN in the same transaction.
   Forgetting the connection cascades to its samples. No credentials, rows, query text or key values
   are recorded. `GET /{id}/stats/history?hours=1` is on the read surface, accepts 1 to 2160 hours,
   answers no more than the retention (a longer range saved before the retention was shortened is

@@ -20,7 +20,7 @@ const PROXIES = new Map([
 
 // A product name is evidence of software, never evidence that it owns a
 // particular port. In particular, a container called "npm" may just run Node.
-function proxyImage(image = "") {
+export function proxyImage(image = "") {
   const repository = image.split("@")[0].split("/").pop()!.split(":")[0]
   return PROXIES.get(repository.toLowerCase())
 }
@@ -31,6 +31,17 @@ export type ServerInventory = {
   databases?: DbInventory
   proxy?: ProxyStatus
   listeners?: Listener[]
+}
+
+export function existingDatabases(databases: DbInventory | undefined) {
+  return (databases?.instances ?? []).filter(
+    (db) =>
+      !db.ignored &&
+      !privateState(db) &&
+      db.file?.holder !== "self" &&
+      db.file?.holder !== "backup" &&
+      db.kind !== "data",
+  )
 }
 
 // Independent snapshots. Keep the identities needed for a later inspection,
@@ -85,16 +96,10 @@ export function discoverServices({
     occupied(protocol, port, product)
   }
 
-  const instances = (databases?.instances ?? [])
-    .filter(
-      (db) =>
-        !db.ignored &&
-        !privateState(db) &&
-        db.file?.holder !== "self" &&
-        db.file?.holder !== "backup" &&
-        db.kind !== "data",
-    )
-    .map((db) => ({ label: db.label || db.engine, possible: db.confidence === "port" }))
+  const instances = existingDatabases(databases).map((db) => ({
+    label: db.label || db.engine,
+    possible: db.confidence === "port",
+  }))
 
   return {
     containers: others.map(({ id, name, composeStack, state }) => ({
@@ -109,4 +114,14 @@ export function discoverServices({
     ports,
     dashboardPort: dashboardPorts.size === 1 ? [...dashboardPorts][0] : undefined,
   }
+}
+
+// Name an owner once when it holds both web ports.
+export function webBindings(found: ReturnType<typeof discoverServices>) {
+  const web = [80, 443].filter((port) => found.ports.has(`${port}/tcp`))
+  const owners = web.map((port) => [...found.ports.get(`${port}/tcp`)!].sort().join(", "))
+  const same = web.length === 2 && owners[0] === owners[1]
+  return web.map((port, i) =>
+    owners[i] && (!same || i > 0) ? `${port} (${owners[i]})` : String(port),
+  )
 }

@@ -23,10 +23,9 @@ import (
 // one: git and ssh-keygen, which are both there already, against a keyring and
 // a trust database that are not.
 //
-// It ships switched off. With no key in allowed_signers nothing is verified,
-// because nothing is signed yet: making and guarding the key, and having the
-// release workflow sign with it, are the project owner's to do. The file says
-// where the steps are.
+// The public keys in allowed_signers travel with this binary. The signed
+// message also identifies both image indexes, so registry tags need not be
+// trusted when an update skips the local builds.
 
 // shippedSigners is the allowed-signers file this build was compiled with.
 //
@@ -54,7 +53,7 @@ func signerLines(file []byte) []string {
 func SignaturesRequired() bool { return len(signerLines(releaseSigners)) > 0 }
 
 // verifyReleaseTag checks that object is the tag named tag, signed by one of
-// signers, and returns nil only then.
+// signers, and returns the authenticated tag only then.
 //
 // Three things, each of which alone lets something else through. It must be a
 // tag object, since a lightweight tag is a bare commit with nothing to sign.
@@ -63,34 +62,34 @@ func SignaturesRequired() bool { return len(signerLines(releaseSigners)) > 0 }
 // again under a newer name still verifies, and only the name gives it away.
 // And the signature must be good and made by a key in signers, which is what
 // git verify-tag reports with the settings below.
-func verifyReleaseTag(ctx context.Context, dir, tag, object string, signers []byte, out io.Writer) error {
+func verifyReleaseTag(ctx context.Context, dir, tag, object string, signers []byte, out io.Writer) (string, error) {
 	refused := func(why string) error {
 		return fmt.Errorf("the tag %s on origin %s, so it was not installed; nothing was changed. "+
 			"This version installs only a release signed with one of the keys it was built with", tag, why)
 	}
 	kind, err := gitOutput(ctx, dir, "cat-file", "-t", object)
 	if err != nil {
-		return refused("could not be read")
+		return "", refused("could not be read")
 	}
 	if strings.TrimSpace(kind) != "tag" {
-		return refused("is a lightweight tag, which carries no signature")
+		return "", refused("is a lightweight tag, which carries no signature")
 	}
 	body, err := gitOutput(ctx, dir, "cat-file", "tag", object)
 	if err != nil {
-		return refused("could not be read")
+		return "", refused("could not be read")
 	}
 	if named := tagName(body); named != tag {
-		return refused(fmt.Sprintf("is a signed tag made for %q, not for this release", named))
+		return "", refused(fmt.Sprintf("is a signed tag made for %q, not for this release", named))
 	}
 
 	file, err := os.CreateTemp("", "jd-release-signers-*")
 	if err != nil {
-		return fmt.Errorf("could not write the release keys to check the signature against: %w", err)
+		return "", fmt.Errorf("could not write the release keys to check the signature against: %w", err)
 	}
 	defer os.Remove(file.Name())
 	_, werr := file.Write(signers)
 	if cerr := file.Close(); werr != nil || cerr != nil {
-		return fmt.Errorf("could not write the release keys to check the signature against")
+		return "", fmt.Errorf("could not write the release keys to check the signature against")
 	}
 
 	fmt.Fprintf(out, "\n$ git verify-tag %s\n", tag)
@@ -108,9 +107,9 @@ func verifyReleaseTag(ctx context.Context, dir, tag, object string, signers []by
 		"verify-tag", object)
 	fmt.Fprintln(out, strings.TrimSpace(verdict))
 	if err != nil {
-		return refused("is not signed by a Just Dashboard release key")
+		return "", refused("is not signed by a Just Dashboard release key")
 	}
-	return nil
+	return body, nil
 }
 
 // tagName reads the name a tag object gives itself, from its header.

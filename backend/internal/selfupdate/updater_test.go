@@ -366,7 +366,9 @@ func TestAShallowSingleBranchCheckoutUpdatesToATagAndGoesBack(t *testing.T) {
 	upstream, checkout := shallow(t)
 	from := head(t, checkout, "HEAD")
 	tagged := head(t, upstream, "HEAD")
-	git(t, upstream, "tag", "v0.6")
+	key, allowed := signingKey(t, "release")
+	ship(t, allowed)
+	signedTag(t, upstream, key, "v0.6", "HEAD")
 	release(t, upstream, "0.7")
 
 	var log bytes.Buffer
@@ -403,7 +405,9 @@ func TestAShallowSingleBranchCheckoutFollowsAForksBranch(t *testing.T) {
 func TestABranchThatIsGoneStopsAForkAndNotATaggedRelease(t *testing.T) {
 	upstream, checkout := installed(t)
 	tagged := head(t, upstream, "HEAD")
-	git(t, upstream, "tag", "v0.6")
+	key, allowed := signingKey(t, "release")
+	ship(t, allowed)
+	signedTag(t, upstream, key, "v0.6", "HEAD")
 
 	var log bytes.Buffer
 	landed, err := fastForward(context.Background(), checkout, request{ref: "patch/gone", version: "0.6", tagOnly: true}, &log)

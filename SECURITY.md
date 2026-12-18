@@ -16,12 +16,20 @@ host can be configured, and `JD_UPDATE_REPO` only names a different repository t
 is fetched from the `origin` of the checkout you installed from. A version is
 offered and installed only once it has a release tag (`v0.8.6`), which the project's release job makes
 after the checks pass on `main`, and the update installs exactly the tagged commit by fast-forwarding
-your checkout, never by resetting it. Release tags are **not signed yet**: the trust is in GitHub and
-in who can push to the repository. The updater can already require a tag signed by a release key built
-into the running version; it is switched off until that key is published, and this section will say so
-when it is on. Before it builds, an update keeps the running images and tries to copy the database.
-A failed copy leaves a warning on Version and the update can still proceed. Automatic rollback
-restores the code and images only. For database recovery see
+your checkout, never by resetting it. From **0.10.0**, the official updater requires a signed SSH
+tag with the exact requested name and verifies it against the public keys embedded in the running
+version. The initial Ed25519 fingerprint is `SHA256:IEzJOnd56j+BBp1JWwXfYY/9cE0ABfyIkIYd5hud2/0`.
+The SSH update command uses the keys committed in the current checkout. An update from an older
+version still depends on GitHub and its maintainers for this first trusted copy. Protect the initial
+checkout, the release workflow and its signing secret. Someone who controls the release job can sign
+a release. A fork configured with `JD_UPDATE_REPO` has its own trust boundary.
+
+The signed message pins both multi-platform image indexes by SHA-256 digest. The updater accepts
+prebuilt images from the project's fixed GHCR repositories only at those digests. If either pull
+fails, it can build from the verified source. A missing or invalid signature stops an official
+in-app update before the checkout moves. The updater keeps the running images, attempts to copy the
+database, and rolls back code and images when the new version fails its health check. A failed
+database copy leaves a warning on Version and the update can still proceed. For data recovery see
 [Restore the database after an update](docs/guides/administration.md#restore-the-database-after-an-update).
 
 ## How the dashboard protects your server
@@ -335,15 +343,17 @@ written down with the decision.
 ### When someone who had an account should no longer be trusted
 
 Anyone who had an account, of any role, could read `JD_MASTER_KEY` and the database, and so everything
-stored in the dashboard, along with every file on the server. **`JD_MASTER_KEY` cannot be changed yet
-without losing what is sealed with it**: replacing it in `.env` makes every stored secret unreadable,
-and there is no command that seals them again under a new key. Removing the account is therefore not
-enough, and a new key would not be either, because what they could read was the secrets themselves.
-Change those: the passwords, tokens and keys saved in the dashboard (database connections, Git and DNS
+stored in the dashboard, along with every file on the server. Remove their access and
+[rotate the master key offline](docs/guides/administration.md#rotate-the-master-key). Replacing the
+key in `.env` by hand loses access to stored secrets. Rotation protects future store contents.
+It cannot take back passwords or keys already copied.
+
+Change the passwords, tokens and keys saved in the dashboard (database connections, Git and DNS
 credentials, backup destinations, deployment secrets), the server's SSH keys and account passwords,
-and every dashboard account's password and authenticator. Backups of the dashboard made while they
-had access open with the same key. What changing the key safely has to do before it can ship is
-written down in [the master key](docs/internal/security/master-key.md).
+and every dashboard account's password and authenticator. Revoke sessions and API keys and review
+access to backup archives. Older copies of the dashboard database still open under their original
+master key. The backup archive identity itself stays the same. See [the master key](docs/internal/security/master-key.md)
+for the verification and recovery guarantees.
 
 ## Read further
 

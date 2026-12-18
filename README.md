@@ -7,7 +7,7 @@
 Deploy apps, run Docker, manage databases, shape the network, open a real shell and keep it all
 backed up, behind one login that lives on your private network.
 
-**Version 0.9.28** · Free and self-hosted · AGPL-3.0
+**Version 0.10.0** · Free and self-hosted · AGPL-3.0
 
 [![Install](https://img.shields.io/badge/Install-CAE9FF?style=for-the-badge&logoColor=141414)](#install)
 [![Features](https://img.shields.io/badge/Features-1f2328?style=for-the-badge)](FEATURES.md)
@@ -32,8 +32,8 @@ browser. It needs no fleet, no cloud account and no paid tier: **every feature i
 You need a Linux server you have root on:
 
 - **x86_64 or arm64**, running **systemd**: one of the [supported distributions](#supported-distributions).
-- **2 GB of memory with 2 GB of swap, or 3 GB of memory.** Running the dashboard takes far less; building
-  it during setup and every update is what needs the room.
+- Official releases can pull prebuilt images for both architectures from GitHub Container Registry.
+  For a local build, allow **2 GB of memory with 2 GB of swap, or 3 GB of memory**.
 - **10 GB of free disk** for the images.
 - Docker, which the installer installs when it is missing.
 
@@ -56,7 +56,9 @@ Choose how you will reach the dashboard. Setup prints the address and sign-in in
 - **SSH tunnel:** the dashboard is served on loopback only.
 
 Already running Compose projects or Nginx Proxy Manager? [Install alongside them](docs/guides/install.md#installing-alongside-existing-services)
-and review **Found on this server** at first sign-in.
+and review **Found on this server** at first sign-in. Open
+[Settings → Server migration](docs/guides/install.md#review-one-service-at-a-time) at any time
+to plan recovery, manage an existing service and check it again.
 
 Upgrade with **Update now** in the dashboard. [Everything about installing →](docs/guides/install.md)
 
@@ -67,11 +69,17 @@ second has not.
 
 ### Tested and working
 
-On 17 December 2026, we tested Essentials at commit [`64af62cfc`](https://github.com/JustDashboard/Just-Dashboard/commit/64af62cfcccd2609cca7f5fef41bfb0290d75ad9)
-on a fresh x86_64 machine for each of the 24 releases below. The [distribution test](scripts/verify-distros/run.sh)
-ran `sudo ./install.sh` with SSH-tunnel access, signed in, called the 340 read-only API routes
-that take no ID and ran a command in the web terminal. It then restarted each machine and
-repeated the checks. All 24 passed. Alpine and Devuan stopped before setup because they lack systemd.
+On 18 December 2026, we tested Essentials on a fresh x86_64 machine for each of the 24 releases
+below. The [distribution test](scripts/verify-distros/run.sh) ran `sudo ./install.sh` with SSH-tunnel
+access and local builds, signed in, ran a command in the web terminal and called all 340 read-only
+API routes that take no ID. It repeated the checks after a restart. All 24 passed. Alpine and Devuan
+stopped before setup because they lack systemd.
+
+The run used [`b7922c28a`](https://github.com/JustDashboard/Just-Dashboard/commit/b7922c28a0080188502f32923d7f67b019db5fd6)
+for 16 results and [`7e7a8cc38`](https://github.com/JustDashboard/Just-Dashboard/commit/7e7a8cc38945c735cec8ec09f0a8000a5bb47235)
+for the other eight and a repeat on Linux Mint. The second revision opened the terminal before
+the API requests to stay within the request limit. Two package requests timed out on the first
+Mint install and succeeded after restart and on the repeat install.
 
 | Distribution | Releases |
 | --- | --- |

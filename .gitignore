@@ -26,6 +26,11 @@ __pycache__/
 .env.jd-previous
 .env.jd-port-previous-*
 .env.jd-tmp
+# Offline key handoff files are private even after an interrupted write.
+.jd-rotation-*
+.env.master-key-recovery-*.db.pending
+master-key.pending
+master-key-recovery-*.db*
 .DS_Store
 backend/just-dashboard-server
 # What `cd backend && go build ./cmd/jd` leaves. Anchored: a bare `jd` would also

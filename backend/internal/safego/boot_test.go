@@ -18,7 +18,7 @@ import (
 var bareStarts = map[string]string{
 	"internal/netflows/observer_recorder_linux.go Start": "run recovers itself (Recover) and must not be started twice: a kernel session is attached once",
 	"internal/deploy/engine.go startWorker":              "one worker per run, recovered by Recover; the schedule's sweep reclaims a run whose worker died",
-	"internal/jobs/jobs.go start":                        "one goroutine per job an operator asked for, not a loop",
+	"internal/jobs/jobs.go StartExclusiveContext":        "one goroutine per job, with the runner under Try so a panic fails the job",
 	"internal/deploy/rehearsal.go start":                 "one goroutine per rehearsal an operator asked for, not a loop",
 	"internal/deploy/certificate_prewarm.go start":       "one goroutine per build that names a new address, not a loop; its issuer runs under Try",
 	"internal/files/fetch.go Start":                      "one goroutine per link a person asked to fetch, not a loop; recovered by Recover",
