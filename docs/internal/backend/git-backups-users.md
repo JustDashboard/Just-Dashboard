@@ -465,14 +465,17 @@ the nginx directory and the Caddyfile's directory when they exist, Docker volume
 containers mounting them, compose stacks by working directory with their running containers, deployment
 checkouts (by name, with the project's id for its mark), discovered Git repositories, and saved database connections (a SQLite connection also as its
 file). Each carries the job it suggests (name, sources, excludes, SQLite paths, native dumps, containers
-to pause). The report reads the saved connections together through `allConnections`.
+to pause). The report reads the saved connections together through `allConnections`. If some
+connections cannot be opened or an owner cannot list its resources, keep the other results and
+name the gap in `unavailable`. Skip pause suggestions if container ownership is unknown.
 
 `coveredBy` lists local jobs configured for every path of the resource, allowing for exclusions along
 the walk (`backups.Covers`), or for the connection's native dump. A SQLite file may also be covered
 through a file source. `configured` includes manual jobs and enabled schedules. Paused schedules still
 appear in the list. `protected` requires at least one current backup on an active schedule.
 `remoteTarget` means the manifest records the same remote kind and public destination as the job
-today (`sameDestination`). S3 and B2 also need the same region and a named bucket. SFTP requires
+today (`sameDestination`). S3 and B2 also need a named bucket and exact region, endpoint and prefix matches.
+SFTP requires
 the same pinned host key. A missing or changed pin, or an rclone account hidden in sealed settings,
 leaves `remoteUnconfirmed` for the operator to check. This comparison does not probe reachability.
 Recovery also requires the copy to be current.

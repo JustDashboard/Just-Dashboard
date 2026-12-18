@@ -228,3 +228,25 @@ func TestReadCoverageRemoteIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestReadCoverageObjectPathsAreCaseSensitive(t *testing.T) {
+	origin := TargetConfig{Bucket: "first", Endpoint: "https://example.test/TenantA", Prefix: "copies"}
+	for _, kind := range []TargetKind{TargetS3, TargetB2} {
+		for _, field := range []string{"endpoint", "prefix", "region"} {
+			target := origin
+			switch field {
+			case "endpoint":
+				target.Endpoint = "https://example.test/tenanta"
+			case "prefix":
+				target.Prefix = "../copies"
+			case "region":
+				target.Region = "us-east-2"
+			}
+			var proof CoverageEvidence
+			proof.remoteDestination(&Job{TargetKind: kind, Target: target}, &Manifest{TargetKind: kind, Target: origin})
+			if proof.RemoteTarget {
+				t.Errorf("%s still matched after %s changed", kind, field)
+			}
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store/storetest"
 )
 
@@ -273,4 +274,39 @@ func TestBackupCoverageOfTheSuggestedDashboardJob(t *testing.T) {
 	if r = read(jobs); r.Protected || r.CoveredBy[0].RunID != 0 {
 		t.Fatalf("missing required snapshot: %+v", r)
 	}
+}
+
+func TestBackupCoverageReportsPartialInventory(t *testing.T) {
+	s := testServer(t)
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/_ping":
+			w.Header().Set("API-Version", "1.47")
+		case strings.HasSuffix(r.URL.Path, "/volumes"):
+			io.WriteString(w, `{"Volumes":[{"Name":"kept","Driver":"local","Mountpoint":"/var/lib/docker/volumes/kept/_data"}]}`)
+		default:
+			http.Error(w, `{"message":"failed"}`, http.StatusServiceUnavailable)
+		}
+	}))
+	defer engine.Close()
+	s.modules.docker = dockerx.New(engine.URL)
+	if _, err := s.Store.DB.ExecContext(t.Context(), `INSERT INTO db_connections(name,driver,dsn_enc,created_at) VALUES('unreadable','sqlite','invalid',0)`); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.backupResources(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []string{"containers", "stacks", "databases"} {
+		if report.Unavailable[owner] == "" {
+			t.Errorf("missing %s gap: %v", owner, report.Unavailable)
+		}
+	}
+	for _, res := range report.Resources {
+		if res.Kind == "volume" && res.Name == "kept" {
+			return
+		}
+	}
+	t.Fatal("successfully listed volume was dropped")
 }

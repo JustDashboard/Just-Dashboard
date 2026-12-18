@@ -65,10 +65,26 @@ func (s *Server) hostAlertsView(ctx context.Context) (*hostAlertsView, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A retained subject survives a restart. Its reading does not. Use
+	// the server's clock so a skewed browser cannot make a stale pass current.
+	last := alerts.LastPass()
+	now := alerts.now()
+	for i := range rules {
+		rule := &rules[i]
+		if !rule.Enabled || rule.Unjudged != "" {
+			continue
+		}
+		switch {
+		case last == nil || last.Before(rule.UpdatedAt):
+			rule.Unjudged = "Waiting for the first check of this rule."
+		case now.Sub(*last) >= 2*alerts.interval:
+			rule.Unjudged = "No recent host alert check has completed."
+		}
+	}
 	return &hostAlertsView{
 		Heartbeat: s.modules.hostHeartbeat.view(ctx),
 		Rules:     rules, Subjects: subjects, History: history,
-		LastPass: alerts.LastPass(), IntervalSeconds: int(alerts.interval / time.Second),
+		LastPass: last, IntervalSeconds: int(alerts.interval / time.Second),
 		Metrics: s.modules.metrics != nil && s.modules.metrics.Enabled(),
 	}, nil
 }

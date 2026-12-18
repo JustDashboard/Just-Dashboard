@@ -190,6 +190,9 @@ func (e *CoverageEvidence) remoteDestination(job *Job, m *Manifest) {
 			m.Target.HostKeyFingerprint == job.Target.HostKeyFingerprint
 		e.RemoteUnconfirmed = !e.RemoteTarget
 	default:
-		e.RemoteTarget = m.Target.Bucket != "" && m.Target.Region == job.Target.Region
+		// Import matching folds endpoint case and normalizes ../ prefixes.
+		// Object keys and custom endpoint paths can distinguish both.
+		e.RemoteTarget = m.Target.Bucket != "" && m.Target.Region == job.Target.Region &&
+			m.Target.Endpoint == job.Target.Endpoint && m.Target.Prefix == job.Target.Prefix
 	}
 }

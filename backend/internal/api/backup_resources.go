@@ -349,14 +349,18 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 	})
 
 	if s.Cfg.NginxDir != "" {
-		if st, err := os.Stat(s.Cfg.NginxDir); err == nil && st.IsDir() {
+		if st, err := os.Stat(s.Cfg.NginxDir); err != nil && !os.IsNotExist(err) {
+			report.Unavailable["nginx"] = "The Nginx configuration directory could not be checked."
+		} else if err == nil && st.IsDir() {
 			dir := filepath.Clean(s.Cfg.NginxDir)
 			add(backupResource{Kind: "proxy", ID: "nginx", Name: "Nginx configuration", Detail: dir,
 				Paths: []string{dir}, Suggest: backupSuggestion{Sources: []string{dir}}})
 		}
 	}
 	if s.Cfg.CaddyFile != "" {
-		if st, err := os.Stat(s.Cfg.CaddyFile); err == nil && !st.IsDir() {
+		if st, err := os.Stat(s.Cfg.CaddyFile); err != nil && !os.IsNotExist(err) {
+			report.Unavailable["caddy"] = "The Caddy configuration could not be checked."
+		} else if err == nil && !st.IsDir() {
 			dir := filepath.Dir(filepath.Clean(s.Cfg.CaddyFile))
 			add(backupResource{Kind: "proxy", ID: "caddy", Name: "Caddy configuration", Detail: dir,
 				Paths: []string{dir}, Suggest: backupSuggestion{Sources: []string{dir}}})
@@ -374,11 +378,14 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		// The dashboard's own containers are never offered for a pause: the
 		// backend cannot resume itself, and a paused proxy takes the
 		// dashboard offline for the archive step.
-		own := func(string) (string, bool) { return "", false }
-		if answer, err := s.dashboardsOwnContainers(ctx); err == nil {
-			own = answer
+		own, ownErr := s.dashboardsOwnContainers(ctx)
+		if ownErr != nil {
+			report.Unavailable["containers"] = "Container ownership could not be checked. No pauses are suggested."
 		}
 		withoutOwn := func(names []string) []string {
+			if ownErr != nil {
+				return nil
+			}
 			var out []string
 			for _, name := range names {
 				if _, isOwn := own(name); !isOwn {
@@ -392,7 +399,9 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 				report.Resources[i].Suggest.PauseContainers = withoutOwn(report.Resources[i].Suggest.PauseContainers)
 			}
 		}
-		if stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots); err == nil {
+		if stacks, err := s.modules.docker.ListStacks(ctx, s.Cfg.ComposeRoots); err != nil {
+			report.Unavailable["stacks"] = "Compose projects could not be listed."
+		} else {
 			for _, st := range stacks {
 				if !filepath.IsAbs(st.WorkingDir) {
 					continue
@@ -414,7 +423,9 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		}
 	}
 
-	if projects, err := s.modules.deployStore.List(ctx); err == nil {
+	if projects, err := s.modules.deployStore.List(ctx); err != nil {
+		report.Unavailable["deployments"] = "Deployment projects could not be listed."
+	} else {
 		for _, p := range projects {
 			if p.ArchivedAt != nil || !filepath.IsAbs(p.RepoPath) {
 				continue
@@ -428,7 +439,9 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 	}
 
 	if s.modules.git.Available() {
-		if repos, err := s.modules.git.Discover(ctx); err == nil {
+		if repos, err := s.modules.git.Discover(ctx); err != nil {
+			report.Unavailable["git"] = "Repositories could not be listed."
+		} else {
 			for _, repo := range repos {
 				add(backupResource{
 					Kind: "repository", ID: repo.Path, Name: repo.Name, Detail: repo.Path,
@@ -445,7 +458,11 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		for _, conn := range connections {
 			// A connection to a server rather than to one database has
 			// nothing a dump could take, and Backups nothing to offer for it.
-			if conn.Broken || (backups.DumpNeedsDatabase(string(conn.Driver)) && conn.Database == "") {
+			if conn.Broken {
+				report.Unavailable["databases"] = "Some saved database connections could not be read. Review them in Databases."
+				continue
+			}
+			if backups.DumpNeedsDatabase(string(conn.Driver)) && conn.Database == "" {
 				continue
 			}
 			res := backupResource{
