@@ -307,9 +307,11 @@ streams a gzip-compressed tar archive to a `0600` staging file, fails on unreada
 applies exclusions to both full paths and basenames, then moves locally or uploads through the
 AWS S3 multipart client, SFTP or rclone. A source may contain the staging directory only when an exclusion covers it —
 the dashboard's own data directory is the one source where that is legitimate, and the suggested job
-excludes `staging`, `deployment-workspaces`, `pre-update` (the copies of the store an update takes before
-it starts, which would put the database in every archive three times) and `install.env` (the copy of the
-key a kept uninstall leaves beside the data, which must not travel in an archive of that data). A job made
+excludes `staging`, `deployment-workspaces`, `pre-update` (the updater's snapshots and offline rotation's
+recovery copies, which can require earlier keys) and `install.env` (the copy of the key a kept uninstall
+leaves beside the data, which must not travel in an archive of that data).
+`TestBackupCoverageVerifiesOnlyTheSuggestedDashboardArchive` extracts a real backup after two rotations,
+checks that the earlier databases stayed out and opens the restored marker with the latest key. A job made
 from the suggestion before 0.8.6 has no `pre-update` exclusion and archives those copies until it is
 edited. Some folders are passed over by the run itself, whatever the job lists (`Runner.leftOut`), so
 that jobs saved before they existed are covered too: every Files Trash (`.jd-trash`, one per

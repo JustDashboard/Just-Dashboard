@@ -194,8 +194,9 @@ cd - && sudo docker compose start backend
 Move the `-wal` and `-shm` files away with the database, never leave them beside the restored one:
 they belong to the file you set aside. Everything the dashboard recorded after the copy was taken is in
 `set-aside/` and not in what is now running. The copy opens with the same `JD_MASTER_KEY`, which has not
-changed. A copy uses as much disk as the database; delete the files in `pre-update/` if you need the
-room.
+changed. A copy uses as much disk as the database. To reclaim space, remove only the
+`vpsd-*.db` copies you no longer need. The same directory can hold recovery copies from
+[master key rotation](#rotate-the-master-key), each of which needs its original key.
 
 ## If an update fails
 
@@ -429,12 +430,14 @@ one and preserves enrolled passkeys. A sign-in already in progress may need to s
    sudo ./scripts/manage.sh rotate-master-key
    ```
 
-   Record the printed recovery path. The command replaces the key in `.env`, compacts the store,
-   truncates its write-ahead log and removes recognized pre-update database copies and generated
-   configuration copies containing the previous key. These include `.env.backup.<epoch>` (also with the old `VPSD_MASTER_KEY` name),
-   `.env.jd-port-previous-<number>`, Settings rollback files and `install.env`. Check any
-   skipped paths manually. Other backups, `set-aside/`, filesystem snapshots and copies you
-   made yourself stay in place. Deletion cannot guarantee physical erasure.
+   Record the recovery path printed under `JD_DATA_DIR/pre-update/`. The command replaces the
+   key in `.env`, compacts the store, truncates its write-ahead log and removes recognized
+   pre-update database copies and generated configuration copies containing the previous key.
+   These include installer backups named `.env.backup.<10-digit Unix timestamp>` (including
+   those with the old `VPSD_MASTER_KEY` name), `.env.jd-port-previous-<number>`, Settings
+   rollback files and `install.env`. Check any skipped paths manually. Other backups,
+   `set-aside/`, filesystem snapshots and copies you made yourself stay in place.
+   Deletion cannot guarantee physical erasure.
 
 3. **After success**, secure the new key separately. Move the printed recovery copy outside
    the directory you back up and protect it until verification. Recreate the containers so
@@ -461,8 +464,8 @@ the SQLite sidecars, and restore the matching files before retrying. For a full 
 aside the interrupted database, its sidecars and pending file together and follow the restore
 procedure below with the original recovery copy and its original key. A rollback loses later
 writes. Never start an older backend that lacks rotation support against a rotated database.
-A copy made before staging was interrupted may remain under `master-key-recovery-*.db`.
-Inspect and retire any extra copies after verification.
+An interruption before staging can leave an extra `master-key-recovery-*.db` under
+`pre-update/`. Inspect and retire any extra copies after verification.
 
 ## Backing it up
 
@@ -470,11 +473,13 @@ The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-
 that directory **and** keep `JD_MASTER_KEY` somewhere separate; either alone will not restore. The
 Backups page lists the dashboard itself under Coverage and writes that job for you.
 
-The suggested job excludes temporary folders and the saved install environment. Keep those exclusions.
-For the dashboard itself, Coverage accepts those exclusions when the job snapshots the main store
-and the archive records all the required database snapshots. Keep all four suggested exclusions,
-including the saved install environment. For automatic and manual restore tests, give the dashboard
-its own job with no other sources or database dumps. Choose a trusted checker image that can read
+Keep all four suggested exclusions. They leave out temporary folders, the saved install
+environment and `pre-update/`, which can contain older databases sealed with previous keys.
+Check custom jobs and jobs created before 0.8.6 for the `pre-update/` exclusion before
+rotating the key. Coverage accepts the suggested exclusions when the job snapshots the main
+store and the archive records all the required database snapshots. For automatic and manual
+restore tests, give the dashboard its own job with no other sources or database dumps.
+Choose a trusted checker image that can read
 the restored store and verify a known record. Recovery checks every current copy separately.
 Inspect the archive for `vpsd.db` and, where present, `requests.db`. For any resource,
 **restore verified** means the displayed archive passed the job's
