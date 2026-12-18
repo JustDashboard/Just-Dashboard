@@ -38,7 +38,9 @@ connection here was last dumped, since the connection ids they record are that s
 The [coverage report on Backups](../backend/git-backups-users.md#backups) separates the current
 configuration (`coverResource`) from retained manifest evidence (`Store.ReadCoverage`). It shows
 the latest matching archive and restore test for each covering job and counts only current scheduled
-copies. It does not fetch archives. The gate below independently verifies the required data in the
+copies. Project Storage compares the observed backup job's `lastRunId` with the volume's
+`runId` before applying the policy's freshness verdict. A different or unknown run leaves the
+volume unconfirmed. The report does not fetch archives. The gate below independently verifies the required data in the
 actual archive and applies the deployment's own freshness and restore policies.
 
 Full persistent-data coverage rejects any exclusion filter. Every requested path must be under a recorded

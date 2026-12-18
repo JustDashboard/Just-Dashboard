@@ -22,7 +22,7 @@ into the running version; it is switched off until that key is published, and th
 when it is on. Before it builds, an update keeps the running images and tries to copy the database.
 A failed copy leaves a warning on Version and the update can still proceed. Automatic rollback
 restores the code and images only. For database recovery see
-[If an update fails](docs/guides/administration.md#if-an-update-fails).
+[Restore the database after an update](docs/guides/administration.md#restore-the-database-after-an-update).
 
 ## How the dashboard protects your server
 

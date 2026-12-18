@@ -26,12 +26,13 @@ import (
 // job whose schedule fires again would otherwise pile up transfers and fight
 // itself over the staging directory.
 type Runner struct {
-	store   *Store
-	stage   string
-	log     *slog.Logger
-	mu      sync.Mutex
-	running map[int64]string // job to keeper, empty for an ordinary destination
-	moving  map[string]bool
+	store     *Store
+	stage     string
+	log       *slog.Logger
+	mu        sync.Mutex
+	capturing map[int64]bool   // run IDs owning live pause reservations
+	running   map[int64]string // job to keeper, empty for an ordinary destination
+	moving    map[string]bool
 	// Retention must reserve deletion atomically against new readers. A
 	// check-then-delete of a reference count still lets a restore race pruning.
 	artifactMu      sync.RWMutex
@@ -60,7 +61,7 @@ type Runner struct {
 func NewRunner(store *Store, stageDir string, log *slog.Logger) *Runner {
 	return &Runner{
 		store: store, stage: stageDir, log: log,
-		running: map[int64]string{}, moving: map[string]bool{}, made: time.Now(),
+		capturing: map[int64]bool{}, running: map[int64]string{}, moving: map[string]bool{}, made: time.Now(),
 	}
 }
 

@@ -32,18 +32,20 @@ func TestReadCoverageBindsTheLatestCheckToOneArchiveAndPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	read(run, true)
-	check.State = "failed"
-	for _, interrupted := range []bool{false, true} {
-		check.Interrupted = interrupted
-		if err := s.saveRestoreVerification(ctx, check); err != nil {
-			t.Fatal(err)
-		}
-		var evidence CoverageEvidence
-		if err := s.ReadCoverage(ctx, []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &evidence}}); err != nil {
-			t.Fatal(err)
-		}
-		if evidence.RestoreVerified || evidence.RestoreFailed == interrupted || evidence.RunID != run.ID {
-			t.Fatalf("interrupted %v, got %+v", interrupted, evidence)
+	for _, state := range []string{"failed", "cleanup_failed"} {
+		check.State = state
+		for _, interrupted := range []bool{false, true} {
+			check.Interrupted = interrupted
+			if err := s.saveRestoreVerification(ctx, check); err != nil {
+				t.Fatal(err)
+			}
+			var evidence CoverageEvidence
+			if err := s.ReadCoverage(ctx, []CoverageRequest{{Job: job, Paths: []string{source}, Evidence: &evidence}}); err != nil {
+				t.Fatal(err)
+			}
+			if evidence.RestoreVerified || evidence.RestoreFailed == interrupted || evidence.RunID != run.ID {
+				t.Fatalf("interrupted %v, got %+v", interrupted, evidence)
+			}
 		}
 	}
 	check.State, check.Interrupted = "passed", false
@@ -133,7 +135,7 @@ func TestReadCoverageUsesOnlyRetainedLocalEvidenceForEachResource(t *testing.T) 
 func TestReadCoverageRequiresTheRecordedNativeDump(t *testing.T) {
 	dumper := &fakeDumper{
 		content:   map[int64]string{7: "shop rows"},
-		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop"}},
+		described: map[int64]DatabaseDescription{7: {ID: 7, Name: "shop", Driver: "postgres", Database: "shop", SourceDigest: "shop-server"}},
 	}
 	s, runner, job := dumpFixture(t, dumper, []int64{7})
 	run, err := runner.Execute(t.Context(), job.ID, "test")
@@ -141,14 +143,16 @@ func TestReadCoverageRequiresTheRecordedNativeDump(t *testing.T) {
 		t.Fatalf("dump: %+v %v", run, err)
 	}
 	job.DatabaseDumps = append(job.DatabaseDumps, 9)
-	var dumped, added CoverageEvidence
+	var dumped, added, retargeted, unknown CoverageEvidence
 	if err := s.ReadCoverage(t.Context(), []CoverageRequest{
-		{Job: job, ConnectionID: 7, Evidence: &dumped},
+		{Job: job, ConnectionID: 7, SourceDigest: "shop-server", Evidence: &dumped},
+		{Job: job, ConnectionID: 7, SourceDigest: "other-server", Evidence: &retargeted},
+		{Job: job, ConnectionID: 7, Evidence: &unknown},
 		{Job: job, ConnectionID: 9, Paths: job.Sources, Evidence: &added},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if dumped.RunID != run.ID || added.RunID != 0 {
+	if dumped.RunID != run.ID || added.RunID != 0 || retargeted.RunID != 0 || unknown.RunID != 0 {
 		t.Fatalf("dumped %+v, added %+v", dumped, added)
 	}
 }

@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,12 +21,19 @@ type backupDatabaseDumper struct {
 	server *Server
 }
 
+// Bind evidence to the parsed endpoint. Never store a DSN or make a
+// credential change or a new label invalidate an otherwise identical dump.
+func backupDatabaseSource(conn *dbConnection) string {
+	endpoint, _ := json.Marshal([]string{string(conn.Driver), conn.Host, conn.Port, conn.Database})
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(endpoint))
+}
+
 func (d *backupDatabaseDumper) DescribeDatabase(ctx context.Context, id int64) (backups.DatabaseDescription, error) {
 	conn, dsn, err := d.server.dbConnRow(ctx, id)
 	if err != nil {
 		return backups.DatabaseDescription{}, errors.New("database connection was not found")
 	}
-	return backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: connectionDatabase(conn, dsn)}, nil
+	return backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: connectionDatabase(conn, dsn), SourceDigest: backupDatabaseSource(conn)}, nil
 }
 
 // connectionDatabase is the database a dump of the connection takes: the one
@@ -52,7 +61,7 @@ func (d *backupDatabaseDumper) DumpDatabase(ctx context.Context, id int64, direc
 		method = "built-in dump"
 	}
 	return backups.DatabaseDumpResult{
-		Description: backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: result.Database},
+		Description: backups.DatabaseDescription{ID: conn.ID, Name: conn.Name, Driver: string(conn.Driver), Database: result.Database, SourceDigest: backupDatabaseSource(conn)},
 		Path:        result.Path, Method: method,
 	}, nil
 }

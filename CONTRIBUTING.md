@@ -83,7 +83,7 @@ never into `docs/audits/`.
   `JD_TEST_CHANGED_PLAN=1` prints the picking alone).
   The local browser test selector reads the frontend TypeScript imports once per diff and follows
   them back to the pages that use each changed file. Run `python3 scripts/test_test_changed.py`
-  to check selection, including relative imports, cycles and changes that reach several sections.
+  to check selection, including relative imports, literal dynamic imports, cycles and changes across sections.
   A new worktree has no `tsconfig.tsbuildinfo`, and a cold type-check is three minutes and 2.4 GB, so
   the script starts it from the copy the last passing check left in the git directory the clone's
   worktrees share (`jd-cache/`). Do not

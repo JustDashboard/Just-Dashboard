@@ -29,12 +29,12 @@ func (r *Runner) resumeContainer(ctx context.Context, p containerPause, capturin
 			note = "the container no longer exists"
 		case err != nil:
 			return err
-		case current.ID != p.id || current.StartedAt != p.started:
-			note = "the original container is no longer running"
 		case !current.Paused:
 			note = "the container is no longer paused"
 		case p.confirmed == 0:
 			return errors.New("Docker's pause was not confirmed. Check who paused this container and resume it manually only if appropriate")
+		case current.ID != p.id || current.StartedAt != p.started:
+			note = "the original container is no longer running"
 		default:
 			err := r.pauser.UnpauseContainer(ctx, p.id, time.Unix(0, p.confirmed))
 			r.pauser.RecordContainerAction(ctx, p.runID, p.id, "unpause", err)
@@ -78,16 +78,13 @@ func (r *Runner) RetryContainerResumes(ctx context.Context) {
 	}
 }
 
-// The run's final write can fail in the same outage as cleanup. Only
-// a worker still holding its job can own a live capture. Take the snapshot
-// under the same lock as job admission and release, then let unrelated
-// jobs proceed while we wait for Docker. A deleted job still owes cleanup.
+// Only the run taking a snapshot owns its reservations. A newer run of
+// that job might be waiting for an older run to resume a database writer.
 func (r *Runner) pendingPauses(ctx context.Context) ([]containerPause, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	rows, err := r.store.st.DB.QueryContext(ctx, `SELECT p.run_id,p.container_id,p.name,p.started_at,p.confirmed_ns,
-		coalesce(r.job_id,0) FROM backup_container_pauses p LEFT JOIN backup_runs r ON r.id=p.run_id
-		ORDER BY p.run_id,p.container_id`)
+	rows, err := r.store.st.DB.QueryContext(ctx, `SELECT run_id,container_id,name,started_at,confirmed_ns
+		FROM backup_container_pauses ORDER BY run_id,container_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -95,11 +92,10 @@ func (r *Runner) pendingPauses(ctx context.Context) ([]containerPause, error) {
 	var pending []containerPause
 	for rows.Next() {
 		var p containerPause
-		var jobID int64
-		if err := rows.Scan(&p.runID, &p.id, &p.name, &p.started, &p.confirmed, &jobID); err != nil {
+		if err := rows.Scan(&p.runID, &p.id, &p.name, &p.started, &p.confirmed); err != nil {
 			return nil, err
 		}
-		if _, active := r.running[jobID]; !active {
+		if !r.capturing[p.runID] {
 			pending = append(pending, p)
 		}
 	}

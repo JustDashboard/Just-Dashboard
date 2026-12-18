@@ -26,10 +26,11 @@ import (
 // DatabaseDescription is what the owner says about a connection when a job is
 // saved: enough to validate and to label the dump, never a credential.
 type DatabaseDescription struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Driver   string `json:"driver"`
-	Database string `json:"database"`
+	SourceDigest string `json:"sourceDigest,omitempty"`
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	Driver       string `json:"driver"`
+	Database     string `json:"database"`
 }
 
 // DatabaseDumpResult is one captured dump inside a run's staging directory.
@@ -62,6 +63,7 @@ func (s *Store) WithDatabaseValidator(describe func(context.Context, int64) (Dat
 
 // DatabaseDump is the manifest evidence for one captured dump.
 type DatabaseDump struct {
+	SourceDigest string `json:"sourceDigest,omitempty"`
 	ConnectionID int64  `json:"connectionId"`
 	Name         string `json:"name"`
 	Driver       string `json:"driver"`
@@ -159,7 +161,7 @@ func (r *Runner) prepareDatabaseDumps(ctx context.Context, job *Job, stage strin
 		extras = append(extras, archiveExtra{path: result.Path, archivePath: archivePath})
 		evidence = append(evidence, DatabaseDump{
 			ConnectionID: id, Name: result.Description.Name, Driver: result.Description.Driver,
-			Database: result.Description.Database, Method: result.Method, File: file,
+			Database: result.Description.Database, SourceDigest: result.Description.SourceDigest, Method: result.Method, File: file,
 			ArchivePath: archivePath, Digest: digest, Bytes: info.Size(),
 		})
 		fmt.Fprintf(logBuf, "dumped database %s (%s, %s) with %s: %d bytes\n", result.Description.Name, result.Description.Driver, result.Description.Database, result.Method, info.Size())

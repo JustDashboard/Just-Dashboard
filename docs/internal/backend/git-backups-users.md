@@ -334,8 +334,10 @@ container running and says so (`backups.ErrOwnContainer`).
 `Runner.withPausedContainers` resolves each name or prefix to a full Docker ID and records that
 ID, the container's `StartedAt`, the requested name and the run ID in `backup_container_pauses`
 before asking Docker to pause. The ID is unique across jobs. A second run naming the same writer
-fails even if it already looks paused. Multiple references in one job count once. Only a successful
-Docker reply sets `confirmed_ns` and adds that reference to the manifest's `pausedContainers`.
+fails even if it already looks paused. Multiple references in one job count once. The adapter checks the
+writer's lifetime again just before the pause request and the runner checks after Docker replies.
+A successful reply, a single pause event for that exact ID and a matching paused lifetime let the
+worker save the event's timestamp as `confirmed_ns` and add the name to `pausedContainers`.
 An intent alone never authorizes a resume. If confirmation cannot be written, the worker uses the
 reply it holds to unwind immediately and fails the run. If the process dies between request and
 confirmation or loses Docker's reply, a still-paused container needs an operator check. The run log
@@ -345,13 +347,15 @@ Each pause has its own deferred cleanup and timeout independent of the walk's ca
 when a later pause or the walk panics. A failed resume or a pause lost during the walk fails the run
 before publication. The Docker adapter audits `backup.container.pause` and `backup.container.unpause`
 against the full ID with the run ID in the detail. Startup marks interrupted runs failed and checks
-outstanding pauses before scheduling. The supervised retry checks again every minute. It skips jobs
-the runner still holds, so a failed write that left the run marked `running` cannot prevent cleanup.
+outstanding pauses before scheduling. The supervised retry checks again every minute. It skips only
+the run IDs still capturing or unwinding. A later run of the same job can be waiting for the very
+database writer an earlier run still needs to resume.
 It records the outcome on the original run without promoting it to success. Deleting the job
 does not erase a pending resume. Neither recovery nor ordinary cleanup follows a reused name, starts
 a stopped container or resumes a different start of the same container. A later pause or unpause in
-Docker's recent event history also invalidates a claim. Docker's history is bounded and its unpause
-operation has no conditional token, so avoid changing a writer's pause while a backup owns it.
+Docker's recent event history invalidates a claim. If Docker has lost the original event and there
+is no evidence that the pause ended, the reservation stays for manual review. Docker has no
+conditional unpause operation. Avoid changing a writer's pause while a backup owns it.
 
 From `backend/`, `JD_DEPLOY_LIVE=1 go test ./internal/api -run '^TestLiveBackupContainerResumeAfterInterruption$' -count=1`
 checks the daemon's event window using an isolated Alpine container. It exercises a complete capture,
@@ -467,16 +471,21 @@ appear in the list. `protected` requires at least one current backup on an activ
   job's resources against each immutable manifest. A run must have an artifact and
   a complete manifest with a valid digest. Every file path must be under a recorded unfiltered
   source (`Manifest.Covers`). Native dumps are separate from the file walk and must name the connection
-  and a valid dump (`Manifest.CoversDatabase`). An edit cannot lend an earlier run a new path or dump.
+  and a valid dump (`Manifest.CoversDatabase`). The dump's `sourceDigest` must match the SHA-256
+  of the parsed driver, host, port and database. Labels and credentials are excluded. A legacy
+  dump remains restorable but cannot establish the current endpoint's coverage. Bind volume
+  paths are resolved with `Store.ResolveSource` so a job taking only a symlink cannot claim its target.
   The report uses stored evidence only. The deployment gate separately checks the archive's bytes
   and entries, including whether a child of a recorded source existed at capture.
 - Each job has its own `state` and, where available, `runId` and `lastBackupAt` (the start of the newest
   matching run). `restoreVerified` requires that run's latest test to pass `RestoreVerification.Matches`
   against the current recovery plan, including cleanup. A newer untested archive has no such mark.
-  A matching failed test (`restoreFailed`) retains the archive time and puts the job in
+  A matching failed test or failed cleanup (`restoreFailed`) retains the archive time and puts the job in
   `restore_failed`. A test that could not run gives no verdict.
 - A successful scheduled copy is `backed_up` or `verified` until the next firing on the server clock
-  (`NextScheduled`). A missed firing is `overdue`, or `running` while a backup is in progress. For a
+  (`NextScheduled`). A job without a matching installed cron revision reads `schedule_pending`.
+  The installed entry's previous firing also catches a missed `@every` dispatch after a manual copy.
+  A missed firing is `overdue`, or `running` while a backup is in progress. For a
   job with no success at all the first firing follows creation. A job with successes only for other
   data stays `configured` until there is evidence for this resource. A failed latest attempt reads
   `failed` even when a previous copy remains. `filtered`, `invalid_schedule`, `manual` and `paused`

@@ -24,6 +24,7 @@ type CoverageRequest struct {
 	Job          *Job
 	Paths        []string
 	ConnectionID int64
+	SourceDigest string
 	Evidence     *CoverageEvidence
 }
 
@@ -33,7 +34,8 @@ func (q CoverageRequest) covered(m *Manifest) bool {
 			return false
 		}
 		for _, dump := range m.DatabaseDumps {
-			if dump.ConnectionID == q.ConnectionID && dump.ArchivePath != "" && validSHA256(dump.Digest) {
+			if dump.ConnectionID == q.ConnectionID && q.SourceDigest != "" && dump.SourceDigest == q.SourceDigest &&
+				dump.ArchivePath != "" && validSHA256(dump.Digest) {
 				return true
 			}
 		}
@@ -97,7 +99,7 @@ func (s *Store) ReadCoverage(ctx context.Context, requests []CoverageRequest) er
 			evidence.RestoreVerified = test.Matches(&run, plan)
 			// A failed check has no passing canary. Still bind the failure to
 			// this run and plan, and never call an interrupted test a verdict.
-			evidence.RestoreFailed = test.State == "failed" && test.RunID == run.ID &&
+			evidence.RestoreFailed = (test.State == "failed" || test.State == "cleanup_failed") && test.RunID == run.ID &&
 				test.ArtifactDigest == run.Manifest.ArtifactDigest && test.ManifestDigest == recoveryDigest(run.Manifest) &&
 				test.PlanDigest == plan.Digest() && test.SchemaVersion == plan.SchemaVersion
 		}

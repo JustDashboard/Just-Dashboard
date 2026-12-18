@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
@@ -50,11 +51,17 @@ func TestBackupCoverageKeepsEachJobsOwnTimeAndStatus(t *testing.T) {
 		id, _ := result.LastInsertId()
 		return id
 	}
+	installed := true
 	read := func(when time.Time, want *backups.Job, state string, runID int64, current bool) backupResource {
 		t.Helper()
 		jobs, err := store.List(ctx)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if installed {
+			for _, j := range jobs {
+				j.NextRun = &when
+			}
 		}
 		resources := []backupResource{{Kind: "volume", Paths: []string{source}}}
 		if err := readBackupCoverage(ctx, store, resources, jobs, when); err != nil {
@@ -88,6 +95,9 @@ func TestBackupCoverageKeepsEachJobsOwnTimeAndStatus(t *testing.T) {
 	record(hourly, 10*time.Minute, source+"-before-edit", backups.StatusSuccess)
 	read(now, hourly, "configured", 0, false)
 	one := record(hourly, 5*time.Minute, source, backups.StatusSuccess)
+	installed = false
+	read(now, hourly, "schedule_pending", one, false)
+	installed = true
 	read(now, hourly, "backed_up", one, true)
 	read(now.Add(time.Hour), hourly, "overdue", one, false)
 	record(hourly, 4*time.Minute, source, backups.StatusFailed)
@@ -115,5 +125,61 @@ func TestBackupCoverageRequiresAllPathsAndHonoursSQLiteExclusions(t *testing.T) 
 		if res.Configured || len(res.CoveredBy) > 0 {
 			t.Fatalf("the configuration cannot take this resource: %+v", res)
 		}
+	}
+}
+
+func TestBackupCoverageResolvedBindVolume(t *testing.T) {
+	s := testServer(t)
+	dir := s.Cfg.FileRoots[0]
+	if err := os.MkdirAll(dir+"/srv", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir+"/data", 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := dir + "/srv/current"
+	if err := os.Symlink(dir+"/data", link); err != nil {
+		t.Fatal(err)
+	}
+	jobs := []*backups.Job{{ID: 1, Sources: []string{dir + "/srv"}}, {ID: 2, Sources: []string{dir + "/data"}}}
+	resources := []backupResource{{Kind: "volume", Paths: []string{link}}}
+	if err := readBackupCoverage(t.Context(), s.modules.backupStore, resources, jobs, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r := resources[0]
+	if len(r.CoveredBy) != 1 || r.CoveredBy[0].JobID != 2 || r.Paths[0] != link {
+		t.Fatalf("wrong bind source: %+v", r)
+	}
+}
+
+func TestBackupCoverageDatabaseIdentity(t *testing.T) {
+	conn := dbConnection{Name: "shop", Driver: "postgres", Host: "first", Port: "5432", Database: "shop", User: "owner"}
+	digest := backupDatabaseSource(&conn)
+	conn.Name, conn.User = "another label", "another user"
+	if digest != backupDatabaseSource(&conn) {
+		t.Fatal("labels and credentials changed identity")
+	}
+	for _, field := range []*string{&conn.Host, &conn.Port, &conn.Database} {
+		saved := *field
+		*field = "changed"
+		if backupDatabaseSource(&conn) == digest {
+			t.Fatalf("target edit reused proof: %+v", conn)
+		}
+		*field = saved
+	}
+}
+
+func TestBackupCoverageManualRunDoesNotMoveCronInterval(t *testing.T) {
+	now := time.Now().UTC()
+	next, last := now.Add(30*time.Minute), now.Add(-45*time.Minute)
+	job := &backups.Job{Schedule: "@every 1h", Enabled: true, NextRun: &next, LastFired: now.Add(-30 * time.Minute)}
+	c := backupCoverer{job: job, Enabled: true}
+	c.LastBackupAt = &last
+	if state := c.state(now); state != "overdue" {
+		t.Fatalf("missed interval: %s", state)
+	}
+	job.LastFired = last.Add(-time.Second)
+	if state := c.state(now); state != "backed_up" {
+		t.Fatalf("recent archive: %s", state)
 	}
 }

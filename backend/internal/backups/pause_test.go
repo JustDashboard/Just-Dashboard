@@ -60,18 +60,18 @@ func (d *pauseEngine) setPaused(id string, paused bool) {
 	d.state[id] = v
 }
 
-func (d *pauseEngine) PauseContainer(ctx context.Context, id string) error {
+func (d *pauseEngine) PauseContainer(ctx context.Context, id, started string) (time.Time, error) {
 	d.pauses = append(d.pauses, id)
 	if !d.state[id].Running || d.state[id].Paused {
-		return errors.New("attempted to pause by name or pause a quiet container")
+		return time.Time{}, errors.New("attempted to pause by name or pause a quiet container")
 	}
 	if d.onPause != nil {
 		if err := d.onPause(id); err != nil {
-			return err
+			return time.Time{}, err
 		}
 	}
 	d.setPaused(id, true)
-	return ctx.Err()
+	return time.Now(), ctx.Err()
 }
 
 func (d *pauseEngine) UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error {
@@ -369,6 +369,8 @@ func TestBackupPauseFailedResumeSurvivesAndRetries(t *testing.T) {
 			d.onResume = nil
 			d.resumes = nil
 			switch state {
+			case "still paused":
+				r.running[job.ID] = "" // A later run is waiting for the database.
 			case "deleted job":
 				if err := s.Delete(t.Context(), job.ID); err != nil {
 					t.Fatal(err)
@@ -497,4 +499,22 @@ func TestBackupPauseLostDuringCapture(t *testing.T) {
 		t.Fatalf("published evidence of an interrupted pause: %+v %v", run, err)
 	}
 	checkPending(t, s, 0)
+}
+
+func TestBackupPauseRestartDuringRequest(t *testing.T) {
+	s, d := saveCheckStore(t), newPauseEngine()
+	job := pauseJob(t, s, "restart", "web")
+	r := pauseRunner(t, s, d)
+	d.onPause = func(id string) error {
+		d.state[id] = PauseTarget{ID: id, Running: true, StartedAt: "different writer"}
+		return nil
+	}
+	run, err := r.Execute(t.Context(), job.ID, "manual")
+	if err != nil || run.Status != StatusFailed || !strings.Contains(run.Log, "manually") || run.Artifact != "" || len(run.Manifest.PausedContainers) > 0 {
+		t.Fatalf("unverified capture: %+v %v", run, err)
+	}
+	if err := r.recoverPauses(t.Context()); err == nil || !d.state[webID].Paused || len(d.resumes) > 0 {
+		t.Fatalf("lost uncertain pause: %v", err)
+	}
+	checkPending(t, s, 1)
 }

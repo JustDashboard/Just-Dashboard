@@ -143,6 +143,11 @@ class SectionSelectionTest(unittest.TestCase):
             paths[0] + "\t" + data, paths[0] + "\t" + query, paths[1] + "\t" + query,
         ])
 
+    def test_a_literal_dynamic_import_reaches_the_page_loading_it(self):
+        page = "frontend/src/app/(dashboard)/databases/page.tsx"
+        (self.root / page).write_text('const load = () => import("@/components/database/kit/values")\n')
+        self.assertIn(page, self.kept("components/database/kit/values.ts"))
+
     def test_a_section_module_the_shell_reads_keeps_its_own_pages(self):
         self.assertEqual(
             self.kept("components/database/engine.ts"),

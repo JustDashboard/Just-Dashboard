@@ -266,6 +266,7 @@ func (s *Server) handleBackupResources(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return httpx.Internal(err)
 	}
+	s.modules.backupSched.SetNextRuns(jobs...)
 	// Discovery walks the Git roots and asks Docker; a slow host must not
 	// hold the page for longer than it takes to read the answer.
 	ctx, cancel := timeoutCtx(r, 20*time.Second)
