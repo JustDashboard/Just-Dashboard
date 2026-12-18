@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -280,10 +281,10 @@ func (s *Service) Report(ctx context.Context, freshness Freshness) Report {
 // their install.
 const locationTTL = 2 * time.Minute
 
-// Project identifies this dashboard's Compose project independently of
-// whether the checkout can be used for an update. Empty means unknown.
-func (s *Service) Project(ctx context.Context) string {
-	return s.discovery(ctx).project
+// ProtectsProject keeps a possible dashboard off the tailnet even when its
+// checkout cannot be used for an update or two backends look alike.
+func (s *Service) ProtectsProject(ctx context.Context, project string) bool {
+	return project != "" && slices.Contains(s.discovery(ctx).projects, project)
 }
 
 // Location is the checkout for updates, reconfiguration and uninstall.

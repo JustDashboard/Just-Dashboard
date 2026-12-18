@@ -85,17 +85,25 @@ func Locate(ctx context.Context, explicitDir, dataDir string, list Lister) (*Loc
 // The running project is known even when the checkout is missing. A valid
 // checkout can in turn need ownership repair even when it uses overrides.
 type installation struct {
-	project       string
+	projects      []string
 	multipleFiles bool
 	checkout      func() (*Location, error)
 }
 
 func discover(ctx context.Context, explicitDir, dataDir string, list Lister) installation {
-	self := findSelf(ctx, dataDir, list)
 	var install installation
-	if self != nil {
-		install.project = self.Project
-		install.multipleFiles = len(self.ConfigFiles) > 1
+	var self *Sibling
+	if list != nil {
+		if all, err := list(ctx); err == nil {
+			candidates := selfCandidates(dataDir, all)
+			for _, c := range candidates {
+				install.projects = append(install.projects, c.Project)
+			}
+			if len(candidates) == 1 {
+				self = candidates[0]
+				install.multipleFiles = len(self.ConfigFiles) > 1
+			}
+		}
 	}
 	// Looking up a sibling needs only Docker's labels. Touch the filesystem
 	// only when a caller needs the checkout, once per cached discovery.
@@ -230,60 +238,65 @@ func isHex(s string) bool {
 	return true
 }
 
-// A manual install can still supply JD_UPDATE_DIR when findSelf has no match.
-func findSelf(ctx context.Context, dataDir string, list Lister) *Sibling {
-	if list == nil {
-		return nil
+// SelfContainer returns only an unambiguous match. A manual install can
+// still supply JD_UPDATE_DIR when discovery has no match.
+func SelfContainer(dataDir string, all []Sibling) *Sibling {
+	candidates := selfCandidates(dataDir, all)
+	if len(candidates) == 1 {
+		return candidates[0]
 	}
-	all, err := list(ctx)
-	if err != nil || len(all) == 0 {
-		return nil
-	}
-	return SelfContainer(dataDir, all)
+	return nil
 }
 
-// SelfContainer picks this dashboard's backend from a Docker listing, so an
-// operation on a sibling can identify both containers in the same listing.
-func SelfContainer(dataDir string, all []Sibling) *Sibling {
-	// The strongest signal available: a container bind-mounting *our* data
-	// directory is this dashboard, because that directory holds the database
-	// this process has open. Two dashboards on one host have two data
-	// directories, so this stays decisive where a service name would not.
-	if dataDir != "" {
-		want := filepath.Clean(dataDir)
-		var hits []Sibling
-		for _, c := range all {
-			for _, m := range c.Mounts {
-				if filepath.Clean(m.Destination) == want {
-					hits = append(hits, c)
-					break
-				}
-			}
-		}
-		if len(hits) == 1 {
-			return &hits[0]
-		}
-		// More than one is the compose project plus something else mounting
-		// the same path; fall through to the service-name rule rather than
-		// picking arbitrarily.
-		if len(hits) > 1 {
-			for i := range hits {
-				if hits[i].Service == "backend" {
-					return &hits[i]
-				}
-			}
-		}
-	}
-	var named []Sibling
-	for _, c := range all {
+func selfCandidates(dataDir string, all []Sibling) []*Sibling {
+	var mounted, backends, named []*Sibling
+	want := filepath.Clean(dataDir)
+	for i := range all {
+		c := &all[i]
 		if c.Service == "backend" && strings.Contains(c.Image, "just-dashboard") {
 			named = append(named, c)
 		}
+		for _, m := range c.Mounts {
+			if dataDir != "" && filepath.Clean(m.Destination) == want {
+				mounted = append(mounted, c)
+				if c.Service == "backend" {
+					backends = append(backends, c)
+				}
+				break
+			}
+		}
 	}
-	if len(named) == 1 {
-		return &named[0]
+	candidates := named
+	if len(mounted) == 1 {
+		return mounted
 	}
-	return nil
+	if len(backends) > 0 {
+		candidates = backends
+	}
+	// Two projects can mount different host stores at the same path inside
+	// their containers. Only Docker's own ID distinguishes them reliably.
+	if len(candidates) > 1 {
+		hostname, _ := os.Hostname()
+		return matchBackendID(candidates, hostname)
+	}
+	return candidates
+}
+
+func matchBackendID(candidates []*Sibling, hostname string) []*Sibling {
+	if isHex(hostname) {
+		var matches []*Sibling
+		for _, c := range candidates {
+			if strings.HasPrefix(c.ID, hostname) {
+				matches = append(matches, c)
+			}
+		}
+		if len(matches) == 1 {
+			return matches
+		}
+	}
+	// Protect every possible dashboard from sharing. No lifecycle action
+	// or proxy restart should use the order Docker happened to return.
+	return candidates
 }
 
 // visiblePath maps a host path to one this process can open, which is either

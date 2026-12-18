@@ -89,6 +89,27 @@ func TestLocateRefusesToGuessBetweenTwoInstalls(t *testing.T) {
 	}
 }
 
+func TestLocateDoesNotChooseTheFirstBackendWithTheSameMountDestination(t *testing.T) {
+	dir := "/var/lib/just-dashboard"
+	first := Sibling{Service: "backend", Project: "one", WorkDir: checkout(t), Mounts: []Mount{{Source: "/one", Destination: dir}}}
+	second := Sibling{Service: "backend", Project: "two", WorkDir: checkout(t), Mounts: []Mount{{Source: "/two", Destination: dir}}}
+	if self := SelfContainer(dir, []Sibling{first, second}); self != nil {
+		t.Fatalf("picked ambiguous backend %+v", self)
+	}
+	s := New(Options{DataDir: dir, List: lister(second, first)})
+	if loc, err := s.Location(t.Context()); loc != nil || err == nil {
+		t.Fatalf("accepted ambiguous checkout %+v, error %v", loc, err)
+	}
+	if !s.ProtectsProject(t.Context(), "one") || !s.ProtectsProject(t.Context(), "two") || s.ProtectsProject(t.Context(), "other") {
+		t.Fatal("did not protect exactly the two candidate projects")
+	}
+	first.ID, second.ID = strings.Repeat("a", 64), strings.Repeat("b", 64)
+	got := matchBackendID([]*Sibling{&first, &second}, second.ID[:12])
+	if len(got) != 1 || got[0] != &second {
+		t.Fatal("ignored Docker's default container hostname")
+	}
+}
+
 func TestLocateRefusesToDropComposeOverrides(t *testing.T) {
 	dir := checkout(t)
 	list := lister(Sibling{Name: "jd", Service: "backend", Image: "just-dashboard-backend:latest",
@@ -107,8 +128,8 @@ func TestProjectAndCheckoutSurviveComposeOverrides(t *testing.T) {
 		WorkDir: dir, ConfigFiles: []string{"docker-compose.yml", "override.yml"}})
 	for _, explicit := range []string{"", dir} {
 		s := New(Options{DataDir: t.TempDir(), UpdateDir: explicit, List: list})
-		if got := s.Project(t.Context()); got != "panel" {
-			t.Fatalf("explicit=%q project = %q", explicit, got)
+		if !s.ProtectsProject(t.Context(), "panel") {
+			t.Fatalf("explicit=%q lost project identity", explicit)
 		}
 		loc, err := s.discovery(t.Context()).checkout()
 		if err != nil || loc.Visible != dir {
@@ -127,8 +148,8 @@ func TestProjectSurvivesAnInvalidCheckout(t *testing.T) {
 	if loc, err := s.Location(t.Context()); err == nil || loc != nil {
 		t.Fatalf("accepted an invalid checkout: %+v, %v", loc, err)
 	}
-	if got := s.Project(t.Context()); got != "panel" {
-		t.Fatalf("project = %q, want panel even without a git checkout", got)
+	if !s.ProtectsProject(t.Context(), "panel") {
+		t.Fatal("lost project identity without a git checkout")
 	}
 }
 
