@@ -5,16 +5,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 )
 
-// ContainerPauser belongs to the Docker owner. Backups asks it to freeze the
-// containers a job names for exactly the archive step and to thaw them the
-// moment the archive is written, whatever happened in between.
+// PauseTarget describes one lifetime of one container. A name can move to
+// another ID, and a restart can give the same ID a different writer.
+type PauseTarget struct {
+	ID, StartedAt   string
+	Running, Paused bool
+}
+
+// Only inspection accepts a job's name or short ID. Neither mutation may
+// resolve that reference again.
 type ContainerPauser interface {
-	PauseContainer(ctx context.Context, nameOrID string) error
-	UnpauseContainer(ctx context.Context, nameOrID string) error
+	InspectForPause(ctx context.Context, ref string) (PauseTarget, error)
+	PauseContainer(ctx context.Context, id string) error
+	UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error
+	RecordContainerAction(ctx context.Context, runID int64, id, action string, err error)
 }
 
 func (r *Runner) WithContainerPauser(pauser ContainerPauser) *Runner {
@@ -22,83 +29,164 @@ func (r *Runner) WithContainerPauser(pauser ContainerPauser) *Runner {
 	return r
 }
 
-// ErrPauseUnavailable is returned when a job names containers to pause but
-// the runner has no Docker owner to pause them with. The run fails rather
-// than archiving a volume the job promised would be quiet.
 var ErrPauseUnavailable = errors.New("Docker is unavailable, so the containers this job pauses cannot be paused")
-
-// ErrOwnContainer is the pauser's answer for one of the dashboard's own
-// containers. Paused, the backend could not resume it, nor itself, and the
-// proxy would take the dashboard offline for the archive step; a run leaves
-// it running and says so. A save refuses to name one; a job saved before
-// that is what reaches here.
 var ErrOwnContainer = errors.New("it is one of the dashboard's own containers")
+var ErrContainerGone = errors.New("Docker has no container of that name")
+var ErrAlreadyPaused = errors.New("the container is already paused")
+var ErrContainerStopped = errors.New("the container is not running")
+var ErrPauseChanged = errors.New("the container's pause changed after the backup paused it")
 
-// pauseContainers freezes every container the job names and returns the
-// function that thaws them. A container that is not running needs no pause
-// and is logged as such; one that was already paused is left paused, because
-// whoever paused it expects to find it that way. Any other refusal fails the
-// run before a single byte is archived.
-func (r *Runner) pauseContainers(ctx context.Context, job *Job, logBuf io.Writer) (func(), error) {
-	if len(job.PauseContainers) == 0 {
-		return func() {}, nil
+type containerPause struct {
+	runID             int64
+	id, name, started string
+	// Zero is an intent, never authority to resume. Docker might have
+	// rejected the request because somebody paused the container first.
+	confirmed int64
+}
+
+// withPausedContainers installs cleanup before each mutation, including the
+// first. A failure or panic on the next pause must unwind earlier ones too.
+// Return to capture only after the last resume, before publication or upload.
+func (r *Runner) withPausedContainers(ctx context.Context, runID int64, names []string, manifest *Manifest, log io.Writer, walk func() error) (err error) {
+	if len(names) == 0 {
+		return walk()
 	}
 	if r.pauser == nil {
-		return nil, ErrPauseUnavailable
+		return ErrPauseUnavailable
 	}
-	var paused []string
-	resume := func() {
-		// The thaw must not inherit a cancelled context: a run that timed out
-		// mid-archive still has to hand the containers back.
-		thawCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer cancel()
-		for _, name := range paused {
-			if err := r.pauser.UnpauseContainer(thawCtx, name); err != nil {
-				fmt.Fprintf(logBuf, "WARNING: could not resume %s: %v\n", name, err)
-				r.log.Error("backup could not resume a paused container", "job", job.Name, "container", name, "err", err)
+	seen := make(map[string]bool)
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		target, inspectErr := r.pauser.InspectForPause(ctx, name)
+		if inspectErr != nil {
+			if logSkippedPause(log, name, inspectErr) {
 				continue
 			}
-			fmt.Fprintf(logBuf, "resumed %s\n", name)
+			return fmt.Errorf("inspect %s before pause: %w", name, inspectErr)
 		}
-	}
-	for _, name := range job.PauseContainers {
-		err := r.pauser.PauseContainer(ctx, name)
-		switch {
-		case err == nil:
-			paused = append(paused, name)
-			fmt.Fprintf(logBuf, "paused %s for the archive step\n", name)
-		case errors.Is(err, ErrOwnContainer):
-			fmt.Fprintf(logBuf, "left %s running: it is one of the dashboard's own containers\n", name)
-		case pauseGone(err):
-			// A renamed project leaves its old names behind; what is not
-			// there writes nothing the archive could catch half-done.
-			fmt.Fprintf(logBuf, "left %s out of the pause: Docker has no container of that name\n", name)
-		case pauseSkippable(err):
-			fmt.Fprintf(logBuf, "%s needs no pause: %s\n", name, pauseReason(err))
-		default:
-			resume()
-			return nil, fmt.Errorf("pause %s: %w", name, err)
+		if seen[target.ID] {
+			continue
 		}
+		seen[target.ID] = true
+		if !target.Running && !target.Paused {
+			fmt.Fprintf(log, "%s needs no pause: not running\n", name)
+			continue
+		}
+		if target.ID == "" || target.StartedAt == "" {
+			return fmt.Errorf("Docker did not identify the running container %s", name)
+		}
+		p := containerPause{runID: runID, id: target.ID, name: name, started: target.StartedAt}
+		if err := r.reservePause(ctx, p); err != nil {
+			return fmt.Errorf("pause %s: %w", name, err)
+		}
+		// Once a request might have reached Docker, even a panic needs
+		// inspection. No skipped target may leave a claim during the walk.
+		released := false
+		defer func() {
+			if released {
+				return
+			}
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			note, resumeErr := r.resumeContainer(cleanup, p, true)
+			fmt.Fprintln(log, note)
+			err = errors.Join(err, resumeErr)
+		}()
+
+		if pauseErr := r.takePause(ctx, &p, target.Paused); pauseErr != nil {
+			if !logSkippedPause(log, name, pauseErr) {
+				return fmt.Errorf("pause %s: %w", name, pauseErr)
+			}
+			released = true
+			returnCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			err := r.forgetPause(returnCtx, p)
+			cancel()
+			if err != nil {
+				return fmt.Errorf("release reservation for %s: %w", name, err)
+			}
+			continue
+		}
+		manifest.PausedContainers = append(manifest.PausedContainers, name)
+		fmt.Fprintf(log, "paused %s for the archive step (%s)\n", name, p.id)
 	}
-	return resume, nil
-}
-
-// pauseSkippable is Docker's way of saying the container is stopped or was
-// already paused — states in which the archive is already quiet.
-func pauseSkippable(err error) bool {
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "is not running") || strings.Contains(msg, "already paused")
-}
-
-// pauseGone is Docker's answer for a container it does not have.
-func pauseGone(err error) bool {
-	return strings.Contains(strings.ToLower(err.Error()), "no such container")
-}
-
-func pauseReason(err error) string {
-	msg := strings.ToLower(err.Error())
-	if strings.Contains(msg, "already paused") {
-		return "already paused"
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	return "not running"
+	return walk()
+}
+
+// A competing job must see an outstanding pause even when its first inspect
+// reported "already paused". The primary key also excludes failed cleanups.
+func (r *Runner) reservePause(ctx context.Context, p containerPause) error {
+	res, err := r.store.st.DB.ExecContext(ctx, `INSERT INTO backup_container_pauses
+		(container_id,run_id,name,started_at) VALUES(?,?,?,?) ON CONFLICT(container_id) DO NOTHING`,
+		p.id, p.runID, p.name, p.started)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return fmt.Errorf("another backup still holds container %s for capture or recovery, retry after it finishes", p.id)
+	}
+	return nil
+}
+
+func (r *Runner) takePause(ctx context.Context, p *containerPause, alreadyPaused bool) error {
+	if alreadyPaused {
+		// Another job could have finished between inspection and our
+		// reservation. Never rely on its now-expired pause.
+		current, err := r.pauser.InspectForPause(ctx, p.id)
+		if err != nil {
+			return err
+		}
+		if current.ID != p.id || current.StartedAt != p.started || !current.Paused {
+			return fmt.Errorf("the pause of %s ended before capture, retry the backup", p.name)
+		}
+		return ErrAlreadyPaused
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Once sent, cancelling the HTTP request cannot cancel Docker's pause.
+	// Give it time to answer, and record a success even if the run timed out.
+	pauseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	err := r.pauser.PauseContainer(pauseCtx, p.id)
+	defer r.pauser.RecordContainerAction(ctx, p.runID, p.id, "pause", err)
+	if err != nil {
+		return err
+	}
+	// Keep the in-memory proof even if SQLite fails. The deferred resume
+	// still owns this pause and no archive may begin without durable proof.
+	p.confirmed = time.Now().UnixNano()
+	writeCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer stop()
+	res, err := r.store.st.DB.ExecContext(writeCtx, `UPDATE backup_container_pauses SET confirmed_ns=?
+		WHERE container_id=? AND run_id=?`, p.confirmed, p.id, p.runID)
+	if err != nil {
+		return fmt.Errorf("record Docker's pause: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return errors.New("the backup's pause reservation was lost")
+	}
+	return nil
+}
+
+func logSkippedPause(log io.Writer, name string, err error) bool {
+	switch {
+	case errors.Is(err, ErrOwnContainer):
+		fmt.Fprintf(log, "left %s running: it is one of the dashboard's own containers\n", name)
+	case errors.Is(err, ErrContainerGone):
+		fmt.Fprintf(log, "left %s out of the pause: Docker has no container of that name\n", name)
+	case errors.Is(err, ErrAlreadyPaused):
+		fmt.Fprintf(log, "%s needs no pause: already paused\n", name)
+	case errors.Is(err, ErrContainerStopped):
+		fmt.Fprintf(log, "%s needs no pause: not running\n", name)
+	default:
+		return false
+	}
+	return true
 }

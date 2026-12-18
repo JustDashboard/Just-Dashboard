@@ -10,6 +10,9 @@ import (
 	"strings"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
@@ -21,11 +24,11 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/uninstall"
 )
 
-// backupContainerPauser is the Docker owner's side of a job's paused
-// containers: a pause and an unpause by name or id, nothing else. Backups
-// decides when; Docker decides how.
+// Backups owns each pause from Docker's acknowledgement until its release.
+// Only the initial inspection may use a mutable name or short ID.
 type backupContainerPauser struct {
 	docker *dockerx.Client
+	audit  *audit.Logger
 	// own answers whether a name is one of the dashboard's own containers
 	// (Server.dashboardsOwnContainers).
 	own func(context.Context) (func(string) (string, bool), error)
@@ -113,25 +116,56 @@ func (s *Server) refuseOwnContainerPause(ctx context.Context, names []string) er
 	return nil
 }
 
-// PauseContainer never pauses one of the dashboard's own containers, which a
-// job saved before the save refused them can still name: the run leaves it
-// running (backups.ErrOwnContainer). A Docker that cannot be listed refuses,
-// as the pause itself would.
-func (p *backupContainerPauser) PauseContainer(ctx context.Context, nameOrID string) error {
-	if p.own != nil {
-		own, err := p.own(ctx)
-		if err != nil {
-			return err
-		}
-		if _, isOwn := own(nameOrID); isOwn {
-			return backups.ErrOwnContainer
-		}
+func (p *backupContainerPauser) InspectForPause(ctx context.Context, ref string) (backups.PauseTarget, error) {
+	state, err := p.docker.InspectPause(ctx, ref)
+	if cerrdefs.IsNotFound(err) {
+		return backups.PauseTarget{}, backups.ErrContainerGone
 	}
-	return p.docker.Lifecycle(ctx, nameOrID, dockerx.ActionPause, nil)
+	return backups.PauseTarget(state), err
 }
 
-func (p *backupContainerPauser) UnpauseContainer(ctx context.Context, nameOrID string) error {
-	return p.docker.Lifecycle(ctx, nameOrID, dockerx.ActionUnpause, nil)
+// Check ownership by the same ID that will be paused. A job saved before
+// the save check was introduced can still name the dashboard.
+func (p *backupContainerPauser) PauseContainer(ctx context.Context, id string) error {
+	own, err := p.own(ctx)
+	if err != nil {
+		return err
+	}
+	if _, isOwn := own(id); isOwn {
+		return backups.ErrOwnContainer
+	}
+	err = p.docker.Lifecycle(ctx, id, dockerx.ActionPause, nil)
+	switch {
+	case cerrdefs.IsNotFound(err):
+		return backups.ErrContainerGone
+	case cerrdefs.IsConflict(err):
+		// The state can change between inspect and pause. Only an
+		// explicit refusal by Docker establishes that we own nothing.
+		msg := strings.ToLower(err.Error())
+		if strings.Contains(msg, "already paused") {
+			return backups.ErrAlreadyPaused
+		}
+		if strings.Contains(msg, "is not running") {
+			return backups.ErrContainerStopped
+		}
+	}
+	return err
+}
+
+func (p *backupContainerPauser) UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error {
+	changed, err := p.docker.PauseChanged(ctx, id, confirmed)
+	if err != nil {
+		return err
+	}
+	if changed {
+		return backups.ErrPauseChanged
+	}
+	return p.docker.Lifecycle(ctx, id, dockerx.ActionUnpause, nil)
+}
+
+func (p *backupContainerPauser) RecordContainerAction(ctx context.Context, runID int64, id, action string, err error) {
+	p.audit.Record(ctx, audit.Entry{Actor: "system", Action: "backup.container." + action, Target: id, Success: err == nil,
+		Detail: audit.Detail(map[string]any{"runId": runID})})
 }
 
 // backupResource is one thing on this server the dashboard already knows

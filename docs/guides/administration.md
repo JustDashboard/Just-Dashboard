@@ -333,6 +333,19 @@ Either way, databases the dashboard created, proxy sites, firewall rules, WireGu
 settings are left as they are, and so is the checkout. The page follows the uninstall until the
 dashboard stops; the whole transcript is in `/var/log/just-dashboard-uninstall.log`.
 
+## When a backup pauses containers
+
+A backup can briefly pause a container while copying its files. The dashboard leaves a container
+you had already paused alone. A second job needing the same container fails if the first still has
+it paused. Let the first job finish before retrying. Avoid changing the pause yourself during a run.
+
+If the backend restarts, it checks the original container by its full Docker ID. A failed resume
+appears in the run log and the dashboard retries every minute. If the dashboard lost Docker's
+reply to a pause request, it cannot tell who paused the container and leaves it paused. Check the
+ID in the run log against Docker and check with anyone else who uses the server. Resume it manually
+only if it should be running. The dashboard clears the outstanding check when it sees that the
+pause has ended. Run the backup again to get a complete archive.
+
 ## Backing it up
 
 The dashboard's own state is a SQLite database in `JD_DATA_DIR` (`/var/lib/just-dashboard`). Back up

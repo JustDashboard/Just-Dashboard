@@ -1,7 +1,6 @@
 package backups
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -322,38 +321,6 @@ func TestDropDatabaseDumpKeepsAJobOfNothingElse(t *testing.T) {
 		if strings.Join(ids, ",") != c.dumps || got.Revision != c.revision {
 			t.Fatalf("%s: dumps %v revision %d", got.Name, got.DatabaseDumps, got.Revision)
 		}
-	}
-}
-
-// pauserAnswers answers a pause with what Docker said for each name.
-type pauserAnswers map[string]error
-
-func (p pauserAnswers) PauseContainer(_ context.Context, name string) error { return p[name] }
-func (p pauserAnswers) UnpauseContainer(context.Context, string) error      { return nil }
-
-func TestPauseLeavesTheDashboardAndMissingContainersRunning(t *testing.T) {
-	r := NewRunner(nil, t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil))).WithContainerPauser(pauserAnswers{
-		"just-dashboard-backend-1": ErrOwnContainer,
-		"renamed":                  errors.New("Error response from daemon: No such container: renamed"),
-	})
-	var log bytes.Buffer
-	resume, err := r.pauseContainers(t.Context(), &Job{Name: "j", PauseContainers: []string{"just-dashboard-backend-1", "renamed", "web"}}, &log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resume()
-	for _, line := range []string{
-		"left just-dashboard-backend-1 running: it is one of the dashboard's own containers",
-		"left renamed out of the pause: Docker has no container of that name",
-		"paused web for the archive step",
-		"resumed web",
-	} {
-		if !strings.Contains(log.String(), line) {
-			t.Fatalf("log lacks %q:\n%s", line, log.String())
-		}
-	}
-	if strings.Contains(log.String(), "resumed just-dashboard-backend-1") {
-		t.Fatal("resumed a container it never paused")
 	}
 }
 

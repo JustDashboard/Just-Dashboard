@@ -668,6 +668,16 @@ CREATE TABLE IF NOT EXISTS backup_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_backup_runs_job ON backup_runs(job_id, started_at DESC);
 
+-- A job, its definition and even its run history may go away while
+-- Docker is down. None of those may erase a container we owe a resume.
+CREATE TABLE IF NOT EXISTS backup_container_pauses (
+  container_id TEXT PRIMARY KEY,
+  run_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  confirmed_ns INTEGER NOT NULL DEFAULT 0
+);
+
 -- Survives run retention and partner removal. An interrupted reservation
 -- cannot be reused for different bytes, even after command outbox expiry.
 CREATE TABLE IF NOT EXISTS backup_move_archives (

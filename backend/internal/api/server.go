@@ -284,10 +284,14 @@ func (s *Server) Start(ctx context.Context) error {
 	if err := s.modules.captures.Start(ctx); err != nil {
 		s.Log.Warn("durable packet captures are unavailable", "err", err)
 	}
-	cleanupCtx, cleanupCancel := context.WithTimeout(ctx, 30*time.Second)
-	if err := s.modules.backupRunner.RecoverInterruptedRuns(cleanupCtx); err != nil {
+	pauseCtx, pauseCancel := context.WithTimeout(ctx, 30*time.Second)
+	if err := s.modules.backupRunner.RecoverInterruptedRuns(pauseCtx); err != nil {
 		s.Log.Warn("interrupted backup runs could not be recovered", "err", err)
 	}
+	pauseCancel()
+	s.keep(background, "backup container recovery", s.modules.backupRunner.RetryContainerResumes)
+
+	cleanupCtx, cleanupCancel := context.WithTimeout(ctx, 30*time.Second)
 	if err := s.modules.backupRunner.RecoverRestoreChecks(cleanupCtx); err != nil {
 		s.Log.Warn("backup restore verification cleanup needs attention", "err", err)
 	}

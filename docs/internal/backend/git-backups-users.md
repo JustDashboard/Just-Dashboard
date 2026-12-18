@@ -316,22 +316,42 @@ that jobs saved before they existed are covered too: every Files Trash (`.jd-tra
 filesystem), and in the data directory the name index, the thumbnails and the records of unfinished
 uploads (`Runner.WithDisposable`, `Server.disposableDataDirs`). The run's log says what it left out. A
 job that names one of them as a source still archives it. `file-versions` is history rather than a
-cache and is archived. Database dumps are taken first, while the engines can
-still answer; then the job's containers are paused through `ContainerPauser` (the Docker owner's
-`Lifecycle` pause/unpause, wired in `modules.go`) for exactly the filesystem walk, and resumed with a
-context that cannot be cancelled, whatever the walk did. A stopped container needs no pause and is
-logged as skipped; one already paused is left paused; a container Docker no longer has ("No such
-container", after a project is renamed) is left out with a line in the log; any other refusal fails the run
-before a byte is archived, and a job naming containers with no Docker owner fails with `ErrPauseUnavailable`
-rather than archiving a volume it promised would be quiet. The dashboard's own containers are never paused:
+cache and is archived. B2 uses the same client with its endpoint and path-style addressing. Run logs
+are bounded before persistence.
+
+Database dumps come first while the engines can still answer. The pause covers only the filesystem
+walk. A stopped, already paused or missing container is logged and skipped. Other refusals fail the
+run before capture starts, including an unavailable Docker owner (`ErrPauseUnavailable`).
+The dashboard's own containers are never paused:
 the backend could not resume them or itself, and a paused proxy takes the dashboard offline. "Own" is what
 the stack routes call the dashboard's (`dashboardsOwnProjects`) plus the container mounting the data
 directory (`Server.dashboardsOwnContainers`, resolving a name or id as Docker does). A create or edit that
 names one is refused ("… is one of the dashboard's own containers; pausing it would stop the dashboard that
 has to resume it."), asking Docker only when the job pauses anything, so a job that pauses nothing saves
 while Docker is down and one that does is refused then. A run of a job saved before that leaves the
-container running and says so (`backups.ErrOwnContainer`). The manifest records `pausedContainers`. B2 uses the same client with its endpoint and path-style addressing. Run logs are
-bounded before persistence.
+container running and says so (`backups.ErrOwnContainer`).
+
+`Runner.withPausedContainers` resolves each name or prefix to a full Docker ID and records that
+ID, the container's `StartedAt`, the requested name and the run ID in `backup_container_pauses`
+before asking Docker to pause. The ID is unique across jobs. A second run naming the same writer
+fails even if it already looks paused. Multiple references in one job count once. Only a successful
+Docker reply sets `confirmed_ns` and adds that reference to the manifest's `pausedContainers`.
+An intent alone never authorizes a resume. If confirmation cannot be written, the worker uses the
+reply it holds to unwind immediately and fails the run. If the process dies between request and
+confirmation or loses Docker's reply, a still-paused container needs an operator check. The run log
+names the ID. Releasing it manually, if appropriate, lets the next check retire the reservation.
+
+Each pause has its own deferred cleanup and timeout independent of the walk's cancellation, including
+when a later pause or the walk panics. A failed resume or a pause lost during the walk fails the run
+before publication. The Docker adapter audits `backup.container.pause` and `backup.container.unpause`
+against the full ID with the run ID in the detail. Startup marks interrupted runs failed and checks
+outstanding pauses before scheduling. The supervised retry checks again every minute. It skips jobs
+the runner still holds, so a failed write that left the run marked `running` cannot prevent cleanup.
+It records the outcome on the original run without promoting it to success. Deleting the job
+does not erase a pending resume. Neither recovery nor ordinary cleanup follows a reused name, starts
+a stopped container or resumes a different start of the same container. A later pause or unpause in
+Docker's recent event history also invalidates a claim. Docker's history is bounded and its unpause
+operation has no conditional token, so avoid changing a writer's pause while a backup owns it.
 
 New runs persist an immutable manifest of resolved sources, exclusions, destination and SHA-256 artifact
 digest, and since 0.8.2 its origin (this install's random identity, the host name, the job and the
