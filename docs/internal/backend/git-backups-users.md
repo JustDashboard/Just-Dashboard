@@ -353,8 +353,12 @@ database writer an earlier run still needs to resume.
 It records the outcome on the original run without promoting it to success. Deleting the job
 does not erase a pending resume. Neither recovery nor ordinary cleanup follows a reused name, starts
 a stopped container or resumes a different start of the same container. A later pause or unpause in
-Docker's recent event history invalidates a claim. If Docker has lost the original event and there
-is no evidence that the pause ended, the reservation stays for manual review. Docker has no
+Docker's recent event history invalidates a claim. Docker retains 256 events across all containers.
+During capture, `dockerx.PauseWatch` reads overlapping windows every five seconds and once more
+before resume. Each window must contain the previous checkpoint's exact timestamp, actor ID,
+type and action. Only a complete read advances that in-memory checkpoint. This allows a long
+backup to outlast the original event. After interruption only the persisted pause timestamp remains.
+A gap with no evidence that the pause ended keeps the reservation for operator review. Docker has no
 conditional unpause operation. Avoid changing a writer's pause while a backup owns it.
 
 From `backend/`, `JD_DEPLOY_LIVE=1 go test ./internal/api -run '^TestLiveBackupContainerResumeAfterInterruption$' -count=1`
@@ -472,7 +476,8 @@ appear in the list. `protected` requires at least one current backup on an activ
   a complete manifest with a valid digest. Every file path must be under a recorded unfiltered
   source (`Manifest.Covers`). Native dumps are separate from the file walk and must name the connection
   and a valid dump (`Manifest.CoversDatabase`). The dump's `sourceDigest` must match the SHA-256
-  of the parsed driver, host, port and database. Labels and credentials are excluded. A legacy
+  of the parsed driver, host, port and database. Oracle includes the username because it
+  selects the default schema. Labels and passwords are excluded. A legacy
   dump remains restorable but cannot establish the current endpoint's coverage. Bind volume
   paths are resolved with `Store.ResolveSource` so a job taking only a symlink cannot claim its target.
   The report uses stored evidence only. The deployment gate separately checks the archive's bytes

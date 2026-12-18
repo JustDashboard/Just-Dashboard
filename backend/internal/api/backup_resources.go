@@ -173,12 +173,24 @@ func (p *backupContainerPauser) PauseContainer(ctx context.Context, id, started 
 	return event, err
 }
 
-func (p *backupContainerPauser) UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error {
-	event, err := p.docker.PauseEvent(ctx, id, confirmed)
+func (p *backupContainerPauser) WatchPause(id string, confirmed time.Time) backups.PauseWatch {
+	return p.docker.WatchPause(id, confirmed)
+}
+
+func (p *backupContainerPauser) UnpauseContainer(ctx context.Context, id string, confirmed time.Time, watch backups.PauseWatch) error {
+	var unchanged bool
+	var err error
+	if watch != nil {
+		unchanged, err = watch.Unchanged(ctx)
+	} else {
+		var event time.Time
+		event, err = p.docker.PauseEvent(ctx, id, confirmed)
+		unchanged = event.Equal(confirmed)
+	}
 	if err != nil {
 		return err
 	}
-	if !event.Equal(confirmed) {
+	if !unchanged {
 		return backups.ErrPauseChanged
 	}
 	return p.docker.Lifecycle(ctx, id, dockerx.ActionUnpause, nil)

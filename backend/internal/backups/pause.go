@@ -20,8 +20,16 @@ type PauseTarget struct {
 type ContainerPauser interface {
 	InspectForPause(ctx context.Context, ref string) (PauseTarget, error)
 	PauseContainer(ctx context.Context, id, started string) (time.Time, error)
-	UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error
+	WatchPause(id string, confirmed time.Time) PauseWatch
+	UnpauseContainer(ctx context.Context, id string, confirmed time.Time, watch PauseWatch) error
 	RecordContainerAction(ctx context.Context, runID int64, id, action string, err error)
+}
+
+// PauseWatch is scoped to a live capture. Restart recovery has only the
+// durable event recorded when Docker acknowledged the pause.
+type PauseWatch interface {
+	Unchanged(context.Context) (bool, error)
+	Close()
 }
 
 func (r *Runner) WithContainerPauser(pauser ContainerPauser) *Runner {
@@ -42,6 +50,7 @@ type containerPause struct {
 	// Zero is an intent, never authority to resume. Docker might have
 	// rejected the request because somebody paused the container first.
 	confirmed int64
+	watch     PauseWatch
 }
 
 // withPausedContainers installs cleanup before each mutation, including the
@@ -96,6 +105,9 @@ func (r *Runner) withPausedContainers(ctx context.Context, runID int64, names []
 			if released {
 				return
 			}
+			if p.watch != nil {
+				defer p.watch.Close()
+			}
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 			defer cancel()
 			note, resumeErr := r.resumeContainer(cleanup, p, true)
@@ -116,6 +128,7 @@ func (r *Runner) withPausedContainers(ctx context.Context, runID int64, names []
 			}
 			continue
 		}
+		p.watch = r.pauser.WatchPause(p.id, time.Unix(0, p.confirmed))
 		manifest.PausedContainers = append(manifest.PausedContainers, name)
 		fmt.Fprintf(log, "paused %s for the archive step (%s)\n", name, p.id)
 	}

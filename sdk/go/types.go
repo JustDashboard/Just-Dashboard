@@ -206,6 +206,7 @@ type BackupJob struct {
 	DeepLink   string `json:"deepLink,omitempty"`
 	Detail     string `json:"detail,omitempty"`
 	Fresh      bool   `json:"fresh,omitempty"`
+	LastRunID  int64  `json:"lastRunId,omitempty"`
 	LastStatus string `json:"lastStatus,omitempty"`
 	Required   bool   `json:"required,omitempty"`
 	ResourceID string `json:"resourceId,omitempty"`

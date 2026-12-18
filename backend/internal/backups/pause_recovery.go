@@ -36,7 +36,7 @@ func (r *Runner) resumeContainer(ctx context.Context, p containerPause, capturin
 		case current.ID != p.id || current.StartedAt != p.started:
 			note = "the original container is no longer running"
 		default:
-			err := r.pauser.UnpauseContainer(ctx, p.id, time.Unix(0, p.confirmed))
+			err := r.pauser.UnpauseContainer(ctx, p.id, time.Unix(0, p.confirmed), p.watch)
 			r.pauser.RecordContainerAction(ctx, p.runID, p.id, "unpause", err)
 			switch {
 			case errors.Is(err, ErrPauseChanged):

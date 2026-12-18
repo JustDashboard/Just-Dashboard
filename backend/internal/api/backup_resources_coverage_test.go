@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 )
 
 func TestBackupCoverageKeepsEachJobsOwnTimeAndStatus(t *testing.T) {
@@ -166,6 +167,12 @@ func TestBackupCoverageDatabaseIdentity(t *testing.T) {
 			t.Fatalf("target edit reused proof: %+v", conn)
 		}
 		*field = saved
+	}
+	conn.Driver = dbx.DriverOracle
+	digest = backupDatabaseSource(&conn)
+	conn.User = "another schema"
+	if digest == backupDatabaseSource(&conn) {
+		t.Fatal("the new Oracle schema inherited the previous schema's coverage")
 	}
 }
 

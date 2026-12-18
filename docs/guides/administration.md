@@ -342,9 +342,10 @@ you had already paused alone. A second job needing the same container fails if t
 it paused. Let the first job finish before retrying. Avoid changing the pause yourself during a run.
 
 If the backend restarts, it checks the original container by its full Docker ID. A failed resume
-appears in the run log and the dashboard retries every minute. If the dashboard lost Docker's
-reply, the container restarted during the request or Docker no longer has the original pause event,
-the dashboard leaves the container paused for review. Compare the ID in the run log with Docker
+appears in the run log and the dashboard retries every minute. During a long backup it checks Docker's
+recent events every five seconds. If the dashboard lost Docker's reply, the container restarted
+during the request or there is a gap in the event history, the dashboard leaves the container paused
+for review. After a restart the original pause event must still be available. Compare the ID in the run log with Docker
 and check with anyone else who uses the server. Resume it manually
 only if it should be running. The dashboard clears the outstanding check when it sees that the
 pause has ended. Run the backup again to get a complete archive.
@@ -364,7 +365,8 @@ saved schedule is waiting for the dashboard to start running it. Check Overview 
 
 After changing a database connection's target or upgrading from a version before 0.9.27, take a
 new native dump. Older dumps remain available to restore. Coverage needs a dump that identifies
-the current database server and database.
+the current database server and database. For Oracle, changing the user can also change the
+schema to be backed up. Take a new dump after that change too.
 
 To put the dashboard's own data back, onto the same server or a new one:
 

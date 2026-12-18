@@ -63,7 +63,7 @@ func TestBackupPauseDockerIdentityAndRecovery(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		case strings.HasSuffix(path, "/events"):
 			q := req.URL.Query()
-			if q.Get("since") == "" || q.Get("until") == "" || !strings.Contains(q.Get("filters"), id) {
+			if q.Get("since") == "" || q.Get("until") == "" || (q.Get("filters") != "" && !strings.Contains(q.Get("filters"), id)) {
 				t.Errorf("unbounded or misdirected event check: %s", req.URL)
 			}
 			fmt.Fprintf(w, `{"Type":"container","Action":"unpause","Actor":{"ID":%q},"timeNano":%d}`, other, event.Load())

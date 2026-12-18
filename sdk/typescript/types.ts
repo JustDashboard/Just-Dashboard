@@ -196,6 +196,7 @@ export interface BackupJob {
   deepLink?: string
   detail?: string
   fresh?: boolean
+  lastRunId?: number
   lastStatus?: string
   required?: boolean
   resourceId?: string

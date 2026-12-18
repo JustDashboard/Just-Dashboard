@@ -21,10 +21,14 @@ type backupDatabaseDumper struct {
 	server *Server
 }
 
-// Bind evidence to the parsed endpoint. Never store a DSN or make a
-// credential change or a new label invalidate an otherwise identical dump.
+// Hash the parsed target, excluding the DSN, passwords and display label.
+// Oracle normally dumps the session's own schema within the named service.
 func backupDatabaseSource(conn *dbConnection) string {
-	endpoint, _ := json.Marshal([]string{string(conn.Driver), conn.Host, conn.Port, conn.Database})
+	target := []string{string(conn.Driver), conn.Host, conn.Port, conn.Database}
+	if conn.Driver == dbx.DriverOracle {
+		target = append(target, conn.User)
+	}
+	endpoint, _ := json.Marshal(target)
 	return fmt.Sprintf("sha256:%x", sha256.Sum256(endpoint))
 }
 

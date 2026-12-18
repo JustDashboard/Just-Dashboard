@@ -74,7 +74,9 @@ func (d *pauseEngine) PauseContainer(ctx context.Context, id, started string) (t
 	return time.Now(), ctx.Err()
 }
 
-func (d *pauseEngine) UnpauseContainer(ctx context.Context, id string, confirmed time.Time) error {
+func (d *pauseEngine) WatchPause(string, time.Time) PauseWatch { return nil }
+
+func (d *pauseEngine) UnpauseContainer(ctx context.Context, id string, confirmed time.Time, _ PauseWatch) error {
 	if _, bounded := ctx.Deadline(); !bounded || ctx.Err() != nil || confirmed.UnixNano() <= 0 || !d.state[id].Paused {
 		return errors.New("unbounded, cancelled or unowned unpause")
 	}
