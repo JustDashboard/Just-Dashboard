@@ -137,7 +137,8 @@ control, even when the destination is hidden from the sidebar.
    - Inspect a running container or Compose project in Docker. Keep the original project name,
      directory and volumes. A project without an accessible Compose file is for inspection only.
    - In Databases an administrator can review a found instance and save a connection. Confirm
-     port-only guesses independently. A connection leaves the data where it is.
+     port-only guesses independently. For a file or socket path, select the instance again in
+     **Found**. The guide keeps the path out of the link. A connection leaves the data where it is.
    - Inspect an nginx site or Caddy configuration in Proxy & TLS. Routes owned by a deployment
      belong in its Domains settings. With host nginx, a locally signed-in administrator can preview
      a copy of Nginx Proxy Manager’s `database.sqlite` under **Sites → Import**. Check the imported sites
@@ -149,8 +150,9 @@ control, even when the destination is hidden from the sidebar.
 
 The tab remembers one selection and its recovery acknowledgment. Selections with paths or other
 complex identifiers stay in memory and need to be picked again after a reload. Changed identities also need a fresh
-selection. Retry incomplete readings with **Try again**. Some inventories are cached, so allow
-time for a recent change to appear.
+selection. Retry incomplete readings with **Try again**. A partial file scan can leave the
+inventory incomplete while a running database found by Docker is ready to verify. Some inventories
+are cached, so allow time for a recent change to appear.
 
 ### First sign-in and later changes
 

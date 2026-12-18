@@ -217,7 +217,7 @@ export function phaseLabel(run: UpdateRun): string {
     case "fetching":
       return "Fetching the new version"
     case "building":
-      return "Building and restarting"
+      return "Preparing images and restarting"
     case "restarting":
       return "Waiting for the dashboard"
     default:

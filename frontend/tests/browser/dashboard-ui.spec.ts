@@ -516,7 +516,7 @@ test("an update in flight lights the notice and points at its progress", async (
 
   const notice = page.getByRole("region", { name: "Dashboard update" })
   await expect(notice.getByText("Updating", { exact: true })).toBeVisible()
-  await expect(notice.getByText("Building and restarting")).toBeVisible()
+  await expect(notice.getByText("Preparing images and restarting")).toBeVisible()
   await expect(notice.getByRole("button", { name: "Update now" })).toHaveCount(0)
   await expect(notice.getByRole("link", { name: "View progress" })).toHaveAttribute(
     "href",

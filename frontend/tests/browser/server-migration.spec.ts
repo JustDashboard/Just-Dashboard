@@ -10,6 +10,7 @@ async function inventory(page: Page, needsOnboarding = false) {
     connected: false,
     missing: false,
     portsFailed: false,
+    truncatedFiles: false,
     writes: [] as string[],
   }
   page.on("request", (request) => {
@@ -87,7 +88,10 @@ async function inventory(page: Page, needsOnboarding = false) {
             connections: state.connected ? [19] : [],
           },
         ],
-        scans: [{ source: "docker", ok: true }],
+        scans: [
+          { source: "docker", ok: true },
+          { source: "files", ok: true, truncated: state.truncatedFiles },
+        ],
         ignored: [],
         detail: "full",
       },
@@ -139,12 +143,14 @@ test("first sign-in can open the guide and return through Settings to verify a p
   await expect(page.getByText(/No saved connection matches/)).toBeVisible()
   await expect(finish).toBeDisabled()
   state.connected = true
+  state.truncatedFiles = true
   await page.getByRole("button", { name: "Refresh", exact: true }).click()
   await expect(page.getByRole("link", { name: "Open connection" })).toHaveAttribute(
     "href",
     "/databases/19",
   )
   await expect(finish).toBeDisabled()
+  await expect(page.getByText(/Incomplete results for databases/)).toBeVisible()
   await page.getByRole("checkbox", { name: /read the expected data/ }).check()
   expect(
     await page.locator("main").evaluate((main) => main.scrollHeight <= main.clientHeight),
@@ -157,6 +163,42 @@ test("first sign-in can open the guide and return through Settings to verify a p
   )
   expect(state.saved).toHaveLength(1)
   expect(state.writes).toEqual(["/api/v1/account/workspace"])
+})
+
+test("a file database stays out of links and persisted selections", async ({ page }) => {
+  await inventory(page)
+  await page.route("**/api/v1/databases/inventory", (route) =>
+    route.fulfill({
+      json: {
+        instances: [
+          {
+            key: "file:/srv/private-marker/notes.db",
+            name: "notes.db",
+            kind: "file",
+            engine: "sqlite",
+            driver: "sqlite",
+            source: "file",
+            state: "file",
+            connectable: true,
+            label: "SQLite",
+            endpoints: [],
+            connections: [],
+          },
+        ],
+        scans: [{ source: "files", ok: true }],
+      },
+    }),
+  )
+  await page.goto(migration)
+  await page.getByRole("button", { name: "notes.db, Databases" }).click()
+  await prepare(page)
+  await expect(page.getByRole("link", { name: "Review connection" })).toHaveAttribute(
+    "href",
+    "/databases/new?mode=found",
+  )
+  expect(
+    await page.evaluate(() => JSON.stringify([location.href, localStorage, sessionStorage])),
+  ).not.toContain("private-marker")
 })
 
 test("a stale result or missing service cannot complete a review", async ({ page }) => {

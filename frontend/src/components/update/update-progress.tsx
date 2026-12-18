@@ -81,9 +81,8 @@ export function UpdateProgress({
         <p className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
           <Information aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0">
-            Every container is rebuilt, this one included, so the page loses the server for a moment
-            and picks back up on its own. Keep this tab open — a reload during the restart is the
-            one thing that cannot recover itself.
+            The updater pulls both images or builds them locally. Keep this tab open while the
+            dashboard restarts. The page reconnects on its own.
           </span>
         </p>
       )}

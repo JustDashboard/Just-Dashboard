@@ -1,10 +1,11 @@
 import { foundAction, instanceName } from "@/components/database/connect/inventory"
+import type { DbInstance, DbInventoryScan } from "@/components/database/fleet/types"
 import { sectionHref } from "@/components/database/engine"
 import { newDatabaseHref } from "@/components/database/shell/routes"
 import { deploymentOf } from "@/components/docker/containers"
 import { activeOwner } from "@/components/proxy/site-details"
 import { sharedNames } from "@/components/proxy/site-order"
-import { upstreamUnheard } from "@/components/proxy/site-overview"
+import { upstreamAddress } from "@/components/proxy/site-overview"
 import { siteHref } from "@/components/proxy/site-tabs"
 import {
   existingDatabases,
@@ -12,7 +13,7 @@ import {
   type discoverServices,
   type ServerInventory,
 } from "@/lib/server-discovery"
-import type { ContainerPort, VHost } from "@/lib/types"
+import type { ContainerPort, Listener, VHost } from "@/lib/types"
 
 export const groups = {
   stack: "Compose projects",
@@ -41,6 +42,42 @@ export type Target = {
 type Discovery = ReturnType<typeof discoverServices>
 type Inventory = ServerInventory & { sites?: VHost[] }
 
+export function simpleIdentifier(id: string) {
+  return /^[\w.:-]{1,180}$/.test(id)
+}
+
+function databaseCollector(db: DbInstance): DbInventoryScan["source"] {
+  if (db.kind !== "server") return "files"
+  // Live Compose services come from Docker. The compose collector only
+  // contributes declarations without a container.
+  if (db.source === "compose" && db.state === "declared") return "compose"
+  if (db.source === "docker" || db.source === "compose") return "docker"
+  if (db.confidence === "unit") return "units"
+  if (db.confidence === "socket" || db.endpoints?.[0]?.kind === "unix") return "sockets"
+  return "listeners"
+}
+
+// A different interface on the same port cannot confirm an explicit bind.
+// A wildcard answers specific addresses within its own family.
+function servesAddress(socket: Listener, host: string) {
+  const bound = socket.address || "*"
+  if (host === "localhost") {
+    return ["*", "0.0.0.0", "::", "::1", "127.0.0.1"].includes(bound)
+  }
+  const v6 = host.includes(":")
+  if (bound === "*") return !socket.family || socket.family === (v6 ? "ipv6" : "ipv4")
+  return bound === host || bound === (v6 ? "::" : "0.0.0.0")
+}
+
+function missingUpstream(raw: string, sockets: Listener[]) {
+  const at = upstreamAddress(raw)
+  if (!at || !/^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|::1|::)$/i.test(at.host)) return false
+  return !sockets.some(
+    (s) =>
+      s.protocol.startsWith("tcp") && s.port === at.port && servesAddress(s, at.host.toLowerCase()),
+  )
+}
+
 function published(ports: ContainerPort[] = []) {
   return ports.flatMap((binding) =>
     binding.publicPort
@@ -68,13 +105,34 @@ function siteTargets(
     // both can carry credentials. Show only plain host names and listen ports.
     const hosts = (site.serverNames ?? []).filter((host) => /^[*.a-z0-9_-]+$/i.test(host))
     const ports = new Set<string>()
+    let absent: string | undefined
     for (const entry of site.listen ?? []) {
-      const port = /(?:^|:)(\d{1,5})(?:\s|$)/.exec(entry)?.[1]
-      if (port) ports.add(`${port}/${/\bquic\b/.test(entry) ? "udp" : "tcp"}`)
+      const match = /^(?:(\[[^\]]+\]|[^:\s]+):)?(\d{1,5})(?:\s|$)/.exec(entry.trim())
+      if (!match) continue
+      const host = match[1]?.replace(/^\[|\]$/g, "")
+      const protocol = /\bquic\b/.test(entry) ? "udp" : "tcp"
+      const port = `${match[2]}/${protocol}`
+      ports.add(port)
+      if (
+        !found.ports.has(port) ||
+        (listeners &&
+          host &&
+          host !== "*" &&
+          !listeners.some(
+            (s) =>
+              !s.self &&
+              s.protocol === protocol &&
+              s.port === Number(match[2]) &&
+              servesAddress(s, host),
+          ))
+      ) {
+        absent = port
+      }
     }
     const silent =
-      site.kind === "nginx" && site.upstreams?.some((url) => upstreamUnheard(url, listeners))
-    const absent = [...ports].find((port) => !found.ports.has(port))
+      site.kind === "nginx" &&
+      listeners &&
+      site.upstreams?.some((url) => missingUpstream(url, listeners))
     const conflict = [...ports].find((port) => {
       const owners = found.ports.get(port)
       return owners?.size && !owners.has("nginx")
@@ -213,6 +271,8 @@ export function migrationTargets(inventory: Inventory, found: Discovery, admin: 
   for (const db of existingDatabases(inventory.databases)) {
     if (!db.key) continue
     const connection = db.connections?.find((id) => Number.isSafeInteger(id) && id > 0)
+    const key = simpleIdentifier(db.key) ? db.key : undefined
+    const scan = inventory.databases?.scans?.find((scan) => scan.source === databaseCollector(db))
     const possible = db.confidence === "port" && !connection
     const action = foundAction(db, false, inventory.databases?.kernelProblems?.[db.key])
     const connect = admin && !possible && action.kind !== "none" && action.kind !== "look"
@@ -247,17 +307,21 @@ export function migrationTargets(inventory: Inventory, found: Discovery, admin: 
       action: connection
         ? { label: "Open connection", href: sectionHref(connection) }
         : connect
-          ? { label: "Review connection", href: newDatabaseHref({ mode: "found", key: db.key }) }
+          ? { label: "Review connection", href: newDatabaseHref({ mode: "found", key }) }
           : { label: "Inspect databases", href: "/databases" },
       guidance: connection
         ? "Use the saved connection to check the engine, expected schema and data with a read."
-        : "Check the engine and address in Databases. Connect just this instance with the least access needed. Saving a connection leaves its data in place.",
+        : key
+          ? "Check the engine and address in Databases. Connect just this instance with the least access needed. Saving a connection leaves its data in place."
+          : "Choose this instance again in Found. Its identifier stays out of the link. Check its location before saving a connection.",
       blocked,
       pending: !connection
         ? "No saved connection matches this instance yet."
         : db.kind === "server" && db.state !== "running"
           ? "The database server is not running."
-          : undefined,
+          : !scan?.ok || scan.running || scan.truncated
+            ? "Cannot verify without a complete scan for this database."
+            : undefined,
     })
   }
   return [...targets, ...siteTargets(inventory, found, admin)]

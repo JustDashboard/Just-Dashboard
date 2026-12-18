@@ -24,7 +24,14 @@ import { useAuth } from "@/hooks/use-auth"
 import { useServerDiscovery } from "@/hooks/use-server-discovery"
 import { useMemoryState, useSessionState } from "@/lib/view-state"
 import { webBindings } from "@/lib/server-discovery"
-import { checkProblem, groups, migrationTargets, type Kind, type Target } from "./plan"
+import {
+  checkProblem,
+  groups,
+  migrationTargets,
+  simpleIdentifier,
+  type Kind,
+  type Target,
+} from "./plan"
 
 const steps = [
   { key: "choose", label: "Select", question: "Which service do you want to manage?" },
@@ -96,7 +103,7 @@ function Guide({ account, admin }: { account: number; admin: boolean }) {
   function select(next: Selection | null) {
     // File and socket keys may include paths. Keep those in memory, even
     // across a detour to Databases. Never store a row, URL or reading.
-    const simple = next && /^[\w.:-]{1,180}$/.test(next.id)
+    const simple = next && simpleIdentifier(next.id)
     remember(simple ? null : next)
     save(simple ? next : null)
   }
@@ -175,7 +182,7 @@ function Review({
   const targets = inventory ? migrationTargets(inventory, found, admin) : []
   const target = targets.find((t) => t.kind === selected?.kind && t.id === selected.id)
   const checking = loading.length > 0
-  const problem = target && checkProblem(target, incomplete)
+  const problem = target && checkProblem(target, discovery.unavailable)
   const verify = step === 3
   return (
     <>

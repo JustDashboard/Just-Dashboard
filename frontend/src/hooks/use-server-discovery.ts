@@ -72,6 +72,11 @@ export function useServerDiscovery(mode: "status" | "preview" | "review" | "migr
     hasProxy: status?.nginx || status?.caddy,
     loading: sources.filter(({ poll }) => poll.loading).map(({ name }) => name),
     incomplete: incomplete.map(({ name }) => name),
+    // A failed inventory request affects every database. With a partial
+    // response, the migration plan checks the selected instance's collector.
+    unavailable: incomplete
+      .filter(({ name, poll }) => name !== "databases" || poll.error)
+      .map(({ name }) => name),
     retry: () => incomplete.forEach(({ poll }) => poll.refresh()),
   }
 }

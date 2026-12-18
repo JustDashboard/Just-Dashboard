@@ -72,7 +72,15 @@ test("the selected workload has its own page, ownership and actual published por
 
 test("a connection must match this instance before it can be verified", () => {
   const db = (changes = {}, admin = true) =>
-    plan({ databases: { instances: [{ ...database, ...changes }] } }, admin)[0]
+    plan(
+      {
+        databases: {
+          instances: [{ ...database, ...changes }],
+          scans: [{ source: "docker", ok: true }],
+        },
+      },
+      admin,
+    )[0]
   expect(db().action.href).toBe("/databases/new?mode=found&key=docker%3Apg")
   expect(db().pending).toContain("No saved connection")
   expect(db({}, false).blocked).toContain("administrator")
@@ -85,6 +93,51 @@ test("a connection must match this instance before it can be verified", () => {
   expect(checkProblem(saved, [])).toBeUndefined()
   expect(checkProblem(saved, ["databases"])).toContain("Cannot verify")
   expect(db({ state: "inactive", connections: [19] }).pending).toContain("not running")
+})
+
+test("paths never enter a database link and unrelated scans do not block a verified instance", () => {
+  const file = {
+    ...database,
+    key: "file:/srv/private/tenant/notes.db",
+    name: "notes.db",
+    driver: "sqlite",
+    kind: "file",
+    source: "file",
+    state: "file",
+  }
+  const files = { source: "files", ok: true, truncated: true }
+  const docker = { source: "docker", ok: true }
+  const target = (instance, scans) => plan({ databases: { instances: [instance], scans } })[0]
+  expect(target(file, [files]).action.href).toBe("/databases/new?mode=found")
+  expect(
+    target({ ...database, key: "host:/run/postgres.sock" }, [docker]).action.href,
+  ).not.toContain("key=")
+  const saved = { ...database, connections: [2] }
+  expect(checkProblem(target(saved, [docker, files]), [])).toBeUndefined()
+  expect(checkProblem(target({ ...saved, source: "compose" }, [docker, files]), [])).toBeUndefined()
+  expect(checkProblem(target(saved, [files]), [])).toContain("Cannot verify")
+  expect(checkProblem(target(saved, [{ ...docker, ok: false }]), [])).toContain("Cannot verify")
+  expect(checkProblem(target({ ...file, connections: [2] }, [docker, files]), [])).toContain(
+    "Cannot verify",
+  )
+  expect(
+    checkProblem(target({ ...file, connections: [2] }, [{ ...files, truncated: false }]), []),
+  ).toBeUndefined()
+})
+
+test("a local upstream and an explicit listen address need a compatible socket", () => {
+  const match = (listen, upstreams, address) =>
+    plan({
+      sites: [{ ...site, listen, upstreams }],
+      listeners: [{ protocol: "tcp", process: "nginx", port: 3000, address }],
+    })[0].pending
+  expect(match([], ["http://127.0.0.1:3000"], "10.0.0.2")).toContain("upstream")
+  expect(match([], ["http://127.0.0.1:3000"], "127.0.0.2")).toContain("upstream")
+  expect(match([], ["http://127.0.0.1:3000"], "0.0.0.0")).toBeUndefined()
+  expect(match(["10.0.0.2:3000 ssl"], [], "127.0.0.1")).toContain("No listener")
+  expect(match(["10.0.0.2:3000 ssl"], [], "0.0.0.0")).toBeUndefined()
+  expect(match(["[::1]:3000"], [], "0.0.0.0")).toContain("No listener")
+  expect(match(["[::1]:3000"], [], "::")).toBeUndefined()
 })
 
 test("a proxy site is checked by name, listener, ownership and configuration", () => {
