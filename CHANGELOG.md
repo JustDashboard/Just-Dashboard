@@ -4,6 +4,34 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.9.27 — 18 December 2026
+
+**See what you can recover**
+
+Tell a configured backup apart from one that ran and one that passed a restore check. See when an update could not copy the dashboard database, and keep the evidence an alert linked to through sign-in.
+
+### Changed
+
+- See which backups ran and which passed a restore check
+  - A job definition alone no longer counts as a successful backup. Coverage distinguishes a recent copy, a verified restore, a failure and an overdue job.
+- Check the pre-update database copy on the Version page
+  - The last update shows the path or explains why there is no copy. Updates can still succeed when the copy fails. Automatic rollback restores only code and images.
+- Load backup job details in batches
+  - Opening Backups no longer needs a separate set of database queries for every job.
+
+### Fixed
+
+- Recover containers left paused by an interrupted backup
+  - After a restart the dashboard checks for unfinished backup pauses. It leaves containers you had already paused alone.
+- Open a deployment comparison or traffic alert after signing in
+  - The link keeps the selected releases and optional run, or the request window around the alert. Unrelated form values and commands are discarded.
+- Retry failed backup schedule reloads and report the problem
+  - A saved change that the scheduler could not apply is visible until scheduling catches up.
+
+### Removed
+
+- Remove ten unused frontend declarations and correct stale contributor references
+
 ## 0.9.26 — 17 December 2026
 
 **More room for details and guided setup**
