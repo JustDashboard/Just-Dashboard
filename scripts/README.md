@@ -15,6 +15,7 @@ request. The frontend's build helpers are in `frontend/scripts/`, and the change
 | `install-dependencies.sh` | Installs packages through whichever package manager the host has | Installer (sourced) |
 | `dotenv.sh` | Writes a literal value into `.env` so Compose reads it unchanged | Installer (sourced) |
 | `password.sh` | The backend's password rule in shell, so a weak password is refused while the question is on screen | Installer (sourced) |
+| `prebuilt-images.sh` | Checks the signed release tag against the checkout and pulls both images by digest when the build inputs match | Installer and `manage.sh` (sourced) |
 | `build-stamp.sh` | The commit a build is stamped with when it is not the tagged release | Installer and `manage.sh` (sourced) |
 | `release.sh` | Writes a version everywhere it is carried, generates `CHANGELOG.md` and regenerates the OpenAPI description; the release notes go into `changelog.json` first. Refuses while a version already on `main` has no tag on origin | Release |
 | `release-tags.sh` | Which versions on origin's `main` have no `v<version>` tag there, and the list of those known to be left untagged, with why | `release.sh` (sourced) |

@@ -252,13 +252,11 @@ never into `docs/audits/`.
   new service there that needs the host's network is a decision to write into invariant 7 first.
 - **`bun run build` is the final frontend type-check gate.** `frontend/Dockerfile`
   sets `JD_IMAGE_BUILD=1`, which tells `next.config.ts` to skip the type-check pass and the
-  prerender source maps. That is deliberate: install and update are both
-  `docker compose up --build`, so the image build runs on the operator's own server, where
-  repeating a check that already passed here buys nothing and costs roughly a gigabyte — tsc runs
-  in a second Node process while the compiler still holds its graph, which is what made a 2 GB
-  machine fail the install intermittently. The emitted application is byte-for-byte identical
-  either way. So a type error you do not catch with `bun run build` will not be caught anywhere
-  later; it will ship.
+  prerender source maps. Release builds the images after Verify. A custom checkout or a failed
+  image pull can still send a build to the operator's machine. Repeating the type check there
+  costs roughly a gigabyte because a second Node process runs while the compiler holds its graph.
+  That overlap made installs on 2 GB servers fail intermittently. Run the production build locally
+  before opening the pull request. The image build cannot catch a type error.
 - `.github/workflows/verify.yml` (Verify) and `.github/workflows/release.yml` (Release) are the
   project's only workflows, and neither is added to nor changed unless the operator asks for that by
   name (`AGENTS.md`). Verify checks again what `scripts/test-changed.sh` checked before the pull request

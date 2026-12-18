@@ -126,11 +126,9 @@ The updater runs as root. Its trust starts with the copy you installed.
   two digests in the signed tag. It pulls both before replacing either local image. If either is
   unavailable, or local edits affect the build, both services build locally. Rebuild from Settings
   always builds from source. A failed signature check stops the update.
-- **Docker Hub, for exact images.** The images the dashboard is built on (Debian, Go, Node, Bun) and
-  the Caddy that fronts it are named in the release by digest, so every install of a version builds on
-  and runs the same bytes, whatever the registry serves under those names later. An update contacts
-  Docker Hub only when the release moved one of them, and that is also how a newer Caddy reaches a
-  server: up to 0.8.5 the proxy stayed on the Caddy of the day you installed.
+- **Docker Hub.** The Caddy proxy and the base images for a local build are pinned by digest.
+  A registry changing a tag cannot silently change those images. Installing the prebuilt services
+  skips the base image downloads. Docker still needs to pull Caddy if its digest is missing locally.
 - **Your own checkout.** The update fast-forwards it and never resets it, so your edits stay; it
   refuses, changing nothing, when one of them collides with the new version.
 

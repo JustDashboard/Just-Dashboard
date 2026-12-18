@@ -131,7 +131,7 @@ ${BOLD}Released $VERSION locally.${RESET} What is left:
   scripts/deps-check.sh
 
   ${DIM}# move the base images and Caddy to what their tags name today, then build${RESET}
-  ${DIM}# both images, which nothing else does before an operator's server${RESET}
+  ${DIM}# both images locally before Release builds them for amd64 and arm64${RESET}
   scripts/pin-images.py && docker compose build
 
   ${DIM}# the checks the diff reaches and both builds, as CONTRIBUTING requires${RESET}
