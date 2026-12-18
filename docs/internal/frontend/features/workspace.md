@@ -157,6 +157,22 @@ brand-faced *Update*
 `components/run-transcript.tsx`, self-update provider; checked by
 `tests/browser/dashboard-ui.spec.ts`
 
+## `/dashboard/operations`
+
+Settings → Operations collects the jobs this account can read, active and recent deployment runs,
+the last local run of each backup job and the dashboard's last update. Administrators also see the
+last configuration run. Opening a job reads its bounded transcript by id and follows it while active.
+Deployment and backup links name the specific run. Maintenance links open Version or Configuration.
+
+The page reads the existing APIs independently and keeps their retention limits. A failed read marks
+the results partial. A hidden Deployments or Backups section makes no request. Active work comes first.
+Search and the outcome chips narrow the remaining rows, with cancelled and superseded work under
+Finished and rollbacks under Failed. This page does not start or replay operations.
+
+**Implementation:** `src/app/(dashboard)/dashboard/operations/page.tsx`,
+`components/operations/model.ts`, `components/job-console.tsx`. Covered by
+`components/operations/model.test.js` and `tests/browser/operations.spec.ts`.
+
 ## `/dashboard/features`
 
 The account can choose Essentials, Full or individual optional sections, show all tabs and

@@ -14,6 +14,12 @@ See what the server is doing right now, what it did this week, and what is about
 - Rename the server from its own line: the new name is set on the machine itself and kept across restarts, and its Tailscale name stays as it was, so the dashboard's address keeps working
 - A row for each part of the server (Docker, the proxy's certificates, how the panel is reached, package updates, system services, Git) that says how it stands in one sentence and opens it
 
+## Operations
+
+Open **Settings → Operations** to follow running jobs and deployments, check the latest local run of
+each backup job and review dashboard maintenance. Filter by status or search for a name. Open a job
+to reconnect to its output, or follow a run to its own page. Each source keeps its own history.
+
 ## A map of the server
 
 - Every system the server runs — each deployment, Compose stack, PM2 app and this dashboard — as its own diagram of what it is made of and wired to, where the server knows they are

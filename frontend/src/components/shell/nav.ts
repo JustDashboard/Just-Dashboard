@@ -436,6 +436,7 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
         icon: SettingsGear,
         children: [
           { title: "Version", href: "/dashboard", icon: CloudUpload },
+          { title: "Operations", href: "/dashboard/operations", icon: ChartActivity },
           { title: "Features", href: "/dashboard/features", icon: Puzzle },
           {
             title: "Configuration",
