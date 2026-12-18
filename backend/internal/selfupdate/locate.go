@@ -107,7 +107,13 @@ func discover(ctx context.Context, explicitDir, dataDir string, list Lister) ins
 	}
 	// Looking up a sibling needs only Docker's labels. Touch the filesystem
 	// only when a caller needs the checkout, once per cached discovery.
+	ambiguous := len(install.projects) > 1
 	install.checkout = sync.OnceValues(func() (*Location, error) {
+		// A directory tells us where the files live, but cannot say which
+		// overrides and project created the running backend.
+		if ambiguous {
+			return nil, fmt.Errorf("multiple containers could be this dashboard. JD_UPDATE_DIR cannot identify the running project. Use the terminal with the original Compose files and project")
+		}
 		return locateCheckout(explicitDir, self)
 	})
 	return install

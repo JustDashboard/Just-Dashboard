@@ -103,6 +103,15 @@ func TestLocateDoesNotChooseTheFirstBackendWithTheSameMountDestination(t *testin
 	if !s.ProtectsProject(t.Context(), "one") || !s.ProtectsProject(t.Context(), "two") || s.ProtectsProject(t.Context(), "other") {
 		t.Fatal("did not protect exactly the two candidate projects")
 	}
+	first.ConfigFiles = []string{"docker-compose.yml", "one.yml"}
+	second.ConfigFiles = []string{"docker-compose.yml", "two.yml"}
+	explicit := New(Options{DataDir: dir, UpdateDir: first.WorkDir, List: lister(first, second)})
+	if loc, err := explicit.Location(t.Context()); loc != nil || err == nil {
+		t.Fatalf("explicit directory bypassed ambiguous Compose files: %+v, %v", loc, err)
+	}
+	if loc, err := explicit.discovery(t.Context()).checkout(); loc != nil || err == nil {
+		t.Fatalf("accepted ambiguous ownership repair: %+v, %v", loc, err)
+	}
 	first.ID, second.ID = strings.Repeat("a", 64), strings.Repeat("b", 64)
 	got := matchBackendID([]*Sibling{&first, &second}, second.ID[:12])
 	if len(got) != 1 || got[0] != &second {

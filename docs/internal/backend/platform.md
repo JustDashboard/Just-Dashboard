@@ -379,7 +379,9 @@ done by hand, and the UI refuses to fold it away.
   a unique `backend` service on a dashboard image as a fallback. When multiple backends mount
   different stores at the same container path, Docker's default hostname can distinguish them by
   container ID. Without a unique match, proxy renewal refuses to restart a container and tailnet
-  sharing protects every candidate project. The Compose project label identifies
+  sharing protects every candidate project. An ambiguous match blocks checkout selection,
+  including ownership repair, even with `JD_UPDATE_DIR`. A manual install with no matching
+  container can still supply that directory. The Compose project label identifies
   the dashboard's containers even when the checkout is missing or the stack uses several files.
   The checkout comes from `working_dir` or `JD_UPDATE_DIR`. Startup ownership repair can use a
   validated checkout with overrides. `Service.Location` refuses multiple files for lifecycle operations
