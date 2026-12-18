@@ -171,8 +171,9 @@ there after Compose restarted the container, it went down again.
   The two cron schedulers (backups, base backups) wrap each job the same way, since `robfig/cron`
   recovers nothing.
 - `safego.Try(log, name, fn)` is for work that has somebody to tell: the panic comes back as `fn`'s
-  error. `jobs.Manager.run` calls every job's runner through it, so a job that panics is a failed job
-  with the reason on it, not the end of the dashboard and of every other job. The hub link's fleet
+  error. `jobs.Manager.StartExclusiveContext` starts one goroutine per job. Its entry in
+  `safego/boot_test.go` covers that launch because `jobs.Manager.run` calls the runner through
+  `Try`. A panic fails that job with the reason and leaves other jobs running. The hub link's fleet
   readings (`hublink/fleet.go`) run through it too, so a source that panics is a failed reading, left
   out of the heartbeat and read again two minutes later.
 
