@@ -1,17 +1,21 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 )
 
 // Exercise the SDK's actual requests with the server's wired runner. The
@@ -114,5 +118,81 @@ func TestBackupPauseDockerIdentityAndRecovery(t *testing.T) {
 	failResume.Store(false)
 	if err := r.RecoverInterruptedRuns(t.Context()); err != nil || !paused.Load() || resumes.Load() != 2 {
 		t.Fatalf("resumed an operator's newer pause: %v", err)
+	}
+}
+
+// A real daemon is needed here. A mock cannot tell whether Docker interprets
+// the nanosecond event window as including the dashboard's own pause.
+func TestLiveBackupContainerResumeAfterInterruption(t *testing.T) {
+	if os.Getenv("JD_DEPLOY_LIVE") != "1" {
+		t.Skip("set JD_DEPLOY_LIVE=1 to test Docker pause recovery")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	cfg := testServerConfig(t)
+	cfg.DockerHost = os.Getenv("DOCKER_HOST")
+	if cfg.DockerHost == "" {
+		cfg.DockerHost = "unix:///var/run/docker.sock"
+	}
+	s := newTestServer(t, cfg, nil)
+	out, err := exec.CommandContext(ctx, "docker", "--host", cfg.DockerHost, "run", "-d", "--network=none", "--cap-drop=ALL", "--read-only", "alpine:3.20", "sleep", "180").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(string(out))
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		if out, err := exec.CommandContext(cleanup, "docker", "--host", cfg.DockerHost, "rm", "-f", id).CombinedOutput(); err != nil {
+			t.Errorf("remove fixture: %v %s", err, out)
+		}
+	})
+	source := filepath.Join(cfg.FileRoots[0], "input")
+	if err := os.Mkdir(source, 0700); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.modules.backupStore.Create(ctx, &backups.Job{Name: "pause recovery", Sources: []string{source}, TargetKind: backups.TargetLocal, Target: backups.TargetConfig{Path: filepath.Join(cfg.FileRoots[0], "copies")}, PauseContainers: []string{id}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.modules.backupRunner.Execute(ctx, job.ID, "manual")
+	if err != nil || run.Status != backups.StatusSuccess || !slices.Equal(run.Manifest.PausedContainers, []string{id}) {
+		t.Fatalf("ordinary capture: %+v %v", run, err)
+	}
+	change := func(action dockerx.LifecycleAction) {
+		t.Helper()
+		if err := s.modules.docker.Lifecycle(ctx, id, action, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, manual := range []bool{false, true} {
+		runID, err := s.modules.backupStore.StartRun(ctx, job.ID, "schedule")
+		if err != nil {
+			t.Fatal(err)
+		}
+		change(dockerx.ActionPause)
+		confirmed := time.Now().UnixNano()
+		state, err := s.modules.docker.InspectPause(ctx, id)
+		if err != nil || !state.Paused {
+			t.Fatalf("pause fixture: %+v %v", state, err)
+		}
+		if _, err := s.Store.DB.ExecContext(ctx, `INSERT INTO backup_container_pauses (container_id,run_id,name,started_at,confirmed_ns) VALUES (?,?,?,?,?)`, id, runID, id, state.StartedAt, confirmed); err != nil {
+			t.Fatal(err)
+		}
+		if manual {
+			change(dockerx.ActionUnpause)
+			change(dockerx.ActionPause)
+		}
+		if err := s.modules.backupRunner.RecoverInterruptedRuns(ctx); err != nil {
+			t.Fatal(err)
+		}
+		state, err = s.modules.docker.InspectPause(ctx, id)
+		if err != nil || !state.Running || state.Paused != manual {
+			t.Fatalf("manual=%t: %+v %v", manual, state, err)
+		}
+		previous, err := s.modules.backupStore.Run(ctx, runID)
+		if err != nil || previous.Status != backups.StatusFailed {
+			t.Fatalf("interrupted run: %+v %v", previous, err)
+		}
 	}
 }

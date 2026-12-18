@@ -225,6 +225,9 @@ test("a job taking a backup is lit on its card and said on the identity line", a
 test("the cover is read in words in the Coverage head, which holds still while it is read", async ({
   page,
 }) => {
+  // At each width this deliberately waits for Hold's four-second escape
+  // hatch. Start that wait after hydration has mounted the panel.
+  test.slow()
   let gate: Promise<void> = Promise.resolve()
   await page.route("**/api/v1/backups/resources", async (route) => {
     await gate
@@ -238,7 +241,8 @@ test("the cover is read in words in the Coverage head, which holds still while i
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/backups")
     const head = page.locator("#coverage [data-slot=panel-header]")
-    await expect(head).toBeVisible()
+    await expect(head).toBeAttached()
+    await expect(head).toBeVisible({ timeout: 10000 })
     await risen(page)
     await page.evaluate(() => document.fonts.ready)
     const before = await head.boundingBox()
