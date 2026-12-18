@@ -179,7 +179,7 @@ func TestEveryKindRunsThroughItsServiceAndIsAuditedAsTheSiteAccount(t *testing.T
 		{KindContainerStart, map[string]any{"container": "shop-web"}, hostCall{"Container", "account:ion@example.com", []any{"shop-web", "start"}}, "shop-web start", "shop-web"},
 		{KindContainerStop, map[string]any{"container": "shop-web"}, hostCall{"Container", "account:ion@example.com", []any{"shop-web", "stop"}}, "shop-web stop", "shop-web"},
 		{KindContainerReboot, map[string]any{"container": "shop-web"}, hostCall{"Container", "account:ion@example.com", []any{"shop-web", "restart"}}, "shop-web restart", "shop-web"},
-		{KindStackRestart, map[string]any{"name": "shop"}, hostCall{"RestartStack", "account:ion@example.com", []any{"shop"}}, "restarted shop", "shop"},
+		{KindStackRestart, map[string]any{"name": "shop"}, hostCall{"RestartStack", "account:ion@example.com", []any{"shop", ulid(1)}}, "restarted shop", "shop"},
 		{KindBackupRun, map[string]any{"jobId": 7}, hostCall{"RunBackup", "account:ion@example.com", []any{int64(7)}}, "backup started", "job:7"},
 		{KindUpdateInstall, map[string]any{"version": "0.8.3"}, hostCall{"InstallUpdate", "account:ion@example.com", []any{"0.8.3"}}, "installing 0.8.3", "0.8.3"},
 		{KindRestart, map[string]any{"rebuild": true}, hostCall{"RestartDashboard", "account:ion@example.com", []any{true}}, "restarting", ""},

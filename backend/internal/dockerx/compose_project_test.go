@@ -278,19 +278,26 @@ func TestDiskProjectNameFollowsCompose(t *testing.T) {
 		"envnamed/compose.yaml":         "name: fromfile\nservices: {}\n",
 		"envnamed/.env":                 "export COMPOSE_PROJECT_NAME=fromenv\n",
 		"templated/compose.yaml":        "name: ${PROJECT:-x}\nservices: {}\n",
+		"envtemplate/compose.yaml":      "name: fromfile\nservices: {}\n",
+		"envtemplate/.env":              "COMPOSE_PROJECT_NAME=${PROJECT:-x}\n",
+		"colon/compose.yaml":            "services: {}\n",
+		"colon/.env":                    "\ufeffexport\tCOMPOSE_PROJECT_NAME: ${PROJECT:-x}\n",
 		"override/compose.yaml":         "name: first\n",
 		"override/compose.override.yml": "name: second\n",
 	})
 	cases := []struct {
-		dir      string
-		name     string
-		declared bool
+		dir       string
+		name      string
+		declared  bool
+		ambiguous bool
 	}{
-		{"shop-prod", "shop", true},
-		{"My.Blog", "myblog", false},
-		{"envnamed", "fromenv", true},
-		{"templated", "templated", false},
-		{"override", "second", true},
+		{"shop-prod", "shop", true, false},
+		{"My.Blog", "myblog", false, false},
+		{"envnamed", "fromenv", true, false},
+		{"templated", "templated", false, true},
+		{"envtemplate", "fromfile", true, true},
+		{"colon", "colon", false, true},
+		{"override", "second", true, false},
 	}
 	for _, c := range cases {
 		dir := filepath.Join(root, c.dir)
@@ -298,14 +305,58 @@ func TestDiskProjectNameFollowsCompose(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name, declared := diskProjectName(dir, files); name != c.name || declared != c.declared {
-			t.Errorf("%s: got %q %v, want %q %v", c.dir, name, declared, c.name, c.declared)
+		name, declared, err := diskProjectName(dir, files)
+		if name != c.name || declared != c.declared || errors.Is(err, ErrComposeProject) != c.ambiguous {
+			t.Errorf("%s: got %q %v %v, want %q %v ambiguous=%t", c.dir, name, declared, err, c.name, c.declared, c.ambiguous)
+		}
+		base, err := StackActionProject(&ComposeStack{Name: name, WorkingDir: dir}).composeBase()
+		if c.ambiguous {
+			if !errors.Is(err, ErrComposeProject) {
+				t.Errorf("%s: ambiguous name accepted: %q, %v", c.dir, base, err)
+			}
+		} else if err != nil || !slices.Equal(base[:3], []string{"compose", "--project-name", name}) {
+			t.Errorf("%s: unpinned action: %q, %v", c.dir, base, err)
 		}
 	}
 	// Linear in the size of the .env it scans.
 	big := strings.Repeat("KEY=value\n", 400_000) + "COMPOSE_PROJECT_NAME=late\n"
 	if got := dotenvValue(big, "COMPOSE_PROJECT_NAME"); got != "late" {
 		t.Fatalf("dotenvValue = %q", got)
+	}
+}
+
+// An edit while an update is pulling must never redirect the up. Only a
+// container label can identify the original project independently of disk.
+func TestStackActionKeepsTheCheckedNameAcrossSteps(t *testing.T) {
+	for _, containers := range []int{0, 1} {
+		t.Run(strconv.Itoa(containers)+" containers", func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "shop")
+			writeFiles(t, dir, map[string]string{"compose.yaml": "services: {}\n"})
+			capture := fakeComposeBinary(t, "")
+			st := &ComposeStack{Name: "shop", WorkingDir: dir, Containers: containers}
+			project := StackActionProject(st)
+			if err := project.Check(); err != nil {
+				t.Fatal(err)
+			}
+			_, err := New("").FollowCompose(t.Context(), project, ComposeUpdate, "", func(line LogLine) error {
+				if line.Stream == "status" && strings.HasPrefix(line.Text, "[2/2]") {
+					return os.WriteFile(filepath.Join(dir, ".env"), []byte("COMPOSE_PROJECT_NAME=another\n"), 0600)
+				}
+				return nil
+			})
+			runs := capturedRuns(t, capture)
+			if containers == 0 && (!errors.Is(err, ErrComposeProject) || len(runs) != 1) {
+				t.Fatalf("changed disk project: %q, %v", runs, err)
+			}
+			if containers > 0 && (err != nil || len(runs) != 2) {
+				t.Fatalf("labelled project: %q, %v", runs, err)
+			}
+			for _, run := range runs {
+				if !strings.HasPrefix(run, "argv=compose --project-name shop ") {
+					t.Fatalf("unpinned invocation: %q", run)
+				}
+			}
+		})
 	}
 }
 

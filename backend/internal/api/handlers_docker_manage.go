@@ -1298,7 +1298,7 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	defer conn.Close()
-	job, err := s.startComposeJob(stack, action, service, who.Username, who)
+	job, err := s.startComposeJob(context.Background(), stack, action, service, who, "")
 	if err != nil {
 		s.refusedRunAudit(r, who.Action, name, http.StatusConflict, "compose already running")
 		conn.SendError(err.Error())

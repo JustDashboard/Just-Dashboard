@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
@@ -80,10 +81,7 @@ type Spec struct {
 	// stopping it asks for the same (api.handleJobCancel). A job that does not
 	// name one takes system.admin to stop.
 	Capability auth.Capability
-	// Timeout bounds the work. It is the only bound: nothing joins these
-	// goroutines and shutdown does not cancel them, for the same reason a
-	// deploy halfway through is worse than one that finishes into a dashboard
-	// that is no longer running.
+	// Timeout bounds the work even when it has no caller deadline.
 	Timeout time.Duration
 	// Record saves the start before any work, then the outcome with the
 	// retained output. A failed first write must leave nothing to reconcile.
@@ -181,7 +179,7 @@ func New(log *slog.Logger) *Manager {
 
 // Start begins a job and returns immediately.
 func (m *Manager) Start(spec Spec, run Runner) Job {
-	job, _ := m.start(spec, run, "")
+	job, _ := m.StartExclusiveContext(context.Background(), "", spec, run)
 	return job
 }
 
@@ -193,10 +191,13 @@ func (m *Manager) Start(spec Spec, run Runner) Job {
 // running one on screen. Checking and starting under one lock is what keeps
 // two clicks, or two tabs, from both getting through.
 func (m *Manager) StartExclusive(prefix string, spec Spec, run Runner) (Job, bool) {
-	return m.start(spec, run, prefix)
+	return m.StartExclusiveContext(context.Background(), prefix, spec, run)
 }
 
-func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
+// StartExclusiveContext ties the work to its owner's lifetime. Browser
+// requests are only watchers and use a background context. A linked command
+// can expire even while its start marker is being saved.
+func (m *Manager) StartExclusiveContext(parent context.Context, exclusive string, spec Spec, run Runner) (Job, bool) {
 	if spec.Timeout <= 0 {
 		spec.Timeout = defaultTimeout
 	}
@@ -210,9 +211,7 @@ func (m *Manager) start(spec Spec, run Runner, exclusive string) (Job, bool) {
 			}
 		}
 	}
-	// From Background, not from the request: the whole point is that this
-	// outlives the call that asked for it.
-	ctx, cancel := context.WithTimeout(context.Background(), spec.Timeout)
+	ctx, cancel := context.WithTimeout(parent, spec.Timeout)
 	// Answered with this value, not read back from the entry after the go
 	// below: a runner that returns at once could be over by then, and the job
 	// console (useJobConsole, frontend/src/components/job-console.tsx) opens a
@@ -454,7 +453,12 @@ func (e *entry) appendLine(stream, text string) {
 	}
 	if e.record != nil {
 		if len(text) > maxLineBytes {
-			text = strings.Clone(text[:maxLineBytes])
+			const suffix = " [truncated]"
+			end := maxLineBytes - len(suffix)
+			for end > 0 && !utf8.RuneStart(text[end]) {
+				end--
+			}
+			text = text[:end] + suffix
 		}
 		e.textBytes += len(text)
 	}
@@ -511,7 +515,7 @@ func (e *entry) finish(runErr, ctxErr error, log *slog.Logger) error {
 	switch {
 	case final.Status == StatusCancelled:
 		// Already recorded by Cancel; the runner's error is the cancellation.
-	case e.cancelling && runErr != nil:
+	case (e.cancelling || ctxErr == context.Canceled) && runErr != nil:
 		// An exclusive job, stopped now.
 		final.Status = StatusCancelled
 	case runErr != nil:

@@ -45,8 +45,10 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - Destructive actions are confirmed and audited; deleting a project, database, stack, Git checkout, a
   host account's home or a repository on GitHub, and uninstalling with a wipe, asks for a typed phrase
   checked on the server.
-- Compose commands keep running after a disconnect. Only an administrator can use the jobs API
-  to follow or cancel them. Command output can contain secrets. The dashboard seals the records
+- Compose commands started in the browser keep running after a disconnect. If a linked account
+  or hub's restart command is cancelled or times out, the dashboard stops the Compose client.
+  Only an administrator can use the jobs API to follow or cancel Compose jobs. Command output
+  can contain secrets. The dashboard seals the records
   under the master key, keeps the last 50 finished Compose jobs and omits their output from the
   audit trail. Review transcripts before sharing them.
 - Automatic host, database, proxy and traffic alerts keep a sealed copy of the pending message for

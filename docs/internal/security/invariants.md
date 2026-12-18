@@ -923,6 +923,8 @@ Typed confirmation is reserved for eight deletion operations:
   updater and Restart the dashboard run Compose themselves, not through these routes. The runner holds
   the action its query names to the ones Compose is run for before it names an audit entry, so an
   unknown one is refused (`400`) and audited as `docker.stack.run`, never under the request's name.
+  Every step pins the project name that passed these checks and holds the job lock. Without a
+  container label, a name that depends on interpolation or changes on disk refuses the action.
   The stack page starts once by POST. The compatibility socket starts only after the origin check and
   upgrade. Every `docker.compose.` job requires `system.admin` for listing, reading, streaming and
   cancellation, even if a record names a weaker capability. Its transcript can carry interpolated

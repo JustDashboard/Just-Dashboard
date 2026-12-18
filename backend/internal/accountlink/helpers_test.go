@@ -216,8 +216,8 @@ func (h *fakeHost) Container(_ context.Context, actor, name, action string) (str
 	return h.result(name + " " + action), nil
 }
 
-func (h *fakeHost) RestartStack(_ context.Context, actor, name string) (string, error) {
-	if err := h.record("RestartStack", actor, name); err != nil {
+func (h *fakeHost) RestartStack(_ context.Context, actor, name, commandID string) (string, error) {
+	if err := h.record("RestartStack", actor, name, commandID); err != nil {
 		return "", err
 	}
 	return h.result("restarted " + name), nil

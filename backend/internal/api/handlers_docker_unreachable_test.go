@@ -46,7 +46,7 @@ func TestADaemonThatCannotBeReachedIsSaidToBeUnreachable(t *testing.T) {
 			t.Fatalf("container.%s = %v", action, err)
 		}
 	}
-	if _, err := h.RestartStack(t.Context(), siteActor, "shop"); err == nil || !strings.HasPrefix(err.Error(), want) {
+	if _, err := h.RestartStack(t.Context(), siteActor, "shop", siteCommandID); err == nil || !strings.HasPrefix(err.Error(), want) {
 		t.Fatalf("stack.restart = %v", err)
 	}
 }
@@ -103,7 +103,7 @@ func TestADaemonThatNeverAnswersFailsTheCommandPromptly(t *testing.T) {
 	if took := time.Since(began); took > 5*time.Second {
 		t.Fatalf("the command waited %s", took)
 	}
-	if _, err := h.RestartStack(t.Context(), siteActor, "shop"); err == nil || !strings.Contains(err.Error(), "did not answer") {
+	if _, err := h.RestartStack(t.Context(), siteActor, "shop", siteCommandID); err == nil || !strings.Contains(err.Error(), "did not answer") {
 		t.Fatalf("stack.restart = %v", err)
 	}
 }
