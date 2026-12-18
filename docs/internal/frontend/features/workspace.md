@@ -47,9 +47,12 @@ shared logo/state/controls; [shell](../shell.md#signing-in); checked by
 The [first-run question](../shell.md#the-first-run-question) accepts the starting profile or any
 selection of permitted extras in one step. It offers three suggestions on a phone and six on
 wider screens. **All features** reveals the rest and counts any hidden custom selections.
-`components/onboarding/welcome-flow.tsx` and
-`lib/features.ts` drive the page. `tests/browser/onboarding.spec.ts` covers the choice, personal
-and server saves, and the links into sections left out of the sidebar.
+New operators can review **Found on this server** and choose a starting page before saving.
+Viewers and accounts returning through Account → Workspace keep the single question.
+`components/onboarding/welcome-flow.tsx`, `components/onboarding/found-services.tsx` and
+`lib/features.ts` drive the page. `lib/server-discovery.test.js` checks the inventory and
+`tests/browser/onboarding.spec.ts` covers the review, partial reads, personal and server saves,
+and the links into sections left out of the sidebar.
 
 ## `/excalidraw`
 

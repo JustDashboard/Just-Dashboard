@@ -18,6 +18,7 @@ The host itself and the people on it: packages, system users, roles, keys and th
 - Roles, two-factor, passkeys, sessions and API keys for every account
 - Search and replace API keys, with explicit revocation and inactive-record cleanup
 - [Essentials, Full and Custom](../guides/install.md#choose-a-setup) with personal choices for the sidebar, Overview and tabs
+- [Found on this server](../guides/install.md#installing-alongside-existing-services) lets new operators inspect existing containers, Compose projects, databases, proxies and ports before choosing where to start
 - **Settings → Features** lets a local administrator choose defaults for new accounts and turn background file indexing on or off
 - Optionally linked to your just-dashboard.com account, at a scope you choose, to see this server from the site ([what it sends](../guides/linking-and-usage.md))
 - [Approve local scripts for Just Hub](../guides/linking-and-usage.md#approving-a-local-script-for-just-hub) by exact revision. The original administrator reviews the source and execution limits here. Hub can request an approved check and see how it ended.

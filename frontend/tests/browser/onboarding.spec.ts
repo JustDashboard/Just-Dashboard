@@ -31,7 +31,7 @@ test("a fresh Essentials account can accept without selecting anything", async (
   const extras = page.getByRole("group", { name: "Optional features" })
   await expect(extras.getByRole("button", { pressed: true })).toHaveCount(0)
   await expect(extras.getByText("1 project here")).toBeVisible()
-  await expect(extras.getByText("4 databases here")).toBeVisible()
+  await expect(extras.getByText("4 saved connections")).toBeVisible()
   const requests: string[] = []
   page.on("request", (req) => requests.push(new URL(req.url()).pathname))
   await page.getByRole("button", { name: "Continue" }).click()
@@ -77,6 +77,180 @@ test("a fresh Essentials account can accept without selecting anything", async (
   await expect(rail(page).getByRole("link", { name: "Add features" })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
 })
+
+test("inspect existing services after saving the chosen workspace, leaving the proxy alone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const { saved } = await mockOnboarding(page)
+  const writes: string[] = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith("/api/v1/") && request.method() !== "GET") writes.push(path)
+  })
+  await page.route("**/api/v1/docker/containers/", (route) =>
+    route.fulfill({
+      json: [
+        {
+          name: "edge",
+          image: "jc21/nginx-proxy-manager:latest",
+          composeStack: "front",
+          state: "running",
+          ports: [
+            { type: "tcp", publicPort: 80 },
+            { type: "tcp", publicPort: 443 },
+          ],
+        },
+        { name: "store", image: "postgres:17", composeStack: "shop", state: "running" },
+        { name: "panel", image: "caddy:2", composeStack: "just-dashboard", state: "running" },
+      ],
+    }),
+  )
+  await page.route("**/api/v1/docker/stacks/", (route) =>
+    route.fulfill({
+      json: [{ name: "front" }, { name: "shop" }, { name: "just-dashboard", own: true }],
+    }),
+  )
+  await page.route("**/api/v1/databases/", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/v1/databases/inventory", (route) =>
+    route.fulfill({
+      json: {
+        instances: [
+          { label: "PostgreSQL", kind: "server", connections: [], user: "private-login" },
+        ],
+        scans: [],
+        ignored: [],
+        detail: "full",
+      },
+    }),
+  )
+  await page.route("**/api/v1/ports", (route) =>
+    saved.length
+      ? route.fallback()
+      : route.fulfill({ json: [{ self: true, process: "caddy", protocol: "tcp", port: 8444 }] }),
+  )
+  await page.route("**/api/v1/proxy/status", (route) =>
+    route.fulfill({ json: { nginx: false, caddy: false } }),
+  )
+  await page.goto("/welcome")
+  const deploy = page.getByRole("button", { name: /Deployments/ })
+  await deploy.click()
+  const review = page.getByRole("button", { name: "Found on this server · 2 containers" })
+  await review.click()
+  await expect(page.locator('[aria-current="step"]')).toHaveText("Existing services")
+  await expect(page.getByRole("heading", { name: "Found on this server" })).toBeVisible()
+  await expect(page.getByText(/TCP 80 and 443 \(Nginx Proxy Manager\) are in use/)).toBeVisible()
+  await expect(page.getByText("8444", { exact: true })).toBeVisible()
+  await expect(page.getByRole("radio", { name: /Compose projects · 2.*front, shop/ })).toBeVisible()
+  await expect(page.getByRole("radio", { name: /Databases · 1.*PostgreSQL/ })).toBeVisible()
+  await expect(page.getByText("private-login")).toHaveCount(0)
+  expect(
+    await page.locator("main").evaluate((main) => main.scrollHeight <= main.clientHeight),
+  ).toBe(true)
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(deploy).toHaveAttribute("aria-pressed", "true")
+  await review.click()
+  const ports = page.getByRole("radio", { name: /Occupied ports/ })
+  await ports.click()
+  expect(writes).toEqual([])
+  await page.route(
+    "**/api/v1/account/workspace",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Try later" } },
+      }),
+    { times: 1 },
+  )
+  const open = page.getByRole("button", { name: "Open Occupied ports" })
+  await open.click()
+  await expect(page.getByText("Could not save your workspace")).toBeVisible()
+  await page.getByRole("button", { name: "Close toast", exact: true }).click()
+  await expect(ports).toBeChecked()
+  expect(saved).toEqual([])
+  await open.click()
+  await expect(page).toHaveURL(/\/proxy\/ports$/)
+  expect(saved).toHaveLength(1)
+  expect(saved[0]).not.toContain("deploy")
+  expect(saved[0]).toContain("proxy")
+  expect(writes).toEqual(["/api/v1/account/workspace", "/api/v1/account/workspace"])
+})
+
+test("a slow or failed inventory leaves other results and an exit on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { saved } = await mockOnboarding(page)
+  await page.route("**/api/v1/docker/stacks/", (route) => route.fulfill({ json: [] }))
+  let finish!: () => void
+  const wait = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  let attempt = 0
+  await page.route("**/api/v1/databases/inventory", async (route) => {
+    await wait
+    return ++attempt === 1
+      ? route.fulfill({
+          status: 503,
+          json: { error: { code: "unavailable", message: "private-error" } },
+        })
+      : route.fulfill({
+          json: {
+            instances: [{ kind: "server", label: "MariaDB" }],
+            scans: [{ ok: false, source: "files" }],
+          },
+        })
+  })
+  await page.goto("/welcome?step=found")
+  await expect(page.getByRole("radio", { name: /Containers/ })).toBeVisible()
+  await expect(page.getByText(/Checking .*databases/)).toBeVisible()
+  finish()
+  await expect(page.getByText(/Incomplete results for databases/)).toBeVisible()
+  await expect(page.getByText(/private-error/)).toHaveCount(0)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("radio", { name: /MariaDB/ })).toBeVisible()
+  await expect(page.getByText(/Incomplete results for databases/)).toBeVisible()
+  expect(await page.locator("main").evaluate((main) => main.scrollWidth <= main.clientWidth)).toBe(
+    true,
+  )
+  await page.getByRole("button", { name: "Open Overview" }).click()
+  await expect(page).toHaveURL(/\/$/)
+  expect(saved).toHaveLength(1)
+})
+
+test("a new server can skip the review even when it finds nothing", async ({ page }) => {
+  await mockOnboarding(page)
+  for (const path of ["docker/containers/", "docker/stacks/", "ports"]) {
+    await page.route("**/api/v1/" + path, (route) => route.fulfill({ json: [] }))
+  }
+  await page.route("**/api/v1/proxy/status", (route) =>
+    route.fulfill({ json: { nginx: false, caddy: false, ingressState: "provisionable" } }),
+  )
+  await page.route("**/api/v1/databases/inventory", (route) =>
+    route.fulfill({ json: { instances: [], scans: [] } }),
+  )
+  await page.goto("/welcome")
+  await page.getByRole("button", { name: "Check existing services" }).click()
+  await expect(page.getByText("No other services found")).toBeVisible()
+  await expect(page.getByText(/default port is 8443/)).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible()
+})
+
+for (const viewer of [true, false]) {
+  test(`${viewer ? "viewer" : "returning account"} keeps the single question even at the review address`, async ({
+    page,
+  }) => {
+    await mockOnboarding(page, { viewer, needsOnboarding: viewer, canManage: !viewer })
+    const reads: string[] = []
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname
+      if (/\/(docker\/|ports$|databases\/inventory)/.test(path)) reads.push(path)
+    })
+    await page.goto("/welcome?step=found")
+    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible()
+    await expect(page.getByText(/Found on this server|Check existing services/)).toHaveCount(0)
+    expect(reads).toEqual([])
+  })
+}
 
 test("Full and the explicit Show everything choice expose all permitted sections", async ({
   page,

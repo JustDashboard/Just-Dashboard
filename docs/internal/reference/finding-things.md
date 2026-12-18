@@ -204,7 +204,7 @@ segment under `/api/v1`.
 | API keys | `account/keys/` | `account/` | `/tokens` → mounted in `routes.go`; `handlers_auth.go`, `handlers_tokens.go`, `handlers_mcp_keys.go`, `deploy_keys.go` | `auth` | `api-keys.spec.ts` | [`invariants.md`](../security/invariants.md) |
 | **Outside the shell** | | | | | | |
 | Sign-in | `frontend/src/app/login/` | the page file itself, with `onboarding/` for the picture beside the form | `/auth` → `handlers_auth.go`, `handlers_passkeys.go` | `auth` | `sign-in.spec.ts`, `auth-recovery.spec.ts` | [`../frontend/shell.md`](../frontend/shell.md) |
-| First-run question | `frontend/src/app/welcome/` | `onboarding/` | `/account/workspace` → `handlers_account.go` | `auth` | `onboarding.spec.ts` | [`../frontend/shell.md`](../frontend/shell.md) |
+| First-run question | `frontend/src/app/welcome/` | `onboarding/`, `hooks/use-server-discovery.ts`, `lib/server-discovery.ts` | `/account/workspace` → `handlers_account.go`, reads from Docker, Databases, Proxy and Ports | `auth`, `dockerx`, `dbx`, `proxysvc` | `onboarding.spec.ts` | [`../frontend/shell.md`](../frontend/shell.md#the-first-run-question) |
 
 One database's own pages (`app/databases/[id]/…`) and one project's (`app/deploy/[id]/(project)/…`)
 are not in `NAV`: `components/database/shell/nav-scope.tsx` builds the first from the engine, and

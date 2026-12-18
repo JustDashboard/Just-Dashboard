@@ -264,10 +264,28 @@ from `GET /dashboard/features` before showing the choices. A failed read can be 
 account reopening the page starts with its saved choices. A new account starts with the
 installation profile or a local administrator's override. `lib/features.ts` maps the choice to
 the optional sections. Six appear first, the rest under All features. Existing projects, saved
-databases and nginx inform the cards but never change the selection.
+database connections and nginx inform the cards but never change the selection.
 
 Continue accepts even an empty set of extras, saves through `PUT /account/workspace` and opens the
-Overview. The choice changes no packages or permissions. Settings → Features keeps the personal
+Overview. New accounts with `read` and `service.control` can instead review **Found on this server**
+at `/welcome?step=found`. The workspace draft stays in `Setup` across both steps. Back returns to
+it. Open saves the same draft before opening the selected page, even one left out of the sidebar.
+Destinations are fixed in `components/onboarding/found-services.tsx`. A failed save leaves the
+selection in place. The step is optional even while inventory reads are pending or unavailable.
+
+`useServerDiscovery` in `hooks/use-server-discovery.ts` shares the existing proxy read in
+`status` mode. The `preview` mode adds the Docker inventory for the invitation's container count.
+Only `review` adds the stack list, the role-filtered
+`GET /databases/inventory` and `GET /ports`. The sources settle independently. A failed read,
+an incomplete database scan or a proxy ingress problem can be retried without discarding other
+results. `lib/server-discovery.ts` combines Compose names with the stack list, excludes the
+dashboard's own containers, and keeps database products without login details, paths, ignored
+instances, private state or backups. A proxy image can suggest software. Only a listener or
+active Docker publication identifies an occupied port. The dashboard's own TCP Caddy listener
+supplies the private port when unambiguous. The review never calls a scan, connect, import or
+service action.
+
+The choice changes no packages or permissions. Settings → Features keeps the personal
 workspace and the server defaults in separate drafts. A local administrator session alone can
 save server defaults and the file indexing choice with `PUT /dashboard/features`.
 [Runtime boundaries](../architecture/runtime-boundaries.md) describes how that setting is read.

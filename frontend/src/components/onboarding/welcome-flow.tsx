@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { ArrowRight, Check, Logout } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -19,6 +19,8 @@ import { useIsPhone } from "@/hooks/use-mobile"
 import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
+import { useServerDiscovery } from "@/hooks/use-server-discovery"
+import { FoundServices } from "@/components/onboarding/found-services"
 import { Page } from "@/components/page"
 import { Status } from "@/components/status-dot"
 import { displayNameOf } from "@/components/user-avatar"
@@ -27,20 +29,22 @@ import { ChoiceCard } from "@/components/choice-card"
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 import { ErrorState } from "@/components/state"
-import { useProxyStatusRead } from "@/components/proxy/proxy-context"
 import { Skeleton } from "@/components/ui/skeleton"
 
 // The installer's choice is already a complete answer. A new account can
 // accept it in one press. Reopening the question starts from the saved rail.
 export function WelcomeFlow() {
-  const { status, logout } = useAuth()
+  const { status, logout, can } = useAuth()
+  const operator = !!status?.user?.needsOnboarding && can("read") && can("service.control")
+  const step = useSearchParams().get("step")
+  const reviewing = operator && step === "found"
   const defaults = usePoll(
     (signal) => get<ServerFeatures>("/dashboard/features", undefined, signal),
     0,
   )
   const name = status?.user ? displayNameOf(status.user) : ""
   return (
-    <Page rise register="flow" className="min-h-full px-4 md:px-8">
+    <Page rise register="flow" fill={reviewing && "xl"} className="min-h-full px-4 md:px-8">
       <div className="flex shrink-0 items-center justify-between gap-4">
         <Logo />
         <Button variant="ghost" size="sm" onClick={() => logout()}>
@@ -48,15 +52,22 @@ export function WelcomeFlow() {
           Sign out
         </Button>
       </div>
-      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col justify-center gap-6 py-6 md:gap-8">
-        <header className="space-y-2 text-center">
-          <p className="eyebrow">Welcome{name ? `, ${name}` : ""}</p>
-          <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
-            What would you like in your dashboard?
-          </h1>
-        </header>
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col justify-center gap-6 py-6 md:gap-8 xl:min-h-0">
+        {!reviewing && (
+          <header className="space-y-2 text-center">
+            <p className="eyebrow">Welcome{name ? `, ${name}` : ""}</p>
+            <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">
+              What would you like in your dashboard?
+            </h1>
+          </header>
+        )}
         {defaults.data ? (
-          <Setup profile={defaults.data.profile} />
+          <Setup
+            key={status?.user?.id}
+            profile={defaults.data.profile}
+            operator={operator}
+            reviewing={reviewing}
+          />
         ) : defaults.error ? (
           <ErrorState error={defaults.error} onRetry={defaults.refresh} />
         ) : (
@@ -67,7 +78,15 @@ export function WelcomeFlow() {
   )
 }
 
-function Setup({ profile }: { profile: string }) {
+function Setup({
+  profile,
+  operator,
+  reviewing,
+}: {
+  profile: string
+  operator: boolean
+  reviewing: boolean
+}) {
   const { status, can } = useAuth()
   const { hidden, save } = useHiddenSections()
   const router = useRouter()
@@ -75,7 +94,8 @@ function Setup({ profile }: { profile: string }) {
   const [draft, setDraft] = useState(() => (fresh ? profileHidden(profile) : new Set(hidden)))
   const [more, setMore] = useState(false)
   const [saving, setSaving] = useState(false)
-  const readings = useReadings()
+  const discovery = useServerDiscovery(reviewing ? "review" : operator ? "preview" : "status")
+  const readings = useReadings(discovery.nginx)
   const offered = hideableSections(can).flatMap((group) => group.sections)
   const choices = FEATURES.filter((feature) => offered.some((item) => item.key === feature.key))
   const limit = useIsPhone() ? 3 : 6
@@ -83,17 +103,32 @@ function Setup({ profile }: { profile: string }) {
   const selected = choices.filter(({ key }) => !draft.has(key)).length
   const setup = workspaceName(draft)
   const toggle = (key: FeatureKey) => setDraft((current) => toggleFeature(current, key))
-  async function commit() {
+  async function commit(href: string) {
     setSaving(true)
     try {
       await save([...draft])
-      router.replace("/")
+      router.replace(href)
     } catch (err) {
       setSaving(false)
       notify.error("Could not save your workspace", err)
     }
   }
 
+  if (reviewing) {
+    return (
+      <FoundServices
+        discovery={discovery}
+        saving={saving}
+        commit={commit}
+        back={() => {
+          if (window.history.state?.fromWorkspace) window.history.back()
+          else window.history.replaceState(null, "", "/welcome")
+        }}
+      />
+    )
+  }
+
+  const count = discovery.found.containers.length
   return (
     <>
       <div className="space-y-2 text-center">
@@ -167,7 +202,20 @@ function Setup({ profile }: { profile: string }) {
             {draft.size === 0 ? "Use Essentials" : "Show everything"}
           </Button>
         </div>
-        <Button size="lg" className="min-w-48" pending={saving} onClick={commit}>
+        {operator && (
+          <Button
+            variant="outline"
+            disabled={saving}
+            onClick={() =>
+              window.history.pushState({ fromWorkspace: true }, "", "/welcome?step=found")
+            }
+          >
+            {count > 0
+              ? `Found on this server · ${plural(count, "container")}`
+              : "Check existing services"}
+          </Button>
+        )}
+        <Button size="lg" className="min-w-48" pending={saving} onClick={() => commit("/")}>
           Continue <ArrowRight className="size-4" />
         </Button>
         <p className="text-hint text-muted-foreground">
@@ -180,16 +228,26 @@ function Setup({ profile }: { profile: string }) {
 
 // A suggestion is evidence of an existing workload, never permission to
 // configure one. These reads run only on the one-time question.
-function useReadings(): Partial<Record<FeatureKey, string>> {
+function useReadings(nginx: boolean | undefined): Partial<Record<FeatureKey, string>> {
   const { can } = useAuth()
-  const fleet = usePoll((signal) => get<DeploymentFleet>("/deploy/", { view: "fleet" }, signal), 0)
-  const databases = usePoll((signal) => get<DbConnection[]>("/databases/", undefined, signal), 0)
-  const proxy = useProxyStatusRead(0, can("read")).data?.value
-  const projects = fleet.data?.deployments.length ?? 0
+  const enabled = can("read")
+  const fleet = usePoll(
+    (signal) => get<DeploymentFleet>("/deploy/", { view: "fleet" }, signal),
+    0,
+    [],
+    { enabled },
+  )
+  const databases = usePoll(
+    (signal) => get<DbConnection[]>("/databases/", undefined, signal),
+    0,
+    [],
+    { enabled },
+  )
+  const projects = fleet.data?.deployments?.length ?? 0
   const connections = databases.data?.length ?? 0
   return {
     ...(projects > 0 && { deploy: `${plural(projects, "project")} here` }),
-    ...(connections > 0 && { databases: `${plural(connections, "database")} here` }),
-    ...(proxy?.nginx && { proxy: "nginx detected" }),
+    ...(connections > 0 && { databases: plural(connections, "saved connection") }),
+    ...(nginx && { proxy: "nginx detected" }),
   }
 }
