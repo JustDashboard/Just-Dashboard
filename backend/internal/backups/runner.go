@@ -478,6 +478,12 @@ func (r *Runner) archiveWithSnapshots(ctx context.Context, job *Job, dest string
 				return nil
 			}
 			if path != root {
+				// A listener recreates its socket. Skip only this entry so the
+				// walk still reaches its siblings, even in a terminal folder.
+				if info.Mode()&os.ModeSocket != 0 {
+					fmt.Fprintf(logBuf, "left out %s: Unix socket\n", path)
+					return nil
+				}
 				if why := r.leftOut(path, info); why != "" {
 					fmt.Fprintf(logBuf, "left out %s: %s\n", path, why)
 					return filepath.SkipDir
@@ -491,12 +497,12 @@ func (r *Runner) archiveWithSnapshots(ctx context.Context, job *Job, dest string
 			if info.Mode()&os.ModeSymlink != 0 {
 				link, err = os.Readlink(path)
 				if err != nil {
-					return err
+					return fmt.Errorf("cannot archive %s: %w", path, err)
 				}
 			}
 			hdr, err := tar.FileInfoHeader(info, link)
 			if err != nil {
-				return err
+				return fmt.Errorf("cannot archive %s: %w", path, err)
 			}
 			hdr.Name = filepath.ToSlash(filepath.Join(fmt.Sprintf("source-%04d", index+1), rel))
 			readPath := path
@@ -513,7 +519,7 @@ func (r *Runner) archiveWithSnapshots(ctx context.Context, job *Job, dest string
 				archivedSnapshots[path] = true
 			}
 			if err := tw.WriteHeader(hdr); err != nil {
-				return err
+				return fmt.Errorf("cannot archive %s: %w", path, err)
 			}
 			if !info.Mode().IsRegular() {
 				return nil
@@ -524,7 +530,7 @@ func (r *Runner) archiveWithSnapshots(ctx context.Context, job *Job, dest string
 			}
 			defer src.Close()
 			if _, err := io.Copy(tw, src); err != nil {
-				return err
+				return fmt.Errorf("cannot archive %s: %w", path, err)
 			}
 			after, err := src.Stat()
 			if err != nil {

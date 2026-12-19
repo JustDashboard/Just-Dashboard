@@ -319,7 +319,9 @@ that jobs saved before they existed are covered too: every Files Trash (`.jd-tra
 filesystem), and in the data directory the name index, the thumbnails and the records of unfinished
 uploads (`Runner.WithDisposable`, `Server.disposableDataDirs`). The run's log says what it left out. A
 job that names one of them as a source still archives it. `file-versions` is history rather than a
-cache and is archived. B2 uses the same client with its endpoint and path-style addressing. Run logs
+cache and is archived. The walk logs and skips Unix sockets inside a source by file type, including
+live terminal sockets. A socket named as a source still fails with its path so the run cannot claim
+to have backed it up. B2 uses the same client with its endpoint and path-style addressing. Run logs
 are bounded before persistence.
 
 Database dumps come first while the engines can still answer. The pause covers only the filesystem
