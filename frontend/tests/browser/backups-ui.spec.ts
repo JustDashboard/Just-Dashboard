@@ -9,8 +9,8 @@ import { jobs, mockWorkbench, pickName, run } from "./workbench-fixture"
  * wiring picture that stood between the line and the jobs was taken out on
  * 11 Dec 2026, and making or editing a job is a page of its own
  * (`/backups/new`, `/backups/[job]/edit`; their own tests are in
- * backups-new.spec.ts). A job's own page opens on its identity line and what
- * it takes, one line each, with its runs as a rail beside the one it shows.
+ * backups-new.spec.ts). A job opens on its identity and storage,
+ * then its history beside the selected run, with sources below.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -1217,4 +1217,58 @@ test("a keeper too full for partners says so, and a folder too big to count says
   await expect(keptHere.getByText("Partners cannot write here now")).toBeVisible()
   await expect(keptHere).toContainText(note)
   await expect(keptHere).toContainText("at least 4.0 KB in 100,000 files")
+})
+
+for (const width of [390, 1440]) {
+  test(`run history and long output share the page scroll at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const history = Array.from({ length: 30 }, (_, i) =>
+      run(500 + i, 2, i * 60_000, "success", 1024),
+    )
+    history[0].log = ["/" + "a".repeat(500), ...Array(70).fill("archiving"), "finished"].join("\n")
+    await page.route("**/api/v1/backups/2/runs", (route) =>
+      route.fulfill({ json: { runs: history, running: false } }),
+    )
+    await page.goto("/backups/2")
+    const first = page.getByRole("button", { name: /^Run 500,/ })
+    await expect(first).toBeInViewport()
+    const scrollbars = () =>
+      page.locator("[data-detail-scroll]").evaluate((root) =>
+        [root, ...root.querySelectorAll("*")].flatMap((el) => {
+          const { overflowX, overflowY } = getComputedStyle(el)
+          const sideways = /auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth
+          const nested =
+            el !== root && /auto|scroll/.test(overflowY) && el.scrollHeight > el.clientHeight
+          return sideways || nested ? [el.className] : []
+        }),
+      )
+    expect(await scrollbars()).toEqual([])
+    if (width < 1024) await first.click()
+    const inspector = page.getByRole("region", { name: "Run 500" })
+    await expect(inspector.getByText("finished")).toBeVisible()
+    expect(await scrollbars()).toEqual([])
+    expect(await inspector.locator("ol").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    )
+    await inspector.getByText("finished").scrollIntoViewIfNeeded()
+    await expect(inspector.getByText("finished")).toBeInViewport()
+  })
+}
+
+test("an active backup waits for output without showing a missing duration", async ({ page }) => {
+  const active = {
+    ...run(171, 2, 2000, "running", 0),
+    duration: undefined,
+    endedAt: undefined,
+    log: "",
+  }
+  await page.route("**/api/v1/backups/2/runs", (route) =>
+    route.fulfill({ json: { runs: [active], running: true } }),
+  )
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.goto("/backups/2")
+  const inspector = page.getByRole("region", { name: "Run 171" })
+  await expect(inspector.getByText("Waiting for backup output…")).toBeInViewport()
+  await expect(inspector).not.toContainText("took")
+  await expect(page.getByRole("heading", { name: "Backup sources" })).toBeInViewport()
 })

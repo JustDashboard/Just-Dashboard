@@ -54,6 +54,7 @@ export function RunRail({
                 {/* The button's name says when it started; the trigger, the
                     time it took and the size are read after it. */}
                 <span aria-hidden className="block truncate text-body">
+                  <span className="numeric font-medium">#{run.id}</span>{" "}
                   {calendarDate(run.startedAt)}{" "}
                   <span className="numeric text-muted-foreground">
                     {clockMinute(run.startedAt)}
@@ -62,9 +63,13 @@ export function RunRail({
                 <span className="numeric block truncate text-hint text-muted-foreground">
                   {/* An imported run was taken elsewhere; how long it took is that
                       server's to have recorded, and it is not still running. */}
+                  <span className={cn(run.status === "failed" && "text-destructive")}>
+                    {run.status}
+                  </span>
+                  {" · "}
                   {run.imported
                     ? "imported"
-                    : `${run.trigger.replaceAll("_", " ")} · ${run.duration ?? "running"}`}
+                    : `${run.trigger.replaceAll("_", " ")}${run.duration ? ` · ${run.duration}` : ""}`}
                 </span>
               </span>
               {/* A lock where the archive needs the key to be opened anywhere
@@ -103,33 +108,36 @@ export function RunRail({
  * the colour of a failure — the build console's treatment of a failing step —
  * so a log of forty lines is read from the one that matters.
  */
-export function RunLog({ log }: { log: string }) {
+export function RunLog({ log, running }: { log: string; running: boolean }) {
   const lines = log.replace(/\n+$/, "").split("\n")
   if (!log.trim()) {
     return (
       <p className="rounded-lg border border-hairline bg-surface-sunken p-3 text-xs text-muted-foreground">
-        No output recorded.
+        {running ? "Waiting for backup output…" : "No output recorded."}
       </p>
     )
   }
   return (
     <figure className="min-w-0 overflow-hidden rounded-lg border border-hairline bg-surface-sunken">
       <figcaption className="flex min-h-8 items-center gap-2 border-b border-hairline px-3 py-1 text-hint text-muted-foreground">
-        Log
+        Backup log
         <span className="numeric">{plural(lines.length, "line")}</span>
       </figcaption>
-      <ol className="max-h-72 overflow-auto py-1.5 font-mono text-xs leading-relaxed">
+      <ol className="py-1.5 font-mono text-xs leading-relaxed">
         {lines.map((line, index) => {
           const failed = /^(FAILED|ERROR)\b|^error:/i.test(line.trim())
           return (
             <li
               key={index}
-              className={cn(
-                "px-3 break-words whitespace-pre-wrap",
-                failed && "bg-wash-danger text-destructive",
-              )}
+              className={cn("flex gap-3 px-3", failed && "bg-wash-danger text-destructive")}
             >
-              {line || " "}
+              <span
+                aria-hidden
+                className="numeric min-w-5 shrink-0 text-right text-faint select-none"
+              >
+                {index + 1}
+              </span>
+              <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">{line || " "}</span>
             </li>
           )
         })}
