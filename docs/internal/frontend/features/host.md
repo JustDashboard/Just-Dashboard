@@ -187,10 +187,11 @@ imported job. Its runs restore through the same dialogs. An in-place restore say
 overwrites and what it creates first for each source, including Docker volumes and directories
 (`tests/browser/backup-import.spec.ts`). A job opens on its own page
 (`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line (where it writes and
-when it runs among its facts), what it takes one line each (`job-takes.tsx`: each path as the thing
-it is, each dump as its engine, named from the resources report once it lands), one reading as a sentence (what it holds
-over how much is kept, with the archive sizes as its trend), and a list of its runs beside the
-selected run's log, archive and restore actions. If a linked run is missing from recent history,
+when it runs among its facts), the storage and retention reading with its archive size trend,
+then the run history beside the selected run's numbered log, archive and restore actions. Both
+columns share the page scroll. On a phone the selected run replaces the list until Back.
+Backup sources and exclusions follow the history. Each path and dump gets its own line
+(`job-takes.tsx`), named from the resources report once it lands. If a linked run is missing from recent history,
 the page offers the available runs and leaves restore closed. Choosing another run clears the
 restore request from the link. Backups returns to the list of jobs.
 Automatic overdue/attention recommendations were removed in 0.7.5

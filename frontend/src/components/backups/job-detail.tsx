@@ -99,25 +99,9 @@ function clearRestoreRequest() {
  * destination, the dialogs are dialogs over a page, and `/deploy/[id]/runs`
  * already had the shape.
  *
- * It opens the way the dashboard's other things open: an identity line — the
- * products it covers as its mark, its name, what it takes and where it writes
- * and when it runs as facts, its last outcome at the far end — then what it
- * takes, one line each (`JobTakes`), then one reading as a sentence: what it
- * holds and how much of it is kept, with the archive's size over the runs as
- * its trend. A picture wired what it takes through this server to where it
- * writes until 13 Dec 2026, when every such diagram went. Four tiles stood
- * there until 0.8.7, and three of them were a bare figure said elsewhere on
- * the page: how the last run went is the identity line's end and the rail's
- * first row, and when it runs next is the identity line's.
- *
- * Its runs are a rail beside the run they show, the deployment run page's
- * Details shape: each run its outcome, what started it, how long it took and
- * its archive's size as a figure, and the inspector of the picked one — its log with the failing line washed, what
- * the archive holds by its manifest, its recovery check and its files. With
- * none picked it shows the newest, because a page about a job is opened to
- * see how last night went. A table of runs with the chosen one's log in a
- * panel two screens below it was the shape before, and a reader comparing
- * three runs scrolled between them.
+ * The latest run opens beside the history, with its output and recovery
+ * actions first. The job's inputs follow the runs so a long exclusion list
+ * never pushes a failure off the first screen.
  */
 export function JobPage() {
   const { job: jobId } = useParams<{ job: string }>()
@@ -357,32 +341,9 @@ export function JobPage() {
 
       {job && holding && (
         <>
-          {/* What it takes, and what it leaves out, under the identity
-                line that says where it writes and when it runs. */}
-          <DetailList
-            labelWidth="fixed"
-            className={cn("animate-rise text-body", paneShown(!opened))}
-          >
-            <Detail label="Takes">
-              <JobTakes job={job} resources={resourceList} containers={containers} />
-            </Detail>
-            {job.excludes.length > 0 && (
-              <Detail label="Excludes">
-                <ul className="min-w-0 space-y-0.5 font-mono text-xs">
-                  {job.excludes.map((path) => (
-                    <li key={path} className="truncate">
-                      {path}
-                    </li>
-                  ))}
-                </ul>
-              </Detail>
-            )}
-          </DetailList>
-
-          {/* Out by the line's own inset, as a run of them stands, so its
-                mark is on the page's edge. */}
-          <div className={cn("-mx-2 animate-rise", paneShown(!opened))}>
+          <div className={cn("min-w-0 shrink-0", paneShown(!opened))}>
             <ReadingLine
+              className="min-h-0 animate-rise px-0 py-0"
               mark={
                 <WireMark size="md" hue={HUE.disk}>
                   <Archive aria-hidden />
@@ -402,7 +363,7 @@ export function JobPage() {
             </ReadingLine>
           </div>
 
-          <Panel plain>
+          <Panel plain className="shrink-0">
             <PanelHeader
               className={paneShown(!opened)}
               title="Runs"
@@ -453,19 +414,16 @@ export function JobPage() {
               ) : runList.length === 0 ? (
                 <EmptyNote>No runs yet. Run now takes the first one.</EmptyNote>
               ) : (
-                // One frame round the rail and the run it shows, the run
-                // page's Details: the rail decides what the inspector holds.
-                // Below `lg` there is no frame: one of the two, in the page.
-                <div className="grid min-w-0 lg:h-[min(80svh,48rem)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:overflow-hidden lg:rounded-xl lg:border lg:bg-card">
+                // Both columns belong to the page scroll. A short result stays
+                // beside older runs as the reader moves down the history.
+                <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
+                  <div className={cn("min-w-0", paneShown(!opened))}>{rail}</div>
                   <div
                     className={cn(
-                      "min-h-0 lg:overflow-y-auto lg:border-r lg:p-2",
-                      paneShown(!opened),
+                      "min-w-0 lg:sticky lg:top-0 lg:border-l lg:border-hairline lg:pl-6",
+                      paneShown(opened),
                     )}
                   >
-                    {rail}
-                  </div>
-                  <div className={cn("min-h-0 min-w-0 lg:overflow-y-auto", paneShown(opened))}>
                     {shown && (
                       <RunInspector
                         key={shown.id}
@@ -481,6 +439,27 @@ export function JobPage() {
                   </div>
                 </div>
               )}
+            </PanelBody>
+          </Panel>
+          <Panel plain className={cn("shrink-0", paneShown(!opened))}>
+            <PanelHeader title="Backup sources" />
+            <PanelBody flush className="pt-3">
+              <DetailList labelWidth="fixed" className="text-body">
+                <Detail label="Takes">
+                  <JobTakes job={job} resources={resourceList} containers={containers} />
+                </Detail>
+                {job.excludes.length > 0 && (
+                  <Detail label="Excludes">
+                    <ul className="min-w-0 space-y-0.5 font-mono text-xs">
+                      {job.excludes.map((path) => (
+                        <li key={path} className="wrap-anywhere">
+                          {path}
+                        </li>
+                      ))}
+                    </ul>
+                  </Detail>
+                )}
+              </DetailList>
             </PanelBody>
           </Panel>
         </>
@@ -628,7 +607,7 @@ function RunInspector({
   return (
     <section
       aria-label={`Run ${run.id}`}
-      className="min-w-0 animate-rise space-y-5 max-lg:space-y-4 lg:p-5"
+      className="min-w-0 animate-rise space-y-5 wrap-anywhere max-lg:space-y-4"
     >
       <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
         {/* On the title's line, not the block's: pulled up by half of what
@@ -639,7 +618,7 @@ function RunInspector({
           onClick={onBack}
           className="-mt-1.25 -mr-2 self-start pointer-coarse:-mt-2.25"
         />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 basis-56 space-y-1">
           {/* Where the keyboard lands when a phone opens the run, so it is
               read first; Back is one Shift+Tab away. Reached only from
               script, so it draws no ring and is no stop of its own. */}
@@ -654,9 +633,9 @@ function RunInspector({
           <FactLine className="text-xs text-muted-foreground">
             <Fact className="numeric">{timestamp(run.startedAt)}</Fact>
             <Fact>{run.trigger.replaceAll("_", " ")}</Fact>
-            {!run.imported && (
+            {!run.imported && run.duration && (
               <Fact>
-                took <span className="numeric text-foreground">{run.duration ?? "—"}</span>
+                took <span className="numeric text-foreground">{run.duration}</span>
               </Fact>
             )}
             {run.sizeBytes > 0 && (
@@ -712,7 +691,7 @@ function RunInspector({
         </div>
       )}
 
-      <RunLog log={run.log} />
+      <RunLog log={run.log} running={run.status === "running"} />
       {run.manifest && <RunContents manifest={run.manifest} />}
       {run.manifest?.encryption && <RunEncryption encryption={run.manifest.encryption} />}
       {run.imported && <RunOrigin run={run} />}
@@ -873,7 +852,7 @@ function ArchiveBrowser({
                   [next]?.focus()
               }
             }}
-            className="-mx-3 max-h-80 divide-y divide-hairline overflow-y-auto px-3 font-mono text-xs"
+            className="divide-y divide-hairline font-mono text-xs"
           >
             {visible.slice(0, 1000).map((entry) => (
               <li
