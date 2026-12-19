@@ -15,7 +15,9 @@ and [D9](../standard.md). The references are a Docker container and
    A custom head owns its own way back. A database or project keeps its section navigation.
 3. Put the item's name, state, identifying facts and primary command on the
    [identity line](../patterns/identity-line.md). Hold that line in place where the page has room.
-   Let the whole page scroll on a narrow screen.
+   Let the whole page scroll on a narrow screen. For a long transcript such as a backup run,
+   use `Workspace`, `Page` and `PageContext` so the shell scrolls the identity and the output
+   together at every width.
 4. Put each view in the address. Keep edits protected when leaving and keep a live session mounted
    where switching away would lose work. Resolve unknown views to a usable default.
 5. Give the open item the available width. To pick another, return to the list. Remove any duplicate

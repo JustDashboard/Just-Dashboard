@@ -64,7 +64,7 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
   named "Run 101, success, …" over its date and size: the link or button is an empty box laid over
   the row (`absolute inset-0`), not a wrapper round its words. Axe reads the visible words and
   ignores `aria-hidden`, so hiding the rest inside a wrapper does not pass. `RailRow`, `ReadingLine`,
-  `RankList` (a row with a `title`), the backup job's run rail and `ChoiceRow` (its `verb`, "Open
+  `RankList` (a row with a `title`), the backup job's run picker and `ChoiceRow` (its `verb`, "Open
   ens3", over a title that holds a `Tag` or a port beside the name) do this. The words under the
   press are `aria-hidden` only where its name already says every one of them (`nameSays` in
   `lib/label-words.ts`: whole words in the order shown, each element's words together and apart

@@ -111,8 +111,7 @@ export function useJobVerbs({
       },
     })
 
-  return (job: BackupJob): Verb[] => {
-    const running = job.lastRun?.status === "running"
+  return (job: BackupJob, running = job.lastRun?.status === "running"): Verb[] => {
     const out: Verb[] = []
     // An imported job records archives another server wrote: there is
     // nothing to run, schedule or edit, only where it reads them and the

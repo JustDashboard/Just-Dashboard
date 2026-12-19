@@ -81,17 +81,16 @@ export function backupFacts(jobs: BackupJob[]) {
 }
 
 /**
- * What a job holds, as one reading: the archives and what they add up to, over
- * how many are kept and the size of the last one. An imported job's archives
+ * What a job holds, over how many archives it keeps. The size of the most
+ * recent archive has its own line next to the destination. Imported archives
  * are another server's to prune, so it says that where the rule would be.
  */
-export function holdingReading(job: BackupJob, lastArchive: number | undefined) {
-  const kept = job.imported ? "Never pruned from here" : retentionLabel(job)
+export function holdingReading(job: BackupJob) {
   return {
     words:
       job.stored.runs > 0
         ? `${bytes(job.stored.bytes)} in ${plural(job.stored.runs, "archive")}`
         : "Nothing stored yet",
-    hint: lastArchive !== undefined ? `${kept} · last archive ${bytes(lastArchive)}` : kept,
+    hint: job.imported ? "Never pruned from here" : retentionLabel(job),
   }
 }

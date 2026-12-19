@@ -57,8 +57,15 @@ the save bar (D8), not the flow: a job that exists is a reading of its settings.
 catalogue that could run for several screens. A single archive could be imported before the
 operator saw that choice. `/backups/import` gives the destination, archive selection and review a
 step each. Import is available only on Review, after the choice of where a restore reads from.
-A job opens at full width with Backups linking to the job list. The run list stays beside the
+A job opened at full width with Backups linking to the job list. The run list sat beside the
 selected run because changing runs is part of inspecting that job.
+
+**Backup runs (19 Dec 2026).** The fixed job header left the history and log in a second scrolling
+area. Long output could also push the log sideways. The dashboard now scrolls the entire job,
+with a full-width transcript under a row of recent runs. Each segment represents a recorded
+attempt. The page measures elapsed time from the start timestamp. The service publishes the
+log on completion and supplies no intermediate steps or percentage. On a phone, the selected
+run replaces the list until the reader goes back.
 
 0.8.7 gave the Backups page the opening every page takes now: an identity line (`HostIdentity`
 in a project's layout) with how the jobs stand as its state, the jobs, what they hold and the
@@ -1320,9 +1327,9 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
     last. A bind mount out of the directory is a place of its own rather than a closed row, because
     it is where a service keeps what it writes; the compose file goes to the Compose view, whose
     checks and draft the plain editor would skip.
-  - *History* (`docker/stack-history.tsx`) is a backup job's shape: a rail of the records and the
-    one picked read whole. The strip of time in each file's colour was cut in 0.9.22 — it read as
-    decoration, not fact, beside a rail that already says when and which file.
+  - *History* (`docker/stack-history.tsx`) shows a rail of records beside the selected record.
+    The strip of time in each file's colour was cut in 0.9.22 — it read as decoration, not fact,
+    beside a rail that already says when and which file.
   - *Logs* (`docker/stack-logs.tsx`, 0.9.22) is the container's Logs workbench
     (`docker/docker-logs-workbench.tsx`, which both pages draw): Output and Events on one strip, the
     source picker naming the stack, each service on its own and the Docker daemon. The grid of service
