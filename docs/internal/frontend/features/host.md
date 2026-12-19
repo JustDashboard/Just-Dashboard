@@ -185,15 +185,22 @@ holds credentials, the SFTP host key and the selection in memory. Reload starts 
 An imported job's card and page show its origin and offer only Test destination and Remove
 imported job. Its runs restore through the same dialogs. An in-place restore says what it
 overwrites and what it creates first for each source, including Docker volumes and directories
-(`tests/browser/backup-import.spec.ts`). A job opens on its own page
-(`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line (where it writes and
-when it runs among its facts), the storage and retention reading with its archive size trend,
-then the run history beside the selected run's numbered log, archive and restore actions. Both
-columns share the page scroll. On a phone the selected run replaces the list until Back.
-Backup sources and exclusions follow the history. Each path and dump gets its own line
-(`job-takes.tsx`), named from the resources report once it lands. If a linked run is missing from recent history,
-the page offers the available runs and leaves restore closed. Choosing another run clears the
-restore request from the link. Backups returns to the list of jobs.
+(`tests/browser/backup-import.spec.ts`).
+
+**A backup job** (`/backups/[job]`, `components/backups/job-detail.tsx`) puts its runs directly under
+its identity line. The shell scrolls the whole page. The history shows three attempts at a time from `lg`
+and five from `xl`, above the full-width run. A lone run needs no picker there. On a phone the selected run
+replaces the list until Back, which returns focus to the run. The selected id in `?run=` determines
+the group even when a poll adds a new run (`run-model.ts`). If a linked run is missing from recent
+history, the page offers the available runs and leaves restore closed. Choosing another run clears
+the restore request from the link. Backups returns to the list of jobs.
+
+`job-runs.tsx` uses Deploy's `Segment` for each attempt and `TranscriptRow` for numbered, wrapping
+output. A running backup shows elapsed time while it waits for the log. Logs over eight lines
+can be filtered by text and, when present, errors. Line numbers stay fixed and Copy takes the full
+log. Browse files opens under the selected run's actions. Below the history, Backup sources lists
+paths, dumps and exclusions (`job-takes.tsx`), named from the resources report once it lands.
+Storage shows the destination, retention, last archive size and size trend for successful runs.
 Automatic overdue/attention recommendations were removed in 0.7.5
 
 Coverage shows **schedule not loaded** if the saved revision has no active cron entry.
@@ -1398,8 +1405,8 @@ that does something.
     container's mounts are), one compose fills in from `${VAR}` or `~`, or outside `JD_FILE_ROOTS`, is
     listed closed with why on hover. The compose file goes to the Compose view however it is opened
     (`scope.onOpenFile`), so its checks, draft and conflict handling are never skipped;
-  - the deployment history (`stack-history.tsx`): the records as a rail that can be widened (the
-    backup job's runs' shape) and the one picked read whole beside it (a `PaneBar` of Deployments and
+  - the deployment history (`stack-history.tsx`): the records as a rail that can be widened
+    and the one picked read whole beside it (a `PaneBar` of Deployments and
     Record on a phone) — who did what from which commit, whether its images are still here, how its
     file differs from the one on disk now, the digests running just before, and *Restore*, which puts
     that file into File as a draft opened on its diff — asking first where it would replace an unsaved

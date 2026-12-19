@@ -1,147 +1,252 @@
 "use client"
 
+import { useState } from "react"
 import { bytes, calendarDate, clockMinute, plural } from "@/lib/format"
 import type { BackupArchiveEncryption, BackupManifest, BackupRun } from "@/lib/types"
+import { useBelow } from "@/lib/breakpoints"
 import { cn } from "@/lib/utils"
-import { FolderOpen, LockClosed } from "@/components/icons"
+import { useNow } from "@/hooks/use-now"
+import {
+  ChevronLeft,
+  ChevronRight,
+  FolderOpen,
+  LockClosed,
+  Logs,
+  Stopwatch,
+} from "@/components/icons"
+import { FilterChip } from "@/components/chips"
+import { CopyAction } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
+import { IconAction } from "@/components/icon-action"
+import { Segment } from "@/components/deploy/run-pipeline"
 import { ProductLogo } from "@/components/product-logo"
-import { StatusDot } from "@/components/status-dot"
+import { SearchInput } from "@/components/search-input"
+import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { TranscriptRow } from "@/components/transcript-line"
+import { TextShimmer } from "@/components/ui/text-shimmer"
+import { WireMark } from "@/components/wire/wire"
+import { SpotlightBorder } from "@/components/ui/spotlight-border"
 import { engineProduct } from "@/components/backups/marks"
+import { backupLines, runPage, runTime } from "@/components/backups/run-model"
 
 /**
- * A job's runs as a rail beside the run it shows, the shape the deployment run
- * page draws a release's steps in: each run its outcome, when it started, what
- * started it and how long it took, with its archive's size as a figure in a
- * column of its own, so a night of empty archives, or the night one doubled,
- * is read down the column.
- *
- * The size was a bar the length of the archive against the largest here. A bar
- * to a row is the shape the standard retired: it made every row a second line
- * tall to say what the figure beside it already said. A failed run took no
- * archive, so its figure is a dash.
+ * Deploy's path, with a segment per recorded attempt. Backups have no step
+ * events or percentage to interpolate. Each segment opens its own output.
+ * The selected run determines the page, including on Back and direct links.
  */
-export function RunRail({
+export function RunHistory({
   runs,
   selectedId,
+  phone,
   onSelect,
 }: {
   runs: BackupRun[]
   selectedId: number | undefined
-  onSelect: (run: BackupRun) => void
+  phone: boolean
+  onSelect: (id: number) => void
 }) {
+  // Leave room for the run number beside its status when the sidebar is open.
+  const compact = useBelow("xl")
+  const { start, visible, newer, older } = runPage(runs, selectedId, compact ? 3 : 5)
+  const failed = runs.filter((run) => run.status === "failed").length
   return (
-    <ol aria-label="Runs" className="min-w-0 space-y-0.5">
-      {runs.map((run) => {
-        const selected = run.id === selectedId
-        const encrypted = Boolean(run.manifest?.encryption)
-        return (
-          <li key={run.id} className="min-w-0">
-            {/* The button is laid over the run's words rather than wrapped
-                around them: named "Run 101, success, …" while it showed the
-                date, the trigger and the size, it held words its name did
-                not, and a voice user who says what they see could not press
-                it (WCAG 2.5.3, axe `label-content-name-mismatch`). */}
-            <div
-              className={cn(
-                "relative flex w-full min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors",
-                selected ? "bg-accent" : "hover:bg-row-hover",
-              )}
-            >
-              <StatusDot state={run.status} tone={run.status === "failed" ? "danger" : undefined} />
-              <span className="block min-w-0 flex-1">
-                {/* The button's name says when it started; the trigger, the
-                    time it took and the size are read after it. */}
-                <span aria-hidden className="block truncate text-body">
-                  <span className="numeric font-medium">#{run.id}</span>{" "}
-                  {calendarDate(run.startedAt)}{" "}
-                  <span className="numeric text-muted-foreground">
-                    {clockMinute(run.startedAt)}
-                  </span>
-                </span>
-                <span className="numeric block truncate text-hint text-muted-foreground">
-                  {/* An imported run was taken elsewhere; how long it took is that
-                      server's to have recorded, and it is not still running. */}
-                  <span className={cn(run.status === "failed" && "text-destructive")}>
-                    {run.status}
-                  </span>
-                  {" · "}
-                  {run.imported
-                    ? "imported"
-                    : `${run.trigger.replaceAll("_", " ")}${run.duration ? ` · ${run.duration}` : ""}`}
-                </span>
-              </span>
-              {/* A lock where the archive needs the key to be opened anywhere
-                  but here: what a copy of it is worth is decided by that. */}
-              {encrypted && (
-                <LockClosed aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-              )}
-              <span
-                data-slot="run-size"
-                className={cn(
-                  "numeric w-16 shrink-0 text-right text-xs",
-                  run.sizeBytes ? "text-foreground" : "text-muted-foreground",
-                )}
+    <section className="min-w-0 space-y-3">
+      <header className="flex min-h-6 items-center justify-between gap-2">
+        <h2 className="text-title font-semibold tracking-tight">Runs</h2>
+        <div className="flex items-center gap-2 text-hint text-muted-foreground">
+          <span className="numeric">
+            {plural(runs.length, "run")}
+            {failed > 0 && (
+              <>
+                {" "}
+                · <span className="text-destructive">{failed} failed</span>
+              </>
+            )}
+          </span>
+          {!phone && (newer || older) && (
+            <div className="flex items-center gap-1">
+              <IconAction
+                size="icon-xs"
+                label="Newer runs"
+                disabled={!newer}
+                onClick={() => onSelect(newer.id)}
               >
-                {run.sizeBytes ? bytes(run.sizeBytes) : "—"}
+                <ChevronLeft />
+              </IconAction>
+              <span className="numeric">
+                {start + 1}–{start + visible.length}
               </span>
-              <button
-                type="button"
-                data-workspace-item={`run:${run.id}`}
-                data-workspace-name={`Run ${run.id}`}
-                aria-current={selected || undefined}
-                aria-label={`Run ${run.id}, ${run.status}, ${calendarDate(run.startedAt)} ${clockMinute(run.startedAt)}${encrypted ? ", encrypted" : ""}`}
-                onClick={() => onSelect(run)}
-                className="absolute inset-0 rounded-lg focus-ring-inset"
-              />
+              <IconAction
+                size="icon-xs"
+                label="Older runs"
+                disabled={!older}
+                onClick={() => onSelect(older.id)}
+              >
+                <ChevronRight />
+              </IconAction>
             </div>
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-/**
- * A run's log, line by line, with the line that says why it failed washed in
- * the colour of a failure — the build console's treatment of a failing step —
- * so a log of forty lines is read from the one that matters.
- */
-export function RunLog({ log, running }: { log: string; running: boolean }) {
-  const lines = log.replace(/\n+$/, "").split("\n")
-  if (!log.trim()) {
-    return (
-      <p className="rounded-lg border border-hairline bg-surface-sunken p-3 text-xs text-muted-foreground">
-        {running ? "Waiting for backup output…" : "No output recorded."}
-      </p>
-    )
-  }
-  return (
-    <figure className="min-w-0 overflow-hidden rounded-lg border border-hairline bg-surface-sunken">
-      <figcaption className="flex min-h-8 items-center gap-2 border-b border-hairline px-3 py-1 text-hint text-muted-foreground">
-        Backup log
-        <span className="numeric">{plural(lines.length, "line")}</span>
-      </figcaption>
-      <ol className="py-1.5 font-mono text-xs leading-relaxed">
-        {lines.map((line, index) => {
-          const failed = /^(FAILED|ERROR)\b|^error:/i.test(line.trim())
+          )}
+        </div>
+      </header>
+      <ol
+        aria-label="Runs"
+        className={cn(
+          "grid min-w-0 gap-2 lg:gap-3",
+          newer || older ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:auto-cols-fr lg:grid-flow-col",
+        )}
+      >
+        {(phone ? runs : visible).map((run) => {
+          const selected = !phone && run.id === selectedId
+          const encrypted = Boolean(run.manifest?.encryption)
+          const when = `${calendarDate(run.startedAt)} ${clockMinute(run.startedAt)}`
           return (
-            <li
-              key={index}
-              className={cn("flex gap-3 px-3", failed && "bg-wash-danger text-destructive")}
-            >
-              <span
-                aria-hidden
-                className="numeric min-w-5 shrink-0 text-right text-faint select-none"
+            <li key={run.id} className="min-w-0">
+              <SpotlightBorder
+                resting={selected ? "brand" : "border"}
+                className={cn(selected && "bg-accent")}
               >
-                {index + 1}
-              </span>
-              <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">{line || " "}</span>
+                <div className="min-w-0 space-y-1 px-3 py-2.5">
+                  <div className="mb-2 hidden lg:block">
+                    <Segment state={run.status === "success" ? "passed" : run.status} />
+                  </div>
+                  <div aria-hidden className="flex min-w-0 items-center justify-between gap-1">
+                    <span className="numeric min-w-0 truncate text-body font-medium">
+                      Run {run.id}
+                    </span>
+                    <Status
+                      state={run.status}
+                      tone={run.status === "failed" ? "danger" : undefined}
+                    />
+                  </div>
+                  <time
+                    aria-hidden
+                    className="numeric block truncate text-hint text-muted-foreground"
+                    dateTime={run.startedAt}
+                  >
+                    {when}
+                  </time>
+                  <div className="numeric flex min-w-0 justify-between gap-1 text-hint text-muted-foreground">
+                    <span className="truncate">
+                      {run.imported ? "imported" : run.trigger.replaceAll("_", " ")}
+                      {!run.imported && run.duration && ` · ${run.duration}`}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      {encrypted && <LockClosed aria-hidden className="size-3 shrink-0" />}
+                      <span data-slot="run-size">{run.sizeBytes ? bytes(run.sizeBytes) : "—"}</span>
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-workspace-item={`run:${run.id}`}
+                  data-workspace-name={`Run ${run.id}`}
+                  aria-current={selected || undefined}
+                  aria-label={`Run ${run.id}, ${run.status}, ${when}${encrypted ? ", encrypted" : ""}`}
+                  onClick={() => onSelect(run.id)}
+                  className="absolute inset-0 cursor-pointer rounded-xl focus-ring-inset"
+                />
+              </SpotlightBorder>
             </li>
           )
         })}
       </ol>
+    </section>
+  )
+}
+
+export function RunClock({ run }: { run: BackupRun }) {
+  const active = run.status === "running"
+  const now = useNow(1000, active)
+  const elapsed = runTime(run, now)
+  if (!elapsed) return null
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Stopwatch aria-hidden className="size-3.5" />
+      {active ? "Running for" : "Took"}
+      <span className="numeric font-medium text-foreground">{elapsed}</span>
+    </span>
+  )
+}
+
+/** The build console's transcript in an output well that grows with the page. */
+export function RunLog({ log, running }: { log: string; running: boolean }) {
+  const [filter, setFilter] = useState("")
+  const [errorsOnly, setErrorsOnly] = useState(false)
+  const lines = backupLines(log)
+  const errors = lines.filter((line) => line.kind === "error")
+  const searchable = lines.length > 8
+  const narrowed = searchable && errorsOnly && errors.length > 0 ? errors : lines
+  const needle = searchable ? filter.trim().toLowerCase() : ""
+  const visible = needle
+    ? narrowed.filter((line) => line.text.toLowerCase().includes(needle))
+    : narrowed
+  if (lines.length === 0) {
+    if (!running) return <p className="text-hint text-muted-foreground">No output recorded.</p>
+    return (
+      <div className="min-w-0 space-y-4">
+        <Segment state="running" />
+        <div className="flex items-center gap-3">
+          <WireMark size="md">
+            <Logs aria-hidden className="text-muted-foreground" />
+          </WireMark>
+          <div className="min-w-0">
+            <TextShimmer className="text-body font-medium">Waiting for backup output…</TextShimmer>
+            <p className="text-hint text-muted-foreground">
+              The log appears here when the backup finishes.
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <figure className="min-w-0 rounded-xl border border-hairline bg-surface-sunken">
+      <figcaption className="flex min-w-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2 text-hint text-muted-foreground sm:px-4">
+        <span className="text-body font-medium text-foreground">Backup log</span>
+        <span className="numeric">
+          {visible.length !== lines.length ? `${visible.length} of ` : ""}
+          {plural(lines.length, "line")}
+        </span>
+        {searchable && errors.length > 0 && (
+          <FilterChip selected={errorsOnly} onClick={() => setErrorsOnly(!errorsOnly)}>
+            <span className="text-destructive">{plural(errors.length, "error")}</span>
+          </FilterChip>
+        )}
+        {searchable && (
+          <SearchInput
+            dense
+            clearable
+            stopEscape
+            data-workspace-search
+            aria-label="Filter backup log"
+            placeholder="Filter log"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            containerClassName="max-sm:order-last sm:ml-auto sm:w-52"
+          />
+        )}
+        <CopyAction
+          text={log}
+          label="Copy backup log"
+          className={cn("max-sm:ml-auto", !searchable && "ml-auto")}
+        />
+      </figcaption>
+      {visible.length ? (
+        <ol className="py-2 font-mono text-xs leading-6">
+          {visible.map((line) => (
+            <TranscriptRow
+              key={line.number}
+              line={line}
+              needle={needle}
+              wrap
+              gutter={String(lines.length).length}
+            />
+          ))}
+        </ol>
+      ) : (
+        <p className="p-4 text-hint text-muted-foreground">No matching lines.</p>
+      )}
     </figure>
   )
 }
@@ -169,7 +274,7 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
                 {dump.name}
                 <span className="font-normal text-muted-foreground"> · {dump.database}</span>
               </span>
-              <span className="block truncate font-mono text-hint text-muted-foreground">
+              <span className="block font-mono text-hint wrap-anywhere text-muted-foreground">
                 {dump.archivePath}
               </span>
             </span>
@@ -183,8 +288,8 @@ export function RunContents({ manifest }: { manifest: BackupManifest }) {
           <li key={source.archivePath} className="flex min-w-0 items-center gap-3 py-2">
             <ProductLogo size="sm" fallback={FolderOpen} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-mono text-xs">{source.path}</span>
-              <span className="block truncate font-mono text-hint text-muted-foreground">
+              <span className="block font-mono text-xs wrap-anywhere">{source.path}</span>
+              <span className="block font-mono text-hint wrap-anywhere text-muted-foreground">
                 {source.archivePath}
               </span>
             </span>

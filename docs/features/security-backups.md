@@ -38,7 +38,7 @@ new backups after key rotation. The most urgent server problems lead to the affe
 alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as last known.
 
 - A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still
-- Open a job to see its run history. Choose a run to read the numbered log, browse its archive or start a restore. The job’s sources and exclusions appear below the history.
+- Open a backup job to inspect its latest run. On a computer, use **Older runs** and **Newer runs** to move through the history in groups of three or five. On a phone, tap a run to see its details and use **Back to runs** to return. A running backup shows elapsed time until its numbered log arrives. You can filter long logs by text or errors, copy the full log, browse a successful run’s archive or start a restore.
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
 - **Coverage** shows which resources have a current scheduled backup and which of those archives passed a restore test. **Needs attention** includes manual-only and paused jobs, missing or filtered copies, failed restore checks, and failed, unloaded or overdue schedules
 - Docker volumes are backed up from where their files are (a bind volume from the folder it binds). Volumes on a network share or in memory are listed separately and left out of the count

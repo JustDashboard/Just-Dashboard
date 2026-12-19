@@ -372,8 +372,8 @@ test("restore verification failure remains visible and a successful retry shows 
   ).toBeVisible()
   await runMenu(page, /Verify restore/)
   await expect(page.getByText("Restore check: passed", { exact: true })).toBeVisible()
-  // The run is picked from the rail beside it; its check is in the inspector.
-  await page.getByRole("button", { name: /^Run 8,/ }).click()
+  // With one run there is no picker. Its check updates in place.
+  await expect(page.getByRole("list", { name: "Runs" })).toHaveCount(0)
   await expect(
     inspector.getByText("The application verified the restored canary.", { exact: true }),
   ).toBeVisible()

@@ -73,16 +73,16 @@ test("a server whose every copy stays on its own disk is told so, and only then"
   expect(backupFacts([]).offsite).toBeUndefined()
 })
 
-test("what a job holds is said with how much is kept and the last archive's size", () => {
-  expect(holdingReading(job({ retention: 7, retentionDays: 0 }), 1000)).toEqual({
+test("what a job holds is said with how much is kept", () => {
+  expect(holdingReading(job({ retention: 7, retentionDays: 0 }))).toEqual({
     words: "50.3 KB in 7 archives",
-    hint: "Keeps last 7 archives · last archive 1000 B",
+    hint: "Keeps last 7 archives",
   })
   expect(
     holdingReading(job({ retention: 0, retentionDays: 0, stored: { runs: 0, bytes: 0 } })),
   ).toEqual({ words: "Nothing stored yet", hint: "Keeps everything" })
   // An imported job's archives are another server's to prune.
-  expect(holdingReading(job({ imported: true, retention: 7, retentionDays: 0 }), 2048).hint).toBe(
-    "Never pruned from here · last archive 2.0 KB",
+  expect(holdingReading(job({ imported: true, retention: 7, retentionDays: 0 })).hint).toBe(
+    "Never pruned from here",
   )
 })

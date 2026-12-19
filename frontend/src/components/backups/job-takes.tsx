@@ -19,7 +19,7 @@ type Source = {
 }
 
 /**
- * What a job takes, one line each: each path as the thing on the server it
+ * What a job takes, one source per row: each path as the thing on the server it
  * is, each native dump as its database's engine, each SQLite snapshot as
  * SQLite — its mark, its name, what kind of capture it is and where it is.
  *
@@ -28,8 +28,8 @@ type Source = {
  * Where it writes is the identity line's; when it runs is there too.
  *
  * Drawn from the job alone first, and named from the resources report once it
- * lands: a line keeps its height when its name changes, so nothing under the
- * list moves while the report is read.
+ * lands. Paths get a line of their own so the last component is readable
+ * even beside storage or on a narrow phone.
  */
 export function JobTakes({
   job,
@@ -46,15 +46,18 @@ export function JobTakes({
       {sources.map((source) => (
         <li key={source.key} className="flex min-w-0 items-center gap-2.5">
           <span className="flex shrink-0">{source.mark}</span>
-          <span className="min-w-0 truncate">
-            <span className="text-foreground">{source.name}</span>
-            <span className="text-muted-foreground">
-              {" · "}
-              {source.kind}
-              {" · "}
-              <span className={cn(source.mono && "font-mono")} title={source.detail}>
-                {source.detail}
-              </span>
+          <span className="min-w-0 text-body">
+            <span className="block truncate font-medium">
+              {source.name}
+              <span className="font-normal text-muted-foreground"> · {source.kind}</span>
+            </span>
+            <span
+              className={cn(
+                "block text-hint wrap-anywhere text-muted-foreground",
+                source.mono && "font-mono",
+              )}
+            >
+              {source.detail}
             </span>
           </span>
         </li>
