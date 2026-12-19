@@ -1300,6 +1300,9 @@ test("an active backup waits for output without showing a missing duration", asy
     endedAt: undefined,
     log: "",
   }
+  // The shared fixture timestamps are relative to when the worker loaded them.
+  const started = Date.parse(active.startedAt)
+  await page.clock.setFixedTime(new Date(started + 59_000))
   await page.route("**/api/v1/backups/2/runs", (route) =>
     route.fulfill({ json: { runs: [active], running: true } }),
   )
@@ -1307,7 +1310,9 @@ test("an active backup waits for output without showing a missing duration", asy
   await page.goto("/backups/2")
   const inspector = page.getByRole("region", { name: "Run 171" })
   await expect(inspector.getByText("Waiting for backup output…")).toBeInViewport()
-  await expect(inspector).toContainText(/Running for\d+s/)
+  await expect(inspector.getByText("59s", { exact: true })).toBeVisible()
+  await page.clock.setFixedTime(new Date(started + 61_000))
+  await expect(inspector.getByText("1m 1s", { exact: true })).toBeVisible()
   await expect(inspector.locator("[data-slot=sweep]")).toBeVisible()
   await expect(page.getByRole("list", { name: "Runs" })).toHaveCount(0)
   await expect(inspector).not.toContainText("Took")
