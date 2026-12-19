@@ -1337,3 +1337,62 @@ test("paging an older backup updates the run link and Back restores that selecti
   await expect(page).toHaveURL(/run=100/)
   await expect(page.getByRole("region", { name: "Run 100" })).toContainText("FAILED")
 })
+
+for (const width of [390, 1280]) {
+  test(`Escape clears an archive filter without leaving the selected run at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 840 })
+    await page.route("**/api/v1/backups/runs/101/contents**", (route) =>
+      route.fulfill({
+        json: [
+          { name: "config.yml", size: 120, isDir: false },
+          { name: "logo.png", size: 2048, isDir: false },
+        ],
+      }),
+    )
+    await page.goto("/backups/2?run=101")
+    const inspector = page.getByRole("region", { name: "Run 101" })
+    await inspector.getByRole("button", { name: "Browse files" }).click()
+    const selected = inspector.getByRole("checkbox", { name: "Select config.yml" })
+    await selected.click()
+    const filter = inspector.getByRole("textbox", { name: "Filter archive entries" })
+    await filter.fill("logo")
+    await expect(selected).toHaveCount(0)
+    await filter.press("Escape")
+    await expect(filter).toHaveValue("")
+    await expect(filter).toBeFocused()
+    await expect(selected).toBeChecked()
+    await expect(page).toHaveURL(/run=101/)
+    await filter.press("Escape")
+    await expect(selected).not.toBeChecked()
+    await expect(filter).toBeFocused()
+    await expect(page).toHaveURL(/run=101/)
+    await filter.press("Escape")
+    await expect(page).not.toHaveURL(/run=/)
+  })
+}
+
+test("a job stays busy after the archive succeeds until the runner releases it", async ({
+  page,
+}) => {
+  let running = true
+  const archive = run(173, 3, 60_000, "success", 1234)
+  await page.route("**/api/v1/backups/3/runs", (route) =>
+    route.fulfill({ json: { runs: [archive], running } }),
+  )
+  await page.setViewportSize({ width: 1280, height: 840 })
+  // A manual run can still be busy on a paused schedule.
+  await page.goto("/backups/3")
+  const identity = page.getByRole("region", { name: "About n8n data" })
+  const start = identity.getByRole("button", { name: "Run now" })
+  const inspector = page.getByRole("region", { name: "Run 173" })
+  await expect(inspector.getByRole("button", { name: "Browse files" })).toBeVisible()
+  await expect(start).toBeDisabled()
+  await expect(identity).toContainText("running now")
+  running = false
+  await page.keyboard.press("F5")
+  await expect(start).toBeEnabled()
+  await expect(identity).not.toContainText("running now")
+  await expect(inspector).toContainText("success")
+})

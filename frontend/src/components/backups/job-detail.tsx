@@ -26,6 +26,7 @@ import type {
   Container,
   DbConnection,
 } from "@/lib/types"
+import { isComposingKey } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import { restoreCheckStatus } from "@/lib/restore-check"
 import { usePoll } from "@/hooks/use-poll"
@@ -170,7 +171,10 @@ export function JobPage() {
     // is gone, and the list is where the reader was.
     onDeleted: () => router.replace("/backups"),
   })
-  const verbs = job ? verbsFor(job) : []
+  // The archive can already be successful while the runner still holds the
+  // job for an automatic restore check or retention pruning.
+  const running = runs.data?.running === true || job?.lastRun?.status === "running"
+  const verbs = job ? verbsFor(job, running) : []
   const askedRun = runList.find((run) => run.id === selectedId)
   // An older run can fall outside the recent history. Never offer another run's restores for it.
   const shown = search.has("run") ? askedRun : runList[0]
@@ -320,6 +324,7 @@ export function JobPage() {
           <>
             <JobIdentity
               job={job}
+              running={running}
               products={products}
               project={jobProject(job, resourceList)}
               pauses={job.pauseContainers ?? []}
@@ -501,12 +506,14 @@ function JobTile({ products, project }: { products: string[]; project?: number }
  */
 function JobIdentity({
   job,
+  running,
   products,
   project,
   pauses,
   verbs,
 }: {
   job: BackupJob
+  running: boolean
   products: string[]
   project?: number
   pauses: string[]
@@ -518,7 +525,7 @@ function JobIdentity({
       className="wrap-anywhere"
       logo={<JobTile products={products} project={project} />}
       title={job.name}
-      state={<LastRun job={job} />}
+      state={running ? <Status state="running" label="running now" /> : <LastRun job={job} />}
       facts={
         <>
           {/* What it takes, without the count of containers it pauses:
@@ -769,7 +776,19 @@ function ArchiveBrowser({
   }, [entries.data, filter])
 
   return (
-    <Panel plain>
+    <Panel
+      plain
+      onKeyDown={(event) => {
+        // The filter consumes Escape first. From an empty field or the list,
+        // clear the file selection before letting the workspace leave the run.
+        if (event.key !== "Escape" || event.defaultPrevented || isComposingKey(event.nativeEvent))
+          return
+        if (canRestore && chosen.length) {
+          event.preventDefault()
+          setChosen([])
+        }
+      }}
+    >
       <PanelHeader
         title="Files"
         actions={
@@ -797,6 +816,8 @@ function ArchiveBrowser({
       <PanelBody className="space-y-2">
         <SearchInput
           dense
+          clearable
+          stopEscape
           data-workspace-search
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -819,14 +840,7 @@ function ArchiveBrowser({
               if (!canRestore) return
               const names = visible.slice(0, 1000).map((entry) => entry.name)
               const at = names.indexOf((event.target as HTMLElement).dataset.workspaceItem ?? "")
-              if (event.key === "Escape" && chosen.length) {
-                event.preventDefault()
-                setChosen([])
-              } else if (
-                (event.ctrlKey || event.metaKey) &&
-                event.key.toLowerCase() === "a" &&
-                at >= 0
-              ) {
+              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a" && at >= 0) {
                 event.preventDefault()
                 setChosen(names)
               } else if (

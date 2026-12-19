@@ -196,10 +196,14 @@ history, the page offers the available runs and leaves restore closed. Choosing 
 the restore request from the link. Backups returns to the list of jobs.
 
 `job-runs.tsx` uses Deploy's `Segment` for each attempt and `TranscriptRow` for numbered, wrapping
-output. A running backup shows elapsed time while it waits for the log. Logs over eight lines
-can be filtered by text and, when present, errors. Line numbers stay fixed and Copy takes the full
-log. Browse files opens under the selected run's actions. Below the history, Backup sources lists
-paths, dumps and exclusions (`job-takes.tsx`), named from the resources report once it lands.
+output. A running backup shows elapsed time while it waits for the log. The job header and
+Run now also use the runner's `running` flag from the history response. The job stays busy
+during automatic restore checks and pruning, even when the archive already shows success.
+
+Logs over eight lines can be filtered by text and, when present, errors. Line numbers stay fixed
+and Copy takes the full log. Browse files opens under the selected run's actions. Below the history,
+Backup sources lists paths, dumps and exclusions (`job-takes.tsx`), named from the resources report
+once it lands.
 Storage shows the destination, retention, last archive size and size trend for successful runs.
 Automatic overdue/attention recommendations were removed in 0.7.5
 
