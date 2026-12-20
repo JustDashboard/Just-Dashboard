@@ -1,8 +1,8 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef } from "react"
 import { Clock } from "@/components/icons"
-import { JobConsole } from "@/components/job-console"
+import { JobConsole, useJobConsole } from "@/components/job-console"
 import type { VerbSpec } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -27,12 +27,31 @@ function operationName(job: Job) {
   }
 }
 
-/** Keep the way back to a detached operation, including one started by a hub. */
-export function usePackageOperations(open: (id: string) => void): VerbSpec[] {
+/** The jobs poll can recover the final transcript when the socket misses it.
+ * Refresh the package readings on either path, even after a partial failure.
+ * Opening an old transcript is not a new change to the host. */
+export function usePackageConsole(reread: () => void) {
   const { data } = usePoll((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
     key: "/jobs",
   })
-  const jobs = (Array.isArray(data) ? data : [])
+  const recent = Array.isArray(data) ? data : undefined
+  const console_ = useJobConsole({ recentJobs: recent })
+  const { job } = console_
+  const watching = useRef<string | undefined>(undefined)
+  const settled = useEffectEvent(reread)
+  useEffect(() => {
+    if (job && job.status !== "running" && watching.current === job.id) settled()
+    watching.current = job?.status === "running" ? job.id : undefined
+  }, [job])
+  return { ...console_, recent }
+}
+
+/** Keep the way back to a detached operation, including one started by a hub. */
+export function packageOperations({
+  recent,
+  open,
+}: ReturnType<typeof usePackageConsole>): VerbSpec[] {
+  const jobs = (recent ?? [])
     .filter((job) => job.kind.startsWith("packages.") || job.kind.startsWith("updates."))
     .slice(0, 6)
   if (!jobs.length) return []

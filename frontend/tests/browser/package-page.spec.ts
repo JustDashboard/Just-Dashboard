@@ -429,6 +429,7 @@ test("removing a package still asks first, each way", async ({ page }) => {
     .toEqual([{ path: "/packages/remove", body: { packages: ["nginx"], purge: false } }])
   await expect(identity(page)).toContainText("Removing…")
   await expect(page.getByText("Removing nginx", { exact: true })).toBeVisible()
+  expect(await page.getByText("Remove nginx completed").count()).toBe(0)
 })
 
 test("a manager that keeps configuration whatever it is asked offers no purge", async ({

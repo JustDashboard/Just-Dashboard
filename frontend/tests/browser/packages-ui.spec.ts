@@ -5,6 +5,7 @@ import { risen } from "./risen"
 
 test("running and reopened operations never display the manager command", async ({ page }) => {
   await mockHost(page)
+  await page.setViewportSize({ width: 1280, height: 520 })
   const job = {
     id: "refresh-1",
     kind: "packages.refresh",
@@ -54,6 +55,7 @@ test("running and reopened operations never display the manager command", async 
     socket.send(JSON.stringify({ type: "output", data: lines, ts: Date.now() }))
   })
   await page.goto("/packages")
+  await page.getByRole("link", { name: "redis-server", exact: true }).scrollIntoViewIfNeeded()
   const identity = page.getByRole("region", { name: "About packages" })
   await expect(identity).not.toContainText(/recent|apt-get/i)
   await identity.getByRole("button", { name: "Package actions" }).click()
@@ -63,7 +65,7 @@ test("running and reopened operations never display the manager command", async 
   await expect(upgrade).toBeVisible()
   await expect(page.locator("body")).not.toContainText("apt-get")
   await upgrade.click()
-  await expect(page.getByText("Operation failed with exit code 1.")).toBeVisible()
+  await expect(page.getByText("Operation failed with exit code 1.")).toBeInViewport()
   await expect(page.getByText("Reading package lists…")).toBeVisible()
   await expect(page.locator("body")).not.toContainText("apt-get")
   await page.getByRole("button", { name: "Dismiss" }).click()
@@ -151,6 +153,58 @@ test("a failed second read keeps the last inventory and queue but withdraws upgr
   ).toHaveCount(0)
 })
 
+test("a failed recheck withdraws an open upgrade confirmation until the next good reading", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let locked = false
+  await page.route("**/api/v1/packages/updates", (route) =>
+    route.fulfill({ json: locked ? { ...report, packages: [], error: "Index locked" } : report }),
+  )
+  await page.goto("/packages")
+  await page.getByRole("button", { name: /^Updates/ }).click()
+  const upgrade = page.getByRole("button", { name: "Install security updates" })
+  await upgrade.click()
+  const confirmation = page.getByRole("dialog", { name: "Install security updates" })
+  await expect(confirmation).toBeVisible()
+
+  // Returning to the tab polls even while the confirmation is open.
+  locked = true
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(page.getByText("Not updating")).toBeVisible()
+  await expect(confirmation).toHaveCount(0)
+  await expect(upgrade).toHaveCount(0)
+  locked = false
+  await page.getByRole("button", { name: "Package actions" }).click()
+  await page.getByRole("menuitem", { name: "Re-read" }).click()
+  await expect(upgrade).toBeEnabled()
+  await expect(confirmation).toHaveCount(0)
+})
+
+test("a missing package manager offers a fresh check instead of a link back to Packages", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let missing = true
+  await page.route(/\/api\/v1\/packages\/(updates)?$/, (route) =>
+    missing
+      ? route.fulfill({
+          status: 503,
+          json: {
+            error: { code: "not_installed", message: "no supported package manager on this host" },
+          },
+        })
+      : route.fallback(),
+  )
+  await page.goto("/packages")
+  await expect(page.getByText("No supported package manager", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Open Packages" })).toHaveCount(0)
+  missing = false
+  await page.getByRole("button", { name: "Check again" }).click()
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  await expect(page.getByText("1 security update", { exact: true })).toBeVisible()
+})
+
 test("software filters include dependencies and Escape clears the selection", async ({ page }) => {
   await mockHost(page)
   await page.goto("/packages")
@@ -201,11 +255,14 @@ test("an unreadable update report is an error in the queue and the Updates view"
   page,
 }) => {
   await mockHost(page)
+  let locked = true
   await page.route("**/api/v1/packages/updates", (route) =>
-    route.fulfill({
-      status: 500,
-      json: { error: { code: "internal", message: "Repository index is locked" } },
-    }),
+    locked
+      ? route.fulfill({
+          status: 500,
+          json: { error: { code: "internal", message: "Repository index is locked" } },
+        })
+      : route.fallback(),
   )
   await page.goto("/packages")
   await expect(page.getByRole("row", { name: /nginx/ }).first()).toBeVisible()
@@ -224,6 +281,9 @@ test("an unreadable update report is an error in the queue and the Updates view"
     .click()
   await expect(page.getByText("Repository index is locked")).toHaveCount(1)
   await expect(page.getByText("Everything is up to date", { exact: true })).toHaveCount(0)
+  locked = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("button", { name: "Upgrade all 3" })).toBeEnabled()
 })
 
 test("read-only accounts can read the software and are offered no package mutation", async ({
@@ -334,6 +394,19 @@ test("on a phone the line keeps its controls and each package is a card", async 
 
 test("upgrades from the menu still require confirmation", async ({ page }) => {
   await mockHost(page)
+  const job = {
+    id: "upgrade-1",
+    kind: "updates.apply",
+    target: "apt-get",
+    title: "Upgrading packages with apt-get",
+    status: "running",
+    startedAt: new Date().toISOString(),
+    lines: 0,
+  }
+  await page.route("**/api/v1/packages/upgrade?security=false", (route) =>
+    route.fulfill({ json: job }),
+  )
+  await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
   const mutations: string[] = []
   page.on("request", (request) => {
     if (request.method() === "POST") mutations.push(new URL(request.url()).pathname)
@@ -358,6 +431,53 @@ test("upgrades from the menu still require confirmation", async ({ page }) => {
   expect(mutations).toEqual([])
   await all.getByRole("button", { name: "Upgrade", exact: true }).click()
   await expect.poll(() => mutations).toEqual(["/api/v1/packages/upgrade"])
+  await expect(page.getByRole("log", { name: "Upgrade packages" })).toBeVisible()
+  expect(await page.getByText("Upgrade all packages completed").count()).toBe(0)
+})
+
+test("a refresh that finishes without a socket updates its console and the package counts", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let finished = false
+  const job = {
+    id: "refresh-2",
+    kind: "packages.refresh",
+    title: "Refreshing the package index with apt-get",
+    status: "running",
+    startedAt: new Date().toISOString(),
+    lines: 0,
+  }
+  const done = { ...job, status: "succeeded", lines: 2 }
+  await page.route("**/api/v1/packages/refresh", (route) => route.fulfill({ json: job }))
+  await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
+  await page.route("**/api/v1/jobs/", (route) => route.fulfill({ json: finished ? [done] : [] }))
+  await page.route("**/api/v1/jobs/refresh-2", (route) =>
+    route.fulfill({
+      json: {
+        job: done,
+        lines: [
+          { seq: 1, stream: "status", text: "$ apt-get update", at: job.startedAt },
+          { seq: 2, stream: "stdout", text: "Fetched package lists", at: job.startedAt },
+        ],
+      },
+    }),
+  )
+  await page.route("**/api/v1/packages/updates", (route) =>
+    route.fulfill({ json: finished ? { ...report, packages: [], securityCount: 0 } : report }),
+  )
+  await page.goto("/packages")
+  const refresh = page.getByRole("button", { name: "Refresh index" })
+  await refresh.click()
+  await expect(refresh).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
+  finished = true
+  await expect(page.getByText("Fetched package lists")).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole("log", { name: "Refresh package index" })).not.toContainText(
+    "apt-get",
+  )
+  await expect(page.getByText("Up to date", { exact: true })).toBeVisible()
+  await expect(refresh).toBeEnabled()
 })
 
 test("the index is refreshed from the line, without a confirmation", async ({ page }) => {
@@ -797,6 +917,9 @@ test("the package log stays on the page when the inventory cannot be read", asyn
   await expect(page.getByRole("heading", { name: "Package log" })).toBeVisible()
   await expect(page.getByLabel("Log lines").getByText("configure", { exact: true })).toBeVisible()
   expect(await framedPanels(page), "a framed section").toEqual([])
+  await page.unroute("**/api/v1/packages/")
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
 })
 
 for (const width of [390, 768, 1024, 1280, 1720]) {

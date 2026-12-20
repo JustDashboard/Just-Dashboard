@@ -92,7 +92,11 @@ export function UpdatesView({
   const { data: report, error, refresh } = updates
   const sections = useMemo(() => new Map(installed.map((p) => [p.name, p.section])), [installed])
   if (!report)
-    return error ? <ErrorState error={error} onRetry={refresh} /> : <ChoiceListSkeleton rows={3} />
+    return error ? (
+      <ErrorState what="available updates" error={error} onRetry={refresh} />
+    ) : (
+      <ChoiceListSkeleton rows={3} />
+    )
   if (!report.available)
     return <EmptyState icon={ShieldCheck} title="Update checks are unavailable" />
   const count = report.packages.length

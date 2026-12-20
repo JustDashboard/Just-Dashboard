@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   ArrowCircleUp,
@@ -9,7 +9,7 @@ import {
   RefreshClockwise,
   ShieldCheck,
 } from "@/components/icons"
-import { get, post } from "@/lib/api"
+import { ApiError, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -17,13 +17,16 @@ import type { HostInfo, Job, PackageInventory, UpdateReport } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { useConfirm } from "@/components/confirm-dialog"
-import { useJobConsole } from "@/components/job-console"
+import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, platformName } from "@/components/identity-header"
 import { InstallPanel } from "@/components/packages/install-panel"
 import { InstalledView } from "@/components/packages/installed-view"
-import { PackageConsole, usePackageOperations } from "@/components/packages/package-operations"
+import {
+  PackageConsole,
+  packageOperations,
+  usePackageConsole,
+} from "@/components/packages/package-operations"
 import { RebootStatus, UpdatesView } from "@/components/packages/updates-view"
 import { upgradeDescription } from "@/components/packages/upgrade-description"
 import { PackageLogView } from "@/components/packages/log-view"
@@ -88,7 +91,7 @@ function PackagesArrival() {
 
 function PackagesPage({ asked }: { asked: string | null }) {
   const { can } = useAuth()
-  const { confirm, dialog } = useConfirm()
+  const [pendingUpgrade, setPendingUpgrade] = useState<"security" | "all" | null>(null)
   const [remembered, setView] = useViewState<View>("packages.tab", "installed")
   const [applying, setApplying] = useState(false)
   // A search handed over in the address is a complete question: it opens Add
@@ -132,8 +135,14 @@ function PackagesPage({ asked }: { asked: string | null }) {
     inventory.refresh()
     updates.refresh()
   }
-  const console_ = useJobConsole({ onSuccess: reread })
-  const operations = usePackageOperations(console_.open)
+  const console_ = usePackageConsole(reread)
+  // The header stays in reach even hundreds of rows down. Reveal the
+  // selected console once, without moving the list on every output line.
+  const scroller = useRef<HTMLDivElement>(null)
+  const jobId = console_.job?.id
+  useEffect(() => {
+    if (jobId) scroller.current?.scrollTo({ top: 0 })
+  }, [jobId])
   const data = inventory.data
   const report = updates.data
   const list = usePackageFilter(data)
@@ -144,32 +153,34 @@ function PackagesPage({ asked }: { asked: string | null }) {
     key: "/system/host",
   }).data
 
-  const upgrade = (securityOnly: boolean) =>
-    confirm({
-      title: securityOnly ? "Install security updates" : "Upgrade all packages",
-      confirmLabel: securityOnly ? "Install" : "Upgrade",
-      description: (
-        <>
-          <p>
-            {upgradeDescription(data?.manager ?? report?.manager, securityOnly)} Affected services
-            may restart.
-          </p>
-          <p className="text-muted-foreground">The upgrade keeps running if you leave this page.</p>
-        </>
-      ),
-      action: async (phrase) => {
-        setApplying(true)
-        try {
-          const job = await post<Job>("/packages/upgrade", undefined, {
-            confirm: phrase,
-            query: { security: securityOnly },
-          })
-          console_.attach(job)
-        } finally {
-          setApplying(false)
-        }
-      },
-    })
+  const upgrade = (securityOnly: boolean) => setPendingUpgrade(securityOnly ? "security" : "all")
+  const upgradeRequest = (securityOnly: boolean): ConfirmRequest => ({
+    title: securityOnly ? "Install security updates" : "Upgrade all packages",
+    confirmLabel: securityOnly ? "Install" : "Upgrade",
+    description: (
+      <>
+        <p>
+          {upgradeDescription(data?.manager ?? report?.manager, securityOnly)} Affected services may
+          restart.
+        </p>
+        <p className="text-muted-foreground">The upgrade keeps running if you leave this page.</p>
+      </>
+    ),
+    action: async (phrase) => {
+      setApplying(true)
+      try {
+        const job = await post<Job>("/packages/upgrade", undefined, {
+          confirm: phrase,
+          query: { security: securityOnly },
+        })
+        console_.attach(job)
+        // The server accepted the job. Its console reports the outcome.
+        return "reported"
+      } finally {
+        setApplying(false)
+      }
+    },
+  })
 
   // Fetching a new index is not an upgrade and asks for no confirmation: it
   // writes a cache of signed metadata and changes nothing that is installed.
@@ -188,7 +199,21 @@ function PackagesPage({ asked }: { asked: string | null }) {
   const upgradeCount = report?.packages.length ?? data?.upgradeCount ?? 0
   const securityCount = report?.securityFiltering ? report.securityCount : 0
   const canUpgrade =
-    can("destructive") && data?.available && report?.available && !updates.error && upgradeCount > 0
+    can("destructive") &&
+    data?.available &&
+    !inventory.error &&
+    report?.available &&
+    !updates.error &&
+    upgradeCount > 0
+  // A poll can withdraw an upgrade while the confirmation is open. Forget
+  // the choice so a later successful check cannot reopen the old dialog.
+  if (
+    pendingUpgrade &&
+    !applying &&
+    (!canUpgrade || (pendingUpgrade === "security" && !securityCount))
+  ) {
+    setPendingUpgrade(null)
+  }
   const product = platformProduct(host?.platform) ?? managerProduct(data?.manager)
   const busy = applying || console_.running
   // A week is where an index stops being current enough to trust for "what is
@@ -212,7 +237,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
   )
   const menu: VerbSpec[] = [
     { key: "reread", label: "Re-read", icon: RefreshClockwise, run: reread },
-    ...operations,
+    ...packageOperations(console_),
   ]
   if (canUpgrade) {
     if (securityCount > 0) {
@@ -232,7 +257,10 @@ function PackagesPage({ asked }: { asked: string | null }) {
       run: () => void upgrade(false),
     })
   }
-  const showViews = data?.available || (!data && !inventory.error)
+  const missingManager =
+    data?.available === false ||
+    (inventory.error instanceof ApiError && inventory.error.code === "not_installed")
+  const showViews = !missingManager && (Boolean(data) || !inventory.error)
   const log = view === "log" && showViews
   const failed = Boolean(updates.error || (report && !report.available))
   return (
@@ -251,7 +279,10 @@ function PackagesPage({ asked }: { asked: string | null }) {
       }}
     >
       <Page fill="workspace" rise>
-        {dialog}
+        <ConfirmDialog
+          request={pendingUpgrade && upgradeRequest(pendingUpgrade === "security")}
+          onOpenChange={(open) => !open && setPendingUpgrade(null)}
+        />
         <PageContext title="Packages" />
         {showViews && (
           <ViewHead className="pb-0">
@@ -348,7 +379,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
         )}
         {/* Remount only the scroller on a view change. A long inventory and
             a search in the catalogue never share a scroll offset. */}
-        <div key={view} className={cn(VIEW_SCROLL, "flex flex-col")}>
+        <div key={view} ref={scroller} className={cn(VIEW_SCROLL, "flex flex-col")}>
           <div
             className={cn(
               COLUMN,
@@ -364,9 +395,21 @@ function PackagesPage({ asked }: { asked: string | null }) {
               onDismiss={console_.dismiss}
               onCancel={console_.cancel}
             />
-            {inventory.error && !data ? (
+            {missingManager ? (
+              <MissingThing
+                icon={Puzzle}
+                title="No supported package manager"
+                step={<Button onClick={reread}>Check again</Button>}
+              >
+                This server needs apt, dnf, yum, zypper, pacman or apk to manage packages.
+              </MissingThing>
+            ) : inventory.error && !data ? (
               <>
-                <ErrorState error={inventory.error} onRetry={inventory.refresh} />
+                <ErrorState
+                  what="installed packages"
+                  error={inventory.error}
+                  onRetry={inventory.refresh}
+                />
                 {/* An interrupted transaction can make the database unreadable.
                     The host's log is still useful for finding out why. */}
                 <Panel plain>
@@ -376,14 +419,6 @@ function PackagesPage({ asked }: { asked: string | null }) {
                   </PanelBody>
                 </Panel>
               </>
-            ) : data && !data.available ? (
-              <MissingThing
-                icon={Puzzle}
-                title="No supported package manager"
-                step={<Button onClick={reread}>Check again</Button>}
-              >
-                This server needs apt, dnf, yum, zypper, pacman or apk to manage packages.
-              </MissingThing>
             ) : !data ? (
               <LoadingRows rows={8} label="Reading packages" />
             ) : (

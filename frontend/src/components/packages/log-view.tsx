@@ -47,7 +47,7 @@ export function PackageLogView({
   )
   const ask = useMemo(() => (about ? { key: about, q: about } : undefined), [about])
   if (files.error && !files.data) {
-    return <ErrorState error={files.error} onRetry={files.refresh} />
+    return <ErrorState what="package logs" error={files.error} onRetry={files.refresh} />
   }
   if (!sources) return <LogPaneWaiting label="Reading package logs" />
   if (sources.length === 0) {

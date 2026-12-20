@@ -615,7 +615,8 @@ installed size and index age share the project identity line. **Reboot required*
 affected packages and a link to Terminal for accounts that can use it. Restarting is manual.
 **Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
 confirmed upgrades and **Operations** for opening past and running jobs, including the actor
-that started each one. The header shows no command or recent-job chips.
+that started each one. Selecting a job brings its console into view even from deep in the
+inventory. The header shows no command or recent-job chips.
 
 The header and view strip stay in place while the view scrolls. On a phone the tab counts give
 way to the four names. The page remembers the view, and the installed list keeps its search,
@@ -625,8 +626,10 @@ scope, software group and order when returning from a package.
   and, where there is room, security and essential labels. Smaller screens use one card per package.
 - **Updates** puts security fixes first. Each card shows the package and proposed version, with
   the installed version and archive where space allows. The section offers confirmed security
-  and full upgrades when permitted. A failed check keeps the last reading with *Not updating*
-  and withdraws both actions. A first failure offers a retry.
+  and full upgrades when permitted. A failed inventory or update check keeps the last reading
+  with *Not updating*, withdraws both actions and closes any pending upgrade confirmation.
+  A first failure offers **Try again**. When the host has no supported manager, **Check again**
+  retries both reads.
 - **Add software** groups suggestions by purpose. Each suggestion searches, a result opens its
   package, and a separate Install button starts the job. `?q=` hands in a search from another page.
 - **Log** fills the remaining height. It starts with per-package changes where available, with
@@ -1678,4 +1681,7 @@ logs from dpkg and dnf come first, followed by transaction and unattended upgrad
 Insights groups the changes by package. Neither view tails these infrequently written files.
 `package-operations.tsx` keeps the job's progress, output, exit status and cancellation controls
 in the shared console. It omits the invocation echoed by the runner on both live and reopened
-jobs, leaving the backend record and the original host log files intact.
+jobs, leaving the backend record and the original host log files intact. The console reports
+the outcome of an upgrade or removal once the job ends. If the stream misses the final status,
+the jobs poll prompts a read of the job and its transcript. Both the list and the package page
+refresh their readings when a watched job ends, including after a partial failure.

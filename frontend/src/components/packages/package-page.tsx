@@ -12,8 +12,7 @@ import type { HostInfo, Job, PackageDetail, PackageInventory, PackageUsage } fro
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { PackageConsole } from "@/components/packages/package-operations"
-import { useJobConsole } from "@/components/job-console"
+import { PackageConsole, usePackageConsole } from "@/components/packages/package-operations"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
@@ -128,7 +127,7 @@ export function PackagePage() {
     refreshReading()
     refreshInventory()
   }, [refreshReading, refreshInventory])
-  const console_ = useJobConsole({ onSuccess: refresh })
+  const console_ = usePackageConsole(refresh)
 
   // Keyed, so another package opens on its own state, never on this one's
   // pending install.
@@ -186,7 +185,7 @@ function PackageMain({
   name: string
   reading: PollState<Reading>
   inventory: PollState<PackageInventory>
-  console_: ReturnType<typeof useJobConsole>
+  console_: ReturnType<typeof usePackageConsole>
   tab: PackageTab
   setTab: (tab: string) => void
   hrefFor: (name: string) => string
@@ -214,10 +213,7 @@ function PackageMain({
   // A run started somewhere else (the Install on a search result) is still
   // this package's run: the page attaches to it rather than offering a second
   // Install over the first.
-  const jobs = usePoll<Job[]>((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    key: "/jobs",
-  }).data
-  const running = (jobs ?? []).find(
+  const running = console_.recent?.find(
     (job) =>
       job.status === "running" &&
       job.kind.startsWith("packages.") &&
@@ -281,6 +277,7 @@ function PackageMain({
       ),
       action: async () => {
         await start("/packages/remove", { packages: [name], purge })
+        return "reported"
       },
     })
 
