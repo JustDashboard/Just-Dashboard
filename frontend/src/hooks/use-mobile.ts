@@ -15,11 +15,11 @@ export function useIsPhone() {
 }
 
 /**
- * The sidebar's drawer width: narrower than `md`, where the shell's rail is a
- * sheet rather than a column (`components/ui/sidebar.tsx` and its `md:`
+ * The sidebar's drawer width: narrower than `xl`, where the shell's rail is a
+ * sheet rather than a column (`components/ui/sidebar.tsx` and its `xl:`
  * classes). Not a phone — a 700px window is not a phone and still gets the
  * drawer. A layout that means "phone" asks `useIsPhone`.
  */
 export function useIsMobile() {
-  return useBelow("md")
+  return useBelow("xl")
 }

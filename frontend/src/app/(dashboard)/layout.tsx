@@ -137,19 +137,19 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                   {/* The bar that used to run across the top of every page is gone
               (git history has it, as `components/top-bar.tsx`). It carried a
               breadcrumb every page already states in its own header. Below
-              `md` the rail is a sheet with nothing left to open it, so this
+              `xl` the rail is a sheet with nothing left to open it, so this
               one strip stays: the trigger, and the name of the product it
               belongs to — or, on a server linked to a hub, the server it is,
               which is the switcher to the others.
 
-              It stands beside `<main>`, not in it: it is the phone's banner,
+              It stands beside `<main>`. It is the narrow window’s banner,
               as the rail's head is the desk's, and a screen reader asked for
               the main content used to be handed the product's name first.
 
               Its three controls are the only navigation a phone has, so each
               is a finger's 44px box in a 48px strip; the strip's own padding
               is cut to keep the glyphs where a 32px control put them. */}
-                  <header className="flex h-12 shrink-0 items-center gap-0.5 border-b bg-ground px-1 md:hidden">
+                  <header className="flex h-12 shrink-0 items-center gap-0.5 border-b bg-ground px-1 xl:hidden">
                     <SidebarTrigger className="size-11 text-muted-foreground" />
                     {hub ? <ServerSwitcher hub={hub} strip /> : <Logo />}
                     {/* A phone has no ⌘K and the rail's search field is inside

@@ -96,6 +96,10 @@ export function Page({
         fill === "workspace"
           ? "h-full min-h-0 max-w-none overflow-hidden"
           : "max-w-[1440px] gap-6 px-(--page-inset) py-6 [--page-inset:1.25rem] md:gap-8 md:px-(--page-inset) md:py-8 md:[--page-inset:2rem]",
+        // Reserve a view column in addition to the reading measure. Unrelated
+        // forms, nested switches and full workspaces keep their own frame.
+        fill !== "workspace" &&
+          "has-[[data-page-views]]:max-w-[1640px] has-[[data-page-views]]:gap-6 has-[[data-page-views]]:pt-6",
         fill === true && "h-full min-h-0 overflow-hidden",
         fill === "xl" && "xl:h-full xl:min-h-0 xl:overflow-hidden",
         rise && "animate-rise",

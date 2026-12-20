@@ -41,7 +41,10 @@ export function SettingsColumn({
   return (
     <div
       data-slot="settings-column"
-      className={cn("mx-auto w-full max-w-3xl min-w-0 space-y-8 pb-20", className)}
+      className={cn(
+        "mx-auto w-full max-w-3xl min-w-0 space-y-8 pb-20 in-[[data-page-views]]:mx-0",
+        className,
+      )}
     >
       {strip}
       {sectioned ? <FormSections>{children}</FormSections> : children}
