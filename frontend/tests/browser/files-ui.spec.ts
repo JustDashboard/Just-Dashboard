@@ -376,6 +376,7 @@ test.describe("native Files interactions", () => {
   })
 
   test("Back restores selection, active item, scroll and keyboard focus", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await mockFiles(page)
     const many = [
       ...entries,
@@ -883,6 +884,7 @@ test("the sidebar is a fixed list of places that stays put while browsing", asyn
 })
 
 test("the commands sit in the workbench's strip, not in a page header", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await mockFiles(page)
   await openFiles(page)
 
@@ -1478,6 +1480,7 @@ test("image export saves live adjustments and a copy keeps the source dirty", as
 })
 
 test("a folder's colour is drawn everywhere it is and saved on the server", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const colours: Record<string, string> = { [`${home}/photos`]: "red" }
   await mockFiles(page, colours)
   const sent: { path: string; colour: string }[] = []
@@ -1518,6 +1521,7 @@ test("a folder's colour is drawn everywhere it is and saved on the server", asyn
 test("the compact toolbar control colours all folders and individual colours still work", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   const colours: Record<string, string> = { [`${home}/photos`]: "red" }
   const palette: { defaultColour?: string } = {}
   await mockFiles(page, colours, palette)
@@ -1575,6 +1579,7 @@ test("the compact toolbar control colours all folders and individual colours sti
 })
 
 test("pictures are visible in the listing and Space opens the viewer", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await mockFiles(page)
   await openFiles(page)
 
@@ -1824,6 +1829,7 @@ for (const view of ["list", "grid"] as const) {
   })
 
   test(`${view}: native dragging moves the selected group and Alt copies`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await mockFiles(page)
     const transfers: { mode: string; from: string; to: string; overwrite: boolean }[] = []
     for (const mode of ["move", "copy"]) {
@@ -2090,6 +2096,7 @@ test("Ctrl+C puts the paths on the system clipboard and Ctrl+V pastes them back"
 })
 
 test("a failed native move keeps its source preview available", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await mockFiles(page)
   await page.route("**/api/v1/files/move", (route) =>
     json(route, { error: "Permission denied" }, 403),
@@ -3270,7 +3277,7 @@ test("a reader's editor is not shown the commands that change a file", async ({ 
 })
 
 test.describe("Files at a desk", () => {
-  test.use({ viewport: { width: 1280, height: 900 } })
+  test.use({ viewport: { width: 1440, height: 900 } })
 
   test("has its columns and no bar, and the inspector says what the folder holds", async ({
     page,
@@ -3309,10 +3316,38 @@ test.describe("Files at a desk", () => {
     await expect(page.locator("[data-slot='stat-grid']")).toHaveCount(0)
   })
 
-  test("between a phone and a desk the bar is drawn, and the strip is still one row", async ({
+  test("Details moves into a drawer before the folder loses its working width", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 800, height: 900 })
+    await page.setViewportSize({ width: 1024, height: 900 })
+    await mockFiles(page)
+    await openFiles(page)
+    const folder = page.getByRole("region", { name: "Folder contents" })
+    const details = page.locator("[data-files-inspector]")
+    const toggle = page.getByRole("button", { name: "Show the details" })
+    await expect(toggle).toBeVisible()
+    await expect(details).toBeHidden()
+    expect((await boxOf(folder)).width).toBeGreaterThanOrEqual(480)
+    await toggle.click()
+    const drawer = page.getByRole("dialog", { name: "Details" })
+    await expect(drawer.getByRole("heading", { name: "operator" })).toBeVisible()
+    await expect(drawer.locator(":focus")).toHaveCount(1)
+    await page.keyboard.press("Escape")
+    await expect(drawer).toBeHidden()
+    await expect(toggle).toBeFocused()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(details).toBeVisible()
+    await expect(page.getByRole("separator", { name: "Details width" })).toHaveAttribute(
+      "aria-valuenow",
+      "320",
+    )
+    expect((await boxOf(folder)).width).toBeGreaterThanOrEqual(480)
+  })
+
+  test("in a narrow workspace the bar is drawn, and the strip is still one row", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 900 })
     await mockFiles(page)
     await openFiles(page)
     await risen(page)
@@ -3320,9 +3355,7 @@ test.describe("Files at a desk", () => {
     expect((await boxOf(strip)).height).toBeLessThanOrEqual(46)
     const bar = page.getByRole("navigation", { name: "Files", exact: true })
     await expect(bar).toBeVisible()
-    // The frame has no margin to float in: it runs from the app's rail to
-    // the sheet's edges, and the bar is its foot. From `md` up the sheet is
-    // inset from the window, so its own edges are what the bar is held to.
+    // The bar is held to the same edges as the working surface.
     const foot = await boxOf(bar)
     const frame = await boxOf(page.locator("[data-slot=page]"))
     const sheet = await boxOf(page.locator("[data-workspace-shell-scroll]"))

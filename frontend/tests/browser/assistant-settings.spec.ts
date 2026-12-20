@@ -94,6 +94,10 @@ for (const width of [1280, 390]) {
 
     // Model: who answers as a line of facts, and the picker at its end.
     const model = page.locator("#assistant-model")
+    const switcher = (await page.locator("[data-slot=assistant-tabs]").boundingBox())!
+    expect(Math.round((await model.boundingBox())!.y - switcher.y - switcher.height)).toBe(
+      width < 768 ? 24 : 32,
+    )
     await expect(model.locator('img[src="/logos/claude.svg"]').first()).toBeVisible()
     await expect(model).toContainText("Anthropic")
     await expect(model).toContainText("claude-opus-5-5")

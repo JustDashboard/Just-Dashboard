@@ -35,8 +35,9 @@ import {
   type ShortcutAction,
 } from "@/lib/terminal/keymap"
 import { usePanelSize } from "@/lib/panel-size"
+import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
 import { useAuth } from "@/hooks/use-auth"
-import { useBelow } from "@/lib/breakpoints"
+import { SESSIONS, TOOLS, terminalColumns } from "@/lib/workspace-columns"
 import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
 import { IconAction } from "@/components/icon-action"
@@ -81,7 +82,7 @@ import { WorkspaceTools, type ToolsTab } from "@/components/terminal/workspace-t
 import { SourceBranch } from "@/components/git/glyphs"
 import { MissingOrError, MissingScreen } from "@/components/missing-thing"
 import { moduleOff } from "@/components/missing-thing-model"
-import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
+import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
 import { EmptyState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -93,10 +94,6 @@ const AGENTS = {
   codex: { name: "Codex", command: "codex --yolo", logo: "openai" },
   claude: { name: "Claude", command: "claude --dangerously-skip-permissions", logo: "claude" },
 } as const
-
-const RAIL = { min: 208, max: 480, base: 288 }
-const TOOLS = { min: 256, max: 640, base: 336 }
-const TERMINAL_MIN = 360
 
 /** What a phone shows one of: the bar's stops. The last two are the tools column's two halves. */
 type PhonePane = "sessions" | "terminal" | ToolsTab
@@ -152,17 +149,21 @@ export default function TerminalPage() {
   const gridRef = useRef<HTMLDivElement>(null)
   const actionsRef = useRef<XtermActions | null>(null)
   const [gridSize, setGridSize] = useState({ width: 0, height: 0 })
-  const [showRail, setShowRail] = useViewState("terminal.rail", true)
-  const [showTools, setShowTools] = useViewState("terminal.tools", true)
-  // Below `lg` the page is one pane at a time, picked from a bar at its foot:
-  // the sessions, the emulator, and the two halves of the tools column. The
-  // rail and the column used to cover the emulator there, each with a button
-  // of its own to put it away and nothing to say which of the three was up.
-  // A phone opens on the emulator: it is what the page is for, and the
-  // session it shows is the one that was on screen last.
-  // Below `lg` the columns stop fitting beside each other and the page shows
-  // one of them at a time (`phone-panes.tsx`).
-  const phone = useBelow("lg")
+  const [wantRail, setShowRail] = useViewState("terminal.rail", true)
+  const [wantTools, setShowTools] = useViewState("terminal.tools", true)
+  const [railWidth, setRailWidth, resetRailWidth] = usePanelSize("terminal.rail", SESSIONS.base)
+  const [toolsWidth, setToolsWidth, resetToolsWidth] = usePanelSize("terminal.tools", TOOLS.base)
+  const [rowRef, rowWidth, workspaceRef] = useWorkspaceWidth()
+  const [choice, setChoice] = useState<"sessions" | "tools" | "neither">()
+  const {
+    single: phone,
+    pair,
+    showRail,
+    showTools,
+    left,
+    right,
+  } = terminalColumns(rowWidth, railWidth, toolsWidth, wantRail, wantTools, choice)
+  // One pane at a time, the session list and both tools are on the foot bar.
   const [pane, setPane] = useState<PhonePane>("terminal")
   // Which half of the tools column is open, kept across a navigation:
   // somebody working out of git is on that tab all afternoon. Held here
@@ -171,12 +172,11 @@ export default function TerminalPage() {
   // A browser that last had the Diff tab open comes back to the tab it grew into.
   const toolsTab: ToolsTab = storedTab === "diff" ? "git" : storedTab
   const [changed, setChanged] = useState(0)
-  // A phone draws the tools column from the first look at Files or Git, and
-  // keeps it from then on. Drawn from the start it read the folder and asked
-  // git every eight seconds for a column a phone may never open, with no
-  // toggle to stop it; a wide screen has the toggle, and its column is drawn
-  // while it is shown.
+  // Avoid opening the tree and polling git until requested. Keep a tool's
+  // draft mounted if the window shrinks while it is open.
   const [toolsSeen, setToolsSeen] = useState(false)
+  if (showTools && !toolsSeen) setToolsSeen(true)
+  if (!phone && !pair && !showTools && toolsSeen) setToolsSeen(false)
   // The emulator is put away, not covered, while another pane is up, so
   // nothing in it takes the keyboard or is read out from behind the pane that
   // is shown. Out of sight it has no box to fit, so it is told it is not
@@ -188,13 +188,8 @@ export default function TerminalPage() {
   const terminalShown = !phone || pane === "terminal"
   const focusOnShow = useRef(false)
   const [immersive, setImmersive] = useState(false)
-  const workspaceRef = useRef<HTMLDivElement>(null)
   const focusPaneRef = useRef<(() => void) | null>(null)
   const navigationRef = useRef<Partial<Record<ShortcutAction, () => void>>>({})
-  const [railWidth, setRailWidth, resetRailWidth] = usePanelSize("terminal.rail", RAIL.base)
-  const [toolsWidth, setToolsWidth, resetToolsWidth] = usePanelSize("terminal.tools", TOOLS.base)
-  const [rowWidth, setRowWidth] = useState(0)
-
   const params = useSearchParams()
   const requestedCwd = params.get("cwd")
   // A shell as a chosen host account: System users' Open terminal links here.
@@ -270,15 +265,6 @@ export default function TerminalPage() {
     url.searchParams.delete("session")
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash)
   }, [requestedSession, setRemembered])
-
-  useEffect(() => {
-    const el = workspaceRef.current
-    if (!el) return
-    const observer = new ResizeObserver(() => setRowWidth(el.clientWidth))
-    observer.observe(el)
-    setRowWidth(el.clientWidth)
-    return () => observer.disconnect()
-  }, [loading, error, data?.enabled])
 
   useEffect(() => {
     const onChange = () => {
@@ -380,12 +366,6 @@ export default function TerminalPage() {
     setVisitedWindows(openWindows)
   }
 
-  const fitPanel = (want: number, self: { min: number; max: number }, other: number) => {
-    if (!rowWidth) return want
-    return Math.max(self.min, Math.min(self.max, rowWidth - TERMINAL_MIN - other, want))
-  }
-  const toolsPx = fitPanel(toolsWidth, TOOLS, showRail ? RAIL.min : 0)
-  const railPx = fitPanel(railWidth, RAIL, showTools ? toolsPx : 0)
   const currentDir = activeWindow?.cwd || activeSession?.cwd
 
   const act = useCallback(
@@ -405,6 +385,7 @@ export default function TerminalPage() {
   // column to put away: the first press shows it, the second goes back.
   const toggleRail = () => {
     if (phone) setPane(pane === "sessions" ? "terminal" : "sessions")
+    else if (pair) setChoice(showRail ? "neither" : "sessions")
     else setShowRail(!showRail)
   }
   const pickPane = (next: PhonePane) => {
@@ -416,6 +397,7 @@ export default function TerminalPage() {
   }
   const toggleTools = () => {
     if (phone) pickPane(pane === "files" || pane === "git" ? "terminal" : toolsTab)
+    else if (pair) setChoice(showTools ? "neither" : "tools")
     else setShowTools(!showTools)
   }
 
@@ -627,7 +609,7 @@ export default function TerminalPage() {
       setImmersive(true)
       void workspaceRef.current?.requestFullscreen?.().catch(() => {})
     }
-  }, [immersive])
+  }, [immersive, workspaceRef])
 
   const step = <T,>(items: T[], current: number, by: number): T | undefined =>
     items.length
@@ -776,7 +758,7 @@ export default function TerminalPage() {
         label={showRail ? "Hide the sessions rail" : "Show the sessions rail"}
         action="workspace.rail"
         icon={showRail ? SidebarLeftClose : SidebarLeftOpen}
-        className="max-lg:hidden"
+        className={phone ? "hidden" : undefined}
       />
       {active ? (
         <WindowStrip
@@ -939,7 +921,7 @@ export default function TerminalPage() {
         label={showTools ? "Hide files & git" : "Show files & git"}
         action="workspace.tools"
         icon={showTools ? SidebarRightClose : SidebarRightOpen}
-        className="max-lg:hidden"
+        className={phone ? "hidden" : undefined}
       />
     </>
   )
@@ -963,20 +945,17 @@ export default function TerminalPage() {
           </Notice>
         </div>
       )}
-      {/* One working surface, and the sheet is its frame: it runs to the
-          sheet's edges and draws no border of its own, which 12px inside the
-          sheet's edge was a frame in a frame. The rail, the emulator and the
-          tools column are separated by a hairline each rather than by a gutter
-          and three borders: three framed panes with gaps between them read as
-          three boxes floating on the page. The three columns' top strips are
-          all 40px, so their hairlines run across the surface as one rule. The
-          panel toggles live only in the emulator's strip; a second copy inside
-          each panel said the same thing twice. Below `lg` it holds one of the
-          three at a time over the bar that picks it. */}
+      {/* The sheet is the frame. The three 40px headers share a rule.
+          Where only one side fits, the emulator's toggles switch sides. */}
       <div
-        ref={workspaceRef}
+        ref={rowRef}
         data-slot="terminal-workspace"
-        style={{ "--jd-rail": `${railPx}px`, "--jd-tools": `${toolsPx}px` } as React.CSSProperties}
+        style={
+          {
+            "--jd-rail": `${left.value}px`,
+            "--jd-tools": `${right.value}px`,
+          } as React.CSSProperties
+        }
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
           immersive && "fixed inset-0 z-immersive bg-background",
@@ -987,9 +966,9 @@ export default function TerminalPage() {
               is still there after a look at the shell. */}
           <div
             className={cn(
-              "relative flex min-w-0 max-lg:flex-1 lg:w-(--jd-rail) lg:shrink-0 lg:border-r lg:border-hairline",
-              paneShown(pane === "sessions"),
-              !showRail && "lg:hidden",
+              "relative flex min-w-0",
+              phone ? "flex-1" : "w-(--jd-rail) shrink-0 border-r border-hairline",
+              (phone ? pane !== "sessions" : !showRail) && "hidden",
             )}
           >
             <SessionRail
@@ -1004,18 +983,18 @@ export default function TerminalPage() {
             <ResizeHandle
               side="left"
               label="Sessions panel width"
-              value={railPx}
-              min={RAIL.min}
-              max={RAIL.max}
-              onChange={(px, commit) => setRailWidth(px, commit)}
+              value={left.value}
+              min={left.min}
+              max={left.max}
+              onChange={(px, commit) => setRailWidth(left.fit(px), commit)}
               onReset={resetRailWidth}
-              className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
+              className={cn("absolute inset-y-0 -right-1 z-sticky", phone ? "lg:hidden" : "block")}
             />
           </div>
 
           <div
             data-slot="terminal-pane"
-            className={cn("flex min-h-0 min-w-0 flex-1 flex-col", paneShown(pane === "terminal"))}
+            className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !terminalShown && "hidden")}
           >
             <PaneHeader className="min-h-10 shrink-0 flex-wrap gap-1 py-0.5">
               {terminalHeader}
@@ -1225,38 +1204,43 @@ export default function TerminalPage() {
             </div>
           </div>
 
-          {/* Once a phone has drawn the column it stays drawn while another
-              pane is up: the tree keeps its place, and the bar counts the
-              changed files on the Git stop. */}
-          {(phone ? toolsSeen : showTools) && (
+          {toolsSeen && (
             <div
               className={cn(
-                "relative flex min-w-0 flex-col max-lg:flex-1 lg:w-(--jd-tools) lg:shrink-0 lg:border-l lg:border-hairline",
-                paneShown(pane === "files" || pane === "git"),
-                !showTools && "lg:hidden",
+                "relative flex min-w-0 flex-col",
+                phone ? "flex-1" : "w-(--jd-tools) shrink-0 border-l border-hairline",
+                (phone ? pane !== "files" && pane !== "git" : !showTools) && "hidden",
               )}
             >
               <ResizeHandle
                 side="right"
                 label="Files and git panel width"
-                value={toolsPx}
-                min={TOOLS.min}
-                max={TOOLS.max}
-                onChange={(px, commit) => setToolsWidth(px, commit)}
+                value={right.value}
+                min={right.min}
+                max={right.max}
+                onChange={(px, commit) => setToolsWidth(right.fit(px), commit)}
                 onReset={resetToolsWidth}
-                className="absolute inset-y-0 -left-1 z-sticky max-lg:hidden"
+                className={cn("absolute inset-y-0 -left-1 z-sticky", phone ? "lg:hidden" : "block")}
               />
               <WorkspaceTools
                 dir={currentDir}
                 tab={toolsTab}
-                onTab={setToolsTab}
+                onTab={phone ? undefined : setToolsTab}
                 onChangedCount={setChanged}
                 onOpenInFiles={(path) => router.push(`/files?path=${encodeURIComponent(path)}`)}
               />
             </div>
           )}
         </div>
-        {!immersive && <PaneBar label="Terminal" stops={stops} active={pane} onPick={pickPane} />}
+        {phone && !immersive && (
+          <PaneBar
+            className="lg:block"
+            label="Terminal"
+            stops={stops}
+            active={pane}
+            onPick={pickPane}
+          />
+        )}
       </div>
     </Page>
   )

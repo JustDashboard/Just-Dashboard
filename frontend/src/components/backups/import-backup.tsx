@@ -54,8 +54,10 @@ export function ImportBackup() {
   if (!can("system.admin"))
     return (
       <Page register="flow">
-        <FlowHeader back={BACK} question="Import backups" />
-        <NeedsAdmin what="Importing backups" />
+        <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 md:gap-8">
+          <FlowHeader back={BACK} question="Import backups" />
+          <NeedsAdmin what="Importing backups" />
+        </div>
       </Page>
     )
   return <ImportFlow />
@@ -154,183 +156,190 @@ function ImportFlow() {
   }
 
   return (
-    <Page register="flow" fill="xl" rise className="max-w-4xl">
-      <FlowHeader
-        back={BACK}
-        eyebrow="Import from a destination"
-        question={
-          <span ref={heading} tabIndex={-1} className="block wrap-anywhere outline-none">
-            {question}
-          </span>
-        }
-        steps={!result && <FlowSteps steps={STEPS} current={step} />}
-      />
-      <FlowPanel className="xl:max-h-full xl:min-h-0">
-        <FlowPanelBody key={current} className="min-h-0 animate-rise space-y-5 xl:overflow-y-auto">
-          {failure && (
-            <Notice
-              tone="danger"
-              title={result || !selection ? "Could not read the destination" : "Could not import"}
-            >
-              <p className="wrap-anywhere" role="alert">
-                {failure}
-              </p>
-            </Notice>
-          )}
-          {result ? (
-            <ImportComplete result={result} />
-          ) : catalogue && selection && review ? (
-            <Review
-              catalogue={catalogue}
-              selection={selection}
-              review={review}
-              keepCopy={keepCopy}
-              onKeepCopy={setKeepCopy}
-              copyTo={copyTo}
-              problem={problem}
-              onCopyTo={setCopyTo}
-              importing={importing}
-            />
-          ) : catalogue ? (
-            <CatalogueView
-              catalogue={catalogue}
-              entered={entered}
-              reading={reading || keyBusy}
-              onKeyBusy={setKeyBusy}
-              onSelect={(next) => {
-                setFailure("")
-                setSelection(next)
-              }}
-              onKeyImported={() => {
-                if (source) void read(source)
-              }}
-            />
-          ) : list.loading && !list.data ? (
-            <ChoiceListSkeleton rows={3} />
-          ) : (
-            <>
-              {list.error && <ErrorState error={list.error} onRetry={list.refresh} retryable />}
-              {entered ? (
-                <fieldset className="min-w-0" disabled={reading}>
-                  <EnteredDestination
-                    fields={fields}
-                    onChange={(next) =>
-                      setFields({
-                        ...next,
-                        hostKey:
-                          next.kind === fields.kind &&
-                          next.host === fields.host &&
-                          next.port === fields.port
-                            ? fields.hostKey
-                            : undefined,
-                      })
-                    }
-                  />
-                </fieldset>
-              ) : (
-                <ChoiceList>
-                  {known.map((destination) => {
-                    const job = jobs.find((item) => item.id === destination.jobId)
-                    const product = job ? destinationProduct(job) : undefined
-                    return (
-                      <ChoiceRow
-                        key={destination.key}
-                        verb={`Read ${destination.service} ${destination.place}`}
-                        leading={
-                          hasProductLogo(product) ? (
-                            <ProductGlyph id={product} className="size-5" />
-                          ) : destination.kind === "local" ? (
-                            <Servers aria-hidden className="size-5 text-muted-foreground" />
-                          ) : (
-                            <CloudUpload aria-hidden className="size-5 text-muted-foreground" />
-                          )
-                        }
-                        title={destination.service}
-                        description={
-                          <>
-                            <span className="wrap-anywhere whitespace-normal">
-                              <span className="font-mono">{destination.place}</span>
-                              {" · "}
-                              {destination.jobs.length === 1
-                                ? destination.jobs[0]
-                                : plural(destination.jobs.length, "job")}
-                            </span>
-                          </>
-                        }
-                        trailing={
-                          reading &&
-                          source?.kind === "job" &&
-                          source.destination.key === destination.key ? (
-                            <span className="text-hint text-muted-foreground">Reading…</span>
-                          ) : undefined
-                        }
-                        disabled={reading}
-                        onSelect={() => void read({ kind: "job", destination })}
-                      />
-                    )
-                  })}
-                  <ChoiceRow
-                    verb="Read another destination"
-                    leading={<CloudDownload aria-hidden className="size-5 text-muted-foreground" />}
-                    title="Another destination"
-                    description={
-                      <span className="whitespace-normal">
-                        A bucket, a directory, an SFTP server or an rclone remote
-                      </span>
-                    }
-                    disabled={reading}
-                    onSelect={() => {
-                      setFailure("")
-                      setSource({ kind: "entered" })
-                    }}
-                  />
-                </ChoiceList>
-              )}
-            </>
-          )}
-        </FlowPanelBody>
-        {(result || catalogue || entered) && (
-          <FlowActions
-            secondary={
-              !result &&
-              (catalogue || known.length > 0) && (
-                <Button variant="ghost" disabled={reading || importing || keyBusy} onClick={back}>
-                  {selection || (catalogue && entered) ? "Back" : "Change destination"}
-                </Button>
-              )
-            }
-            note={
-              selection && !result && !problem
-                ? keepCopy
-                  ? "Restore tries a verified local copy first."
-                  : "Restore reads from the destination."
-                : undefined
-            }
+    <Page register="flow" fill="xl" rise>
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 md:gap-8 xl:min-h-0 xl:flex-1">
+        <FlowHeader
+          back={BACK}
+          eyebrow="Import from a destination"
+          question={
+            <span ref={heading} tabIndex={-1} className="block wrap-anywhere outline-none">
+              {question}
+            </span>
+          }
+          steps={!result && <FlowSteps steps={STEPS} current={step} />}
+        />
+        <FlowPanel className="xl:max-h-full xl:min-h-0">
+          <FlowPanelBody
+            key={current}
+            className="min-h-0 animate-rise space-y-5 xl:overflow-y-auto"
           >
-            {result && source ? (
-              <Button disabled={reading} pending={reading} onClick={() => void read(source)}>
-                Read again
-              </Button>
-            ) : review ? (
-              <Button
-                disabled={importing || Boolean(problem) || review.archives.length === 0}
-                pending={importing}
-                onClick={() => void submit()}
+            {failure && (
+              <Notice
+                tone="danger"
+                title={result || !selection ? "Could not read the destination" : "Could not import"}
               >
-                Import {plural(review.archives.length, "archive")}
-              </Button>
-            ) : !catalogue && entered ? (
-              <Button
-                disabled={!destinationReady(fields) || reading}
-                pending={reading}
-                onClick={() => void read({ kind: "entered" })}
-              >
-                Read destination
-              </Button>
-            ) : null}
-          </FlowActions>
-        )}
-      </FlowPanel>
+                <p className="wrap-anywhere" role="alert">
+                  {failure}
+                </p>
+              </Notice>
+            )}
+            {result ? (
+              <ImportComplete result={result} />
+            ) : catalogue && selection && review ? (
+              <Review
+                catalogue={catalogue}
+                selection={selection}
+                review={review}
+                keepCopy={keepCopy}
+                onKeepCopy={setKeepCopy}
+                copyTo={copyTo}
+                problem={problem}
+                onCopyTo={setCopyTo}
+                importing={importing}
+              />
+            ) : catalogue ? (
+              <CatalogueView
+                catalogue={catalogue}
+                entered={entered}
+                reading={reading || keyBusy}
+                onKeyBusy={setKeyBusy}
+                onSelect={(next) => {
+                  setFailure("")
+                  setSelection(next)
+                }}
+                onKeyImported={() => {
+                  if (source) void read(source)
+                }}
+              />
+            ) : list.loading && !list.data ? (
+              <ChoiceListSkeleton rows={3} />
+            ) : (
+              <>
+                {list.error && <ErrorState error={list.error} onRetry={list.refresh} retryable />}
+                {entered ? (
+                  <fieldset className="min-w-0" disabled={reading}>
+                    <EnteredDestination
+                      fields={fields}
+                      onChange={(next) =>
+                        setFields({
+                          ...next,
+                          hostKey:
+                            next.kind === fields.kind &&
+                            next.host === fields.host &&
+                            next.port === fields.port
+                              ? fields.hostKey
+                              : undefined,
+                        })
+                      }
+                    />
+                  </fieldset>
+                ) : (
+                  <ChoiceList>
+                    {known.map((destination) => {
+                      const job = jobs.find((item) => item.id === destination.jobId)
+                      const product = job ? destinationProduct(job) : undefined
+                      return (
+                        <ChoiceRow
+                          key={destination.key}
+                          verb={`Read ${destination.service} ${destination.place}`}
+                          leading={
+                            hasProductLogo(product) ? (
+                              <ProductGlyph id={product} className="size-5" />
+                            ) : destination.kind === "local" ? (
+                              <Servers aria-hidden className="size-5 text-muted-foreground" />
+                            ) : (
+                              <CloudUpload aria-hidden className="size-5 text-muted-foreground" />
+                            )
+                          }
+                          title={destination.service}
+                          description={
+                            <>
+                              <span className="wrap-anywhere whitespace-normal">
+                                <span className="font-mono">{destination.place}</span>
+                                {" · "}
+                                {destination.jobs.length === 1
+                                  ? destination.jobs[0]
+                                  : plural(destination.jobs.length, "job")}
+                              </span>
+                            </>
+                          }
+                          trailing={
+                            reading &&
+                            source?.kind === "job" &&
+                            source.destination.key === destination.key ? (
+                              <span className="text-hint text-muted-foreground">Reading…</span>
+                            ) : undefined
+                          }
+                          disabled={reading}
+                          onSelect={() => void read({ kind: "job", destination })}
+                        />
+                      )
+                    })}
+                    <ChoiceRow
+                      verb="Read another destination"
+                      leading={
+                        <CloudDownload aria-hidden className="size-5 text-muted-foreground" />
+                      }
+                      title="Another destination"
+                      description={
+                        <span className="whitespace-normal">
+                          A bucket, a directory, an SFTP server or an rclone remote
+                        </span>
+                      }
+                      disabled={reading}
+                      onSelect={() => {
+                        setFailure("")
+                        setSource({ kind: "entered" })
+                      }}
+                    />
+                  </ChoiceList>
+                )}
+              </>
+            )}
+          </FlowPanelBody>
+          {(result || catalogue || entered) && (
+            <FlowActions
+              secondary={
+                !result &&
+                (catalogue || known.length > 0) && (
+                  <Button variant="ghost" disabled={reading || importing || keyBusy} onClick={back}>
+                    {selection || (catalogue && entered) ? "Back" : "Change destination"}
+                  </Button>
+                )
+              }
+              note={
+                selection && !result && !problem
+                  ? keepCopy
+                    ? "Restore tries a verified local copy first."
+                    : "Restore reads from the destination."
+                  : undefined
+              }
+            >
+              {result && source ? (
+                <Button disabled={reading} pending={reading} onClick={() => void read(source)}>
+                  Read again
+                </Button>
+              ) : review ? (
+                <Button
+                  disabled={importing || Boolean(problem) || review.archives.length === 0}
+                  pending={importing}
+                  onClick={() => void submit()}
+                >
+                  Import {plural(review.archives.length, "archive")}
+                </Button>
+              ) : !catalogue && entered ? (
+                <Button
+                  disabled={!destinationReady(fields) || reading}
+                  pending={reading}
+                  onClick={() => void read({ kind: "entered" })}
+                >
+                  Read destination
+                </Button>
+              ) : null}
+            </FlowActions>
+          )}
+        </FlowPanel>
+      </div>
     </Page>
   )
 }

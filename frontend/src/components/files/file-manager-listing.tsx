@@ -12,7 +12,6 @@ import { DiskRoom } from "@/components/files/disk-room"
 import type { useEntryHandlers } from "@/components/files/entry-handlers"
 import { GridView, type TileSize } from "@/components/files/grid-view"
 import { folderSentence } from "@/components/files/counts"
-import { paneShown } from "@/components/phone-panes"
 import { PlayerLine } from "@/components/files/audio-queue"
 import {
   archiveHref,
@@ -121,7 +120,7 @@ export function FileManagerListing(props: ListingProps) {
     0,
   )
   return (
-    <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", paneShown(props.shown))}>
+    <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", !props.shown && "hidden")}>
       {props.notice}
       <div
         data-file-actions

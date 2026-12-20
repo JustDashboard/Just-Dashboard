@@ -66,12 +66,14 @@ export function MigrationGuide() {
   if (!can("read") || !can("service.control") || !status?.user) {
     return (
       <Page register="flow">
-        <FlowHeader back={back} question={steps[0].question} />
-        <EmptyState
-          icon={LockClosed}
-          title="Server migration is unavailable"
-          description="Ask an operator with service control to review existing services."
-        />
+        <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 md:gap-8">
+          <FlowHeader back={back} question={steps[0].question} />
+          <EmptyState
+            icon={LockClosed}
+            title="Server migration is unavailable"
+            description="Ask an operator with service control to review existing services."
+          />
+        </div>
       </Page>
     )
   }
@@ -127,30 +129,32 @@ function Guide({ account, admin }: { account: number; admin: boolean }) {
   }, [step])
 
   return (
-    <Page register="flow" fill="xl" className="max-w-4xl">
-      <FlowHeader
-        back={back}
-        eyebrow="Server migration"
-        question={steps[step].question}
-        steps={<FlowSteps steps={steps} current={step} />}
-      />
-      <FlowPanel ref={panel} className="min-h-0">
-        {/* Verify always starts with new reads. Remounting also drops the
-            manual confirmation on any retry, including a failed one. */}
-        <Review
-          key={`${revision}:${step === 3}`}
-          {...{ admin, step, selected, finished, go, finish }}
-          refresh={() => setRevision((n) => n + 1)}
-          choose={({ kind, id }) => {
-            setFinished(false)
-            select({ kind, id, prepared: false })
-            go(1)
-          }}
-          prepare={(prepared) => {
-            if (selected) select({ ...selected, prepared })
-          }}
+    <Page register="flow" fill="xl">
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 md:gap-8 xl:min-h-0 xl:flex-1">
+        <FlowHeader
+          back={back}
+          eyebrow="Server migration"
+          question={steps[step].question}
+          steps={<FlowSteps steps={steps} current={step} />}
         />
-      </FlowPanel>
+        <FlowPanel ref={panel} className="min-h-0">
+          {/* Verify always starts with new reads. Remounting also drops the
+            manual confirmation on any retry, including a failed one. */}
+          <Review
+            key={`${revision}:${step === 3}`}
+            {...{ admin, step, selected, finished, go, finish }}
+            refresh={() => setRevision((n) => n + 1)}
+            choose={({ kind, id }) => {
+              setFinished(false)
+              select({ kind, id, prepared: false })
+              go(1)
+            }}
+            prepare={(prepared) => {
+              if (selected) select({ ...selected, prepared })
+            }}
+          />
+        </FlowPanel>
+      </div>
     </Page>
   )
 }

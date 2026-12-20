@@ -650,6 +650,30 @@ test("a blocked pull offers to give folders back, then to stash, instead of an e
   expect(bodies.every((body) => body === "")).toBe(true)
 })
 
+test("a narrow repository shares the list column with the tree and keeps the diff", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 900 })
+  await mockGit(page)
+  await page.goto("/git?repo=%2Fsrv%2Fapp")
+  const preview = page.locator("[data-slot=git-preview]")
+  const tree = page.getByRole("separator", { name: "File tree width" })
+  const work = page.getByRole("separator", { name: "Changes panel width" })
+  await expect(work).toBeVisible()
+  await expect(tree).toBeHidden()
+  expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(360)
+  await page.getByRole("button", { name: "Show file tree" }).click()
+  await expect(tree).toBeVisible()
+  await expect(work).toBeHidden()
+  expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(360)
+  await page.getByRole("button", { name: "Show repository views" }).click()
+  await expect(work).toBeVisible()
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await expect(tree).toBeVisible()
+  await expect(work).toBeVisible()
+  expect((await preview.boundingBox())!.width).toBeGreaterThanOrEqual(360)
+})
+
 /**
  * Dragging a column wider has a floor, and the floor is the other column.
  *
