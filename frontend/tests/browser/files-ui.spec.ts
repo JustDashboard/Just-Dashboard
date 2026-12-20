@@ -680,9 +680,18 @@ test.describe("native Files interactions", () => {
     ]) {
       await page.setViewportSize(size)
       await expect(page.getByRole("button", { name: "Back to previous folder" })).toBeVisible()
-      await page.getByRole("button", { name: "More", exact: true }).click()
-      await expect(page.getByRole("menuitem", { name: "Parent folder", exact: true })).toBeVisible()
-      await page.keyboard.press("Escape")
+      const more = page.getByRole("button", { name: "More", exact: true })
+      if (size.width === 375) {
+        await more.click()
+        await expect(
+          page.getByRole("menuitem", { name: "Parent folder", exact: true }),
+        ).toBeVisible()
+        await page.keyboard.press("Escape")
+        await expect(more).toBeFocused()
+      } else {
+        await expect(page.getByRole("button", { name: "Go to parent folder" })).toBeVisible()
+        await expect(more).toBeHidden()
+      }
       await page.getByRole("button", { name: "Files shortcuts" }).click()
       const dialog = page.getByRole("dialog", { name: "Files shortcuts" })
       await expect(dialog).toBeVisible()
@@ -1361,7 +1370,11 @@ test("image edits have crop handles, redo and a full editor that keeps the edit"
   await mockPicture(page)
   await openFiles(page)
   await page.locator('tr[data-entry-path="' + home + '/logo.png"]').click()
-  await page.getByRole("button", { name: "Crop, rotate, resize" }).click()
+  await page.getByRole("button", { name: "Show the details" }).click()
+  await page
+    .getByRole("dialog", { name: "Details" })
+    .getByRole("button", { name: "Crop, rotate, resize" })
+    .click()
   await page.getByRole("button", { name: "Right", exact: true }).click()
   await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
   await page.getByRole("button", { name: "Undo", exact: true }).click()
@@ -2373,7 +2386,11 @@ test("a stale image save keeps the transformed canvas and original revision thro
   })
   await openFiles(page)
   await page.locator(`tr[data-entry-path="${home}/logo.png"]`).click()
-  await page.getByRole("button", { name: "Crop, rotate, resize" }).click()
+  await page.getByRole("button", { name: "Show the details" }).click()
+  await page
+    .getByRole("dialog", { name: "Details" })
+    .getByRole("button", { name: "Crop, rotate, resize" })
+    .click()
   await page.getByRole("button", { name: "Right", exact: true }).click()
   await expect(page.getByLabel("Image editing canvas")).toHaveAttribute("width", "40")
   await page.getByRole("button", { name: "Open full editor" }).click()
@@ -2912,6 +2929,37 @@ test.describe("Files on a phone", () => {
 
     await pick(page, "Parent folder")
     await expect.poll(() => new URL(page.url()).searchParams.get("path")).toBe("/home")
+  })
+
+  test("the copy notice clears both action bars above the pane switcher", async ({ page }) => {
+    await mockFiles(page)
+    await openFiles(page)
+    const actions = page.locator("[data-file-actions]")
+    const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Copied 1 item" })
+    const clearance = async () => {
+      const [notice, controls] = await Promise.all([boxOf(toast), boxOf(actions)])
+      return controls.y - notice.y - notice.height
+    }
+    await page.locator(`tr[data-entry-path='${home}/notes.md']`).getByRole("checkbox").click()
+    await page.getByRole("toolbar").getByRole("button", { name: "Copy", exact: true }).click()
+    await expect(toast).toHaveAttribute("data-mounted", "true")
+    await expect.poll(clearance).toBeGreaterThan(0)
+    await page.getByRole("button", { name: "Clear the selection" }).click()
+    const forget = page.getByRole("button", { name: "Forget the clipboard" })
+    await expect(forget).toBeVisible()
+    await expect.poll(clearance).toBeGreaterThan(0)
+    await forget.click()
+    await expect(forget).toBeHidden()
+    await expect
+      .poll(async () => {
+        const occupied = await page.evaluate(() =>
+          parseFloat(
+            getComputedStyle(document.documentElement).getPropertyValue("--bottom-occupied"),
+          ),
+        )
+        return occupied - (await boxOf(bar(page))).height
+      })
+      .toBe(0)
   })
 
   test("what was cut on a phone is pasted from More, and a long press still opens the folder's verbs", async ({

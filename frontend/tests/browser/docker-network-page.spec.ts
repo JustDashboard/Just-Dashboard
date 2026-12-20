@@ -3,7 +3,7 @@ import { choosePageView, openPageViews } from "./page-views"
 import { expectToolFrame } from "./detail-frame"
 import { ctId, inspectOf, mockNetworkPage, netId, readOnly } from "./docker-network-page-fixture"
 import { NETWORKS } from "./docker-networks-fixture"
-import { risen } from "./risen"
+import { stillFrame } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -369,7 +369,8 @@ for (const width of [1440, 390]) {
     await expect(line.getByText("shop_backend", { exact: true })).toBeVisible()
     await expect(tabs.getByRole("tab")).toHaveCount(3)
     await expect(flow).toHaveAttribute("aria-busy", "true")
-    await risen(page)
+    // On a phone the picker scales into place independently of the page.
+    await stillFrame(page)
     // Each tab where it stands: Members' count lands inside a room held for
     // it, so Configuration does not move when it does.
     const each = () =>
@@ -390,7 +391,7 @@ for (const width of [1440, 390]) {
     release()
     await expect(line.getByText("in use", { exact: true })).toBeVisible()
     await expect(flow).not.toHaveAttribute("aria-busy", "true")
-    await risen(page)
+    await stillFrame(page)
     expect(await line.boundingBox()).toEqual(before.line)
     expect(await tabs.boundingBox()).toEqual(before.tabs)
     await expect(tabs.getByRole("tab", { name: /^Members/ })).toHaveText(/^Members\s*4$/)

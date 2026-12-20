@@ -1,6 +1,6 @@
 "use client"
 
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react"
+import { useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ArrowMove, ArrowUp, Clipboard, Cross, Question } from "@/components/icons"
 import { bytes, plural, truncateMiddle } from "@/lib/format"
@@ -25,6 +25,7 @@ import type { useDropTarget } from "@/components/files/dnd"
 import type { useMarquee } from "@/components/files/use-marquee"
 import type { ActiveEntry } from "@/components/files/use-file-operations"
 import { EmptyFolder, SelectionBar, type ViewMode } from "@/components/files/file-manager-parts"
+import { useStackOccupant } from "@/components/dock"
 import { IconAction } from "@/components/icon-action"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -112,6 +113,12 @@ export function FileManagerListing(props: ListingProps) {
   const { caps, clip, setClip, dimmed, dragging, setDragging, navigate, actionsFor } = props
   const { backgroundVerbs, entryHandlers, listingElement, marquee, dropZone, uploads } = props
   const { openFileInput, cutCopy, paste, bulkDelete } = props
+  // A Copy toast must leave both Clear selection and Forget the clipboard reachable.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null)
+  useStackOccupant(bar, "bar", {
+    active: props.shown && (selected.size > 0 || !!clip),
+    nested: true,
+  })
   const parent = props.up
   const folderCount = entries.filter((e) => e.isDir).length
   const fileCount = entries.length - folderCount
@@ -123,6 +130,7 @@ export function FileManagerListing(props: ListingProps) {
     <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", !props.shown && "hidden")}>
       {props.notice}
       <div
+        ref={setBar}
         data-file-actions
         className="pointer-events-none absolute inset-x-2 bottom-12 z-sticky flex justify-center"
       >

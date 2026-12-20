@@ -612,6 +612,11 @@ again. Below 680px, the bar at the foot
 (`phone-panes.tsx`) switches between Places, Folder and Details. The strip keeps Back, the path,
 Find and New in one row and puts the other commands in `more-menu.tsx`.
 
+The selection and clipboard actions float above the folder. While visible they join the
+[bottom stack](../components/overlays-confirm.md#the-bottom-stack-save-bar-and-docks) so the copy notice clears
+**Clear the selection**, **Paste here** and **Forget the clipboard**, even with a pane switcher
+under the listing. Closing the last action bar releases its space (`files-ui.spec.ts`).
+
 The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
 the rows that changed laid over the listing so selection, scroll and dialogs stay put.
 `files-transfer.spec.ts` checks that a live update preserves the selected rows and the inspected
@@ -1051,7 +1056,9 @@ In `xterm-pane.tsx` and the page, load-bearing and easy to undo:
   remounting xterm on each window/session switch loses its parser, alternate buffer and unchanged cells.
   The server's last 128 KiB of raw output is not a screen snapshot and may start inside an escape sequence.
   The page retains visited windows until their window/session is removed from the live lists or the page
-  is left. Window lists are cached per session so switching sessions never borrows the previous session's
+  is left. `terminal-ui.spec.ts` exercises both renderers across a resize from 1440px to 1200px.
+  It leaves through the sidebar drawer and checks that the browser socket closes.
+  Window lists are cached per session so switching sessions never borrows the previous session's
   windows while its request is pending. Hidden panes keep parsing bytes and answering live terminal
   queries, but remain inert and retain their last visible grid size. Selection fits and refreshes every
   visible pane and focuses only the selected one; browser visibility/focus changes refresh it even if the dimensions have not changed.

@@ -308,7 +308,7 @@ for (const width of [1280, 1240, 820, 390]) {
     // The strip is the last visit's while the reads are out.
     await openPageViews(page)
     await expect(strip.getByRole("tab")).toHaveCount(5)
-    await risen(page)
+    await stillFrame(page)
     const before = await Promise.all([line, strip].map((part) => part.boundingBox()))
     const engines = view(page).getByRole("list", { name: "Engines" })
     const cards = engines.locator("[data-slot=engine-row]")
@@ -318,7 +318,7 @@ for (const width of [1280, 1240, 820, 390]) {
     release()
     await expect(line).toContainText("3 engines watching")
     await expect(cards.first()).toContainText("banned now")
-    await risen(page)
+    await stillFrame(page)
     const after = await Promise.all([line, strip].map((part) => part.boundingBox()))
     expect(after.map((box) => [box!.y, box!.height])).toEqual(
       before.map((box) => [box!.y, box!.height]),

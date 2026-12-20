@@ -99,6 +99,11 @@ Escape dismisses the picker and restores its button. An active view has a filled
 keyboard focus has its own ring. Keep disabled choices, counts and unsaved changes accessible.
 The existing page handler still owns the URL, draft checks and lifetime of each panel.
 
+The compact picker scales into place independently of the page. Before comparing loading
+and loaded positions, wait for `stillFrame(page)` in `tests/browser/risen.ts`, as the Docker
+network and Intrusion specs do. This keeps the exact bounds checks meaningful throughout
+the transition between waiting and loaded content.
+
 Use `pageViews="focus"` for Docker and GitHub details with full-height tools.
 `DETAIL_FRAME` and `DETAIL_HEAD` keep the identity aligned with the list. `READING`
 and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
