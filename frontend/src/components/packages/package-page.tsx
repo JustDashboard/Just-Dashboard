@@ -27,7 +27,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { PACKAGE_TABS, packageHref, type PackageTab } from "@/components/packages/inventory"
-import { PackageLogView } from "@/components/packages/log-view"
+import { PackageLogView } from "@/components/packages/lazy-log-view"
 import {
   VersionTo,
   managerProduct,

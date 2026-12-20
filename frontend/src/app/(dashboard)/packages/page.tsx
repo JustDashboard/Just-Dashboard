@@ -1,6 +1,5 @@
 "use client"
 
-import dynamic from "next/dynamic"
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -42,18 +41,13 @@ import { COLUMN, GUTTER, HEAD_LINE, VIEW_SCROLL, ViewHead } from "@/components/s
 import { MissingThing } from "@/components/missing-thing"
 import { Stale } from "@/components/stale"
 import { ErrorState } from "@/components/state"
+import { PackageLogView } from "@/components/packages/lazy-log-view"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
-
-const loading = () => <LoadingRows rows={4} />
-const PackageLogView = dynamic(
-  () => import("@/components/packages/log-view").then((m) => m.PackageLogView),
-  { ssr: false, loading },
-)
 
 /**
  * Reading page (§15). The distribution, size and freshness belong to the

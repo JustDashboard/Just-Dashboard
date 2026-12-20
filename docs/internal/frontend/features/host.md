@@ -632,7 +632,8 @@ affected packages and a link to Terminal for accounts that can use it. Restartin
 **Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
 confirmed upgrades and **Operations** for opening past and running jobs, including the actor
 that started each one. Selecting a job brings its console into view even from deep in the
-inventory. The job console loads on first use. The installed table's links skip automatic route
+inventory. Both the inventory and package detail load the log reader on first use of **Log**
+(`lazy-log-view.tsx`). The installed table's links skip automatic route
 prefetch so the browser need not request a detail page for every package in view. The header shows no command or recent-job chips.
 
 The header and view strip stay in place while the view scrolls. On a phone the tab counts give
