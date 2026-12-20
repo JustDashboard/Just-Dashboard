@@ -65,11 +65,17 @@ test("the overview opens on the engine's line and then its sites, with no pictur
 
 test("what fails leads the sites, and a site that is switched off comes last", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  // This case exercises a cached answer before the initial sort deadline.
+  // The delayed response case below checks that visible cards stay put.
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1000))
   await mockOverview(page)
   await page.goto("/proxy")
 
   const cards = sites(page)
   await expect(cards).toHaveCount(8)
+  await page.clock.resume()
   // Its upstream refuses every connection: it stood in the middle of the
   // list under a green word.
   await expect(cards.nth(0)).toContainText("api.example.com")
@@ -306,10 +312,13 @@ test("on a phone a card says its state under its name, and nothing runs off the 
   await page.goto("/proxy")
   const cards = sites(page)
   await expect(cards).toHaveCount(8)
-  await expect(cards.nth(0)).toContainText("Not answering")
-  await expect(cards.nth(0)).toContainText("api · production")
-  await expect(cards.nth(0).locator("[data-site-reading=state]")).toBeHidden()
-  await expect(cards.nth(0).locator("[data-site-reading=hour]")).toBeHidden()
+  const api = cards.filter({ hasText: "api.example.com" })
+  await expect(
+    api.getByText("Not answering", { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
+  await expect(api).toContainText("api · production")
+  await expect(api.locator("[data-site-reading=state]")).toBeHidden()
+  await expect(api.locator("[data-site-reading=hour]")).toBeHidden()
   await risen(page)
   const heights = await cards.evaluateAll((all) =>
     all.map((card) => card.getBoundingClientRect().height),

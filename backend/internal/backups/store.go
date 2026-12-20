@@ -676,7 +676,7 @@ func scanRun(row interface{ Scan(...any) error }, extra ...any) (*Run, error) {
 // manifests and restore evidence are only needed when opening a run.
 type RunMark struct {
 	ID        int64     `json:"id"`
-	StartedAt time.Time `json:"startedAt"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
 	Status    RunStatus `json:"status"`
 	SizeBytes int64     `json:"sizeBytes"`
 }
