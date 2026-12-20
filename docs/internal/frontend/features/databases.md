@@ -206,8 +206,13 @@ lists them in; the id alone (History's links) is that id's statement, its rows s
 several. The addresses that
 opened the sheets these were (`?statement=`, `?object=`, `?session=`) are sent on to the pages. No
 list of Performance draws a bar per row: a share is a figure in its own column, and what a view's
-footnote said is a fact on its title line (`ops/performance-words.tsx`);
-`tests/browser/database-performance.spec.ts`.
+footnote said is a fact on its title line (`ops/performance-words.tsx`).
+
+The Tables view fits columns to its available width (`ops/performance-storage.ts`). With the
+sidebar in a drawer, a 1152px window gives the table more room than a 1280px window with
+the sidebar open. Below 560px of table space each table becomes a list item.
+`tests/browser/database-performance.spec.ts` checks the column order, the maintenance menu
+and the “never analysed” label when its column disappears.
 
 Data, Query, Schema and Diagram use the full width and height of the sheet. `SectionFrame`
 (`components/database/kit/section.tsx`) gives the workbenches in `HEADED` (`shell/header-rule.ts`)

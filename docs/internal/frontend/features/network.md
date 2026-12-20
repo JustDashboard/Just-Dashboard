@@ -469,4 +469,5 @@ rows keep a consistent height and the opening line stays in place while loading.
 old `?device=` links, each verb's request, the return to the filtered list and read-only access.
 `network-dns.spec.ts` also checks that the upstream rows fit a 390px
 screen. `network-dns-engine.spec.ts` checks the panel's position and width before and after the
-first read.
+first read. `network-dns-filters.spec.ts` follows the link from Services and waits for the
+engine's own view controls before choosing Filters. Both pages have a picker at tablet widths.
