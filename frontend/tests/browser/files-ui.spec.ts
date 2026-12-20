@@ -277,31 +277,6 @@ async function openFiles(page: Page) {
   await page.locator("tr[data-entry-path]").first().waitFor()
 }
 
-/**
- * Presses a word in an open menu the way a hand does: by moving to it.
- *
- * On a phone's width a submenu opens to the left of its parent. The menu
- * keeps a submenu open while the pointer travels towards it, and reads the
- * direction of travel from the moves it sees; a pointer that jumps there in
- * one move has no direction, so the submenu closes under it. With motion the
- * click still lands on the closing menu; with reduced motion it is gone.
- */
-async function pressMenuItem(page: Page, name: string) {
-  const item = page.getByRole("menuitem", { name, exact: true })
-  await expect(item).toBeVisible()
-  const at = (await item.boundingBox())!
-  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2, { steps: 6 })
-  await item.click()
-}
-
-/** A phone's strip has no view toggle: the view is in its More menu. */
-async function phoneTiles(page: Page) {
-  await page.getByRole("button", { name: "More", exact: true }).click()
-  await pressMenuItem(page, "View")
-  await pressMenuItem(page, "Tiles")
-  await expect(page.locator("[data-file-grid]")).toBeVisible()
-}
-
 test.describe("native Files interactions", () => {
   const item = (page: Page, name: string) => page.locator(`[data-entry-path='${home}/${name}']`)
   const folderPath = (page: Page) => new URL(page.url()).searchParams.get("path")
@@ -1952,54 +1927,6 @@ test("marquee autoscroll reaches off-screen entries and stops on release", async
   await expect(listing.locator('[data-state="selected"]')).not.toHaveCount(0)
 })
 
-test("selection actions fit a phone and respect reduced motion", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await mockFiles(page)
-  await openFiles(page)
-  await phoneTiles(page)
-  const listing = page.locator("[data-file-listing]")
-  const first = listing.locator("[data-entry-path]").first()
-  const before = await first.boundingBox()
-  await first.getByRole("checkbox").click()
-  const toolbar = page.getByRole("toolbar", { name: "Selection actions" })
-  await expect(toolbar).toBeVisible()
-  const box = (await toolbar.boundingBox())!
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(390)
-  expect(await first.boundingBox()).toEqual(before)
-  const animation = await toolbar.locator("..").evaluate((el) => ({
-    opacity: getComputedStyle(el).opacity,
-    transform: getComputedStyle(el).transform,
-  }))
-  expect(animation.opacity).toBe("1")
-  expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(animation.transform)
-})
-
-test("touch long-press opens the entry's verbs and allows ordinary selection", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await mockFiles(page)
-  await openFiles(page)
-  await phoneTiles(page)
-  const listing = page.locator("[data-file-listing]")
-  const photos = listing.locator(`[data-entry-path="${home}/photos"]`)
-  const box = (await photos.boundingBox())!
-  await photos.dispatchEvent("pointerdown", {
-    pointerType: "touch",
-    pointerId: 1,
-    clientX: box.x + 30,
-    clientY: box.y + 30,
-    button: 0,
-    bubbles: true,
-  })
-  await expect(page.getByRole("menuitem", { name: /^Rename/ })).toBeVisible()
-  await photos.dispatchEvent("pointerup", { pointerType: "touch", pointerId: 1 })
-  await page.keyboard.press("Escape")
-  await photos.getByRole("checkbox").click()
-  await listing.locator(`[data-entry-path="${home}/site"]`).click()
-  await expect(listing.locator('[data-state="selected"]')).toHaveCount(2)
-})
-
 test("desktop file drops still upload into the accepting folder", async ({ page }) => {
   await mockFiles(page)
   let uploadedTo = ""
@@ -2694,10 +2621,62 @@ test.describe("Files on a phone", () => {
   const listing = (page: Page) => page.getByRole("region", { name: "Folder contents" })
   const places = (page: Page) => page.getByRole("navigation", { name: "Places" })
   const inspector = (page: Page) => page.locator("[data-files-inspector]")
+  // A mouse crossing the parent menu can dismiss a left-opening submenu.
+  // On a phone each choice is a tap, with no hover between levels.
   const pick = async (page: Page, ...names: string[]) => {
-    await page.getByRole("button", { name: "More", exact: true }).click()
-    for (const name of names) await pressMenuItem(page, name)
+    await page.getByRole("button", { name: "More", exact: true }).tap()
+    for (const name of names) await page.getByRole("menuitem", { name, exact: true }).tap()
   }
+
+  test("selection actions fit a phone and respect reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await mockFiles(page)
+    await openFiles(page)
+    await pick(page, "View", "Tiles")
+    await expect(page.locator("[data-file-grid]")).toBeVisible()
+    const listing = page.locator("[data-file-listing]")
+    const first = listing.locator("[data-entry-path]").first()
+    const before = await first.boundingBox()
+    await first.getByRole("checkbox").click()
+    const toolbar = page.getByRole("toolbar", { name: "Selection actions" })
+    await expect(toolbar).toBeVisible()
+    const box = (await toolbar.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    expect(await first.boundingBox()).toEqual(before)
+    const animation = await toolbar.locator("..").evaluate((el) => ({
+      opacity: getComputedStyle(el).opacity,
+      transform: getComputedStyle(el).transform,
+    }))
+    expect(animation.opacity).toBe("1")
+    expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(animation.transform)
+  })
+
+  test("touch long-press opens the entry's verbs and allows ordinary selection", async ({
+    page,
+  }) => {
+    await mockFiles(page)
+    await openFiles(page)
+    await pick(page, "View", "Tiles")
+    await expect(page.locator("[data-file-grid]")).toBeVisible()
+    const listing = page.locator("[data-file-listing]")
+    const photos = listing.locator(`[data-entry-path="${home}/photos"]`)
+    const box = (await photos.boundingBox())!
+    await photos.dispatchEvent("pointerdown", {
+      pointerType: "touch",
+      pointerId: 1,
+      clientX: box.x + 30,
+      clientY: box.y + 30,
+      button: 0,
+      bubbles: true,
+    })
+    await expect(page.getByRole("menuitem", { name: /^Rename/ })).toBeVisible()
+    await photos.dispatchEvent("pointerup", { pointerType: "touch", pointerId: 1 })
+    await page.keyboard.press("Escape")
+    await photos.getByRole("checkbox").click()
+    await listing.locator(`[data-entry-path="${home}/site"]`).click()
+    await expect(listing.locator('[data-state="selected"]')).toHaveCount(2)
+  })
 
   test("the folder is the whole height under one row of strip, in the same place before it has loaded", async ({
     page,
