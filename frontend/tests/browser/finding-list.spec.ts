@@ -1,5 +1,5 @@
-import { openPageViews } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
+import { openPageViews } from "./page-views"
 import { mockDockerHost } from "./docker-fixture"
 import { mockDatabases } from "./database-fixture"
 import { mockProject } from "./deploy-fixture"

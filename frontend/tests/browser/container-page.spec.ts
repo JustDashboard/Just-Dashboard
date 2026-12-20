@@ -3,7 +3,7 @@ import { expectToolFrame } from "./detail-frame"
 import { N8N, POSTGRES, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
 import { mockContainerStorage } from "./container-storage-fixture"
 import { rowHeights } from "./row-heights"
-import { stillFrame } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -484,7 +484,8 @@ for (const width of [390, 1440]) {
     release()
     const panel = page.locator("[data-page-views=focus] > [data-state=active]")
     await expect(panel).toBeVisible()
-    await stillFrame(page)
+    // Live readings keep changing long after the panel has reached its final position.
+    await risen(page)
     const after = (await panel.boundingBox())!
     expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))

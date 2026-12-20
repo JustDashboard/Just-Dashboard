@@ -1039,34 +1039,33 @@ test.describe("with scrollbars that take room", () => {
   })
 })
 
-test("beside the sidebar on a tablet the ways and the day's tiles fit their panels", async ({
-  page,
-}) => {
-  // The panel is a phone's width there: columns sized by the window's
-  // breakpoints left the detail a letter wide, and the day's figures must
-  // stand two to a row inside the panel rather than run past its edge.
-  await page.setViewportSize({ width: 820, height: 1180 })
-  await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
-  await page.goto("/security/ssh")
-  await loaded(page)
-  await risen(page)
-  await page.evaluate(() => document.fonts.ready)
-  await expect(ways(page).getByRole("columnheader", { name: "Detail" })).toBeHidden()
-  for (const [slot, parts] of [
-    ["ssh-ways", "th:visible, td:visible"],
-    ["day-counts", "[data-slot=day-count], [data-slot=day-count-figure]"],
-  ] as const) {
-    const block = page.locator(`[data-slot=${slot}]`)
-    await expect(block.locator(parts).first()).toBeVisible()
-    const panel = (await block.boundingBox())!
-    const cells = await boxes(block.locator(parts))
-    expect(cells.length, slot).toBeGreaterThan(0)
-    for (const cell of cells)
-      expect(cell.x + cell.width, slot).toBeLessThanOrEqual(panel.x + panel.width + 0.5)
-  }
-  const tiles = await boxes(page.locator("[data-slot=day-counts] [data-slot=day-count]"))
-  expect(new Set(tiles.map((tile) => Math.round(tile.y))).size).toBe(2)
-})
+for (const width of [640, 820]) {
+  test(`the login methods and daily figures fit their panels at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1180 })
+    await mock(page, [], { overrides: { "/ssh-sessions": sessions } })
+    await page.goto("/security/ssh")
+    await loaded(page)
+    await risen(page)
+    await page.evaluate(() => document.fonts.ready)
+    const detail = ways(page).getByRole("columnheader", { name: "Detail" })
+    if (width === 820) await expect(detail).toBeVisible()
+    else await expect(detail).toBeHidden()
+    for (const [slot, parts] of [
+      ["ssh-ways", "th:visible, td:visible"],
+      ["day-counts", "[data-slot=day-count], [data-slot=day-count-figure]"],
+    ] as const) {
+      const block = page.locator(`[data-slot=${slot}]`)
+      await expect(block.locator(parts).first()).toBeVisible()
+      const panel = (await block.boundingBox())!
+      const cells = await boxes(block.locator(parts))
+      expect(cells.length, slot).toBeGreaterThan(0)
+      for (const cell of cells)
+        expect(cell.x + cell.width, slot).toBeLessThanOrEqual(panel.x + panel.width + 0.5)
+    }
+    const tiles = await boxes(page.locator("[data-slot=day-counts] [data-slot=day-count]"))
+    expect(new Set(tiles.map((tile) => Math.round(tile.y))).size).toBe(2)
+  })
+}
 
 /* States */
 

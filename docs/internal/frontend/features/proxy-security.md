@@ -311,8 +311,8 @@ failed (`overdue`), and its answer lands in place when it comes. A failed row
 says "unreadable" with Retry, and one the reader may not read says "administrators only"
 and is never asked for; a row whose read failed after it answered keeps its words with "Not
 updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
-and the cards switch by the panel's own width (`@3xl/protection`), not the window's, so beside an
-open sidebar at 820px each layer is a card, as on a phone; the boundary's rows do the same. A card
+and the cards switch at the panel’s own width (`@3xl/protection`). At 820px the page gutters
+still leave less than 48rem for the table. Each layer and each boundary row uses a card. A card
 is a list row and keeps its height: while its read is out or unreadable it holds the fact lines its
 layer can fill (`CARD_LINES`, bones while waiting, blank when unreadable), so an answer that lands
 late takes them rather than pushing the cards below down; only a sparser answer, or a line that
@@ -417,8 +417,8 @@ that route returning (see the decisions page).
   and so on, since three cards can offer it); a reader's absent card has no Install and still opens
   the view that names the package. A reader's Suricata card has no state beside its name, opens
   nothing, and stands on its neighbours' ground. The cards go three across from the section's
-  `@4xl` (56rem) and stand one above the other below that (a tablet beside the sidebar, a laptop
-  window narrower than about 1220px). Then
+  `@4xl` (56rem) and stand one above the other below that, including on a tablet
+  with the global sidebar in a drawer. Then
   **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
   until when, with Release, Look up and Block for good in each row's menu, a search and a holder
   filter past eight rows, your own address marked "your address" (two readers behind one NAT are
