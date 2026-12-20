@@ -32,6 +32,8 @@ export function useSideColumn(key: string, bounds: SideBounds, readMin: number) 
   const most = listSideMost(row, bounds, readMin)
   return {
     rowRef,
+    /** Match the tool breakpoint in phone-panes.tsx when choosing the first row. */
+    split: row >= bounds.min + readMin,
     /** The width the column is drawn at. */
     side: listSideWidth(width, row, bounds, readMin),
     /** The most its handle may take it to here. */

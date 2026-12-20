@@ -326,10 +326,10 @@ export function ComposeFileView({
           flush
           aria-label="Outline"
           className={cn(
-            "relative shrink-0 max-lg:flex-1 lg:border-r lg:border-hairline",
-            paneShown(shown === "outline"),
+            "relative shrink-0 @max-split/tool:flex-1 @split/tool:w-(--outline) @split/tool:border-r @split/tool:border-hairline",
+            paneShown(shown === "outline", "tool"),
           )}
-          style={{ width: shown === "outline" ? undefined : side }}
+          style={{ "--outline": `${side}px` } as React.CSSProperties}
         >
           {content === undefined ? (
             <div className="p-2">
@@ -352,10 +352,10 @@ export function ComposeFileView({
             max={SIDE.max}
             onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
             onReset={resetWidth}
-            className="absolute inset-y-0 -right-1 z-sticky"
+            className="absolute inset-y-0 -right-1 z-sticky lg:hidden @split/tool:block"
           />
         </Pane>
-        <Pane flush className={cn("min-w-0 flex-1", paneShown(shown === "file"))}>
+        <Pane flush className={cn("min-w-0 flex-1", paneShown(shown === "file", "tool"))}>
           <FileLine file={file} confirm={confirm} onDeploy={onDeploy} />
           <div className="relative min-h-0 flex-1" role="group" aria-label={path}>
             {content === undefined ? (
@@ -407,6 +407,7 @@ export function ComposeFileView({
         </Pane>
       </div>
       <PaneBar
+        until="tool"
         label="Compose file"
         stops={[
           { key: "file", label: "File", icon: <CodeBracket /> },

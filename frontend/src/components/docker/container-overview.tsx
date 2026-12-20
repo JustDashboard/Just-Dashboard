@@ -9,9 +9,6 @@ import { ContainerCompany } from "@/components/docker/container-company"
 import { ContainerRecent } from "@/components/docker/container-recent"
 import { NetworksTable, PortsTable } from "@/components/docker/container-tables"
 
-/** The Overview's shape while the container is read, so the first block lands where it stands. */
-export const OVERVIEW_WAITING = "flex flex-col gap-3 py-6 md:py-8"
-
 /**
  * What a container is doing, read top down in the order it is asked about:
  * what it is using now, what just happened to it, how it is reached, and the

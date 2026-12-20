@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useContext, useMemo, useState } from "react"
 import {
   Box,
   ChevronRight,
@@ -23,6 +23,7 @@ import {
 import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
 import { Button } from "@/components/ui/button"
+import { PageViewContext } from "@/components/page-views"
 import { Pane } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
 import { CODE } from "@/components/code"
@@ -95,9 +96,9 @@ const NETWORK_GLYPH: Record<string, Icon> = {
  * of the document's sections — the container's own fields, Config, State,
  * HostConfig, NetworkSettings, Mounts and the rest, with the whole document
  * last — beside the picked one, coloured as code in the `CODE` hues with each
- * object and list folding to its size. Below `lg` the rail is a picker in the
- * section's head, so a phone shows one pane. The filter in the tab's strip
- * narrows every section at once and the rail counts what each still holds.
+ * object and list folding to its size. While the page's own list is visible,
+ * or when the tool is narrow, sections move into the picker in the head.
+ * Filtering counts matches across all sections in either layout.
  *
  * `doc` arrives masked unless the reader revealed it (`maskInspect`, in the
  * tab), and the filter reads what is drawn, so a hidden value cannot be found
@@ -125,6 +126,7 @@ export function InspectView({
   /** What kind of document it is: a container's unless said. */
   scheme?: InspectScheme
 }) {
+  const showIndex = useContext(PageViewContext)?.compact
   const sections = useMemo(() => inspectSections(doc, scheme), [doc, scheme])
   const glyphs = scheme === NETWORK_INSPECT ? NETWORK_GLYPH : GLYPH
   const opening = openingSection(sections, scheme)
@@ -138,35 +140,46 @@ export function InspectView({
 
   return (
     <div className="flex min-h-0 flex-1">
-      <Pane flush className="w-60 shrink-0 border-r border-hairline max-lg:hidden">
-        <nav
-          aria-label="Sections of the inspect document"
-          className="flex min-h-0 flex-col gap-1 overflow-y-auto p-2"
-        >
-          {sections.map((section) => (
-            <SectionButton
-              key={section.key}
-              section={section}
-              selected={section.key === current.key}
-              found={found(section)}
-              glyph={glyphs[section.key] ?? Hash}
-              onSelect={() => onPick(section.key)}
-            />
-          ))}
-        </nav>
-      </Pane>
+      {showIndex && (
+        <Pane flush className="w-60 shrink-0 border-r border-hairline @max-split/tool:hidden">
+          <nav
+            aria-label="Sections of the inspect document"
+            className="flex min-h-0 flex-col gap-1 overflow-y-auto p-2"
+          >
+            {sections.map((section) => (
+              <SectionButton
+                key={section.key}
+                section={section}
+                selected={section.key === current.key}
+                found={found(section)}
+                glyph={glyphs[section.key] ?? Hash}
+                onSelect={() => onPick(section.key)}
+              />
+            ))}
+          </nav>
+        </Pane>
+      )}
 
       <Pane flush className="flex-1">
         <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-b border-hairline px-4 py-1.5">
-          <span className="truncate text-body font-medium max-lg:hidden">{current.label}</span>
+          {showIndex && (
+            <span className="truncate text-body font-medium @max-split/tool:hidden">
+              {current.label}
+            </span>
+          )}
           <Select value={current.key} onValueChange={onPick}>
-            <SelectTrigger size="sm" aria-label="Section" className="min-w-0 lg:hidden">
+            <SelectTrigger
+              size="sm"
+              aria-label="Section"
+              className={cn("min-w-0", showIndex && "@split/tool:hidden")}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {sections.map((section) => (
                 <SelectItem key={section.key} value={section.key}>
                   {section.label}
+                  {filtering && ` (${found(section)})`}
                 </SelectItem>
               ))}
             </SelectContent>

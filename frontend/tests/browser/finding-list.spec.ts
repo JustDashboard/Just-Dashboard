@@ -1,3 +1,4 @@
+import { openPageViews } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { mockDockerHost } from "./docker-fixture"
 import { mockDatabases } from "./database-fixture"
@@ -41,7 +42,9 @@ for (const width of [390, 1280]) {
     }
     await mockContainerPage(page)
     await page.goto(`/docker/containers/${N8N}`)
+    await openPageViews(page)
     await expect(page.getByRole("tab", { name: "Configuration", exact: true })).toBeVisible()
+    await page.keyboard.press("Escape")
     await expectNoAttention(page)
     expect(requests).toEqual([])
   })

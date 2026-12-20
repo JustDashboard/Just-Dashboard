@@ -1,15 +1,17 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { openPageViews } from "./page-views"
+import { expectToolFrame } from "./detail-frame"
 import { IMAGES, imageDetail, imageRaw, mockImages } from "./docker-images-fixture"
 import { risen } from "./risen"
 import { rowHeights } from "./row-heights"
 
 /**
  * /docker/images/<id>: one image as the whole page. The back line, its
- * identity line with its verbs, and three views under a hairline: the
+ * identity line with its verbs, and three views: the
  * Overview read in the gutter (where it comes from, who runs it, where its
  * size went), Layers (every step of its build with the picked one read
  * beside it) and Configuration (its settings and the inspect document they
- * are read from), both workbenches to the sheet's edges. The fixture is the
+ * are read from), both full-height workbenches. The fixture is the
  * Images page's: fourteen images, two of them behind their registry.
  */
 
@@ -344,6 +346,7 @@ test("configuration reads how it runs and how it is named from the inspect docum
 
   // The document they are read from, a press away.
   await configView(page).getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: "Focus", exact: true }).click()
   await page.getByRole("button", { name: /^Everything/ }).click()
   await expect(page.getByText(/overlay2/).first()).toBeVisible()
   await page.getByRole("button", { name: /^RootFS/ }).click()
@@ -381,6 +384,7 @@ test("a credential in an image's command or labels is masked until revealed", as
   await expect(runs).not.toContainText("flag-pass")
 
   await configView(page).getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: "Focus", exact: true }).click()
   await page.getByRole("button", { name: /^Config/ }).click()
   await expect(page.getByText(/DATABASE_URL/).first()).toBeVisible()
   for (const secret of ["flag-pass", "url-pass", "label-hash"])
@@ -666,7 +670,7 @@ test("a reader without control sees the image and no verb it cannot use", async 
   await expect(page.getByRole("menuitem")).toHaveText(["Copy name", "Copy ID"])
 })
 
-for (const width of [1280, 390]) {
+for (const width of [1440, 390]) {
   test(`the page has its shape before the image lands, and holds it, at ${width}px`, async ({
     page,
   }) => {
@@ -681,6 +685,7 @@ for (const width of [1280, 390]) {
     await page.goto(`/docker/images/${NGINX}`)
 
     const line = identity(page)
+    await openPageViews(page)
     const strip = tabs(page)
     const boxes = async () => {
       await risen(page)
@@ -780,7 +785,13 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
   for (const tab of ["", "?tab=layers", "?tab=configuration"]) {
     await page.goto(`/docker/images/${NGINX}${tab}`)
     await expect(identity(page).getByText("nginx:1.27-alpine")).toBeVisible()
-    await expect(page.getByRole("tab", { selected: true })).toBeVisible()
+    await expect(page.locator("[data-slot=page-view-picker]")).toContainText(
+      tab.includes("layers")
+        ? "Layers"
+        : tab.includes("configuration")
+          ? "Configuration"
+          : "Overview",
+    )
     await page.waitForLoadState("networkidle")
     expect(await sideways(page), `${tab || "overview"} overflows`).toBeLessThanOrEqual(1)
   }
@@ -813,7 +824,7 @@ for (const width of [768, 1024, 1280, 1720]) {
   })
 }
 
-test("the workbenches draw no frame inside the sheet and run to its edges", async ({ page }) => {
+test("the workbenches have no extra frame and expand in Focus", async ({ page }) => {
   await mockImages(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [tab, slot] of [
@@ -828,9 +839,6 @@ test("the workbenches draw no frame inside the sheet and run to its edges", asyn
       return [style.borderTopWidth, style.borderLeftWidth, style.borderRadius]
     })
     expect(frame, slot).toEqual(["0px", "0px", "0px"])
-    // As wide as the strip's hairline above it.
-    const strip = (await tabs(page).boundingBox())!
-    const box = (await view.boundingBox())!
-    expect(Math.round(box.width), slot).toBeGreaterThanOrEqual(Math.round(strip.width))
+    await expectToolFrame(page, view)
   }
 })

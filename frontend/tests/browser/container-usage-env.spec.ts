@@ -109,7 +109,7 @@ test("Edit goes where the variables are set: the compose file, or Configuration"
 
   await page.goto(`/docker/containers/${STANDALONE}?tab=env`)
   await page.getByRole("button", { name: "Edit in Configuration" }).click()
-  await expect(page.getByRole("tab", { name: "Configuration", selected: true })).toBeVisible()
+  await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Configuration")
 })
 
 test("a URL's password is a credential whatever the variable is called, and stays out of the copy", async ({

@@ -766,10 +766,7 @@ test("a stack whose compose file does not parse says so, and opens the file", as
   const empty = page.locator("[data-slot=empty-state]")
   await expect(empty.getByText("The compose file does not parse.")).toBeVisible()
   await empty.getByRole("button", { name: "Open" }).click()
-  await expect(page.getByRole("tab", { name: "Compose", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  )
+  await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Compose")
   // Compose's own words are the page's one notice over the views.
   await expect(page.getByText("services.web.ports must be a list")).toBeVisible()
 })
@@ -1165,7 +1162,7 @@ test("Logs takes the window under the views", async ({ page }) => {
   expect(Math.round(box.y + box.height)).toBe(Math.round(panel.y + panel.height))
   // The page leaves no padding under a workbench: its foot is the sheet's.
   const sheet = (await page.locator("[data-slot=page]").boundingBox())!
-  expect(Math.round(box.width)).toBe(Math.round(sheet.width))
+  expect(box.width).toBe(sheet.width - 2 * 32 - 176 - 24)
   expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
   expect(
     await page.evaluate(() => {
@@ -1589,15 +1586,15 @@ test("a finished job is counted under a Finished chip, as its row says it", asyn
   await expect(page.locator("tr[data-workspace-item='migrate']")).toContainText("Finished")
 })
 
-test("beside the sidebar the services' count stays on the title's line when the chips run long", async ({
+test("on a tablet the services' count stays on the title's line when the chips run long", async ({
   page,
 }) => {
-  // Four states' chips filled the head at 820px with the sidebar open, and
-  // the count went down to a line of its own, a lone number under the title.
+  // At tablet widths the global sidebar is in a drawer and the page uses a picker.
   await mockStackDetail(page, withFinishedJob())
   await page.setViewportSize({ width: 820, height: 1180 })
   await page.goto("/docker/stacks/shop")
-  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
+  await expect(page.locator("[data-slot=page-view-picker]")).toBeVisible()
 
   const head = page.getByRole("region", { name: "Services" }).locator("[data-slot=panel-header]")
   await expect(head.getByRole("group", { name: "State" }).getByRole("button")).toHaveCount(4)

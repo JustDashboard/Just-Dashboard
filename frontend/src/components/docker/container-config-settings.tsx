@@ -34,7 +34,7 @@ const PIECE = {
 
 /**
  * What the container runs with, read as a settings page (D8's reading form):
- * one centred column, a section per concern, and in each only the facts that
+ * one narrow column, a section per concern, and in each only the facts that
  * are not Docker's own answer. For a compose container its service's block
  * comes first, since that file is what somebody edits to change any of it.
  *
@@ -59,7 +59,7 @@ export function ContainerSettings({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         data-slot="settings-column"
-        className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8 px-4 pt-6 pb-16 md:px-6"
+        className="flex w-full max-w-3xl min-w-0 flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
         {compose && <ComposeService block={compose} service={detail.composeService} />}
 
