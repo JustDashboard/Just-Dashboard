@@ -19,7 +19,7 @@ Fields, options, settings sections, the save bar, the pending strip and the dang
 ## Purpose
 
 A form is a label, a control and one line under it, as many times as the task needs; a page that
-*is* a form is one centred column of sections under one floating Save. These parts are the only way
+*is* a form is one left-aligned column of sections under one floating Save. These parts are the only way
 the product draws either, so a field reads the same in a dialog, a sheet, a flow and a settings page,
 and a screen reader hears its hint and its error wherever it is.
 
@@ -207,22 +207,11 @@ from its own. The rail spent a third of the width on a few words a section and s
 line of the first field label beside it, so a section read as two labels side by side. `aside`
 keeps its name from that column, and now means a section of the page rather than of a dialog.
 
-**Where the column sits is the page's call.** A page that is only a form centres it: the nine
-project settings pages (`SettingsPage` centres its strip and readings with it, so they line up with
-the fields), a game server's settings, the account's Security and each of a database's Settings pages. A 48rem
-column against the left edge of a wide page left the rest of it an empty band nothing explained. A
-form that is one block among full-width ones keeps their left edge instead — the proxy pages'
-password files, access lists, backups and watched domains, Security's findings and SSH — because
-centred there its title stood 180px in from every title above it. Configuration's settings were the
-exception from 0.7.1, two columns of `FormSection aside`s (`max-w-none`) with the certificate across
-both, so that five short sections did not leave two thirds of a wide screen empty; SSH's four
-directive groups took the same two columns then. In 0.8.7 Configuration went back to the one centred
-column, with the account's Profile, Security and Workspace (`components/settings/settings-column.tsx`:
-`SettingsColumn` around `SettingSection`s, the settings pages' floating bar under them): two
-unrelated heads on one line read as a pair, and the operator named a project's settings as the shape
-every settings page should have. What made the single column too tall was the sentence under every
-field and switch, and those are behind each name's ⓘ now (`SwitchRow` is a switch as one full-width
-line).
+**The form starts at the left edge of its page or active view.** Keep a single column
+up to 48rem wide for both standalone and embedded settings. Align loading blocks, notices,
+pending changes and errors to that edge. This keeps the fields under the same heading when
+the view changes, including on a wide display. `SettingsColumn` supplies the measure and
+room for the save bar. A dialog or a guided flow can centre its own content.
 
 **Spacing does what the rail was for, and type keeps the ranks apart.** The space is asymmetric on
 purpose: 32px above and below every section, so 64px and a hairline between one section and the
@@ -265,8 +254,7 @@ its own button at the fields' right edge, so a page of three forms carried three
 places and none of them was where the eye was after an edit two screens up. The page has one Save
 instead (`components/settings/save-bar.tsx`): `SettingsPage` mounts a `SaveBarProvider`, every `SettingForm`
 puts itself on it with its dirty state, its count and its `onSave` (which resolves true when the
-write went through), and while any form holds an edit a bar floats at the foot of the content area,
-centred on the column it saves. It is the one thing on a settings page that floats, so it takes a
+write went through), and while any form holds an edit a bar floats at the foot of the content area. It is the one thing on a settings page that floats, so it takes a
 popover's surface and shadow (§2), and it rises in (§11). It counts the edits across the page,
 names the parts they are in and when they apply, and carries Discard and Save; ⌘S (Ctrl+S) and
 Enter in a field are the same Save. Save writes each dirty form in page order, one after another,
@@ -294,7 +282,7 @@ configuration, and a draft keyed on the revision was thrown away by a save of th
 
 **A setting on a reading page takes the same bar.** Routing's forwarding is two switches on a
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
-footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one centred
+footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one left-aligned
 `SettingSection` saying in words what the setting carries and for whom, then a switch row a
 family on hairlines, in a `SettingForm` on a `SaveBarProvider` the page mounts itself, with
 `applies="immediately"`. A switch pressed is a draft; Save turns a family on at once and asks
@@ -349,7 +337,7 @@ listed only where the engine has it, Version only for an administrator and the d
 role that may destroy. What else
 the server holds is not among them: it changes nothing about the connection, and Home's *Databases on
 this server* already lists it with Connect and New database, so the old `#databases` anchor opens Home. Every page
-is one centred column of `SettingSection`s under the page's one save bar, and the labels and the
+is one left-aligned column of `SettingSection`s under the page's one save bar, and the labels and the
 protection switch are one `SettingForm` over two sections, saved there rather than by a button of
 their own. Two of them open on their facts: General on the address the dashboard dials (the
 account it signs in as, the server that answers and whether it does, the database it opens), with

@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, mockNetwork } from "./network-fixture"
@@ -125,7 +126,10 @@ for (const width of [390, 1440]) {
       new RegExp(`/network/captures/${id}/support$`),
     )
     await page.keyboard.press("Escape")
-    await page.getByRole("tab", { name: "Facts", exact: true }).click()
+    if (width === 390)
+      await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Overview")
+    else await expect(page.getByRole("tablist")).toHaveAttribute("aria-orientation", "vertical")
+    await choosePageView(page, "Facts", true)
     await expect(page).toHaveURL(/\?tab=facts$/)
     await expect(detail(page)).toContainText("Unknown")
     await expect(detail(page)).toContainText("Omitted from the artifact")

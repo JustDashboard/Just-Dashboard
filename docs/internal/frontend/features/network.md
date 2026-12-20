@@ -10,17 +10,18 @@ order and filtering. Previous and next buttons and Alt+↑/↓ no longer switch 
 workbench still has its tool picker. `tests/browser/network-detail.ts` checks the space between
 the gutters, keyboard behavior and the parent link.
 
-DNS, Socket history, Protection, Routing, Traffic and VPN use the shared
+Connections, DNS, Socket history, Protection, Routing, Traffic and VPN use the shared
 [page views](../components/tabs-chips-segments.md#page-views). So do the detail pages for a DNS
-engine, device, egress group, saved run, live tunnel and peer. The identity spans the page above
-the controls and content. When the space inside the gutters reaches 1024px, a 176px list sits
-24px to the left of the content. Below that width, the **View** button opens the same choices
-above the content. Traffic keeps the same 24px top inset as the Network overview with either
+engine, device, egress group, saved run, live or removed tunnel, peer, packet capture, network
+namespace and remote address. The identity spans the page above the controls and content.
+From `xl`, when at least 1024px remain inside the gutters, a 176px list sits 24px to the left
+of the content. Otherwise the **View** button opens the same choices above the content.
+Traffic keeps the same 24px top inset as the Network overview with either
 control. On a phone, Escape returns focus to **Group actions** on an egress group and
 **Engine actions** on a DNS engine. After a view selection, focus returns to **View**
 (`network-egress.spec.ts`, `network-dns-engine.spec.ts`).
-Settings start at the same edge as the readings and stop at 48rem. The two
-views of a removed tunnel, packet capture, network namespace or remote address stay inline.
+Settings start at the same edge as the readings and stop at 48rem.
+Capture, namespace and tunnel details reserve the space for their list or picker while loading.
 
 Eighteen reporting pages: topology/overview, interfaces/namespaces, IPv4/IPv6 routes and policy
 rules, monitored egress groups, firewall, gateway/NAT, protections/blocklists,
@@ -389,8 +390,8 @@ service state. The pages that moved keep their behaviour:
 - **Connections** (`/network/connections`): opens on its identity line — the sockets, the remote
   addresses and how many are from the internet — and two panels of reading lines
   (`connections/readings.tsx`): where the callers are, by network, and the programs they reached,
-  which open the Live view narrowed. "Live" and
-  "A past hour" are a `ViewTabs` strip directly under the line (`?when=recorded`, `?hour=`). The
+  which open the Live view narrowed. Administrators can switch between **Live** and
+  **A past hour** (`?when=recorded`, `?hour=`). Other readers see Live alone. The
   three places are always read, a quiet one saying so;
   "Everything" and "From the internet" are filter chips with counts beside the search, and a
   program narrows the list to its callers. Four
@@ -404,8 +405,9 @@ service state. The pages that moved keep their behaviour:
   history off it offers the page that turns it on.
   **An address is a page of its own** (`/network/connections/[address]`, `connections/address-page.tsx`),
   in place of the peer sheet, on the process page's shape: a way back, the identity line with the block
-  (or lifting it) as its one command and the lookups in the menu, "Live" and "A past hour" as a
-  view strip (`?tab=past`, `?hour=`). The Connections list remembers its search and scope on return.
+  (or lifting it) as its one command and the lookups in the menu. Administrators can switch between
+  **Live** and **A past hour** (`?tab=past`, `?hour=`). The Connections list remembers its search
+  and scope on return.
   `?peer=<address>` on the list lands on it. The live view (`connections/address-views.tsx`) is
   three reading lines, the address, this server's ports and the programs behind them — what the summary folded:
   transports, far-end ports, socket states — then, for an administrator (`GET /connections/{address}`),

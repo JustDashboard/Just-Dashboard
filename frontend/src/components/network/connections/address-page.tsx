@@ -49,9 +49,6 @@ import {
 
 const BACK = { href: "/network/connections", label: "Connections" }
 
-// One inset under the strip on every Network detail page.
-const VIEW_PANE = "pt-6"
-
 type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "children">
 
 /**
@@ -62,8 +59,8 @@ type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "childre
  * width with no address of its own to share or come back to. So an address
  * is a destination with a way back, built the way a process is
  * (`procs/process-page.tsx`): its identity line with its verbs, its two views
- * — what it holds now, and what socket history kept of an hour — as the
- * view strip, in the address bar as `?tab=` and `?hour=`.
+ * — what it holds now, and what socket history kept of an hour — in the
+ * address bar as `?tab=` and `?hour=`.
  *
  * Every role reads the summary; the tuples, the past hour and the block are
  * an administrator's, as the routes behind them are.
@@ -274,7 +271,7 @@ function AddressMain({
       }
     >
       {admin ? (
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
+        <Tabs pageViews value={tab} onValueChange={setTab}>
           <ViewTabList
             label={`Views of ${address}`}
             views={[
@@ -282,10 +279,8 @@ function AddressMain({
               { key: "past", label: "A past hour" },
             ]}
             value={tab}
-            sticky
-            className="max-xl:static"
           />
-          <TabsContent value="live" className={VIEW_PANE}>
+          <TabsContent value="live">
             {tab === "live" && (
               <AddressLive
                 address={address}
@@ -298,7 +293,7 @@ function AddressMain({
               />
             )}
           </TabsContent>
-          <TabsContent value="past" className={VIEW_PANE}>
+          <TabsContent value="past">
             {tab === "past" && (
               <AddressPast address={address} hours={hours} hour={hour} onHour={onHour} />
             )}

@@ -353,7 +353,7 @@ export function IntrusionPanels() {
 
   return (
     <>
-      <ViewHead pageViews>
+      <ViewHead>
         <PageContext eyebrow="Security" title="Intrusion prevention" />
         <IdentityHeader
           label="About intrusion prevention"

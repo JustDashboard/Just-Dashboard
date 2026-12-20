@@ -403,7 +403,7 @@ test("namespaces keep a failed item visible and open as their own page", async (
   await expect(about).toContainText("a named namespace")
   await expect(about).toContainText("made here")
   await expect(page.getByText("192.168.50.20/24").first()).toBeVisible()
-  await page.getByRole("tab", { name: /^Routes/ }).click()
+  await choosePageView(page, /^Routes/)
   await expect(page).toHaveURL(/\/namespaces\/named\/lab\?tab=routes$/)
   await expect(page.getByRole("table", { name: "Namespace routes" })).toContainText("default")
   await page.getByLabel("Route to").fill("1.1.1.1")
@@ -442,6 +442,7 @@ test.describe("a namespace's page", () => {
     await page.goto("/network/interfaces/namespaces/container/postgres")
     await expect(page.getByRole("region", { name: "About postgres" })).toBeVisible()
     await expect(page.getByRole("navigation", { name: "Namespaces" })).toBeHidden()
+    await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Overview")
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)

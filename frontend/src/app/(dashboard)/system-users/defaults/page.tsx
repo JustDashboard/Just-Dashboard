@@ -136,7 +136,7 @@ function Defaults() {
             )
           }
         />
-        <div className="mx-auto w-full max-w-3xl min-w-0 space-y-8 pb-20">
+        <div className="w-full max-w-3xl min-w-0 space-y-6 pb-20">
           {error && !data && <ReadFailed error={error} onRetry={refresh} />}
           {(data || waiting) && (
             <DefaultsForm

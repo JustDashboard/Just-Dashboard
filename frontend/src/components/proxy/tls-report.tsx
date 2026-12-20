@@ -67,7 +67,6 @@ import type {
 } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { Page, PageContext } from "@/components/page"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogo, issuerProduct } from "@/components/product-logo"
@@ -341,66 +340,65 @@ function TLSReport() {
   const offeredSites = tlsSiteNames(sites.data)
 
   return (
-    <Page rise>
-      <PageContext eyebrow="Proxy" title="TLS report" />
-      <IdentityHeader
-        // The view strip under the line draws the rule: the line's own under
-        // it made two.
-        className="border-b-0 pb-0"
-        mark={scan?.certificate ? issuerProduct(scan.certificate.issuer) : undefined}
-        fallback={Inspect}
-        title={
-          <span role="heading" aria-level={2} className="break-all">
-            {scanned || targetKey || "Live TLS report"}
-          </span>
-        }
-        facts={reportFacts({
-          scan,
-          busy,
-          asked: target !== undefined,
-          admin,
-          past: history.viewingId !== undefined,
-          sites: offeredSites.length,
-        })}
-        // Laid out as a project's header: the answer's sentence beside the
-        // name, the report's verbs behind `⋯`. Scan is the form's, under it.
-        state={
-          // Held from the moment a target is asked: on a phone the verdict is
-          // a row of its own, and arriving with the answer it pushed the
-          // picture down.
-          (scan || target) && (
-            <p
-              data-slot="report-verdict"
-              className={cn(
-                "max-w-md min-w-0 text-hint text-pretty",
-                scan ? TONE_TEXT[gradeVerdict(scan.grade)] : "text-muted-foreground",
-              )}
-            >
-              {scan ? scan.summary : busy ? "waiting for its answer" : "no answer"}
-            </p>
-          )
-        }
-        menu={
-          (scan || target) && (
-            <VerbMenu
-              label={`More actions for ${scanned || targetKey}`}
-              verbs={
-                scan
-                  ? reportVerbs({
-                      scan,
-                      admin,
-                      busy,
-                      onScanAgain: scanAgain,
-                      onGo: (href) => router.push(href),
-                    })
-                  : [COPY_LINK]
-              }
-            />
-          )
-        }
-      />
-      <TLSTools current="report" />
-
+    <TLSTools
+      current="report"
+      header={
+        <IdentityHeader
+          className="border-b-0 pb-0"
+          mark={scan?.certificate ? issuerProduct(scan.certificate.issuer) : undefined}
+          fallback={Inspect}
+          title={
+            <span role="heading" aria-level={2} className="break-all">
+              {scanned || targetKey || "Live TLS report"}
+            </span>
+          }
+          facts={reportFacts({
+            scan,
+            busy,
+            asked: target !== undefined,
+            admin,
+            past: history.viewingId !== undefined,
+            sites: offeredSites.length,
+          })}
+          // Laid out as a project's header: the answer's sentence beside the
+          // name, the report's verbs behind `⋯`. Scan is the form's, under it.
+          state={
+            // Keep the project header even before a scan. An undefined state
+            // selects the taller plain header and moves all three tools' links.
+            // Reserve the verdict line as soon as a target is requested.
+            Boolean(scan || target) && (
+              <p
+                data-slot="report-verdict"
+                className={cn(
+                  "max-w-md min-w-0 text-hint text-pretty",
+                  scan ? TONE_TEXT[gradeVerdict(scan.grade)] : "text-muted-foreground",
+                )}
+              >
+                {scan ? scan.summary : busy ? "waiting for its answer" : "no answer"}
+              </p>
+            )
+          }
+          menu={
+            (scan || target) && (
+              <VerbMenu
+                label={`More actions for ${scanned || targetKey}`}
+                verbs={
+                  scan
+                    ? reportVerbs({
+                        scan,
+                        admin,
+                        busy,
+                        onScanAgain: scanAgain,
+                        onGo: (href) => router.push(href),
+                      })
+                    : [COPY_LINK]
+                }
+              />
+            )
+          }
+        />
+      }
+    >
       {/* As wide as the field's row: a long name in the hint or the error
           wraps under the field rather than widening the form. */}
       <form
@@ -875,7 +873,7 @@ function TLSReport() {
         />
       )}
       {fixes.element}
-    </Page>
+    </TLSTools>
   )
 }
 

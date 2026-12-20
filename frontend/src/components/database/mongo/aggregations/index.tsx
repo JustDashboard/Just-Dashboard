@@ -46,14 +46,14 @@ function Aggregations(workbench: Workbench) {
   const open = Boolean(mongo.collection) && collection !== undefined
 
   return (
-    // Two views of one page, as every workbench offers its views: a strip on
-    // the object band's ground.
     <ViewTabs
+      pageViews="workbench"
+      hideWhenSingle
       label="Aggregation views"
       views={views.map((entry) => ({ key: entry.id, label: entry.label }))}
       value={view}
       onValueChange={(next) => select({ view: next === "pipeline" ? null : next })}
-      className="bg-surface-header px-1.5 [&_[role=tab]]:h-[39px]"
+      className="border-b border-hairline bg-surface-header px-1.5"
       rootClassName="min-h-0 flex-1"
     >
       <TabsContent

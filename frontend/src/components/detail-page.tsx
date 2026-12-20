@@ -91,8 +91,8 @@ export function DetailPage({
 }) {
   return (
     <Workspace name={name} stateKey={stateKey} refresh={refresh} escape={escape}>
-      <Page fill="xl" className="gap-5 md:gap-5">
-        <div className="flex min-w-0 shrink-0 flex-col gap-5">
+      <Page fill="xl">
+        <div className="flex min-w-0 shrink-0 flex-col gap-4">
           {head ?? (
             <PageContext
               back={back}
@@ -111,7 +111,7 @@ export function DetailPage({
         </div>
         <div
           data-detail-scroll
-          className="flex min-w-0 flex-col gap-8 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto"
+          className="flex min-w-0 flex-col gap-6 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto"
         >
           {children}
         </div>

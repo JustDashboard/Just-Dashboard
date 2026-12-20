@@ -32,7 +32,7 @@ belongs on the parent page.
 ## Local navigation
 
 Use [page views](../components/tabs-chips-segments.md#page-views) below the identity for an
-item with several durable views. Their list belongs to this item. Keep both sides of the
+item with two or more durable views. Their list belongs to this item. Keep both sides of the
 24px gap aligned when a table is replaced by a shorter settings form. Keep controls that
 choose a log source, a document or a filter with the tool. On a narrow sheet, check the
 picker and its dismissal before changing views. Focus on a mixed workspace must keep its

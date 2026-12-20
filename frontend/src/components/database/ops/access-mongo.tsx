@@ -31,10 +31,11 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Disclosure, Field, FieldRow, FormFact, FormNote } from "@/components/form"
 import { Cross, Key, Trash, UserPlus } from "@/components/icons"
-import { Panel, PanelBody } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabs } from "@/components/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -108,132 +109,137 @@ export function MongoAccess() {
 
   return (
     <SectionFrame section="access">
-      <Panel plain aria-label="Accounts" ref={frame}>
-        {/* The views of the page as a strip on the panel's own hairline, its commands at the end. */}
-        <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-hairline">
-          <ViewTabs
-            mode="buttons"
-            size="md"
-            label="Accounts view"
-            className="flex gap-4"
-            value={view}
-            onValueChange={(next) => goto("access", { view: next === "users" ? null : next })}
-            views={(["users", "roles"] as const).map((one) => ({
-              key: one,
-              label: one === "users" ? "Users" : "Roles",
-            }))}
-          />
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
-            <Stale poll={users} />
-            {readOnly && <ProtectedTag />}
-            {mayEdit && view === "users" && (
-              <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-                <UserPlus />
-                New user
-              </Button>
-            )}
-          </div>
-        </div>
-        <PanelBody>
-          {view === "roles" ? (
-            <RolesView />
-          ) : !data ? (
-            users.error ? (
-              <ErrorState what="the users" error={users.error} onRetry={users.refresh} />
-            ) : (
-              <ChoiceListSkeleton rows={3} lines={2} />
-            )
-          ) : list.length === 0 ? (
-            <Notice tone="warning" title="No user exists on this server">
-              A server with no user accepts every connection that reaches it, with every right. Make
-              one that holds <span className="font-mono">root@admin</span> first, then start the
-              server with access control on.
-              {mayEdit && (
-                <span className="mt-2 block">
-                  <Button size="xs" variant="outline" onClick={() => setCreating(true)}>
-                    <UserPlus />
-                    New user
-                  </Button>
-                </span>
-              )}
-            </Notice>
-          ) : (
-            <div className="animate-rise space-y-3">
-              {readOnly && (
-                <FormNote>
-                  This connection is protected: users and their roles are read here, and changed
-                  from a connection that is not.
-                </FormNote>
-              )}
-              <ChoiceList>
-                {list.map((user) => {
-                  const verbs: Verb[] = [
-                    ...(mayEdit
-                      ? [
-                          {
-                            key: "password",
-                            label: "Change password",
-                            icon: Key,
-                            run: () => setPassword(user),
-                          },
-                        ]
-                      : []),
-                    ...(mayDrop && !user.self
-                      ? [
-                          {
-                            key: "drop",
-                            label: "Drop user",
-                            icon: Trash,
-                            danger: true,
-                            run: () => confirm(mongoDropRequest(id, user, users.refresh)),
-                          },
-                        ]
-                      : []),
-                  ]
-                  return (
-                    <ChoiceRow
-                      key={`${user.db}.${user.user}`}
-                      href={accountHref(id, { name: user.user, host: user.db })}
-                      verb={`Open ${user.user} of ${user.db}`}
-                      leading={<AccountMark name={user.user} />}
-                      title={<AccountName name={user.user} host={user.db} />}
-                      description={
-                        user.roles.length > 0 ? (
-                          <span className="font-mono">{user.roles.map(roleWord).join(", ")}</span>
-                        ) : (
-                          "Holds no role"
-                        )
-                      }
-                      trailing={
-                        beside ? (
-                          <span className="flex items-center gap-2.5">{userTags(user)}</span>
-                        ) : undefined
-                      }
-                      actions={
-                        verbs.length > 0 ? (
-                          <VerbMenu verbs={verbs} label={`Actions for ${user.user}`} />
-                        ) : undefined
-                      }
-                    >
-                      {!beside && (
-                        <TagsUnder>
-                          {user.self || user.superuser ? (
-                            userTags(user)
-                          ) : (
-                            <QuietWord>
-                              {user.mechanisms.length > 0 ? user.mechanisms.join(", ") : "user"}
-                            </QuietWord>
+      <ViewTabs
+        pageViews
+        label="Accounts view"
+        value={view}
+        onValueChange={(next) => goto("access", { view: next === "users" ? null : next })}
+        views={(["users", "roles"] as const).map((one) => ({
+          key: one,
+          label: one === "users" ? "Users" : "Roles",
+        }))}
+      >
+        <TabsContent value={view}>
+          <Panel plain aria-label="Accounts" ref={frame}>
+            <PanelHeader
+              title={view === "users" ? "Users" : "Roles"}
+              actions={
+                <>
+                  <Stale poll={users} />
+                  {readOnly && <ProtectedTag />}
+                  {mayEdit && view === "users" && (
+                    <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+                      <UserPlus />
+                      New user
+                    </Button>
+                  )}
+                </>
+              }
+            />
+            <PanelBody>
+              {view === "roles" ? (
+                <RolesView />
+              ) : !data ? (
+                users.error ? (
+                  <ErrorState what="the users" error={users.error} onRetry={users.refresh} />
+                ) : (
+                  <ChoiceListSkeleton rows={3} lines={2} />
+                )
+              ) : list.length === 0 ? (
+                <Notice tone="warning" title="No user exists on this server">
+                  A server with no user accepts every connection that reaches it, with every right.
+                  Make one that holds <span className="font-mono">root@admin</span> first, then
+                  start the server with access control on.
+                  {mayEdit && (
+                    <span className="mt-2 block">
+                      <Button size="xs" variant="outline" onClick={() => setCreating(true)}>
+                        <UserPlus />
+                        New user
+                      </Button>
+                    </span>
+                  )}
+                </Notice>
+              ) : (
+                <div className="animate-rise space-y-3">
+                  {readOnly && (
+                    <FormNote>
+                      This connection is protected: users and their roles are read here, and changed
+                      from a connection that is not.
+                    </FormNote>
+                  )}
+                  <ChoiceList>
+                    {list.map((user) => {
+                      const verbs: Verb[] = [
+                        ...(mayEdit
+                          ? [
+                              {
+                                key: "password",
+                                label: "Change password",
+                                icon: Key,
+                                run: () => setPassword(user),
+                              },
+                            ]
+                          : []),
+                        ...(mayDrop && !user.self
+                          ? [
+                              {
+                                key: "drop",
+                                label: "Drop user",
+                                icon: Trash,
+                                danger: true,
+                                run: () => confirm(mongoDropRequest(id, user, users.refresh)),
+                              },
+                            ]
+                          : []),
+                      ]
+                      return (
+                        <ChoiceRow
+                          key={`${user.db}.${user.user}`}
+                          href={accountHref(id, { name: user.user, host: user.db })}
+                          verb={`Open ${user.user} of ${user.db}`}
+                          leading={<AccountMark name={user.user} />}
+                          title={<AccountName name={user.user} host={user.db} />}
+                          description={
+                            user.roles.length > 0 ? (
+                              <span className="font-mono">
+                                {user.roles.map(roleWord).join(", ")}
+                              </span>
+                            ) : (
+                              "Holds no role"
+                            )
+                          }
+                          trailing={
+                            beside ? (
+                              <span className="flex items-center gap-2.5">{userTags(user)}</span>
+                            ) : undefined
+                          }
+                          actions={
+                            verbs.length > 0 ? (
+                              <VerbMenu verbs={verbs} label={`Actions for ${user.user}`} />
+                            ) : undefined
+                          }
+                        >
+                          {!beside && (
+                            <TagsUnder>
+                              {user.self || user.superuser ? (
+                                userTags(user)
+                              ) : (
+                                <QuietWord>
+                                  {user.mechanisms.length > 0 ? user.mechanisms.join(", ") : "user"}
+                                </QuietWord>
+                              )}
+                            </TagsUnder>
                           )}
-                        </TagsUnder>
-                      )}
-                    </ChoiceRow>
-                  )
-                })}
-              </ChoiceList>
-            </div>
-          )}
-        </PanelBody>
-      </Panel>
+                        </ChoiceRow>
+                      )
+                    })}
+                  </ChoiceList>
+                </div>
+              )}
+            </PanelBody>
+          </Panel>
+        </TabsContent>
+      </ViewTabs>
 
       {creating && (
         <NewUser taken={list} onCreated={users.refresh} onClose={() => setCreating(false)} />

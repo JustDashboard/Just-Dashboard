@@ -24,6 +24,7 @@ import { Panel } from "@/components/panel"
 import { Section } from "@/components/section"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
+import { ViewTabList } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import {
@@ -61,9 +62,9 @@ import {
   HEAD_LINE,
   LogPaneWaiting,
   ReadingView,
+  ViewBody,
   ViewHead,
   ViewInstead,
-  ViewStrip,
   WorkbenchView,
 } from "@/components/security/view-frame"
 
@@ -80,7 +81,7 @@ type View = (typeof VIEWS)[number]
  * Intrusion's fail2ban view, the jail's line (its state, what it reads,
  * who it holds; Ban as its command, Tune and Release all behind `⋯`), then
  * two views in the address: the Overview, which is what is wrong, who it
- * holds now with its policy (beside it from `2xl`), and what it does, and its
+ * holds now with its policy (beside it when both fit), and what it does, and its
  * slice of fail2ban's log as a framed pane held to the window, on the column
  * every view shares (`view-frame.tsx`).
  *
@@ -246,70 +247,68 @@ function JailBody() {
           />
         </ViewInstead>
       ) : (
-        <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-          <ViewStrip
-            label={`Views of ${name}`}
-            views={[
-              { key: "overview", label: "Overview" },
-              { key: "log", label: "Log" },
-            ]}
-            value={tab}
-          />
-          <ReadingView value="overview" open={tab === "overview"}>
-            {settled ? (
-              <>
-                <JailFindings jail={jail} policy={policy.data} client={client} />
-                {/* Who it holds beside the rule that put them there, from 2xl: the
-                policy is five short lines, and under the table it was a strip
-                of label and value across the whole sheet. Not from xl: there
-                the bans' 7fr side is under 42rem from 1280 to about 1520, and
-                the table took its phone form, losing Since, Banned and the
-                mark beside the address at a laptop's width. */}
-                <div className="grid min-w-0 items-start gap-8 2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-                  <BannedNow
-                    name={name}
-                    bans={bans}
-                    total={jail!.currentlyBanned}
-                    offenders={offenders.data}
-                    client={client}
-                    admin={admin}
-                    onChanged={changed}
-                  />
-                  <Section
-                    title="Policy"
-                    actions={
-                      admin && jail ? (
-                        // Held to the title's 20px line on every pointer (24px
-                        // less 8, 32px on a touch screen less 12), so this head's
-                        // rule meets the one beside it.
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          className="-my-1 pointer-coarse:-my-1.5"
-                          onClick={() => setTuning(true)}
-                        >
-                          Tune
-                        </Button>
-                      ) : undefined
-                    }
-                  >
-                    <JailPolicyList policy={policy} />
-                  </Section>
-                </div>
-                {actions && (
-                  <Section title="What it does">
-                    <JailActionsList policy={policy} />
-                  </Section>
-                )}
-              </>
-            ) : (
-              <LoadingRows rows={8} label={`Reading ${name}`} />
-            )}
-          </ReadingView>
-          <WorkbenchView value="log">
-            {tab === "log" && <JailLog name={name} log={log} onChanged={changed} />}
-          </WorkbenchView>
-        </Tabs>
+        <ViewBody>
+          <Tabs pageViews value={tab} onValueChange={setTab} className="min-h-0 flex-1">
+            <ViewTabList
+              label={`Views of ${name}`}
+              views={[
+                { key: "overview", label: "Overview" },
+                { key: "log", label: "Log" },
+              ]}
+              value={tab}
+            />
+            <ReadingView value="overview" open={tab === "overview"} className="@container/jail">
+              {settled ? (
+                <>
+                  <JailFindings jail={jail} policy={policy.data} client={client} />
+                  {/* The 3fr table needs 42rem to keep Since, Banned and the
+                    address mark. Measure the space left after both lists. */}
+                  <div className="grid min-w-0 items-start gap-x-6 gap-y-8 @6xl/jail:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                    <BannedNow
+                      name={name}
+                      bans={bans}
+                      total={jail!.currentlyBanned}
+                      offenders={offenders.data}
+                      client={client}
+                      admin={admin}
+                      onChanged={changed}
+                    />
+                    <Section
+                      title="Policy"
+                      actions={
+                        admin && jail ? (
+                          // Held to the title's 20px line on every pointer (24px
+                          // less 8, 32px on a touch screen less 12), so this head's
+                          // rule meets the one beside it.
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            className="-my-1 pointer-coarse:-my-1.5"
+                            onClick={() => setTuning(true)}
+                          >
+                            Tune
+                          </Button>
+                        ) : undefined
+                      }
+                    >
+                      <JailPolicyList policy={policy} />
+                    </Section>
+                  </div>
+                  {actions && (
+                    <Section title="What it does">
+                      <JailActionsList policy={policy} />
+                    </Section>
+                  )}
+                </>
+              ) : (
+                <LoadingRows rows={8} label={`Reading ${name}`} />
+              )}
+            </ReadingView>
+            <WorkbenchView value="log">
+              {tab === "log" && <JailLog name={name} log={log} onChanged={changed} />}
+            </WorkbenchView>
+          </Tabs>
+        </ViewBody>
       )}
 
       {release.dialog}

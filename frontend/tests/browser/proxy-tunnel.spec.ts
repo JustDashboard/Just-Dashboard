@@ -348,7 +348,13 @@ test("not connected, the page draws what a tunnel wires before its one form", as
   // One form at a time: the choice swaps it.
   await expect(page.getByRole("form")).toHaveCount(1)
   await page.getByRole("radio", { name: "Paste a token" }).click()
-  await expect(page.getByRole("form", { name: "Connect with a token" })).toBeVisible()
+  const form = page.getByRole("form", { name: "Connect with a token" })
+  await expect(form).toBeVisible()
+  await risen(page)
+  const edge = await page.locator("[data-slot='host-identity']").boundingBox()
+  const bounds = await form.boundingBox()
+  expect(Math.abs(edge!.x - bounds!.x)).toBeLessThanOrEqual(1)
+  expect(bounds!.width).toBeLessThanOrEqual(768)
   await expect(page.getByLabel("Tunnel name")).toHaveCount(0)
 })
 

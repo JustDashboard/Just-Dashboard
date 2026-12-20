@@ -25,7 +25,7 @@ Overview's picks, in `readme-model.test.js`).
   and increments the context's `round`, which each view's lists follow. The back link to
   `/github?account=<connection>` and the shortcuts' `?` sit above the identity line.
 - **One frame.** `Page fill="workspace"` uses `DETAIL_FRAME` from `components/detail-frame.ts`.
-  The header and views share a centred frame up to 1640px wide. At 1024px of inner width the
+  The header and views share a centred frame up to 1640px wide. From `xl` with 1024px of inner width the
   176px list of views sits beside the active panel with a 24px gap. Below that width a picker
   sits above the panel. **Focus** switches to the picker and gives the tool the full sheet
   without remounting it. **Exit focus** returns to the layout that fits the available space.

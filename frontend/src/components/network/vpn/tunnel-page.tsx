@@ -1,5 +1,6 @@
 "use client"
 
+import { LoadingRows } from "@/components/loading"
 import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
@@ -274,7 +275,9 @@ function RemovedTunnel({
   if (!archived && (reading || (!history.data && !history.error)))
     return (
       <DetailPage {...frame} identity={<IdentitySkeleton mark="wireguard" />}>
-        {null}
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>
       </DetailPage>
     )
   if (unknown)
@@ -339,18 +342,12 @@ function RemovedTunnel({
         />
       }
     >
-      <Tabs value={shown} onValueChange={(next) => setTab(next, "history")} className="gap-0">
-        <ViewTabList
-          label={`Views of ${name}`}
-          views={views}
-          value={shown}
-          sticky
-          className="max-xl:static"
-        />
-        <TabsContent value="history" className="pt-6">
+      <Tabs pageViews value={shown} onValueChange={(next) => setTab(next, "history")}>
+        <ViewTabList label={`Views of ${name}`} views={views} value={shown} />
+        <TabsContent value="history">
           {shown === "history" && <TunnelHistory name={name} history={history} />}
         </TabsContent>
-        <TabsContent value="traffic" className="pt-6">
+        <TabsContent value="traffic">
           {shown === "traffic" && (
             <TunnelTraffic name={name} history={history} span={span} onSpan={setSpan} />
           )}

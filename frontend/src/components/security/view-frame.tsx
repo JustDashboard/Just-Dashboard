@@ -1,18 +1,12 @@
 "use client"
 
-import { useContext } from "react"
-import { PageViewContext } from "@/components/page-views"
 import { cn } from "@/lib/utils"
 import { LoadingRows } from "@/components/loading"
 import { Pane } from "@/components/panel"
-import { ViewTabList } from "@/components/tabs"
 import { TabsContent } from "@/components/ui/tabs"
 
 /** The page's gutter: 20px on a phone, 32px from `md`. */
-export const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/** The compact pairs and the package inventory share the standard page width. */
-export const COLUMN = "mx-auto w-full max-w-[1440px]"
+const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
 
 export const HEAD_LINE = "border-b-0 pb-0"
 
@@ -21,7 +15,7 @@ export const HEAD_LINE = "border-b-0 pb-0"
  * scrollbar's gutter whether or not it scrolls now. Every band of the frame
  * keeps the same gutter (`BAND`), so where a desktop draws a scrollbar that
  * takes room (Windows, or a Linux or macOS set to always show them) the views
- * that scroll and the head and strip that do not still stand on one column:
+ * that scroll and the head that does not still stand on one column:
  * the column centres on what is left of the width, and with a gutter only
  * where a view scrolled, its left edge moved half a scrollbar between views.
  * A state that stands in for the views (no admin, no server, a failed read)
@@ -43,59 +37,20 @@ export const VIEW_SCROLL =
   "min-h-0 flex-1 overflow-y-auto md:[scrollbar-gutter:stable] [scroll-padding-bottom:calc(var(--bottom-occupied,0px)+0.5rem)]"
 
 /**
- * A band of the frame that does not scroll (the head, the strip), its
+ * The fixed head of the frame, its
  * scrollbar's gutter held as `VIEW_SCROLL` holds it, from `md`. Holding it
  * needs an overflow, which clips: the 4px a focus ring stands out from its
- * control is kept inside it by the head's own room (`pb-1`), and the strip's
- * tabs draw their rings inside themselves.
+ * control is kept inside it by the head's own room (`pb-1`).
  */
 const BAND = "w-full shrink-0 md:overflow-hidden md:[scrollbar-gutter:stable]"
 
 /** Leave the same reading width beside the 176px list and its 24px gap. */
 const WIDE = "mx-auto w-full max-w-[1640px]"
 
-export function ViewHead({
-  pageViews,
-  className,
-  children,
-}: {
-  pageViews?: boolean
-  className?: string
-  children: React.ReactNode
-}) {
+export function ViewHead({ children }: { children: React.ReactNode }) {
   return (
-    <div className={cn(BAND, pageViews && WIDE, "pb-1")}>
-      <div
-        className={cn(
-          !pageViews && COLUMN,
-          GUTTER,
-          "flex min-w-0 flex-col gap-4",
-          pageViews ? "pt-6" : "pt-5 md:pt-6",
-          className,
-        )}
-      >
-        {children}
-      </div>
-    </div>
-  )
-}
-
-/** The room between the head and the strip, less the head's own 4px for its rings. */
-const STRIP_TOP = "mt-3"
-
-/**
- * The strip of views, inside the gutter: its hairline ends where the column's
- * content does, rather than running out into the gutter past the line above.
- */
-export function ViewStrip<T extends string>({
-  className,
-  ...props
-}: React.ComponentProps<typeof ViewTabList<T>>) {
-  return (
-    <div className={cn(BAND, STRIP_TOP)}>
-      <div className={cn(COLUMN, GUTTER, className)}>
-        <ViewTabList<T> {...props} />
-      </div>
+    <div className={cn(BAND, WIDE, "pb-1")}>
+      <div className={cn(GUTTER, "flex min-w-0 flex-col gap-4 pt-6")}>{children}</div>
     </div>
   )
 }
@@ -112,10 +67,7 @@ export function ViewBody({ children }: { children: React.ReactNode }) {
 
 // Let focus rings and a reserved scrollbar use the outer page gutter. The
 // content itself still starts at the edge shared by each of the views.
-const PANEL_INSET = "-mr-(--page-inset) -ml-2 pr-(--page-inset) pl-2"
-
-/** The room every view keeps between the strip and its first block. */
-const VIEW_TOP = "pt-6 md:pt-8"
+export const PANEL_INSET = "-mr-(--page-inset) -ml-2 pr-(--page-inset) pl-2"
 
 /**
  * A view that is read: it scrolls in its own box under the head that stays
@@ -133,26 +85,17 @@ export function ReadingView({
   className?: string
   children: React.ReactNode
 }) {
-  const page = useContext(PageViewContext)
   return (
     <TabsContent
       value={value}
       className={cn(
         VIEW_SCROLL,
-        page && PANEL_INSET,
+        PANEL_INSET,
         "has-[[data-slot=settings-index]]:scroll-pt-10",
         open && "animate-rise",
       )}
     >
-      <div
-        className={cn(
-          !page && [COLUMN, GUTTER, VIEW_TOP],
-          "flex min-w-0 flex-col gap-8 pb-10",
-          className,
-        )}
-      >
-        {children}
-      </div>
+      <div className={cn("flex min-w-0 flex-col gap-8 pb-10", className)}>{children}</div>
     </TabsContent>
   )
 }
@@ -166,28 +109,24 @@ export function ReadingView({
  * it, written out, so above it the lines still scroll inside the pane.
  *
  * On a phone the pane's sides go, as a framed panel's do, so its lines have
- * the screen's whole width. Compact pairs keep their existing strip, while
- * pages with more views leave the picker above the pane.
+ * the screen's whole width. The picker stays above the pane.
  */
 export function WorkbenchView({ value, children }: { value: string; children: React.ReactNode }) {
-  const page = useContext(PageViewContext)
   return (
     <TabsContent
       value={value}
       className={cn(
         VIEW_SCROLL,
         "flex flex-col",
-        page && [PANEL_INSET, "max-sm:-ml-(--page-inset) max-sm:px-0"],
+        PANEL_INSET,
+        "max-sm:-ml-(--page-inset) max-sm:px-0",
       )}
     >
       <div
         data-slot="workbench-view"
         className={cn(
-          !page && [COLUMN, GUTTER, VIEW_TOP],
           "flex flex-1 flex-col pb-5 md:pb-8",
-          page
-            ? "min-h-[calc(20rem+1.25rem)] md:min-h-[calc(20rem+2rem)]"
-            : "min-h-[calc(20rem+2.75rem)] md:min-h-[calc(20rem+4rem)]",
+          "min-h-[calc(20rem+1.25rem)] md:min-h-[calc(20rem+2rem)]",
           "max-sm:min-h-80 max-sm:px-0 max-sm:pb-0 max-sm:has-[[data-slot=pane]]:pt-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
         )}
       >
@@ -220,8 +159,8 @@ export function LogPaneWaiting({ label }: { label: string }) {
  */
 export function ViewInstead({ children }: { children: React.ReactNode }) {
   return (
-    <div className={VIEW_SCROLL}>
-      <div className={cn(COLUMN, GUTTER, "py-6 md:py-8")}>{children}</div>
+    <div className={cn(WIDE, VIEW_SCROLL)}>
+      <div className={cn(GUTTER, "pt-5 pb-6 md:pb-8")}>{children}</div>
     </div>
   )
 }

@@ -195,7 +195,7 @@ function Frame({
 }) {
   return (
     <>
-      <ViewHead pageViews>
+      <ViewHead>
         {header}
         {line}
       </ViewHead>

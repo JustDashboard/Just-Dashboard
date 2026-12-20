@@ -50,7 +50,7 @@ full-height tools. Keep the resource header and the active view in one
 centred, at most 1640px including 20px side insets (32px from `md`). Use `DETAIL_HEAD` for
 the back link and identity. The views begin 24px below the header.
 
-- Put `ViewTabList` first in `Tabs pageViews="focus"`. At 1024px of inner width, the list
+- Put `ViewTabList` first in `Tabs pageViews="focus"`. From `xl` with 1024px of inner width, the list
   takes 176px and leaves 24px before the panel. In less space the 44px picker sits 16px
   above the panel. When the available views are still loading, `PageViewsWaiting` reserves
   the same space.

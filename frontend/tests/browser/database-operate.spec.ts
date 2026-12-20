@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
+import { choosePageView } from "./page-views"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { risen } from "./risen"
 import { tallShot } from "./database-settings-shots"
@@ -2593,8 +2594,12 @@ test("an account has its own page and keeps the selected view in its address", a
   await page.keyboard.press("Escape")
 
   // The views are in the address, and the first is the bare one.
+  await expect(page.getByRole("tablist", { name: "Views of reporting" })).toHaveAttribute(
+    "aria-orientation",
+    "vertical",
+  )
   await expect(view(page, /^Grants/)).toHaveAttribute("aria-selected", "true")
-  await view(page, /^Settings/).click()
+  await choosePageView(page, /^Settings/)
   await expect.poll(() => where(page)).toBe("/databases/1/access/reporting?tab=settings")
   await expect(page.getByRole("form", { name: "Account attributes" })).toBeVisible()
 
@@ -2782,7 +2787,7 @@ test("staged grants and edited attributes are kept across the views, and the pag
   await matrix(page).getByRole("button", { name: "UPDATE on orders" }).click()
   await matrix(page).getByRole("button", { name: "SELECT on customers" }).click()
   // A look at another view loses nothing, and each view says it holds work.
-  await view(page, /^Settings/).click()
+  await choosePageView(page, /^Settings/)
   await page.getByRole("switch", { name: "It can create databases" }).click()
   await expect(view(page, /^Grants/)).toContainText("unsaved changes")
   await expect(view(page, /^Settings/)).toContainText("unsaved changes")
@@ -2801,7 +2806,7 @@ test("staged grants and edited attributes are kept across the views, and the pag
   await page.keyboard.press("Escape")
   await expect(leaving(page)).toHaveCount(0)
   await expect(page.getByRole("switch", { name: "It can create databases" })).toBeChecked()
-  await view(page, /^Grants/).click()
+  await choosePageView(page, /^Grants/)
   await expect(pending(page)).toContainText("2 changes not applied")
   await expect(saveBar(page)).toHaveCount(0)
 
@@ -3064,7 +3069,7 @@ test("an engine whose accounts have hosts names each by both, and carries the ho
   await expect.poll(() => where(page)).toBe("/databases/2/access/50%25%40shop?host=10.%25")
   await expect(identity(page)).toContainText("50%@shop@10.%")
   await expect(accountRail(page)).toHaveCount(0)
-  await view(page, /^Settings/).click()
+  await choosePageView(page, /^Settings/)
   await expect
     .poll(() => where(page))
     .toBe("/databases/2/access/50%25%40shop?host=10.%25&tab=settings")
@@ -3098,7 +3103,7 @@ test("a viewer reads the accounts and what each holds, and is offered nothing th
   await expect(matrix(page).getByRole("button", { name: "SELECT on orders" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Add to a role" })).toHaveCount(0)
   // Its attributes are said in words: a switch that cannot be thrown is not drawn.
-  await view(page, /^Settings/).click()
+  await choosePageView(page, /^Settings/)
   const settings = page.getByRole("form", { name: "Account attributes" })
   await expect(settings).toContainText("It can create databases")
   await expect(settings.getByRole("switch")).toHaveCount(0)
@@ -3121,7 +3126,7 @@ test("a protected connection reads its accounts and draws no way to change one",
   await expect(matrix(page).getByRole("button", { name: "SELECT on orders" })).toHaveCount(0)
   await expect(identity(page)).toContainText("protected")
   await expect(identity(page).getByRole("button")).toHaveCount(0)
-  await view(page, /^Settings/).click()
+  await choosePageView(page, /^Settings/)
   await expect(
     page.getByRole("form", { name: "Account attributes" }).getByRole("switch"),
   ).toHaveCount(0)
@@ -3199,7 +3204,7 @@ test("a key–value server's users are rules, and the dashboard's own user keeps
   await expect(identity(page)).toContainText("switched on")
   await expect(identity(page)).toContainText("1 password set")
 
-  await view(page, "Settings").click()
+  await choosePageView(page, "Settings")
   await expect.poll(() => where(page)).toBe("/databases/4/access/worker?tab=settings")
   const form = page.getByRole("form", { name: "The user's rule" })
   await form.getByLabel("Keys").fill("~jobs:*\n%R~shared:*")
@@ -3253,6 +3258,7 @@ test("a reader who may not change a key–value user has its rule to read and no
   const viewer = await mockOperate(page, { viewer: true })
   await visit(page, "/databases/4/access/worker")
   await expect(page.getByRole("region", { name: "Rule" })).toContainText("resetchannels")
+  await expect(page.locator("[data-slot=page-view-controls]")).toHaveCount(0)
   await expect(page.getByRole("tab")).toHaveCount(0)
   await expect(identity(page).getByRole("button")).toHaveCount(0)
   await expect(page.locator("[data-slot=page]").getByRole("textbox")).toHaveCount(0)
@@ -3311,6 +3317,7 @@ test("a document database's users hold roles on databases, granted and taken one
   // One view, so no strip, and so no tab panel: what the view holds is the
   // region named Roles, and nothing on the page is labelled by an element that
   // is not there.
+  await expect(page.locator("[data-slot=page-view-controls]")).toHaveCount(0)
   await expect(page.getByRole("tab")).toHaveCount(0)
   await expect(page.getByRole("tabpanel")).toHaveCount(0)
   const roles = page.getByRole("region", { name: "Roles" })
@@ -3373,10 +3380,7 @@ test("a document database's users hold roles on databases, granted and taken one
 
   // The other view of the list: what a role is.
   await visit(page, "/databases/5/access")
-  await page
-    .getByRole("group", { name: "Accounts view" })
-    .getByRole("button", { name: "Roles" })
-    .click()
+  await choosePageView(page, "Roles")
   await expect.poll(() => where(page)).toBe("/databases/5/access?view=roles")
   await expect(list).toContainText("auditors")
   await expect(list).toContainText("readWrite")
@@ -3486,15 +3490,15 @@ for (const width of [1280, 390]) {
     await expect(identity(page)).toContainText("Reading the account")
     const loading = {
       identity: await box(page, "[data-slot=account-identity]"),
-      views: await box(page, "[data-slot=page] [role=tablist]"),
+      views: await box(page, "[data-slot=page-view-controls]"),
     }
     read.release()
     await expect(identity(page)).toContainText("1 session now")
     await expect(matrix(page).locator("[data-object=orders]")).toBeVisible()
-    // The line it opens on and the strip under it are where they were.
+    // The line it opens on and the view controls are where they were.
     expect({
       identity: await box(page, "[data-slot=account-identity]"),
-      views: await box(page, "[data-slot=page] [role=tablist]"),
+      views: await box(page, "[data-slot=page-view-controls]"),
     }).toEqual(loading)
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
 
@@ -3714,7 +3718,7 @@ for (const [label, viewport] of [
     await keepsTheRules(page, `the account page asking${label}`, true)
     await leaving(page).getByRole("button", { name: "Keep editing" }).click()
     // The settings with an edit held, under the page's one save bar.
-    await view(page, /^Settings/).click()
+    await choosePageView(page, /^Settings/)
     await page.getByRole("switch", { name: "It can create databases" }).click()
     await expect(saveBar(page)).toBeVisible()
     await keepsTheRules(page, `the account settings with an edit${label}`)

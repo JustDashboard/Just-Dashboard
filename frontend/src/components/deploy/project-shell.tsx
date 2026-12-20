@@ -198,7 +198,7 @@ export function ProjectShell({ children }: { children: React.ReactNode }) {
   return (
     <Page
       fill={fill || (held ? "xl" : undefined)}
-      className={cn("pt-4 md:pt-5", fill && "gap-0 pb-0 md:gap-0 md:pb-0")}
+      className={cn(fill && "gap-0 pb-0 md:gap-0 md:pb-0")}
     >
       {/* No back link: the rail leads back to the fleet and the header is
           the page's first line (deploy-header.spec). MOB-14 asks for one;

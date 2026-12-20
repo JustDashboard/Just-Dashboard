@@ -3,7 +3,7 @@
 Views of one page, filters over a list, a closed set of short words, a chart's window, and the
 phone's bar between panes. Five controls that look alike in a screenshot and do different jobs.
 
-**Members:** `ViewTabs`, `ViewTabList`, `useViewTab` (`components/tabs.tsx`,
+**Members:** `PageViewLinks`, `ViewTabs`, `ViewTabList`, `useViewTab` (`components/tabs.tsx`,
 `hooks/use-view-tab.ts`); `FilterChip`, `ChipStrip`, `ChipCount` (`components/chips.tsx`);
 `Segments` (`components/segments.tsx`); `WindowPicker` (`components/window-picker.tsx`); `PaneBar`
 (`components/phone-panes.tsx`, whose frame is in [`workbench.md`](workbench.md)).
@@ -82,19 +82,29 @@ log window's presets (`logs/time-window.tsx`), each with its own case in `forced
 
 ## Page views
 
-For three or more addressable views of the same resource, set `pageViews` on `Tabs`
+For two or more addressable page views of the same resource, set `pageViews` on `Tabs`
 (or the root-owning form of `ViewTabs`). Put `ViewTabList` first and `TabsContent` panels
-beside it. See the package detail in `components/packages/package-page.tsx`. Keep a pair inline
-and keep dedicated editors, document strips and log modes in their existing tool context.
+beside it. See the package detail in `components/packages/package-page.tsx`. A view that owns
+its own route uses `PageViewLinks` with native anchors and `aria-current`. Tab moves between
+those links and Enter follows one. TLS tools and Assistant use this form. The phone chat's
+pane bar already includes Settings, so the chat hides its second chooser below `lg`.
 
-`usePageViewLayout` measures the width available to the controls and body. At 1024px they
+Keep a workbench's full width. When page-level choices belong in an existing 40px header,
+use `pageViews="workbench"` for a compact picker in that header, as in MongoDB Schema and
+Aggregations and the Redis console. Inside a pane, keep document strips, log modes and
+field choices with the content they affect. The local switch inventory in
+`src/page-navigation.test.js` checks the labels and call sites, including custom switches.
+
+`usePageViewLayout` measures the width available to the controls and body. From `xl` with 1024px inside the gutters they
 share it as a 176px vertical list, a 24px gap and at least 824px for the view. The enclosing
-page can grow to 1640px including gutters. Below that inner threshold one View button opens
+page can grow to 1640px including gutters, the same as a page without views. Waiting for
+the global sidebar at `xl` prevents a wider window from losing the list. Below either
+threshold one View button opens
 the same named list with all permitted views. The active name, count and attention dot stay
 visible when closed. `PageViewContext` carries this decision only as far as the next tabs
 root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
 
-Up and Down move focus. Home and End reach the ends. Enter or Space activates the choice.
+For tabs, Up and Down move focus. Home and End reach the ends. Enter or Space activates the choice.
 Escape dismisses the picker and restores its button. An active view has a filled face, and
 keyboard focus has its own ring. Keep disabled choices, counts and unsaved changes accessible.
 The existing page handler still owns the URL, draft checks and lifetime of each panel.

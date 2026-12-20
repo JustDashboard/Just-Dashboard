@@ -10,6 +10,7 @@ import { bytes, compactCount, relativeTime, sharePercent, timestamp } from "@/li
 import { usePoll } from "@/hooks/use-poll"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
+import { PageViewsWaiting } from "@/components/page-views"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { SplitBar } from "@/components/rank-list"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
@@ -137,17 +138,10 @@ function Table({ named }: { named: { schema: string; name: string } | null }) {
         }
       >
         {named && !stats.data && !stats.error ? (
-          <>
-            {/* The page's own shape while it is read: the strip is where it will be. */}
-            <DetailTabs
-              label={`Views of ${qualified(named.schema, named.name)}`}
-              views={views}
-              tab={tab}
-              onTab={setTab}
-            >
-              <LoadingRows />
-            </DetailTabs>
-          </>
+          // The table's figures decide whether Maintenance exists at all.
+          <PageViewsWaiting className="min-h-0 flex-1">
+            <LoadingRows />
+          </PageViewsWaiting>
         ) : stats.error && !stats.data ? (
           <ErrorState what={`the ${objects}`} error={stats.error} onRetry={stats.refresh} />
         ) : stats.data && !stats.data.supported ? (

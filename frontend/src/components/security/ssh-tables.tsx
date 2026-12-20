@@ -259,7 +259,7 @@ export function HostKeysTable({ keys }: { keys: SSHHostKey[] }) {
 
 /**
  * Who is signed in over SSH now, with the way to the Logins page that can end
- * a session. Beside the ways in from `2xl` it has under 500px, and an IPv6
+ * a session. Beside the ways in it can have under 500px, and an IPv6
  * address is up to 39 characters: the address takes the room the other
  * columns leave and is cut there, whole in its hover, so a row never grows
  * a line and the table never scrolls sideways. An IPv4 address fits whole.

@@ -245,7 +245,7 @@ issue badges, failure/anomaly suggestions and recommendation cards were removed 
 
 Container, stack, image, volume and network pages share the
 [embedded workbench layout](../recipes/workbench.md#embedded-workbenches). The back link and
-identity share a frame up to 1640px wide. With at least 1024px inside the page insets, the
+identity share a frame up to 1640px wide. From `xl` with at least 1024px inside the page insets, the
 resource's views form a 176px list beside the active panel. Below that width a picker sits
 above it. **Focus** switches to the picker and expands the tool across the sheet, keeping the
 same view mounted. **Exit focus** restores the available layout. Every panel starts at the
@@ -645,9 +645,11 @@ inventory. Both the inventory and package detail load the log reader on first us
 (`lazy-log-view.tsx`). The installed table's links skip automatic route
 prefetch so the browser need not request a detail page for every package in view. The header shows no command or recent-job chips.
 
-The header and view strip stay in place while the view scrolls. On a phone the tab counts give
-way to the four names. The page remembers the view, and the installed list keeps its search,
-scope, software group and order when returning from a package.
+The header and view controls stay in place while the inventory scrolls. Installed, Updates, Add
+software and Log share the local side list or the **View** picker on a narrower sheet. Installed
+and Updates show their counts in both layouts. Switching views starts at the top of the new view.
+The page remembers the view, and the installed list keeps its search, scope, software group and
+order when returning from a package.
 
 - **Installed** uses a sticky table heading at 1024px and up, with package links, versions, size
   and, where there is room, security and essential labels. Smaller screens use one card per package.
@@ -915,8 +917,9 @@ schedule opens a page of its own (`procs/schedule-page.tsx`): `/processes/schedu
 for a cron line (the id is the account and the line, or "system", the file and the line; an edit
 that adds or removes the note above a job moves its line, and the page replaces its address with the
 saved job's, `replaceJobAt` in `lib/crontab.ts`), and
-`/processes/scheduled/timers/[unit]` for a timer. Each page sits on the shared
-detail frame at full width with a link back to Scheduled. Its Overview is
+`/processes/scheduled/timers/[unit]` for a timer. Each page uses the shared detail frame with a link back to Scheduled.
+Overview and Runs use the page view list or the compact View picker, with the choice kept in
+`?tab=`. Overview is
 built from one set of parts (`procs/schedule-sheet.tsx`): the schedule in a sentence over its
 expression, its figures, **When it runs** — the next five runs listed beside the week drawn as
 seven days with a mark per run and a count per day, a timer's random delay a wash after each mark
@@ -982,7 +985,7 @@ require a change, lock, unlock only when there is a password behind the lock, re
 by paste, GitHub import or generation, with label, restrictions,
 last use and a weak-key warning, and give it to other accounts); its routes to root with the file
 each rule is in, its own sudo rule, and its groups; what it is running right now, drawn only when it
-is running something. **Settings**: profile, password rules and limits as one centred column of
+is running something. **Settings**: profile, password rules and limits as one left-aligned column of
 sections under one floating save bar; they are still three writes, and the bar sends each form that
 holds an edit. A disabled account's expiry is not offered and not sent, since an empty one is how an
 account is enabled. **History**: sign-ins, refusals, sudo commands and dashboard changes on one line
@@ -1033,7 +1036,7 @@ by the one floating bar whichever view the edit was made in. It was a sheet over
 
 ## `/system-users/defaults`
 
-What an account is born under, as one centred column: New accounts (default shell, grace after a
+What an account is born under, as one left-aligned column: New accounts (default shell, grace after a
 password expires, what `/etc/skel` holds with a link to it) and Passwords (how long one lasts, how
 soon it can change, the warning, the shortest allowed and how many kinds of character), each head
 naming the file it writes; one floating save bar; and the operator's own templates, one line each.
@@ -1697,7 +1700,7 @@ an install remain separate gestures. A pending query hides the previous query's 
 searching; failed reads say so. An active install has a job-backed `Status`; failed or canceled
 attempts offer retry, and completed attempts refresh native package readings.
 The page is drawn per design-system §15 in the reading register, without summary tiles. Installed and
-by-hand/dependency counts live in the identity, view strip and scope chips, and the installed size is
+by-hand/dependency counts live in the identity, view controls and scope chips, and the installed size is
 the identity's fact (none when the manager reports no sizes, rather than 0 B). The Software menu in
 Installed's toolbar (`software-menu.tsx`) lists every software group largest first, with its bytes
 and package count. Products are grouped by `packageProduct`; unnamed packages use the archive's

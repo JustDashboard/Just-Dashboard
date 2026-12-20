@@ -1,6 +1,6 @@
 # Settings page
 
-Settings in one centred column under one floating save bar (D8). Reference:
+Settings in one left-aligned column under one floating save bar (D8). Reference:
 `/deploy/[id]/settings/general`.
 
 **Reference:** `components/deploy/settings/general.tsx` on `SettingsPage`
@@ -23,7 +23,7 @@ rule is [`../patterns/settings-save-and-pending.md`](../patterns/settings-save-a
    it: the first section's head names what the page is.
 2. **The strip**, only when something is stored and not in force: `PendingStrip` at the head of
    the column.
-3. **The sections**, in one centred column at the fields' width: each a head (title, what the
+3. **The sections**, in one left-aligned column at the fields' width: each a head (title, what the
    section is now as data, one status at the far end, a small outline action) over its fields. A
    section with a shape opens on one line saying what its fields decide; one with facts on a
    `FactsLine`. No picture (the standard's *No illustrations*).
@@ -96,9 +96,8 @@ pane bar where the page has one. A field keeps 16px text.
 
 ## Checklist
 
-- [ ] One column, centred, drawn in `SettingsColumn`. No cards side by side. (sshd's Settings stand
-      at the column's left edge beside an index of their sections: *A page's views share one
-      frame* in [`../standard.md`](../standard.md).)
+- [ ] One column in `SettingsColumn`, aligned with the left edge of the page or active view.
+      Keep the same edge during loading and after the form arrives.
 - [ ] One Save: the floating bar, `inline` where the column shares the area with a rail or an
       index. No form ends on its own button, and nothing saves by itself.
 - [ ] Every form has a `name`, says when its edits apply (`applies`), and resolves `onSave` true
@@ -115,7 +114,7 @@ pane bar where the page has one. A field keeps 16px text.
 
 ## The spec to add
 
-1. The column is centred and its sections' heads are the level under the page's title.
+1. The column starts on the left edge and its sections' heads are the level under the page's title.
 2. Typing in a field raises the bar with "1 change", the section's head says *Unsaved changes*,
    and nothing under the field moved.
 3. Save sends one write, the bar says *Saved* and leaves; Discard puts the value back.

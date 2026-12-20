@@ -1,3 +1,4 @@
+import { choosePageView, openPageViews } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, type Mutation } from "./network-fixture"
@@ -217,9 +218,10 @@ for (const width of [1280, 390]) {
       await page.goto("/network/connections/198.51.100.23")
       const identity = page.locator("[data-slot=host-identity]").first()
       await expect(identity).toContainText("reading")
-      const strip = page.getByRole("tablist", { name: "Views of 198.51.100.23" })
+      const controls = page.locator("[data-slot=page-view-controls]")
+      await expect(controls.locator("[data-slot=page-view-picker]")).toContainText("Live")
       await risen(page)
-      const before = { line: await identity.boundingBox(), strip: await strip.boundingBox() }
+      const before = { line: await identity.boundingBox(), controls: await controls.boundingBox() }
       release()
       await expect(identity).toContainText("18 sockets, 14 active")
       await expect(identity).toContainText("seen for")
@@ -227,10 +229,46 @@ for (const width of [1280, 390]) {
       expect((await identity.boundingBox())?.y).toBe(before.line?.y)
       // On a phone the facts wrap once they are read; wide, the views under
       // the line hold their place too.
-      if (width === 1280) expect((await strip.boundingBox())?.y).toBe(before.strip?.y)
+      if (width === 1280) expect((await controls.boundingBox())?.y).toBe(before.controls?.y)
+      await openPageViews(page)
+      await expect(page.getByRole("tablist", { name: "Views of 198.51.100.23" })).toHaveAttribute(
+        "aria-orientation",
+        "vertical",
+      )
     })
   })
 }
+
+test("a new address fits beside the phone picker without moving the list", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.install()
+  await openMaturity(page, [])
+  await visit(page, "/network/connections")
+  const list = page.locator("[data-slot=choice-list][aria-label='Live addresses']")
+  const picker = page.locator("[data-slot=page-view-picker]")
+  await expect(list).toBeVisible()
+  await expect(picker).toContainText("Live")
+  await risen(page)
+  const top = (await list.boundingBox())!.y
+  const address = "192.0.2.229"
+  await page.route("**/api/v1/connections", (route) =>
+    json(route, {
+      ...connectionsWithQuality,
+      peers: [...connectionsWithQuality.peers, { ...connectionsWithQuality.peers[0], address }],
+    }),
+  )
+  await page.clock.fastForward(10_001)
+  const pending = page.getByRole("button", { name: /Show 1 new address/ })
+  await expect(pending).toBeVisible()
+  await expect(card(page, address)).toHaveCount(0)
+  const button = (await pending.boundingBox())!
+  const control = (await picker.boundingBox())!
+  expect(control.x + control.width).toBeLessThanOrEqual(button.x)
+  expect(button.x + button.width).toBeLessThanOrEqual(390)
+  expect((await list.boundingBox())!.y).toBe(top)
+  await pending.click()
+  await expect(card(page, address)).toBeVisible()
+})
 
 test("the callers' readings are as tall waiting as read", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -318,7 +356,7 @@ test("the address page holds what the sheet held, and its views are in the addre
   await expect(page).toHaveURL(/\/network\/captures/)
   await page.goBack()
 
-  await page.getByRole("tab", { name: "A past hour" }).click()
+  await choosePageView(page, "A past hour")
   await expect(page).toHaveURL(/\?tab=past$/)
   const recorded = page.getByLabel("Recorded sockets with 198.51.100.23")
   await expect(recorded).toContainText("caddy")
@@ -326,6 +364,7 @@ test("the address page holds what the sheet held, and its views are in the addre
   await page.getByRole("option").nth(2).click()
   await expect(page).toHaveURL(/\?tab=past&hour=\d{4}-\d\d-\d\dT\d\d%3A00%3A00Z$/)
   await page.reload()
+  await openPageViews(page)
   await expect(page.getByRole("tab", { name: "A past hour" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -339,7 +378,7 @@ test("an address keeps the whole page and returns to the narrowed list", async (
   await page.getByRole("button", { name: /From the internet/ }).click()
   await card(page, "198.51.100.23").getByRole("link", { name: "Open 198.51.100.23" }).click()
   await expect(page).toHaveURL(/\/network\/connections\/198\.51\.100\.23$/)
-  await page.getByRole("tab", { name: "A past hour" }).click()
+  await choosePageView(page, "A past hour")
   await expect(page).toHaveURL(/\/network\/connections\/198\.51\.100\.23\?tab=past/)
   const back = await expectNetworkDetail(page, "address", "Connections")
   await back.click()
@@ -440,6 +479,7 @@ test("the old ways in still land: ?peer= opens the address, ?q= and ?when= keep 
   await expect(recorded).toContainText("Sockets that opened and closed between two samples")
   await card(page, "203.0.113.200").getByRole("link", { name: "Open 203.0.113.200" }).click()
   await expect(page).toHaveURL(/\/network\/connections\/203\.0\.113\.200\?tab=past&hour=/)
+  await openPageViews(page)
   await expect(page.getByRole("tab", { name: "A past hour" })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -491,6 +531,7 @@ test("a read-only account reads the list and an address, with nothing it cannot 
 }) => {
   await openMaturity(page, [], { "/auth/session": readOnly })
   await visit(page, "/network/connections")
+  await expect(page.locator("[data-slot=page-view-controls]")).toHaveCount(0)
   await expect(page.getByRole("tab", { name: "A past hour" })).toHaveCount(0)
   await card(page, "198.51.100.23")
     .getByRole("button", { name: "Actions for 198.51.100.23" })
@@ -510,6 +551,7 @@ test("a read-only account reads the list and an address, with nothing it cannot 
   const reached = page.getByLabel("Where it connects")
   await expect(reached).toContainText("caddy")
   await expect(reached).toContainText("6 established")
+  await expect(page.locator("[data-slot=page-view-controls]")).toHaveCount(0)
   await expect(page.getByRole("tab")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Block at the firewall" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Lift the block" })).toHaveCount(0)
@@ -534,7 +576,10 @@ test("a first read that fails says so where the list would be, and can be tried 
   await expect(page.locator("[data-slot=error-state]")).toContainText("The table could not be read")
   // Nothing to filter, and a past hour is still a press away.
   await expect(page.getByRole("textbox", { name: "Filter connections" })).toHaveCount(0)
+  await openPageViews(page)
   await expect(page.getByRole("tab", { name: "A past hour" })).toBeVisible()
+  if (await page.locator("[data-slot=page-view-menu]").isVisible())
+    await page.keyboard.press("Escape")
   fail = false
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(identity).toContainText("214 sockets")

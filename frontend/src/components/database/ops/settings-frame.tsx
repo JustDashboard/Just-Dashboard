@@ -25,7 +25,7 @@ const MISSING: Record<SettingsPageKey, string> = {
 
 /**
  * One page of a database's settings, in the shape every settings page in the
- * product has (`components/settings/setting-card.tsx`): one centred column of
+ * product has (`components/settings/setting-card.tsx`): one left-aligned column of
  * sections divided by hairlines, each head over its fields carrying what the
  * section currently is, the page's one Save floating at its foot while an
  * edit is held, and at the column's head what the server has stored and not

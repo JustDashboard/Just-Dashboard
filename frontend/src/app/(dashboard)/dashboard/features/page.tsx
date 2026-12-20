@@ -43,7 +43,7 @@ export default function FeaturesPage() {
         ) : defaults.error ? (
           <ErrorState error={defaults.error} onRetry={defaults.refresh} />
         ) : (
-          <Skeleton className="mx-auto h-80 w-full max-w-3xl" />
+          <Skeleton className="h-80 w-full max-w-3xl" />
         )}
       </SaveBarProvider>
     </Page>

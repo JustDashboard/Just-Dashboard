@@ -2,7 +2,7 @@
 
 import { bytes, plural } from "@/lib/format"
 import { ViewTabList } from "@/components/tabs"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { LoneView, Tabs, TabsContent } from "@/components/ui/tabs"
 import {
   CollectionKindTag,
   CollectionMark,
@@ -52,11 +52,13 @@ function Schema(workbench: Workbench) {
   const view = views.some((entry) => entry.id === asked) ? (asked as View) : views[0]?.id
   // A server with no view of the schema to offer still reads its analysis.
   const shown: View = view ?? "analysis"
+  const lone = views.length < 2
   const kind = info ? collectionKind(info) : "collection"
 
   return (
     <Tabs
       data-slot="mongo-schema"
+      pageViews={!lone && "workbench"}
       value={shown}
       onValueChange={(next) => select({ view: next === views[0]?.id ? null : next })}
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
@@ -64,6 +66,7 @@ function Schema(workbench: Workbench) {
       <ObjectHead
         mark={<CollectionMark kind={kind} />}
         name={collection}
+        identityClassName="flex-1"
         // What it holds stands beside its name from `md`, on the head's one
         // line, as on Documents: a second line under the name made the head
         // taller than the rail's head beside it, and a row taller on a phone.
@@ -78,8 +81,7 @@ function Schema(workbench: Workbench) {
           </span>
         }
         views={
-          views.length > 0 && (
-            // Three readings of one collection, as every workbench offers its views.
+          !lone && (
             <ViewTabList
               label="Schema views"
               value={shown}
@@ -88,26 +90,28 @@ function Schema(workbench: Workbench) {
                 label: entry.label,
                 count: entry.id === "indexes" && info?.statsKnown ? info.indexCount : undefined,
               }))}
-              className="border-b-0"
+              className="h-[39px]"
             />
           )
         }
       />
-      <TabsContent value={shown} className="flex min-h-0 min-w-0 flex-col">
-        {view === "indexes" ? (
-          <IndexesView
-            mongo={mongo}
-            catalog={workbench.catalog}
-            collection={info}
-            confirm={workbench.confirm}
-            onChanged={workbench.catalog.refresh}
-          />
-        ) : view === "validation" ? (
-          <ValidationView {...workbench} />
-        ) : (
-          <AnalysisView mongo={mongo} collection={info} />
-        )}
-      </TabsContent>
+      <LoneView.Provider value={lone}>
+        <TabsContent value={shown} className="flex min-h-0 min-w-0 flex-col">
+          {view === "indexes" ? (
+            <IndexesView
+              mongo={mongo}
+              catalog={workbench.catalog}
+              collection={info}
+              confirm={workbench.confirm}
+              onChanged={workbench.catalog.refresh}
+            />
+          ) : view === "validation" ? (
+            <ValidationView {...workbench} />
+          ) : (
+            <AnalysisView mongo={mongo} collection={info} />
+          )}
+        </TabsContent>
+      </LoneView.Provider>
     </Tabs>
   )
 }

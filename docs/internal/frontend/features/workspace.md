@@ -245,7 +245,7 @@ costs. Then the stack as the path a request takes, one row each in order — thi
 loopback, or the network), Caddy on its port with the certificate's issuer, and Next.js and Go on
 their loopback ports with a state dot, amber during a restart — and the
 run record under it with its stages and whole transcript, followed across the restart it describes.
-Then the settings as one centred column of sections, the shape a project's settings have
+Then the settings as one left-aligned column of sections, the shape a project's settings have
 (`components/settings/settings-column.tsx` around `SettingSection`): Certificate (three cards with their
 products' logos; picking one carries the address, listening interface and allowlist with it, filled
 from the machine's own tailnet identity), Address, Access, Sessions, Features. Each head carries
@@ -455,7 +455,7 @@ Routes: `/account`, `/account/security`, `/account/sessions`, `/account/keys`, `
 
 The signed-in account as six pages under one strip. Workspace: the first-run answer after the fact —
 one line that says where it stands (visible sections and active purposes) with *Ask me again* back to
-`/welcome` at its end, then one centred column: the purpose shortcuts, Route the network marked
+`/welcome` at its end, then one left-aligned column: the purpose shortcuts, Route the network marked
 experimental, as a grid of lit cards that throw their sections, over the rail's entries in their
 groups as full-width switch rows on hairlines, one draft saved through the floating Save bar. No page opens on tiles or a
 picture: each figure the old readings rows gave is said by a list, a chip or a verdict (the wired
@@ -468,7 +468,7 @@ name); everything signed in as the account as two short lists side by side (`sig
 *Sessions*, each as its browser or program with what it is doing and where it is from, and *API
 keys*, the account's own usable keys with their role and when each was used, each list showing
 four and counting the rest as the way to its page; then one
-centred column of two sections: the profile (picture cropped and shrunk in the browser before
+left-aligned column of two sections: the profile (picture cropped and shrunk in the browser before
 upload, display name and sign-in name as a draft on the floating Save bar with *Edited* in the
 section head, whose line of facts is the rail's own account card drawn from the draft, and what each
 field is for behind its ⓘ); and what the role can do as a ladder (`role-ladder.tsx`) — read-only,
@@ -581,8 +581,10 @@ unit-tested); checked by `tests/browser/audit-ui.spec.ts` (fixture in `audit-fix
 ## `/assistant`
 
 A chat about the whole server beside every chat the person has had, grouped by what each is about
-(the server, each deployment, each connection), and behind a second tab who the assistant asks, for
-every page, as one settings column (`SettingSection`s on hairlines): Model (the provider, the model
+(the server, each deployment, each connection). Chat and Settings use the shared view list or
+picker with native links. During a phone chat the pane bar includes Settings. Until a provider
+is configured, or without permission to chat, Settings opens directly. Its left-aligned column
+controls who the assistant asks for every page (`SettingSection`s on hairlines): Model (the provider, the model
 and who set it up as a line of facts, the picker at its end), Providers (a `ChoiceGrid` of cards
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
 pressed, one write at a time) and Where it works, then Ask about a deployment ([the deployment

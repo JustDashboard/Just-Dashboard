@@ -1,0 +1,187 @@
+Route template,Desktop frame,Navigation at 1920,Navigation at 390,Desktop view group x,Desktop view group width,Phone view group x,Phone view group width,Desktop page overflow,Phone page overflow
+/,Standard,,,,,,,0,0
+/[...missing],Standard,,,,,,,0,0
+/account,Standard,,,,,,,0,0
+/account/keys,Standard,,,,,,,0,0
+/account/security,Standard,,,,,,,0,0
+/account/sessions,Standard,,,,,,,0,0
+/account/users,Standard,,,,,,,0,0
+/account/workspace,Standard,,,,,,,0,0
+/assistant,Standard,Link list,Pane bar,292,1576,20,350,0,0
+/audit,Standard,,,,,,,0,0
+/backups,Standard,,,,,,,0,0
+/backups/[job],Standard,,,,,,,0,0
+/backups/[job]/edit,Standard,,,,,,,0,0
+/backups/import,Standard,,,,,,,0,0
+/backups/new,Standard,,,,,,,0,0
+/dashboard,Standard,,,,,,,0,0
+/dashboard/configuration,Standard,,,,,,,0,0
+/dashboard/features,Standard,,,,,,,0,0
+/dashboard/hub,Standard,List,Picker,292,1576,20,350,0,0
+/dashboard/link,Standard,,,,,,,0,0
+/dashboard/migration,Standard,,,,,,,0,0
+/dashboard/operations,Standard,,,,,,,0,0
+/dashboard/recovery,Standard,,,,,,,0,0
+/databases,Standard,,,,,,,0,0
+/databases/[id],Standard,,,,,,,0,0
+/databases/[id]/[...missing],Standard,,,,,,,0,0
+/databases/[id]/access,Standard,,,,,,,0,0
+/databases/[id]/access/[account],Standard,List,Picker,292,1566,20,350,0,0
+/databases/[id]/alerts,Standard,,,,,,,0,0
+/databases/[id]/assistant,Inset tool,,,,,,,0,0
+/databases/[id]/backups,Standard,,,,,,,0,0
+/databases/[id]/data,Full workspace,,,,,,,0,0
+/databases/[id]/diagram,Full workspace,,,,,,,0,0
+/databases/[id]/generate,Standard,,,,,,,0,0
+/databases/[id]/import,Standard,,,,,,,0,0
+/databases/[id]/logs,Inset tool,,,,,,,0,0
+/databases/[id]/performance,Standard,List,Picker,292,1576,20,350,0,0
+/databases/[id]/performance/sessions/[pid],Standard,List,Picker,292,1566,20,350,0,0
+/databases/[id]/performance/statements/[key],Standard,List,Picker,292,1566,20,350,0,0
+/databases/[id]/performance/tables/[name],Standard,List,Picker,292,1566,20,350,0,0
+/databases/[id]/query,Full workspace,,,,,,,0,0
+/databases/[id]/schema,Full workspace,,,,,,,0,0
+/databases/[id]/search,Standard,,,,,,,0,0
+/databases/[id]/settings,Standard,,,,,,,0,0
+/databases/[id]/settings/danger,Standard,,,,,,,0,0
+/databases/[id]/settings/extensions,Standard,,,,,,,0,0
+/databases/[id]/settings/network,Standard,,,,,,,0,0
+/databases/[id]/settings/parameters,Standard,,,,,,,0,0
+/databases/[id]/settings/pooling,Standard,,,,,,,0,0
+/databases/[id]/settings/resources,Standard,,,,,,,0,0
+/databases/[id]/settings/version,Standard,,,,,,,0,0
+/databases/map,Full workspace,,,,,,,0,0
+/databases/new,Standard,,,,,,,0,0
+/deploy,Standard,,,,,,,0,0
+/deploy/[id],Standard,,,,,,,0,0
+/deploy/[id]/assistant,Inset tool,,,,,,,0,0
+/deploy/[id]/console,Standard,,,,,,,0,0
+/deploy/[id]/deployments,Standard,,,,,,,0,0
+/deploy/[id]/deployments/compare,Standard,,,,,,,0,0
+/deploy/[id]/game-settings,Standard,,,,,,,0,0
+/deploy/[id]/logs,Full workspace,,,,,,,0,0
+/deploy/[id]/players,Standard,,,,,,,0,0
+/deploy/[id]/runs/[run],Standard,,,,,,,0,0
+/deploy/[id]/runtime,Standard,,,,,,,0,0
+/deploy/[id]/settings,Standard,,,,,,,0,0
+/deploy/[id]/settings/automation,Standard,,,,,,,0,0
+/deploy/[id]/settings/automation/previews/[preview],Standard,,,,,,,0,0
+/deploy/[id]/settings/build,Standard,,,,,,,0,0
+/deploy/[id]/settings/danger,Standard,,,,,,,0,0
+/deploy/[id]/settings/databases,Standard,,,,,,,0,0
+/deploy/[id]/settings/domains,Standard,,,,,,,0,0
+/deploy/[id]/settings/domains/record/[hostname],Standard,,,,,,,0,0
+/deploy/[id]/settings/general,Standard,,,,,,,0,0
+/deploy/[id]/settings/runtime,Standard,,,,,,,0,0
+/deploy/[id]/settings/storage,Standard,,,,,,,0,0
+/deploy/[id]/settings/variables,Standard,,,,,,,0,0
+/deploy/[id]/stack,Standard,,,,,,,0,0
+/deploy/[id]/stack/sources,Standard,,,,,,,0,0
+/deploy/[id]/vulnerabilities,Standard,,,,,,,0,0
+/deploy/credentials,Standard,,,,,,,0,0
+/deploy/drains,Standard,,,,,,,0,0
+/deploy/new,Standard,,,,,,,0,0
+/deploy/notifications,Standard,,,,,,,0,0
+/deploy/secret-stores,Standard,,,,,,,0,0
+/deploy/templates,Standard,,,,,,,0,0
+/deploy/variables,Standard,,,,,,,0,0
+/docker,Standard,,,,,,,0,0
+/docker/containers,Standard,,,,,,,0,0
+/docker/containers/[id],Standard,List with Focus,Picker,292,1576,20,350,0,0
+/docker/containers/[id]/published/[binding],Standard,,,,,,,0,0
+/docker/events,Standard,,,,,,,0,0
+/docker/images,Standard,,,,,,,0,0
+/docker/images/[id],Standard,List with Focus,Picker,292,1576,20,350,0,0
+/docker/networks,Standard,,,,,,,0,0
+/docker/networks/[name],Standard,List with Focus,Picker,292,1576,20,350,0,0
+/docker/stacks,Standard,,,,,,,0,0
+/docker/stacks/[name],Standard,List with Focus,Picker,292,1576,20,350,0,0
+/docker/volumes,Standard,,,,,,,0,0
+/docker/volumes/[name],Standard,List with Focus,Picker,292,1576,20,350,0,0
+/excalidraw,Standard,,,,,,,0,0
+/excalidraw/[id],Full workspace,,,,,,,0,0
+/files,Full workspace,,,,,,,0,0
+/files/editor,Full workspace,,,,,,,0,0
+/files/trash,Full workspace,,,,,,,0,0
+/git,Full workspace,,,,,,,0,0
+/github,Standard,List,Picker,292,1576,20,350,0,0
+/github/[owner]/[repo],Standard,List with Focus,Picker,292,1576,20,350,0,0
+/github/callback,Standard,,,,,,,0,0
+/login,Sign-in,,,,,,,0,0
+/logs,Standard,,,,,,,0,0
+/map,Full workspace,,,,,,,0,0
+/metrics,Standard,,,,,,,0,0
+/metrics/alerts,Standard,,,,,,,0,0
+/network,Standard,,,,,,,0,0
+/network/captures,Standard,,,,,,,0,0
+/network/captures/[id],Standard,List,Picker,292,1566,20,350,0,0
+/network/connections,Standard,List,Picker,292,1576,20,350,0,0
+/network/connections/[address],Standard,List,Picker,292,1566,20,350,0,0
+/network/dns,Standard,List,Picker,292,1576,20,350,0,0
+/network/dns/services,Standard,List,Picker,292,1576,20,350,0,0
+/network/dns/services/[id],Standard,List,Picker,292,1566,20,350,0,0
+/network/drift,Standard,,,,,,,0,0
+/network/egress,Standard,,,,,,,0,0
+/network/egress/[name],Standard,List,Picker,292,1566,20,350,0,0
+/network/external,Standard,,,,,,,0,0
+/network/firewall,Standard,,,,,,,0,0
+/network/flows,Standard,List,Picker,292,1576,20,350,0,0
+/network/gateway,Standard,,,,,,,0,0
+/network/interfaces,Standard,,,,,,,0,0
+/network/interfaces/[name],Standard,List,Picker,292,1566,20,350,0,0
+/network/interfaces/namespaces/[kind]/[name],Standard,List,Picker,292,1566,20,350,0,0
+/network/investigate,Full workspace,,,,,,,0,0
+/network/ipam,Standard,,,,,,,0,0
+/network/protection,Standard,List,Picker,292,1576,20,350,0,0
+/network/routing,Standard,List,Picker,292,1576,20,350,0,0
+/network/runs,Standard,,,,,,,0,0
+/network/runs/[id],Standard,List,Picker,292,1566,20,350,0,0
+/network/tools,Full workspace,,,,,,,0,0
+/network/traffic,Standard,List,Picker,292,1576,20,350,0,0
+/network/traffic/containers/[name],Standard,,,,,,,0,0
+/network/traffic/ebpf/[id],Standard,,,,,,,0,0
+/network/vpn,Standard,List,Picker,292,1576,20,350,0,0
+/network/vpn/[tunnel],Standard,List,Picker,292,1566,20,350,0,0
+/network/vpn/[tunnel]/peers/[peer],Standard,List,Picker,292,1566,20,350,0,0
+/packages,Fixed header,List,Picker,292,1576,20,350,0,0
+/packages/[name],Standard,List,Picker,292,1566,20,350,0,0
+/processes,Standard,,,,,,,0,0
+/processes/[pid],Standard,List,Picker,292,1566,20,350,0,0
+/processes/pm2,Standard,,,,,,,0,0
+/processes/pm2/[app],Standard,List,Picker,292,1566,20,350,0,0
+/processes/scheduled,Standard,,,,,,,0,0
+/processes/scheduled/cron/[id],Standard,List,Picker,292,1566,20,350,0,0
+/processes/scheduled/timers/[unit],Standard,List,Picker,292,1566,20,350,0,0
+/processes/services,Standard,,,,,,,0,0
+/processes/services/[unit],Standard,List,Picker,292,1566,20,350,0,0
+/proxy,Standard,,,,,,,0,0
+/proxy/alerts,Standard,,,,,,,0,0
+/proxy/certificates,Standard,List,Picker,292,1576,20,350,0,0
+/proxy/certificates/[name],Standard,List,Picker,292,1566,20,350,0,0
+/proxy/config,Standard,List,Picker,292,1576,20,350,0,0
+/proxy/new,Standard,,,,,,,0,0
+/proxy/ports,Standard,,,,,,,0,0
+/proxy/ports/[port],Standard,List,Picker,292,1566,20,350,0,0
+/proxy/sites,Standard,,,,,,,0,0
+/proxy/sites/[name],Standard,List,Picker,292,1566,20,350,0,0
+/proxy/streams,Standard,,,,,,,0,0
+/proxy/streams/[name],Standard,List,Picker,292,1566,20,350,0,0
+/proxy/tls,Standard,Link list,Picker,292,1576,20,350,0,0
+/proxy/traffic,Standard,,,,,,,0,0
+/proxy/tunnel,Standard,,,,,,,0,0
+/remote-desktop,Standard,,,,,,,0,0
+/remote-desktop/[id],Full workspace,,,,,,,0,0
+/remote-desktop/new,Standard,,,,,,,0,0
+/security,Standard,,,,,,,0,0
+/security/intrusion,Fixed header,List,Picker,292,1576,20,350,0,0
+/security/intrusion/jails/[jail],Fixed header,List,Picker,292,1576,20,350,0,0
+/security/logins,Fixed header,List,Picker,292,1576,20,350,0,0
+/security/ssh,Fixed header,List,Picker,292,1576,20,350,0,0
+/system-users,Standard,,,,,,,0,0
+/system-users/defaults,Standard,,,,,,,0,0
+/system-users/groups,Standard,,,,,,,0,0
+/system-users/groups/[name],Standard,List,Picker,292,1566,20,350,0,0
+/system-users/new,Standard,,,,,,,0,0
+/system-users/user/[name],Standard,List,Picker,292,1566,20,350,0,0
+/terminal,Full workspace,,,,,,,0,0
+/welcome,Standard,,,,,,,0,0

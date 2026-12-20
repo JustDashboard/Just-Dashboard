@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
@@ -2244,6 +2245,7 @@ test.describe("schema", () => {
     // usage and no plan to explain.
     await mockMongo(page, { summaries: { 5: { flavor: "ferretdb", flavorLabel: "FerretDB" } } })
     await page.goto(`${SCHEMA}?db=${DB}&collection=users`)
+    await openPageViews(page)
     const strip = page.getByRole("tablist", { name: "Schema views" })
     await expect(strip.getByRole("tab", { name: "Analysis" })).toBeVisible()
     await expect(strip.getByRole("tab", { name: "Validation" })).toHaveCount(0)
@@ -2466,12 +2468,14 @@ test.describe("performance", () => {
     await expect(page.locator("[data-slot=mongo-busiest]")).toHaveCount(0)
     // What such a server does report is still there.
     await expect(page.getByText("Databases on this server")).toBeVisible()
+    await expect(page.locator("[data-slot=page-view-controls]")).toHaveCount(0)
     await expect(page.getByRole("tablist", { name: "Performance views" })).toBeHidden()
   })
 
   test("the replica set is a view only where the server is a member of one", async ({ page }) => {
     await mockMongo(page)
     await page.goto(PERFORMANCE)
+    await openPageViews(page)
     const strip = page.getByRole("tablist", { name: "Performance views" })
     await expect(strip.getByRole("tab", { name: "Operations", exact: true })).toBeVisible()
     await expect(strip.getByRole("tab", { name: "Replica set" })).toHaveCount(0)
@@ -2598,11 +2602,10 @@ async function expectTheRules(page: Page, where_: string) {
       .some((el) => el.scrollWidth > el.clientWidth + 1),
   )
   expect(sideways, `${where_} scrolls sideways`).toBe(false)
-  // A page's view strip is a group of pressed buttons. A navigation landmark
-  // named for views would be the route-level strip the product does without.
+  // The list and its compact picker control a panel within the current page.
   expect(
     await page.getByRole("navigation", { name: /views$/ }).count(),
-    `${where_} has a view strip that is a landmark`,
+    `${where_} adds a navigation landmark for its views`,
   ).toBe(0)
 }
 
@@ -2809,11 +2812,31 @@ test("the MongoDB workbenches stand under the frame's one head, with the collect
   await headMenu(page, "Show the collections")
   await expect(rail(page)).toBeVisible()
 
-  // Aggregations and Schema are the same frame.
+  // Both workbenches keep the collection browser and a single 40px toolbar.
+  await page.setViewportSize({ width: 1440, height: 900 })
   for (const path of [QUERY, SCHEMA]) {
     await page.goto(`${path}?db=${DB}&collection=users`)
     await expect(head(page)).toBeVisible()
     await expect(page.locator("[data-slot=database-strip]")).toHaveCount(1)
+    await expect(rail(page)).toBeVisible()
+    const frame = page.locator("[data-page-views=workbench]")
+    const toolbar = frame.locator(
+      path === QUERY ? "[data-slot=page-view-controls]" : "[data-slot=object-head]",
+    )
+    await expect(toolbar).toHaveCSS("height", "40px")
+    await expect(toolbar.locator("[data-slot=page-view-picker]")).toContainText(
+      path === QUERY ? "Pipeline" : "Analysis",
+    )
+    await choosePageView(page, path === QUERY ? "Command" : /^Indexes/)
+    if (path === QUERY) {
+      await expect(page).toHaveURL(/view=command/)
+      await expect(page.getByRole("textbox", { name: "Command", exact: true })).toBeVisible()
+    } else {
+      await expect(page).toHaveURL(/view=indexes/)
+      await expect(page.locator("[data-slot=mongo-index]")).toHaveCount(2)
+    }
+    await expect(toolbar).toHaveCSS("height", "40px")
+    await expect(rail(page)).toBeVisible()
   }
 })
 

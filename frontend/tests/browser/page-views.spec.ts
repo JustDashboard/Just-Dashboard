@@ -122,3 +122,52 @@ test("container Focus and the compact picker preserve the active panel and query
   await expect(page.getByRole("tab", { name: "Output" })).toBeVisible()
   await expect(page.getByRole("tab", { name: "Events" })).toBeVisible()
 })
+
+test("the local list appears once as the shell sidebar returns on a wider screen", async ({
+  page,
+}) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await page.goto("/packages/nginx")
+  await expect(panel(page)).toBeVisible()
+  const pane = await panel(page).elementHandle()
+  for (const width of [1200, 1279, 1280, 1360, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(width < 1360 ? picker(page) : list(page)).toBeVisible()
+    await expect(width < 1360 ? list(page) : picker(page)).toHaveCount(0)
+    expect(await pane!.evaluate((node) => node.isConnected)).toBe(true)
+  }
+})
+
+test("a page and its detail keep the same heading and frame on a wide display", async ({
+  page,
+}) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 2200, height: 1000 })
+  for (const path of ["/packages", "/packages/nginx"]) {
+    await page.goto(path)
+    await expect(list(page)).toBeVisible()
+    const frame = page.locator("[data-slot=page]")
+    await expect
+      .poll(() =>
+        frame.evaluate((el) => {
+          const sheet = el.closest("[data-workspace-shell-scroll]")!.getBoundingClientRect()
+          const heading = el.querySelector(
+            "[data-slot=package-identity], [data-slot=host-identity]",
+          )!
+          const content = el.querySelector("[data-page-views]")!
+          const title = heading.getBoundingClientRect()
+          const views = content.getBoundingClientRect()
+          const scroll = content.closest<HTMLElement>("[data-detail-scroll]")
+          const scrollbar = scroll ? scroll.offsetWidth - scroll.clientWidth : 0
+          return [
+            title.left - (sheet.left + (sheet.width - 1640) / 2),
+            views.width + scrollbar,
+            views.left - title.left,
+            views.top - title.bottom,
+          ].map(Math.round)
+        }),
+      )
+      .toEqual([32, 1576, 0, 24])
+  }
+})
