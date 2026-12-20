@@ -284,6 +284,38 @@ test("an unreadable update report is an error in the queue and the Updates view"
   await expect(page.getByRole("button", { name: "Upgrade all 3" })).toBeEnabled()
 })
 
+test("a closing actions menu leaves focus in the view picker", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/packages")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  const actions = page.getByRole("button", { name: "Package actions" })
+  const menu = page.locator("[data-slot=dropdown-menu-content]")
+  await actions.click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await expect(actions).toBeFocused()
+
+  // Hold the exit so the second press always happens before Radix restores focus.
+  await page.addStyleTag({
+    content:
+      '[data-slot="dropdown-menu-content"][data-state="closed"] { animation-play-state: paused }',
+  })
+  await actions.click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveAttribute("data-state", "closed")
+  await openPageViews(page)
+  const current = page.getByRole("tab", { name: /^Installed/ })
+  await expect(current).toBeFocused()
+  await menu.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()))
+  await expect(menu).toHaveCount(0)
+  await expect(current).toBeFocused()
+  await choosePageView(page, "Add software")
+  await expect(page.getByPlaceholder(/What do you need/)).toBeVisible()
+})
+
 test("read-only accounts can read the software and are offered no package mutation", async ({
   page,
 }) => {
@@ -665,9 +697,12 @@ test("a row is one line, and its size is a figure in a column", async ({ page })
       .getByRole("cell")
       .nth(3),
   ).toHaveText("45.8 MB")
-  // Largest first re-orders the rows and moves nothing else.
+  // A retried click on Everything can scroll the toolbar out of the pane.
+  // Bring the sort button into view before measuring what sorting moves.
+  const sort = page.getByRole("button", { name: "By name" })
+  await sort.scrollIntoViewIfNeeded()
   const table = await page.locator("[data-slot='table-container']").boundingBox()
-  await page.getByRole("button", { name: "By name" }).click()
+  await sort.click()
   await expect(rows.first()).toContainText("linux-image")
   expect(await page.locator("[data-slot='table-container']").boundingBox()).toEqual(table)
 })
