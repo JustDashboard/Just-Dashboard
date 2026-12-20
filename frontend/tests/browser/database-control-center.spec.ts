@@ -608,6 +608,34 @@ test.describe("the control center", () => {
     expect(server.asked).not.toContain("GET /databases/inventory")
   })
 
+  test("a saved link keeps keyboard focus when the fleet groups its cards", async ({ page }) => {
+    const first = hold()
+    const server = await mockFleet(page)
+    server.answer("GET /databases/fleet", async () => {
+      await first.until
+    })
+    await page.goto("/databases")
+    const link = page.getByRole("status", { name: "Loading databases" }).getByRole("link", {
+      name: "Open shop",
+    })
+    await link.focus()
+    first.release()
+    await expect(card(page, "shop").getByRole("link", { name: "Open shop" })).toBeFocused()
+  })
+
+  test("a phone can retry the first health check beside its saved connections", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const server = await mockFleet(page)
+    server.answer("GET /databases/fleet", async () =>
+      refusal(500, "internal", "health check failed"),
+    )
+    await page.goto("/databases")
+    await expect(page.getByRole("link", { name: "Open shop", exact: true })).toBeInViewport()
+    await expect(page.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 1 })
+  })
+
   test("it waits in the shape it will have, says a failure with a way to ask again, and a failed poll takes nothing away", async ({
     page,
   }) => {
@@ -639,11 +667,18 @@ test.describe("the control center", () => {
     await risen(page)
     const waiting = (await identity(page).boundingBox())!
 
+    const shop = page.getByRole("link", { name: "Open shop", exact: true })
+    await shop.focus()
     answer = "failing"
     first.release()
     await expect(
       page.getByRole("alert").filter({ hasText: "the fleet could not be read" }),
     ).toBeVisible()
+    await expect(shop).toBeFocused()
+    await expect(shop).toHaveAttribute("href", "/databases/1")
+    await expect(shop).toContainText("Health unavailable")
+    await expect(page.getByRole("button", { name: "Actions for shop" })).toHaveCount(0)
+    await expect(loading).toHaveCount(0)
     // The page keeps its commands and says when it will ask by itself.
     await expect(page.getByRole("main").getByRole("link", { name: "Add a database" })).toBeVisible()
     await expect(page.getByText("It is asked again by itself every 30 seconds.")).toBeVisible()

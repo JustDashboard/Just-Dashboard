@@ -33,7 +33,9 @@ a smaller copy of the header in its order (state beside the name, the Open comma
 menu).
 
 While the fleet is first being read, the unfiltered control center shows saved connections as
-links marked *Checking…*. A return visit can reuse the last fleet reading for up to five minutes
+links marked *Checking…*. If the first check fails, the links stay available with *Health
+unavailable* and a retry. When the cards arrive, keyboard focus follows the same connection by ID.
+A return visit can reuse the last fleet reading for up to five minutes
 while it refreshes (`fleet/read.ts`). The control center draws each saved database as a card,
 shelved by where it runs, its engine or its
 environment (the table it could be laid across as, and its picture of what the databases feed, went

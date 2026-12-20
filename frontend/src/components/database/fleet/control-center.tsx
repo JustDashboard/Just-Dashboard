@@ -52,7 +52,7 @@ import { bytes, plural, relativeTime } from "@/lib/format"
 import type { DbFleetEntry } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import Link from "next/link"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 const GROUPINGS: { value: FleetGrouping; label: string }[] = [
   { value: "place", label: "Where it runs" },
@@ -141,6 +141,21 @@ export function ControlCenter() {
   const engineFilter = address.read("engine")
   const [query, setQuery] = useTypedParam("q")
   const { fleet, entries, backups, feeds, concernsOf, storedOf, topology, dumps } = data
+  // The first fleet response replaces the saved links with grouped cards.
+  // Follow a focused connection by ID even when its position changes.
+  const page = useRef<HTMLDivElement>(null)
+  const focused = useRef<number | null>(null)
+  const fleetReady = Boolean(fleet.data)
+  useLayoutEffect(() => {
+    if (!fleetReady) return
+    const id = focused.current
+    focused.current = null
+    if (id !== null && document.activeElement === document.body) {
+      page.current
+        ?.querySelector<HTMLAnchorElement>(`[data-card=database] a[href="${sectionHref(id)}"]`)
+        ?.focus()
+    }
+  }, [fleetReady])
   // A first scheduled run has started: the dumps the cards read are behind it.
   const refreshSummary = data.summary.refresh
   const refreshDumps = useCallback(() => {
@@ -258,43 +273,48 @@ export function ControlCenter() {
         {/* The page's commands stay through a failed read: adding a database
             does not need the fleet to have answered. */}
         <PageContext title="Databases" />
-        {opening(fleet.error ? "The databases could not be read" : "Reading the databases…")}
-        {fleet.error ? (
-          <ErrorState error={fleet.error} onRetry={fleet.refresh} retryable every="30 seconds" />
-        ) : (
-          <div role="status" aria-label="Loading databases" className="flex flex-col gap-8">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-3">
-              {saved.length > 0
-                ? saved.map((conn) => {
-                    const engine = engineFor(conn)
-                    return (
-                      <Link
-                        key={conn.id}
-                        href={sectionHref(conn.id)}
-                        aria-label={`Open ${conn.name}`}
-                        className="flex h-44 min-w-0 flex-col gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
-                      >
-                        <span className="flex min-w-0 items-center gap-3">
-                          <EngineMark engine={engine} />
-                          <span className="min-w-0">
-                            <span className="block truncate text-title font-semibold tracking-tight">
-                              {conn.name}
-                            </span>
-                            <span className="block truncate text-hint text-muted-foreground">
-                              {engine.label} · Checking…
-                            </span>
-                          </span>
+        {opening(fleet.error ? "Database health unavailable" : "Reading the databases…")}
+        {(!fleet.error || saved.length > 0) && (
+          <div
+            role={fleet.error ? "group" : "status"}
+            aria-label={fleet.error ? "Saved databases" : "Loading databases"}
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-3"
+          >
+            {saved.length > 0
+              ? saved.map((conn) => {
+                  const engine = engineFor(conn)
+                  return (
+                    <Link
+                      key={conn.id}
+                      href={sectionHref(conn.id)}
+                      onFocus={() => {
+                        focused.current = conn.id
+                      }}
+                      onBlur={() => {
+                        focused.current = null
+                      }}
+                      aria-label={`Open ${conn.name}`}
+                      className="flex min-w-0 items-center gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                    >
+                      <EngineMark engine={engine} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-title font-semibold tracking-tight">
+                          {conn.name}
                         </span>
-                        <Skeleton className="h-8 w-2/3" />
-                        <Skeleton className="h-4 w-1/2" />
-                      </Link>
-                    )
-                  })
-                : [0, 1, 2, 3, 4, 5].map((card) => (
-                    <Skeleton key={card} className="h-44 rounded-xl" />
-                  ))}
-            </div>
+                        <span className="block truncate text-hint text-muted-foreground">
+                          {engine.label} · {fleet.error ? "Health unavailable" : "Checking…"}
+                        </span>
+                      </span>
+                    </Link>
+                  )
+                })
+              : [0, 1, 2, 3, 4, 5].map((card) => (
+                  <Skeleton key={card} className="h-44 rounded-xl" />
+                ))}
           </div>
+        )}
+        {fleet.error && (
+          <ErrorState error={fleet.error} onRetry={fleet.refresh} retryable every="30 seconds" />
         )}
         {dialogs}
       </Page>
@@ -397,7 +417,7 @@ export function ControlCenter() {
     .filter(Boolean)
 
   return (
-    <Page rise>
+    <Page rise ref={page}>
       {/* The commands are at the identity line's end, beside the verdict. */}
       <PageContext title="Databases" />
 

@@ -18,7 +18,8 @@ the object pickers in its workbenches still serve different tasks and stay in pl
 
 A saved connection already identifies a page the reader can open while the fleet checks the
 servers. The unfiltered control center shows these links with *Checking…* until the first fleet
-answer. Counts, health, grouping and management actions need that answer. Filtered views wait
+answer. A failed check leaves those links usable alongside the retry. Counts, health, grouping
+and management actions need a successful answer. Filtered views wait
 for it too, since only the live reading can identify the container or the engine behind a driver.
 
 The Databases control center took it in 0.7.1, at the operator's request, because it had no
