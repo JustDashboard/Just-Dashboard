@@ -2203,7 +2203,7 @@ test("on a phone a unit's lines start at the pane's edge and its controls stay i
   // The switches for how the lines are drawn are one menu, so the level chips
   // keep their room, and Wrap — what a narrow pane needs — is in it.
   await expect(sheet.getByRole("button", { name: "Wrap" })).toBeHidden()
-  await sheet.getByRole("button", { name: "View" }).click()
+  await sheet.getByRole("button", { name: "View", exact: true }).click()
   await expect(page.getByRole("menuitemcheckbox", { name: "Wrap" })).toBeVisible()
   await page.keyboard.press("Escape")
   const modes = sheet.getByRole("navigation", { name: "Log mode" })

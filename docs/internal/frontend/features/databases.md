@@ -15,7 +15,12 @@ Routes: `/databases`, `/databases/map`, `/databases/new`, `/databases/[id]` (+ `
 Every page under `/databases/[id]` opens on the database's header, as a project's pages open on the
 project's (`shell/database-header.tsx`, drawn by `shell/database-shell.tsx`): the engine's mark, the
 name as the switcher, whether it answers, one line of facts, *Open data* as its one command, Connect
-and the verb menu. The exceptions are decided in one place (`shell/header-rule.ts`): Data, Query,
+and the verb menu. On a phone the commands share the name's row. From `sm` up they sit
+below the facts when the header has less than 42rem of space and at the end of the header
+otherwise. At a 768px window the sidebar is in a drawer, leaving room for the commands at
+the end (`database-shell.spec.ts`).
+
+The exceptions are decided in one place (`shell/header-rule.ts`): Data, Query,
 Schema and the Diagram carry that line as their own frame's head, and the page of one item (a
 statement, a table, a session, an account) keeps a one-line strip over the item's own identity line:
 a smaller copy of the header in its order (state beside the name, the Open command, Connect and the

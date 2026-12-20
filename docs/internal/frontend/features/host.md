@@ -830,8 +830,11 @@ copy, its description, who it runs as, whether it starts on boot, uptime ticking
 link to that process's page and its tasks, and at the end its state and its exposure score in its
 tone, opening Limits and security) under Start/Restart/Stop and a menu of reload, clear failed,
 freeze or thaw, enable/disable, mask or unmask, reload unit files when this one changed on disk, its
-main process, its unit file and copy; then the views as the view strip, `?tab=` in the address
-— **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
+main process, its unit file and copy. A side list or compact picker selects the view stored
+in `?tab=`. On a phone, **View: Journal** switches unit views. The separate **View** menu
+inside Journal holds the log display options, including **Wrap**.
+
+The unit views are **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
 disk with Reload unit files, a frozen cgroup, a skipped condition and memory at its ceiling as
 Notices; four live readings over the unit's recent windows, or its last run's counters; *Where it
 runs*, the process page's two lists (`Neighbours`, `components/neighbours.tsx`): what starts it — a
