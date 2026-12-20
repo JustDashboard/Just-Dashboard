@@ -80,6 +80,31 @@ it is HighlightText. Normal colours are untouched. `components/chosen-forced.tes
 site's Settings parts (`proxy/site-settings.tsx`, whose count takes HighlightText there too) and the
 log window's presets (`logs/time-window.tsx`), each with its own case in `forced-colours.spec.ts`.
 
+## Page views
+
+For three or more addressable views of the same resource, set `pageViews` on `Tabs`
+(or the root-owning form of `ViewTabs`). Put `ViewTabList` first and `TabsContent` panels
+beside it. See the package detail in `components/packages/package-page.tsx`. Keep a pair inline
+and keep dedicated editors, document strips and log modes in their existing tool context.
+
+`usePageViewLayout` measures the width available to the controls and body. At 1024px they
+share it as a 176px vertical list, a 24px gap and at least 824px for the view. The enclosing
+page can grow to 1640px including gutters. Below that inner threshold one View button opens
+the same named list with all permitted views. The active name, count and attention dot stay
+visible when closed. `PageViewContext` carries this decision only as far as the next tabs
+root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
+
+Up and Down move focus. Home and End reach the ends. Enter or Space activates the choice.
+Escape dismisses the picker and restores its button. An active view has a filled face, and
+keyboard focus has its own ring. Keep disabled choices, counts and unsaved changes accessible.
+The existing page handler still owns the URL, draft checks and lifetime of each panel.
+
+Use `pageViews="focus"` for Docker and GitHub details with full-height tools.
+`DETAIL_FRAME` and `DETAIL_HEAD` keep the identity aligned with the list. `READING`
+and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
+gives the tool the whole width without changing the URL or unmounting the panel. Verify
+the geometry, keyboard behavior and panel lifetime in `page-views.spec.ts`.
+
 ## ViewTabs
 
 With `CompactViews` enabled, a page-size `ViewTabList` with more than five choices shows its first
@@ -90,7 +115,7 @@ keeps Overview, Logs, Configuration and Shell when available. Smaller pane strip
 The strip of a page's views, on Radix Tabs: the arrow keys move along it, Home and End reach its
 ends, the focus roves, and each tab names the panel it shows.
 
-**Anatomy.** A strip with a bottom hairline. Each tab is the label at the body size (14px), medium,
+**Inline anatomy.** A strip with a bottom hairline. Each tab is the label at the body size (14px), medium,
 the muted ink at rest and the foreground on a control face when chosen. A count sits after the label
 (`ChipCount`) and a dot marks a view that wants a look. A `trailing` slot at the right end holds a
 search or a verb, outside the tab list.
@@ -130,7 +155,7 @@ the muted ink, a count in `--faint`. Hover: the `--accent` face and the foregrou
 inset in the tab so the scrolling strip cannot clip it, 2px clear of the face. Disabled: `--faint`, no
 hover.
 
-**The phone.** The strip never wraps. When the views run past the edge it scrolls sideways with no
+**Inline controls on a phone.** The strip never wraps. When the views run past the edge it scrolls sideways with no
 scrollbar, and the edge they run under is shaded (a mask on the list, 32px), so the cut tab reads as
 more rather than as a word cut short. The chosen tab is scrolled into view, clear of the shade, when
 the strip mounts and whenever the view changes, so a `?tab=` link to the fifth view opens with it on

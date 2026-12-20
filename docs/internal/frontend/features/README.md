@@ -44,8 +44,11 @@ one place.
 Query parameters that trigger a one-time terminal/file context are consumed
 so refresh does not repeat an action.
 
-Files supports `entry=` alongside a parent `path=` to open a file's inspector without trying to
-list a regular file as a directory. A container's Configuration tab (`docker/container-configuration.tsx`)
+[Files](workspace.md#files) accepts `entry=` alongside the parent `path=` to select a file in
+its folder. The inspector shows the selection inline when enabled and space permits. In a narrow
+workspace, open Details from the strip or the bar at the foot.
+
+A container's Configuration tab (`docker/container-configuration.tsx`)
 is Settings, Inspect and, for an administrator on a standalone container, Edit: the manual
 specification, which preserves reviewed credentials and mounts, previews the compose equivalent and
 confirms replacement. `?tab=inspect` opens Inspect there. Compose containers show their service's block

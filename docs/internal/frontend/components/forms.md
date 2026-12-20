@@ -333,7 +333,7 @@ restarts* on the save bar (`SettingApplies` `"restart"`).
 staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
 *Review…* rather than *Save*, because what it sends is read as the server's statements first.
 sshd's Settings (`security/ssh-settings.tsx`, 13 Dec 2026) are the second case: the form stands at
-the column's left edge with an index of its sections beside it (`SettingsIndex`), so the provider
+the column's left edge with a Jump to menu above the fields (`SettingsIndex`), so the provider
 inside its `SettingsColumn` is `inline`; centred on the content area, the bar stood to the right of
 the fields it saves. An inline bar still joins the bottom stack, so the view's scroller keeps room
 for it at its foot as it does for any bar there (`VIEW_SCROLL`'s `scroll-padding-bottom` over

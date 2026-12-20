@@ -5,11 +5,18 @@ the files that own it and the specs that check it.
 
 ## `/network/*`
 
-An individual Network item gets the full width at every breakpoint. All eleven detail routes use
-`DetailPage` with a back link and their own views. The list owns search, order and filtering.
-Previous and next buttons and Alt+↑/↓ no longer switch items. The Tools workbench still has its tool
-picker. `tests/browser/network-detail.ts` checks the space between the gutters, keyboard behavior
-and the parent link from the Network browser specs.
+All eleven detail routes use `DetailPage`. The back link returns to the list, which owns search,
+order and filtering. Previous and next buttons and Alt+↑/↓ no longer switch items. The Tools
+workbench still has its tool picker. `tests/browser/network-detail.ts` checks the space between
+the gutters, keyboard behavior and the parent link.
+
+DNS, Socket history, Protection, Routing, Traffic and VPN use the shared
+[page views](../components/tabs-chips-segments.md#page-views). So do the detail pages for a DNS
+engine, device, egress group, saved run, live tunnel and peer. The identity spans the page above
+the controls and content. When the space inside the gutters reaches 1024px, a 176px list sits
+24px to the left of the content. Below that width, the **View** button opens the same choices
+above the content. Settings start at the same edge as the readings and stop at 48rem. The two
+views of a removed tunnel, packet capture, network namespace or remote address stay inline.
 
 Eighteen reporting pages: topology/overview, interfaces/namespaces, IPv4/IPv6 routes and policy
 rules, monitored egress groups, firewall, gateway/NAT, protections/blocklists,
@@ -161,8 +168,8 @@ none has a `StatGrid`:
   is one line and the chosen one is read out under the table; the totals of the rows shown are the
   table's foot, native counters and kernel payload apart; the day's twenty-four hours are a strip
   that reads one hour on a fixed line. Sampling policy is a sheet, Erase is in the menu, and the
-  kernel observer keeps its own reviewed activation. Directly under the line it is three views in the
-  address (`?tab=`, `flows/views.ts`), and the reading lines open each: the day's socket hours with
+  kernel observer keeps its own reviewed activation. The reading lines open the three views
+  named in the address (`?tab=`, `flows/views.ts`), covering the day's socket hours with
   its recorded hours (the default), the kernel observer, and the latest sample with the measurement
   boundaries.
 
@@ -457,7 +464,9 @@ The changed-file gate also runs the design-system checks. `tests/browser/network
 that is not a table, no sideways scroll on a phone — the redirects, the overview's topology and
 findings, a device page's guards, the create forms' bodies, the routing decision and a peer's QR
 code; `JD_NETWORK_SHOTS` writes review screenshots at 390 and 1440. `network-device-page.spec.ts`
-holds the Interfaces list and a device's page to what their overhaul promised, at 1280 and 390: one
-height for every card and row, the opening line in one place loading and loaded, the old `?device=`
-address landing on the page, every verb's request, the return to the filtered list and the limits
-on read-only accounts.
+covers the Interfaces list and device details at 390, 1280 and 1440px. It checks that cards and
+rows keep a consistent height and the opening line stays in place while loading. It also checks the
+old `?device=` links, each verb's request, the return to the filtered list and read-only access.
+`network-dns.spec.ts` also checks that the upstream rows fit a 390px
+screen. `network-dns-engine.spec.ts` checks the panel's position and width before and after the
+first read.

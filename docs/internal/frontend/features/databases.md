@@ -204,7 +204,14 @@ list of Performance draws a bar per row: a share is a figure in its own column, 
 footnote said is a fact on its title line (`ops/performance-words.tsx`);
 `tests/browser/database-performance.spec.ts`.
 
-Data, Query, Schema and Diagram are four workbenches under one head
+Data, Query, Schema and Diagram use the full width and height of the sheet. `SectionFrame`
+(`components/database/kit/section.tsx`) gives the workbenches in `HEADED` (`shell/header-rule.ts`)
+`Page fill="workspace"`, so a wide editor, grid or diagram can use the space beyond the 1440px
+reading measure. Database Assistant and Logs keep the database header and its gutters.
+`tests/browser/database-shell.spec.ts` checks the workbenches at 1920px, including Redis Data
+and MongoDB Query.
+
+The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,
 `RailFind`, `RailGroupHead`, `RailRow`, `RailSkeleton`, `RailNoMatch`), one side column
 (`WorkbenchSide`, 256px opening width on every workbench), one open-object strip (`ObjectHead`),
