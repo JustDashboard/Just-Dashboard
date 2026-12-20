@@ -258,7 +258,8 @@ type Repo struct {
 	Languages []Language `json:"languages,omitempty"`
 }
 
-// Discover walks the configured roots looking for working trees.
+// CheckoutPaths walks the configured roots without starting git. Backup
+// coverage needs the paths, not a status and language scan of each checkout.
 //
 // It stops descending once it finds one — a repository's own subdirectories
 // are not separate repositories — and skips the directories that make a naive
@@ -270,7 +271,7 @@ type Repo struct {
 // `.worktrees/<task>`, `.claude/worktrees/<task>` — so every checkout found
 // also contributes the linked worktrees its repository records
 // (attachedWorktrees), wherever under the roots they are.
-func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
+func (s *Service) CheckoutPaths(ctx context.Context) ([]string, error) {
 	if !s.Available() {
 		return nil, ErrNotInstalled
 	}
@@ -290,7 +291,11 @@ func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
 		const maxDepth = 5
 		rootDepth := strings.Count(root, string(os.PathSeparator))
 		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-			if err != nil || ctx.Err() != nil {
+			if ctx.Err() != nil {
+				// Returning nil would descend even into the directories we skip below.
+				return filepath.SkipAll
+			}
+			if err != nil {
 				return nil // an unreadable subtree is skipped, not fatal
 			}
 			if !d.IsDir() {
@@ -315,17 +320,26 @@ func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
 			}
 			return nil
 		})
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
 	// A worktree the walk also reached under another spelling of the same
 	// directory (a symlinked root) is the same checkout, so the linked ones
 	// are compared by their resolved paths.
 	resolved := map[string]bool{}
 	for _, repo := range found {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if real, err := filepath.EvalSymlinks(repo); err == nil {
 			resolved[real] = true
 		}
 	}
-	for _, repo := range append([]string(nil), found...) {
+	for _, repo := range found {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		for _, linked := range attachedWorktrees(repo) {
 			real, err := filepath.EvalSymlinks(linked)
 			if err != nil || resolved[real] || !s.within(real) {
@@ -336,7 +350,15 @@ func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
 		}
 	}
 	sort.Strings(found)
+	return found, nil
+}
 
+// Discover adds the Git page's readings to each checkout.
+func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
+	found, err := s.CheckoutPaths(ctx)
+	if err != nil {
+		return nil, err
+	}
 	// A summary uses several git invocations, and a server with thirty
 	// checkouts was spending two seconds answering a list that polls. Four at
 	// a time keeps the total under the poll interval without turning a
@@ -345,18 +367,27 @@ func (s *Service) Discover(ctx context.Context) ([]Repo, error) {
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
 	for i, path := range found {
-		wg.Add(1)
-		go func(i int, path string) {
-			defer wg.Done()
-			sem <- struct{}{}
+		select {
+		case <-ctx.Done():
+			wg.Wait()
+			return nil, ctx.Err()
+		case sem <- struct{}{}:
+		}
+		wg.Go(func() {
 			defer func() { <-sem }()
+			if ctx.Err() != nil {
+				return
+			}
 			if r, err := s.Summary(ctx, path); err == nil {
 				r.Languages = s.Languages(ctx, path, r.Head)
 				repos[i] = r
 			}
-		}(i, path)
+		})
 	}
 	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	out := make([]Repo, 0, len(repos))
 	for _, r := range repos {
 		if r != nil {

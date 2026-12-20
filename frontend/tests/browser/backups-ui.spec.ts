@@ -186,6 +186,11 @@ test("the page draws no wiring picture, and the coverage narrows to a kind by it
 })
 
 test("each job is its products, its outcome, its destination and its runs", async ({ page }) => {
+  const history: string[] = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
+    if (/^\/api\/v1\/backups\/(runs\/recent|\d+\/runs)$/.test(path)) history.push(path)
+  })
   await page.goto("/backups")
   const cards = jobCards(page)
   // Worst first: the failing job leads.
@@ -195,6 +200,7 @@ test("each job is its products, its outcome, its destination and its runs", asyn
   await expect(cards.first().locator('img[src="/logos/postgresql.svg"]')).toBeAttached()
   await expect(cards.first().getByRole("img", { name: "Last 14 runs: 2 failed" })).toBeVisible()
 
+  expect(history).toEqual(["/api/v1/backups/runs/recent"])
   const nginx = cards.filter({ hasText: "Nginx configuration" })
   await expect(nginx.locator('img[src="/logos/nginx.svg"]')).toBeVisible()
   await expect(nginx).toContainText("backed up")
@@ -225,14 +231,22 @@ test("a job taking a backup is lit on its card and said on the identity line", a
 test("the cover is read in words in the Coverage head, which holds still while it is read", async ({
   page,
 }) => {
-  // At each width this deliberately waits for Hold's four-second escape
-  // hatch. Start that wait after hydration has mounted the panel.
-  test.slow()
+  // The default two dumps are both Postgres. Include Redis so the mark
+  // changes from one fallback tile to two distinct products.
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({
+      json: jobs.map((job) => (job.id === 2 ? { ...job, databaseDumps: [1, 2, 3] } : job)),
+    }),
+  )
+  // The jobs and coverage head can be read before either enrichment lands.
   let gate: Promise<void> = Promise.resolve()
-  await page.route("**/api/v1/backups/resources", async (route) => {
-    await gate
-    return route.fallback()
-  })
+  await page.route(
+    /\/api\/v1\/(backups\/resources|docker\/containers\/)(?:\?.*)?$/,
+    async (route) => {
+      await gate
+      return route.fallback()
+    },
+  )
   for (const width of [1440, 390]) {
     let release!: () => void
     gate = new Promise<void>((resolve) => {
@@ -242,10 +256,15 @@ test("the cover is read in words in the Coverage head, which holds still while i
     await page.goto("/backups")
     const head = page.locator("#coverage [data-slot=panel-header]")
     await expect(head).toBeAttached()
-    await expect(head).toBeVisible({ timeout: 10000 })
+    await expect(jobCards(page).first()).toBeVisible({ timeout: 3000 })
+    await expect(jobCards(page).first()).toContainText("Databases nightly")
+    await expect(head).toBeVisible()
     await risen(page)
     await page.evaluate(() => document.fonts.ready)
     const before = await head.boundingBox()
+    const card = jobCards(page).first()
+    const title = card.getByRole("link", { name: "Databases nightly", exact: true })
+    const titleBefore = (await title.boundingBox())!
     release()
     const count = head.locator("[data-slot=panel-count]")
     // No bar that grows (BarReading is retiring): the reading is the head's
@@ -255,6 +274,12 @@ test("the cover is read in words in the Coverage head, which holds still while i
     await expect(page.locator("#coverage [class*=meter-track]")).toHaveCount(0)
     await risen(page)
     expect(await head.boundingBox(), `the head at ${width}`).toEqual(before)
+    await expect(card.locator('img[src="/logos/postgresql.svg"]')).toBeVisible()
+    const redis = card.locator('img[src="/logos/redis.svg"]')
+    await expect(redis).toBeVisible()
+    const second = (await redis.boundingBox())!
+    expect(second.x + second.width).toBeLessThan(titleBefore.x)
+    expect((await title.boundingBox())!.x, `the job name at ${width}`).toBe(titleBefore.x)
   }
 })
 

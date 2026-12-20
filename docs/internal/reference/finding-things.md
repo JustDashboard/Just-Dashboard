@@ -359,7 +359,7 @@ Read [`../security/invariants.md`](../security/invariants.md) before changing an
 | Go test support | `testdata/` in a package; `backend/internal/store/storetest/`, `backend/internal/auth/passkeytest/`, `backend/internal/proxysvc/acmetest/` | [`overview.md`](../overview.md) |
 | Browser fixtures | `frontend/tests/browser/*-fixture.ts`, `frontend/tests/browser/fixtures/` | [`overview.md`](../overview.md) |
 | Design-system lint | `frontend/eslint-rules/design-system.mjs`, turned on in `frontend/eslint.config.mjs`; `design-system.spec.ts` checks the rendered pages | [`standard.md`](../frontend/standard.md), [`design-system.md`](../frontend/design-system.md) |
-| Shell and navigation | `components/shell/app-sidebar.tsx`, `components/shell/nav.ts`, `components/shell/command-palette.tsx`, `app/layout.tsx` | [`../frontend/shell.md`](../frontend/shell.md) |
+| Shell and navigation | `components/shell/app-sidebar.tsx`, `components/shell/nav.ts`, `components/shell/command-palette.tsx`, `components/command-search/palette.tsx`, `app/layout.tsx` | [`../frontend/shell.md`](../frontend/shell.md) |
 | Polling and sockets | `hooks/use-poll.ts`, `hooks/use-socket.ts`, `lib/api.ts` | [`../frontend/patterns/data-flow.md`](../frontend/patterns/data-flow.md) |
 
 ## Keeping this page true

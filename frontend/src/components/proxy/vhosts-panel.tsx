@@ -233,21 +233,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
   // In the URL so a deployment finding can link straight at the site serving
   // its hostname, and so the browser's back button restores the selection.
   const [requested, setRequested] = useQuerySelection("site")
-  // `?q=` is a search another page asks for: a deployment's domain, a
-  // certificate's name. It is taken into the list's own search, with the chip
-  // let go so the answer is not hidden under it, and then off the address,
-  // so typing over it is not undone by a reload.
-  const asked = useSearchParams().get("q")
-  const search = useEffectEvent((text: string) => {
-    setFilter(text)
-    setChip("all")
-    const url = new URL(window.location.href)
-    url.searchParams.delete("q")
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
-  })
-  useEffect(() => {
-    if (asked !== null) search(asked)
-  }, [asked])
+  useRequestedFilter(setFilter, setChip)
   const { data, error, loading, refresh } = useProxyRead("vhosts")
   // Readings other parts of the proxy own. Each draws nothing where its
   // endpoint does not answer — no certificates readable, no health check or
@@ -1774,4 +1760,22 @@ export function SiteFileVerbs({
     onOverride: noop,
   }).filter((v) => keys.includes(v.key))
   return <VerbBar verbs={verbs.map((v) => ({ ...v, inline: true }))} className="ml-auto" />
+}
+
+/** Adopt a search or the overview's failed routes once, then let the reader change it. */
+function useRequestedFilter(setFilter: (text: string) => void, setChip: (chip: SiteChip) => void) {
+  const params = useSearchParams()
+  const asked = params.get("q")
+  const down = params.get("chip") === "down"
+  const search = useEffectEvent(() => {
+    setFilter(asked ?? "")
+    setChip(down ? "down" : "all")
+    const url = new URL(window.location.href)
+    url.searchParams.delete("q")
+    if (down) url.searchParams.delete("chip")
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
+  })
+  useEffect(() => {
+    if (asked !== null || down) search()
+  }, [asked, down])
 }

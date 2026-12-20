@@ -147,7 +147,7 @@ test("a site's card draws no arrow, and its readings stand in columns down the l
   ).toContainText("static files")
 })
 
-test("the sites wait for the upstream check, land in their order, and hold still while the hour is read", async ({
+test("sites appear before the upstream check and hold still as their health and traffic arrive", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -165,20 +165,24 @@ test("the sites wait for the upstream check, land in their order, and hold still
     return route.fallback()
   })
   await page.goto("/proxy")
-  // The sites have landed, and the cards wait as their ghosts, as many as
-  // they will be, rather than land in one order and change places when the
-  // check says which fail.
-  const list = page.locator("[data-slot=choice-list-skeleton]").first()
-  await expect(list).toBeVisible()
-  await expect(sites(page)).toHaveCount(0)
+  const cards = sites(page)
+  const api = cards.filter({ hasText: "api.example.com" })
+  await expect(cards).toHaveCount(8, { timeout: 3000 })
+  await expect(api.locator("[data-site-reading=state]")).toContainText("Checking")
+  await expect(cards.filter({ hasText: "downloads.example.com" })).toContainText("static files")
   await risen(page)
-  const ghostRows = await list.evaluate((el) =>
-    Array.from(el.children).map((row) => {
-      const box = row.getBoundingClientRect()
-      return [Math.round(box.y), Math.round(box.height)]
-    }),
-  )
-  expect(ghostRows).toHaveLength(8)
+  const boxes = () =>
+    cards.evaluateAll((all) =>
+      all.map((card) => {
+        const box = card.getBoundingClientRect()
+        return [
+          card.querySelector("a")?.getAttribute("href"),
+          Math.round(box.y),
+          Math.round(box.height),
+        ]
+      }),
+    )
+  const before = await boxes()
   const certificatesBefore = (await section(page, "Certificates").boundingBox())!
   // The head holds its verb from the first frame, ready to press (it joins
   // the check under way), so its count does not step aside when it lands.
@@ -188,20 +192,13 @@ test("the sites wait for the upstream check, land in their order, and hold still
   const headBefore = (await head.boundingBox())!
 
   releaseCheck()
-  const cards = sites(page)
-  await expect(cards).toHaveCount(8)
-  // The first card drawn is the one that fails: no card moved to get there.
-  await expect(cards.nth(0).locator("[data-site-reading=state]")).toContainText("Not answering")
+  await expect(api.locator("[data-site-reading=state]")).toContainText("Not answering")
+  await expect(
+    page.getByRole("link", { name: /show sites with an upstream down/ }),
+  ).toHaveAttribute("href", "/proxy/sites?chip=down")
   await risen(page)
-  const boxes = () =>
-    cards.evaluateAll((all) =>
-      all.map((card) => {
-        const box = card.getBoundingClientRect()
-        return [Math.round(box.y), Math.round(box.height)]
-      }),
-    )
   const landed = await boxes()
-  expect(landed).toEqual(ghostRows)
+  expect(landed).toEqual(before)
   await expect(verb).toBeEnabled()
   expect((await head.boundingBox())!.x).toBe(headBefore.x)
   expect((await section(page, "Certificates").boundingBox())!.y).toBe(certificatesBefore.y)
@@ -211,6 +208,11 @@ test("the sites wait for the upstream check, land in their order, and hold still
   await risen(page)
   expect(await boxes()).toEqual(landed)
   expect((await section(page, "Certificates").boundingBox())!.y).toBe(certificatesBefore.y)
+  await page.getByRole("link", { name: /show sites with an upstream down/ }).click()
+  await expect(page.getByRole("button", { name: /Upstream down/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
 })
 
 test("Check upstreams stays where it is when a later check fails, and is gone where none answered", async ({
@@ -252,6 +254,7 @@ test("Check upstreams stays where it is when a later check fails, and is gone wh
   await page.reload()
   await expect(sites(page)).toHaveCount(8, { timeout: 15_000 })
   await expect(verb).toHaveCount(0)
+  await expect(sites(page).filter({ hasText: "api.example.com" })).toContainText("Unknown")
 })
 
 test("pressing Check upstreams keeps the button's width and the count beside it", async ({
@@ -291,7 +294,7 @@ test("a check that does not answer in time does not keep the sites from the page
   await mockOverview(page)
   await page.route("**/api/v1/proxy/upstreams", () => new Promise<void>(() => {}))
   await page.goto("/proxy")
-  // Drawn in the Sites page's order once the wait is over, the check unread.
+  // A live check can stay out indefinitely without hiding known sites.
   await expect(sites(page)).toHaveCount(8, { timeout: 15_000 })
 })
 

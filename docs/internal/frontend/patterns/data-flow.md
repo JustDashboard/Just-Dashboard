@@ -261,17 +261,23 @@ are dated evidence, not proof of current attachment ownership.
   was given it: another account signing in forgets every kept answer and reads again for whatever is on
   screen (`forgetSharedPolls`), and signing out keeps none past the page that is reading it, without
   asking the server anything more (`releaseSharedPolls`); both sit beside `forgetWorkingState` in
-  `use-auth.tsx`. Keyed
-  today: `/assistant` (`useAssistantSettings`, nine readers), `/deploy/traffic` (the Overview, the fleet,
-  a project's readings and the request records), `/system/host` (the three one-time readers; the metrics
-  stream seeds its own store) and `/jobs` (the certificates page and `RecentJobs`, which was a hand-written
-  interval). A read is worth a key when more than one mounted component makes it, or when coming back to
-  its page should not start from a skeleton; a poll without one is its own, as before.
+  `use-auth.tsx`. Shared reads include `/assistant`, `/deploy/traffic`, `/jobs`, the folder colours and
+  roots in `/files/places`, the job cards' `/backups/runs/recent` and the Overview's lower inventories.
+  A summary query like `/docker/containers/?view=summary` has a different key from the full listing.
+  Host identity comes from `useHost()` in the metrics store. Its bootstrap can publish the host while
+  the first sample is pending and leaves a newer socket reading alone. A read is worth a key when
+  more than one mounted component makes it, or when coming back to its page should not start from a skeleton; a poll without one is its own, as before.
   Live Processes treats its search and filters as resource identity, and ranking/row-count
   changes as refreshes of that inventory. Automatic focus therefore keeps the table and scroll
   mounted while fetching its new ranking; response-local focus metadata keeps the footer truthful
   during that read. `components/procs/inspection-order.ts` holds row order during pointer or focus
   inspection across the Processes lists without freezing values or retaining exited processes.
+  Services and Live Processes use `useBreakpoint("xl")` to mount one layout. On lists over 40 rows,
+  React can paint the first 20 before finishing the rest. The full result determines matches,
+  ordering, counts and meter scales from the start. Subsequent readings keep the list mounted.
+  The names and primary controls stay in the document for search, keyboard traversal and place restoration.
+  `procs/use-row-actions.ts` mounts heavier controls near the viewport or on focus and keeps a
+  focused row's controls mounted so a menu can return focus even after a scroll.
 - Database activity (`components/database/home/use-samples.ts`) reads retained snapshots from
   `GET /databases/{id}/stats/history` every 30 seconds, independently of the live snapshot read.
   The selected 1h, 6h, 24h or 7d range is view state per connection; the samples live in the backend

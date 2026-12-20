@@ -12,6 +12,12 @@ Routes: `/databases`, `/databases/map`, `/databases/new`, `/databases/[id]` (+ `
 `/settings/resources`, `/settings/pooling`, `/settings/parameters`, `/settings/extensions`,
 `/settings/version`, `/settings/danger`)
 
+On a direct visit the section reads the saved connections and driver catalogue while
+`shell/database-context.tsx` requests the summary for the exact positive numeric ID. A summary
+alone never opens a page. The saved row supplies the connection and its protection setting.
+The provider waits for the catalogue and summary to settle before mounting the engine's views,
+and offers Retry if the summary has a different ID or driver.
+
 Every page under `/databases/[id]` opens on the database's header, as a project's pages open on the
 project's (`shell/database-header.tsx`, drawn by `shell/database-shell.tsx`): the engine's mark, the
 name as the switcher, whether it answers, one line of facts, *Open data* as its one command, Connect
@@ -21,7 +27,10 @@ statement, a table, a session, an account) keeps a one-line strip over the item'
 a smaller copy of the header in its order (state beside the name, the Open command, Connect and the
 menu).
 
-The control center draws every saved database as a card, shelved by where it runs, its engine or its
+While the fleet is first being read, the unfiltered control center shows saved connections as
+links marked *Checking…*. A return visit can reuse the last fleet reading for up to five minutes
+while it refreshes (`fleet/read.ts`). The control center draws each saved database as a card,
+shelved by where it runs, its engine or its
 environment (the table it could be laid across as, and its picture of what the databases feed, went
 in 0.8.6). The map (`/databases/map`) is the server map's canvas with one diagram for each database
 — what reads it, the database, the container it runs in, the volume that keeps it and the backups

@@ -51,7 +51,7 @@ import { FieldValue } from "@/components/logs/field-value"
 import { buildRows, columnWidthFor, eventColumnFor, type Row } from "@/components/logs/logs-model"
 import { LOG_TIMES, TIME_WIDTH, formatLogTime, setLogView, useLogView } from "@/lib/log/view"
 import type { LogTime } from "@/lib/log/view"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost } from "@/hooks/use-metrics"
 import type { LogFilterState } from "@/components/logs/types"
 import { PaneFooter } from "@/components/panel"
 import { Tag } from "@/components/tag"
@@ -212,7 +212,7 @@ export function LogConsole({
   )
   const [folds, setFolds] = useState<ReadonlySet<number>>(() => new Set())
   const { wrap, time, highlight, dedupe } = useLogView()
-  const hostname = useMetrics().host?.hostname
+  const hostname = useHost()?.hostname
   const showTime = time !== "off"
 
   const toBottom = useCallback(() => {

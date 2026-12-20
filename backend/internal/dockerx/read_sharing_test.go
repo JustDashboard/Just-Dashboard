@@ -121,3 +121,178 @@ func TestContainerViewersShareCollectionAndReleaseIt(t *testing.T) {
 		t.Fatal("replacement stream replayed a previous visit")
 	}
 }
+
+func TestInventorySharesOnlyOverlappingDisplayReads(t *testing.T) {
+	var lists, inspections atomic.Int32
+	entered, hold := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	defer release()
+	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.47/containers/json":
+			lists.Add(1)
+			fmt.Fprint(w, `[{"Id":"db","Names":["/db"],"Image":"postgres:16","State":"running"}]`)
+		case "/v1.47/containers/db/json":
+			if inspections.Add(1) == 1 {
+				close(entered)
+				select {
+				case <-hold:
+				case <-r.Context().Done():
+					return
+				}
+			}
+			fmt.Fprint(w, `{"Id":"db","Config":{},"State":{"Health":{"Status":"healthy"}},"HostConfig":{}}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	ctx := cacheTestContext(t)
+	first, cancel := context.WithCancel(ctx)
+	defer cancel()
+	left := make(chan error, 1)
+	go func() { _, err := c.ListContainers(c.WithInventorySnapshot(first), true); left <- err }()
+	awaitCacheSignal(t, entered)
+	other := make(chan []Container, 1)
+	go func() {
+		list, err := c.sharedInventory(ctx)
+		if err != nil {
+			t.Errorf("feed: %v", err)
+		}
+		other <- list
+	}()
+	for {
+		c.inventoryMu.Lock()
+		joined := c.inventory != nil && c.inventory.readers == 2
+		c.inventoryMu.Unlock()
+		if joined {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("second display reader did not join")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if err := <-left; err != context.Canceled {
+		t.Fatalf("leaving reader: %v", err)
+	}
+	// A mutation precondition must run independently even during an inventory.
+	if _, err := c.ListContainers(ctx, true); err != nil || lists.Load() != 2 || inspections.Load() != 2 {
+		t.Fatalf("fresh read: err=%v lists=%d inspections=%d", err, lists.Load(), inspections.Load())
+	}
+	release()
+	if got := <-other; len(got) != 1 || got[0].Health != "healthy" {
+		t.Fatalf("feed lost the shared result: %+v", got)
+	}
+	if _, err := c.ListContainers(c.WithInventorySnapshot(ctx), true); err != nil || lists.Load() != 3 || inspections.Load() != 3 {
+		t.Fatalf("later visitor: err=%v lists=%d inspections=%d", err, lists.Load(), inspections.Load())
+	}
+}
+
+func TestBackupVolumeUsersShareTheStackInventoryWithoutDiskUsage(t *testing.T) {
+	var lists, inspections atomic.Int32
+	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.47/volumes":
+			fmt.Fprint(w, `{"Volumes":[{"Name":"data","Driver":"local","Mountpoint":"/var/lib/docker/volumes/data/_data"}]}`)
+		case "/v1.47/containers/json":
+			lists.Add(1)
+			fmt.Fprint(w, `[{"Id":"db","Names":["/db"],"State":"running","Image":"postgres:16","Labels":{"com.docker.compose.project":"shop"},"Mounts":[{"Type":"volume","Name":"data","Destination":"/db"}]}]`)
+		case "/v1.47/containers/db/json":
+			inspections.Add(1)
+			fmt.Fprint(w, `{"Id":"db","Config":{},"State":{},"HostConfig":{}}`)
+		default:
+			t.Errorf("coverage asked for %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	ctx := c.WithInventorySnapshot(cacheTestContext(t))
+	vols, err := c.BackupVolumes(ctx)
+	if err != nil || len(vols) != 1 || len(vols[0].UsedBy) != 1 || vols[0].UsedBy[0].Name != "db" || vols[0].UsersUnread {
+		t.Fatalf("volume users: %+v, %v", vols, err)
+	}
+	stacks, err := c.ListStacks(ctx, nil)
+	if err != nil || len(stacks) != 1 || stacks[0].Name != "shop" || lists.Load() != 1 || inspections.Load() != 1 {
+		t.Fatalf("stacks=%+v err=%v lists=%d inspections=%d", stacks, err, lists.Load(), inspections.Load())
+	}
+}
+
+func TestInventoryLimitsConcurrentInspectionsAndKeepsListOrder(t *testing.T) {
+	var active, calls atomic.Int32
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	defer release()
+	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1.47/containers/json" {
+			fmt.Fprint(w, "[")
+			for i := 8; i > 0; i-- {
+				if i != 8 {
+					fmt.Fprint(w, ",")
+				}
+				fmt.Fprintf(w, `{"Id":"%d","Names":["/app%d"],"Image":"app:1","State":"running"}`, i, i)
+			}
+			fmt.Fprint(w, "]")
+			return
+		}
+		calls.Add(1)
+		n := active.Add(1)
+		defer active.Add(-1)
+		if n > 4 {
+			t.Errorf("%d simultaneous inspections", n)
+		}
+		if n == 4 {
+			release()
+		}
+		select {
+		case <-gate:
+		case <-r.Context().Done():
+			return
+		}
+		fmt.Fprint(w, `{"State":{"Health":{"Status":"healthy"}},"Config":{},"HostConfig":{}}`)
+	})
+	list, err := c.sharedInventory(cacheTestContext(t))
+	if err != nil || len(list) != 8 || calls.Load() != 8 {
+		t.Fatalf("inventory=%d calls=%d err=%v", len(list), calls.Load(), err)
+	}
+	for i, row := range list {
+		if row.Name != fmt.Sprintf("app%d", i+1) || row.Health != "healthy" {
+			t.Fatalf("row %d: %+v", i, row)
+		}
+	}
+}
+
+func TestInventoryCancelsTheLastReadAndRetriesAfterFailure(t *testing.T) {
+	var calls atomic.Int32
+	started, stopped := make(chan struct{}), make(chan struct{})
+	c := cacheTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch calls.Add(1) {
+		case 1:
+			close(started)
+			<-r.Context().Done()
+			close(stopped)
+		case 2:
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"message":"unavailable"}`)
+		default:
+			fmt.Fprint(w, "[]")
+		}
+	})
+	ctx := cacheTestContext(t)
+	first, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := c.sharedInventory(first); done <- err }()
+	awaitCacheSignal(t, started)
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Fatalf("canceled reader: %v", err)
+	}
+	awaitCacheSignal(t, stopped)
+	if _, err := c.sharedInventory(ctx); err == nil {
+		t.Fatal("failed request was hidden")
+	}
+	if got, err := c.sharedInventory(ctx); err != nil || len(got) != 0 || calls.Load() != 3 {
+		t.Fatalf("retry: %+v, %v, %d reads", got, err, calls.Load())
+	}
+}

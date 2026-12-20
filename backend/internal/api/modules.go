@@ -74,7 +74,8 @@ type moduleSet struct {
 	// read at GET /dashboard/health, never at /healthz (handlers_self.go).
 	storeHealth *storehealth.Monitor
 
-	sys *sysinfo.Collector
+	sys           *sysinfo.Collector
+	systemStreams systemStreams
 	// hostname renames the server (handlers_system_hostname.go).
 	hostname     serverNamer
 	metrics      *metrics.Recorder

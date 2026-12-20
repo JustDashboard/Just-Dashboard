@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils"
 import type { FileBookmark, FileEntry, FileListing, FilePlaces } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
+import { useFilePlaces } from "@/components/files/folder-colour"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -169,10 +170,6 @@ function SideColumn({
   opened: () => void
 } & ScopeAt) {
   return content(opened, { path, reveal })
-}
-
-function useFilePlaces() {
-  return usePoll<FilePlaces>((signal) => get("/files/places", undefined, signal), 0, [])
 }
 
 function FilesManager() {

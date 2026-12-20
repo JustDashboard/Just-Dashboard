@@ -14,8 +14,8 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { contentsLabel, scheduleLabel, targetLabel } from "@/components/backups/shared"
 import { JobMark, destinationProduct } from "@/components/backups/marks"
 
-/** How many runs a card draws. Two weeks of a daily job, a day of an hourly one. */
-const STRIP = 14
+type RunMark = Pick<BackupRun, "id" | "startedAt" | "status" | "sizeBytes">
+const RECENT_RUNS = "/backups/runs/recent"
 
 /**
  * One backup job, as the thing it is: what it protects, drawn as those
@@ -70,21 +70,24 @@ export function JobCard({
   /** Position in the list, for the arrival stagger (§11 *arrived*). */
   index?: number
 }) {
-  const fetchRuns = useCallback(
-    (signal: AbortSignal) =>
-      get<{ runs: BackupRun[]; running: boolean }>(
-        `/backups/${job.id}/runs`,
-        { limit: STRIP },
-        signal,
-      ),
-    [job.id],
+  // All cards share a single refresh. A job's full run log stays on its own page.
+  const recent = usePoll(
+    (signal) => get<Record<string, RunMark[]>>(RECENT_RUNS, undefined, signal),
+    60_000,
+    [],
+    { key: RECENT_RUNS },
   )
-  const runs = usePoll(fetchRuns, 60_000, [job.id])
+  const runs = recent.data?.[job.id] ?? []
   const [mark, width] = useCardWidth()
   // The last run and the strip take some 280px of the card's end and the
   // verbs 60 more; a reading the surface adds, up to another 200. Short of
   // that the name would be left the width of a word, so they go under it.
   const wide = width >= (note ? 760 : 600)
+  // One folder can name several products. Reserve two overlapping tiles
+  // (32 + 20px), or three for a wide card with many sources. The job
+  // already tells us that much before coverage or Docker answers.
+  const sources = (job.sources?.length ?? 0) + (job.databaseDumps?.length ?? 0)
+  const room = wide && sources > 2 ? 3 : 2
 
   const contents = contentsLabel(job)
   const product = destinationProduct(job)
@@ -110,7 +113,7 @@ export function JobCard({
   const last = <LastRun job={job} />
   const strip = (
     <RunStrip
-      items={(runs.data?.runs ?? []).map((run) => ({
+      items={runs.map((run) => ({
         key: String(run.id),
         tone: run.status === "success" ? "success" : run.status === "failed" ? "danger" : "running",
         title: `${run.status} · ${relativeTime(run.startedAt)}${run.sizeBytes ? ` · ${bytes(run.sizeBytes)}` : ""}`,
@@ -127,8 +130,8 @@ export function JobCard({
       index={index}
       className={cn(((!job.enabled && job.schedule) || job.imported) && "opacity-80")}
       leading={
-        <span ref={mark} className="flex">
-          <JobMark products={products} project={project} ring="ring-choice-surface" />
+        <span ref={mark} className={cn("flex justify-center", room === 3 ? "w-18" : "w-13")}>
+          <JobMark products={products} project={project} room={room} ring="ring-choice-surface" />
         </span>
       }
       title={job.name}
@@ -152,28 +155,26 @@ export function JobCard({
           <span className="flex items-center gap-4">
             {note}
             {last}
-            <span className="flex w-27.5 justify-end">{strip}</span>
+            <span className="flex min-h-3 w-27.5 justify-end">{strip}</span>
           </span>
         )
       }
       actions={<VerbActions dim verbs={verbs} menuLabel={`More actions for ${job.name}`} />}
     >
       {!wide && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-11">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground sm:pl-16">
           {/* A line of their own, so the outcome is never read as one more
               word of the schedule after it. */}
           <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-1">
             {last}
             {note}
           </div>
-          {/* The strip's place, at the width of its fourteen squares, from the
+          {/* The strip's place, at the height and width of its fourteen squares, from the
               first paint of a job that has run: the runs are a read of the
               card's own, and a strip that took its place when they landed
               pushed the schedule onto a line of its own and every card under
               this one down. */}
-          {job.lastRun || runs.data?.runs.length ? (
-            <span className="flex w-27.5">{strip}</span>
-          ) : null}
+          {job.lastRun || runs.length ? <span className="flex min-h-3 w-27.5">{strip}</span> : null}
           <span className="whitespace-nowrap">{next}</span>
           <span className="whitespace-nowrap">{stored}</span>
         </div>

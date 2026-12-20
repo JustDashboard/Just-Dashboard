@@ -63,7 +63,7 @@ func TestInstalledCachePreservesArchitecturesAndOwnsItsSnapshot(t *testing.T) {
 		t.Fatalf("cached reads ran the manager %d times", calls.Load())
 	}
 	s.mu.Lock()
-	s.indexedAt = time.Now().Add(-installedTTL - time.Second)
+	s.installedIndex.indexedAt = time.Now().Add(-installedTTL - time.Second)
 	s.mu.Unlock()
 	if _, err := s.installed(ctx, m, false); err != nil || calls.Load() != 2 {
 		t.Fatalf("expired index was reused: calls=%d, err=%v", calls.Load(), err)
@@ -183,4 +183,40 @@ func TestInstalledCacheRetriesFailuresButReusesEmptyInventory(t *testing.T) {
 	if calls.Load() != 2 {
 		t.Fatalf("empty inventory was not cached: %d reads", calls.Load())
 	}
+}
+
+type pendingTestManager struct {
+	manager
+	calls atomic.Int32
+}
+
+func (*pendingTestManager) Name() string { return "fixture" }
+func (m *pendingTestManager) List(context.Context) ([]Package, error) {
+	return []Package{{Name: "lib", Candidate: fmt.Sprint(m.calls.Add(1))}}, nil
+}
+
+func TestPendingReadsShareTheCheckTimeAndExpireAtJobBoundaries(t *testing.T) {
+	s, m := New(), &pendingTestManager{}
+	read := func(want string) time.Time {
+		t.Helper()
+		got, at, err := s.pending(t.Context(), m)
+		if err != nil || len(got) != 1 || got[0].Candidate != want || at.IsZero() {
+			t.Fatalf("pending=%v at %v err=%v, want version %s", got, at, err, want)
+		}
+		got[0].Candidate = "caller edit"
+		return at
+	}
+	if at := read("1"); read("1") != at {
+		t.Fatal("a reused simulation claimed to be a fresh check")
+	}
+	s.mu.Lock()
+	s.upgrades.indexedAt = time.Now().Add(-pendingTTL - time.Second)
+	s.mu.Unlock()
+	read("2")
+	finish := s.BeginMutation()
+	read("3")
+	read("4")
+	finish()
+	read("5")
+	read("5")
 }

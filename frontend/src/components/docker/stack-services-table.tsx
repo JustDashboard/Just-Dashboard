@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { MiniBar } from "@/components/procs/process-table"
+import { Meter } from "@/components/meter"
 import {
   bucketTone,
   stateDetail,
@@ -494,7 +494,9 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
           : "No memory limit: the kernel decides what to kill when the server runs out"
       }
     >
-      <MiniBar
+      <Meter
+        size="cell"
+        decorative
         value={share}
         color={near ? "var(--warning)" : limited ? HUE.mem : "var(--muted-foreground)"}
       />

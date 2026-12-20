@@ -50,7 +50,8 @@ type Report struct {
 	Error             string    `json:"error,omitempty"`
 }
 
-// Check lists what could be upgraded right now.
+// Check returns the latest display reading and the time it was taken.
+// A job plans its upgrade separately against the current package database.
 //
 // It reads the package database already on disk rather than refreshing it: a
 // refresh hits the network and takes the request's whole budget, and keeping
@@ -66,7 +67,8 @@ func (s *Service) Check(ctx context.Context) (*Report, error) {
 	rep.Manager = m.Name()
 	rep.SecurityFiltering = m.SupportsSecurityOnly()
 
-	packages, err := m.List(ctx)
+	packages, checked, err := s.pending(ctx, m)
+	rep.LastChecked = checked.UTC()
 	if err != nil {
 		rep.Error = strings.TrimSpace(err.Error())
 		return rep, nil

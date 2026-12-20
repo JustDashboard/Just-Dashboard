@@ -83,6 +83,33 @@ test("the address that opened the sheet lands on the package's page", async ({ p
   await expect(page.getByRole("button", { name: "Copy nginx-debug", exact: true })).toBeVisible()
 })
 
+test("the description and dependencies arrive before the manual and file list", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let identities = 0
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/system/host") identities++
+  })
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/packages/nginx/usage", async (route) => {
+    await gate
+    return route.fallback()
+  })
+  await page.goto("/packages/nginx")
+  await expect(identity(page)).toContainText("small, powerful, scalable web/proxy server")
+  await expect(page.getByRole("link", { name: "Open libc6", exact: true })).toBeVisible()
+  await expect(page.getByText("Reading the file list…")).toBeVisible()
+  expect(identities).toBe(1)
+  const files = page.getByRole("tab", { name: /^Files/ })
+  await expect(files).not.toContainText("0")
+  await files.click()
+  await expect(page.getByRole("tabpanel")).not.toContainText("could not be read")
+  release()
+  await expect(page.getByRole("heading", { name: "Commands", exact: true })).toBeVisible()
+})
+
 test("the views are in the address and hold everything the sheet did", async ({ page }) => {
   await mockHost(page)
   await mockHostLogs(page)

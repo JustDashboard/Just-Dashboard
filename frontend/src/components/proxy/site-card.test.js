@@ -58,6 +58,17 @@ const NOW = Date.parse("2026-10-29T00:00:00Z")
 describe("a site card's state", () => {
   const app = { backend: "app" }
 
+  test("a pending or failed check cannot make an application healthy", () => {
+    for (const upstreamState of ["Checking", "Unknown"]) {
+      const context = { ...app, upstreamState }
+      expect(siteStanding(vhost(), [], context)).toEqual({ dot: "unknown", word: upstreamState })
+      expect(siteStanding(vhost({ enabled: false }), [], context).word).toBe("Disabled")
+      expect(
+        siteStanding(vhost({ upstreams: [] }), [], { ...context, backend: "files" }).detail,
+      ).toBe("static files")
+    }
+  })
+
   test("a site whose one upstream answers is serving, with how fast", () => {
     expect(siteStanding(vhost(), [target()], app)).toEqual({
       dot: "running",

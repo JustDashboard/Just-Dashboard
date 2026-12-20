@@ -144,10 +144,11 @@ line's colour and its facts were small words on a node, which a reader had to tr
 read. The page is now the identity line, *Needs attention*, the **Protection** table and the access
 boundary. The findings come back in a narrower form than the posture strip 0.7.5 removed: no score,
 no count of passed checks and nothing about what the reader cannot change. A finding is shown only
-when the page's own reads prove it, names one control that fixes it, and the list waits until every
-read has landed, so a slow read never shows a partial verdict. They are computed in the browser from
-reads the page makes anyway rather than by a revived `/security/posture`, which keeps that route
-retired. The grade is said twice on purpose — as the line's title and as the Dashboard access row's
+when the page's own reads prove it and names one control that fixes it. The Protection rows and
+the boundary can already be read while the overall verdict waits for evidence. Late findings
+open from a single line showing their count and how many are critical. That keeps the control
+under the reader's pointer in place. The browser computes findings from the page's existing
+reads. The `/security/posture` route remains retired. The grade is said twice on purpose — as the line's title and as the Dashboard access row's
 state — because the line answers "how is this reached" and the row sits among the other layers to
 compare. A "Recent" list of the last bans and sign-ins was considered and left out: Logins and
 Intrusion each open on it, and on the overview it was a second record of the same events.
@@ -690,12 +691,13 @@ host). What the page says now, in order:
   (`siteHour`), a dash where the site keeps no record, never a zero. The cards are worst first
   (`worstFirst`: what fails, what wants a look, what serves, what is off; the Sites page's order
   within each), eight at the most, with "8 of 9" and *All sites* in the head and Check upstreams
-  as the section's verb for an administrator. The cards wait as their ghosts, as many as they will
-  be, for the upstream check's first answer (5 s at the most, what a cold check of a slow upstream
-  takes), so they land in their order rather than change places under the pointer when it comes;
-  only where its answer can move a card (`checkCanMove`), so a stopped engine, a single site or a
-  host of switched-off, broken, leftover or maintenance sites is drawn as soon as it is read. A
-  card is one height in every state and while the hour lands; the columns leave from the right as the section narrows (a
+  as the section's verb for an administrator. Where a check could change the order
+  (`checkCanMove`), the first sort allows a cached answer up to 150 ms from mount. After that,
+  sites with an upstream still being checked say *Checking*. A failed read says *Unknown*.
+  Background results update the cards in place. Check upstreams and Refresh sort again when the
+  new answer arrives. The count of routes down or partly down opens Sites on *Upstream down*,
+  including failures outside the first eight. A card keeps one height while the hour lands, and
+  the columns leave from the right as the section narrows (a
   container query), and on a phone the state is a toned word on the line under the name. The card
   is the thing a thumb presses: `touch-targets-pages.spec.ts` measures it (44px at the least) and
   hands off the 20px name inside it, which is the link a keyboard and a reader land on.

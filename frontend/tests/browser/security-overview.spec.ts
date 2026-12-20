@@ -77,6 +77,15 @@ async function settledPage(page: Page) {
   await risen(page)
 }
 
+/** Open a verdict that arrived late before inspecting its controls. */
+async function readFindings(page: Page) {
+  await settledPage(page)
+  await expect(findings(page).first()).toBeAttached()
+  const summary = page.getByRole("button", { name: /^\d+ findings?\b/, expanded: false })
+  if (await summary.isVisible()) await summary.click()
+  await expect(findings(page).first()).toBeVisible()
+}
+
 async function overflow(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 }
@@ -198,11 +207,16 @@ test("every layer is a row with its state, its facts and the way to its page", a
 test("an unprotected server leads with what to do, each button going to its control", async ({
   page,
 }) => {
+  // Hold the disclosure timer still to exercise the immediate verdict even
+  // when a busy test machine takes longer than the server to answer.
+  const now = Date.now()
+  await page.clock.install({ time: new Date(now) })
+  await page.clock.pauseAt(new Date(now + 1000))
   await mockLogins(page, [], { overrides: UNPROTECTED })
   await page.goto("/security")
-  await settledPage(page)
-
   await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible()
+  await page.clock.resume()
+  await settledPage(page)
   const rows = findings(page)
   // The fixture's boundary leaves one preview port outside it, the last word.
   await expect(rows).toHaveCount(4)
@@ -240,7 +254,7 @@ test("an unprotected server leads with what to do, each button going to its cont
 test("a finding's button lands on the directive it changes, focused", async ({ page }) => {
   await mockLogins(page, [], { overrides: UNPROTECTED })
   await page.goto("/security")
-  await settledPage(page)
+  await readFindings(page)
   await page
     .locator("[data-finding='ssh.passwords-unguarded']")
     .getByRole("link", { name: "Change", exact: true })
@@ -265,7 +279,7 @@ test("the boundary counts what holds and names the broken part, which is also a 
 }) => {
   await mockLogins(page)
   await page.goto("/security")
-  await settledPage(page)
+  await readFindings(page)
   const boundary = page.locator("[data-section=access-boundary]")
   await expect(boundary).toContainText("4 of 5 held")
   await expect(boundary.locator("[data-check=ingress]")).toContainText(
@@ -338,7 +352,9 @@ test("with a read failed and nothing found, the line does not say all is well", 
   await expect(layer(page, "connections")).toHaveAttribute("data-state", "failed")
 })
 
-test("a read that never answers holds the body only until the wait is over", async ({ page }) => {
+test("a pending check holds the verdict only and gets its own retry after the wait", async ({
+  page,
+}) => {
   await page.clock.install()
   await mockLogins(page, [], {
     overrides: { ...HEALTHY, "/security/boundary": PENDING, "/logins/attackers": PENDING },
@@ -347,9 +363,10 @@ test("a read that never answers holds the body only until the wait is over", asy
   const line = page.locator("[data-slot=overview-findings]")
   const boundary = page.locator("[data-section=access-boundary]")
   await expect(line).toHaveAttribute("aria-busy", "true")
-  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "reading")
+  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "read")
+  await expect(line).toHaveAttribute("aria-busy", "true")
 
-  // Past the wait what answered is drawn, and what did not says so, with Retry.
+  // Past the wait each missing read gets its own retry.
   await page.clock.fastForward(5_100)
   await expect(line).not.toHaveAttribute("aria-busy", "true")
   await expect(layer(page, "firewall")).toHaveAttribute("data-state", "read")
@@ -370,6 +387,28 @@ async function heldBack(page: Page, path: string, body: unknown) {
   })
   return open
 }
+
+test("late findings keep completed rows in place and reveal all their remedies", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await mockLogins(page, [], { overrides: UNPROTECTED })
+  const open = await heldBack(page, "/fail2ban/", UNPROTECTED["/fail2ban/"])
+  await page.goto("/security")
+  const row = layer(page, "firewall")
+  await expect(row).toHaveAttribute("data-state", "read")
+  await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
+  await page.clock.fastForward(600)
+  await risen(page)
+  const before = await tops([row])
+  open()
+  const summary = page.getByRole("button", { name: "4 findings · 2 critical" })
+  await expect(summary).toBeVisible()
+  expect(await tops([row])).toEqual(before)
+  await summary.click()
+  await expect(findings(page)).toHaveCount(4)
+  await expect(findings(page).first().getByRole("link", { name: "Restrict" })).toBeVisible()
+})
 
 test("a read that answers after the wait lands in its row, and nothing moves", async ({ page }) => {
   await page.clock.install()
@@ -608,12 +647,12 @@ test("the table and the boundary stand still while the findings' reads land", as
   await page.goto("/security")
   const table = page.locator("[data-section=overview-protection]")
   const boundary = page.locator("[data-section=access-boundary]")
-  // Until every read has answered, what is under the line waits as bones,
-  // so nothing a reader has read is moved when the findings land.
+  // Only the missing check and the overall verdict wait.
   await expect(page.locator("[data-slot=overview-findings]")).toHaveAttribute("aria-busy", "true")
   await expect(boundary.locator("[data-check]")).toHaveCount(5)
-  await expect(boundary).not.toContainText("held")
-  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "reading")
+  await expect(boundary).toContainText("5 of 5 held")
+  await expect(layer(page, "firewall")).toHaveAttribute("data-state", "read")
+  await expect(layer(page, "intrusion")).toHaveAttribute("data-state", "reading")
   await risen(page)
   const before = await tops([table, boundary])
 
@@ -656,7 +695,7 @@ for (const available of [false, true]) {
       overrides: { ...HEALTHY, "/fail2ban/": { available, running: false, jails: [] } },
     })
     await page.goto("/security")
-    await settledPage(page)
+    await readFindings(page)
     const state = layer(page, "intrusion").locator("[data-slot=status]")
     await expect(state).toContainText(available ? "fail2ban not running" : "none installed")
     const finding = page.locator(
@@ -677,7 +716,7 @@ test("a finding's sentence opens whole inside the screen, on a phone and at a de
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto("/security")
-    await settledPage(page)
+    await readFindings(page)
     const row = page.locator("[data-finding='exposure.open']")
     const trigger = row.getByRole("button", { name: "The dashboard is open to the internet" })
     await trigger.click()
@@ -718,7 +757,7 @@ test("on a phone each layer is a card, nothing is cut and nothing scrolls sidewa
   await page.setViewportSize({ width: 390, height: 844 })
   await mockLogins(page, [], { overrides: UNPROTECTED })
   await page.goto("/security")
-  await settledPage(page)
+  await readFindings(page)
   expect(await overflow(page)).toBeLessThanOrEqual(0)
   await expect(page.locator("[data-section=overview-protection] table")).toBeHidden()
   const cards = page.locator("[data-section=overview-protection] li[data-layer]")
@@ -771,7 +810,7 @@ test("one width: every block shares the page's left edge and width at 2000px", a
   await page.setViewportSize({ width: 2000, height: 1000 })
   await mockLogins(page, [], { overrides: UNPROTECTED })
   await page.goto("/security")
-  await settledPage(page)
+  await readFindings(page)
   const boxes = await page.evaluate(() =>
     [
       "[data-slot=host-identity]",

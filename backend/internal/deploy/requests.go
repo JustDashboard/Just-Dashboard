@@ -239,6 +239,34 @@ func ObserveTrafficPulse(ctx context.Context, record CachedRecord, environmentID
 	return pulse
 }
 
+// TrafficTarget names the production route a fleet card needs.
+type TrafficTarget struct {
+	ProjectID, EnvironmentID int64
+}
+
+// TrafficTargets returns the same projects in the same order as Fleet,
+// including ones with no release yet. The pulse needs neither a run history
+// nor any of the release or queue facts on the cards.
+func (s *OrchestrationStore) TrafficTargets(ctx context.Context) ([]TrafficTarget, error) {
+	rows, err := s.reader().QueryContext(ctx, `SELECT p.id, e.id FROM deploy_projects p
+		JOIN deploy_environments e ON e.project_id = p.id
+		WHERE p.archived_at = 0 AND e.archived_at = 0 AND e.slug = 'production'
+		ORDER BY p.name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TrafficTarget
+	for rows.Next() {
+		var target TrafficTarget
+		if err := rows.Scan(&target.ProjectID, &target.EnvironmentID); err != nil {
+			return nil, err
+		}
+		out = append(out, target)
+	}
+	return out, rows.Err()
+}
+
 // RecordedRoutes names the route of every environment whose requests the
 // request history keeps: each one with a live release, which is what puts a
 // route on the ingress, in a project and environment that are not archived.

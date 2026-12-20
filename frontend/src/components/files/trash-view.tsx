@@ -15,8 +15,9 @@ import {
 import { ApiError, del, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import type { FileEntry, FilePlaces } from "@/lib/types"
+import type { FileEntry } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
+import { useFilePlaces } from "@/components/files/folder-colour"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -120,7 +121,7 @@ export function TrashView() {
   const now = useMinuteClock()
   const [recent] = useViewState<string[]>("files.recent", [])
   const [pane, setPane] = useState<TrashPane>("trash")
-  const places = usePoll<FilePlaces>((signal) => get("/files/places", undefined, signal), 0, [])
+  const places = useFilePlaces()
   const trash = usePoll<TrashListing>(
     (signal) => get("/files/trash", undefined, signal),
     20_000,

@@ -71,9 +71,15 @@ function moduleGone(error: Error | undefined): boolean {
  * a unit over a caption each ("9 / running / 11 containers · 2 stopped"),
  * which the reader had to turn into the sentence a row now says.
  */
-export function ServiceList({ children }: { children: React.ReactNode }) {
+export function ServiceList({
+  children,
+  ref,
+}: {
+  children: React.ReactNode
+  ref?: React.Ref<HTMLUListElement>
+}) {
   return (
-    <ChoiceList aria-label="Services" className="grid gap-2 space-y-0 lg:grid-cols-2">
+    <ChoiceList ref={ref} aria-label="Services" className="grid gap-2 space-y-0 lg:grid-cols-2">
       {children}
     </ChoiceList>
   )

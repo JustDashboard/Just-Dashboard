@@ -119,9 +119,11 @@ export function JobMark({
   project,
   size = "sm",
   ring,
+  room,
 }: {
   products: string[]
   project?: number
+  room?: number
   size?: "sm" | "lg"
   /** The ground a stack of marks sits on, as `ProductLogos` takes it. */
   ring?: string
@@ -135,6 +137,7 @@ export function JobMark({
       <ProductLogos
         lead={deployment && <ProjectMark deployment={deployment} size={stack} />}
         ids={products}
+        room={room}
         size={stack}
         ring={ring}
       />

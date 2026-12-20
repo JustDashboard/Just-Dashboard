@@ -623,7 +623,14 @@ test.describe("the control center", () => {
       if (answer === "failing") return refusal(500, "internal", "the fleet could not be read")
     })
     await page.goto("/databases")
-    await expect(page.getByRole("status", { name: "Loading databases" })).toBeVisible()
+    const loading = page.getByRole("status", { name: "Loading databases" })
+    await expect(loading).toBeVisible()
+    await expect(loading.getByRole("link", { name: "Open shop" })).toHaveAttribute(
+      "href",
+      "/databases/1",
+    )
+    await expect(loading).toContainText("Checking…")
+    await expect(loading.getByRole("button", { name: "Actions for shop" })).toHaveCount(0)
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
     // The line it opens on is drawn before the fleet has answered, with its command
     // and its menu, where it will be once it has.

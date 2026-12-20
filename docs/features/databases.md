@@ -9,6 +9,7 @@ A control center for every database on the server, even the ones nothing has con
 ## Every engine
 
 - PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, ClickHouse, Oracle, MongoDB, Redis
+- Open a saved connection from the unfiltered list while health checks run. Filters that depend on live results wait for those checks.
 - Key browser and console for Redis, documents and pipelines for MongoDB
 - Protected connections, dump backups, PostgreSQL major-version upgrades with a way back, accounts, grants and a live map
 - A PgBouncer connection pooler in front of PostgreSQL, started, stopped and removed with its database

@@ -354,6 +354,49 @@ func (w *GitWatcher) Stop() {
 	w.cancel = nil
 }
 
+// Only the ls-remote observation is common to environments. Each still
+// checks its own policy, cursor, tree diff, runtime and queue admission.
+type gitWatchPass struct {
+	began time.Time
+	heads sync.Map
+}
+
+type gitWatchRef struct {
+	remote, ref  string
+	credentialID int64
+}
+
+func (p *gitWatchPass) resolve(ctx context.Context, sources GitRevisionResolver, source DraftSourceConfig, cursor gitWatchCursor) (string, error) {
+	// Hooks always check the remote themselves. A hook may also have moved
+	// this cursor since the pass began, or a slow pass may already be due
+	// for another poll. Neither should deploy a previously observed head.
+	if p == nil || cursor.CheckedAt >= p.began.Unix() || time.Since(p.began) >= GitWatchInterval {
+		return sources.ResolveGitRevision(ctx, source)
+	}
+	// Validate even on a hit. Two different subdirectories can watch the
+	// same branch, but a malformed source must never borrow a valid result.
+	source = canonicalSourceConfig(source)
+	if err := source.ValidateForDeployment(); err != nil {
+		return "", err
+	}
+	remote, _, err := remoteForSource(source)
+	if err != nil {
+		return "", err
+	}
+	ref, _ := planningGitRef(source.Ref)
+	key := gitWatchRef{remote, ref, source.CredentialID}
+	read, borrowed := p.heads.LoadOrStore(key, sync.OnceValues(func() (string, error) {
+		return sources.ResolveGitRevision(ctx, source)
+	}))
+	revision, err := read.(func() (string, error))()
+	// An operator can deploy a newer revision without moving this cursor.
+	// A shared observation may confirm no change, never trigger a deployment.
+	if borrowed && err == nil && revision != cursor.Revision {
+		return sources.ResolveGitRevision(ctx, source)
+	}
+	return revision, err
+}
+
 func (w *GitWatcher) poll(ctx context.Context) error {
 	targets, err := w.store.gitWatchTargets(ctx, 0, 0)
 	if err != nil {
@@ -364,6 +407,7 @@ func (w *GitWatcher) poll(ctx context.Context) error {
 		mu     sync.Mutex
 		failed []string
 	)
+	pass := &gitWatchPass{began: time.Now()}
 	slots := make(chan struct{}, 4)
 	for _, target := range targets {
 		// Creation/import may still be saving variables. Monitoring starts only
@@ -386,7 +430,7 @@ func (w *GitWatcher) poll(ctx context.Context) error {
 			// What comes back is the store's failure only: a branch that
 			// could not be read, or a deployment that could not be queued,
 			// is written to the watch's row as its reason.
-			if err := w.check(ctx, target); err != nil && ctx.Err() == nil {
+			if err := w.check(ctx, target, pass); err != nil && ctx.Err() == nil {
 				mu.Lock()
 				failed = append(failed, fmt.Sprintf("%s (environment %d): %v", target.ProjectName, target.EnvironmentID, err))
 				mu.Unlock()
@@ -403,8 +447,8 @@ func (w *GitWatcher) poll(ctx context.Context) error {
 	return errors.New("branch checks failed: " + strings.Join(failed, "; "))
 }
 
-func (w *GitWatcher) check(ctx context.Context, target GitWatchTarget) error {
-	decision, err := w.evaluate(ctx, target, "")
+func (w *GitWatcher) check(ctx context.Context, target GitWatchTarget, pass *gitWatchPass) error {
+	decision, err := w.evaluate(ctx, target, "", pass)
 	if err != nil {
 		return err
 	}
@@ -463,10 +507,10 @@ func (w *GitWatcher) EvaluateWebhook(ctx context.Context, projectID, environment
 	if event.Revision != "" && !validGitObjectID(event.Revision) {
 		return nil, ErrInvalidRef
 	}
-	return w.evaluate(ctx, target, event.Revision)
+	return w.evaluate(ctx, target, event.Revision, nil)
 }
 
-func (w *GitWatcher) evaluate(ctx context.Context, target GitWatchTarget, expectedRevision string) (*GitDeploymentDecision, error) {
+func (w *GitWatcher) evaluate(ctx context.Context, target GitWatchTarget, expectedRevision string, pass *gitWatchPass) (*GitDeploymentDecision, error) {
 	_, err := w.store.db.ExecContext(ctx, `INSERT INTO deploy_git_watches(environment_id,source_key,revision)
 		VALUES(?,?,?) ON CONFLICT(environment_id) DO UPDATE SET source_key=excluded.source_key,
 		revision=excluded.revision,generation=generation+1,run_id=0,status='watching',checked_at=0,reason='',policy_key=''
@@ -500,7 +544,14 @@ func (w *GitWatcher) evaluate(ctx context.Context, target GitWatchTarget, expect
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	revision, resolveErr := w.sources.ResolveGitRevision(ctx, target.Source)
+	// A changed policy or baseline can make even the same revision eligible.
+	// Only a previously settled decision can use another environment's check.
+	sameInputs := cursor.Status == "watching" && cursor.SourceKey == target.SourceKey &&
+		cursor.PolicyKey == target.PolicyKey && cursor.BaselineRevision == target.BaselineRevision
+	if !sameInputs {
+		pass = nil
+	}
+	revision, resolveErr := pass.resolve(ctx, w.sources, target.Source, cursor)
 	if resolveErr != nil || !validGitObjectID(revision) {
 		d.Reason, d.unavailable = gitWatchReason(resolveErr), true
 		return d, nil
@@ -510,7 +561,7 @@ func (w *GitWatcher) evaluate(ctx context.Context, target GitWatchTarget, expect
 		return d, nil
 	}
 	d.Revision = revision
-	if revision == cursor.Revision && cursor.PolicyKey == target.PolicyKey && cursor.BaselineRevision == target.BaselineRevision && cursor.Status == "watching" {
+	if sameInputs && revision == cursor.Revision {
 		return d, nil
 	}
 	if revision == target.LatestRevision && target.LatestRunID != 0 {

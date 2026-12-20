@@ -118,6 +118,35 @@ test("the pages wait for what the server is, and are never mounted on its driver
   expect(await railPages(page)).not.toContain("Backups")
 })
 
+test("the exact summary starts with the list but cannot open a database by itself", async ({
+  page,
+}) => {
+  const list = hold()
+  const { asked } = await mockDatabases(page, {
+    summaries: { 2: { capabilities: { dump: false, roles: false } } },
+  })
+  await page.route("**/api/v1/databases/", async (route) => {
+    await list.until
+    return route.fallback()
+  })
+  await page.goto("/databases/2/backups")
+  await expect.poll(() => asked).toContain("GET /databases/2")
+  await expect(strip(page)).toHaveCount(0)
+  expect(asked.filter((request) => request.includes("/databases/2/"))).toEqual([])
+  list.release()
+  await expect(page.getByText("MariaDB has no dumps")).toBeVisible()
+  expect(asked.filter((request) => request === "GET /databases/2")).toHaveLength(1)
+  expect(asked.filter((request) => request.includes("/databases/2/"))).toEqual([])
+})
+
+test("a mismatched summary cannot select an engine or mount a workbench", async ({ page }) => {
+  const { asked } = await mockDatabases(page, { summaries: { 2: { id: 4 } } })
+  await page.goto("/databases/2/data")
+  await expect(page.getByText("The server details do not match this saved database.")).toBeVisible()
+  await expect(strip(page)).toHaveCount(0)
+  expect(asked.filter((request) => request.includes("/databases/2/"))).toEqual([])
+})
+
 test("an address that names no database says so and opens no other", async ({ page }) => {
   await mockDatabases(page)
 

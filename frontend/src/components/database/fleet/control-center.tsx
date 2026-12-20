@@ -7,7 +7,7 @@ import {
   waitingServers,
 } from "@/components/database/connect/inventory"
 import { useFound } from "@/components/database/connect/use-found"
-import { type Engine } from "@/components/database/engine"
+import { sectionHref, type Engine } from "@/components/database/engine"
 import { fleetVerdict, readers } from "@/components/database/fleet/band"
 import {
   fleetReadings,
@@ -24,7 +24,7 @@ import { useAddress, useTypedParam } from "@/components/database/fleet/use-addre
 import { useFleet, useInventory } from "@/components/database/fleet/use-fleet"
 import { useFleetConfirm } from "@/components/database/fleet/use-fleet-confirm"
 import { useFleetControl } from "@/components/database/fleet/use-fleet-control"
-import { EngineGlyph } from "@/components/database/kit"
+import { EngineGlyph, EngineMark } from "@/components/database/kit"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import { DATABASES_MAP_HREF } from "@/components/database/shell/routes"
 import { Segments } from "@/components/segments"
@@ -109,18 +109,16 @@ const OFFERED = ["postgres", "redis", "mongodb"]
  * this server* for a server that waits for a password. The cards are still
  * ordered worst first, so what needed a hand is still what is met first.
  *
- * Everything on it hangs off one read, `/databases/fleet`, which dials every
- * connection; the dump directories, the inventory and the topology decorate it.
- * So the fleet alone decides the page's loading and error states, and once
- * it has answered, a failed poll of anything leaves what is drawn where it
- * is and says so beside the time of the last reading.
+ * The saved connections are already available to the section. Their links
+ * work while the fleet dials the servers. Health, counts and server actions
+ * wait for the fleet, whose last good answer stays through a failed refresh.
  *
  * Search and engine filters are in the address; how the cards are shelved is
  * the reader's own and kept in view state. Legacy metric-card `show`
  * parameters, and the table a reader once chose, are ignored.
  */
 export function ControlCenter() {
-  const { admin, engineFor, newHref } = useDatabases()
+  const { admin, connections, engineFor, newHref } = useDatabases()
   const inventory = useInventory(admin)
   // What a file weighs, where the engine reports no size and discovery
   // measured the file: by the connection it was found to belong to.
@@ -252,6 +250,9 @@ export function ControlCenter() {
   )
 
   if (!fleet.data) {
+    // A filter can depend on the live engine or container. Avoid briefly
+    // showing unrelated connections until we can apply it in full.
+    const saved = engineFilter || query ? [] : connections
     return (
       <Page rise>
         {/* The page's commands stay through a failed read: adding a database
@@ -262,10 +263,36 @@ export function ControlCenter() {
           <ErrorState error={fleet.error} onRetry={fleet.refresh} retryable every="30 seconds" />
         ) : (
           <div role="status" aria-label="Loading databases" className="flex flex-col gap-8">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-3">
-              {[0, 1, 2, 3, 4, 5].map((card) => (
-                <Skeleton key={card} className="h-44 rounded-xl" />
-              ))}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-3">
+              {saved.length > 0
+                ? saved.map((conn) => {
+                    const engine = engineFor(conn)
+                    return (
+                      <Link
+                        key={conn.id}
+                        href={sectionHref(conn.id)}
+                        aria-label={`Open ${conn.name}`}
+                        className="flex h-44 min-w-0 flex-col gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <EngineMark engine={engine} />
+                          <span className="min-w-0">
+                            <span className="block truncate text-title font-semibold tracking-tight">
+                              {conn.name}
+                            </span>
+                            <span className="block truncate text-hint text-muted-foreground">
+                              {engine.label} · Checking…
+                            </span>
+                          </span>
+                        </span>
+                        <Skeleton className="h-8 w-2/3" />
+                        <Skeleton className="h-4 w-1/2" />
+                      </Link>
+                    )
+                  })
+                : [0, 1, 2, 3, 4, 5].map((card) => (
+                    <Skeleton key={card} className="h-44 rounded-xl" />
+                  ))}
             </div>
           </div>
         )}

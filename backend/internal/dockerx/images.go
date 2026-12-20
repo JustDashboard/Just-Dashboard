@@ -255,6 +255,10 @@ func optionMount(options map[string]string) string {
 }
 
 func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
+	return c.listVolumes(ctx, true)
+}
+
+func (c *Client) listVolumes(ctx context.Context, measure bool) ([]Volume, error) {
 	cli, err := c.api(ctx)
 	if err != nil {
 		return nil, err
@@ -269,13 +273,15 @@ func (c *Client) ListVolumes(ctx context.Context) ([]Volume, error) {
 		size int64
 		refs int64
 	}{}
-	if du := c.diskUsage(ctx); du != nil {
-		for _, v := range du.Volumes {
-			if v.UsageData != nil {
-				usage[v.Name] = struct {
-					size int64
-					refs int64
-				}{v.UsageData.Size, v.UsageData.RefCount}
+	if measure {
+		if du := c.diskUsage(ctx); du != nil {
+			for _, v := range du.Volumes {
+				if v.UsageData != nil {
+					usage[v.Name] = struct {
+						size int64
+						refs int64
+					}{v.UsageData.Size, v.UsageData.RefCount}
+				}
 			}
 		}
 	}

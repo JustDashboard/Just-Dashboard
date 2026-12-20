@@ -202,7 +202,7 @@ func (s *Server) packageUpgradeRun(name string, args, env []string) jobs.Runner 
 		// The reboot flag is only meaningful after the packages have landed,
 		// and it is the one thing an operator needs to know that the
 		// transcript does not say plainly.
-		if rep, err := s.modules.updates.Check(ctx); err == nil && rep.RebootRequired {
+		if s.modules.updates.RebootRequired(ctx) {
 			out.Status("A restart is required: the running kernel and libraries are still the old ones.")
 		}
 		return nil

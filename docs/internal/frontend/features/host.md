@@ -36,8 +36,11 @@ to every two-second frame; two to a row from `xl`) and then each real filesystem
 included, up to four, as a capacity bar with its free space and total (one beside the disk I/O line,
 more two to a row under the lines; past four, those past their line, then the root, then the
 largest). The page carries no `StatTile`. Until the socket's first frame the identity line
-and the readings are bones at their heights and every block under them is already reading, so
-nothing moves when it lands. Then the Deployments section
+and the readings are bones at their heights. The other sections have their own places and never
+wait for that frame. The databases and backup jobs start reading near their shared row. Near the
+Services list, the page asks for Git, Remote Desktop and the Docker and systemd summaries
+(`?view=summary`). These readers leave their shared polls when scrolled away. Health, exposure,
+certificates, updates and the shortcuts' counts start immediately. Then the Deployments section
 (up to six of the fleet's own project cards, three below `lg`, worst first, with each project's
 product, address, traffic, run strip and a light round the edge while one deploys, a count of those
 left out, New project and All projects, or the first-project empty state); the shells open on the
@@ -103,6 +106,10 @@ kind's boxes
 
 ## `/backups`
 
+Job cards share one request to `/backups/runs/recent` each minute for the latest fourteen marks per job.
+The card reserves room for two overlapping product marks, or three on a wide card with more than
+two sources, so late readings leave the title in place. Opening a job still reads its own history.
+
 Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
 
 Backup coverage, jobs, destinations, schedules, next runs and recorded outcomes. The page opens on
@@ -111,8 +118,9 @@ backed up, with paused ones after), the jobs, what they hold, the next backup an
 true, that no copy leaves this server as its facts (`components/backups/readings.ts`, unit-tested),
 New backup as its command for an administrator (a link to `/backups/new`) and a `⋯` menu holding
 Import from a destination… and Refresh. Under it come the jobs, Coverage, the Backup key and the
-servers this one keeps copies for. Coverage counts "N of M current" with "· N paused" when paused
-schedules alone cover some. **Needs attention** shows every local resource without a current
+servers this one keeps copies for. The jobs can be opened before coverage and the container
+identities (`/docker/containers/?view=summary`) arrive. Coverage counts "N of M current"
+with "· N paused" when paused schedules alone cover some. **Needs attention** shows every local resource without a current
 scheduled copy, including jobs configured without a matching archive, manual-only and paused jobs,
 filtered file jobs, overdue or failed schedules and failed restore tests. **Everything** also shows current copies as
 **backed up** or **restore verified**. The card opens the first job in `coveredBy` and uses that job's
@@ -225,11 +233,19 @@ volume does not count.
 
 ## `/docker/*`
 
+The container and stack pages load the overview directly. Opening a secondary tab, including by
+its URL, brings in that panel's code. Container usage, storage, shell, logs, environment and
+configuration, and stack Compose, files and logs each have their own loading boundary.
+
 Native inventory, container state/health/events, live usage, logs, inspect, shell and storage;
 images, volumes, networks and Compose projects with their existing ownership guards and confirmed
 changes. Configure retains the administrator-reviewed replacement specification for standalone
 containers and opens the owning Compose file for Compose containers. Automatic overview findings,
 issue badges, failure/anomaly suggestions and recommendation cards were removed in 0.7.5
+
+The overview starts its reads and streams alongside the layout's `/docker/ping` check.
+A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
+An empty container list is a successful inventory.
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
 (`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark, "Docker"
@@ -616,7 +632,8 @@ affected packages and a link to Terminal for accounts that can use it. Restartin
 **Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
 confirmed upgrades and **Operations** for opening past and running jobs, including the actor
 that started each one. Selecting a job brings its console into view even from deep in the
-inventory. The header shows no command or recent-job chips.
+inventory. The job console loads on first use. The installed table's links skip automatic route
+prefetch so the browser need not request a detail page for every package in view. The header shows no command or recent-job chips.
 
 The header and view strip stay in place while the view scrolls. On a phone the tab counts give
 way to the four names. The page remembers the view, and the installed list keeps its search,
@@ -652,8 +669,11 @@ in ink and amber for a security fix, its size and its description, **Install** o
 one command and Remove and Remove and purge behind the menu and their confirmations (for an account
 with both `system.admin` and `destructive`, and never for a protected package). The package console omits the command echo and
 opens under the line, a run started elsewhere for the same package is attached rather than offered
-again, and the package is read again when the run ends. If the inventory read fails, the page
-keeps the package and its usage visible with a separate retry for inventory. This also covers
+again, and the package, its usage and the inventory are read again when the run ends.
+Detail and usage are independent reads keyed by package name. Files and Manual wait for usage
+when installed and can retry that read separately. The distribution comes from the shell's
+`useHost()`. If the inventory read fails, the page keeps the package and its usage visible with a
+separate retry for inventory. This also covers
 a package manager reporting a failure in the response.
 Views in the address (`?tab=`,
 `package-views.tsx`): **Overview**, what it needs and what it gives the server

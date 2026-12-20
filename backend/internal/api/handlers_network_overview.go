@@ -178,7 +178,7 @@ func (s *Server) readNetworkOverview(ctx context.Context, client string) (networ
 		out.Links, linksErr = s.modules.network.ReadLinks(ctx, inv, client)
 	})
 	do(func() {
-		st, err := s.modules.netsec.Status(ctx)
+		st, err := s.modules.netsec.SharedStatus(ctx)
 		observe("firewall", "The host firewall", "/network/firewall", err)
 		if err == nil {
 			out.Firewall = overviewFirewall{

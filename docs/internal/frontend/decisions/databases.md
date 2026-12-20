@@ -16,6 +16,11 @@ the object pickers in its workbenches still serve different tasks and stay in pl
 
 ## The control center (§15 pass 2)
 
+A saved connection already identifies a page the reader can open while the fleet checks the
+servers. The unfiltered control center shows these links with *Checking…* until the first fleet
+answer. Counts, health, grouping and management actions need that answer. Filtered views wait
+for it too, since only the live reading can identify the container or the engine behind a driver.
+
 The Databases control center took it in 0.7.1, at the operator's request, because it had no
 life: a list of what needed attention over shelves of grey cards, every one the same weight, and
 nothing on the page told one database from another but its words. It had no tiles to give up;

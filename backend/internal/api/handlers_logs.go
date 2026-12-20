@@ -66,18 +66,16 @@ type logJournalUnit struct {
 // not listed: every one opens on any host with a journal, so the rail adds
 // them itself (`railSources`) where no file already holds the same lines.
 func (s *Server) handleLogSources(w http.ResponseWriter, r *http.Request) error {
-	discovered, err := s.modules.logs.Discover(r.Context())
+	// Check auth data on the live path and each archive during discovery.
+	// A search can read a rotated symlink even when the live file is ordinary.
+	admin := httpx.MustPrincipal(r).Can(auth.CapSystemAdmin)
+	var exclude func(string) bool
+	if !admin {
+		exclude = authLogFile
+	}
+	sources, err := s.modules.logs.DiscoverFiltered(r.Context(), exclude)
 	if err != nil {
 		return httpx.Internal(err)
-	}
-	// Nothing is offered that cannot be opened: auth data needs system.admin
-	// to read, so it is not listed for anyone else.
-	admin := httpx.MustPrincipal(r).Can(auth.CapSystemAdmin)
-	sources := make([]logsx.Source, 0, len(discovered))
-	for _, src := range discovered {
-		if admin || !authLogFiles(src.Path) {
-			sources = append(sources, src)
-		}
 	}
 	index := logSourceIndex{
 		Sources: sources,
@@ -90,7 +88,7 @@ func (s *Server) handleLogSources(w http.ResponseWriter, r *http.Request) error 
 		Missing: map[string]string{},
 	}
 
-	if containers, err := s.modules.docker.ListContainers(r.Context(), true); err == nil {
+	if containers, err := s.modules.docker.ListContainerSummaries(r.Context(), true); err == nil {
 		for _, c := range containers {
 			index.Sources = append(index.Sources, s.containerSource(r.Context(), c))
 		}

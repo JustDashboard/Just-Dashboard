@@ -416,6 +416,10 @@ key's. Host nginx records no headers.
 | `GET /deploy/traffic` | Every project's last hour — rate, 5xx share, page views and one point per minute — read from the held record when it is under a minute old, so a fleet of forty cards is one answer rather than forty file reads |
 | `GET/POST /deploy/{id}/alerts`, `PUT/DELETE …/{alert}`, `POST …/{alert}/test` | Traffic alert rules (below); writes need `system.admin` |
 
+`GET /deploy/traffic` uses `TrafficTargets` to list project and production environment IDs in one
+query, in fleet order. Archived projects and environments are excluded. A project still waiting for
+its first release keeps its place. Polling traffic requires no release, run history or slot queries.
+
 An unbounded read walks the whole retained record to answer a question about "now", so a missing
 window defaults to the last 24 hours and is reported back — an empty answer is never read as "nothing
 ever happened".

@@ -346,23 +346,7 @@ func (s *Server) mapDatabases(ctx context.Context) ([]fleetEntry, error) {
 	if s.modules.backupStore != nil {
 		jobDumps, _ = s.modules.backupStore.LastDatabaseDumps(ctx)
 	}
-	out := make([]fleetEntry, len(conns))
-	view := s.newDBHostView(ctx)
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 6)
-	for i, conn := range conns {
-		wg.Add(1)
-		go func(i int, conn *dbConnection) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			entry := fleetEntry{dbConnection: conn, Exposure: "remote"}
-			s.fillFleetEntry(ctx, view, &entry, jobDumps)
-			out[i] = entry
-		}(i, conn)
-	}
-	wg.Wait()
-	return out, nil
+	return s.fleetEntries(ctx, conns, nil, jobDumps), nil
 }
 
 // mapRelations is what the deployments and the databases declare of each

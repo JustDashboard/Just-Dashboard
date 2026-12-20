@@ -42,6 +42,9 @@ leaves this server, is a fact on the identity line, said only when true. No card
 its own link, and a thing nothing covers carries the face of a button, Back up. A job's own page
 kept its picture until 14 Dec 2026 (issue #721).
 
+The job list and its retry appear as soon as the jobs answer. Coverage has its own loading and
+failure states, and a job's product marks can fill their existing slots once Docker answers.
+
 **New backup became a flow page and Edit a settings page the same day.** The dialog both opened
 held five sections and some thirty controls at once (two boxes of paths and globs, a select of
 destinations over a dozen fields, a schedule, SQLite files, every saved connection and every
@@ -313,9 +316,14 @@ software and development tools. The Log pane takes the rest of the window.
 A package has its own page (`/packages/[name]`, `components/packages/package-page.tsx`) with a
 way back and views in the address. Its Overview pairs what it needs with what it gives
 (`Neighbours`). Catalogue suggestions and results, services, files and dependencies use the
-shared choice rows (pass 3).
+shared choice rows (pass 3). The description and dependencies can be read while the package manager
+finds its files and manual. Files holds room for its count until the list arrives.
 
 ## The Docker overview and the section's pages (§15 pass 2)
+
+On entry to the overview the inventory and engine diagnostic start together. A slow ping lets
+the reader use an inventory that already answered. A failed ping still opens the diagnostic
+state for the section. Direct entries to the other pages keep the reachability check first.
 
 The Docker overview took the same exit on 2026-10-08, at the operator's request, because it was
 the still page of its section: four grey tiles — running, runtime health, attention, compose
@@ -948,8 +956,9 @@ everything but pass 2's tile: on a page being brought to the deploy pages' shape
 `ReadingLine` or a row's sentence, and the tile stays where a run of figures is read as a table
 (Metrics' five, the Docker overview's). Its waiting state changed with it: the machine's line and
 its readings are bones at their heights (`components/bone.tsx` holds a line of words open) and every
-block under them is drawn and reading for itself before the socket's first frame, where the whole
-page had been four grey boxes.
+block under them has its place before the socket's first frame, where the whole page had been
+four grey boxes. The expensive inventories below the fold join their polls as those blocks approach
+the viewport. Health, version and update notices keep reading from the start.
 
 **It took a third pass in 0.8**, at the operator's request, because it did not include what the
 product does: Terminal, Excalidraw, Files and Remote Desktop were nowhere on it, Databases

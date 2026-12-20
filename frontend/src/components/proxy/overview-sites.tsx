@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { ArrowRight, Globe } from "@/components/icons"
 import type { Certificate, Listener, SiteTrafficReading, UpstreamReport, VHost } from "@/lib/types"
@@ -60,6 +60,8 @@ export function OverviewSites({
   certificates,
   listeners,
   upstreams,
+  upstreamState,
+  sortAfter,
   traffic,
   actions,
 }: {
@@ -75,6 +77,8 @@ export function OverviewSites({
   certificates?: Certificate[]
   listeners?: Listener[]
   upstreams?: UpstreamReport
+  upstreamState?: "Checking" | "Unknown"
+  sortAfter?: number
   /** Each site's last hour, by the site's name. */
   traffic: Map<string, SiteTrafficReading>
   /** The section's verb, on its title line. */
@@ -87,15 +91,44 @@ export function OverviewSites({
           const backend = siteBackend(vhost, listeners ?? [], upstreams)
           const targets = upstreamsOf(upstreams, vhost.path)
           return {
+            key: `${vhost.kind}:${vhost.layout ?? ""}:${vhost.name}:${vhost.path}`,
             vhost,
             backend,
-            standing: siteStanding(vhost, targets, { stopped, backend: backend.kind }),
+            standing: siteStanding(vhost, targets, {
+              stopped,
+              backend: backend.kind,
+              upstreamState,
+            }),
           }
         }),
       ),
-    [sites, listeners, upstreams, stopped],
+    [sites, listeners, upstreams, stopped, upstreamState],
   )
-  const shown = cards.slice(0, SITES_SHOWN)
+  // Keep the first visible targets in place as the answers change. A
+  // removed site leaves its spot to the most urgent one outside the list.
+  const [order, setOrder] = useState<{ keys: string[]; request: typeof sortAfter }>()
+  const reorder = sortAfter !== undefined && sortAfter !== order?.request && Boolean(upstreams)
+  const shown = useMemo(() => {
+    if (!order || reorder) return cards.slice(0, SITES_SHOWN)
+    const remaining = new Map(cards.map((card) => [card.key, card]))
+    const pinned = order.keys.flatMap((key) => {
+      const card = remaining.get(key)
+      if (!card) return []
+      remaining.delete(key)
+      return [card]
+    })
+    return [...pinned, ...remaining.values()].slice(0, SITES_SHOWN)
+  }, [cards, order, reorder])
+  if (
+    !loading &&
+    !error &&
+    (!order ||
+      order.keys.length !== shown.length ||
+      order.keys.some((key, index) => shown[index]?.key !== key) ||
+      reorder)
+  ) {
+    setOrder({ keys: shown.map((card) => card.key), request: sortAfter })
+  }
   const total = cards.length
 
   // The note for no sites stands in a taller box of its own; one card is the
@@ -154,9 +187,9 @@ export function OverviewSites({
           />
         ) : (
           <ChoiceList aria-label="Sites" className="animate-rise pt-3">
-            {shown.map(({ vhost, backend, standing }) => (
+            {shown.map(({ key, vhost, backend, standing }) => (
               <SiteCard
-                key={`${vhost.kind}:${vhost.layout ?? ""}:${vhost.name}:${vhost.path}`}
+                key={key}
                 vhost={vhost}
                 backend={backend}
                 standing={standing}

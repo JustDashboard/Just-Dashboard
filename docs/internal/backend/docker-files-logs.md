@@ -38,9 +38,19 @@ cache already has them (`WithCachedSizes`) and never waits for a walk: every sta
 prune forgets the cache, and the wait would read as a feed gone quiet. No reader of the stream shows
 those sizes (the frontend's stats type has none, and Just Hub does not read the stream); the recorder
 and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe cancels the sampler
-and drops the snapshot. Direct reads and mutation checks remain fresh. Read-only database discovery
-can separately opt into a request-scoped inventory/inspection snapshot; it never survives that
-request.
+and drops the snapshot.
+
+The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
+Overlapping reads of all containers, including a feed cycle, share one running Engine list with at
+most four concurrent inspections. The last reader leaving cancels that work, which also has a
+30-second deadline. The shared read keeps no completed result for a later request. Ownership and
+redaction apply to copies. Direct reads and mutation checks stay independent. Read-only database
+discovery can separately use `WithReadSnapshot` within one request.
+
+`GET /docker/containers/?view=summary` respects the usual `all` filter and returns only id, name,
+image, state, Compose stack and service, and the masked OCI title and source labels when present.
+This listing and the Logs source picker use `ListContainerSummaries`. Only rows that show an image
+ID get an inspection to recover the configured image name when a tag has moved.
 
 `dockerErr` (`api/handlers_docker.go`) turns a daemon error into a sentence, with the daemon's own text kept as
 `raw`. A daemon that is not reached at all is told apart by type before any text is read
@@ -1518,6 +1528,10 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   count in opposite directions (`syslog.1` is newer than `syslog.2`; `syslog-20240612` is older than
   `-20240613`), so ordering by name reports an incident running backwards. gzip and bzip2 read
   transparently; xz and zstd are skipped rather than offered and then refused.
+  Source discovery counts rotations and their bytes for every live file in a directory in one
+  archive scan (`countArchives`), using the same suffix checks as `Archives`. `DiscoverFiltered`
+  checks the live file and each rotation against the caller's auth policy in that pass. Cancellation
+  stops both the walk and the count. A single-source search still reads and orders its own generations.
 - **`unknown` is a level.** Most lines carry no level word, so a filter without that chip hid every
   unclassified line — including the continuation lines of the stack trace being hunted.
 - **The journal's numbers and a text log's words are one vocabulary** (`LevelFromPriority`).

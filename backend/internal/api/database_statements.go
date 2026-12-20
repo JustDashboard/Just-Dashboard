@@ -505,7 +505,7 @@ func (s *Server) readStatementWindow(ctx context.Context, rec *dbConnRecord, hou
 	identity := databaseMetricIdentity(rec)
 	from := out.facts.From.UnixMilli()
 
-	rows, err := s.Store.DB.QueryContext(ctx, `SELECT at, seconds, total_ms, reset FROM db_statement_intervals
+	rows, err := s.Store.Reader().QueryContext(ctx, `SELECT at, seconds, total_ms, reset FROM db_statement_intervals
 		WHERE connection_id=? AND identity=? AND at>? ORDER BY at`, rec.conn.ID, identity, from)
 	if err != nil {
 		return nil, err
@@ -544,7 +544,7 @@ func (s *Server) readStatementWindow(ctx context.Context, rec *dbConnRecord, hou
 		query += ` AND sh.statement=?`
 		args = append(args, only)
 	}
-	rows, err = s.Store.DB.QueryContext(ctx, query, args...)
+	rows, err = s.Store.Reader().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -36,6 +36,15 @@ Provider-supplied changed-path arrays are not trusted as complete. Generic signe
 remote branch and policy. Local/image sources have no branch to poll; their hooks still respect
 manual-only mode and configured path restrictions.
 
+Within one polling pass, environments with the same normalised remote, full ref and credential ID
+can share an `ls-remote` check. Each source is validated separately. A worker can use another
+environment's successful check to confirm an unchanged decision only when its own watched revision,
+policy and baseline still match. Otherwise the worker checks the remote again before comparing paths
+or queueing a deployment. This keeps an earlier observation from queueing an older revision after a
+manual deploy. Webhooks resolve directly. A poll also resolves directly if the cursor was checked since
+the pass began or the pass has reached the next five-second interval. The four workers keep each
+environment's stopped state, cursor and queue admission independent.
+
 Watch patterns are repository-relative, one glob per line in the UI. An empty include list accepts any
 path, excludes take priority, and `directory/**` includes all descendants. Ordinary `*`, `?` and bracket
 patterns follow Go `path.Match`; `*` does not cross a slash. Patterns are limited to 64 per list and 512
