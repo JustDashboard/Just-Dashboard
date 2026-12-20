@@ -256,5 +256,6 @@ push, the workspace it opened, or what it read.
 
 A shortcut's arrival scrolls to the section and lights it with `data-arrived`, the focus ring's colour as a transition
 on an outline, not a fifth animation. The floating **Back to chat** is the same surface as Remote Desktop's dock, in
-the same corner, and sits above it when both are up. `/assistant`'s second tab is the install's settings: who
-answers, what a conversation starts on, and where it works.
+the same corner, and sits above it when both are up. On `/assistant`, the view list or picker
+links Chat and Settings. On a phone, the chat's pane bar includes Settings. There the operator
+chooses who answers, what a conversation starts on, and where it works.

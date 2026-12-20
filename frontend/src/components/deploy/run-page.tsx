@@ -698,7 +698,6 @@ export function RunPage() {
     <Page
       rise
       className={cn(
-        "pt-4 md:pt-5",
         // Held to the window on a phone, where the run is one pane under its header.
         "max-lg:h-full max-lg:min-h-0 max-lg:gap-4 max-lg:overflow-hidden max-lg:pb-0 md:max-lg:pb-0",
       )}

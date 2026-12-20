@@ -114,7 +114,7 @@ export function ConfigurationState({
  */
 function SettingsSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-3xl min-w-0 divide-y divide-hairline">
+    <div className="w-full max-w-3xl min-w-0 divide-y divide-hairline">
       {[0, 1].map((row) => (
         <div key={row} className="min-w-0 space-y-4 py-8 first:pt-0 last:pb-0">
           <div className="space-y-2">

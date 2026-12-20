@@ -122,3 +122,100 @@ test("container Focus and the compact picker preserve the active panel and query
   await expect(page.getByRole("tab", { name: "Output" })).toBeVisible()
   await expect(page.getByRole("tab", { name: "Events" })).toBeVisible()
 })
+
+test("the local list appears once as the shell sidebar returns on a wider screen", async ({
+  page,
+}) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await page.goto("/packages/nginx")
+  await expect(panel(page)).toBeVisible()
+  const pane = await panel(page).elementHandle()
+  for (const width of [1200, 1279, 1280, 1360, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(width < 1360 ? picker(page) : list(page)).toBeVisible()
+    await expect(width < 1360 ? list(page) : picker(page)).toHaveCount(0)
+    expect(await pane!.evaluate((node) => node.isConnected)).toBe(true)
+  }
+})
+
+test("the package list and picker keep active panel references valid", async ({ page }) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/packages")
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    if (width === 390) await openPageViews(page)
+    const tabs = list(page).getByRole("tab")
+    await expect(tabs).toHaveCount(4)
+    const active = list(page).getByRole("tab", { selected: true })
+    await expect(active).toHaveAttribute("aria-controls", (await panel(page).getAttribute("id"))!)
+    expect(
+      await tabs.evaluateAll((nodes) =>
+        nodes.flatMap((tab) => {
+          const id = tab.getAttribute("aria-controls")
+          return id && !document.getElementById(id) ? [tab.textContent] : []
+        }),
+      ),
+    ).toEqual([])
+    if (width === 1440) await choosePageView(page, /^Updates/)
+  }
+})
+
+test("resizing transfers keyboard focus only when the chooser held it", async ({ page }) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/packages")
+  const installed = list(page).getByRole("tab", { name: /^Installed/ })
+  await installed.focus()
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await expect(picker(page)).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(installed).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(list(page).getByRole("tab", { name: /^Updates/ })).toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(installed).toBeFocused()
+  await expect(installed).toHaveAttribute("aria-selected", "true")
+
+  await panel(page).focus()
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await expect(picker(page)).toBeVisible()
+  await expect(panel(page)).toBeFocused()
+  await picker(page).focus()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(installed).toBeFocused()
+})
+
+test("a page and its detail keep the same heading and frame on a wide display", async ({
+  page,
+}) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 2200, height: 1000 })
+  for (const path of ["/packages", "/packages/nginx"]) {
+    await page.goto(path)
+    await expect(list(page)).toBeVisible()
+    const frame = page.locator("[data-slot=page]")
+    await expect
+      .poll(() =>
+        frame.evaluate((el) => {
+          const sheet = el.closest("[data-workspace-shell-scroll]")!.getBoundingClientRect()
+          const heading = el.querySelector(
+            "[data-slot=package-identity], [data-slot=host-identity]",
+          )!
+          const content = el.querySelector("[data-page-views]")!
+          const title = heading.getBoundingClientRect()
+          const views = content.getBoundingClientRect()
+          const scroll = content.closest<HTMLElement>("[data-detail-scroll]")
+          const scrollbar = scroll ? scroll.offsetWidth - scroll.clientWidth : 0
+          return [
+            title.left - (sheet.left + (sheet.width - 1640) / 2),
+            views.width + scrollbar,
+            views.left - title.left,
+            views.top - title.bottom,
+          ].map(Math.round)
+        }),
+      )
+      .toEqual([32, 1576, 0, 24])
+  }
+})

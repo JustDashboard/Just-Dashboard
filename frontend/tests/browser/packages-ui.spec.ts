@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockHostLogs } from "./host-logs-fixture"
 import { mockHost, installed, inventory, report, user } from "./packages-fixture"
+import { choosePageView, openPageViews } from "./page-views"
 import { risen } from "./risen"
 
 test("running and reopened operations never display the manager command", async ({ page }) => {
@@ -99,8 +100,8 @@ for (const width of [1440, 390]) {
     const status = page.getByRole("button", { name: "Reboot required" })
     await expect(status).toBeInViewport()
     await risen(page)
-    const strip = page.getByRole("navigation", { name: "Package views" })
-    const before = await strip.boundingBox()
+    const controls = page.locator('[data-slot="page-view-controls"]')
+    const before = await controls.boundingBox()
     await expect(page.getByText("This server needs a reboot")).toHaveCount(0)
     await expect(page.getByRole("list", { name: "Packages awaiting reboot" })).toHaveCount(0)
     await status.click()
@@ -117,9 +118,9 @@ for (const width of [1440, 390]) {
     await page.keyboard.press("Escape")
     await expect(status).toBeFocused()
     for (const name of ["Updates", "Add software", "Log", "Installed"]) {
-      await strip.getByRole("button", { name: new RegExp(`^${name}`) }).click()
+      await choosePageView(page, new RegExp(`^${name}`))
       await expect(status).toBeInViewport()
-      expect(await strip.boundingBox()).toEqual(before)
+      expect(await controls.boundingBox()).toEqual(before)
     }
   })
 }
@@ -145,7 +146,7 @@ test("a failed second read keeps the last inventory and queue but withdraws upgr
   await page.getByRole("menuitem", { name: "Re-read" }).click()
   await expect(page.getByText("Not updating")).toBeVisible()
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
-  await page.getByRole("button", { name: /^Updates/ }).click()
+  await choosePageView(page, /^Updates/)
   await expect(page.getByText("Not updating")).toHaveCount(2)
   await expect(page.getByRole("link", { name: "openssl", exact: true })).toBeVisible()
   await expect(
@@ -162,7 +163,7 @@ test("a failed recheck withdraws an open upgrade confirmation until the next goo
     route.fulfill({ json: locked ? { ...report, packages: [], error: "Index locked" } : report }),
   )
   await page.goto("/packages")
-  await page.getByRole("button", { name: /^Updates/ }).click()
+  await choosePageView(page, /^Updates/)
   const upgrade = page.getByRole("button", { name: "Install security updates" })
   await upgrade.click()
   const confirmation = page.getByRole("dialog", { name: "Install security updates" })
@@ -275,15 +276,44 @@ test("an unreadable update report is an error in the queue and the Updates view"
   await expect(page.getByRole("menuitem", { name: /^Upgrade all/ })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toHaveCount(0)
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: /^Updates/ })
-    .click()
+  await choosePageView(page, /^Updates/)
   await expect(page.getByText("Repository index is locked")).toHaveCount(1)
   await expect(page.getByText("Everything is up to date", { exact: true })).toHaveCount(0)
   locked = false
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(page.getByRole("button", { name: "Upgrade all 3" })).toBeEnabled()
+})
+
+test("a closing actions menu leaves focus in the view picker", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/packages")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  const actions = page.getByRole("button", { name: "Package actions" })
+  const menu = page.locator("[data-slot=dropdown-menu-content]")
+  await actions.click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await expect(actions).toBeFocused()
+
+  // Hold the exit so the second press always happens before Radix restores focus.
+  await page.addStyleTag({
+    content:
+      '[data-slot="dropdown-menu-content"][data-state="closed"] { animation-play-state: paused }',
+  })
+  await actions.click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveAttribute("data-state", "closed")
+  await openPageViews(page)
+  const current = page.getByRole("tab", { name: /^Installed/ })
+  await expect(current).toBeFocused()
+  await menu.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()))
+  await expect(menu).toHaveCount(0)
+  await expect(current).toBeFocused()
+  await choosePageView(page, "Add software")
+  await expect(page.getByPlaceholder(/What do you need/)).toBeVisible()
 })
 
 test("read-only accounts can read the software and are offered no package mutation", async ({
@@ -302,10 +332,7 @@ test("read-only accounts can read the software and are offered no package mutati
   await page.getByRole("button", { name: "Package actions" }).click()
   await expect(page.getByRole("menuitem")).toHaveText(["Re-read"])
   await page.keyboard.press("Escape")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   await page.getByPlaceholder(/What do you need/).fill("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
   await expect(page.getByRole("listitem").filter({ hasText: "htop" })).toBeVisible()
@@ -325,10 +352,7 @@ test("a new catalogue query hides old results while it is being read", async ({ 
     })
   })
   await page.goto("/packages")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   const input = page.getByPlaceholder(/What do you need/)
   await input.fill("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
@@ -372,10 +396,7 @@ test("on a phone the line keeps its controls and each package is a card", async 
   await expect(openssl.getByText(".4", { exact: true })).toHaveClass(/text-warning/)
   await expect(cards.filter({ hasText: "postgresql-16" })).toContainText("45.8 MB")
 
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: /^Updates/ })
-    .click()
+  await choosePageView(page, /^Updates/)
   const behind = page.getByRole("list", { name: "Packages behind" }).getByRole("listitem")
   await expect(behind).toHaveCount(3)
   await expect(behind.filter({ hasText: "openssl" })).toContainText("Security")
@@ -506,14 +527,14 @@ test("a search handed over in the address opens Add software on it", async ({ pa
   await page.goto("/packages?q=htop")
   await expect(page.getByPlaceholder(/What do you need/)).toHaveValue("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
-  // The address is the page's again, and the strip still switches views.
+  // The address is the page's again, and the picker still switches views.
   await expect(page).toHaveURL(/\/packages$/)
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await expect(strip.getByRole("button", { name: "Add software" })).toHaveAttribute(
-    "aria-pressed",
+  await openPageViews(page)
+  await expect(page.getByRole("tab", { name: "Add software" })).toHaveAttribute(
+    "aria-selected",
     "true",
   )
-  await strip.getByRole("button", { name: /^Installed/ }).click()
+  await choosePageView(page, /^Installed/)
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
 })
 
@@ -565,7 +586,7 @@ test("the page opens on software and updates without summary cards", async ({ pa
 
   // The table is the page. Its left edge lines up with the filters.
   await expect(page.locator("[data-slot=page] [data-slot=panel]:not([data-plain])")).toHaveCount(0)
-  // The segmented tab list is not used here; the strip is the product's quiet one.
+  // The segmented tab list is not used here; the page owns a list or picker.
   expect(await page.locator("[data-slot='tabs-list']").count()).toBe(0)
 })
 
@@ -583,19 +604,19 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/packages")
     const identity = page.locator("[data-slot='host-identity']")
-    const strip = page.getByRole("navigation", { name: "Package views" })
+    const controls = page.locator('[data-slot="page-view-controls"]')
     await expect(identity.getByText("Reading the package database…")).toBeVisible()
     await risen(page)
     const line = await identity.boundingBox()
-    const views = await strip.boundingBox()
+    const views = await controls.boundingBox()
     release()
     await expect(identity).toContainText("index refreshed")
     await risen(page)
-    // The line and the strip of views under it were already there.
+    // The line and the view controls were already there.
     const landed = await identity.boundingBox()
     expect(landed?.y).toBe(line?.y)
     expect(landed?.height).toBe(line?.height)
-    expect(await strip.boundingBox()).toEqual(views)
+    expect(await controls.boundingBox()).toEqual(views)
   })
 }
 
@@ -619,8 +640,7 @@ test("the installed view filters and puts a row's properties at its edge", async
   await page.goto("/packages")
   await page.waitForLoadState("networkidle")
 
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await strip.getByRole("button", { name: /^Installed/ }).click()
+  await choosePageView(page, /^Installed/)
 
   // Installed by hand is the default scope where the manager records it.
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
@@ -677,20 +697,22 @@ test("a row is one line, and its size is a figure in a column", async ({ page })
       .getByRole("cell")
       .nth(3),
   ).toHaveText("45.8 MB")
-  // Largest first re-orders the rows and moves nothing else.
+  // A retried click on Everything can scroll the toolbar out of the pane.
+  // Bring the sort button into view before measuring what sorting moves.
+  const sort = page.getByRole("button", { name: "By name" })
+  await sort.scrollIntoViewIfNeeded()
   const table = await page.locator("[data-slot='table-container']").boundingBox()
-  await page.getByRole("button", { name: "By name" }).click()
+  await sort.click()
   await expect(rows.first()).toContainText("linux-image")
   expect(await page.locator("[data-slot='table-container']").boundingBox()).toEqual(table)
 })
 
-test("updates and add software are reachable from the strip", async ({ page }) => {
+test("updates and add software are reachable from the page views", async ({ page }) => {
   await mockHost(page)
   await page.goto("/packages")
   await page.waitForLoadState("networkidle")
 
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await strip.getByRole("button", { name: /^Updates/ }).click()
+  await choosePageView(page, /^Updates/)
   await expect(page.getByRole("heading", { name: "Available updates" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Upgrade all 3" }).last()).toBeVisible()
   const updates = page.getByRole("list", { name: "Packages behind" })
@@ -711,7 +733,7 @@ test("updates and add software are reachable from the strip", async ({ page }) =
   // The origin is the archive that published it.
   await expect(security.locator("img[src='/logos/ubuntu.svg']")).toHaveCount(1)
 
-  await strip.getByRole("button", { name: "Add software" }).click()
+  await choosePageView(page, "Add software")
   // An empty search offers software to look for, each drawn as itself.
   const suggestion = page.getByRole("listitem").filter({ hasText: "PostgreSQL" })
   await expect(suggestion.locator("img[src='/logos/postgresql.svg']")).toHaveCount(1)
@@ -762,10 +784,7 @@ for (const outcome of ["failed", "cancelled"] as const) {
     // an earlier install after the output console has switched to another.
     await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
     await page.goto("/packages")
-    await page
-      .getByRole("navigation", { name: "Package views" })
-      .getByRole("button", { name: "Add software" })
-      .click()
+    await choosePageView(page, "Add software")
     await page.getByPlaceholder(/What do you need/).fill("htop")
     const htop = page.getByRole("listitem").filter({ hasText: "htop" }).first()
     await htop.getByRole("button", { name: "Install", exact: true }).click()
@@ -811,10 +830,7 @@ test("a successful install refreshes the search result's installed metadata", as
   )
   await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
   await page.goto("/packages")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   await page.getByPlaceholder(/What do you need/).fill("htop")
   const htop = page.getByRole("listitem").filter({ hasText: "htop" }).first()
   await htop.getByRole("button", { name: "Install", exact: true }).click()
@@ -860,8 +876,7 @@ test("the Log view reads the package manager's own log in place", async ({ page 
   // Nothing of the log is asked for until the view is.
   expect(logs.requests).toEqual([])
 
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await strip.getByRole("button", { name: "Log", exact: true }).click()
+  await choosePageView(page, "Log", true)
   const lines = page.getByLabel("Log lines")
   await expect(lines.getByText("configure", { exact: true })).toBeVisible()
   await expect(lines).not.toContainText("apt-get")
@@ -913,7 +928,7 @@ test("the package log stays on the page when the inventory cannot be read", asyn
   await expect(page.getByText(/dpkg was interrupted/).first()).toBeVisible()
   // The views are gone with the inventory; apt's own record of what it was
   // doing when it stopped is not.
-  await expect(page.getByRole("navigation", { name: "Package views" })).toHaveCount(0)
+  await expect(page.locator('[data-slot="page-view-controls"]')).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Package log" })).toBeVisible()
   await expect(page.getByLabel("Log lines").getByText("configure", { exact: true })).toBeVisible()
   expect(await framedPanels(page), "a framed section").toEqual([])
@@ -922,21 +937,52 @@ test("the package log stays on the page when the inventory cannot be read", asyn
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
 })
 
-for (const width of [390, 768, 1024, 1280, 1720]) {
+test("the inventory keeps its counts, selection and keyboard focus across layouts", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/packages")
+  const views = page.getByRole("tablist", { name: "Package views" })
+  await expect(views).toHaveAttribute("aria-orientation", "vertical")
+  await expect(views.getByRole("tab")).toHaveCount(4)
+  const first = views.getByRole("tab", { name: /^Installed/ })
+  const updates = views.getByRole("tab", { name: /^Updates/ })
+  await expect(first.locator("[data-slot=chip-count]")).toHaveText(String(installed.length))
+  await expect(updates.locator("[data-slot=chip-count]")).toHaveText(String(report.packages.length))
+  await first.focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(updates).toBeFocused()
+  await expect(first).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("heading", { name: "Available updates" })).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const picker = page.locator("[data-slot=page-view-picker]")
+  await expect(picker).toContainText("Updates")
+  await expect(views).toHaveCount(0)
+  await openPageViews(page)
+  await expect(updates).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeFocused()
+  await choosePageView(page, /^Installed/)
+  await expect(picker).toContainText("Installed")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+})
+
+for (const width of [390, 768, 1024, 1280, 1440, 1720]) {
   test(`looks right at ${width}`, async ({ page }) => {
     await mockHost(page)
     await mockHostLogs(page)
     await page.setViewportSize({ width, height: 1000 })
     await page.goto("/packages")
     await page.waitForLoadState("networkidle")
-    const strip = page.getByRole("navigation", { name: "Package views" })
     for (const [name, label] of [
       ["installed", "Installed"],
       ["updates", "Updates"],
       ["install", "Add software"],
       ["log", "Log"],
     ] as const) {
-      await strip.getByRole("button", { name: new RegExp(`^${label}`) }).click()
+      await choosePageView(page, new RegExp(`^${label}`))
       if (name === "installed") await page.getByRole("button", { name: /^Everything/ }).click()
       if (name === "installed" || name === "updates") {
         const table = page.locator("[data-slot='table-container']")
@@ -1017,10 +1063,7 @@ test("workspace: Add software arrows inspect results without starting an install
 }) => {
   await mockHost(page)
   await page.goto("/packages")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   await page.getByPlaceholder(/What do you need/).fill("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
   await page.getByPlaceholder(/What do you need/).press("Tab")

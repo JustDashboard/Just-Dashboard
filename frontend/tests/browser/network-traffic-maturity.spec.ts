@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
 import { blocks, ebpf, liveRoute, openMaturity as open } from "./network-traffic-maturity-fixture"
@@ -467,7 +468,7 @@ test("a past hour is read from the socket history in the live table's shape", as
   })
   await open(page, [])
   await visit(page, "/network/connections")
-  await page.getByRole("tab", { name: "A past hour" }).click()
+  await choosePageView(page, "A past hour")
   const recorded = page.getByLabel("Recorded connections")
   const card = (address: string) =>
     recorded.locator("[data-slot=choice-row]").filter({ hasText: address })

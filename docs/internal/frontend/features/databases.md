@@ -24,13 +24,19 @@ name as the switcher, whether it answers, one line of facts, *Open data* as its 
 and the verb menu. On a phone the commands share the name's row. From `sm` up they sit
 below the facts when the header has less than 42rem of space and at the end of the header
 otherwise. At a 768px window the sidebar is in a drawer, leaving room for the commands at
-the end (`database-shell.spec.ts`).
+the end (`database-shell.spec.ts`). The reading header and the page beneath it share a 1640px
+outer limit and 20px side insets (32px from `md`). The header starts 24px below the top.
 
-The exceptions are decided in one place (`shell/header-rule.ts`): Data, Query,
-Schema and the Diagram carry that line as their own frame's head, and the page of one item (a
-statement, a table, a session, an account) keeps a one-line strip over the item's own identity line:
-a smaller copy of the header in its order (state beside the name, the Open command, Connect and the
-menu).
+The exceptions are decided in `shell/header-rule.ts`. Data, Query, Schema and the Diagram carry that
+line in their own frame. A statement, table, session or account keeps a compact copy of the header
+over its own identity line, with the state beside the name, the Open command, Connect and the menu.
+Import opens on its own question.
+
+Performance across all engines, MongoDB Access (Users and Roles), and the account, statement,
+session and table detail pages use `ViewTabs pageViews`. The view list stands beside the content
+when the desktop has room for both. A View picker replaces it on narrower pages. A single view
+needs neither control. The address keeps the same `?view=` or `?tab=` and account edits in another
+view remain staged. Settings forms start at the content edge.
 
 While the fleet is first being read, the unfiltered control center shows saved connections as
 links marked *Checking…*. If the first check fails, the links stay available with *Health
@@ -94,8 +100,8 @@ History: its time, calls, time per call (how long half, 19 in 20 and 99 in 100 t
 engine keeps run times) and rows. Access
 opens on the accounts with counted filters, one card to an account and one height in every state. **An account
 is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.tsx` and
-`account-frame.tsx`; the sheet's `?account=` address redirects there). The account occupies the
-full width of `DetailPage` (`components/detail-page.tsx`). Back returns to the engine's Access list,
+`account-frame.tsx`; the sheet's `?account=` address redirects there). The account uses
+`DetailPage` (`components/detail-page.tsx`). Back returns to the engine's Access list,
 keeping the selected SQL or Redis filter (`?show=`). The SQL search stays in the browser tab.
 The SQL role list has its own failure notice and retry. Reading it again preserves staged grants.
 The account's identity line shows its mark, name, session state, tags and grants, with a new
@@ -104,7 +110,7 @@ account has Grants (memberships and the privilege matrix, staged and reviewed as
 statements), Sessions (Performance's sessions narrowed to it, each a link to its own page) and
 Settings (its attributes on one save bar, sending only what changed); a key–value user has Rule
 (the rule as the server holds it, and its commands, keys and channels) and Settings (the form that
-rewrites it); a document user has its roles, with no strip. The name is one segment of the path,
+rewrites it); a document user has just its roles. The name is one segment of the path,
 written once and read back from the path (`ops/account-address.ts`), and a MySQL host or a document
 user's database is `?host=`. The page asks before it is left over unsaved work, and a reader who
 may not change an account is shown its attributes as words rather than as switches. Backups opens
@@ -128,7 +134,7 @@ told lately, with channels reached, pending and failed. An administrator adds a 
 kinds its engine can be watched for (server down, disk, connections, replication, a backup failed or
 missed), with its line, how long it must hold, a cooldown and whether its recovery is told, and
 sends a test from the rule's menu. Settings is a group of pages in the rail, as a project's are
-(`shell/settings-pages.ts`), each one centred column under the page's one save bar, headed by a
+(`shell/settings-pages.ts`), each a left-aligned column with one save bar, headed by a
 strip of what the server has stored and not yet read (a parameter or a library waiting for a
 restart, each named as the way to where it is changed, with Restart beside them for the role that
 may interrupt the server; `ops/settings-pending.tsx`; unsaved edits join the strip while it is drawn
@@ -195,7 +201,7 @@ CONCURRENTLY` through the schema change dialog, and **Missing indexes** on SQL S
 A statement, a table and a session each open as a page of their own under Performance
 (`/databases/[id]/performance/statements/[key]`, `/tables/[name]`, `/sessions/[pid]`), on the
 shared `DetailPage` (`components/detail-page.tsx`, framed by `ops/performance-detail.tsx`). The
-selected item has the full width, with its identity, actions and views (`?tab=`). Back returns
+identity and actions span the page above the selected view (`?tab=`). Back returns
 to Statements with its sort, or to Statement history when the History view is open. Tables
 keeps the schema if it still exists and Sessions keeps the selected state. Each list remembers
 its search for the tab. Tables also remembers the sort column and direction and Sessions whether the idle
@@ -227,10 +233,16 @@ and the “never analysed” label when its column disappears.
 
 Data, Query, Schema and Diagram use the full width and height of the sheet. `SectionFrame`
 (`components/database/kit/section.tsx`) gives the workbenches in `HEADED` (`shell/header-rule.ts`)
-`Page fill="workspace"`, so a wide editor, grid or diagram can use the space beyond the 1440px
+`Page fill="workspace"`, so a wide editor, grid or diagram can use the space beyond the 1640px
 reading measure. Database Assistant and Logs keep the database header and its gutters.
 `tests/browser/database-shell.spec.ts` checks the workbenches at 1920px, including Redis Data
 and MongoDB Query.
+
+MongoDB Aggregations (Pipeline and Command), MongoDB Schema (Analysis, Indexes and Validation)
+and Redis Console (Console, Pub/Sub and Monitor) use `pageViews="workbench"`. Their View picker
+stays in the 40px toolbar even on a wide screen, preserving the space for the collection browser,
+command reference and editor. Local controls such as open SQL statements, result sets and table
+structure still belong to the individual tool.
 
 The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,

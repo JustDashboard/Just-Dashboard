@@ -434,12 +434,8 @@ export function FormSection({
  * width so the hairlines stop where the fields do — a settings page's forms
  * included, which are its children rather than sections.
  *
- * Where it sits across the page is the page's call. A page that is only a
- * form centres it (`mx-auto`), because a 48rem column against the left edge
- * of a wide page left the rest of it an unexplained empty band. A form that is
- * one block among full-width ones — Configuration's settings under its stack,
- * a proxy page's lists — keeps their left edge: centred there, its title
- * stood 180px in from every title above it.
+ * Keep both standalone and embedded forms on the page or panel's left
+ * edge so their headings line up with the other content above them.
  */
 export function FormSections({ className, ...props }: React.ComponentProps<"div">) {
   return (

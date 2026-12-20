@@ -117,8 +117,8 @@ the same kind of picture until 0.9.22 (next paragraph).
 got in (and was it me), and who is trying, and the picture answered none of them better than a
 table. The identity line says this server and how many are signed in, with an amber second state
 only when somebody is in that nobody expects (root from the internet, an address the record has never
-seen); its facts are the last login and the failed attempts in the window. Then a view strip in the
-address: **Sessions** (default) holds the findings (`FindingList`, each one sentence and one button:
+seen); its facts are the last login and the failed attempts in the window. The selected view is in the
+address. **Sessions** (default) holds the findings (`FindingList`, each one sentence and one button:
 a login after failures from the same address, root in with a password, a session from the internet
 while the panel is tailnet-only, an account's first login, the record read from a fallback or not at
 all) and Signed in now as a table (account, from, terminal, how, since, idle, running, End);
@@ -130,8 +130,8 @@ marking a real account ("no shell" for one whose shell refuses a login: a right 
 shell, though sshd still takes the password and a tunnel can still be opened, so it is not "cannot
 log in"). It opens on 7 days: a day hides a slow scanner, a month is a long read on a busy host. History and Failed attempts are long searched tables that each want the
 window's height, so they are views rather than sections, and every table holds its heading to the top
-of its view (D7). The line, the strip and every view stand on one `max-w-[1440px]` column, so the page
-has one left edge at every width. Each table keeps its rows' height while its read is out, and says
+of its view (D7). All three views share the same content column under the identity line.
+Each table keeps its rows' height while its read is out, and says
 nothing, unread and no record in that place; End's confirmation names the account and address, and
 says so when the session comes from the reader's address or is one of the dashboard's terminals. The
 mark is "your address", not "you": the server knows only the address, which two people behind one NAT
@@ -171,23 +171,21 @@ keyboard-interactive counts when the server's own `facts.usePam` is yes), so the
 different words about one server.
 
 **One left edge down each page (0.9.22).** The identity line and the view strip of sshd, Intrusion
-and a jail stand on the reading views' own 1440px column (`HEAD` in each page's shell then,
-`view-frame.tsx` since 13 Dec 2026), as the
-overview's and Logins' do. They stood at the sheet's edge, as the Docker pages' do, and on a 2000px
-window that put the head 150px to the left of everything under it. A workbench view (a Log) still
-took the sheet to its edges under the head, and the Settings view kept D8's centred column, until
-the next change.
+and a jail moved to the same 1440px column as the reading views (`HEAD` in each page's shell
+then, `view-frame.tsx` since 13 Dec 2026). The overview and Logins already used this measure.
+On a 2000px window the previous layout put the head 150px to the left of everything under it.
+A Log still filled the sheet to its edges under the head, and Settings kept D8's centred column
+until the next change.
 
 **One frame for every view, and the important things first (13 Dec 2026).** One left edge for the
 head was not enough. Opened tab after tab, sshd's Overview stood on the 1440px column, its Settings
 on a 768px column centred inside it, and its Log on the sheet's edges, with the identity line's
 rule and the strip's rule two different widths; Intrusion's head had no rule at all where sshd's
 had one. The operator: "the tabs its 3 totaly diff layouts sizes margins like whyyyyyyyy". Every
-view now stands on `view-frame.tsx`: `ViewHead` and `ViewStrip` for the head, `ReadingView` and
-`WorkbenchView` for what is under it, one column, one gutter, one top margin, and the strip's rule
-the only rule under the head. A log is a framed `Pane` in that column, held to the window, the
-screen edge to edge on a phone; it gave up the sheet's edges so a tab does not jump 32px sideways.
-The head and the strip are full-width bands that keep a scrollbar's room from `md`
+view moved to `view-frame.tsx`, with a common header and strip above `ReadingView` and
+`WorkbenchView`, one content column, one gutter and the same top margin. A log is a framed `Pane`
+in that column, held to the window. On a phone the log fills the screen edge to edge.
+The head and the strip were full-width bands that kept a scrollbar's room from `md`
 (`scrollbar-gutter: stable`), as every view's scroller does (`VIEW_SCROLL`): where a desktop draws
 scrollbars that take room (Windows, or a Linux or macOS set to always show them), the views that
 scrolled centred on 15px less than the head did, and a tab moved the column half a scrollbar. It
@@ -204,7 +202,7 @@ tiles now, the figure large in its hue over the day's shape and each tile still 
 log, and they come straight after the findings, ahead of the tables. A quiet day keeps four tiles
 reading 0 with no trend and no hue: they are the figures the page is opened for, and a day with
 nothing in it is one of their answers, not D4's row of bare tiles standing in for a reading. On sshd
-the table of how a login gets in stands beside who is signed in, and on a jail Banned now beside
+the table of how a login gets in stood beside who was signed in, and on a jail Banned now beside
 its Policy, from `2xl`; from `xl`, as first built, the pair's 7fr side was too narrow from 1280 to
 about 1510px for the ways and 1520px for the bans, where the ways lost their Detail column and the
 bans' table took its phone form,
@@ -217,6 +215,17 @@ under a head with no count, each saying what it holds as one large figure
 (`EngineStanding.figure`), or why it holds nothing in a phrase where it has no figure; they go
 three across once the section holds each card's name beside its state word (`@4xl`) and stand one
 above the other below that.
+
+**The space left after navigation (20 Dec 2026).** SSH, Intrusion, individual jails and Logins now
+use the same [page views](../components/tabs-chips-segments.md#page-views) as other resources.
+`ViewHead` spans the 1640px frame and `ViewBody` holds both the controls and the scrolling view.
+The header and view reserve the same scrollbar gutter. A jail's Overview and Log use the same
+176px list or compact picker even though there are only two choices.
+
+At 1536px, the sidebar and the view list together can leave too little room for two tables.
+The SSH and jail overviews now place sections side by side when the content column has 72rem
+(`@6xl`). With a 24px gap and a 3:2 split, the first table keeps 42rem for its details, even
+inside a border. Below that width the sections stack.
 
 ## No wiring pictures in the proxy (0.9.22, #721)
 

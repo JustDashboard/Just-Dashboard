@@ -26,12 +26,12 @@ test.use({ viewport: { width: 1440, height: 900 } })
 /**
  * Intrusion and SSH against a mocked API (`security-intrusion-fixture.ts`).
  *
- * Intrusion opens on its identity line and its strip of views, with the
+ * Intrusion opens on its identity line and its page views, with the
  * Overview (findings, the three engine cards, every address anything
  * refuses) first and each installed engine a view in the address: the forms
  * send exactly what the routes take, a release asks before it deletes, a jail
- * is a page of its own with no rail, rows and cards are one height whatever
- * they hold, the line and the strip hold still while the engines answer, and
+ * is a page of its own, rows and cards are one height whatever they
+ * hold, the line and controls hold still while the engines answer, and
  * an engine that is not installed is a card with its way to install it. The
  * SSH page is `security-ssh.spec.ts`; fail2ban's log and the auth log are
  * covered in `security-ui.spec.ts`.
@@ -1122,12 +1122,13 @@ test("a jail holding your own address marks it, whole on a phone, every row one 
 })
 
 // A jail's page stands on the frame every Security page shares: its line,
-// its strip, every block of its Overview and its Log on one left edge and one
-// width. From 2xl who it holds stands beside its policy, the two heads' rules
-// level on a mouse and under a finger, and the bans keep their desk form
-// there; below it they stand one above the other, the table at full width.
+// its controls below that line, and its Overview and Log in the same column.
+// When the panel has room, the policy sits beside the bans, the two heads'
+// rules level on a mouse and under a finger, and the bans keep their desk
+// form. Otherwise the table spans the whole column above the policy.
 for (const [width, touch] of [
   [1280, false],
+  [1536, false],
   [1720, false],
   [1720, true],
   [2000, false],
@@ -1155,8 +1156,22 @@ for (const [width, touch] of [
 
       const edge = (box: { x: number; width: number } | null) =>
         `${Math.round(box!.x)}:${Math.round(box!.width)}`
-      const head = edge(await page.locator("[data-slot=jail-identity]").boundingBox())
-      const strip = edge(await page.getByRole("tablist", { name: "Views of sshd" }).boundingBox())
+      const head = (await page.locator("[data-slot=jail-identity]").boundingBox())!
+      const controls = page.locator("[data-slot=page-view-controls]")
+      const controlsBox = (await controls.boundingBox())!
+      expect(controlsBox.x).toBe(head.x)
+      const compact = width === 1280
+      if (compact)
+        await expect(controls.locator("[data-slot=page-view-picker]")).toContainText("Overview")
+      else
+        await expect(page.getByRole("tablist", { name: "Views of sshd" })).toHaveAttribute(
+          "aria-orientation",
+          "vertical",
+        )
+      const column = edge({
+        x: head.x + (compact ? 0 : 200),
+        width: head.width - (compact ? 0 : 200),
+      })
       const blocks = await view(page)
         .locator(":scope > div > *")
         .evaluateAll((nodes) =>
@@ -1166,8 +1181,8 @@ for (const [width, touch] of [
             .map((box) => `${Math.round(box.left)}:${Math.round(box.width)}`),
         )
       expect(blocks.length).toBeGreaterThan(1)
-      expect(new Set([head, strip, ...blocks])).toEqual(new Set([head]))
-      expect(Number(head.split(":")[1])).toBeLessThanOrEqual(1440)
+      expect(new Set(blocks)).toEqual(new Set([column]))
+      expect(head.width).toBeLessThanOrEqual(1640 - 64)
 
       const sections = ["Banned now", "Policy"].map((name) =>
         view(page)
@@ -1175,7 +1190,7 @@ for (const [width, touch] of [
           .filter({ has: page.getByRole("heading", { name, exact: true }) }),
       )
       const [bans, policy] = await Promise.all(sections.map((section) => section.boundingBox()))
-      if (width >= 1536) {
+      if (width >= 1720) {
         // Beside each other, and the two rules one line.
         expect(bans!.x + bans!.width).toBeLessThan(policy!.x)
         expect(Math.round(policy!.y + policy!.height)).toBe(Math.round(bans!.y + bans!.height))
@@ -1194,15 +1209,12 @@ for (const [width, touch] of [
           .locator("[data-slot=tag]"),
       ).toBeVisible()
 
-      // The Log: a pane on the same column, under the same strip.
-      const stripBox = await page.getByRole("tablist", { name: "Views of sshd" }).boundingBox()
-      await page.getByRole("tab", { name: "Log" }).click()
+      // The Log stays on the same column, and the controls stay in place.
+      await choosePageView(page, "Log")
       await expect(view(page).getByLabel("Log lines")).toBeVisible()
       await risen(page)
-      expect(edge(await view(page).locator("[data-slot=pane]").first().boundingBox())).toBe(head)
-      expect(await page.getByRole("tablist", { name: "Views of sshd" }).boundingBox()).toEqual(
-        stripBox,
-      )
+      expect(edge(await view(page).locator("[data-slot=pane]").first().boundingBox())).toBe(column)
+      expect(await controls.boundingBox()).toEqual(controlsBox)
     })
   })
 }
@@ -1670,7 +1682,7 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
   await tuning.getByRole("button", { name: "Cancel" }).click()
 
   // Its log is a view of its own.
-  await page.getByRole("tab", { name: "Log" }).click()
+  await choosePageView(page, "Log")
   await expect(page).toHaveURL(/\/jails\/sshd\?tab=log$/)
 
   // The way back opens the engine the jail belongs to.

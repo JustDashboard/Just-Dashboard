@@ -1858,7 +1858,7 @@ const placeOf = (page: Page, part: Holding["part"]) =>
   page.evaluate((part) => {
     const selector =
       part === "views"
-        ? "nav[aria-label$=' views']"
+        ? "[data-slot=page-view-controls]"
         : // A list of cards, or the Containers, Stacks or Volumes list's rows and their ghosts.
           "[data-slot=choice-list-skeleton] > li, [data-slot=choice-row], [data-slot=container-ghosts] > *, [data-slot=container-list] [data-workspace-item], [data-slot=stack-ghosts] > *, [data-slot=stack-list] [data-workspace-item], [data-slot=volume-ghosts] > *, [data-slot=volume-list] [data-workspace-item]"
     const el = [...document.querySelectorAll(selector)].find(

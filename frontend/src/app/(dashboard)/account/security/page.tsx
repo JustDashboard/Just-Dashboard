@@ -19,7 +19,7 @@ import { SettingsColumn } from "@/components/settings/settings-column"
 
 /**
  * What stands between a session and this server, as the sections that change
- * each guard, in one centred column as a project's settings are (§7): a title,
+ * each guard, in one left-aligned column as a project's settings are (§7): a title,
  * one line of facts saying what the factor is now, then its verbs. The second
  * factor comes first, because "am I protected" is the question the page is
  * opened with; passkeys follow it, since they stand in for the password and

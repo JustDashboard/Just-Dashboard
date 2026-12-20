@@ -1,6 +1,5 @@
 "use client"
 
-import { compactCount } from "@/lib/format"
 import { gauge, sqlSample } from "@/components/database/home/samples"
 import { useSamples } from "@/components/database/home/use-samples"
 import { BlockedState, SectionFrame } from "@/components/database/kit"
@@ -25,7 +24,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { ViewTabs } from "@/components/tabs"
-import { ChipCount } from "@/components/chips"
+import { TabsContent } from "@/components/ui/tabs"
 import { usePoll } from "@/hooks/use-poll"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
@@ -197,64 +196,53 @@ function Answering() {
         <ErrorState what="the server's statistics" error={unread} onRetry={stats.refresh} />
       )}
 
-      <div className="min-w-0 space-y-6">
-        {/* A strip of pressed buttons, not a landmark: these are readings of
-            one page, and the rail is where the product navigates. */}
-        <ViewTabs
-          mode="buttons"
-          size="md"
-          label="Performance views"
-          className="flex [scrollbar-width:none] gap-1 overflow-x-auto border-b border-hairline [&::-webkit-scrollbar]:hidden"
-          value={view}
-          onValueChange={open}
-          views={views.map((entry) => {
-            const figure = count(entry.id)
-            return {
-              key: entry.id,
-              label: (
-                <>
-                  {entry.label}
-                  {figure !== undefined && (
-                    <ChipCount>{compactCount(figure, { exactBelow: 10_000 })}</ChipCount>
-                  )}
-                </>
-              ),
-            }
-          })}
-        />
-        {view === "overview" ? (
-          <OverviewView
-            samples={samples}
-            stats={answer}
-            loading={stats.loading}
-            error={stats.error}
-            hours={stats.hours}
-            onHours={stats.setHours}
-            retentionHours={stats.retentionHours}
-            activity={engine.can("sessions") && !analytic ? activity : undefined}
-          />
-        ) : view === "file" ? (
-          <FileView />
-        ) : view === "sessions" ? (
-          <SessionsView activity={activity} />
-        ) : view === "locks" ? (
-          <LocksView activity={activity} />
-        ) : view === "statements" ? (
-          <StatementsView />
-        ) : view === "history" ? (
-          <StatementHistoryView />
-        ) : view === "tables" ? (
-          <TablesView />
-        ) : view === "indexes" ? (
-          <IndexesView />
-        ) : view === "parts" ? (
-          <PartsView />
-        ) : view === "merges" ? (
-          <MergesView />
-        ) : (
-          <ReplicationView />
-        )}
-      </div>
+      <ViewTabs
+        pageViews
+        hideWhenSingle
+        label="Performance views"
+        value={view}
+        onValueChange={open}
+        views={views.map((entry) => ({
+          key: entry.id,
+          label: entry.label,
+          count: count(entry.id),
+        }))}
+      >
+        <TabsContent value={view}>
+          {view === "overview" ? (
+            <OverviewView
+              samples={samples}
+              stats={answer}
+              loading={stats.loading}
+              error={stats.error}
+              hours={stats.hours}
+              onHours={stats.setHours}
+              retentionHours={stats.retentionHours}
+              activity={engine.can("sessions") && !analytic ? activity : undefined}
+            />
+          ) : view === "file" ? (
+            <FileView />
+          ) : view === "sessions" ? (
+            <SessionsView activity={activity} />
+          ) : view === "locks" ? (
+            <LocksView activity={activity} />
+          ) : view === "statements" ? (
+            <StatementsView />
+          ) : view === "history" ? (
+            <StatementHistoryView />
+          ) : view === "tables" ? (
+            <TablesView />
+          ) : view === "indexes" ? (
+            <IndexesView />
+          ) : view === "parts" ? (
+            <PartsView />
+          ) : view === "merges" ? (
+            <MergesView />
+          ) : (
+            <ReplicationView />
+          )}
+        </TabsContent>
+      </ViewTabs>
     </>
   )
 }

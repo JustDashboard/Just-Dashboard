@@ -19,7 +19,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { ErrorState, Notice } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Status, type Verdict } from "@/components/status-dot"
-import { ViewControl } from "@/components/tabs"
+import { PageViewLinks } from "@/components/tabs"
 import { EmptyMark, OverviewEmpty } from "@/components/proxy/overview-empty"
 import { useProxy, useProxyRead } from "@/components/proxy/proxy-context"
 import { sitePath } from "@/components/proxy/site-verbs"
@@ -68,7 +68,15 @@ const EMPTY: Fields = {
  * to this machine's own nginx (?tool=request). They answer the same question
  * from different ends — what a visitor gets — so they share the page.
  */
-export function TLSTools({ current }: { current: "report" | "fleet" | "request" }) {
+export function TLSTools({
+  current,
+  header,
+  children,
+}: {
+  current: "report" | "fleet" | "request"
+  header: React.ReactNode
+  children: React.ReactNode
+}) {
   const params = useSearchParams()
   const report = new URLSearchParams(params.toString())
   report.delete("tool")
@@ -79,23 +87,26 @@ export function TLSTools({ current }: { current: "report" | "fleet" | "request" 
   request.set("tool", "request")
   const href = (query: URLSearchParams) => (query.size ? `/proxy/tls?${query}` : "/proxy/tls")
   return (
-    <nav aria-label="TLS tools" className="flex min-w-0 gap-1 border-b border-hairline">
-      <ViewControl selected={current === "report"} size="md">
-        <Link href={href(report)} aria-current={current === "report" ? "page" : undefined}>
-          Live report
-        </Link>
-      </ViewControl>
-      <ViewControl selected={current === "fleet"} size="md">
-        <Link href="/proxy/tls?view=fleet" aria-current={current === "fleet" ? "page" : undefined}>
-          Every site
-        </Link>
-      </ViewControl>
-      <ViewControl selected={current === "request"} size="md">
-        <Link href={href(request)} aria-current={current === "request" ? "page" : undefined}>
-          Request tester
-        </Link>
-      </ViewControl>
-    </nav>
+    <Page rise>
+      {current === "request" ? (
+        <PageContext title="Request tester" />
+      ) : (
+        <PageContext eyebrow="Proxy" title="TLS report" />
+      )}
+      {header}
+      <PageViewLinks
+        label="TLS tools"
+        links={[
+          { key: "report", label: "Live report", href: href(report) },
+          { key: "fleet", label: "Every site", href: "/proxy/tls?view=fleet" },
+          { key: "request", label: "Request tester", href: href(request) },
+        ]}
+        value={current}
+        panelClassName="flex min-w-0 flex-col gap-6"
+      >
+        {children}
+      </PageViewLinks>
+    </Page>
   )
 }
 
@@ -170,55 +181,54 @@ export function RequestTester() {
   const missing = status !== undefined && !hasNginx
 
   return (
-    <Page rise>
-      <PageContext title="Request tester" />
-      <IdentityHeader
-        // The view strip under the line draws the rule: the line's own under
-        // it made two.
-        className="border-b-0 pb-0"
-        mark="nginx"
-        fallback={PaperAirplane}
-        title={
-          <span
-            role="heading"
-            aria-level={2}
-            className={cn("break-all", (hop || url) && "code-inline")}
-          >
-            {hop?.url ?? (url || "Request tester")}
-          </span>
-        }
-        // Laid out as a project's header: how the last request was answered
-        // beside the address, its figures under it. Send is the form's.
-        state={
-          busy ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Spinner className="size-3" /> sending
+    <TLSTools
+      current="request"
+      header={
+        <IdentityHeader
+          className="border-b-0 pb-0"
+          mark="nginx"
+          fallback={PaperAirplane}
+          title={
+            <span
+              role="heading"
+              aria-level={2}
+              className={cn("break-all", (hop || url) && "code-inline")}
+            >
+              {hop?.url ?? (url || "Request tester")}
             </span>
-          ) : hop ? (
-            <Status
-              verdict={hopVerdict(hop)}
-              label={hop.status === undefined ? "failed" : `answered ${hop.status}`}
+          }
+          // Laid out as a project's header: how the last request was answered
+          // beside the address, its figures under it. Send is the form's.
+          state={
+            busy ? (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Spinner className="size-3" /> sending
+              </span>
+            ) : hop ? (
+              <Status
+                verdict={hopVerdict(hop)}
+                label={hop.status === undefined ? "failed" : `answered ${hop.status}`}
+              />
+            ) : missing ? (
+              <Status tone="stopped" label="Not installed" />
+            ) : error !== undefined ? (
+              <Status tone="danger" label="not answered" />
+            ) : (
+              <Status tone="stopped" label="Nothing sent" />
+            )
+          }
+          facts={
+            <TesterFacts
+              hop={hop}
+              busy={busy}
+              connectTo={result?.connectTo ?? fields.connectTo}
+              admin={admin}
+              missing={missing}
             />
-          ) : missing ? (
-            <Status tone="stopped" label="Not installed" />
-          ) : error !== undefined ? (
-            <Status tone="danger" label="not answered" />
-          ) : (
-            <Status tone="stopped" label="Nothing sent" />
-          )
-        }
-        facts={
-          <TesterFacts
-            hop={hop}
-            busy={busy}
-            connectTo={result?.connectTo ?? fields.connectTo}
-            admin={admin}
-            missing={missing}
-          />
-        }
-      />
-      <TLSTools current="request" />
-
+          }
+        />
+      }
+    >
       {missing ? (
         <OverviewEmpty
           mark={<EmptyMark product="nginx" corner={PaperAirplane} />}
@@ -424,7 +434,7 @@ export function RequestTester() {
           />
         </div>
       )}
-    </Page>
+    </TLSTools>
   )
 }
 

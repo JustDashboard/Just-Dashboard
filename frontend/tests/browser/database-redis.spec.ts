@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
 import { stillFrame } from "./risen"
@@ -2072,8 +2073,9 @@ test.describe("console", () => {
   }) => {
     await mockRedis(page, { limited: true })
     await page.goto(CONSOLE)
-    await expect(page.getByRole("button", { name: "Monitor", exact: true })).toHaveCount(0)
-    await page.getByRole("button", { name: "Pub/Sub", exact: true }).click()
+    await openPageViews(page)
+    await expect(page.getByRole("tab", { name: "Monitor", exact: true })).toHaveCount(0)
+    await choosePageView(page, "Pub/Sub", true)
     await expect(page).toHaveURL(/view=pubsub/)
     await expect(page.getByText("orders.created")).toBeVisible()
     await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible()
@@ -2152,10 +2154,10 @@ test.describe("console", () => {
     await page.getByRole("button", { name: "Listen", exact: true }).click()
     await expect(page.getByRole("log", { name: "Published messages" })).toContainText("order 41")
 
-    await page.getByRole("button", { name: "Console", exact: true }).click()
+    await choosePageView(page, "Console", true)
     await expect(prompt(page)).toBeVisible()
     await expect.poll(() => where(page)).not.toContain("view=")
-    await page.getByRole("button", { name: "Pub/Sub", exact: true }).click()
+    await choosePageView(page, "Pub/Sub", true)
     // The messages are where they were; the feed is not kept open behind
     // another view, and says so.
     await expect(page.getByRole("log", { name: "Published messages" })).toContainText("order 41")
@@ -2262,7 +2264,7 @@ test.describe("performance", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Empty the slow log" }).click()
     await expect.poll(() => redis.asked("/redis/slowlog/reset").length).toBe(1)
 
-    await page.getByRole("tab", { name: /^Clients/ }).click()
+    await choosePageView(page, /^Clients/)
     await expect(page).toHaveURL(/view=clients/)
     // The connection this request used is marked and cannot be cut.
     await expect(page.getByRole("row").filter({ hasText: "this dashboard" })).toBeVisible()
@@ -2277,7 +2279,7 @@ test.describe("performance", () => {
     await page.goto(`${PERFORMANCE}?view=slowlog`)
     await expect(page.getByRole("row").filter({ hasText: "KEYS" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Empty the log" })).toHaveCount(0)
-    await page.getByRole("tab", { name: /^Clients/ }).click()
+    await choosePageView(page, /^Clients/)
     await expect(page.getByRole("row").filter({ hasText: "worker" })).toBeVisible()
     await expect(page.getByRole("button", { name: /^Disconnect / })).toHaveCount(0)
   })
@@ -2296,7 +2298,7 @@ test.describe("performance", () => {
     await page.getByRole("button", { name: "Time per call" }).click()
     await expect.poll(names).toEqual(["KEYS", "SET", "GET"])
 
-    await page.getByRole("tab", { name: "Persistence & replication" }).click()
+    await choosePageView(page, "Persistence & replication")
     await expect(page.getByText("after 1h if 1 key changed")).toBeVisible()
     await page.getByRole("button", { name: "Save now" }).click()
     await expect.poll(() => redis.asked("/redis/save").at(-1)?.body).toEqual({ mode: "bgsave" })
@@ -2428,11 +2430,10 @@ async function expectTheRules(page: Page, where: string) {
       .some((el) => el.scrollWidth > el.clientWidth + 1),
   )
   expect(sideways, `${where} scrolls sideways`).toBe(false)
-  // A page's view strip is a group of pressed buttons. A navigation landmark
-  // named for views would be the route-level strip the product does without.
+  // The list and its compact picker control a panel within the current page.
   expect(
     await page.getByRole("navigation", { name: /views$/ }).count(),
-    `${where} has a view strip that is a landmark`,
+    `${where} adds a navigation landmark for its views`,
   ).toBe(0)
 }
 
@@ -2561,8 +2562,13 @@ test("the keys and the console stand under the frame's one head, with the glyph-
   await headMenu(page, "Show the keys")
   await expect(rail(page)).toBeVisible()
 
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(CONSOLE)
   await expect(page.locator("[data-slot=redis-console] [data-slot=database-strip]")).toHaveCount(1)
+  const toolbar = page.locator("[data-page-views=workbench] [data-slot=pane-header]").first()
+  await expect(toolbar).toHaveCSS("height", "40px")
+  await expect(toolbar.locator("[data-slot=page-view-picker]")).toContainText("Console")
+  await expect(page.locator("[data-slot=redis-command-helper]")).toBeVisible()
   await head(page)
     .getByRole("button", { name: /^Actions for / })
     .click()

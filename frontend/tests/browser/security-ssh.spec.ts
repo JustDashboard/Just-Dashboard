@@ -561,7 +561,7 @@ test("who is signed in now is drawn only when somebody is", async ({ page }) => 
 test("nothing on the Overview moves when who is signed in lands, and only its tables wait", async ({
   page,
 }) => {
-  // From 2xl the sessions stand beside the ways, which narrows them, and
+  // A wide panel puts the sessions beside the ways, which narrows them, and
   // Authorized keys stand under both: a session read that landed after the
   // tables were drawn moved both under the reader.
   await page.setViewportSize({ width: 1720, height: 1000 })
@@ -615,7 +615,7 @@ test("nothing on the Overview moves when who is signed in lands, and only its ta
 
 /* Layout */
 
-for (const width of [1100, 1280, 1720, 2000]) {
+for (const width of [1100, 1280, 1536, 1720, 2000]) {
   test(`the ways keep their detail, a fingerprint and an address are whole, and no row grows, at ${width}`, async ({
     page,
   }) => {
@@ -643,11 +643,11 @@ for (const width of [1100, 1280, 1720, 2000]) {
     await expect(ways(page).getByRole("columnheader", { name: "Detail" })).toBeVisible()
     await expect(ways(page).getByRole("cell", { name: "3 keys in 2 accounts" })).toBeVisible()
 
-    // Who is signed in stands beside the ways from 2xl, and under them below.
+    // Even at 1536 the views can leave too little room for both tables.
     const waysBox = (await page.locator("[data-slot=ssh-ways]").boundingBox())!
     const sessionsBox = (await page.locator("[data-slot=ssh-sessions]").boundingBox())!
     const table = page.getByRole("table", { name: "Signed in over SSH" })
-    if (width >= 1536) {
+    if (width >= 1720) {
       expect(sessionsBox.x).toBeGreaterThan(waysBox.x + waysBox.width)
       expect(Math.abs(sessionsBox.y - waysBox.y)).toBeLessThanOrEqual(1)
     } else {
@@ -707,7 +707,7 @@ for (const width of [1100, 1280, 1720, 2000]) {
     )
     expect(inside).not.toContain(false)
     // Beside the ways the name is longer than its column, and cut there.
-    if (width >= 1536)
+    if (width >= 1720)
       expect(
         await named.locator(".truncate").evaluate((node) => node.scrollWidth > node.clientWidth),
       ).toBe(true)

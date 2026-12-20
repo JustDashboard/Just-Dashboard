@@ -19,6 +19,7 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PageViewsWaiting } from "@/components/page-views"
 import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -183,7 +184,13 @@ export function CronJobPage() {
         title="Cron job"
         identity={read.error ? undefined : <ReadingLine what="the cron line" />}
       >
-        {read.error ? <ErrorState error={read.error} onRetry={read.refresh} /> : <LoadingRows />}
+        {read.error ? (
+          <ErrorState error={read.error} onRetry={read.refresh} />
+        ) : (
+          <PageViewsWaiting>
+            <LoadingRows />
+          </PageViewsWaiting>
+        )}
       </ScheduleFrame>
     )
   }
@@ -247,9 +254,9 @@ export function CronJobPage() {
         />
       }
     >
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
-        <ViewTabList label={`Views of ${name}`} views={VIEWS} value={tab} sticky />
-        <TabsContent value="overview" className="pt-6">
+      <Tabs pageViews value={tab} onValueChange={setTab}>
+        <ViewTabList label={`Views of ${name}`} views={VIEWS} value={tab} />
+        <TabsContent value="overview">
           <CronJobOverview
             key={`${job.line}:${job.raw}`}
             job={job}
@@ -261,7 +268,7 @@ export function CronJobPage() {
             instead={instead}
           />
         </TabsContent>
-        <TabsContent value="runs" className="flex flex-col pt-6">
+        <TabsContent value="runs" className="flex flex-col">
           {tab === "runs" && <CronJobRuns job={job} cron={data.cron} />}
         </TabsContent>
       </Tabs>
@@ -333,7 +340,9 @@ export function TimerPage() {
         {data.timers.error ? (
           <ErrorState error={data.timers.error} onRetry={data.timers.refresh} />
         ) : (
-          <LoadingRows />
+          <PageViewsWaiting>
+            <LoadingRows />
+          </PageViewsWaiting>
         )}
       </ScheduleFrame>
     )
@@ -354,12 +363,12 @@ export function TimerPage() {
         />
       }
     >
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
-        <ViewTabList label={`Views of ${timer.unit}`} views={VIEWS} value={tab} sticky />
-        <TabsContent value="overview" className="pt-6">
+      <Tabs pageViews value={tab} onValueChange={setTab}>
+        <ViewTabList label={`Views of ${timer.unit}`} views={VIEWS} value={tab} />
+        <TabsContent value="overview">
           <TimerOverview key={timer.unit} timer={timer} zone={data.zone} />
         </TabsContent>
-        <TabsContent value="runs" className="flex flex-col pt-6">
+        <TabsContent value="runs" className="flex flex-col">
           {tab === "runs" &&
             (timer.activates ? (
               <TimerRuns unit={timer.activates} />

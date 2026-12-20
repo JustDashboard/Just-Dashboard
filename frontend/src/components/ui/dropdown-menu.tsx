@@ -12,6 +12,7 @@ import {
   menuLabelClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
+import { keepMovedFocus } from "@/components/ui/popover"
 import { usePortalContainer } from "@/lib/portal-container"
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
@@ -46,6 +47,8 @@ function DropdownMenuContent({
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
+        // The exit animation may outlast the press that opens the next control.
+        onCloseAutoFocus={keepMovedFocus}
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(

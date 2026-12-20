@@ -73,7 +73,7 @@ export function DatabaseShell({ children }: { children: React.ReactNode }) {
           <div
             data-slot="database-strip"
             data-head="page"
-            className="mx-auto w-full max-w-[1440px] min-w-0 shrink-0 px-5 pt-4 md:px-8 md:pt-5"
+            className="mx-auto w-full max-w-[1640px] min-w-0 shrink-0 px-5 pt-6 md:px-8"
           >
             <DatabaseHeader />
           </div>
@@ -111,7 +111,7 @@ function IdentityStrip() {
   const labelled = Boolean(conn.environment?.trim()) || readOnly
   return (
     <div data-slot="database-strip" className="@container shrink-0 border-b border-hairline">
-      <div className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2 md:px-8">
+      <div className="mx-auto flex w-full max-w-[1640px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2 md:px-8">
         <div className="flex min-w-0 flex-1 items-center gap-x-3">
           <EngineMark engine={engine} size="sm" />
           <ConnectionSwitcher />

@@ -65,6 +65,7 @@ by commit, never a file under this directory ([`../../AGENTS.md`](../../AGENTS.m
 | 2026-11-05 | [`2026-11-05-hub-signin/`](2026-11-05-hub-signin/security-review.md) | Hub sign-in: security review against invariant 2 | — |
 | 2026-11-13 | [`2026-11-13-ui-overhaul-map/`](2026-11-13-ui-overhaul-map/README.md) | UI overhaul map: every page against the deploy pages, and what is left. G1 to G4 and W1 to W12 were done in PRs [#451](https://github.com/JustDashboard/Just-Dashboard/pull/451) to [#503](https://github.com/JustDashboard/Just-Dashboard/pull/503), merged on 2026-11-14 (0.8.7) | [3 files][2026-11-13-ui-overhaul-map] |
 | 2026-12-20 | [Page performance](2026-12-20-page-performance/README.md) | Cold loads, slow dependencies, large lists and repeated server work, with an experimental build and a [route inventory](2026-12-20-page-performance/routes.csv) | — |
+| 2026-12-20 | [Page views and layout](2026-12-20-page-views/README.md) | [186 route templates](2026-12-20-page-views/routes.csv) measured on desktop and phone, including full-screen workspaces | [Screenshots and recording](https://github.com/JustDashboard/Just-Dashboard/tree/826ab28c63c8ab33ddf1e94e8bbb56cc938eced6) |
 
 ## Records that were pictures only
 

@@ -245,7 +245,10 @@ export function ConnectionsPanel() {
     )
   const pending = when === "live" && held.pending > 0 && (
     <Button size="xs" aria-label={`Show ${held.pending} new addresses`} onClick={held.reveal}>
-      <span role="status">{held.pending} new addresses</span> · Show
+      <span role="status">
+        {held.pending} new<span className="max-sm:sr-only"> addresses</span>
+      </span>
+      · Show
     </Button>
   )
 
@@ -307,6 +310,7 @@ export function ConnectionsPanel() {
 
       {admin ? (
         <ViewTabs
+          pageViews
           label="Which connections"
           views={[
             { key: "live", label: "Live", count: data ? matches.length : undefined },
@@ -320,12 +324,11 @@ export function ConnectionsPanel() {
               <WorkspaceHelp compact />
             </>
           }
-          rootClassName="gap-0"
         >
-          <TabsContent value="live" className="flex min-w-0 flex-col gap-4 pt-6">
+          <TabsContent value="live" className="flex min-w-0 flex-col gap-4">
             {when === "live" && liveView}
           </TabsContent>
-          <TabsContent value="recorded" className="flex min-w-0 flex-col gap-4 pt-6">
+          <TabsContent value="recorded" className="flex min-w-0 flex-col gap-4">
             {when === "recorded" && (
               <RecordedConnections
                 hours={hours}

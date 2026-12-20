@@ -3,7 +3,7 @@ import { json, mockHost, user } from "./host-fixture"
 import { risen } from "./risen"
 
 /**
- * The assistant's settings view (`/assistant?view=settings`): one centred
+ * The assistant's settings view (`/assistant?view=settings`): one left-aligned
  * column of sections on hairlines, as a project's settings are. The chat in
  * front of it, and what the settings write, are `assistant.spec.ts`'s.
  */
@@ -65,7 +65,7 @@ async function mockSettings(page: Page, settings: object = configured) {
 
 const sections = (page: Page) => page.locator("[data-slot=setting]")
 
-for (const width of [1280, 390]) {
+for (const width of [1440, 1280, 390]) {
   test(`the settings are one column of sections, with no frame round any, at ${width}`, async ({
     page,
   }) => {
@@ -94,10 +94,15 @@ for (const width of [1280, 390]) {
 
     // Model: who answers as a line of facts, and the picker at its end.
     const model = page.locator("#assistant-model")
-    const switcher = (await page.locator("[data-slot=assistant-tabs]").boundingBox())!
-    expect(Math.round((await model.boundingBox())!.y - switcher.y - switcher.height)).toBe(
-      width < 768 ? 24 : 32,
-    )
+    const switcher = (await page.locator("[data-slot=page-view-controls]").boundingBox())!
+    const fields = (await model.boundingBox())!
+    if (width === 1440) {
+      expect(Math.round(fields.y - switcher.y)).toBe(0)
+      expect(Math.round(fields.x - switcher.x - switcher.width)).toBe(24)
+    } else {
+      expect(Math.round(fields.y - switcher.y - switcher.height)).toBe(16)
+      expect(fields.x).toBe(switcher.x)
+    }
     await expect(model.locator('img[src="/logos/claude.svg"]').first()).toBeVisible()
     await expect(model).toContainText("Anthropic")
     await expect(model).toContainText("claude-opus-5-5")

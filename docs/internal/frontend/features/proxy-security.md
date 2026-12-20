@@ -45,6 +45,13 @@ likewise (`ProxyWords` in `ports-proxy.tsx`); *Publish through proxy…* and *Fo
 nginx's forms, so without nginx a loopback app is offered *Add a domain to a project* (`/deploy`) and no
 stream, and Traffic's empty hour offers the same in place of *New site*.
 
+TLS tools (`/proxy/tls`) share the local side list and the compact **View** picker
+(`TLSTools` in `request-tester.tsx`). Live report, Every site (`?view=fleet`) and Request tester
+(`?tool=request`) stay links, so Back and opening a tool in another tab still work. The report and
+tester links preserve the scan target. Opening Request tester never sends a request to the site.
+On Tunnel, the connection form starts at the left edge of the identity line and keeps its reading
+width. Paste a token and Create with the API select how to fill that form.
+
 On a server whose sites the Docker Caddy ingress serves (`ingressContainer` set, no nginx), the pages that
 read nginx say so in one sentence and offer no install, since Caddy holds ports 80 and 443: Streams reads
 "Streams need nginx" with a link to Sites, and Configuration, which asks `ingressContainer` before `caddy`
@@ -148,7 +155,7 @@ shortcut. Creation accepts the shortcut only on Review once the form is ready.
 
 Certificates, Configuration and the detail pages for a site, stream, certificate or port use
 [page views](../components/tabs-chips-segments.md#page-views). The identity spans the page above
-the local view list and content. When the inner width drops below 1024px, the **View** button
+the local view list and content. Below `xl` or with less than 1024px of inner width, the **View** button
 opens the list. Embedded settings start at the content's left edge and stop at 48rem. The stream
 window control stays with Overview and Clients. A reader who only has Files in Configuration
 sees the files directly. Each detail's back link returns to the list, which keeps its filters.
@@ -256,7 +263,7 @@ shared save bar and a review dialog; `?setting=<key>` still lands on a directive
 
 SSH, Intrusion and Logins use the same frame (`view-frame.tsx`). `ViewHead` holds the identity
 above `ViewBody`, which contains the local view list or picker and the active panel. The panel
-scrolls independently, keeping the controls in reach. Each jail keeps its two views inline.
+scrolls independently, keeping the controls in reach. Each jail uses the same chooser for Overview and Log.
 From `md` the header and panel both reserve space for a scrollbar so switching views keeps
 their edges aligned.
 
@@ -358,7 +365,7 @@ that route returning (see the decisions page).
   the sidebar), Change on each row, *staged* beside a row the draft changes), with **Signed in over
   SSH** (only when somebody is: account, from, since, and the terminal from `md`; an address too
   long for its cell is cut with an ellipsis, whole with its network in its hover, and so is a
-  reverse-DNS name, so a row never grows) beside it from `2xl` and under it below that, so the ways keep their
+  reverse-DNS name, so a row never grows) beside it when the panel has at least 72rem after navigation and below it otherwise, so the ways keep their
   detail at a laptop's width; then **Host keys** across the column (type, fingerprint, and from
   `lg` the file, where the fingerprint is never cut and the file's path gives way, whole in its
   hover; on a phone the fingerprint is cut, whole in its hover), and last **Authorized keys** (a
@@ -447,10 +454,11 @@ that route returning (see the decisions page).
   "Reading fail2ban", so nothing above the rows moves as it lands. Not installed is the install with the command to type (EPEL
   first on the RHEL family); stopped, failed or silent says why from the backend's `fault` with Start
   or the journal fix, and the daemon's words under a fold. A jail is a page
-  (`/security/intrusion/jails/[jail]`, `jail-page.tsx`, no rail): findings, then **Banned now** as a table
+  (`/security/intrusion/jails/[jail]`, `jail-page.tsx`) with Overview and Log on the shared page view list or picker.
+  Overview opens on findings, then **Banned now** as a table
   (since, until, times banned; Release and Never ban in each row's menu) with its **Policy** (the
-  rule as a sentence, each value and what a restart would load, the allowlist) beside it from
-  `2xl`, the two heads' rules on one line. Below `2xl` the two stand one above the other and the
+  rule as a sentence, each value and what a restart would load, the allowlist) beside it when the panel has
+  at least 72rem after navigation, the two heads' rules on one line. Below that width the two stand one above the other and the
   table keeps the column's width, so Since, times banned and the "your address" mark beside the
   address stay at a laptop's width. Until fail2ban's status, the jail's policy and the reader's own
   address have answered the Overview is one waiting block ("Reading <jail>"): they decide the

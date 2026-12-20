@@ -30,10 +30,10 @@ import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save
  */
 
 /**
- * The sections' centred column, for the page around them and for what sits
+ * The sections' left-aligned column, for the page around them and for what sits
  * under a form rather than in one of its sections.
  */
-const FIELDS_COLUMN = "mx-auto w-full max-w-3xl"
+const FIELDS_COLUMN = "w-full max-w-3xl"
 
 /**
  * One form of a settings page: its sections, and the refusal when the server

@@ -91,10 +91,8 @@ export function RedisPerformance() {
       {server.data?.notice && <Notice title="About this server">{server.data.notice}</Notice>}
 
       <div className="min-w-0">
-        {/* The views of one page, as tabs: the strip scrolls the chosen one
-            into sight on a phone. A failed reading is said in the gap under
-            the strip, so the page does not move when one fails. */}
         <ViewTabs
+          pageViews
           label="Performance views"
           views={views.map((entry) => ({
             key: entry.id,
@@ -104,13 +102,12 @@ export function RedisPerformance() {
           value={view}
           onValueChange={(next) => select({ view: next === "overview" ? null : next })}
           hideWhenSingle
-          rootClassName="gap-6"
         >
           <TabsContent value={view} className="relative min-w-0">
             {stats.error && (
               <p
                 role="status"
-                className="absolute inset-x-0 bottom-full mb-1.5 truncate text-hint text-warning"
+                className="absolute inset-x-0 bottom-full truncate text-hint leading-4 text-warning"
               >
                 The last reading failed, so the figures are a few seconds old: {stats.error.message}
               </p>

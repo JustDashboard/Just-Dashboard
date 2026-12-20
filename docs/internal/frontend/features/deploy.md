@@ -141,6 +141,11 @@ the records to create by hand, leading to Certificates where a saved token is th
 in the unit-tested `dns-record-model.ts`;
 [DNS records](../../deployments/dns-records.md)).
 
+In Domains, an administrator can open the redirect editor from *Redirect to another domain*
+in the row's menu or from the row's redirect button. Both put the keyboard on *Sends visitors
+to* as the editor opens, independent of the menu's exit animation. Escape returns focus to
+the redirect button (`settings/domains.tsx`, `tests/browser/deploy-domains-row.spec.ts`).
+
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
 two places, administrators only. On `/deploy/new` the public address step offers the names as an
 *Address* `Segments` above the Hostname field once the server holds an active address: the zone's

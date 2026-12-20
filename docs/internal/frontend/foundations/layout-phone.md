@@ -10,7 +10,7 @@ a pane is shown.
 | `sm` | 640 | a field row stops stacking; a toolbar fits one line |
 | `md` | 768 | the sheet gains its edge and the page gutter becomes 32 |
 | `lg` | 1024 | a workbench may show another column if the tool has room |
-| `xl` | 1280 | the sidebar appears and a detail can hold its identity above the scrolling body (D9) |
+| `xl` | 1280 | the sidebar appears. A local list requires 1024px inside the remaining gutters. A detail can hold its identity above the scrolling body (D9) |
 | `2xl` | 1536 | rarely: a second column of readings |
 
 No other viewport widths. In code, `lib/breakpoints.ts` exports `BREAKPOINTS` (in rem, as

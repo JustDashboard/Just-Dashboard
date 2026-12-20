@@ -107,6 +107,24 @@ test("a wildcard has no address to open, nowhere to redirect, and no tunnel", as
   await expect(page.getByRole("option")).toHaveText(["api.example.test"])
 })
 
+test("the redirect editor focuses the destination from the menu and the row", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await seed(page, [name("api.example.test"), name("www.example.test")])
+  await page.goto("/deploy/7/settings/domains")
+  await page.getByRole("button", { name: "Actions for www.example.test" }).press("Enter")
+  await page.getByRole("menuitem", { name: "Redirect to another domain" }).press("Enter")
+  const destination = page.getByRole("combobox", { name: "Sends visitors to" })
+  await expect(destination).toBeFocused()
+
+  await page.keyboard.press("Escape")
+  const redirect = page.getByRole("button", {
+    name: "Sends visitors from www.example.test to api.example.test",
+  })
+  await expect(redirect).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(destination).toBeFocused()
+})
+
 test("a name that starts redirecting takes the names pointing at it along", async ({ page }) => {
   const fixture = await seed(page, [
     name("a.example.test"),

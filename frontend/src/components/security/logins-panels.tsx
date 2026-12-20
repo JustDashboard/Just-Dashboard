@@ -124,7 +124,7 @@ export function LoginsPanels() {
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
       <Page fill="workspace">
         {/* Each reading scrolls under the fixed header so table headings stay reachable. */}
-        <ViewHead pageViews>
+        <ViewHead>
           <PageContext title="Logins" />
           <LoginsIdentity
             hostname={host?.hostname}

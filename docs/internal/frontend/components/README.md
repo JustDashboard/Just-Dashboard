@@ -83,7 +83,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FilterChip`, `ChipStrip`, `ChipCount` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/chips.tsx` | A filter chip, the run chips sit in (scrolling on a phone), and a count beside a label. | keep |
 | `Segments`, `SegmentOption` (type), `SegmentsSize` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/segments.tsx` | A closed choice of two to five short words as one segmented control. | keep |
 | `ViewControl` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The view face around a link or a control with its own keyboard handling. | keep |
-| `ViewTabs`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | In-page choices with counts and status. The pageViews layout uses a vertical list or a view picker. | keep |
+| `ViewTabs`, `PageViewLinks`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | In-page choices with counts and status, or links between routes. Both use a vertical list or view picker. | keep |
 | `PageViewsWaiting`, `PageViewContext`, `usePageViewLayout` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/page-views.tsx` | The space for local views, measured on their container and reserved during loading. | keep |
 | `DETAIL_FRAME`, `DETAIL_HEAD`, `READING`, `WORKBENCH_PANE` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/detail-frame.ts` | Shared gutters and Focus for Docker details and a GitHub repository. | keep |
 | `CompactViews` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The account preference for a shorter list of tabs. |
@@ -215,7 +215,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/settings-page.tsx` | A deployment's settings page: its configuration read, what is saved but not live, and its forms, in the one settings column. | keep |
 | `SettingForm`, `SettingSection`, `settingStatus` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | One form of a settings page, one section, and where a section stands against what is live. | keep |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | The settings page's old home, re-exported; `SettingsPage` from `settings/settings-page.tsx` is the one. | retired (0.9.0) |
-| `SettingsColumn` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A 48rem form centered on a settings page or aligned to the start of a local view. | keep |
+| `SettingsColumn` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A form up to 48rem wide aligned to the start of its page or local view. | keep |
 | `SwitchRows`, `SwitchRow` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A switch as a full-width row, in a run ruled apart. | keep |
 | `EditedTag` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A section holding a change not applied yet, in git's modified colour. | keep |
 | `NoticeLines`, `NoticeLine` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | One-line notices under a page's identity line, ruled apart. | keep |
@@ -377,7 +377,7 @@ where they are used); a page in that area takes them instead of drawing a copy.
 | `cpuModes` | [Metrics](../features/host.md) | `components/metrics/cpu-modes.ts` | Where the processor's time went, as the one line said under CPU: "12% user · 4% sys · 1% wait". | keep |
 | `ScaledPair` | [Readings](readings.md) | `components/metrics/hardware-panels.tsx` | Two sides of one quantity as one bar against the largest beside it, for a table cell: the shared `SplitBar` with `total`. | keep |
 | `RoleTag`, `ROLE_NAME` | [Workspace](../features/workspace.md) | `components/account/role.tsx` | An account's role as a tag, and the name each role is said by. | keep |
-| `ViewHead`, `ViewStrip`, `ViewBody`, `ReadingView`, `WorkbenchView`, `LogPaneWaiting`, `ViewInstead`, `VIEW_SCROLL`, `COLUMN`, `GUTTER`, `HEAD_LINE` | [Proxy and Security](../features/proxy-security.md) | `components/security/view-frame.tsx` | A stable header, content column and scrollbar allowance for Security. | keep |
+| `ViewHead`, `ViewBody`, `ReadingView`, `WorkbenchView`, `LogPaneWaiting`, `ViewInstead`, `VIEW_SCROLL`, `PANEL_INSET`, `HEAD_LINE` | [Proxy and Security](../features/proxy-security.md) | `components/security/view-frame.tsx` | A stable header, content column and scrollbar allowance for Packages and Security. | keep |
 | `SettingsIndex`, `IndexedSection` (type) | [Forms and settings](forms.md) | `components/security/settings-index.tsx` | Jump to a section of the SSH settings form with the current section, directive counts and draft marks. | keep |
 | `DayCounts`, `DayCountsWaiting` | [Readings](readings.md) | `components/security/day-counts.tsx` | A log lens's counts over the day as the page's headline tiles, each a press that opens the log narrowed to its lines (`pressed` where the page draws which one the log holds); and the same tiles while the log is found. sshd's Overview and fail2ban's view. | keep |
 | `LensReadingLine` | [Readings](readings.md) | `components/logs/lens-reading-line.tsx` | A log lens's reading as a `ReadingLine` whose press narrows the log to the lines it counts. | keep |
@@ -498,14 +498,13 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   at a thing rather than filling in a form (the file viewer). Their `description` is rendered `sr-only` — Radix wants an
   accessible description and nothing is drawn. **Raw `Dialog`/`Sheet` are assembled only in those three
   components** — a page or a feature panel never opens one itself.
-- `components/tabs.tsx` — the switchers that remain, all of which switch between *views of one page*:
-  `ViewTabs` (the one strip of views, for a log pane's Live, History and Insights and the page's own
-  views beside them, the packages page's installed, updates, search and log, the deploy wizard's source
-  kinds), `ViewTabList` (the strip alone, in a `Tabs` the caller holds) and `useViewTab`
-  (`hooks/use-view-tab.ts`, the view held in `?tab=`); beside it, `components/chips.tsx` holds `FilterChip`, `ChipCount` and
-  `ChipStrip`, the run every set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
-  The route-level strips were deleted in 0.6.7 when the rail started
-  drilling into sections; do not reintroduce a strip that changes the URL.
+- `components/tabs.tsx` — [page views](tabs-chips-segments.md#page-views) use `ViewTabs` or
+  `Tabs` with `pageViews` and a `ViewTabList`. Packages uses these for Installed, Updates,
+  Add software and Log. `PageViewLinks` gives TLS tools and Assistant the same layout with
+  native links. A log pane's modes and the deploy wizard's source choices stay inline.
+  `useViewTab` (`hooks/use-view-tab.ts`) keeps a view in `?tab=`. Beside it,
+  `components/chips.tsx` holds `FilterChip`, `ChipCount` and `ChipStrip`, the run every
+  set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
 - `components/form.tsx` — what goes inside a task surface: `Field` (a label, a control, one line under
   it — a hint, or the error while there is one), `FieldRow`, `FormSection` (a title and a hairline
   opening part of a longer form), `FormSections` (a run of `FormSection aside`s, each head over its

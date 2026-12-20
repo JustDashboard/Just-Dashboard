@@ -1930,7 +1930,7 @@ test("scheduled says what each schedule means and builds a new one in words", as
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const line = page.locator("[data-slot='host-identity']")
   await expect(line.getByRole("button", { name: "Disable" })).toBeVisible()
-  await page.getByRole("tab", { name: "Runs" }).click()
+  await choosePageView(page, "Runs")
   await expect(page).toHaveURL(/\?tab=runs$/)
   await page.getByRole("main").getByRole("link", { name: "Scheduled", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/scheduled$/)
@@ -2273,7 +2273,7 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
     page.getByTestId("schedule-readings").locator("[data-slot='reading-line']").first(),
   ).toContainText("Next run")
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
-  await page.getByRole("tab", { name: "Runs" }).click()
+  await choosePageView(page, "Runs")
   const sheet = page.getByRole("main")
   const runs = sheet.getByRole("list", { name: "Runs" })
   const rows = runs.locator(":scope > li")
@@ -2738,7 +2738,11 @@ test("a timer's old sheet address opens the timer alone", async ({ page }) => {
   const rail = page.getByRole("navigation", { name: "Schedules" })
   await expect(rail).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^(Previous|Next) schedule$/ })).toHaveCount(0)
-  await page.getByRole("tab", { name: "Runs" }).click()
+  await expect(page.getByRole("tablist", { name: "Views of certbot.timer" })).toHaveAttribute(
+    "aria-orientation",
+    "vertical",
+  )
+  await choosePageView(page, "Runs")
   await page.locator("body").click({ position: { x: 900, y: 10 } })
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL("/processes/scheduled/timers/certbot.timer?tab=runs")

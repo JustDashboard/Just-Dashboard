@@ -301,7 +301,7 @@ record.
 ## Packages (§15 pass 2)
 
 The operator asked to remove the running command from the header and the large reboot notice.
-Packages uses a project's identity line and one view strip. The distribution stands beside the
+Packages uses a project's identity line and the shared view list or picker. The distribution stands beside the
 verdict. **Reboot required** opens the complete package list on demand, so even several kernel
 updates leave the views in place. The menu's **Operations** lists jobs by purpose and actor
 instead of the executable. Reopening a job uses the same console as starting one.

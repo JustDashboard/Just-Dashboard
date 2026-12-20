@@ -23,7 +23,7 @@ import {
 import { AccountMark, AccountName } from "@/components/database/ops/access-parts"
 import { useDatabase } from "@/components/database/shell/database-context"
 
-/** One view of an account's page, as its strip names it. */
+/** One view of an account's page. */
 export type AccountView = {
   key: AccountTab
   label: string
@@ -40,7 +40,7 @@ export type AccountView = {
  * and the form that rewrites it, a document user's roles — each in a drawer's
  * width, over the list it came from. So an account is a destination with a
  * way back, the way a process and a unit are (`procs/process-page`): the line
- * it opens on, its views as the view strip with the view in the address
+ * it opens on, with the selected view in the address
  * (`?tab=`). Back carries the list’s filter even on a narrow screen.
  *
  * The page holds the largest unsaved work of the section — a set of staged
@@ -64,7 +64,7 @@ export function AccountFrame({
   show?: string
   /** The line the page opens on. */
   identity: React.ReactNode
-  /** One view draws no strip. */
+  /** One view needs no switcher. */
   views: AccountView[]
   /** How many changes the page holds that were not saved. */
   unsaved?: number
@@ -100,6 +100,7 @@ export function AccountFrame({
         identity={identity}
       >
         <ViewTabs
+          pageViews
           label={`Views of ${label}`}
           value={tab}
           onValueChange={setTab}
@@ -161,7 +162,7 @@ export function AccountFrame({
 }
 
 /**
- * One view of the page, under the strip. `keep` leaves it mounted while
+ * One view of the account. `keep` leaves it mounted while
  * another view is on screen: the grants staged in one are still staged after
  * a look at the settings.
  */
@@ -184,7 +185,7 @@ export function AccountPane({
       // Tab stops short of the save bar here too (globals.css).
       data-detail-scroll
       className={cn(
-        "min-h-0 flex-1 pt-6 data-[state=inactive]:hidden xl:overflow-y-auto",
+        "min-h-0 flex-1 data-[state=inactive]:hidden xl:overflow-y-auto",
         // Room at the sides for what reaches past the column's edge — a
         // switch row's wash, a focus ring — which the scroller would cut,
         // and then scroll sideways to show.

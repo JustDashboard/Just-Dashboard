@@ -19,7 +19,7 @@ import { risen } from "./risen"
  *
  * The 0.8.7 pass brought both to the deployment pages' shape. Each opens on
  * the identity line laid out as a project's header; Configuration's settings
- * are one centred column with the sentences behind each name's ⓘ and the
+ * are one left-aligned column with the sentences behind each name's ⓘ and the
  * settings pages' one floating bar, Restart and Rebuild are the line's `⋯`,
  * and what `.env` holds that is not running is the strip at the column's
  * head. The Version page says what an update needs in a line each.

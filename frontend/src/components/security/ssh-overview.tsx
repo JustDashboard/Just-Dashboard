@@ -38,8 +38,7 @@ const HUES: Record<string, string> = {
  * in this order: ways, the day's counts, keys, sessions, host keys. The
  * operator asked for "better hierarchy, more important stuff larger and more
  * up top": the counts are the figures the page is opened for, and the
- * sessions, one or two short rows, stand beside the ways from `2xl` rather
- * than stretch four columns over the whole sheet.
+ * sessions stand beside the ways when both tables fit.
  */
 export function SSHOverview({
   config,
@@ -103,7 +102,7 @@ export function SSHOverview({
   const beside = live.length > 0
 
   return (
-    <div className="flex min-w-0 flex-col gap-8" data-slot="ssh-overview">
+    <div className="@container/ssh flex min-w-0 flex-col gap-8" data-slot="ssh-overview">
       <NeedsAttention findings={findings} />
 
       {/* A read that failed is a final state, not a load: the tiles it
@@ -130,19 +129,16 @@ export function SSHOverview({
         />
       )}
 
-      {/* Beside the ways from 2xl only: in a 7fr column narrower than that
-          the ways lost their detail, the column the reader reads a state's
-          reason in, from 1280 to about 1500px. The host's keys are not
-          paired: a fingerprint is compared whole with a client's prompt, and
-          in the 5fr column it was cut. */}
+      {/* Measure the panel after navigation. The ways need 42rem inside
+          their frame to keep Detail. A fingerprint needs the whole column. */}
       {/* The tables wait for who is signed in, which decides whether the ways
           stand alone or beside the sessions; what is above them does not. */}
       {sessionsRead ? (
         <>
           <div
             className={cn(
-              "grid min-w-0 items-start gap-8",
-              beside && "2xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
+              "grid min-w-0 items-start gap-x-6 gap-y-8",
+              beside && "@6xl/ssh:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
             )}
           >
             <WaysTable ways={sshWays(config)} staged={staged} onChange={onSetting} />

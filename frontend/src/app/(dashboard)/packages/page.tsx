@@ -37,7 +37,14 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { platformProduct } from "@/components/product-logo"
-import { COLUMN, GUTTER, HEAD_LINE, VIEW_SCROLL, ViewHead } from "@/components/security/view-frame"
+import {
+  HEAD_LINE,
+  PANEL_INSET,
+  VIEW_SCROLL,
+  ViewBody,
+  ViewHead,
+  ViewInstead,
+} from "@/components/security/view-frame"
 import { MissingThing } from "@/components/missing-thing"
 import { Stale } from "@/components/stale"
 import { ErrorState } from "@/components/state"
@@ -46,6 +53,7 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
+import { TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
 
@@ -260,6 +268,78 @@ function PackagesPage({ asked }: { asked: string | null }) {
   const showViews = !missingManager && (Boolean(data) || !inventory.error)
   const log = view === "log" && showViews
   const failed = Boolean(updates.error || (report && !report.available))
+  const content = (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-6",
+        showViews && "pb-8",
+        log &&
+          "min-h-[22rem] flex-1 max-sm:min-h-80 max-sm:pb-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
+      )}
+    >
+      <PackageConsole
+        job={console_.job}
+        lines={console_.lines}
+        onDismiss={console_.dismiss}
+        onCancel={console_.cancel}
+      />
+      {missingManager ? (
+        <MissingThing
+          icon={Puzzle}
+          title="No supported package manager"
+          step={<Button onClick={reread}>Check again</Button>}
+        >
+          This server needs apt, dnf, yum, zypper, pacman or apk to manage packages.
+        </MissingThing>
+      ) : inventory.error && !data ? (
+        <>
+          <ErrorState
+            what="installed packages"
+            error={inventory.error}
+            onRetry={inventory.refresh}
+          />
+          {/* An interrupted transaction can make the database unreadable.
+                    The host's log is still useful for finding out why. */}
+          <Panel plain>
+            <PanelHeader title="Package log" />
+            <PanelBody flush>
+              <PackageLogView product={product} />
+            </PanelBody>
+          </Panel>
+        </>
+      ) : !data ? (
+        <LoadingRows rows={8} label="Reading packages" />
+      ) : (
+        <>
+          <Stale
+            form="strip"
+            subject="installed packages"
+            error={inventory.error}
+            onRetry={inventory.refresh}
+          />
+          {view === "installed" && <InstalledView data={data} list={list} />}
+          {view === "updates" && (
+            <UpdatesView
+              updates={updates}
+              installed={data.packages}
+              applying={busy}
+              onUpgrade={canUpgrade ? upgrade : undefined}
+            />
+          )}
+          {view === "install" && (
+            <InstallPanel
+              available={data.canInstall}
+              asked={handed}
+              onJob={console_.attach}
+              observedJob={console_.job}
+              onSettled={reread}
+            />
+          )}
+          {log && <PackageLogView product={product} fill />}
+        </>
+      )}
+    </div>
+  )
   return (
     <Workspace
       name="Packages"
@@ -281,174 +361,121 @@ function PackagesPage({ asked }: { asked: string | null }) {
           onOpenChange={(open) => !open && setPendingUpgrade(null)}
         />
         <PageContext title="Packages" />
-        {showViews && (
-          <ViewHead className="pb-0">
-            <IdentityHeader
-              label="About packages"
-              className={HEAD_LINE}
-              oneLine
-              loading={!data}
-              mark={product}
-              fallback={Puzzle}
-              title={
-                data ? (
-                  host?.platform ? (
-                    platformName(host)
+        {showViews ? (
+          <>
+            <ViewHead>
+              <IdentityHeader
+                label="About packages"
+                className={HEAD_LINE}
+                oneLine
+                loading={!data}
+                mark={product}
+                fallback={Puzzle}
+                title={
+                  data ? (
+                    host?.platform ? (
+                      platformName(host)
+                    ) : (
+                      "Packages"
+                    )
                   ) : (
-                    "Packages"
+                    <TextShimmer>Reading the package database…</TextShimmer>
                   )
-                ) : (
-                  <TextShimmer>Reading the package database…</TextShimmer>
-                )
-              }
-              state={
-                !data ? (
-                  true
-                ) : report?.rebootRequired ? (
-                  <RebootStatus packages={report.rebootPackages} />
-                ) : (
-                  <UpdatesVerdict
-                    failed={failed}
-                    checking={!report}
-                    security={securityCount}
-                    waiting={upgradeCount}
-                  />
-                )
-              }
-              command={
-                canRefresh ? (
-                  <Button size="sm" disabled={busy} onClick={() => void refreshIndex()}>
-                    <CloudDownload className="size-3.5" />
-                    Refresh index
-                  </Button>
-                ) : undefined
-              }
-              menu={
-                <>
-                  <VerbMenu verbs={menu} label="Package actions" />
-                  <span className="max-sm:hidden">
-                    <WorkspaceHelp compact />
-                  </span>
-                </>
-              }
-              facts={
-                data && (
+                }
+                state={
+                  !data ? (
+                    true
+                  ) : report?.rebootRequired ? (
+                    <RebootStatus packages={report.rebootPackages} />
+                  ) : (
+                    <UpdatesVerdict
+                      failed={failed}
+                      checking={!report}
+                      security={securityCount}
+                      waiting={upgradeCount}
+                    />
+                  )
+                }
+                command={
+                  canRefresh ? (
+                    <Button size="sm" disabled={busy} onClick={() => void refreshIndex()}>
+                      <CloudDownload className="size-3.5" />
+                      Refresh index
+                    </Button>
+                  ) : undefined
+                }
+                menu={
                   <>
-                    {indexStale && <Fact className="text-warning">Index out of date</Fact>}
-                    {report?.rebootRequired && failed && (
-                      <Fact className="text-warning">Could not read updates</Fact>
-                    )}
-                    {report?.rebootRequired && !failed && securityCount > 0 && (
-                      <Fact className="numeric text-warning">
-                        {plural(securityCount, "security update")}
-                      </Fact>
-                    )}
-                    <Fact className="numeric font-medium text-foreground">
-                      {data.packages.length.toLocaleString()} packages
-                    </Fact>
-                    {installedSize > 0 && (
-                      <Fact className="numeric">{bytes(installedSize)} installed</Fact>
-                    )}
-                    {data.indexAge && <Fact>index refreshed {relativeTime(data.indexAge)}</Fact>}
-                    <Fact>read {relativeTime(data.readAt)}</Fact>
+                    <VerbMenu verbs={menu} label="Package actions" />
+                    <span className="max-sm:hidden">
+                      <WorkspaceHelp compact />
+                    </span>
                   </>
-                )
-              }
-            />
-            <ViewTabs
-              mode="navigation"
-              label="Package views"
-              className="gap-1 border-b border-hairline max-sm:gap-0 max-sm:[&_[data-slot=chip-count]]:hidden"
-              value={view}
-              onValueChange={choose}
-              views={VIEWS.map((entry) => ({
-                ...entry,
-                count:
-                  entry.key === "installed"
-                    ? data?.packages.length
-                    : entry.key === "updates" && !failed
-                      ? upgradeCount
-                      : undefined,
-                countRoom: entry.key === "installed" ? 3 : entry.key === "updates" ? 2 : undefined,
-              }))}
-            />
-          </ViewHead>
-        )}
-        {/* Remount only the scroller on a view change. A long inventory and
-            a search in the catalogue never share a scroll offset. */}
-        <div key={view} ref={scroller} className={cn(VIEW_SCROLL, "flex flex-col")}>
-          <div
-            className={cn(
-              COLUMN,
-              GUTTER,
-              "flex min-w-0 flex-col gap-5 pt-5 pb-8 md:pt-6",
-              log &&
-                "min-h-[24rem] flex-1 max-sm:min-h-80 max-sm:px-0 max-sm:py-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
-            )}
-          >
-            <PackageConsole
-              job={console_.job}
-              lines={console_.lines}
-              onDismiss={console_.dismiss}
-              onCancel={console_.cancel}
-            />
-            {missingManager ? (
-              <MissingThing
-                icon={Puzzle}
-                title="No supported package manager"
-                step={<Button onClick={reread}>Check again</Button>}
+                }
+                facts={
+                  data && (
+                    <>
+                      {indexStale && <Fact className="text-warning">Index out of date</Fact>}
+                      {report?.rebootRequired && failed && (
+                        <Fact className="text-warning">Could not read updates</Fact>
+                      )}
+                      {report?.rebootRequired && !failed && securityCount > 0 && (
+                        <Fact className="numeric text-warning">
+                          {plural(securityCount, "security update")}
+                        </Fact>
+                      )}
+                      <Fact className="numeric font-medium text-foreground">
+                        {data.packages.length.toLocaleString()} packages
+                      </Fact>
+                      {installedSize > 0 && (
+                        <Fact className="numeric">{bytes(installedSize)} installed</Fact>
+                      )}
+                      {data.indexAge && <Fact>index refreshed {relativeTime(data.indexAge)}</Fact>}
+                      <Fact>read {relativeTime(data.readAt)}</Fact>
+                    </>
+                  )
+                }
+              />
+            </ViewHead>
+            <ViewBody>
+              <ViewTabs
+                pageViews
+                rootClassName="min-h-0 flex-1"
+                label="Package views"
+                value={view}
+                onValueChange={choose}
+                views={VIEWS.map((entry) => ({
+                  ...entry,
+                  count:
+                    entry.key === "installed"
+                      ? data?.packages.length
+                      : entry.key === "updates" && !failed
+                        ? upgradeCount
+                        : undefined,
+                  countRoom:
+                    entry.key === "installed" ? 3 : entry.key === "updates" ? 2 : undefined,
+                }))}
               >
-                This server needs apt, dnf, yum, zypper, pacman or apk to manage packages.
-              </MissingThing>
-            ) : inventory.error && !data ? (
-              <>
-                <ErrorState
-                  what="installed packages"
-                  error={inventory.error}
-                  onRetry={inventory.refresh}
-                />
-                {/* An interrupted transaction can make the database unreadable.
-                    The host's log is still useful for finding out why. */}
-                <Panel plain>
-                  <PanelHeader title="Package log" />
-                  <PanelBody flush>
-                    <PackageLogView product={product} />
-                  </PanelBody>
-                </Panel>
-              </>
-            ) : !data ? (
-              <LoadingRows rows={8} label="Reading packages" />
-            ) : (
-              <>
-                <Stale
-                  form="strip"
-                  subject="installed packages"
-                  error={inventory.error}
-                  onRetry={inventory.refresh}
-                />
-                {view === "installed" && <InstalledView data={data} list={list} />}
-                {view === "updates" && (
-                  <UpdatesView
-                    updates={updates}
-                    installed={data.packages}
-                    applying={busy}
-                    onUpgrade={canUpgrade ? upgrade : undefined}
-                  />
-                )}
-                {view === "install" && (
-                  <InstallPanel
-                    available={data.canInstall}
-                    asked={handed}
-                    onJob={console_.attach}
-                    observedJob={console_.job}
-                    onSettled={reread}
-                  />
-                )}
-                {log && <PackageLogView product={product} fill />}
-              </>
-            )}
-          </div>
-        </div>
+                {/* A long inventory and a search in the catalogue never share a scroll offset. */}
+                <TabsContent
+                  key={view}
+                  value={view}
+                  ref={scroller}
+                  className={cn(
+                    VIEW_SCROLL,
+                    PANEL_INSET,
+                    "flex flex-col",
+                    log && "max-sm:-ml-(--page-inset) max-sm:px-0",
+                  )}
+                >
+                  {content}
+                </TabsContent>
+              </ViewTabs>
+            </ViewBody>
+          </>
+        ) : (
+          <ViewInstead>{content}</ViewInstead>
+        )}
       </Page>
     </Workspace>
   )

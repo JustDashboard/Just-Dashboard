@@ -19,18 +19,18 @@ import { cn } from "@/lib/utils"
 const LoneView = React.createContext(false)
 
 type TabsProps = React.ComponentProps<typeof TabsPrimitive.Root> & {
-  /** A resource's views, optionally with Focus for a tool that can use the whole sheet. */
-  pageViews?: boolean | "focus"
+  /** Focus can expand a tool to the whole sheet. A workbench keeps its picker in the toolbar. */
+  pageViews?: boolean | "focus" | "workbench"
 }
 
 function PageTabs({ pageViews, className, children, ...props }: TabsProps) {
-  const { frame, layout, className: placement } = usePageViewLayout(pageViews === "focus")
+  const { frame, layout, className: placement } = usePageViewLayout(pageViews)
   return (
     <TabsPrimitive.Root
+      data-slot="tabs"
       {...props}
       ref={frame}
-      data-slot="tabs"
-      data-page-views={pageViews === "focus" ? "focus" : "list"}
+      data-page-views={typeof pageViews === "string" ? pageViews : "list"}
       data-focused={layout.focused}
       orientation="vertical"
       activationMode="manual"

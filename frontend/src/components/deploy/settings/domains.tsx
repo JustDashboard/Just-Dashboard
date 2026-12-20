@@ -1175,15 +1175,12 @@ function DomainRow({
               <PopoverContent
                 align="start"
                 className="w-80 space-y-4"
-                // The menu that asked for them hands the keyboard back to its
-                // trigger once it has gone. That is not the reader leaving
-                // the choices: the focus is taken into the first of them.
-                onFocusOutside={(event) => {
-                  const to = event.detail.originalEvent.target
-                  if (!askRedirect || !(to instanceof Element)) return
-                  if (!to.closest("[aria-haspopup='menu']")) return
+                // The field's help button comes first in the tab order. Start at
+                // the destination whether the row or its menu opened the editor.
+                onOpenAutoFocus={(event) => {
+                  if (!canAdmin) return
                   event.preventDefault()
-                  onRouteOpen(true)
+                  if (askRedirect) onRouteOpen(true)
                   document.getElementById(`domain-redirect-${index}`)?.focus()
                 }}
               >

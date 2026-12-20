@@ -9,6 +9,7 @@ import {
   run,
   user,
 } from "./deploy-fixture"
+import { openPageViews } from "./page-views"
 import { stillFrame } from "./risen"
 
 /**
@@ -291,7 +292,7 @@ async function mockAssistant(
 }
 
 const chat = (page: Page) => page.locator("[data-slot='agent-chat']")
-const assistantTabs = (page: Page) => page.locator("[data-slot='assistant-tabs']")
+const assistantTabs = (page: Page) => page.locator("[data-slot='page-view-list']")
 const approval = (page: Page) => page.locator("[data-slot='agent-approval']")
 const dock = (page: Page) => page.locator("[data-slot='agent-dock']")
 
@@ -875,11 +876,35 @@ test("on a phone the assistant's page has one strip: its bar, edge to edge, endi
   const foot = (await bar.boundingBox())!
   expect([foot.x, foot.width]).toEqual([0, 390])
   // No second strip over the chat saying Chat again.
-  await expect(assistantTabs(page)).toBeHidden()
+  await expect(page.locator("[data-slot=page-view-controls]")).toBeHidden()
   await bar.getByRole("button", { name: "Settings", exact: true }).click()
   await expect(page).toHaveURL(/\/assistant\?view=settings$/)
-  // Settings is a page of its own, and its tabs are the way back to the chat.
+  // Settings is a page of its own, and its links are the way back to the chat.
+  await openPageViews(page)
   await expect(assistantTabs(page).getByRole("link", { name: "Chat" })).toBeVisible()
+})
+
+test("the phone pane bar takes over an open Assistant picker without losing the draft", async ({
+  page,
+}) => {
+  await mockAssistant(page, [])
+  await page.setViewportSize({ width: 1152, height: 900 })
+  await page.goto("/assistant")
+  const input = chat(page).getByRole("textbox", { name: "Ask the assistant" })
+  await input.fill("Review this server")
+  await openPageViews(page)
+  await expect(assistantTabs(page).getByRole("link", { name: "Chat" })).toBeFocused()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const bar = page.getByRole("navigation", { name: "Assistant panes" })
+  await expect(bar.getByRole("button", { name: "Settings" })).toBeVisible()
+  await expect(assistantTabs(page)).toHaveCount(0)
+  await expect(input).toHaveValue("Review this server")
+  await page.setViewportSize({ width: 1152, height: 900 })
+  await expect(page.locator("[data-slot=page-view-picker]")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await expect(input).toHaveValue("Review this server")
 })
 
 test("the assistant's page sets up who answers, once, for everywhere", async ({ page }) => {
@@ -892,6 +917,7 @@ test("the assistant's page sets up who answers, once, for everywhere", async ({ 
     return json(route, claude)
   })
   await page.goto("/assistant")
+  await openPageViews(page)
   await assistantTabs(page).getByRole("link", { name: "Settings" }).click()
   await expect(page).toHaveURL(/\/assistant\?view=settings$/)
   await expect(page.locator("#assistant-model")).toContainText("Claude Opus 5.5")
@@ -1446,8 +1472,9 @@ test("the server's page is a chat over the whole server, with every chat", async
   await list.locator("[data-chat='c-old']").getByRole("button").first().click()
   await expect(page).toHaveURL(/\/deploy\/7\/assistant\?chat=c-old$/)
   await expect(chat(page)).toContainText("It uses shop-db.")
-  // Nothing of the settings was lost: they are the page's second tab.
+  // Nothing of the settings was lost: they are the page's second view.
   await page.goto("/assistant")
+  await openPageViews(page)
   await assistantTabs(page).getByRole("link", { name: "Settings" }).click()
   await expect(page.locator("#assistant-model")).toContainText("Claude Opus 5.5")
   await expect(page.getByRole("heading", { name: "Default mode" })).toBeVisible()

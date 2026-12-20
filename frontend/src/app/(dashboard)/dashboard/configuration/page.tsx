@@ -79,7 +79,7 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * command it runs and what it costs: they were two framed cards beside the
  * path, the loudest things on a page they are rarely pressed on. The restart they start is watched under the path.
  *
- * **The settings** are one centred column of sections, as a project's
+ * **The settings** are one left-aligned column of sections, as a project's
  * settings are (`components/settings/setting-card.tsx`), the certificate first
  * because picking one fills the address, the interface and the allowlist
  * under it. They were two columns across the width, which set two unrelated
@@ -259,7 +259,7 @@ function Configuration() {
           <>
             <ChoiceListSkeleton rows={1} mark={false} aside={false} />
             <Skeleton className="h-64 rounded-xl" />
-            <Skeleton className="mx-auto h-96 w-full max-w-3xl rounded-xl" />
+            <Skeleton className="h-96 w-full max-w-3xl rounded-xl" />
           </>
         }
       />
@@ -478,7 +478,7 @@ function Configuration() {
         </PanelBody>
       </Panel>
 
-      {/* One centred column, a section to a row, as a project's settings
+      {/* One left-aligned column, a section to a row, as a project's settings
           are. The certificate is first because picking one fills the
           address, the interface and the allowlist under it. */}
       {!removing && (

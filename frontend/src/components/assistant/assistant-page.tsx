@@ -27,6 +27,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { get, put } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { calendarDate, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -37,7 +38,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { ExcalidrawGlyph } from "@/components/boards/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { Page, PageContext } from "@/components/page"
-import { ViewControl } from "@/components/tabs"
+import { PageViewLinks } from "@/components/tabs"
 import { ProductLogo } from "@/components/product-logo"
 import { ErrorState } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
@@ -201,13 +202,14 @@ const SERVER_SUGGESTIONS: AgentSuggestion[] = [
 /**
  * The assistant's own page. In front, a chat about the whole server, with every
  * chat the person has had in its history under what each was about: a deployment's
- * opens on that deployment's page, ready to carry on. Behind a second tab, who
+ * opens on that deployment's page, ready to carry on. In Settings, who
  * answers — for the whole install, set up once here — how much it may do, and where
  * it works. Every place that uses it reads what is set there, and a place added
  * later does too.
  */
 export function AssistantPage() {
   const { can } = useAuth()
+  const phone = useBelow("lg")
   const settings = useAssistantSettings(true)
   const searchParams = useSearchParams()
   const view = settings.data
@@ -229,41 +231,28 @@ export function AssistantPage() {
     )
   }
   return (
-    <Page
-      fill={chatting}
-      className={cn(chatting ? "gap-0 pt-0 pb-0 md:gap-0 md:pt-0 md:pb-0" : "pt-0 md:pt-0")}
-    >
+    <Page fill={chatting} className={chatting ? "pb-0 max-lg:pt-0 md:pb-0" : undefined}>
       <PageContext title="Assistant" />
-      {/* While chatting on a phone, the bar at the foot holds Settings with
-          the chat's own panes: two strips both saying Chat picked one thing. */}
-      <nav
-        aria-label="The assistant's views"
-        data-slot="assistant-tabs"
-        className={cn(
-          "flex shrink-0 items-end gap-1 border-b border-hairline pt-2 md:pt-3",
-          chatting && "max-lg:hidden",
-        )}
-      >
-        {can("service.control") && (
-          <ViewControl selected={chatting} size="md">
-            <Link href="/assistant" replace aria-current={chatting ? "page" : undefined}>
-              <Sparkles className="size-3.5" />
-              Chat
-            </Link>
-          </ViewControl>
-        )}
-        <ViewControl selected={!chatting} size="md">
-          <Link
-            href="/assistant?view=settings"
-            replace
-            aria-current={!chatting ? "page" : undefined}
-          >
-            Settings
-          </Link>
-        </ViewControl>
-      </nav>
-      {chatting ? (
-        <ServerChat settings={settings} />
+      {can("service.control") && view.configured ? (
+        <PageViewLinks
+          label="The assistant's views"
+          links={[
+            { key: "chat", label: "Chat", href: "/assistant" },
+            { key: "settings", label: "Settings", href: "/assistant?view=settings" },
+          ]}
+          value={chatting ? "chat" : "settings"}
+          replace
+          className={chatting ? "min-h-0 flex-1" : undefined}
+          panelClassName="flex flex-col"
+          // The pane bar takes over. Hiding the trigger with CSS leaves its portal open.
+          hideControls={chatting && phone}
+        >
+          {chatting ? (
+            <ServerChat settings={settings} />
+          ) : (
+            <AssistantSettingsView settings={settings} />
+          )}
+        </PageViewLinks>
       ) : (
         <AssistantSettingsView settings={settings} />
       )}
@@ -437,7 +426,7 @@ function AssistantSettingsView({
 
   return (
     <>
-      <div className="mx-auto w-full max-w-3xl min-w-0 animate-rise">
+      <div className="w-full max-w-3xl min-w-0 animate-rise">
         <FormSections>
           <SettingSection
             id="assistant-model"
