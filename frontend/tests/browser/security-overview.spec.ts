@@ -828,7 +828,9 @@ test("one width: every block shares the page's left edge and width at 2000px", a
   )
   expect(new Set(boxes.map((box) => box.left)).size).toBe(1)
   expect(new Set(boxes.map((box) => box.width)).size).toBe(1)
-  expect(boxes[0].width).toBeLessThanOrEqual(1440)
+  // The same outer frame as the detail pages, with a 32px gutter on each side.
+  await expect(page.locator("[data-slot=page]")).toHaveCSS("width", "1640px")
+  expect(boxes[0].width).toBe(1640 - 2 * 32)
 })
 
 test("a failed exposure read says so on the line, with Retry", async ({ page }) => {
