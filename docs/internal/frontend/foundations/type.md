@@ -154,12 +154,12 @@ they had run down a narrow column beside the tile. These are primitives, so ever
 draws them — Docker, Security, Audit, the account pages and the rest — changed with the deployment
 section, not only `/deploy`.
 
-A **view strip** — the quiet tabs that switch between two readings of the *same* page — is
-`text-body`. It was `text-xs` while the page title was 20px and the strip sat within two pixels of both
+A **view label** uses `text-body` in the side list, the picker and a pane's inline strip.
+It was `text-xs` while the page title was 20px and the strip sat within two pixels of both
 the title and the panel titles; the earlier 24px title gave the strip a rank of its own, and 12px
-chrome under it read as an afterthought. There is no route-level strip to size: since 0.6.7
-the sidebar drills into a section and lists its pages, and a tab that changes the URL is not a thing
-this product has.
+chrome under it read as an afterthought. The sidebar lists the pages in a section.
+Within a resource, [page views](../components/tabs-chips-segments.md#page-views) use the same
+type whether they switch panels or follow links.
 
 A **form runs four ranks**: section (15, semibold) → option (14, medium) → field label (13, medium)
 → hint (11, muted). `FormSection` opened with the eyebrow's 10px muted small caps, so a Configure

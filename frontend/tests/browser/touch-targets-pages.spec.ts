@@ -248,6 +248,16 @@ test.describe("under a finger at 390", () => {
     await expectTargets(page.locator("main [data-slot=panel-header]"), "block heads")
   })
 
+  test("the workbench view picker keeps a 44px target in a 40px toolbar", async ({ page }) => {
+    await mockDatabases(page)
+    await page.goto("/databases/4/query")
+    const controls = page.locator("[data-page-views=workbench] [data-slot=page-view-controls]")
+    await expect(controls.locator("[data-slot=page-view-picker]")).toBeVisible()
+    await expect(controls.locator("..")).toHaveCSS("height", "40px")
+    expect(await smallTargets(controls, 44)).toEqual([])
+    expect(await scrollersGrown(controls)).toEqual([])
+  })
+
   test("the Images list's toolbar and rows are boxes, not slivers", async ({ page }) => {
     await mockImages(page)
     await page.goto("/docker/images")

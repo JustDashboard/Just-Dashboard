@@ -884,6 +884,29 @@ test("on a phone the assistant's page has one strip: its bar, edge to edge, endi
   await expect(assistantTabs(page).getByRole("link", { name: "Chat" })).toBeVisible()
 })
 
+test("the phone pane bar takes over an open Assistant picker without losing the draft", async ({
+  page,
+}) => {
+  await mockAssistant(page, [])
+  await page.setViewportSize({ width: 1152, height: 900 })
+  await page.goto("/assistant")
+  const input = chat(page).getByRole("textbox", { name: "Ask the assistant" })
+  await input.fill("Review this server")
+  await openPageViews(page)
+  await expect(assistantTabs(page).getByRole("link", { name: "Chat" })).toBeFocused()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const bar = page.getByRole("navigation", { name: "Assistant panes" })
+  await expect(bar.getByRole("button", { name: "Settings" })).toBeVisible()
+  await expect(assistantTabs(page)).toHaveCount(0)
+  await expect(input).toHaveValue("Review this server")
+  await page.setViewportSize({ width: 1152, height: 900 })
+  await expect(page.locator("[data-slot=page-view-picker]")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await expect(input).toHaveValue("Review this server")
+})
+
 test("the assistant's page sets up who answers, once, for everywhere", async ({ page }) => {
   await mockAssistant(page, [])
   const saved: Record<string, unknown>[] = []

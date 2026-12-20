@@ -120,8 +120,10 @@ One mark, one model. The strips that looked like tabs once had four.
 
 | Control | Role | Keys | Component |
 | --- | --- | --- | --- |
-| Views of one page | `tablist`, `tab`, `tabpanel` | one tab stop; ←/→ move and show, Home and End jump | `ViewTabs`, `ViewTabList` |
-| Pages of a section | links in a `nav`, `aria-current="page"` | Tab to each, Enter follows | a link strip, never a tablist |
+| Views of one page | vertical `tablist`, `tab`, `tabpanel` | ↑/↓ move focus, Home and End jump, Enter or Space selects, Escape closes the picker | `ViewTabs` or `Tabs` with `pageViews` |
+| Views inside a pane | horizontal `tablist`, `tab`, `tabpanel` | ←/→ move and show, Home and End jump | `ViewTabs`, `ViewTabList` |
+| Views with their own routes | links in a `nav`, `aria-current="page"` | Tab to each, Enter follows | `PageViewLinks` |
+| Pages of a section | links in a `nav`, `aria-current="page"` | Tab to each, Enter follows | Sidebar |
 | Filters, several at once | toggle buttons, `aria-pressed` | Tab to each, Space or Enter toggles | `FilterChip` in a `ChipStrip` |
 | One of a few short words | a radio group | one tab stop; arrows move and choose | `Segments`, `WindowPicker` |
 | A menu of verbs | `menu`, `menuitem`, `menuitemcheckbox` | ↑/↓, first letters, Enter, Escape back to the trigger; a choice closes it | `DropdownMenu`, `VerbMenu` |
@@ -152,7 +154,8 @@ One mark, one model. The strips that looked like tabs once had four.
   and a detail page's own scroller stops a focused field short of the save bar
   (`data-detail-scroll`).
 - **Focus goes somewhere on purpose.** A dialog returns it to its opener; a removed row hands it to
-  its neighbour (`useFocusTrail`); a view strip keeps it on the tab.
+  its neighbour (`useFocusTrail`). When a focused view list becomes a picker, focus moves to
+  its button. When the list returns, it goes to the selected view. Focus inside a panel stays there.
 - **A hover reveal is also a focus reveal**, and on touch the controls are simply drawn
   (`RowActions`, `rowReveal`).
 - **What a drag does has two other ways, and they are two criteria.** Keys are the keyboard's

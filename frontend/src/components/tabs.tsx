@@ -245,7 +245,7 @@ export function PageViewLinks<T extends string>({
   replace,
   className,
   panelClassName,
-  controlsClassName,
+  hideControls,
 }: {
   label: string
   links: ViewLink<T>[]
@@ -254,21 +254,22 @@ export function PageViewLinks<T extends string>({
   replace?: boolean
   className?: string
   panelClassName?: string
-  controlsClassName?: string
+  hideControls?: boolean
 }) {
   const { frame, layout, className: placement } = usePageViewLayout()
   return (
     <div ref={frame} data-page-views="links" className={cn(placement, className)}>
-      <PageViewContext.Provider value={layout}>
-        <PageViewControls
-          label={label}
-          value={value}
-          views={links}
-          links={links}
-          replace={replace}
-          className={controlsClassName}
-        />
-      </PageViewContext.Provider>
+      {!hideControls && (
+        <PageViewContext.Provider value={layout}>
+          <PageViewControls
+            label={label}
+            value={value}
+            views={links}
+            links={links}
+            replace={replace}
+          />
+        </PageViewContext.Provider>
+      )}
       <div data-slot="page-view-panel" className={cn("min-h-0 min-w-0 flex-1", panelClassName)}>
         {children}
       </div>
@@ -296,6 +297,7 @@ function PageViewControls<T extends string>({
   const [expanded, setExpanded] = useState(false)
   const [open, setOpen] = useState(false)
   const list = useRef<HTMLElement>(null)
+  const chooserFocused = useRef(false)
   const current = views.find((view) => view.key === value)
   const { compact, workbench, pickerId, focused, setFocused } = layout
   // Widening the sheet dismisses an open picker. If the sheet narrows again,
@@ -309,6 +311,16 @@ function PageViewControls<T extends string>({
         )
       : views
   const shown = expanded ? views : main
+
+  // Replacing the focused chooser drops focus on the body. The panel, including
+  // any field the reader is editing, stays mounted and keeps its own focus.
+  useLayoutEffect(() => {
+    if (!chooserFocused.current || document.activeElement !== document.body) return
+    const target = compact
+      ? document.getElementById(pickerId)
+      : list.current?.querySelector<HTMLElement>(CURRENT_VIEW)
+    target?.focus({ preventScroll: true })
+  }, [compact, pickerId])
 
   useLayoutEffect(() => {
     const node = list.current
@@ -359,6 +371,8 @@ function PageViewControls<T extends string>({
           key={view.key}
           value={view.key}
           disabled={view.disabled}
+          // Some pages mount only the selected panel. Keep Radix's ID for that one.
+          {...(view.key !== value && { "aria-controls": undefined })}
           onClick={() => setOpen(false)}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") setOpen(false)
@@ -380,13 +394,19 @@ function PageViewControls<T extends string>({
   return (
     <div
       data-slot="page-view-controls"
+      onFocusCapture={() => {
+        chooserFocused.current = true
+      }}
+      onBlurCapture={() => {
+        chooserFocused.current = false
+      }}
       className={cn(
         "flex shrink-0 gap-2",
         compact
           ? "h-11 min-w-0 items-center"
           : "sticky top-0 z-raised max-h-[min(100%,calc(100svh-10rem))] w-44 flex-col self-start xl:in-[[data-detail-scroll]]:max-h-[100cqh]",
         workbench && "h-10",
-        (links || workbench) && className,
+        workbench && className,
       )}
     >
       {compact ? (
@@ -397,7 +417,10 @@ function PageViewControls<T extends string>({
               variant="outline"
               id={pickerId}
               data-slot="page-view-picker"
-              className={cn("h-11 min-w-0 shrink justify-start px-3", workbench && "h-9 px-2")}
+              className={cn(
+                "h-11 min-w-0 shrink justify-start px-3",
+                workbench && "hit-area h-9 px-2",
+              )}
             >
               <span className="text-muted-foreground">View:</span>
               <span className="truncate">{current?.label ?? label}</span>

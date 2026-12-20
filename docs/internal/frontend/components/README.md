@@ -498,14 +498,13 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   at a thing rather than filling in a form (the file viewer). Their `description` is rendered `sr-only` — Radix wants an
   accessible description and nothing is drawn. **Raw `Dialog`/`Sheet` are assembled only in those three
   components** — a page or a feature panel never opens one itself.
-- `components/tabs.tsx` — the switchers that remain, all of which switch between *views of one page*:
-  `ViewTabs` (the one strip of views, for a log pane's Live, History and Insights and the page's own
-  views beside them, the packages page's installed, updates, search and log, the deploy wizard's source
-  kinds), `ViewTabList` (the strip alone, in a `Tabs` the caller holds) and `useViewTab`
-  (`hooks/use-view-tab.ts`, the view held in `?tab=`); beside it, `components/chips.tsx` holds `FilterChip`, `ChipCount` and
-  `ChipStrip`, the run every set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
-  The route-level strips were deleted in 0.6.7 when the rail started
-  drilling into sections; do not reintroduce a strip that changes the URL.
+- `components/tabs.tsx` — [page views](tabs-chips-segments.md#page-views) use `ViewTabs` or
+  `Tabs` with `pageViews` and a `ViewTabList`. Packages uses these for Installed, Updates,
+  Add software and Log. `PageViewLinks` gives TLS tools and Assistant the same layout with
+  native links. A log pane's modes and the deploy wizard's source choices stay inline.
+  `useViewTab` (`hooks/use-view-tab.ts`) keeps a view in `?tab=`. Beside it,
+  `components/chips.tsx` holds `FilterChip`, `ChipCount` and `ChipStrip`, the run every
+  set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
 - `components/form.tsx` — what goes inside a task surface: `Field` (a label, a control, one line under
   it — a hint, or the error while there is one), `FieldRow`, `FormSection` (a title and a hairline
   opening part of a longer form), `FormSections` (a run of `FormSection aside`s, each head over its

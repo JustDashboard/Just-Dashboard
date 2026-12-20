@@ -139,6 +139,54 @@ test("the local list appears once as the shell sidebar returns on a wider screen
   }
 })
 
+test("the package list and picker keep active panel references valid", async ({ page }) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/packages")
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    if (width === 390) await openPageViews(page)
+    const tabs = list(page).getByRole("tab")
+    await expect(tabs).toHaveCount(4)
+    const active = list(page).getByRole("tab", { selected: true })
+    await expect(active).toHaveAttribute("aria-controls", (await panel(page).getAttribute("id"))!)
+    expect(
+      await tabs.evaluateAll((nodes) =>
+        nodes.flatMap((tab) => {
+          const id = tab.getAttribute("aria-controls")
+          return id && !document.getElementById(id) ? [tab.textContent] : []
+        }),
+      ),
+    ).toEqual([])
+    if (width === 1440) await choosePageView(page, /^Updates/)
+  }
+})
+
+test("resizing transfers keyboard focus only when the chooser held it", async ({ page }) => {
+  await mockPackages(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/packages")
+  const installed = list(page).getByRole("tab", { name: /^Installed/ })
+  await installed.focus()
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await expect(picker(page)).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(installed).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(list(page).getByRole("tab", { name: /^Updates/ })).toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(installed).toBeFocused()
+  await expect(installed).toHaveAttribute("aria-selected", "true")
+
+  await panel(page).focus()
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await expect(picker(page)).toBeVisible()
+  await expect(panel(page)).toBeFocused()
+  await picker(page).focus()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(installed).toBeFocused()
+})
+
 test("a page and its detail keep the same heading and frame on a wide display", async ({
   page,
 }) => {

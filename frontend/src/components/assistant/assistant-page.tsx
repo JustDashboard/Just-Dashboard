@@ -27,6 +27,7 @@ import {
   type Icon,
 } from "@/components/icons"
 import { get, put } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { calendarDate, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -208,6 +209,7 @@ const SERVER_SUGGESTIONS: AgentSuggestion[] = [
  */
 export function AssistantPage() {
   const { can } = useAuth()
+  const phone = useBelow("lg")
   const settings = useAssistantSettings(true)
   const searchParams = useSearchParams()
   const view = settings.data
@@ -242,8 +244,8 @@ export function AssistantPage() {
           replace
           className={chatting ? "min-h-0 flex-1" : undefined}
           panelClassName="flex flex-col"
-          // The phone's pane bar already has Settings alongside Chat and History.
-          controlsClassName={chatting ? "max-lg:hidden" : undefined}
+          // The pane bar takes over. Hiding the trigger with CSS leaves its portal open.
+          hideControls={chatting && phone}
         >
           {chatting ? (
             <ServerChat settings={settings} />
