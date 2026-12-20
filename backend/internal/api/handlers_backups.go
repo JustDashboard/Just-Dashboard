@@ -35,6 +35,7 @@ func (s *Server) mountBackupRoutes(r chi.Router) {
 		s.mountBackupPeerRoutes(r)
 		r.Method(http.MethodGet, "/{id}", s.handle(s.handleBackupJobGet))
 		r.Method(http.MethodGet, "/{id}/runs", s.handle(s.handleBackupRuns))
+		r.Method(http.MethodGet, "/runs/recent", s.handle(s.handleRecentBackupRuns))
 		r.Method(http.MethodGet, "/runs/{runID}/contents", s.handle(s.handleBackupContents))
 		// Where a restore in place would write on this host, and what it
 		// would make first, read from the manifest before anything is done.
@@ -629,6 +630,15 @@ func (s *Server) startBackupRunForCommand(ctx context.Context, actor string, id 
 		}
 	})
 	return job, nil
+}
+
+func (s *Server) handleRecentBackupRuns(w http.ResponseWriter, r *http.Request) error {
+	runs, err := s.modules.backupStore.RecentRuns(r.Context())
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	httpx.JSON(w, http.StatusOK, runs)
+	return nil
 }
 
 func (s *Server) handleBackupRuns(w http.ResponseWriter, r *http.Request) error {

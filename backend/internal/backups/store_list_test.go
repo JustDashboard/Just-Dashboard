@@ -153,3 +153,30 @@ func TestJobPublicationRollsBackIfTheAnswerCannotBeRead(t *testing.T) {
 		t.Fatalf("a refused save changed the schedule: %+v, %v", saved, err)
 	}
 }
+
+func TestRecentRunsBoundsEachJobAndPreservesRunOrder(t *testing.T) {
+	s, job := jobUpdateFixture(t)
+	storetest.OneConnection(s.st)
+	if _, err := s.st.DB.Exec(`
+        INSERT INTO backup_jobs(name,sources,target_kind,created_at) VALUES ('another','[]','local',1);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<20)
+        INSERT INTO backup_runs(job_id,started_at,status,size_bytes,log,manifest_json)
+        SELECT id,i/3,CASE WHEN i=20 THEN 'failed' ELSE 'success' END,i,'private','broken'
+        FROM backup_jobs CROSS JOIN n;`); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := s.RecentRuns(t.Context())
+	if err != nil || len(runs) != 2 || len(runs[job.ID]) != 14 {
+		t.Fatalf("runs=%v err=%v", runs, err)
+	}
+	for owner, strip := range runs {
+		if len(strip) != 14 || strip[0].Status != StatusFailed {
+			t.Fatalf("wrong strip for %d: %+v", owner, strip)
+		}
+		for i, mark := range strip {
+			if mark.SizeBytes != int64(20-i) || mark.StartedAt.Unix() != int64((20-i)/3) {
+				t.Fatalf("job %d run %d: %+v", owner, i, mark)
+			}
+		}
+	}
+}

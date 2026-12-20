@@ -165,6 +165,7 @@ function PackageName({
       <PackageMark name={name} section={section} />
       <Link
         href={packageHref(name)}
+        prefetch={false}
         {...ROW_NAME}
         className="max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline"
       >

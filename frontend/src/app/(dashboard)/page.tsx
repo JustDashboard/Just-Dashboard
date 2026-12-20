@@ -1,6 +1,7 @@
 "use client"
 
 import { Children, useMemo } from "react"
+import { useNearViewport } from "@/hooks/use-near-viewport"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Fact } from "@/components/fact-line"
@@ -102,7 +103,9 @@ export default function OverviewPage() {
   const { hidden } = useHiddenSections()
   const shows = (key: SectionKey) => !hidden.has(key)
   const { can } = useAuth()
-  const reads = useModuleReads(shows, can)
+  const [services, nearServices] = useNearViewport<HTMLUListElement>()
+  const [storage, nearStorage] = useNearViewport<HTMLDivElement>()
+  const reads = useModuleReads(shows, can, nearServices, nearStorage)
   const { confirm, dialog } = useConfirm()
   const verbs = useServerVerbs(reads, shows, host)
 
@@ -242,7 +245,7 @@ export default function OverviewPage() {
 
       {/* The data on the machine and the copies of it, side by side: a
           database's row says when it answered, a job's when it last ran. */}
-      <Pair>
+      <Pair ref={storage}>
         {shows("databases") && <DatabasesPanel read={reads.databases} />}
         {shows("backups") && <BackupsPanel read={reads.backups} />}
       </Pair>
@@ -261,7 +264,7 @@ export default function OverviewPage() {
           certificates, how the panel is reached, what waits to be updated,
           the checkouts, the remote computers and the dashboard itself. */}
       <Section title="Services">
-        <ServiceList>
+        <ServiceList ref={services}>
           {shows("docker") && <DockerRow read={reads.docker} />}
           {shows("proxy") && <ProxyRow read={reads.certificates} />}
           {shows("security") && <SecurityRow read={reads.exposure} />}
@@ -353,6 +356,19 @@ function useServerVerbs(
   }
 }
 
+// Keep the last good result when a section scrolls out of reach. Before
+// its first visit, the reserved row should say waiting, never unavailable.
+function useNearbyRead<T>(
+  path: string,
+  interval: number,
+  enabled: boolean,
+  fetcher: (signal: AbortSignal) => Promise<T> = (signal) => get<T>(path, undefined, signal),
+  seed?: T,
+) {
+  const read = usePoll(fetcher, interval, [], { enabled, seed, key: path })
+  return { ...read, loading: !read.data && !read.error }
+}
+
 /**
  * Every module's own read, once, at the page: the blocks and rows draw them,
  * and the shortcuts count what each would add to. A read whose section is
@@ -363,23 +379,24 @@ function useServerVerbs(
 function useModuleReads(
   shows: (key: SectionKey) => boolean,
   can: ReturnType<typeof useAuth>["can"],
+  nearServices: boolean,
+  nearStorage: boolean,
 ) {
   const terminal = shows("terminal") && can("terminal")
   const remote = shows("remote-desktop") && can("system.admin")
   return {
-    docker: usePoll<Container[]>(
-      (signal) => get<Container[]>("/docker/containers/", undefined, signal),
+    docker: useNearbyRead<Container[]>(
+      "/docker/containers/?view=summary",
       60_000,
-      [],
-      { enabled: shows("docker") },
+      nearServices && shows("docker"),
     ),
-    // The control center's own read, and its last answer drawn at once
-    // while this one is asked: a database's state, size and version are
-    // what a row says, which the saved connections alone could not.
-    databases: usePoll<DbFleet>(readFleet, 60_000, [], {
-      enabled: shows("databases"),
-      seed: lastFleet(),
-    }),
+    databases: useNearbyRead<DbFleet>(
+      "/databases/fleet",
+      60_000,
+      nearStorage && shows("databases"),
+      readFleet,
+      lastFleet(),
+    ),
     certificates: usePoll<Certificate[]>(
       (signal) => get<Certificate[]>("/certificates/", undefined, signal),
       300_000,
@@ -412,22 +429,13 @@ function useModuleReads(
       [],
       { enabled: shows("deploy"), key: "/deploy/traffic" },
     ),
-    backups: usePoll<BackupJob[]>(
-      (signal) => get<BackupJob[]>("/backups/", undefined, signal),
+    backups: useNearbyRead<BackupJob[]>("/backups/", 120_000, nearStorage && shows("backups")),
+    git: useNearbyRead<{ available: boolean; repos: GitRepo[] }>(
+      "/git/",
       120_000,
-      [],
-      { enabled: shows("backups") },
+      nearServices && shows("git"),
     ),
-    git: usePoll<{ available: boolean; repos: GitRepo[] }>(
-      (signal) => get<{ available: boolean; repos: GitRepo[] }>("/git/", undefined, signal),
-      120_000,
-      [],
-      { enabled: shows("git") },
-    ),
-    units: usePoll<SystemdList>(
-      (signal) => get<SystemdList>("/systemd/", undefined, signal),
-      60_000,
-    ),
+    units: useNearbyRead<SystemdList>("/systemd/?view=summary", 60_000, nearServices),
     // Fifteen seconds, the terminal page's own cadence tripled: whether a
     // shell is working is the one thing in its row that changes by itself.
     terminal: {
@@ -449,12 +457,7 @@ function useModuleReads(
       enabled: shows("excalidraw"),
     },
     remote: {
-      ...usePoll<RdOverview>(
-        (signal) => get<RdOverview>("/remote-desktop/", undefined, signal),
-        120_000,
-        [],
-        { enabled: remote },
-      ),
+      ...useNearbyRead<RdOverview>("/remote-desktop/", 120_000, nearServices && remote),
       enabled: remote,
     },
   }
@@ -520,11 +523,12 @@ function shortcutsFor(
  * Two plain blocks side by side from `lg`, their heads on one hairline; one
  * alone takes the row, where half of it beside nothing read as a missing twin.
  */
-function Pair({ children }: { children: React.ReactNode }) {
+function Pair({ children, ref }: { children: React.ReactNode; ref?: React.Ref<HTMLDivElement> }) {
   const blocks = Children.toArray(children)
   if (blocks.length === 0) return null
   return (
     <div
+      ref={ref}
       className={cn("grid items-start gap-8 [&>*]:min-w-0", blocks.length > 1 && "lg:grid-cols-2")}
     >
       {blocks}

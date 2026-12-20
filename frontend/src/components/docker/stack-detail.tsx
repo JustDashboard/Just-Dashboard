@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -39,9 +40,7 @@ import {
   type ComposeActionKey,
 } from "@/components/docker/stack-state"
 import { useComposeDraft } from "@/components/docker/stack-compose"
-import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
-import { StackFilesTab } from "@/components/docker/stack-files"
-import { StackLogsTab } from "@/components/docker/stack-logs"
+import type { ComposeView } from "@/components/docker/stack-compose-tab"
 import { isDashboardStack, type ContainerOwner } from "@/components/docker/containers"
 import { stackOwnerOf } from "@/components/docker/stack-readings"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
@@ -86,6 +85,20 @@ import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { decodeSegment } from "@/lib/route-params"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
+
+const loading = () => <LoadingRows rows={4} />
+const StackComposeTab = dynamic(
+  () => import("@/components/docker/stack-compose-tab").then((m) => m.StackComposeTab),
+  { ssr: false, loading },
+)
+const StackFilesTab = dynamic(
+  () => import("@/components/docker/stack-files").then((m) => m.StackFilesTab),
+  { ssr: false, loading },
+)
+const StackLogsTab = dynamic(
+  () => import("@/components/docker/stack-logs").then((m) => m.StackLogsTab),
+  { ssr: false, loading },
+)
 
 /**
  * Every view a stack's page has, in navigation order, then the addresses it

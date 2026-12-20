@@ -534,6 +534,21 @@ export async function mockWorkbench(page: Page, tab = "git") {
     // Trying a destination before it is saved: the place answers.
     if (path === "/backups/test" || /^\/backups\/\d+\/test$/.test(path))
       return json(route, { ok: true })
+    if (path === "/backups/runs/recent")
+      return json(
+        route,
+        Object.fromEntries(
+          jobs.map((job) => [
+            job.id,
+            runsFor(job.id).map(({ id, startedAt, status, sizeBytes }) => ({
+              id,
+              startedAt,
+              status,
+              sizeBytes,
+            })),
+          ]),
+        ),
+      )
     if (path === "/backups/resources") return json(route, resources)
     const m = path.match(/^\/backups\/(\d+)\/runs$/)
     if (m) return json(route, { runs: runsFor(Number(m[1])), running: false })

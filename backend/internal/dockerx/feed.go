@@ -170,7 +170,7 @@ func (c *Client) runContainerFeed(ctx context.Context, f *containerFeed) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	for {
-		list, err := c.ListContainers(ctx, true)
+		list, err := c.sharedInventory(ctx)
 		if err != nil {
 			c.publishContainers(f, ContainerUpdate{Err: err})
 			return

@@ -88,6 +88,11 @@ there). Tunnel (`/proxy/tunnel`) opens on the tunnel's identity line with Check 
 of the way in — Cloudflare's edge, the connector, this server's proxy — and the hostnames as one-line
 cards; not connected, the same three lines saying what a tunnel wires, a choice of token or API and one form (administrators only).
 
+The overview shows known sites while nginx checks upstreams. A late result changes each
+card's state in place. The count of routes down or partly down links to
+`/proxy/sites?chip=down`. The list applies **Upstream down**, clears any earlier search and
+removes that parameter from the address, so the reader can change the filter.
+
 Sites (`/proxy/sites`, 0.8.7) lists every site as a one-line row (`SiteRow` in `vhosts-panel.tsx`):
 what it fronts with its engine in the tile's corner, its title over who writes it and where its
 requests go, then its hour in words (`HourWords`: requests an hour and the 5xx share; read wherever
@@ -196,7 +201,7 @@ now. Traffic's old `?site=<name>` lands on that site's page at its Logs view; ch
 [`../backend/proxy.md`](../../backend/proxy.md#proxy)
 
 The overview (`/proxy`, every account; 0.9.22) is the engine's identity line, then three sections:
-the sites as cards, worst first, each saying whether it answers, how it is encrypted and what it
+the sites as cards, ranked by known problems, each saying whether it answers, how it is encrypted and what it
 carried this hour (`overview-sites.tsx` over `site-card.ts`, at most eight, the rest on Sites); the
 certificates that want a look or run out first beside the recent changes, which are an
 administrator's (`overview-certificates.tsx` over `certificate-digest.ts`; `activity.tsx`); and the
@@ -286,10 +291,10 @@ section's one findings block (`components/security/attention.tsx`: the product's
 that head, with its count, on every Security page): a tone dot, a few words, the sentence behind
 them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
 Intrusion's engine view, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
-`overview-model.test.js`) from the reads the page already makes, wait until every one of them has
-landed, and are one quiet "Nothing needs attention" line when none applies; with a read failed
-and nothing found the line is "Not every layer could be read" in amber instead (`unreadLine`),
-so an empty list is never an all-clear. The day's failed sign-ins have no row, and their one finding
+`overview-model.test.js`) from the reads the page already makes. The overall verdict waits
+until each read has answered, failed or timed out. If no finding applies, the line says
+"Nothing needs attention". If a relevant read failed, it says "Not every layer could be read"
+in amber (`unreadLine`). The day's failed sign-ins have no row, and their one finding
 needs sshd to take passwords: their failure is said only then, as "Failed sign-ins could not be
 read", so a host with no sign-in record is not amber for ever. A read the server refuses for the
 reader's role (403 `forbidden`) is the reader's limit, not an unreadable layer: it is "administrators
@@ -301,13 +306,13 @@ pressed or focused anything else since has moved on, and keeps their place. The 
 drawn 4px round its words, which the cut title lets show (`data-ring-room`). **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
-word, then *through*, *now* and *open to*. Until every read has answered, the findings, the table
-and the boundary wait as one skeleton (`waitingLayers`: each row's bones, at its height) and are then
-drawn at once, so a table drawn early is never pushed down by findings landing above it (D11;
-`design-system.spec.ts` lands the reads apart on `/security` and `/security/logins`). The wait is
-bounded (`OVERVIEW_PATIENCE_MS`, five seconds: the day's failed sign-ins read sshd's journal, a second
-or two on a busy host and up to 25 on a flooded one); past it a read still out is drawn as one that
-failed (`overdue`), and its answer lands in place when it comes. A failed row
+word, then *through*, *now* and *open to*. Each layer and the access boundary fill their own
+space as their checks answer. While findings are incomplete their line stays busy. If that takes
+more than 250 ms, a list of findings opens from a disclosure in the same space, with the total
+and any critical count (`overview-findings.tsx`). After five seconds (`OVERVIEW_PATIENCE_MS`)
+a check still out is treated as failed (`overdue`). A late answer fills its row and updates
+the verdict. This matters when the day's failed sign-ins take seconds to read from sshd's journal.
+A failed row
 says "unreadable" with Retry, and one the reader may not read says "administrators only"
 and is never asked for; a row whose read failed after it answered keeps its words with "Not
 updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table

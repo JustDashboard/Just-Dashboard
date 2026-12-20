@@ -174,11 +174,14 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
     if (found && !listed) refresh()
   }, [found, listed, refresh])
 
+  // Both reads address this exact id. Starting together does not make the
+  // summary authoritative for membership or protection: the page still
+  // needs a matching saved row as well as the engine's answer.
   const summary = usePoll(
     (signal) => get<DbConnectionSummary>(`/databases/${id}`, undefined, signal),
     30_000,
     [id],
-    { enabled: Boolean(found) },
+    { enabled: Number.isSafeInteger(id) && id > 0 && (Boolean(found) || (!loaded && !error)) },
   )
   // The saved row says how the server is dialled; only the summary says what
   // answered — MariaDB behind the `mysql` driver — and what that product can
@@ -192,7 +195,8 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
   // summary knows is laid under it. Every poll hands back new objects that
   // say the same thing, so the connection is held by its content: a page
   // keyed on `conn` or `engine` is not re-run each minute for nothing.
-  const about = summary.data
+  const about =
+    summary.data?.id === id && summary.data.driver === found?.driver ? summary.data : undefined
   const connKey = found
     ? JSON.stringify(
         about
@@ -339,6 +343,18 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
     [id, conn, engine, summary.data, status, selection, href, goto, select, param],
   )
 
+  if (found && summary.data && !about) {
+    return (
+      <PageState
+        title={titleOf(pathname, found.name)}
+        error={new Error("The server details do not match this saved database.")}
+        onRetry={() => {
+          refresh()
+          summary.refresh()
+        }}
+      />
+    )
+  }
   if (value && driversSettled && summarySettled) {
     return <DatabaseContext.Provider value={value}>{children}</DatabaseContext.Provider>
   }

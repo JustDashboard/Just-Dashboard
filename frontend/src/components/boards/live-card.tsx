@@ -6,6 +6,7 @@ import { get } from "@/lib/api"
 import type { BoardResource } from "@/lib/board/boards"
 import { duration, percent } from "@/lib/format"
 import type { DbFleet, DeploymentFleet, HostInfo, Snapshot } from "@/lib/types"
+import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { engineFor } from "@/components/database/engine"
 import { lastFleet, readFleet } from "@/components/database/fleet/read"
@@ -45,10 +46,7 @@ export function LiveCardProvider({
     setWanted((counts) => ({ ...counts, [kind]: counts[kind] + 1 }))
     return () => setWanted((counts) => ({ ...counts, [kind]: counts[kind] - 1 }))
   }, [])
-  const host = usePoll((signal) => get<HostInfo>("/system/host", undefined, signal), 0, [], {
-    enabled: wanted.server > 0,
-    key: "/system/host",
-  })
+  const host = useHost()
   const metrics = usePoll(
     (signal) => get<Snapshot>("/system/metrics", undefined, signal),
     10_000,
@@ -68,7 +66,7 @@ export function LiveCardProvider({
   return (
     <LiveContext.Provider
       value={{
-        host: host.data,
+        host,
         metrics: metrics.data,
         fleet: fleet.data,
         databases: databases.data,

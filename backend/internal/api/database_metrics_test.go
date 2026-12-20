@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/audit"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/store"
@@ -111,8 +112,11 @@ func TestDatabaseMetricsRecordWithoutAViewerAndSurviveRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Store.DB = reopened.DB
 	t.Cleanup(func() { reopened.Close() })
+	// A restart opens both the primary and reader pools.
+	svc := auth.NewService(reopened, s.Sealer, s.Cfg.SessionTTL, s.Cfg.IdleTTL, s.Cfg.Require2FA)
+	s = New(s.Cfg, s.Log, reopened, svc, s.Sealer, audit.New(reopened, s.Log), nil)
+	t.Cleanup(s.Shutdown)
 	viewer := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "history-viewer", auth.RoleReadOnly)}
 	reply := viewer.do(http.MethodGet, fmt.Sprintf("/api/v1/databases/%d/stats/history", id), "", nil)
 	if reply.Code != http.StatusOK || !strings.Contains(reply.Body.String(), "total_commands_processed") {
@@ -162,11 +166,23 @@ func TestDatabaseMetricsScopeRetentionBucketsAndGaps(t *testing.T) {
 			t.Fatalf("invalid hours %q accepted: %d", hours, reply.Code)
 		}
 	}
-	// A wider window buckets raw samples and still preserves an outage.
+	// Make the last two samples fall inside the same bucket, with a gap
+	// before the first. Both the gap and the newer total must survive.
+	step := (168 * time.Hour / 720).Milliseconds()
+	at := (now.UnixMilli()/step - 3) * step
+	for i, offset := range []int64{0, 180_000, 210_000} {
+		if _, err := s.Store.DB.Exec(`INSERT INTO db_metric_samples VALUES(?,?,?,?)`, id, databaseMetricIdentity(rec), at+offset,
+			fmt.Sprintf(`{"counters":{"queries":%d}}`, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	reply = viewer.do(http.MethodGet, path+"?hours=168", "", nil)
-	json.Unmarshal(reply.Body.Bytes(), &report)
-	if len(report.Samples) > 2 || len(report.Samples) == 0 || !report.Samples[len(report.Samples)-1].Gap {
-		t.Fatalf("bucketing lost the outage: %s", reply.Body.String())
+	if err := json.Unmarshal(reply.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Samples) < 2 || len(report.Samples) > 3 || !report.Samples[0].Gap ||
+		report.Samples[0].At != at+210_000 || !strings.Contains(string(report.Samples[0].Stats), `"queries":2`) {
+		t.Fatalf("bucketing lost the newest reading or an earlier outage: %s", reply.Body.String())
 	}
 	s.Store.DB.Exec(`UPDATE db_connections SET dsn_enc='different target' WHERE id=?`, id)
 	reply = viewer.do(http.MethodGet, path, "", nil)

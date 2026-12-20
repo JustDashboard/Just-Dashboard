@@ -62,6 +62,9 @@ type Client struct {
 	feedMu sync.Mutex
 	feed   *containerFeed
 
+	inventoryMu sync.Mutex
+	inventory   *inventoryRead
+
 	// Disk usage is the one Docker query that walks every layer and volume on
 	// disk; on a modest server it takes seconds. It is cached because the
 	// volume list needs it only to answer "how big, and is anything using

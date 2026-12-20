@@ -1,5 +1,7 @@
 "use client"
 
+import { useEffect, useState } from "react"
+import { Disclosure } from "@/components/form"
 import { Bone } from "@/components/bone"
 import type { Finding } from "@/components/finding-list"
 import { StatusDot } from "@/components/status-dot"
@@ -23,12 +25,23 @@ export function OverviewFindings({
   /** A read failed: an empty list is then no all-clear, and this says so (`unreadLine`). */
   unread?: string
 }) {
+  // Once someone can be reading the table, a late variable-length list
+  // must not push it away. Keep the verdict in the space of the waiting
+  // line and let the reader expand it to see the remedies.
+  const [fold, setFold] = useState(false)
+  const pending = findings === undefined
+  useEffect(() => {
+    if (!pending) return
+    const timer = window.setTimeout(() => setFold(true), 250)
+    return () => window.clearTimeout(timer)
+  }, [pending])
+
   if (!findings)
     return (
       <p
         data-slot="overview-findings"
         aria-busy="true"
-        className="flex items-center gap-2.5 text-body text-muted-foreground"
+        className="flex min-h-11 items-center gap-2.5 text-body text-muted-foreground sm:min-h-9"
       >
         <StatusDot tone="unknown" />
         <Bone className="w-44" />
@@ -40,7 +53,7 @@ export function OverviewFindings({
       <p
         data-slot="overview-findings"
         data-unread=""
-        className="flex animate-rise items-center gap-2.5 text-body text-muted-foreground"
+        className="flex min-h-11 animate-rise items-center gap-2.5 text-body text-muted-foreground sm:min-h-9"
       >
         <StatusDot tone="warning" />
         {unread}
@@ -50,7 +63,7 @@ export function OverviewFindings({
     return (
       <p
         data-slot="overview-findings"
-        className="flex animate-rise items-center gap-2.5 text-body text-muted-foreground"
+        className="flex min-h-11 animate-rise items-center gap-2.5 text-body text-muted-foreground sm:min-h-9"
       >
         <StatusDot tone="running" />
         Nothing needs attention
@@ -63,5 +76,21 @@ export function OverviewFindings({
     detail: finding.text,
     action: finding.action,
   }))
-  return <NeedsAttention findings={listed} slot="overview-findings" />
+  const list = <NeedsAttention findings={listed} slot="overview-findings" />
+  if (!fold) return list
+  const critical = findings.filter((finding) => finding.level === "critical").length
+  return (
+    <Disclosure
+      quiet
+      summary={
+        <span className="flex items-center gap-2.5">
+          <StatusDot tone={critical ? "danger" : "warning"} />
+          {findings.length === 1 ? "1 finding" : `${findings.length} findings`}
+          {critical > 0 && ` · ${critical} critical`}
+        </span>
+      }
+    >
+      {list}
+    </Disclosure>
+  )
 }

@@ -218,3 +218,19 @@ func TestDeleteRepositoryRemovesAWorktreeThroughItsRepository(t *testing.T) {
 		t.Errorf("repository directory still there: %v", err)
 	}
 }
+
+func TestCheckoutPathsMatchDiscoveryAndStopOnCancellation(t *testing.T) {
+	dir, git := tempRepo(t)
+	linked := filepath.Join(dir, ".worktrees", "task")
+	git("worktree", "add", "-q", "-b", "task", linked)
+	s := New([]string{dir})
+	paths, err := s.CheckoutPaths(t.Context())
+	if err != nil || len(paths) != 2 || paths[0] != dir || paths[1] != linked {
+		t.Fatalf("checkout paths: %v, %v", paths, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.Discover(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled discovery: %v", err)
+	}
+}

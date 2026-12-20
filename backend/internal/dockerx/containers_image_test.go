@@ -40,7 +40,8 @@ func TestContainerListingNamesAnImageWhoseTagMovedOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cli.Close()
-	items, err := (&Client{cli: cli}).ListContainers(t.Context(), true)
+	c := &Client{cli: cli}
+	items, err := c.ListContainers(t.Context(), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,5 +57,17 @@ func TestContainerListingNamesAnImageWhoseTagMovedOn(t *testing.T) {
 	}
 	if inspected["db"] != 1 || inspected["release"] != 1 {
 		t.Fatalf("inspections=%v", inspected)
+	}
+	summary, err := c.ListContainerSummaries(t.Context(), true)
+	if err != nil || len(summary) != len(items) {
+		t.Fatalf("summary=%v, err=%v", summary, err)
+	}
+	for _, item := range summary {
+		if item.Image != images[item.Name] {
+			t.Fatalf("summary image for %s = %s, expected %s", item.Name, item.Image, images[item.Name])
+		}
+	}
+	if inspected["db"] != 2 || inspected["release"] != 2 {
+		t.Fatalf("summary inspections=%v", inspected)
 	}
 }

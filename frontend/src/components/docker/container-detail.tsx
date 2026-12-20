@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Layers, Pencil } from "@/components/icons"
@@ -10,19 +11,13 @@ import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { ContainerUsageTab } from "@/components/docker/container-usage-tab"
-import { ContainerShellTab } from "@/components/docker/container-shell-tab"
-import { ContainerLogsTab } from "@/components/docker/container-logs-tab"
 import { useContainerControl, useContainerVerbs } from "@/components/docker/container-actions"
 import type { ConfirmFn } from "@/components/docker/shared"
 import { containerVerdict, killedForMemory, type Verdict } from "@/components/docker/container"
 import { oomKilledIds, recentEntries } from "@/components/docker/containers"
 import { ContainerIdentity, ContainerIdentityWaiting } from "@/components/docker/container-identity"
 import { ContainerOverview } from "@/components/docker/container-overview"
-import { ContainerConfiguration } from "@/components/docker/container-configuration"
-import { ContainerStorageTab } from "@/components/docker/container-storage-tab"
 import { containerMounts } from "@/components/docker/storage"
-import { ContainerEnvironmentTab } from "@/components/docker/container-env-tab"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
@@ -36,6 +31,32 @@ import { IdentityVerbs } from "@/components/identity-header"
 import { usePrompt } from "@/components/prompt-dialog"
 import { cn } from "@/lib/utils"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
+
+const loading = () => <LoadingRows rows={4} />
+const ContainerUsageTab = dynamic(
+  () => import("@/components/docker/container-usage-tab").then((m) => m.ContainerUsageTab),
+  { ssr: false, loading },
+)
+const ContainerStorageTab = dynamic(
+  () => import("@/components/docker/container-storage-tab").then((m) => m.ContainerStorageTab),
+  { ssr: false, loading },
+)
+const ContainerShellTab = dynamic(
+  () => import("@/components/docker/container-shell-tab").then((m) => m.ContainerShellTab),
+  { ssr: false, loading },
+)
+const ContainerLogsTab = dynamic(
+  () => import("@/components/docker/container-logs-tab").then((m) => m.ContainerLogsTab),
+  { ssr: false, loading },
+)
+const ContainerEnvironmentTab = dynamic(
+  () => import("@/components/docker/container-env-tab").then((m) => m.ContainerEnvironmentTab),
+  { ssr: false, loading },
+)
+const ContainerConfiguration = dynamic(
+  () => import("@/components/docker/container-configuration").then((m) => m.ContainerConfiguration),
+  { ssr: false, loading },
+)
 
 /**
  * Every view a container's page has, in navigation order. `inspect` is not

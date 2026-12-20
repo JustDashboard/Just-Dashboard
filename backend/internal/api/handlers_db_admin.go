@@ -702,26 +702,25 @@ func (s *Server) saveSiblingConnection(w http.ResponseWriter, r *http.Request, c
 // existingConnections is every saved connection with its address decoded, for
 // the checks that need more than its host:port.
 func (s *Server) existingConnections(ctx context.Context) ([]*dbConnection, error) {
-	rows, err := s.Store.DB.QueryContext(ctx, `SELECT id FROM db_connections`)
+	// Read the complete rows together. Looking up each id after listing it
+	// would add a round trip and another read of the store per connection.
+	rows, err := s.Store.Reader().QueryContext(ctx, `SELECT `+dbConnColumns+` FROM db_connections ORDER BY id`)
 	if err != nil {
 		return nil, httpx.Internal(err)
 	}
 	defer rows.Close()
-	ids := []int64{}
+	out := []*dbConnection{}
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		rec, err := scanDBConn(rows.Scan)
+		if err != nil {
 			return nil, httpx.Internal(err)
 		}
-		ids = append(ids, id)
-	}
-	out := []*dbConnection{}
-	for _, id := range ids {
-		conn, _, err := s.dbConnRow(ctx, id)
-		if err != nil {
-			continue
+		if conn, _, err := s.openDBConn(rec); err == nil {
+			out = append(out, conn)
 		}
-		out = append(out, conn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, httpx.Internal(err)
 	}
 	return out, nil
 }

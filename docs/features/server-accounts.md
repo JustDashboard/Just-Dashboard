@@ -9,6 +9,7 @@ The host itself and the people on it: packages, system users, roles, keys and th
 ## The server
 
 - Browse installed packages, find software and review updates on apt, dnf, yum, zypper, pacman or apk. Security fixes appear first when the host identifies them. Select **Reboot required** to see which packages need a restart.
+- You can read a package description while its installed files and manual load. If that lookup fails, retry it from **Files** or **Manual**.
 - **Package actions → Operations** shows running and completed jobs, including upgrades requested by a connected Just Hub with permission to install updates.
 - System users, an audit log of every change and the panel's own settings
 - Address, certificate, allowlist and ports applied with automatic rollback

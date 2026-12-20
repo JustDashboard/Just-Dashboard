@@ -9,7 +9,7 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 ## Security
 
 - [Offline master key rotation](../guides/administration.md#rotate-the-master-key) with a dry run, a checked recovery copy and preservation of enrolled passkeys
-- A verdict on the host: exposure, SSH, logins and who is attacking
+- Review exposure, SSH, logins and attacks as each check finishes. If the findings take longer, open the count above the checks to see the problems and how to fix them. The count flags critical findings.
 - fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
 - CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
 - Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
@@ -38,7 +38,7 @@ new backups after key rotation. The most urgent server problems lead to the affe
 alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as last known.
 
 - A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still
-- Open a backup job to inspect its latest run. On a computer, use **Older runs** and **Newer runs** to move through the history in groups of three or five. On a phone, tap a run to see its details and use **Back to runs** to return. A running backup shows elapsed time until its numbered log arrives. The archive can show success while the job finishes an automatic restore check or removes old archives. **Run now** becomes available again when the job finishes.
+- Open a backup job to inspect its latest run, even while the dashboard is checking coverage. On a computer, use **Older runs** and **Newer runs** to move through the history in groups of three or five. On a phone, tap a run to see its details and use **Back to runs** to return. A running backup shows elapsed time until its numbered log arrives. The archive can show success while the job finishes an automatic restore check or removes old archives. **Run now** becomes available again when the job finishes.
 - You can filter long logs by text or errors, copy the full log, browse a successful run’s archive or start a restore. In the archive filter, press Escape to clear the text without losing the files you selected.
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
 - **Coverage** shows which resources have a current scheduled backup and which of those archives passed a restore test. **Needs attention** includes manual-only and paused jobs, missing or filtered copies, failed restore checks, and failed, unloaded or overdue schedules

@@ -115,7 +115,13 @@ function useMetricsStream() {
   useEffect(() => {
     if (getState().snapshot) return
     let cancelled = false
-    Promise.all([get<HostInfo>("/system/host"), get<Snapshot>("/system/metrics")])
+    // A page naming the host can use its answer while the first sample is pending,
+    // even if sampling fails. A newer identity from the socket always wins.
+    const identity = get<HostInfo>("/system/host").then((host) => {
+      if (!cancelled && !getState().host) setHost(host)
+      return host
+    })
+    Promise.all([identity, get<Snapshot>("/system/metrics")])
       .then(([host, snapshot]) => {
         if (cancelled) return
         seed(host, snapshot)

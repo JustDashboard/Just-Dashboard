@@ -23,8 +23,8 @@ worktrees usually live (`.worktrees/<task>`, `.claude/worktrees/<task>`), so eve
 contributes the linked worktrees its repository records, read from `.git/worktrees/*/gitdir` without a
 git process: those whose checkout still exists and resolves inside the roots are added, compared by
 resolved path so a symlinked root does not list one twice, and a worktree whose directory is gone (what
-`git worktree prune` would clear) is left out. Summaries are read four at a time, so a server with
-thirty checkouts answers the list inside its poll interval.
+`git worktree prune` would clear) is left out. `CheckoutPaths` stops there. The Git list adds status
+and languages for up to four checkouts at once. Cancellation stops the walk and further summaries.
 
 A summary says whether the checkout is a linked worktree (`worktree`) and, when it is, the main
 checkout it belongs to (`main`), from the files git keeps: a `.git` file whose git directory holds a
@@ -201,6 +201,12 @@ was requested. For a protected update Hub must see a successful outcome on the m
 job in a later heartbeat. A competing request does not inherit this linkage. Only the Hub connector
 reports receipts, at operate or maintain scope. The account link and the regular backup API omit them.
 This identifies the run. A restore test remains necessary to check recoverability.
+
+The list's history strips share one `GET /backups/runs/recent` under the same read permission as
+the job list. `Store.RecentRuns` looks up at most 14 runs per current job in one statement on the
+reader pool, newest first by start time and then ID. The response groups run IDs, times, states
+and byte counts by job ID. A job without history has no entry. Logs, manifests, paths and restore
+evidence stay on the existing detail routes.
 
 The job frontend selects runs through `?run=` and remembers archive selection per run. Shift ranges
 and keyboard selection operate on the rendered entries; review and restore still use the route
@@ -473,6 +479,10 @@ file). Each carries the job it suggests (name, sources, excludes, SQLite paths, 
 to pause). The report reads the saved connections together through `allConnections`. If some
 connections cannot be opened or an owner cannot list its resources, keep the other results and
 name the gap in `unavailable`. Skip pause suggestions if container ownership is unknown.
+
+Coverage reads Git checkout paths without running Git in each repository. `BackupVolumes` skips
+Docker's disk usage walk. Volume users, dashboard ownership and Compose services all come from
+one container inventory in the report. The pause guard takes its own fresh reading when a job runs.
 
 `coveredBy` lists local jobs configured for every path of the resource, allowing for exclusions along
 the walk (`backups.Covers`), or for the connection's native dump. A SQLite file may also be covered

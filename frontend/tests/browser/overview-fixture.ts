@@ -439,7 +439,7 @@ export async function mockOverview(
   await page.route("**/api/v1/databases/fleet", (route) => json(route, databaseFleet))
   await page.route("**/api/v1/terminal/", (route) => json(route, terminal))
   await page.route("**/api/v1/boards/", (route) => json(route, drawings))
-  await page.route("**/api/v1/systemd/", (route) => json(route, units))
+  await page.route("**/api/v1/systemd/?view=summary", (route) => json(route, units))
   await page.route("**/api/v1/remote-desktop/", (route) => json(route, remoteDesktop))
   await page.route("**/api/v1/certificates/", (route) => json(route, certificates))
   await page.route("**/api/v1/backups/", (route) => json(route, backups))

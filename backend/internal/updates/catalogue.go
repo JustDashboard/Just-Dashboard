@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // The rest of what a package manager is for.
@@ -169,23 +171,33 @@ const maxSearchResults = 60
 // admits is only ever somebody else's change, seen a few seconds late.
 const installedTTL = 30 * time.Second
 
-// Service is stateless apart from the installed-package index it caches.
+// The inventory asks for upgrades after reading installed packages. Keep a
+// successful answer briefly so the simultaneous Updates panel can supply it
+// even when the manager finishes that check first.
+const pendingTTL = 10 * time.Second
+
 type Service struct {
-	mu          sync.Mutex
-	index       []InstalledPackage
-	indexedAt   time.Time
-	indexedWith string
-	generation  uint64
-	mutations   int
-	flight      *installedRead
+	mu             sync.Mutex
+	generation     uint64
+	mutations      int
+	installedIndex listCache[InstalledPackage]
+	upgrades       listCache[Package]
 }
 
-type installedRead struct {
+type listCache[T any] struct {
+	index       []T
+	indexedAt   time.Time
+	indexedWith string
+	flight      *listRead[T]
+}
+
+type listRead[T any] struct {
 	done       chan struct{}
 	cancel     context.CancelFunc
 	generation uint64
 	manager    string
-	list       []InstalledPackage
+	started    time.Time
+	list       []T
 	err        error
 }
 
@@ -234,7 +246,7 @@ func (s *Service) Inventory(ctx context.Context) (*Inventory, error) {
 	}
 
 	pending := map[string]Package{}
-	if rep, err := m.List(ctx); err == nil {
+	if rep, _, err := s.pending(ctx, m); err == nil {
 		for _, p := range rep {
 			pending[p.Name] = p
 		}
@@ -273,57 +285,76 @@ func (s *Service) installed(ctx context.Context, m manager, force bool) ([]Insta
 	if force {
 		s.Invalidate()
 	}
+	list, _, err := s.installedIndex.read(ctx, s, m.Name(), installedTTL, m.ListInstalled)
+	return list, err
+}
+
+// pending serves display reads only. An upgrade plan asks the manager directly.
+func (s *Service) pending(ctx context.Context, m manager) ([]Package, time.Time, error) {
+	return s.upgrades.read(ctx, s, m.Name(), pendingTTL, m.List)
+}
+
+// Both indexes use the same mutation generation. A cancelled reader can leave
+// without cancelling a manager command the other panel still needs.
+func (c *listCache[T]) read(ctx context.Context, s *Service, name string, ttl time.Duration, load func(context.Context) ([]T, error)) ([]T, time.Time, error) {
 	for ctx.Err() == nil {
 		s.mu.Lock()
-		if s.indexedWith == m.Name() && time.Since(s.indexedAt) < installedTTL && s.index != nil {
-			out := append([]InstalledPackage{}, s.index...)
+		if c.indexedWith == name && time.Since(c.indexedAt) < ttl && c.index != nil {
+			index, at := c.index, c.indexedAt
 			s.mu.Unlock()
-			return out, nil
+			return append([]T{}, index...), at, nil
 		}
-		flight := s.flight
-		if flight == nil || flight.manager != m.Name() {
-			readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
-			flight = &installedRead{done: make(chan struct{}), cancel: cancel, generation: s.generation, manager: m.Name()}
-			s.flight = flight
-			go s.readInstalled(readCtx, m, flight)
+		f := c.flight
+		if f == nil || f.manager != name {
+			owner, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+			f = &listRead[T]{done: make(chan struct{}), cancel: cancel, generation: s.generation, manager: name, started: time.Now()}
+			c.flight = f
+			go c.fill(owner, s, f, load)
 		}
 		s.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-flight.done:
+			return nil, f.started, ctx.Err()
+		case <-f.done:
 			s.mu.Lock()
-			valid := flight.generation == s.generation
+			valid := f.generation == s.generation
 			s.mu.Unlock()
 			if valid {
-				return append([]InstalledPackage{}, flight.list...), flight.err
+				return append([]T{}, f.list...), f.started, f.err
 			}
 		}
 	}
-	return nil, ctx.Err()
+	return nil, time.Time{}, ctx.Err()
 }
 
-func (s *Service) readInstalled(ctx context.Context, m manager, flight *installedRead) {
-	defer flight.cancel()
-	started := time.Now()
-	list, err := m.ListInstalled(ctx)
+func (c *listCache[T]) fill(ctx context.Context, s *Service, f *listRead[T], load func(context.Context) ([]T, error)) {
+	defer f.cancel()
+	f.err = safego.Try(nil, "package inventory", func() error {
+		var err error
+		f.list, err = load(ctx)
+		return err
+	})
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	flight.list, flight.err = list, err
-	if flight.generation == s.generation && s.mutations == 0 && err == nil {
-		// Keep every architecture and return copies: a hit must describe the
-		// same installed set as the original package-manager read.
-		s.index = append([]InstalledPackage{}, list...)
-		s.indexedAt, s.indexedWith = started, m.Name()
+	if c.flight == f {
+		c.flight = nil
+		if f.generation == s.generation && s.mutations == 0 && f.err == nil && ctx.Err() == nil {
+			// Never hand out the cache's slice. The inventory decorates its own copy.
+			c.index = append([]T{}, f.list...)
+			c.indexedAt, c.indexedWith = f.started, f.manager
+		}
 	}
-	if s.flight == flight {
-		s.flight = nil
-	}
-	close(flight.done)
+	close(f.done)
 }
 
-// Invalidate forgets the installed index, so the next read is the truth.
-// Called when a job that changes the set has finished.
+func (c *listCache[T]) invalidate() {
+	if c.flight != nil {
+		c.flight.cancel()
+	}
+	*c = listCache[T]{}
+}
+
+// Invalidate forgets both display indexes after a package change.
 func (s *Service) Invalidate() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -332,11 +363,8 @@ func (s *Service) Invalidate() {
 
 func (s *Service) invalidateLocked() {
 	s.generation++
-	s.index, s.indexedAt = nil, time.Time{}
-	if s.flight != nil {
-		s.flight.cancel()
-		s.flight = nil
-	}
+	s.installedIndex.invalidate()
+	s.upgrades.invalidate()
 }
 
 // BeginMutation brackets a package job, including a failed or cancelled one:
@@ -519,7 +547,7 @@ func (s *Service) Describe(ctx context.Context, name string) (*PackageDetail, er
 		break
 	}
 	if detail.Installed {
-		if pending, err := m.List(ctx); err == nil {
+		if pending, _, err := s.pending(ctx, m); err == nil {
 			for _, p := range pending {
 				if baseName(p.Name) == baseName(name) {
 					detail.Upgradable = p.Candidate

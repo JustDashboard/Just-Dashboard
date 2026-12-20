@@ -1,5 +1,6 @@
 "use client"
 
+import { usePathname } from "next/navigation"
 import { get } from "@/lib/api"
 import { usePoll } from "@/hooks/use-poll"
 import { Page, PageContext } from "@/components/page"
@@ -15,8 +16,13 @@ import type { DockerPing } from "@/components/docker/unreachable"
  * reachable" without polling for it again.
  */
 export default function DockerLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
   const ping = usePoll((signal) => get<DockerPing>("/docker/ping", undefined, signal), 30_000)
 
+  // The overview has its own loading, empty and failure states. Its live
+  // inventory can answer before the independent diagnostic. Keep the gate
+  // for direct entries to the other pages, including editors.
+  if (ping.loading && pathname === "/docker") return <>{children}</>
   if (ping.loading) {
     return (
       <Page>

@@ -13,9 +13,10 @@ import { ApiError, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import type { HostInfo, Job, PackageInventory, UpdateReport } from "@/lib/types"
+import type { Job, PackageInventory, UpdateReport } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
+import { useHost } from "@/hooks/use-metrics"
 import { useAuth } from "@/hooks/use-auth"
 import { ConfirmDialog, type ConfirmRequest } from "@/components/confirm-dialog"
 import { Fact } from "@/components/fact-line"
@@ -29,7 +30,6 @@ import {
 } from "@/components/packages/package-operations"
 import { RebootStatus, UpdatesView } from "@/components/packages/updates-view"
 import { upgradeDescription } from "@/components/packages/upgrade-description"
-import { PackageLogView } from "@/components/packages/log-view"
 import { managerProduct } from "@/components/packages/marks"
 import { packageHref } from "@/components/packages/inventory"
 import { usePackageFilter } from "@/components/packages/use-package-filter"
@@ -41,6 +41,7 @@ import { COLUMN, GUTTER, HEAD_LINE, VIEW_SCROLL, ViewHead } from "@/components/s
 import { MissingThing } from "@/components/missing-thing"
 import { Stale } from "@/components/stale"
 import { ErrorState } from "@/components/state"
+import { PackageLogView } from "@/components/packages/lazy-log-view"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabs } from "@/components/tabs"
@@ -147,11 +148,7 @@ function PackagesPage({ asked }: { asked: string | null }) {
   const report = updates.data
   const list = usePackageFilter(data)
 
-  // Read once: which distribution the manager belongs to does not change
-  // while the page is open.
-  const host = usePoll((signal) => get<HostInfo>("/system/host", undefined, signal), 0, [], {
-    key: "/system/host",
-  }).data
+  const host = useHost()
 
   const upgrade = (securityOnly: boolean) => setPendingUpgrade(securityOnly ? "security" : "all")
   const upgradeRequest = (securityOnly: boolean): ConfirmRequest => ({

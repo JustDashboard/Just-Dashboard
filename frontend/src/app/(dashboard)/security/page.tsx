@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { get } from "@/lib/api"
 import type {
   AccessBoundary,
@@ -26,7 +26,6 @@ import {
   overdue,
   settled,
   unreadLine,
-  waitingLayers,
   type LayerId,
   type OverviewReads,
   type Read,
@@ -40,13 +39,11 @@ const read = <T,>(poll: PollState<T>, closed = false): Read<T> =>
 /** What a read that has not answered by the end of the wait is said to be (`overdue`). */
 const NO_ANSWER = new Error("No answer yet")
 
-/** The boundary panel as the overview draws it: bones until settled, unreadable if it never answered. */
+/** Give an unanswered boundary its own retry once it is overdue. */
 function drawnBoundary(
   boundary: PollState<AccessBoundary>,
-  ready: boolean,
   failed: boolean,
 ): PollState<AccessBoundary> {
-  if (!ready) return { ...boundary, data: undefined, error: undefined }
   if (failed && !boundary.error) return { ...boundary, error: NO_ANSWER }
   return boundary
 }
@@ -110,8 +107,7 @@ export default function SecurityOverviewPage() {
     60_000,
   )
 
-  // The body waits for every read, but not for ever: past the wait a read
-  // still out is drawn as unreadable, with Retry (`overdue`).
+  // Only the overall verdict needs every answer. Each overdue row gets its own retry.
   const [patient, setPatient] = useState(true)
   useEffect(() => {
     const timer = setTimeout(() => setPatient(false), OVERVIEW_PATIENCE_MS)
@@ -164,26 +160,17 @@ export default function SecurityOverviewPage() {
         onRetry={reads.exposure.closed ? undefined : refreshExposure}
       />
 
-      {/* Until every read has answered the findings are not known, and what
-          is under them would be pushed down when they land: so everything
-          under the line waits as one skeleton and is drawn once, as a new
-          block rather than one that moves (D11). */}
-      <Fragment key={ready ? "read" : "reading"}>
-        <OverviewFindings
-          findings={ready ? overviewFindings(reads) : undefined}
-          unread={ready ? unreadLine(reads) : undefined}
-        />
+      <OverviewFindings
+        findings={ready ? overviewFindings(reads) : undefined}
+        unread={ready ? unreadLine(reads) : undefined}
+      />
 
-        <OverviewProtection
-          layers={ready ? protectionLayers(reads) : waitingLayers(protectionLayers(reads))}
-          onRetry={retry}
-        />
+      <OverviewProtection layers={protectionLayers(reads)} onRetry={retry} />
 
-        <BoundaryPanel
-          boundary={drawnBoundary(boundary, ready, reads.boundary.failed)}
-          closed={ready && reads.boundary.closed}
-        />
-      </Fragment>
+      <BoundaryPanel
+        boundary={drawnBoundary(boundary, reads.boundary.failed)}
+        closed={reads.boundary.closed}
+      />
     </Page>
   )
 }

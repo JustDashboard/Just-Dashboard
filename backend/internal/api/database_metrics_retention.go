@@ -97,7 +97,7 @@ func (s *Server) thinDatabaseMetrics(ctx context.Context) {
 	from := s.dbMetricThinnedTo
 	if from > 0 {
 		from -= step
-	} else if err := s.Store.DB.QueryRowContext(ctx, `SELECT COALESCE(MIN(at), 0) FROM db_metric_samples`).Scan(&from); err != nil {
+	} else if err := s.Store.Reader().QueryRowContext(ctx, `SELECT COALESCE(MIN(at), ?) FROM db_metric_samples`, cutoff).Scan(&from); err != nil {
 		s.Log.Warn("database activity history could not be thinned", "err", err)
 		return
 	}

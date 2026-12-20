@@ -173,7 +173,7 @@ func outcomeOf(err error) string {
 }
 
 func (s *Server) handleFirewallStatus(w http.ResponseWriter, r *http.Request) error {
-	st, err := s.modules.netsec.Status(r.Context())
+	st, err := s.modules.netsec.SharedStatus(r.Context())
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -185,12 +185,11 @@ func (s *Server) handleFirewallStatus(w http.ResponseWriter, r *http.Request) er
 // ingress fare under the current rules. Separate from the status, which
 // several pages poll, because it asks the kernel and sshd for this request.
 func (s *Server) handleFirewallAccess(w http.ResponseWriter, r *http.Request) error {
-	ctx := s.firewallContext(r)
-	st, err := s.modules.netsec.Status(ctx)
+	st, err := s.modules.netsec.SharedStatus(r.Context())
 	if err != nil {
 		return httpx.Internal(err)
 	}
-	checks := s.modules.netsec.EvaluateAccess(ctx, st)
+	checks := s.modules.netsec.EvaluateAccess(s.firewallContext(r), st)
 	if checks == nil {
 		checks = []netsec.AccessCheck{}
 	}

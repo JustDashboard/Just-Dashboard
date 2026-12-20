@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -181,5 +182,57 @@ func TestRecentStatusCountsAReadsAgeFromItsStart(t *testing.T) {
 	s.FirewallChanged()
 	if after, _ := s.RecentStatus(ctx); after.Raw != "3" {
 		t.Fatalf("after another module's change the answer is %q, want a new read", after.Raw)
+	}
+}
+
+func TestSharedStatusJoinsOnlyAnOngoingReadInTheSameGeneration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reads := &countedReads{hold: make(chan struct{})}
+		s := New()
+		s.status.read = reads.read
+		results := make(chan *FirewallStatus, 3)
+		read := func() {
+			st, _ := s.SharedStatus(t.Context())
+			results <- st
+		}
+		go read()
+		go read()
+		synctest.Wait()
+		if reads.reads.Load() != 1 {
+			t.Fatal("overlapping reads did not share a status")
+		}
+		s.FirewallChanged()
+		go read()
+		synctest.Wait()
+		if reads.reads.Load() != 2 {
+			t.Fatal("request after a mutation joined an obsolete read")
+		}
+		close(reads.hold)
+		got := map[string]int{}
+		for range 3 {
+			got[(<-results).Raw]++
+		}
+		if got["1"] != 2 || got["2"] != 1 {
+			t.Fatalf("reads crossed a change: %v", got)
+		}
+		if cached, _ := s.RecentStatus(t.Context()); cached.Raw != "2" {
+			t.Fatal("the polling cache lost the newer read")
+		}
+		if fresh, _ := s.SharedStatus(t.Context()); fresh.Raw != "3" {
+			t.Fatal("the firewall page received a completed read")
+		}
+	})
+}
+
+func TestSharedStatusReleasesReadersAfterCollectorPanic(t *testing.T) {
+	s := New()
+	s.status.read = func(context.Context) (*FirewallStatus, error) { panic("host parser") }
+	if got, err := s.SharedStatus(t.Context()); err == nil || got != nil {
+		t.Fatalf("collector fault returned %+v, %v", got, err)
+	}
+	reads := &countedReads{}
+	s.status.read = reads.read
+	if next, err := s.RecentStatus(t.Context()); err != nil || next == nil || next.Raw != "1" {
+		t.Fatalf("read after fault returned %+v, %v", next, err)
 	}
 }

@@ -326,27 +326,24 @@ func (s *Server) handleSystemStream(w http.ResponseWriter, r *http.Request) erro
 	go conn.Keepalive(ctx)
 	go conn.DrainControl(cancel)
 
-	// A fresh collector per socket keeps each client's rate deltas aligned to
-	// its own interval instead of whatever the last poller happened to use.
-	collector := sysinfo.NewCollector()
 	if host, err := s.modules.sys.Host(ctx); err == nil {
 		conn.Send("host", host)
 	}
-	collector.Collect(ctx) // prime the counters so the first frame carries rates
-
-	t := time.NewTicker(interval)
-	defer t.Stop()
+	frames, unsubscribe := s.modules.systemStreams.subscribe(interval, sysinfo.NewCollector().Collect)
+	defer unsubscribe()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-t.C:
-			snap, err := collector.Collect(ctx)
-			if err != nil {
-				conn.SendError(err.Error())
+		case frame, ok := <-frames:
+			if !ok {
+				return nil
+			}
+			if frame.err != nil {
+				conn.SendError(frame.err.Error())
 				continue
 			}
-			if err := conn.Send("metrics", snap); err != nil {
+			if err := conn.Send("metrics", frame.snapshot); err != nil {
 				return nil
 			}
 		}

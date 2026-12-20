@@ -52,6 +52,35 @@ test("find a domain, inspect its container and return to the previous site entir
   expect(traffic.mutations).toEqual([])
 })
 
+test("the shortcut keeps focus and input while search code is arriving", async ({ page }) => {
+  await mockCommandSearch(page)
+  await page.goto("/account")
+  const trigger = page
+    .locator('[data-slot="sidebar-header"]')
+    .getByRole("button", { name: /Search/ })
+  await trigger.focus()
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/_next\/static\/chunks\/.*\.js(?:\?.*)?$/, async (route) => {
+    await held
+    await route.continue()
+  })
+  const field = palette(page).getByRole("textbox", { name: "Search dashboard" })
+  try {
+    await page.keyboard.press("Control+k")
+    await expect(field).toBeFocused()
+    await page.keyboard.press("Control+k")
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press("Control+k")
+    await field.fill("page: docker")
+  } finally {
+    release()
+  }
+  await expect(input(page)).toBeFocused()
+  await expect(input(page)).toHaveValue("page: docker")
+  await expect(selected(page)).toContainText("Docker")
+})
+
 test("arrows, Home/End, Escape and shortcut toggle retain focus ownership", async ({ page }) => {
   await mockCommandSearch(page)
   await page.goto("/account")

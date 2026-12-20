@@ -151,7 +151,7 @@ colours the figure above it.
 
 **Props.** `value` (clamped), `tone` or `color` (a measure's hue, for a bar that says which reading
 it is rather than how worried to be), `size` (`thin` under a figure in a tile, `default` in a row,
-`cell` a 32px bar beside a figure in a table cell, which is what the process table's `MiniBar` is),
+`cell` a 32px bar beside a figure in a table cell, used directly by Processes, Services and stack services),
 `mark` (a threshold line, in the muted ink), and one of `label` or `decorative`: the type asks
 for a name unless the bar is decorative.
 

@@ -102,10 +102,35 @@ func (c *Client) ListContainers(ctx context.Context, all bool) ([]Container, err
 			index = 1
 		}
 		return snapshot.lists[index].get(ctx, snapshot.ctx, func(ctx context.Context) ([]Container, error) {
+			if all && snapshot.shareInventory {
+				return c.sharedInventory(ctx)
+			}
 			return c.listContainers(ctx, container.ListOptions{All: all}, false)
 		})
 	}
 	return c.listContainers(ctx, container.ListOptions{All: all}, false)
+}
+
+// ListContainerSummaries skips the uptime, limits and health inspections for
+// readers that need only names, products or Compose membership. A tag that
+// moved still needs the original image name from the container's own config.
+func (c *Client) ListContainerSummaries(ctx context.Context, all bool) ([]Container, error) {
+	list, err := c.listContainerSummaries(ctx, container.ListOptions{All: all})
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !IsImageID(list[i].Image) {
+			continue
+		}
+		if insp, err := c.inspectContainer(ctx, list[i].ID); err == nil && insp.Config != nil && Pullable(insp.Config.Image) {
+			list[i].Image = insp.Config.Image
+		}
+	}
+	return list, nil
 }
 
 // ListContainersWithLabels filters at the daemon before uptime/health inspection,

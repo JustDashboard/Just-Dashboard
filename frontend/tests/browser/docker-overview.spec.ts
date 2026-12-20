@@ -153,6 +153,23 @@ const READ_ONLY = {
 /** Images worth a sweep: two gigabytes reclaimable, past the cleanup's gigabyte. */
 const WORTH_A_SWEEP = { images: { ...DOCKER_DISK.images, reclaimable: 2 * GB } }
 
+test("the overview shows containers while the engine diagnostic is pending", async ({ page }) => {
+  await mockDockerEngine(page)
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/docker/ping", async (route) => {
+    await gate
+    return route.fallback()
+  })
+  await page.goto("/docker")
+  await expect(cards(page).first().getByRole("link").first()).toBeVisible()
+  await expect(cards(page)).toHaveCount(5)
+  release()
+  await expect(page.locator("[data-slot='host-identity']")).toContainText(
+    "10 of 12 containers running",
+  )
+})
+
 test("the overview opens on the engine and its verdict, with no tiles, band, picture or table", async ({
   page,
 }) => {

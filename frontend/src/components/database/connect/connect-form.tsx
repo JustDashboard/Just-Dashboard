@@ -104,6 +104,7 @@ export function ConnectExisting({
   // to open, read only for an engine that is a file.
   const places = usePoll((signal) => get<FilePlaces>("/files/places", undefined, signal), 0, [], {
     enabled: fileBased,
+    key: "/files/places",
   })
 
   const set = (patch: Partial<ConnectFields>) => {

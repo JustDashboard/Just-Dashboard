@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // statusCacheTTL is how old a firewall read a polling page may be shown. A
@@ -47,13 +49,24 @@ type statusFlight struct {
 // dropped the moment the dashboard changes the firewall (FirewallChanged), so
 // the answer after a change is a new read. A change made outside the
 // dashboard (by hand, by the network module's recovery helper after a missed
-// confirmation) shows once the kept read is that old. The Firewall page and
-// every flow that changes a rule read Status itself, which is always fresh.
+// confirmation) shows once the kept read is that old. The Firewall page
+// bypasses the kept read, and every change reads Status itself.
 //
 // The status is shared between callers and must not be changed by one.
 func (s *Service) RecentStatus(ctx context.Context) (*FirewallStatus, error) {
+	return s.sharedStatus(ctx, true)
+}
+
+// SharedStatus shares an in-progress host read between the overview, rule
+// list and access checks. It never uses a completed read. Access decisions
+// still belong to the request, and changes always call Status directly.
+func (s *Service) SharedStatus(ctx context.Context) (*FirewallStatus, error) {
+	return s.sharedStatus(ctx, false)
+}
+
+func (s *Service) sharedStatus(ctx context.Context, reuse bool) (*FirewallStatus, error) {
 	s.status.mu.Lock()
-	if s.status.value != nil && time.Since(s.status.at) < statusCacheTTL {
+	if reuse && s.status.value != nil && time.Since(s.status.at) < statusCacheTTL {
 		value := s.status.value
 		s.status.mu.Unlock()
 		return value, nil
@@ -81,7 +94,11 @@ func (s *Service) readStatus(flight *statusFlight) {
 	if read == nil {
 		read = s.Status
 	}
-	flight.value, flight.err = read(ctx)
+	flight.err = safego.Try(nil, "firewall status", func() error {
+		var err error
+		flight.value, err = read(ctx)
+		return err
+	})
 
 	s.status.mu.Lock()
 	if s.status.flight == flight {

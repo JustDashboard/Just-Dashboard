@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -105,6 +106,13 @@ var wellKnown = []struct {
 // Discover enumerates readable log files. It walks the configured roots so
 // application logs dropped into /var/log/myapp are found without configuration.
 func (s *Service) Discover(ctx context.Context) ([]Source, error) {
+	return s.DiscoverFiltered(ctx, nil)
+}
+
+// DiscoverFiltered excludes a source when its live path or any readable
+// rotation fails the caller's policy. Check both during the same scan, since
+// checking rotations again for each source would re-read entire directories.
+func (s *Service) DiscoverFiltered(ctx context.Context, exclude func(string) bool) ([]Source, error) {
 	seen := map[string]bool{}
 	out := []Source{}
 
@@ -120,7 +128,7 @@ func (s *Service) Discover(ctx context.Context) ([]Source, error) {
 		if err := s.Allow(p); err != nil {
 			return
 		}
-		src, ok := describeFile(p, label, kind, detail)
+		src, ok := liveFile(p, label, kind, detail)
 		if !ok {
 			return
 		}
@@ -129,11 +137,17 @@ func (s *Service) Discover(ctx context.Context) ([]Source, error) {
 	}
 
 	for _, wk := range wellKnown {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		add(wk.path, wk.label, wk.kind, wk.detail)
 	}
 	for _, root := range s.roots {
 		filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-			if err != nil || ctx.Err() != nil {
+			if ctx.Err() != nil {
+				return filepath.SkipAll
+			}
+			if err != nil {
 				return nil
 			}
 			if d.IsDir() {
@@ -155,6 +169,13 @@ func (s *Service) Discover(ctx context.Context) ([]Source, error) {
 			add(p, strings.TrimPrefix(p, root+string(os.PathSeparator)), fileKind(p), "")
 			return nil
 		})
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+	out, err := countArchives(ctx, out, exclude)
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Kind != out[j].Kind {
@@ -198,7 +219,7 @@ func fileKind(p string) SourceKind {
 	return KindApp
 }
 
-func describeFile(p, label string, kind SourceKind, detail string) (Source, bool) {
+func liveFile(p, label string, kind SourceKind, detail string) (Source, bool) {
 	st, err := os.Stat(p)
 	if err != nil || st.IsDir() {
 		return Source{}, false
@@ -208,6 +229,84 @@ func describeFile(p, label string, kind SourceKind, detail string) (Source, bool
 		ID: p, Label: label, Kind: kind, Path: p, Detail: detail,
 		Size: st.Size(), Modified: &mod,
 		Lens: DetectLens(LensTarget{Kind: kind, Path: p}),
+	}
+	return src, true
+}
+
+// Discovery only needs totals. Read each directory once for every live file in
+// it, and leave sorting archives by modification time to a search of one log.
+func countArchives(ctx context.Context, sources []Source, exclude func(string) bool) ([]Source, error) {
+	hidden := make(map[string]bool)
+	dirs := make(map[string]map[string]*Source)
+	for i := range sources {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		src := &sources[i]
+		if exclude != nil && exclude(src.Path) {
+			hidden[src.Path] = true
+			continue
+		}
+		dir := filepath.Dir(src.Path)
+		if dirs[dir] == nil {
+			dirs[dir] = make(map[string]*Source)
+		}
+		dirs[dir][filepath.Base(src.Path)] = src
+	}
+	for dir, live := range dirs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if entry.IsDir() {
+				continue
+			}
+			name := entry.Name()
+			for i, r := range name {
+				if r != '-' && r != '.' {
+					continue
+				}
+				src := live[name[:i]]
+				if src == nil || !readableArchiveSuffix(name[i:]) {
+					continue
+				}
+				info, err := entry.Info()
+				if err != nil {
+					continue
+				}
+				if exclude != nil && exclude(filepath.Join(dir, name)) {
+					hidden[src.Path] = true
+					continue
+				}
+				src.Archives++
+				src.Rotated = true
+				if info.Mode()&os.ModeSymlink != 0 {
+					info, err = os.Stat(filepath.Join(dir, name))
+					if err != nil {
+						continue
+					}
+				}
+				src.ArchiveBytes += info.Size()
+			}
+		}
+	}
+	if len(hidden) > 0 {
+		sources = slices.DeleteFunc(sources, func(src Source) bool { return hidden[src.Path] })
+	}
+	return sources, nil
+}
+
+func describeFile(p, label string, kind SourceKind, detail string) (Source, bool) {
+	src, ok := liveFile(p, label, kind, detail)
+	if !ok {
+		return Source{}, false
 	}
 	for _, a := range Archives(p) {
 		src.Archives++

@@ -234,6 +234,10 @@ func (c *Client) volumeUsers(ctx context.Context) (map[string][]VolumeUser, erro
 	if err != nil {
 		return nil, err
 	}
+	return usersByVolume(list), nil
+}
+
+func usersByVolume(list []Container) map[string][]VolumeUser {
 	out := map[string][]VolumeUser{}
 	for _, ct := range list {
 		for _, m := range ct.Mounts {
@@ -246,7 +250,7 @@ func (c *Client) volumeUsers(ctx context.Context) (map[string][]VolumeUser, erro
 			})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // ListVolumesWithUsers is the volumes tab's query: the list, plus who is using
@@ -259,7 +263,21 @@ func (c *Client) ListVolumesWithUsers(ctx context.Context) ([]VolumeDetail, erro
 		return nil, err
 	}
 	users, err := c.volumeUsers(ctx)
-	unread := err != nil
+	return volumesWithUsers(vols, users, err != nil), nil
+}
+
+// BackupVolumes needs mounts, not a walk of every layer and volume on disk.
+// The caller shares this listing with stack discovery and ownership checks.
+func (c *Client) BackupVolumes(ctx context.Context) ([]VolumeDetail, error) {
+	vols, err := c.listVolumes(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.ListContainers(ctx, true)
+	return volumesWithUsers(vols, usersByVolume(list), err != nil), nil
+}
+
+func volumesWithUsers(vols []Volume, users map[string][]VolumeUser, unread bool) []VolumeDetail {
 	out := make([]VolumeDetail, 0, len(vols))
 	for _, v := range vols {
 		d := VolumeDetail{Volume: v, UsedBy: users[v.Name], UsersUnread: unread}
@@ -269,7 +287,7 @@ func (c *Client) ListVolumesWithUsers(ctx context.Context) ([]VolumeDetail, erro
 		d.InUse = d.InUse || len(d.UsedBy) > 0
 		out = append(out, d)
 	}
-	return out, nil
+	return out
 }
 
 // NetworkSpec is a network to create.

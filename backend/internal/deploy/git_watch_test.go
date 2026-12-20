@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type gitRevisionFake struct {
@@ -167,7 +169,7 @@ func TestGitWatcherErrorsAndConcurrentProviderDeliveryDoNotDuplicateRuns(t *test
 	errorsCh := make(chan error, 3)
 	for i := 0; i < 2; i++ {
 		group.Add(1)
-		go func() { defer group.Done(); errorsCh <- watcher.check(ctx, targets[0]) }()
+		go func() { defer group.Done(); errorsCh <- watcher.check(ctx, targets[0], nil) }()
 	}
 	group.Add(1)
 	go func() {
@@ -330,5 +332,93 @@ func TestGitWatcherSuppressesAutomaticDeploymentWhileTheLiveRuntimeIsStopped(t *
 	status, err = f.runs.GitWatchStatus(ctx, f.projectID, f.envID)
 	if err != nil || status.Status != "watching" || status.Revision != resolver.revision {
 		t.Fatalf("status after restart = %+v, err = %v", status, err)
+	}
+}
+
+type countedGitRevision struct {
+	calls atomic.Int32
+}
+
+func (r *countedGitRevision) ResolveGitRevision(context.Context, DraftSourceConfig) (string, error) {
+	r.calls.Add(1)
+	return strings.Repeat("a", 40), nil
+}
+
+func TestGitWatchPassSharesOnlyTheSameRemoteRefAndCredential(t *testing.T) {
+	ctx := t.Context()
+	source := DraftSourceConfig{Kind: SourceGit, Mode: SourceModeGitURL, URL: "https://github.com/acme/app.git", Ref: "main"}
+	resolver := &countedGitRevision{}
+	pass := &gitWatchPass{began: time.Now()}
+	observe := func(p *gitWatchPass, src DraftSourceConfig, cursor gitWatchCursor) {
+		revision, err := p.resolve(ctx, resolver, src, cursor)
+		if err != nil || revision != strings.Repeat("a", 40) {
+			t.Errorf("observation = %q, %v", revision, err)
+		}
+	}
+	var group sync.WaitGroup
+	for i := range 8 {
+		group.Go(func() {
+			src := source
+			src.Subdirectory = fmt.Sprintf("service-%d", i)
+			if i%2 == 0 {
+				src.Ref = "refs/heads/main"
+			}
+			observe(pass, src, gitWatchCursor{Revision: strings.Repeat("a", 40)})
+		})
+	}
+	group.Wait()
+	if got := resolver.calls.Load(); got != 1 {
+		t.Fatalf("eight services watching main used %d remote reads", got)
+	}
+	ref, remote, private, bad := source, source, source, source
+	ref.Ref = "staging"
+	remote.URL = "https://github.com/acme/other.git"
+	private.CredentialID = 3
+	bad.Subdirectory = "../outside"
+	for _, src := range []DraftSourceConfig{ref, remote, private} {
+		observe(pass, src, gitWatchCursor{})
+	}
+	if _, err := pass.resolve(ctx, resolver, bad, gitWatchCursor{}); err == nil {
+		t.Fatal("an invalid source borrowed another environment's observation")
+	}
+	observe(nil, source, gitWatchCursor{}) // webhook
+	observe(&gitWatchPass{began: time.Now()}, source, gitWatchCursor{})
+	observe(pass, source, gitWatchCursor{CheckedAt: pass.began.Unix()})
+	pass.began = time.Now().Add(-GitWatchInterval)
+	observe(pass, source, gitWatchCursor{})
+	if got := resolver.calls.Load(); got != 8 {
+		t.Fatalf("got %d remote reads, want separate observations for distinct targets, hooks and passes", got)
+	}
+}
+
+func TestGitWatcherDoesNotQueueABorrowedHeadAfterANewerManualDeploy(t *testing.T) {
+	f, resolver, watcher := gitWatchFixture(t)
+	ctx := t.Context()
+	f.now = time.Now().Add(-time.Minute)
+	enqueueGitFixture(t, f, resolver.revision, TriggerManual)
+	if err := watcher.poll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	targets, err := f.runs.gitWatchTargets(ctx, f.projectID, f.envID)
+	if err != nil || len(targets) != 1 {
+		t.Fatalf("targets=%v, err=%v", targets, err)
+	}
+
+	// Another environment saw B at the start of this pass. Before this
+	// environment reached a worker, an operator deployed the newer head C.
+	pass := &gitWatchPass{began: time.Now()}
+	resolver.revision = strings.Repeat("b", 40)
+	if _, err := pass.resolve(ctx, resolver, targets[0].Source, gitWatchCursor{}); err != nil {
+		t.Fatal(err)
+	}
+	resolver.revision = strings.Repeat("c", 40)
+	manual := enqueueGitFixture(t, f, resolver.revision, TriggerManual)
+	if err := watcher.check(ctx, targets[0], pass); err != nil {
+		t.Fatal(err)
+	}
+	assertGitRunCount(t, f, 2)
+	cursor, err := f.runs.gitWatchCursor(ctx, f.envID)
+	if err != nil || cursor.Revision != resolver.revision || cursor.RunID != manual.ID {
+		t.Fatalf("cursor=%+v, err=%v, want the manual deploy of C", cursor, err)
 	}
 }

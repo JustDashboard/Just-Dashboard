@@ -211,7 +211,9 @@ export function PackageNeighbours({
     : !detail.installed
       ? "Not installed: install it to see what it gives this server"
       : !usage
-        ? `Not read: ${usageError || "its file list could not be read"}`
+        ? usageError !== undefined
+          ? `Not read: ${usageError || "its file list could not be read"}`
+          : "Reading the file list…"
         : "Nothing to run: a library other packages are built on"
 
   return (

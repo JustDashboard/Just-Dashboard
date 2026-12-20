@@ -26,8 +26,9 @@ fails when two routes share a page module or one reaches another's. An index ove
 `(dashboard)/layout.tsx` owns `CommandPaletteProvider`, `SelfUpdateProvider`, `NavScopeProvider`,
 `SidebarProvider` + `AppSidebar`, `MetricsStream` — which renders nothing and exists to hold the
 metrics socket open for the whole shell, so Overview's charts keep filling from other pages — and
-`SavedFolderColours` around the page, which reads the folder labels from `/files/places` and again on
-each navigation, so a folder coloured in Files is that colour in every tree and browser, and
+`SavedFolderColours` around the page, which shares `/files/places` with Files, Trash
+and the connection form for file databases. Changes to paths, bookmarks and colours refresh that
+reading for all its readers. The layout also owns
 `HeldSessionsProvider` with `HeldSessionsHost` after the page, which draw Remote Desktop's sessions
 so they stay connected across pages (the session page only names which one is shown). Its
 redirect to `/login` is convenience, not a control; every API call behind it is authenticated server-side.
@@ -172,7 +173,7 @@ pages (Monitoring → Processes → PM2; Administration → Proxy & TLS → Site
 `components/shell/nav.ts` is the nav registry — `NAV`, `PERSONAL_NAV`, `ACCOUNT_SECTION`, `PROJECT_NAV`,
 `PROJECT_SETTINGS_NAV`, `navMatches`, `navOwns`, `navCurrent`, `sectionsFor`, `navLocation`, and for the sections an
 account hides `shownFor`, `hideableSections` and `sectionEntry` — so `shell/app-sidebar.tsx` and
-`shell/command-palette.tsx` walk the same lists without a second copy, and neither imports the other. Items
+`command-search/palette.tsx` walk the same lists without a second copy, and neither imports the other. Items
 may carry a `capability`, and every reader hides what the role cannot use. ⌘K covers every page and is
 the one surface that still sees them all at once.
 
@@ -523,9 +524,12 @@ the shortcut in keycaps for the reader's platform — ⌘K on Apple keyboards, C
 `lib/platform.ts`; the field is a well with the button and the keycaps side by side, not a button
 holding both: a control is named by the words it shows, and inside the button the caps were words
 it showed. The button's `::after` covers the well, so a press on the caps is a press on Search,
-and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail. An
-empty search puts the
-previous distinct destination first, then the other recent destinations, current page commands
+and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail.
+Opening the dialog loads `components/command-search/palette.tsx` on demand. The shell holds the modal, shortcut,
+return focus, history and query, so keystrokes in the temporary field reach the results when the
+code arrives. If that download fails, the page stays mounted and the reader can close and reopen
+search to retry. An empty search puts the previous distinct destination first, then the other
+recent destinations, current page commands
 and permission-visible navigation outside the sections the account keeps out of its sidebar, whose
 pages are listed as soon as a word is typed. Enter on that first result switches back to the previous
 place without a browser history traversal; native Back/Forward remain available. The bounded
@@ -548,7 +552,7 @@ scenes are outside this index; URL userinfo, queries and fragments are excluded 
 
 ### Ask about this page
 
-The palette's *Ask the assistant about this page* (`command:ask` in `shell/command-palette.tsx`,
+The palette's *Ask the assistant about this page* (`command:ask` in `command-search/palette.tsx`,
 listed once something is typed) begins a new chat on `/assistant` about the page it was run on:
 `/assistant?about=<path and query>&title=<the page's own h1>`, which the page reads once, begins
 the chat with, and lets go of (`agent/about.ts` bounds both as the server does and refuses an

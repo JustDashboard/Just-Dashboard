@@ -11,6 +11,11 @@ interactions use the existing reads described here; see
 `internal/metrics` samples on the server's own timer into SQLite: a live socket only describes the time
 since a tab was opened, and charts that start empty every visit cannot show last night's spike.
 
+- Live `/system/stream` sockets on one backend share a collector when their sampling intervals
+  match (`api/system_stream.go`). Each interval has its own priming read and rate counters. Each
+  socket keeps its own authentication, host greeting and pending frame. A slow reader receives the
+  newest frame when it catches up. The last departure stops that interval's collector. The history
+  recorder keeps its own schedule.
 - `GET /system/metrics/history` buckets **in SQL**, and every series carries its bucket's **peak** beside
   its mean — a 100% second inside a ten-minute bucket averages away to nothing.
 - Capacity is **per filesystem** (`metric_mount_samples`, `GET /system/metrics/storage`), never a
@@ -166,8 +171,8 @@ marks. A VPS usually reports no sensors, and the UI shows none rather than a col
 
 **Graphics processors** (`sysinfo/gpu.go`) ride on the snapshot as `gpus` and `gpuProcesses`, both
 `omitempty`, so a host without a GPU sends exactly the frame it always did. The reading is made by one
-shared reader (`sysinfo.ReadGPUs`) and kept for five seconds, thirty after a failure: every live
-socket has its own collector, and none of them runs a command per tick. A stale reading is refreshed
+shared reader (`sysinfo.ReadGPUs`) and kept for five seconds, thirty after a failure. Collectors at
+different intervals all use that reading. A stale reading is refreshed
 on a goroutine of its own, under its own deadline (two `nvidia-smi` calls and the sysfs reads, at most
 fifteen seconds), one refresh at a time; the caller that found it stale, like every other, waits at
 most 400 ms for it and otherwise takes the previous reading. A wedged driver therefore costs the
@@ -1034,8 +1039,10 @@ started before the change is not kept; a failed read is never kept. That is nets
 every committed network change (the owned table reloads with it), a guarded ufw or firewalld change once
 its recovery is over, and every recovery it runs (a missed confirmation, a reverted change, a drift
 repair). A change made outside the process — by hand, the assistant's shell, or the host's recovery
-timer — shows once the reading is five seconds old. The Firewall page's own reads call `Status` and
-are always fresh.
+timer — shows once the reading is five seconds old. The Firewall page's rule list and access checks
+and the network overview use `SharedStatus`. They join an ongoing read in the same generation and
+never reuse a completed one. Each access check evaluates the requesting client's own paths. Rule
+changes and their verification continue to read `Status` directly.
 **Validation and both lockout guards live in the dispatcher**, so a fourth backend cannot be added
 without them — that placement is the reason the refactor was worth doing. The shared `run` is a
 **variable** so recorded transcripts can stand behind it; the fixtures in the three test files are copied
@@ -1525,7 +1532,8 @@ and removal (and certbot's install) are refused the other way, `409 hub_reboot_p
 
 Reboot detection: Debian's flag file, then `needs-restarting -r`, then "cannot tell". **Exactly exit 1**
 means yes — every other non-zero is the tool failing, and reading those as yes puts a permanent reboot
-warning on a host that never asked for one.
+warning on a host that never asked for one. After a successful upgrade the job calls
+`RebootRequired` directly, avoiding another package simulation.
 
 `manager` embeds `catalogue` (`ListInstalled`, `Search`, `Info`, `Files`, `InstallCommand`,
 `RemoveCommand`) — embedded rather than optional because all six can do all of it, and a compiler error
@@ -1533,13 +1541,14 @@ beats a page that renders empty.
 
 - **The installed set comes from the local database, never the front end** (dpkg, `rpm -qa`). Asking dnf
   needs a metadata cache present to answer a question about this disk.
-- The installed inventory is reused for up to 30 seconds, with concurrent misses sharing one read.
-  Cached and uncached answers preserve every architecture and return independent slices. Package jobs
-  invalidate at start and completion, including failure or cancellation, and suppress cache fills while
-  any job is active. A generation check rejects reads begun before invalidation. External changes are
-  picked up after expiry; pending upgrades are still read separately on each inventory request. The
-  cache belongs to this backend instance, and cancelling a waiting reader does not cancel a shared
-  package-manager read, which has its own two-minute deadline.
+- Each backend reuses its installed inventory for up to 30 seconds. The inventory, package detail
+  and Updates share a successful pending upgrade list for up to ten seconds from the start of the
+  manager read. `lastChecked` keeps that time. Upgrade planning goes to the manager directly.
+  For each list, concurrent misses share one read and each caller gets an independent slice with
+  every architecture. Canceling a waiter leaves the manager read its own two-minute deadline.
+  Package jobs invalidate both lists at start and completion, including failure or cancellation,
+  and suppress cache fills while any job is active. A generation check rejects reads begun before
+  invalidation. External changes appear after expiry. Failed reads are retried on the next request.
 - **"Installed on purpose" is a different question on each** and is what makes two thousand rows
   readable: `apt-mark showmanual`, `dnf repoquery --userinstalled`, pacman's `Install Reason`, Alpine's
   `/etc/apk/world`. zypper has no supported query, so `Explicit` stays false and the filter is hidden.

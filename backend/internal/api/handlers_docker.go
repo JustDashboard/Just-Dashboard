@@ -344,7 +344,11 @@ func (s *Server) handleContainerList(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
-	list, err := s.modules.docker.ListContainers(r.Context(), all)
+	if r.URL.Query().Get("view") == "summary" {
+		return s.containerSummary(w, r, all)
+	}
+	ctx := s.modules.docker.WithInventorySnapshot(r.Context())
+	list, err := s.modules.docker.ListContainers(ctx, all)
 	if err != nil {
 		return s.dockerErr(err)
 	}
@@ -357,6 +361,42 @@ func (s *Server) handleContainerList(w http.ResponseWriter, r *http.Request) err
 		list = dockerx.WithheldContainers(list)
 	}
 	httpx.JSON(w, http.StatusOK, list)
+	return nil
+}
+
+// Overview and Backups need only the counts and product marks. A separate
+// wire type omits commands, mount paths and all but the two product labels.
+func (s *Server) containerSummary(w http.ResponseWriter, r *http.Request, all bool) error {
+	list, err := s.modules.docker.ListContainerSummaries(r.Context(), all)
+	if err != nil {
+		return s.dockerErr(err)
+	}
+	type summary struct {
+		ID      string            `json:"id"`
+		Name    string            `json:"name"`
+		Image   string            `json:"image"`
+		State   string            `json:"state"`
+		Stack   string            `json:"composeStack,omitempty"`
+		Service string            `json:"composeService,omitempty"`
+		Labels  map[string]string `json:"labels,omitempty"`
+	}
+	out := make([]summary, len(list))
+	for i, c := range list {
+		var labels map[string]string
+		for _, key := range []string{"org.opencontainers.image.title", "org.opencontainers.image.source"} {
+			if value := c.Labels[key]; value != "" {
+				if labels == nil {
+					labels = make(map[string]string, 2)
+				}
+				labels[key] = value
+			}
+		}
+		out[i] = summary{
+			ID: c.ID, Name: c.Name, Image: c.Image, State: c.State,
+			Stack: c.ComposeStack, Service: c.ComposeSvc, Labels: dockerx.MaskLabels(labels),
+		}
+	}
+	httpx.JSON(w, http.StatusOK, out)
 	return nil
 }
 
@@ -1096,7 +1136,7 @@ func shortID(id string) string { return dockerx.ShortID(id) }
 func (s *Server) handleStackList(w http.ResponseWriter, r *http.Request) error {
 	// One listing of the containers for the stacks and the word on which is
 	// the dashboard's own: a read, so a snapshot serves both.
-	ctx := s.modules.docker.WithReadSnapshot(r.Context())
+	ctx := s.modules.docker.WithInventorySnapshot(r.Context())
 	list, err := s.listStacks(ctx)
 	if err != nil {
 		return s.dockerErr(err)

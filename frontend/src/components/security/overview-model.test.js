@@ -7,7 +7,6 @@ import {
   protectionLayers,
   settled,
   unreadLine,
-  waitingLayers,
 } from "./overview-model"
 
 // Example data only: documentation ranges and made-up tailnet addresses.
@@ -525,15 +524,15 @@ describe("protection layers", () => {
     })
   })
 
-  test("until every read has answered each row waits, but for one the reader may not read", () => {
-    const layers = protectionLayers(healthy({ sshd: closed, firewall: failed }))
-    expect(waitingLayers(layers).map((l) => l.state.kind)).toEqual([
-      "reading",
+  test("a pending layer holds only its own row, preserving failures and role limits", () => {
+    const layers = protectionLayers(healthy({ sshd: closed, firewall: failed, fail2ban: out }))
+    expect(layers.map((l) => l.state.kind)).toEqual([
+      "failed",
       "reading",
       "closed",
-      "reading",
-      "reading",
-      "reading",
+      "read",
+      "read",
+      "read",
     ])
   })
 

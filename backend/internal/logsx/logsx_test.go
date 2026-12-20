@@ -647,3 +647,43 @@ func TestLogrotateGlobalDirectivesAreNotPatterns(t *testing.T) {
 		t.Fatalf("rules = %+v", rules)
 	}
 }
+
+func TestDiscoveryMatchesSingleFileArchiveCountsAndCancels(t *testing.T) {
+	s, dir := service(t)
+	for _, path := range []string{
+		"site.log", "site.log.1", "site.log-20260101.2.gz", "site.log.3.xz", "site.log.4.zst",
+		"site-other.log", "site-other.log.1.bz2", "nested/site.log", "nested/site.log.backup",
+	} {
+		write(t, filepath.Join(dir, path), path)
+	}
+	got, err := s.Discover(t.Context())
+	if err != nil || len(got) != 3 {
+		t.Fatalf("sources: %+v, %v", got, err)
+	}
+	want := map[string]int{"site.log": 2, "site-other.log": 1, "nested/site.log": 0}
+	for _, src := range got {
+		one, ok, err := s.Describe(src.Path)
+		if err != nil || !ok || src.Archives != want[src.Label] || one.Archives != src.Archives ||
+			src.ArchiveBytes != one.ArchiveBytes || src.Rotated != one.Rotated {
+			t.Fatalf("discovery %+v, one %+v (%v, %v)", src, one, ok, err)
+		}
+	}
+	checks := map[string]int{}
+	visible, err := s.DiscoverFiltered(t.Context(), func(p string) bool {
+		checks[p]++
+		return p == filepath.Join(dir, "site.log.1") || p == filepath.Join(dir, "site-other.log")
+	})
+	if err != nil || len(visible) != 1 || visible[0].Label != "nested/site.log" {
+		t.Fatalf("filtered sources: %+v, %v", visible, err)
+	}
+	for path, n := range checks {
+		if n != 1 {
+			t.Fatalf("%s checked %d times", path, n)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.Discover(ctx); err != context.Canceled {
+		t.Fatalf("canceled discovery: %v", err)
+	}
+}

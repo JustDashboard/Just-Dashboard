@@ -281,6 +281,17 @@ test.describe("native Files interactions", () => {
   const item = (page: Page, name: string) => page.locator(`[data-entry-path='${home}/${name}']`)
   const folderPath = (page: Page) => new URL(page.url()).searchParams.get("path")
 
+  test("the shell and the file manager share their first places reading", async ({ page }) => {
+    await mockFiles(page)
+    let places = 0
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/v1/files/places") places++
+    })
+    await openFiles(page)
+    await expect(item(page, "photos")).toBeVisible()
+    expect(places).toBe(1)
+  })
+
   test("folder history ends at the prior page and deep links survive a fresh tab", async ({
     page,
     context,
