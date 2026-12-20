@@ -494,11 +494,13 @@ test("replacing a test certificate says so while it runs, then offers the reload
   // The row and the lineage both say what is happening, and neither can
   // start a second certbot run.
   await expect(card.getByText("Replacing…")).toBeVisible()
-  await card.getByRole("button", { name: "Actions for test.example.com" }).click()
+  const actions = card.getByRole("button", { name: "Actions for test.example.com" })
+  await actions.click()
   await expect(
     page.getByRole("menuitem", { name: "Replace with a real certificate" }),
   ).toHaveAttribute("aria-disabled", "true")
   await page.keyboard.press("Escape")
+  await expect(actions).toBeFocused()
   await choosePageView(page, "Renewal")
   const lineage = page
     .getByRole("list", { name: "certbot lineages" })

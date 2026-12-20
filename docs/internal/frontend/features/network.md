@@ -16,8 +16,9 @@ engine, device, egress group, saved run, live tunnel and peer. The identity span
 the controls and content. When the space inside the gutters reaches 1024px, a 176px list sits
 24px to the left of the content. Below that width, the **View** button opens the same choices
 above the content. Traffic keeps the same 24px top inset as the Network overview with either
-control. On a phone, closing **Group actions** on an egress group restores focus to its button
-before the next view selection (`network-egress.spec.ts`).
+control. On a phone, Escape returns focus to **Group actions** on an egress group and
+**Engine actions** on a DNS engine. After a view selection, focus returns to **View**
+(`network-egress.spec.ts`, `network-dns-engine.spec.ts`).
 Settings start at the same edge as the readings and stop at 48rem. The two
 views of a removed tunnel, packet capture, network namespace or remote address stay inline.
 

@@ -156,36 +156,55 @@ function send(mock: Mock, type: string, data?: unknown) {
 }
 
 test.describe("a folder that follows the disk", () => {
-  test("a new file arrives with the selection and the inspector left where they were", async ({
-    page,
-  }) => {
-    const mock = await mockFiles(page, [entry("alpha.txt"), entry("beta.txt"), entry("gamma.log")])
-    await openFiles(page)
-    await expect.poll(() => mock.sockets.length).toBeGreaterThan(0)
-    const reads = mock.listReads
+  for (const width of [1280, 1440]) {
+    test(`a new file leaves the selection and the inspector in place at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const mock = await mockFiles(page, [
+        entry("alpha.txt"),
+        entry("beta.txt"),
+        entry("gamma.log"),
+      ])
+      await openFiles(page)
+      await expect.poll(() => mock.sockets.length).toBeGreaterThan(0)
+      const reads = mock.listReads
 
-    await item(page, "beta.txt").getByRole("checkbox").click()
-    await item(page, "gamma.log").locator("[data-file-name]").click()
-    await expect(page.getByRole("heading", { name: "gamma.log" })).toBeVisible()
+      await item(page, "beta.txt").getByRole("checkbox").click()
+      await item(page, "gamma.log").locator("[data-file-name]").click()
+      const details = page.getByRole("dialog", { name: "Details" })
+      if (width === 1280) {
+        await page.getByRole("button", { name: "Show the details" }).click()
+        await expect(details).toBeVisible()
+      }
+      const inspected = page
+        .locator("[data-files-inspector]")
+        .getByRole("heading", { name: "gamma.log" })
+      await expect(inspected).toBeVisible()
 
-    send(mock, "changes", {
-      entries: [entry("arrived.txt"), entry("gamma.log", { size: 4096 })],
-      removed: ["alpha.txt"],
+      send(mock, "changes", {
+        entries: [entry("arrived.txt"), entry("gamma.log", { size: 4096 })],
+        removed: ["alpha.txt"],
+      })
+      await expect(item(page, "arrived.txt")).toBeVisible()
+      await expect(item(page, "alpha.txt")).toHaveCount(0)
+      await expect(inspected).toBeVisible()
+      if (width === 1280) {
+        await page.keyboard.press("Escape")
+        await expect(details).toBeHidden()
+      }
+      await expect(item(page, "beta.txt").getByRole("checkbox")).toBeChecked()
+      await expect(item(page, "gamma.log")).toContainText("4.0 KB")
+      // The rows came over the socket: the listing was not read again.
+      expect(mock.listReads).toBe(reads)
+
+      // Too many names at once: the page reads the listing once instead.
+      mock.entries = [entry("beta.txt"), entry("after-resync.txt")]
+      send(mock, "resync")
+      await expect(item(page, "after-resync.txt")).toBeVisible()
+      await expect(item(page, "beta.txt").getByRole("checkbox")).toBeChecked()
     })
-    await expect(item(page, "arrived.txt")).toBeVisible()
-    await expect(item(page, "alpha.txt")).toHaveCount(0)
-    await expect(item(page, "beta.txt").getByRole("checkbox")).toBeChecked()
-    await expect(page.getByRole("heading", { name: "gamma.log" })).toBeVisible()
-    await expect(item(page, "gamma.log")).toContainText("4.0 KB")
-    // The rows came over the socket: the listing was not read again.
-    expect(mock.listReads).toBe(reads)
-
-    // Too many names at once: the page reads the listing once instead.
-    mock.entries = [entry("beta.txt"), entry("after-resync.txt")]
-    send(mock, "resync")
-    await expect(item(page, "after-resync.txt")).toBeVisible()
-    await expect(item(page, "beta.txt").getByRole("checkbox")).toBeChecked()
-  })
+  }
 
   test("a rename being typed and the scroll survive a change", async ({ page }) => {
     const many = Array.from({ length: 80 }, (_, i) =>

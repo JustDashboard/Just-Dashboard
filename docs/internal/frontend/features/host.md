@@ -750,8 +750,8 @@ supervisor's mark as a link, uptime ticking, its parent, its threads, and its st
 at the end) with its logs as the one command where its owner keeps any (a zombie's parent before
 them) and every signal in its `⋯`, Terminate, Kill and "with its children" last in the destructive
 ink, each asking first: no destructive verb takes the command, and a process with no logs draws
-only the menu; then the
-views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
+only the menu. The [page views](../components/tabs-chips-segments.md#page-views) keep
+the selection in `?tab=` — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal; four live readings as reading lines over the recent windows (a row of `StatTile`s until
@@ -793,8 +793,9 @@ name is the address, `?account=` only where two accounts run the same name, and 
 address — an exact `account:id` or a bare name — redirects there). The application uses the full width, with a link
 back to PM2 above the identity line (the application as its interpreter, its name and state, its script, fork
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
-worker is down, otherwise Reload — and the rest in a menu; then the views as the view strip,
-`?tab=` in the address — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
+worker is down, otherwise Reload — and the rest in a menu. The
+[page views](../components/tabs-chips-segments.md#page-views) keep the selection in `?tab=`
+alongside the account when present — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
 some workers are down and where a reboot would not bring it back; *Where it runs*, the process
 page's two lists (`Neighbours`): the account's daemon and its boot hook (a missing one in amber),
 then each worker as a process, the port they answer on, the log and the working directory; *What it
@@ -953,10 +954,11 @@ door on every page of it (`read-state.tsx`) rather than controls that fail.
 One account, on the shape a service's page has: a way back, its identity line (sign-in state beside
 the name; a terminal as that account as the command, `/terminal?as=<name>`, which `/terminal` passes
 on as `asUser`, or its files where it has no shell; Files, Disable or Enable, End sessions and a
-delete that reads what would go first in the menu), and three views as a view strip with the
-one on screen in the address (`?tab=`). **Overview**: its password and every SSH key as rows of one
-list (set or generate a password, require a change, lock, unlock only when there is a password
-behind the lock, remove; add a key by paste, GitHub import or generation, with label, restrictions,
+delete that reads what would go first in the menu), and three
+[page views](../components/tabs-chips-segments.md#page-views) with the selection in `?tab=`.
+**Overview** lists the password controls and every SSH key together (set or generate a password,
+require a change, lock, unlock only when there is a password behind the lock, remove; add a key
+by paste, GitHub import or generation, with label, restrictions,
 last use and a weak-key warning, and give it to other accounts); its routes to root with the file
 each rule is in, its own sudo rule, and its groups; what it is running right now, drawn only when it
 is running something. **Settings**: profile, password rules and limits as one centred column of
@@ -1348,8 +1350,11 @@ that does something.
   there is no bulk Stop & remove, which takes each stack's name typed. The joins, buckets, owners,
   sort and bulk plan are pure (`stack-readings.ts`, unit-tested). A stack's own page follows the same rule as a container's: the compose verbs that are pressed
   daily (deploy, restart) sit inline, and the rest are behind one overflow menu, one word to a line,
-  drawn the same way as the container menu. Its services and the deploy preview's services are framed
-  tables (below), its deployment history a rail beside the record it reads; the network panel's shape
+  drawn the same way as the container menu. The Overview shows a table when its content column
+  has at least 1024px after navigation. At smaller widths each service's readings sit below its
+  name. With both navigation columns visible, `stack-detail.spec.ts` checks the list at 1440px
+  and the table at 1680px. The deploy preview has a framed table of services and deployment
+  history sits beside the selected record. The network panel's shape
   diagram is the one `Group tinted` fence the section keeps, and a diff sits in a `Well`.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
   services' products as its mark, or, for a deployment's stack, the project's mark and name with
@@ -1367,7 +1372,7 @@ that does something.
   while some do not, a scaled service counted once, against its services even where the server, with
   no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), counted in services as the count is, a scaled service said by its replica with the most news (one failing or starting, else one running), which narrows the table
   to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.22, a container's Overview's
-  family), read top down: the services, a framed table (`stack-services-table.tsx`) fed by the
+  family), read top down: the services (`stack-services-table.tsx`) fed by the
   containers socket — the service as its image's product, the name the button that opens its
   container, its state read with the event log (out of memory, crashed or stopped by the exit status
   and whether a stop was asked for, a restart loop counted, a job that exited 0 on its own
@@ -1420,6 +1425,8 @@ that does something.
     drag and drop, uploads, rename, the Trash with Undo, the editor and viewer and quick-open all work
     there, with crumbs that start at the directory and a way up that stops at it. The embedded
     [Files manager](workspace.md#files) fits its columns to the space left by the stack page.
+    When Reads and the folder fit together but the inspector would crowd the listing,
+    **Show the details** opens a drawer that includes the full path.
     Below 680px the bar offers Reads, Folder and Details. The side column lists what compose reads
     (`stack-file-reads.ts` over `stack-file-roles.ts`), starting with the directory, the compose
     file, its `.env`, then each build context and Dockerfile, env file, bind mount, `configs`/`secrets`

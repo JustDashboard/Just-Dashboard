@@ -613,7 +613,9 @@ again. Below 680px, the bar at the foot
 Find and New in one row and puts the other commands in `more-menu.tsx`.
 
 The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
-the rows that changed laid over the listing so selection, scroll and dialogs stay put. The uploads panel
+the rows that changed laid over the listing so selection, scroll and dialogs stay put.
+`files-transfer.spec.ts` checks that a live update preserves the selected rows and the inspected
+file both in the drawer at 1280px and in the side pane at 1440px. The uploads panel
 (`uploads.tsx`) holds uploads (in pieces over 32 MiB, with pause, resume and cancel, carrying on after a
 dropped connection) and links being fetched by the server (New → *From a link*), each one line with
 how far it is in words (`transfer-words.ts`). A worker stops for good once its upload is paused, and

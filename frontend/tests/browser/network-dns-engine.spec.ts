@@ -318,11 +318,14 @@ test.describe("on a phone", () => {
     await open(page)
     await expectNetworkDetail(page, "engine", "DNS")
     await expect(header(page).getByRole("button", { name: "Review a change" })).toBeVisible()
-    await page.getByRole("button", { name: "Engine actions", exact: true }).click()
+    const actions = page.getByRole("button", { name: "Engine actions", exact: true })
+    await actions.click()
     await expect(page.getByRole("menuitem")).toHaveText(["Update connection", "Disconnect engine"])
     await page.keyboard.press("Escape")
+    await expect(actions).toBeFocused()
     for (const name of ["Clients", "Changes"]) {
       await view(page, name)
+      await expect(page.getByRole("button", { name: `View: ${name}` })).toBeFocused()
       await risen(page)
       expect(
         await page.evaluate(
