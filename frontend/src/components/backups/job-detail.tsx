@@ -301,7 +301,7 @@ export function JobPage() {
         return true
       }}
     >
-      <Page rise className="gap-6 pt-4 md:gap-6 md:pt-5">
+      <Page rise>
         <PageContext
           back={{ href: "/backups", label: "Backups" }}
           title={job?.name ?? "Backup"}

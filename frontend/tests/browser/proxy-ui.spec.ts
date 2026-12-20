@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import {
   availability,
@@ -396,7 +397,7 @@ test("the certificates page offers to turn the renewal timer on", async ({ page 
 
   await expect(page.getByText("Nothing is scheduled to renew these")).toBeVisible()
   await expect(page.getByRole("button", { name: "Turn it on" })).toBeVisible()
-  await page.getByRole("tab", { name: "Certificates" }).click()
+  await choosePageView(page, "Certificates")
   // The installed list says which site uses a certificate, and draws each
   // as who signed it: R11 is one of Let's Encrypt's intermediates.
   const installed = page
@@ -952,7 +953,7 @@ test("/proxy/sites/app.example.com reads the site's requests, and what nginx sai
 
   // Its Logs view opens on its requests, from its own record, in the pane a
   // deployment's logs are read in.
-  await page.getByRole("tab", { name: "Logs" }).click()
+  await choosePageView(page, "Logs")
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=logs$/)
   const views = page.getByRole("navigation", { name: "Log view" })
   await expect(views.getByRole("button", { name: "Requests" })).toHaveAttribute(
@@ -1383,7 +1384,7 @@ test("/proxy/sites/legacy.example.com says why it has no requests to read, and r
   await expect(
     page.getByRole("region", { name: "How a request reaches the site" }).getByText("Not recorded"),
   ).toBeVisible()
-  await page.getByRole("tab", { name: "Logs" }).click()
+  await choosePageView(page, "Logs")
   const note = page.locator("[data-slot='site-unrecorded']")
   await expect(note.getByText("This site has no access log of its own")).toBeVisible()
   await expect(note.getByText(/nginx's shared log, syslog or a stream/)).toBeVisible()

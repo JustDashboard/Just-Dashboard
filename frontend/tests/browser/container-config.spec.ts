@@ -293,6 +293,7 @@ test("inspect is a view of the tab, masked until revealed, and its old address o
   page,
 }) => {
   await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/docker/containers/${N8N}?tab=inspect`)
   await expect(strip(page).getByRole("radio", { name: "Inspect" })).toBeChecked()
   await expect(page.getByRole("tab", { name: "Configuration" })).toHaveAttribute(
@@ -307,7 +308,8 @@ test("inspect is a view of the tab, masked until revealed, and its old address o
   await page.getByRole("button", { name: "Hide", exact: true }).click()
   await expect(page.getByText(/correct-horse-battery/)).toHaveCount(0)
 
-  await page.getByRole("button", { name: /^State/ }).click()
+  await page.getByRole("combobox", { name: "Section" }).click()
+  await page.getByRole("option", { name: "State", exact: true }).click()
   await expect(page.getByText('"running"').first()).toBeVisible()
   // The filter reads what is drawn, so a masked value is not found by searching for it.
   await page.getByLabel("Filter the inspect document").fill("correct-horse")

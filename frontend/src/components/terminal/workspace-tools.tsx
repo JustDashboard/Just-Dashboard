@@ -54,7 +54,7 @@ export function WorkspaceTools({
 }: {
   dir?: string
   tab: ToolsTab
-  onTab: (tab: ToolsTab) => void
+  onTab?: (tab: ToolsTab) => void
   /** How many files git says have changed, for whoever counts them outside the column. */
   onChangedCount?: (count: number) => void
   onOpenInFiles: (path: string) => void
@@ -132,23 +132,25 @@ export function WorkspaceTools({
           fact worth carrying across is the count of changed files, which is
           what decides whether the git half needs a visit. A phone's bar
           carries both stops and that count, so the strip is not drawn there. */}
-      <PaneHeader className="h-10 gap-0 p-0 max-lg:hidden">
-        <TabButton
-          active={tab === "files"}
-          onClick={() => onTab("files")}
-          hint="The files under the shell's working directory"
-        >
-          Files
-        </TabButton>
-        <TabButton
-          active={tab === "git"}
-          onClick={() => onTab("git")}
-          hint="The repository the shell is in — what changed, its branches and pull requests"
-        >
-          Git
-          {changed > 0 && <ChipCount>{changed}</ChipCount>}
-        </TabButton>
-      </PaneHeader>
+      {onTab && (
+        <PaneHeader className="h-10 gap-0 p-0">
+          <TabButton
+            active={tab === "files"}
+            onClick={() => onTab("files")}
+            hint="The files under the shell's working directory"
+          >
+            Files
+          </TabButton>
+          <TabButton
+            active={tab === "git"}
+            onClick={() => onTab("git")}
+            hint="The repository the shell is in — what changed, its branches and pull requests"
+          >
+            Git
+            {changed > 0 && <ChipCount>{changed}</ChipCount>}
+          </TabButton>
+        </PaneHeader>
+      )}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
         {!treeRoot ? (

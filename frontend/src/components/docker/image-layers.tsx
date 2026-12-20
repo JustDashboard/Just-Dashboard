@@ -50,7 +50,7 @@ const size = (n: number) => bytes(n, n >= 1024 * 1024 ? 1 : 0)
  * row stays one line and nothing opens over the list.
  *
  * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
- * gives it the sheet's width and the height under the view strip. On a phone
+ * gives it the space beside the view controls. On a phone
  * it is one pane: the list, and a step opens as a page with the way back.
  */
 export function ImageLayersView({
@@ -159,7 +159,10 @@ export function ImageLayersView({
 
       <div className="flex min-h-0 flex-1">
         <div
-          className={cn("min-h-0 min-w-0 flex-1 overflow-auto", paneShown(!opened))}
+          className={cn(
+            "@container/steps min-h-0 min-w-0 flex-1 overflow-auto",
+            paneShown(!opened, "tool"),
+          )}
           data-slot="image-steps"
         >
           {rows.length === 0 ? (
@@ -175,14 +178,16 @@ export function ImageLayersView({
             aria-label={`Step ${current.step}`}
             data-slot="image-step"
             className={cn(
-              "flex min-h-0 w-full shrink-0 flex-col border-hairline lg:w-[28rem] lg:border-l xl:w-[32rem]",
-              paneShown(opened),
+              "flex min-h-0 w-full shrink-0 flex-col border-hairline @split/tool:w-[min(32rem,45cqw)] @split/tool:border-l",
+              paneShown(opened, "tool"),
             )}
           >
             <StepDetail
               step={current}
               of={steps.length}
-              back={<PaneBack label="Back to the steps" onClick={() => setOpened(false)} />}
+              back={
+                <PaneBack until="tool" label="Back to the steps" onClick={() => setOpened(false)} />
+              }
             />
           </aside>
         )}
@@ -213,9 +218,9 @@ function StepTable({
         <TableRow>
           <TableHead className="w-14 pl-4">Step</TableHead>
           <TableHead>Instruction</TableHead>
-          <TableHead className="w-28 max-md:hidden">Built</TableHead>
+          <TableHead className="w-28 @max-lg/steps:hidden">Built</TableHead>
           <TableHead className="w-24 text-right">Adds</TableHead>
-          <TableHead className="w-16 pr-4 text-right max-sm:hidden">Share</TableHead>
+          <TableHead className="w-16 pr-4 text-right @max-sm/steps:hidden">Share</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -239,7 +244,7 @@ function StepTable({
               </button>
             </TableCell>
             <TableCell
-              className="py-2 text-muted-foreground max-md:hidden"
+              className="py-2 text-muted-foreground @max-lg/steps:hidden"
               title={stamp(step.created)}
             >
               {Date.parse(step.created) > 0 ? relativeTime(step.created) : "—"}
@@ -249,7 +254,7 @@ function StepTable({
             >
               {step.size > 0 ? size(step.size) : "—"}
             </TableCell>
-            <TableCell className="numeric py-2 pr-4 text-right text-muted-foreground max-sm:hidden">
+            <TableCell className="numeric py-2 pr-4 text-right text-muted-foreground @max-sm/steps:hidden">
               {step.share === undefined ? "" : sharePercent(step.share)}
             </TableCell>
           </TableRow>

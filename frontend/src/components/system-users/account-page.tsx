@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { createContext, useContext, useState } from "react"
@@ -183,7 +184,9 @@ function AccountMain({
           />
         }
       >
-        <LoadingRows />
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>
       </AccountFrame>
     )
   }
@@ -352,10 +355,10 @@ function AccountMain({
           </>
         }
       >
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
-          <ViewTabList label={`Views of ${name}`} views={views} value={tab} sticky />
+        <Tabs pageViews value={tab} onValueChange={setTab}>
+          <ViewTabList label={`Views of ${name}`} views={views} value={tab} />
 
-          <TabsContent value="overview" className="pt-6">
+          <TabsContent value="overview">
             <div className="flex min-w-0 flex-col gap-8 pb-6">
               <div className="grid min-w-0 gap-x-10 gap-y-8 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <SignInPanel />
@@ -365,13 +368,11 @@ function AccountMain({
             </div>
           </TabsContent>
 
-          <TabsContent value="settings" forceMount hidden={tab !== "settings"} className="pt-6">
+          <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
             {settingsOpened && <AccountSettings />}
           </TabsContent>
 
-          <TabsContent value="history" className="pt-6">
-            {tab === "history" && <HistoryPanel />}
-          </TabsContent>
+          <TabsContent value="history">{tab === "history" && <HistoryPanel />}</TabsContent>
         </Tabs>
         {removing && <RemoveAccountDialog onClose={() => setRemoving(false)} />}
         {dialog}

@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import Link from "next/link"
@@ -129,7 +130,9 @@ function RunMain({ id }: { id: string }) {
         ) : poll.error ? (
           <ErrorState error={poll.error} onRetry={poll.refresh} retryable />
         ) : (
-          <LoadingRows rows={4} />
+          <PageViewsWaiting>
+            <LoadingRows rows={4} />
+          </PageViewsWaiting>
         )}
       </DetailPage>
     )
@@ -252,24 +255,16 @@ function RunView({
           </>
         }
       >
-        <Tabs value={shown} onValueChange={setTab} className="gap-0">
-          <ViewTabList
-            sticky
-            className="max-xl:static"
-            label={`Views of ${run.name}`}
-            views={views}
-            value={shown}
-          />
-          <TabsContent value="result" className="pt-6">
-            {shown === "result" && <RunResult run={run} />}
-          </TabsContent>
-          <TabsContent value="compare" className="pt-6">
+        <Tabs pageViews value={shown} onValueChange={setTab}>
+          <ViewTabList label={`Views of ${run.name}`} views={views} value={shown} />
+          <TabsContent value="result">{shown === "result" && <RunResult run={run} />}</TabsContent>
+          <TabsContent value="compare">
             {shown === "compare" && <RunComparison run={run} runs={runs} />}
           </TabsContent>
-          <TabsContent value="history" className="pt-6">
+          <TabsContent value="history">
             {shown === "history" && <RunHistory run={run} />}
           </TabsContent>
-          <TabsContent value="details" className="pt-6">
+          <TabsContent value="details">
             {shown === "details" && <RunDetails run={run} />}
           </TabsContent>
         </Tabs>

@@ -70,7 +70,7 @@ type Reading = {
  * an install's outcome was read off the list behind it. A package is a
  * destination with a way back now, the way a service and a process are: its
  * identity line with its state and its one command, then its views as the
- * view strip, named for what the two reads hold. Overview is the
+ * view list, named for what the two reads hold. Overview is the
  * two lists of what it needs and what it gives; Files is what its file list put
  * on the server; Manual its man page; Depends everything it needs, one line
  * each; Log the package manager's own record, narrowed to it. There is no
@@ -504,15 +504,14 @@ function PackageMain({
             onRetry={inventoryPoll.refresh}
           />
         ))}
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
+      <Tabs pageViews value={tab} onValueChange={setTab}>
         <ViewTabList
           label={`Views of ${name}`}
           views={VIEWS.map((view) => ({ ...view, count: counts[view.key] }))}
           value={tab}
-          sticky
         />
 
-        <TabsContent value="overview" className="pt-2">
+        <TabsContent value="overview">
           {detail ? (
             <PackageOverview
               detail={detail}
@@ -530,7 +529,7 @@ function PackageMain({
             sits
           )}
         </TabsContent>
-        <TabsContent value="files" className="pt-6">
+        <TabsContent value="files">
           {tab === "files" &&
             (detail ? (
               <PackageFiles
@@ -544,7 +543,7 @@ function PackageMain({
               <LoadingRows rows={6} />
             ))}
         </TabsContent>
-        <TabsContent value="manual" className="pt-6">
+        <TabsContent value="manual">
           {tab === "manual" &&
             (detail ? (
               <PackageManual
@@ -558,7 +557,7 @@ function PackageMain({
               <LoadingRows rows={6} />
             ))}
         </TabsContent>
-        <TabsContent value="depends" className="pt-6">
+        <TabsContent value="depends">
           {tab === "depends" &&
             (detail ? (
               <PackageDepends
@@ -571,7 +570,7 @@ function PackageMain({
               <LoadingRows rows={6} />
             ))}
         </TabsContent>
-        <TabsContent value="log" className="flex flex-col pt-4">
+        <TabsContent value="log" className="flex flex-col">
           {/* Keyed on the package so another package starts a clean pane. */}
           {tab === "log" && <PackageLogView key={name} product={product} about={name} />}
         </TabsContent>

@@ -377,7 +377,7 @@ export function AppSidebar() {
           )}
           {/* A finger's box in the drawer, pulled back by its own margin so
               the glyph and the row keep the place a 32px control gave them. */}
-          <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:hidden" />
+          <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground xl:hidden" />
         </div>
 
         <SearchButton onOpen={palette.open} />

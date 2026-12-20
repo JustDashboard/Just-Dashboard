@@ -111,7 +111,7 @@ export function DetailPage({
         </div>
         <div
           data-detail-scroll
-          className="flex min-w-0 flex-col gap-8 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1"
+          className="flex min-w-0 flex-col gap-8 xl:[container-type:size] xl:min-h-0 xl:flex-1 xl:[scrollbar-gutter:stable] xl:overflow-y-auto"
         >
           {children}
         </div>

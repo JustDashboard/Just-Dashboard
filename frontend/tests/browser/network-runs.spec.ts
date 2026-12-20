@@ -4,6 +4,8 @@ import type { DiagnosticComparison, DiagnosticRun } from "../../src/lib/network/
 import { admin, json, mockNetwork } from "./network-fixture"
 import { risen } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 const now = "2026-10-08T12:00:00Z"
 function run(id = "baseline", overrides: Partial<DiagnosticRun> = {}): DiagnosticRun {
   return {

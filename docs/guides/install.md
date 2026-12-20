@@ -176,7 +176,11 @@ even if you left it out of your sidebar. The review never imports a stack, conne
 or changes a service. Read-only accounts go straight through the workspace question.
 
 **Settings → Features → My workspace** changes your sidebar, Overview and tabs. On a shorter sidebar
-you can also use **Add features**. **More pages** and **More tabs** reveal secondary views. Search and
+you can also use **Add features**. **More pages** and **More tabs** reveal secondary views.
+On a narrow window, open the sidebar from the top bar. On a page with several views, choose
+one under the resource name or open **View** when space is tight. On Docker detail pages and
+GitHub repositories, **Focus** gives the current tool more room. **Exit focus** brings the list
+back when it fits. Search and
 saved links still open permitted pages. **Account → Workspace** has individual switches for the core
 sections too. Your choices follow your account across browsers.
 

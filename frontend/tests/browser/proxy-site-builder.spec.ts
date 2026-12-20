@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
 import { certbotJob } from "./fixtures/proxy/certs"
 import {
@@ -1283,11 +1284,11 @@ test("leaving a site's Settings with unsaved changes asks first, and only then",
   const sheet = await openApp(page)
   const ask = page.getByRole("dialog", { name: "Discard changes?" })
   // Nothing changed: another view of the site just opens.
-  await page.getByRole("tab", { name: "Overview" }).click()
+  await choosePageView(page, "Overview")
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com$/)
   await expect(ask).toHaveCount(0)
 
-  await page.getByRole("tab", { name: "Settings" }).click()
+  await choosePageView(page, "Settings")
   await sheet.getByLabel("Send it to").fill("http://127.0.0.1:4000")
   await expect(unsaved(page)).toContainText("1 unsaved change")
   // Another part of Settings is still the form, and does not ask.
@@ -1295,7 +1296,7 @@ test("leaving a site's Settings with unsaved changes asks first, and only then",
   await expect(ask).toHaveCount(0)
   await part(page, "General")
 
-  await page.getByRole("tab", { name: "Overview" }).click()
+  await choosePageView(page, "Overview")
   await expect(ask).toContainText("What you changed in app.example.com is not saved.")
   await ask.getByRole("button", { name: "Keep editing" }).click()
   await expect(ask).toBeHidden()
@@ -1441,7 +1442,7 @@ test("reloading from disk takes the other change and drops the draft", async ({ 
   await expect(sheet.getByLabel("Send it to")).toHaveValue("http://127.0.0.1:5000")
   await expect(unsaved(page)).toHaveCount(0)
   // Nothing left to lose, so leaving does not ask.
-  await page.getByRole("tab", { name: "Overview" }).click()
+  await choosePageView(page, "Overview")
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com$/)
   await expect(page.getByRole("dialog")).toHaveCount(0)
 })

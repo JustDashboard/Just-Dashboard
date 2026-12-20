@@ -20,8 +20,8 @@ import { showcaseFleet } from "./deploy-fixture"
  * never created, in a checkout with uncommitted changes.
  *
  * The Overview's tests read the services, the readings, the ways in and
- * Recent; the views after it have their own. The services are a table from
- * 1280px, and the tests that read it ask for a window wider than that.
+ * Recent; the views after it have their own. The services need 1024px of
+ * content width for a table, after both navigation columns have taken their space.
  */
 
 test("opens on the stack's identity line and says what is failing", async ({ page }) => {
@@ -448,19 +448,25 @@ test("on a phone every service's row is one height, however many figures it has"
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
 })
 
-test("at 1440 the services are a table drawn across, every name whole", async ({ page }) => {
+test("service names fit as the list becomes a table beside the view menu", async ({ page }) => {
   await mockStackDetail(page)
-  // With no rail beside it (0.9.22) a 1440 window leaves the table its column.
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/stacks/shop")
 
-  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(6)
-  for (const name of ["api", "cache", "db", "web", "worker"]) {
-    const button = page
-      .locator(`tr[data-workspace-item='${name}']`)
-      .getByRole("button", { name, exact: true })
-    const fits = await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
-    expect(fits, name).toBe(true)
+  const services = page.getByRole("region", { name: "Services" })
+  for (const [width, tag] of [
+    [1440, "li"],
+    [1680, "tr"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(services.locator(`${tag}[data-workspace-item]`)).toHaveCount(6)
+    for (const name of ["api", "cache", "db", "web", "worker"]) {
+      const button = services
+        .locator(`${tag}[data-workspace-item='${name}']`)
+        .getByRole("button", { name, exact: true })
+      const fits = await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+      expect(fits, name).toBe(true)
+    }
   }
 })
 
@@ -516,7 +522,7 @@ test("a stack with nothing running has no Resources: the services say it", async
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/stacks/shop")
 
-  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(6)
+  await expect(page.locator("[data-workspace-item]")).toHaveCount(6)
   await expect(page.getByRole("region", { name: "Ports" })).toBeVisible()
   await expect(page.getByTestId("stack-readings")).toHaveCount(0)
   await expect(page.getByText("Nothing running")).toHaveCount(0)
@@ -545,7 +551,7 @@ test("a scaled service is one service on the identity line and one source in Log
   await page.goto("/docker/stacks/shop")
 
   // Two rows for web, and still four of the six services running, not five.
-  await expect(page.locator("tr[data-workspace-item='web #2']")).toBeVisible()
+  await expect(page.locator("[data-workspace-item='web #2']")).toBeVisible()
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText("4 of 6 running")).toBeVisible()
 
@@ -600,7 +606,7 @@ test("with no compose file to read, a scaled service is still one service on the
   await page.goto("/docker/stacks/shop")
 
   const identity = page.locator("[data-slot='host-identity']")
-  await expect(page.locator("tr[data-workspace-item]")).toHaveCount(3)
+  await expect(page.locator("[data-workspace-item]")).toHaveCount(3)
   await expect(identity.getByText("1 of 2 running")).toBeVisible()
   // The verdict counts services too.
   await expect(identity.getByText("1 of 2 stopped")).toBeVisible()
@@ -766,10 +772,7 @@ test("a stack whose compose file does not parse says so, and opens the file", as
   const empty = page.locator("[data-slot=empty-state]")
   await expect(empty.getByText("The compose file does not parse.")).toBeVisible()
   await empty.getByRole("button", { name: "Open" }).click()
-  await expect(page.getByRole("tab", { name: "Compose", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  )
+  await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Compose")
   // Compose's own words are the page's one notice over the views.
   await expect(page.getByText("services.web.ports must be a list")).toBeVisible()
 })
@@ -830,7 +833,11 @@ test("Files is the file manager held inside the stack's directory", async ({ pag
   await read("nginx").click()
   await expect(entry("/srv/shop/nginx/default.conf")).toBeVisible()
   await expect(read("nginx")).toHaveAttribute("aria-current", "location")
-  await expect(page.getByLabel("Location")).toContainText(/shop.*nginx/)
+  await page.getByRole("button", { name: "Show the details" }).click()
+  const details = page.getByRole("dialog", { name: "Details" })
+  await expect(details.getByRole("navigation", { name: "Location" })).toContainText(/shop.*nginx/)
+  await page.keyboard.press("Escape")
+  await expect(details).toBeHidden()
   await entry("/srv/shop/nginx/default.conf").locator("[data-file-name]").focus()
   await page.keyboard.press("Alt+ArrowUp")
   await expect(entry("/srv/shop/nginx")).toBeVisible()
@@ -1165,7 +1172,7 @@ test("Logs takes the window under the views", async ({ page }) => {
   expect(Math.round(box.y + box.height)).toBe(Math.round(panel.y + panel.height))
   // The page leaves no padding under a workbench: its foot is the sheet's.
   const sheet = (await page.locator("[data-slot=page]").boundingBox())!
-  expect(Math.round(box.width)).toBe(Math.round(sheet.width))
+  expect(box.width).toBe(sheet.width - 2 * 32 - 176 - 24)
   expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
   expect(
     await page.evaluate(() => {
@@ -1589,15 +1596,15 @@ test("a finished job is counted under a Finished chip, as its row says it", asyn
   await expect(page.locator("tr[data-workspace-item='migrate']")).toContainText("Finished")
 })
 
-test("beside the sidebar the services' count stays on the title's line when the chips run long", async ({
+test("on a tablet the services' count stays on the title's line when the chips run long", async ({
   page,
 }) => {
-  // Four states' chips filled the head at 820px with the sidebar open, and
-  // the count went down to a line of its own, a lone number under the title.
+  // At tablet widths the global sidebar is in a drawer and the page uses a picker.
   await mockStackDetail(page, withFinishedJob())
   await page.setViewportSize({ width: 820, height: 1180 })
   await page.goto("/docker/stacks/shop")
-  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
+  await expect(page.locator("[data-slot=page-view-picker]")).toBeVisible()
 
   const head = page.getByRole("region", { name: "Services" }).locator("[data-slot=panel-header]")
   await expect(head.getByRole("group", { name: "State" }).getByRole("button")).toHaveCount(4)

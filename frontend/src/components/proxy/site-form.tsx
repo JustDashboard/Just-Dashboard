@@ -157,7 +157,7 @@ export type LeaveGuard = (proceed: () => void) => void
 
 /**
  * An existing site's Settings, as a view of its page: the form's parts in
- * one centred column, the part on screen named in the address, and the saves
+ * one column, the part on screen named in the address, and the saves
  * on one floating bar.
  */
 export function SiteSettings({
@@ -1732,7 +1732,7 @@ function SiteFormBody({
             : undefined
     return (
       <PageLayout.Provider value>
-        <div data-slot="site-settings" className="mx-auto w-full max-w-3xl min-w-0 space-y-6 pb-24">
+        <div data-slot="site-settings" className="w-full max-w-3xl min-w-0 space-y-6 pb-24">
           <SettingsParts
             name={name}
             view={view}

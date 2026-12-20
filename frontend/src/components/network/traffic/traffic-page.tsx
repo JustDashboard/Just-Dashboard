@@ -89,16 +89,15 @@ export function TrafficPage() {
     >
       <Page rise>
         <PageContext title="Traffic" />
-        {/* The strip's hairline is the identity line's: one rule under the
-          header, as a process's page and a project's have. */}
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
-          <TrafficIdentity
-            className="border-b-0 pb-3"
-            live={live}
-            links={links.data}
-            linksError={links.error}
-            recording={containers.data?.recording}
-          />
+
+        <TrafficIdentity
+          className="border-b-0 pb-0"
+          live={live}
+          links={links.data}
+          linksError={links.error}
+          recording={containers.data?.recording}
+        />
+        <Tabs pageViews value={tab} onValueChange={setTab}>
           <ViewTabList
             label="Views of the traffic"
             views={TRAFFIC_TABS.map((view) => ({ key: view.key, label: view.label }))}
@@ -142,7 +141,7 @@ function View({
   children: React.ReactNode
 }) {
   return (
-    <TabsContent value={tab} className="min-w-0 pt-6">
+    <TabsContent value={tab} className="min-w-0">
       {shown === tab && children}
     </TabsContent>
   )

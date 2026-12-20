@@ -1,8 +1,11 @@
+import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, type Mutation } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
 import type { EgressGroup, EgressView } from "../../src/lib/network/egress"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * Egress groups against a mocked API: the list as one card a group, and a
@@ -305,7 +308,7 @@ async function openGroup(
     path: `/network/egress/${encodeURIComponent(name)}${query}`,
   })
   await expect(header(page)).toContainText(name)
-  await expect(page.getByRole("tablist", { name: `Views of ${name}` })).toBeVisible()
+  await expect(page.locator("[data-slot=page-view-controls]")).toBeVisible()
 }
 
 const header = (page: Page) => page.locator('[data-slot="egress-group-header"]')
@@ -1007,8 +1010,12 @@ test.describe("a group's page", () => {
     const items = await menu(page)
     await expect(items.getByRole("menuitem", { name: "Disable", exact: true })).toBeVisible()
     await page.keyboard.press("Escape")
+    // The actions menu hands focus back as it closes. Opening the view picker
+    // before that handoff lets the returning focus dismiss it.
+    await expect(page.getByRole("button", { name: "Group actions" })).toBeFocused()
     for (const tab of ["Decisions", "Simulation"]) {
-      await page.getByRole("tab", { name: new RegExp(tab) }).click()
+      await choosePageView(page, new RegExp(tab))
+      await expect(page.getByRole("button", { name: `View: ${tab}` })).toBeFocused()
       expect(await sideways(page)).toBeLessThanOrEqual(1)
     }
   })

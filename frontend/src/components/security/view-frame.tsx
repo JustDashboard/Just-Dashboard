@@ -1,5 +1,7 @@
 "use client"
 
+import { useContext } from "react"
+import { PageViewContext } from "@/components/page-views"
 import { cn } from "@/lib/utils"
 import { LoadingRows } from "@/components/loading"
 import { Pane } from "@/components/panel"
@@ -9,13 +11,9 @@ import { TabsContent } from "@/components/ui/tabs"
 /** The page's gutter: 20px on a phone, 32px from `md`. */
 export const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
 
-/** The one column the head, the strip and every view stand in. */
+/** The compact pairs and the package inventory share the standard page width. */
 export const COLUMN = "mx-auto w-full max-w-[1440px]"
 
-/**
- * The identity line's own rule and room under it go: the strip's hairline is
- * the one line under the head, as wide as everything under it.
- */
 export const HEAD_LINE = "border-b-0 pb-0"
 
 /**
@@ -53,31 +51,29 @@ export const VIEW_SCROLL =
  */
 const BAND = "w-full shrink-0 md:overflow-hidden md:[scrollbar-gutter:stable]"
 
-/**
- * The frame of a Security page with views (SSH, Intrusion, a jail, Logins):
- * the head, the strip of views, and the open view, all on one column with
- * one gutter, so a view changes what is in the column and never where its
- * edges are.
- *
- * Until 13 Dec 2026 each page wrote this by hand, and a page's three views
- * were three layouts: the Overview on a 1440px column, Settings on a 768px
- * one centred inside it, and the Log on the sheet's edges, with the head and
- * the strip each drawing its own hairline at its own width. The operator,
- * switching between them: "the tabs its 3 totaly diff layouts sizes margins
- * like whyyyyyyyy". A log is a framed pane in the column now, held to the
- * window's height; settings start at the column's left edge with their
- * sections indexed beside them (`ssh-settings.tsx`).
- */
+/** Leave the same reading width beside the 176px list and its 24px gap. */
+const WIDE = "mx-auto w-full max-w-[1640px]"
+
 export function ViewHead({
+  pageViews,
   className,
   children,
 }: {
+  pageViews?: boolean
   className?: string
   children: React.ReactNode
 }) {
   return (
-    <div className={cn(BAND, "pb-1")}>
-      <div className={cn(COLUMN, GUTTER, "flex min-w-0 flex-col gap-4 pt-5 md:pt-6", className)}>
+    <div className={cn(BAND, pageViews && WIDE, "pb-1")}>
+      <div
+        className={cn(
+          !pageViews && COLUMN,
+          GUTTER,
+          "flex min-w-0 flex-col gap-4",
+          pageViews ? "pt-6" : "pt-5 md:pt-6",
+          className,
+        )}
+      >
         {children}
       </div>
     </div>
@@ -105,18 +101,18 @@ export function ViewStrip<T extends string>({
 }
 
 /**
- * The strip's place while the views are still being read: its box and its
- * hairline, so the strip lands where it already stands.
+ * Keep the picker or list beside the panel that owns the scroll. The top gap
+ * accounts for the 4px of room the head already holds for its focus rings.
  */
-export function ViewStripWaiting() {
+export function ViewBody({ children }: { children: React.ReactNode }) {
   return (
-    <div aria-hidden className={cn(BAND, STRIP_TOP)}>
-      <div className={cn(COLUMN, GUTTER)}>
-        <div className="box-content h-10 border-b border-hairline" />
-      </div>
-    </div>
+    <div className={cn(WIDE, GUTTER, "mt-5 flex min-h-0 min-w-0 flex-1 flex-col")}>{children}</div>
   )
 }
+
+// Let focus rings and a reserved scrollbar use the outer page gutter. The
+// content itself still starts at the edge shared by each of the views.
+const PANEL_INSET = "-mr-(--page-inset) -ml-2 pr-(--page-inset) pl-2"
 
 /** The room every view keeps between the strip and its first block. */
 const VIEW_TOP = "pt-6 md:pt-8"
@@ -137,9 +133,24 @@ export function ReadingView({
   className?: string
   children: React.ReactNode
 }) {
+  const page = useContext(PageViewContext)
   return (
-    <TabsContent value={value} className={cn(VIEW_SCROLL, open && "animate-rise")}>
-      <div className={cn(COLUMN, GUTTER, VIEW_TOP, "flex min-w-0 flex-col gap-8 pb-10", className)}>
+    <TabsContent
+      value={value}
+      className={cn(
+        VIEW_SCROLL,
+        page && PANEL_INSET,
+        "has-[[data-slot=settings-index]]:scroll-pt-10",
+        open && "animate-rise",
+      )}
+    >
+      <div
+        className={cn(
+          !page && [COLUMN, GUTTER, VIEW_TOP],
+          "flex min-w-0 flex-col gap-8 pb-10",
+          className,
+        )}
+      >
         {children}
       </div>
     </TabsContent>
@@ -155,20 +166,28 @@ export function ReadingView({
  * it, written out, so above it the lines still scroll inside the pane.
  *
  * On a phone the pane's sides go, as a framed panel's do, so its lines have
- * the screen's whole width, and so do its top and the room over it: the
- * strip's hairline is the pane's top edge, where two rules 24px apart stood.
- * A view with no pane yet (a read that failed) keeps the room.
+ * the screen's whole width. Compact pairs keep their existing strip, while
+ * pages with more views leave the picker above the pane.
  */
 export function WorkbenchView({ value, children }: { value: string; children: React.ReactNode }) {
+  const page = useContext(PageViewContext)
   return (
-    <TabsContent value={value} className={cn(VIEW_SCROLL, "flex flex-col")}>
+    <TabsContent
+      value={value}
+      className={cn(
+        VIEW_SCROLL,
+        "flex flex-col",
+        page && [PANEL_INSET, "max-sm:-ml-(--page-inset) max-sm:px-0"],
+      )}
+    >
       <div
         data-slot="workbench-view"
         className={cn(
-          COLUMN,
-          GUTTER,
-          VIEW_TOP,
-          "flex min-h-[calc(20rem+2.75rem)] flex-1 flex-col pb-5 md:min-h-[calc(20rem+4rem)] md:pb-8",
+          !page && [COLUMN, GUTTER, VIEW_TOP],
+          "flex flex-1 flex-col pb-5 md:pb-8",
+          page
+            ? "min-h-[calc(20rem+1.25rem)] md:min-h-[calc(20rem+2rem)]"
+            : "min-h-[calc(20rem+2.75rem)] md:min-h-[calc(20rem+4rem)]",
           "max-sm:min-h-80 max-sm:px-0 max-sm:pb-0 max-sm:has-[[data-slot=pane]]:pt-0 max-sm:[&_[data-slot=pane]]:rounded-none max-sm:[&_[data-slot=pane]]:border-0",
         )}
       >

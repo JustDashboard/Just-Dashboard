@@ -44,11 +44,9 @@ import { Switch } from "@/components/ui/switch"
 /**
  * The SSH page's Settings view: sshd's directives in four short groups
  * (Authentication, Access, Sessions, Forwarding) at the fields' width from
- * the page's left edge, the sections listed beside them from `lg`
- * (`SettingsIndex`), the connect snippet under them, and the product's one
- * save bar at the form's own foot. It stood centred in a 768px column under a
- * 1440px head until 13 Dec 2026, so the view's left edge jumped as the strip
- * was pressed. Changes are staged in a draft the page holds above its views,
+ * the view's left edge. A section menu follows the reader, and the save
+ * bar stays at the foot of the same column.
+ * Changes are staged in a draft the page holds above its views,
  * so switching to the Overview and back keeps them; Save opens the review
  * (`ssh-review.tsx`).
  *
@@ -170,13 +168,9 @@ export function SSHSettings({
   ]
 
   return (
-    <div className="grid min-w-0 items-start gap-10 lg:grid-cols-[12rem_minmax(0,48rem)] xl:gap-16">
+    <div className="w-full max-w-3xl min-w-0 space-y-4">
       <SettingsIndex label="Sections of sshd's settings" sections={indexed} noun="directive" />
-      {/* In the second track whether or not the index is drawn: alone, the
-          column was placed in the index's 12rem. The save bar is the column's
-          own (`inline`), held at its foot under the fields it saves; centred
-          on the whole content area, it stood right of a form at the left edge. */}
-      <SettingsColumn sectioned={false} className="mx-0 lg:col-start-2">
+      <SettingsColumn sectioned={false} className="mx-0">
         <SaveBarProvider inline>
           {count.known && count.accounts === 0 && (
             <Notice tone="warning" icon={Key} title="No account holds an SSH key">

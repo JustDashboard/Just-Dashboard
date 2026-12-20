@@ -76,8 +76,8 @@ export function RepoCommitsWorkbench() {
           flush
           aria-label="Branches"
           className={cn(
-            "relative max-lg:flex-1 lg:w-(--side) lg:shrink-0 lg:border-r lg:border-hairline",
-            paneShown(shown === "branches"),
+            "relative @max-split/tool:flex-1 @split/tool:w-(--side) @split/tool:shrink-0 @split/tool:border-r @split/tool:border-hairline",
+            paneShown(shown === "branches", "tool"),
           )}
           style={{ "--side": `${side}px` } as React.CSSProperties}
         >
@@ -90,18 +90,19 @@ export function RepoCommitsWorkbench() {
             max={most}
             onChange={resize}
             onReset={resetWidth}
-            className="absolute inset-y-0 -right-1 z-sticky"
+            className="absolute inset-y-0 -right-1 z-sticky lg:hidden @split/tool:block"
           />
         </Pane>
         <Pane
           flush
           aria-label="Commits"
-          className={cn("min-w-0 flex-1", paneShown(shown === "commits"))}
+          className={cn("min-w-0 flex-1", paneShown(shown === "commits", "tool"))}
         >
           <CommitsPane key={branch} branch={branch} onDefault={() => pick(repo.defaultBranch)} />
         </Pane>
       </div>
       <PaneBar
+        until="tool"
         label="Commits"
         stops={[
           { key: "branches", label: "Branches", icon: <GitBranch /> },

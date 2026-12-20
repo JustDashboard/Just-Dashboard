@@ -15,7 +15,12 @@ Routes: `/databases`, `/databases/map`, `/databases/new`, `/databases/[id]` (+ `
 Every page under `/databases/[id]` opens on the database's header, as a project's pages open on the
 project's (`shell/database-header.tsx`, drawn by `shell/database-shell.tsx`): the engine's mark, the
 name as the switcher, whether it answers, one line of facts, *Open data* as its one command, Connect
-and the verb menu. The exceptions are decided in one place (`shell/header-rule.ts`): Data, Query,
+and the verb menu. On a phone the commands share the name's row. From `sm` up they sit
+below the facts when the header has less than 42rem of space and at the end of the header
+otherwise. At a 768px window the sidebar is in a drawer, leaving room for the commands at
+the end (`database-shell.spec.ts`).
+
+The exceptions are decided in one place (`shell/header-rule.ts`): Data, Query,
 Schema and the Diagram carry that line as their own frame's head, and the page of one item (a
 statement, a table, a session, an account) keeps a one-line strip over the item's own identity line:
 a smaller copy of the header in its order (state beside the name, the Open command, Connect and the
@@ -201,10 +206,22 @@ lists them in; the id alone (History's links) is that id's statement, its rows s
 several. The addresses that
 opened the sheets these were (`?statement=`, `?object=`, `?session=`) are sent on to the pages. No
 list of Performance draws a bar per row: a share is a figure in its own column, and what a view's
-footnote said is a fact on its title line (`ops/performance-words.tsx`);
-`tests/browser/database-performance.spec.ts`.
+footnote said is a fact on its title line (`ops/performance-words.tsx`).
 
-Data, Query, Schema and Diagram are four workbenches under one head
+The Tables view fits columns to its available width (`ops/performance-storage.ts`). With the
+sidebar in a drawer, a 1152px window gives the table more room than a 1280px window with
+the sidebar open. Below 560px of table space each table becomes a list item.
+`tests/browser/database-performance.spec.ts` checks the column order, the maintenance menu
+and the “never analysed” label when its column disappears.
+
+Data, Query, Schema and Diagram use the full width and height of the sheet. `SectionFrame`
+(`components/database/kit/section.tsx`) gives the workbenches in `HEADED` (`shell/header-rule.ts`)
+`Page fill="workspace"`, so a wide editor, grid or diagram can use the space beyond the 1440px
+reading measure. Database Assistant and Logs keep the database header and its gutters.
+`tests/browser/database-shell.spec.ts` checks the workbenches at 1920px, including Redis Data
+and MongoDB Query.
+
+The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,
 `RailFind`, `RailGroupHead`, `RailRow`, `RailSkeleton`, `RailNoMatch`), one side column
 (`WorkbenchSide`, 256px opening width on every workbench), one open-object strip (`ObjectHead`),

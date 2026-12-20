@@ -1,7 +1,10 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { legacySpec, sitePreview, siteSpec } from "./fixtures/proxy/siteform"
 import { json, mockProxy, user, vhosts } from "./proxy-fixtures"
 import { risen } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * A site's own page: its views in the address, the line it opens on, the
@@ -115,7 +118,7 @@ test("under forced colours the chosen tab and log view are the system's selectio
     expect(on.ring).toBe("rgba(0, 0, 0, 0)")
   }
 
-  // Focus on the chosen tab is a ring in the gap round the face, 2px clear of it.
+  // The list draws keyboard focus inside its rows so the scroller cannot clip the ring.
   const logs = views.getByRole("tab", { name: "Logs" })
   await logs.focus()
   await page.keyboard.press("Tab")
@@ -124,7 +127,7 @@ test("under forced colours the chosen tab and log view are the system's selectio
   const focused = await paint(logs)
   expect(focused.ring).not.toBe("rgba(0, 0, 0, 0)")
   expect(focused.offset).toBe("-2px")
-  expect(focused.gap).toBe("4px")
+  expect(focused.gap).toBe("0px")
 })
 
 test("the line a site opens on carries its state, one command and the rest in a menu", async ({
@@ -208,7 +211,7 @@ test("a site keeps the full page and returns to the filtered list", async ({ pag
   await page.goto("/proxy/sites")
   await page.getByLabel("Search sites").fill("app.example.com")
   await page.locator('main a[href="/proxy/sites/app.example.com"]').first().click()
-  await page.getByRole("tab", { name: "Logs", exact: true }).click()
+  await choosePageView(page, "Logs", true)
   await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=logs$/)
   await expect(page.getByRole("navigation", { name: "Sites", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^(Previous|Next) site$/ })).toHaveCount(0)

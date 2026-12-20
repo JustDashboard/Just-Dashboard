@@ -231,7 +231,7 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
   return (
     <>
       <div className="flex min-h-0 flex-1">
-        <Pane flush className={cn("flex-1", paneShown(shown === "spec"))}>
+        <Pane flush className={cn("flex-1", paneShown(shown === "spec", "tool"))}>
           <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-4 py-1.5">
             <span id="spec-title" className="text-body font-medium">
               Specification
@@ -268,14 +268,15 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
         <Pane
           flush
           className={cn(
-            "max-lg:flex-1 lg:w-[26rem] lg:shrink-0 lg:border-l lg:border-hairline",
-            paneShown(shown === "review"),
+            "@max-split/tool:flex-1 @split/tool:w-[min(26rem,45cqw)] @split/tool:shrink-0 @split/tool:border-l @split/tool:border-hairline",
+            paneShown(shown === "review", "tool"),
           )}
         >
           <Review editor={editor} />
         </Pane>
       </div>
       <PaneBar
+        until="tool"
         label="Edit"
         stops={[
           { key: "spec", label: "Specification", icon: <CodeBracket /> },

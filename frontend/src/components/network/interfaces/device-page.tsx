@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { useCallback } from "react"
 import Link from "next/link"
@@ -22,9 +23,6 @@ import { DeviceSettings } from "./device-settings"
 import { DeviceTraffic } from "./device-traffic"
 import { useDevices } from "./use-devices"
 import { decodeSegment } from "@/lib/route-params"
-
-// One inset under the strip on every Network detail page.
-const VIEW_PANE = "pt-6"
 
 const LABEL: Record<DeviceTab, string> = {
   traffic: "Traffic",
@@ -94,7 +92,9 @@ export function DevicePage() {
         links.error ? (
           <ErrorState error={links.error} onRetry={links.refresh} />
         ) : (
-          <LoadingRows />
+          <PageViewsWaiting>
+            <LoadingRows />
+          </PageViewsWaiting>
         )
       ) : !link ? (
         <EmptyState
@@ -128,7 +128,7 @@ export function DevicePage() {
   )
 }
 
-/** The strip of a device's views and the one on screen. */
+/** The list of a device's views and the one on screen. */
 function DeviceViews({
   link,
   links,
@@ -156,18 +156,15 @@ function DeviceViews({
     ports: links.filter((l) => l.master === link.name).length,
     history: history.changes?.length,
   }
-  const pane = VIEW_PANE
   return (
-    <Tabs value={shown} onValueChange={setTab} className="gap-0">
+    <Tabs pageViews value={shown} onValueChange={setTab}>
       <ViewTabList
         label={`Views of ${link.name}`}
         views={views.map((view) => ({ key: view, label: LABEL[view], count: counts[view] }))}
         value={shown}
-        sticky
-        className="max-xl:static"
       />
 
-      <TabsContent value="traffic" className={pane}>
+      <TabsContent value="traffic">
         {shown === "traffic" && (
           <DeviceTraffic
             link={link}
@@ -178,16 +175,16 @@ function DeviceViews({
           />
         )}
       </TabsContent>
-      <TabsContent value="addresses" className={pane}>
+      <TabsContent value="addresses">
         {shown === "addresses" && <DeviceAddresses link={link} onChanged={onChanged} />}
       </TabsContent>
-      <TabsContent value="ports" className={pane}>
+      <TabsContent value="ports">
         {shown === "ports" && <DevicePorts link={link} links={links} />}
       </TabsContent>
-      <TabsContent value="settings" className={pane}>
+      <TabsContent value="settings">
         {shown === "settings" && <DeviceSettings link={link} links={links} onChanged={onChanged} />}
       </TabsContent>
-      <TabsContent value="history" className={pane}>
+      <TabsContent value="history">
         {shown === "history" && <DeviceHistory name={link.name} history={history} />}
       </TabsContent>
     </Tabs>

@@ -87,7 +87,7 @@ const MERGING: Toggle[] = [
 ]
 
 /**
- * The repository's settings as a form you read (D8): one centred column,
+ * The repository's settings as a form you read (D8): one narrow column,
  * one floating save bar that sends only what changed. Only the settings
  * GitHub stated are drawn; it states the merging ones only to people who
  * may change them. Without the right to change them, every value is still
@@ -111,7 +111,7 @@ export function RepoSettings({
   const { repo } = useRepo()
   return (
     <SaveBarProvider>
-      <SettingsColumn>
+      <SettingsColumn className="mx-0">
         {/* Keyed on what GitHub said, so a save that lands starts a fresh draft. */}
         <SettingsForm
           key={JSON.stringify(draftOf(repo))}

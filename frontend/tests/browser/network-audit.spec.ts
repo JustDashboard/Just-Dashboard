@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, vpn, type Mutation } from "./network-fixture"
 import { dnsViewManaged, overrides as dnsOverrides, mockNetworkWrites } from "./network-dns-fixture"
@@ -42,7 +43,7 @@ test("read-only accounts see network state and cannot submit mutations", async (
   await loaded(page)
   for (const command of ["Add route", "Add rule"])
     await expect(page.getByRole("button", { name: command, exact: true })).toHaveCount(0)
-  await page.getByRole("tab", { name: "Forwarding" }).click()
+  await choosePageView(page, "Forwarding")
   await expect(page.getByText("IPv4 forwarding", { exact: true })).toBeVisible()
   await expect(page.getByRole("switch")).toHaveCount(0)
   await page.goto("/network/traffic?tab=shaping")
@@ -327,7 +328,7 @@ test("failed interface address writes retain the user's draft", async ({ page })
   )
   await page.goto("/network/interfaces")
   await page.getByRole("link", { name: "Open jd-lab" }).click()
-  await page.getByRole("tab", { name: "Addresses" }).click()
+  await choosePageView(page, "Addresses")
   const device = page.locator("[data-slot=page]")
   await device.getByLabel("Address in CIDR form").fill("192.168.50.2/24")
   await device.getByRole("button", { name: "Add", exact: true }).click()

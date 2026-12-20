@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { External, Slash, Warning } from "@/components/icons"
@@ -133,7 +134,16 @@ export default function HubLinkPage() {
         title="Hub"
         error={hub.error}
         skeleton={
-          <IdentityHeader loading logo={<HubTile />} state menu={verbs ? false : undefined} />
+          <>
+            <IdentityHeader
+              loading
+              logo={<HubTile />}
+              state
+              menu={verbs ? false : undefined}
+              className={auth?.hub?.linked ? "border-b-0 pb-0" : undefined}
+            />
+            {auth?.hub?.linked && <PageViewsWaiting />}
+          </>
         }
       />
     )
@@ -166,6 +176,7 @@ export default function HubLinkPage() {
       <PageContext title="Hub" />
 
       <IdentityHeader
+        className={linked ? "border-b-0 pb-0" : undefined}
         logo={<HubTile />}
         title={
           // Only a hub this server is connected to, or asking to be, is a destination; an idle
@@ -256,7 +267,13 @@ export default function HubLinkPage() {
           )}
           <div className="flex min-w-0 flex-col divide-y divide-hairline">
             {linked ? (
-              <ViewTabs label="Hub settings" views={views} value={view} onValueChange={choose}>
+              <ViewTabs
+                pageViews
+                label="Hub settings"
+                views={views}
+                value={view}
+                onValueChange={choose}
+              >
                 <TabsContent value="activity" className={PANES}>
                   {link && (
                     <HubActivity
@@ -394,7 +411,7 @@ export default function HubLinkPage() {
 
 /** Each section stands alone under a hairline, at the deploy settings pages' rhythm. */
 const PANES = "min-w-0 divide-y divide-hairline"
-const BLOCK = "py-8 first:pt-4 last:pb-2"
+const BLOCK = "py-8 first:pt-0 last:pb-2"
 
 /**
  * The identity line's facts: what the link is, never its state, which the line's far end says

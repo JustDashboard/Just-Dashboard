@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
@@ -42,7 +43,7 @@ type Frame = Omit<React.ComponentProps<typeof DetailPage>, "identity" | "childre
  * a chart and the lifecycle in a drawer's width, opened by a small "History"
  * button, with no address to send anybody. A tunnel is a destination with a
  * way back now, on the shape a process and a unit have (`procs/service-page`):
- * the line it opens on with its verbs, its views as the view strip
+ * the line it opens on with its verbs, its views as the view list
  * (`?tab=`).
  *
  * - **Overview**: every peer, as devices and sites, whether its clients' internet
@@ -111,7 +112,9 @@ export function TunnelPage() {
         {vpn.error ? (
           <ErrorState error={vpn.error} onRetry={vpn.refresh} retryable />
         ) : (
-          <TunnelPeersWaiting whole />
+          <PageViewsWaiting>
+            <TunnelPeersWaiting whole />
+          </PageViewsWaiting>
         )}
       </DetailPage>
     )
@@ -147,22 +150,6 @@ export function TunnelPage() {
 }
 
 type View = TabView<TunnelTab>
-
-/** The strip of a tunnel's views, directly under its line. */
-function ViewStrip({ name, views, shown }: { name: string; views: View[]; shown: string }) {
-  return (
-    <ViewTabList
-      label={`Views of ${name}`}
-      views={views}
-      value={shown}
-      sticky
-      className="max-xl:static"
-    />
-  )
-}
-
-// One inset under the strip on every Network detail page.
-const VIEW = "pt-6"
 
 function LiveTunnel({
   frame,
@@ -217,16 +204,16 @@ function LiveTunnel({
         </>
       }
     >
-      <Tabs value={shown} onValueChange={(next) => setTab(next, "overview")} className="gap-0">
-        <ViewStrip name={tunnel.name} views={views} shown={shown} />
-        <TabsContent value="overview" className={VIEW}>
+      <Tabs pageViews value={shown} onValueChange={(next) => setTab(next, "overview")}>
+        <ViewTabList label={`Views of ${tunnel.name}`} views={views} value={shown} />
+        <TabsContent value="overview">
           <div className="flex min-w-0 flex-col gap-8">
             <TunnelPeers tunnel={tunnel} onPeer={openPeer} />
             <TunnelExit tunnel={tunnel} control={control} />
             <TunnelEndpoint tunnel={tunnel} />
           </div>
         </TabsContent>
-        <TabsContent value="traffic" className={VIEW}>
+        <TabsContent value="traffic">
           {shown === "traffic" && (
             <TunnelTraffic
               name={tunnel.name}
@@ -238,7 +225,7 @@ function LiveTunnel({
             />
           )}
         </TabsContent>
-        <TabsContent value="history" className={VIEW}>
+        <TabsContent value="history">
           {shown === "history" && <TunnelHistory name={tunnel.name} history={history} />}
         </TabsContent>
       </Tabs>
@@ -353,11 +340,17 @@ function RemovedTunnel({
       }
     >
       <Tabs value={shown} onValueChange={(next) => setTab(next, "history")} className="gap-0">
-        <ViewStrip name={name} views={views} shown={shown} />
-        <TabsContent value="history" className={VIEW}>
+        <ViewTabList
+          label={`Views of ${name}`}
+          views={views}
+          value={shown}
+          sticky
+          className="max-xl:static"
+        />
+        <TabsContent value="history" className="pt-6">
           {shown === "history" && <TunnelHistory name={name} history={history} />}
         </TabsContent>
-        <TabsContent value="traffic" className={VIEW}>
+        <TabsContent value="traffic" className="pt-6">
           {shown === "traffic" && (
             <TunnelTraffic name={name} history={history} span={span} onSpan={setSpan} />
           )}

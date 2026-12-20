@@ -14,6 +14,8 @@ import {
   type Mutation,
 } from "./security-logins-fixture"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Logins page against a mocked API: the line, then three views in the
  * address (Sessions, History, Failed attempts) with no picture; each table
@@ -698,7 +700,10 @@ test.describe("logins", () => {
     await risen(page)
     const waiting = await rhythm(page, '[aria-label="Signed in now"] [data-slot=ghost-rows] > *')
     expect(waiting.heights).toEqual([48])
-    const before = await places(page, ["[role=tablist]", '[aria-label="Signed in now"]'])
+    const before = await places(page, [
+      "[data-slot=page-view-controls]",
+      '[aria-label="Signed in now"]',
+    ])
 
     open()
     await loaded(page)
@@ -707,7 +712,10 @@ test.describe("logins", () => {
       '[aria-label="Signed in now"] [role=row][data-workspace-item]',
     )
     expect(landed.heights).toEqual([48])
-    const after = await places(page, ["[role=tablist]", '[aria-label="Signed in now"]'])
+    const after = await places(page, [
+      "[data-slot=page-view-controls]",
+      '[aria-label="Signed in now"]',
+    ])
     expect(after[0]).toEqual(before[0])
     expect(after[1]?.top).toBe(before[1]?.top)
   })
@@ -725,7 +733,7 @@ test.describe("logins", () => {
           const panel = document.querySelector("[role=tabpanel]:not([hidden])")
           const blocks = [
             document.querySelector("[data-slot=host-identity]"),
-            document.querySelector("[role=tablist]"),
+            document.querySelector("[data-slot=page-view-controls]"),
             ...Array.from(panel?.querySelectorAll("section, [data-slot=list-toolbar]") ?? []),
           ].filter((el): el is Element => Boolean(el))
           return blocks.map((el) => {
@@ -738,8 +746,12 @@ test.describe("logins", () => {
           })
         })
         expect(edges.length).toBeGreaterThan(2)
-        expect(new Set(edges.map((e) => e.left)).size, `${view} lefts`).toBe(1)
-        expect(new Set(edges.map((e) => e.right)).size, `${view} rights`).toBe(1)
+        const [head, controls, ...body] = edges
+        expect(body.length).toBeGreaterThan(0)
+        expect(controls.left).toBe(head.left)
+        const offset = (await page.locator("[data-slot=page-view-picker]").isVisible()) ? 0 : 200
+        expect(new Set(body.map((e) => e.left))).toEqual(new Set([head.left + offset]))
+        expect(new Set(body.map((e) => e.right))).toEqual(new Set([head.right]))
         expect(await overflow(page)).toBe(0)
       }
     })

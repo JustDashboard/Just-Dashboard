@@ -597,10 +597,30 @@ unit-tested), begin a new chat told which page it came from, with a chip back to
 The host's files as a workbench: a sidebar of places and starred folders (`files-sidebar.tsx`,
 `places-menu.tsx`), the path bar, list and grid views with selection, drag and drop and uploads,
 name and content search (`quick-open.tsx`, `search.ts`) and a preview and details panel
-(`preview-panel.tsx`). Below `lg` it is one pane at a time (Places, Folder, Details) with a bar at the
-foot (`phone-panes.tsx`) under a one-row strip: back, the path, find, New, and the rest as words in
-`more-menu.tsx`. The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
-the rows that changed laid over the listing so selection, scroll and dialogs stay put. The uploads panel
+(`preview-panel.tsx`).
+
+Files, Local Git and Terminal measure the row left inside the shell or the embedding page
+(`hooks/use-workspace-width.ts`). The unit-tested `lib/workspace-columns.ts` fits the saved pane
+widths to that row. Changing the available space leaves the saved widths intact.
+
+Files reserves 480px for the folder when columns sit side by side. With Places at its default
+264px and Details at 320px, all three fit from 1064px. If the saved widths would squeeze the
+folder, **Show the details** opens a drawer. With the dashboard sidebar open at 1280px, the
+drawer shows the selected entry's server context and a link to its version history when available.
+Escape returns focus to the button. When the row widens, the saved Details preference applies
+again. Below 680px, the bar at the foot
+(`phone-panes.tsx`) switches between Places, Folder and Details. The strip keeps Back, the path,
+Find and New in one row and puts the other commands in `more-menu.tsx`.
+
+The selection and clipboard actions float above the folder. While visible they join the
+[bottom stack](../components/overlays-confirm.md#the-bottom-stack-save-bar-and-docks) so the copy notice clears
+**Clear the selection**, **Paste here** and **Forget the clipboard**, even with a pane switcher
+under the listing. Closing the last action bar releases its space (`files-ui.spec.ts`).
+
+The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
+the rows that changed laid over the listing so selection, scroll and dialogs stay put.
+`files-transfer.spec.ts` checks that a live update preserves the selected rows and the inspected
+file both in the drawer at 1280px and in the side pane at 1440px. The uploads panel
 (`uploads.tsx`) holds uploads (in pieces over 32 MiB, with pause, resume and cancel, carrying on after a
 dropped connection) and links being fetched by the server (New → *From a link*), each one line with
 how far it is in words (`transfer-words.ts`). A worker stops for good once its upload is paused, and
@@ -627,7 +647,7 @@ and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-view
 **Implementation:** the route renders `FileManager` (`components/files/file-manager.tsx`, with
 `file-manager-strip.tsx`, `file-manager-listing.tsx`, `file-manager-verbs.ts`,
 `use-file-operations.ts` and `use-files-keys.ts`); given a `scope` the same manager is held to one
-folder for a container's Storage tab and a stack's Files view, with its own trail in memory and no
+folder in container Storage, stack Files and volume Files, with its own trail in memory and no
 `/files` session keys; the side column is handed where the manager is and a way to show a folder or
 choose a file in its folder (`ScopeAt`, `use-scope-reveal.ts`), and `scope.onOpenFile` takes a file
 the page opens itself (a stack's compose file) before any way into the editor reaches it,
@@ -699,10 +719,17 @@ own: [`github.md`](github.md)). The checkouts under the git roots (`JD_GIT_ROOTS
 (`lib/git-repos.ts`), as repository cards under the chips All, Uncommitted, Behind, Unpushed,
 Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone for
 `service.control` and the GitHub account beside them. A selected checkout takes the whole page as
-its workspace (`repo-workspace.tsx`). Its middle column opens 424px wide, the width its four views
-(Changes, History, Branches, GitHub, with their counts) need whole on the shared strip; the strip
-holds only the views, the branch graph's toggle sits in the head beside the branch, and Alt+↑ and
-Alt+↓ walk the changed files. Branches opens on a search box that narrows its local branches,
+its workspace (`repo-workspace.tsx`).
+
+The repository's row needs 868px for all three columns. The file tree takes at least 208px,
+the work list 300px and the preview 360px. At 660–867px, **Show file tree** and
+**Show repository views** switch the left column between the tree and the list while the preview
+stays open. Below 660px a bar at the foot picks a list or Files, and opening an item gives its
+preview the whole row. The work list defaults to 424px so Changes, History, Branches and GitHub
+fit with their counts. The branch graph opens from the header or its menu. Alt+↑ and Alt+↓ walk
+the changed files.
+
+Branches opens on a search box that narrows its local branches,
 remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
 in the place History's search stands, with the verbs under it, both drawn while the list is read
 (the box not for a checkout with no commits, which has nothing to search);
@@ -754,9 +781,9 @@ open with a floating Save that appears only once edited; the Git tab is the repo
 read file by file, branch switching and checking out an open pull request, with a link to the Git
 page for everything else), the last-open session and window remembered across navigation, side
 tools, replay, a dropped socket reconnecting by itself, clipboard upload, renderer, and keyboard
-customization. Below `lg` the frame is the screen and shows one pane at a time over the shared bar
-(Sessions, Terminal, Files, Git with the count of changed files), opening on the emulator; an
-emulator that is put away keeps its socket and its grid and is fitted again when shown. Turned off
+customization. The workspace fits its side columns around the emulator. In the narrowest layout,
+a bar at the foot switches between Sessions, Terminal, Files and Git. The emulator keeps its
+socket and grid while hidden and fits the available space when shown again. Turned off
 in Configuration, the page is the missing-thing screen with the terminal's mark and Open
 Configuration for an administrator
 
@@ -780,21 +807,18 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   boxes floating on the page; the screen is one working surface. The three columns' top strips are all
   40px (the rail's and the tools column's `PaneHeader` are pinned to `h-10`, the emulator's strip is
   `min-h-10`), so their hairlines meet as one rule across the frame. Immersive mode drops the wrapper's
-  frame along with the page. Below `lg` the frame is the screen, edge to edge as the Git workspace's
-  is, and shows **one pane at a time** over the shared bar at its foot (`phone-panes.tsx`): Sessions,
-  Terminal, Files and Git, the last two being the tools column's halves, with the count of changed
-  files on Git. The page opens on the emulator. The rail and the column used to cover the emulator
-  there, each with a hide button of its own; covered, the emulator was still laid out and followed
-  the window, so where a phone's keyboard shrinks the window, typing in the session filter fitted the
-  shell to a few rows and told it so. Now a pane
-  that is not shown is `display: none` and the emulators are handed `visible={false}`
-  (`XtermPane`'s own state for a window that is not on screen): they keep their sockets and their
-  grids, the page's measure of the pane grid ignores a size of nothing, and showing the pane again
-  fits each emulator and says its size once. Picking a session, or opening one, shows the emulator
-  and gives it the keyboard. The strip's two toggles are not drawn on a phone and their chords move
-  between the panes instead; beside the emulator they remain the one way to hide either panel.
-  Which half of the column is open is held by the page (`terminal.tools.tab`), since the bar picks it
-  as well as the column's own strip, which a phone does not draw.
+  frame along with the page.
+- At 824px of workspace width the row can hold Sessions (208px minimum), the emulator (360px)
+  and Files/Git (256px). At 616–823px the emulator's toggles and shortcuts switch
+  between the two side columns. Sessions gets the space first if both were enabled. Widening the
+  row restores the saved columns. See `terminalColumns` and `tests/browser/terminal-diff.spec.ts`.
+- Below 616px the page opens on the emulator and shows **one pane at a time**. The shared bar
+  (`phone-panes.tsx`) carries Sessions, Terminal, Files and Git, with the count of changed files on
+  Git. The shortcuts switch panes and the bar replaces the column toggles and the tools strip.
+  Both layouts remember the selected tool in `terminal.tools.tab`. A hidden emulator receives
+  `visible={false}` and keeps its socket and grid. The grid ignores zero measurements so a phone
+  keyboard opening over the session filter cannot resize the shell. Picking or opening a session
+  shows the emulator, fits it and gives it the keyboard.
 - `session-rail.tsx` is a plain column: a "Sessions" strip with the new-session button, then the
   list, newest first. A row is one line — the program mark, the session's label and, at the end, the
   activity mark (below), with the close button after it under the pointer (`rowReveal`). That is
@@ -1032,7 +1056,9 @@ In `xterm-pane.tsx` and the page, load-bearing and easy to undo:
   remounting xterm on each window/session switch loses its parser, alternate buffer and unchanged cells.
   The server's last 128 KiB of raw output is not a screen snapshot and may start inside an escape sequence.
   The page retains visited windows until their window/session is removed from the live lists or the page
-  is left. Window lists are cached per session so switching sessions never borrows the previous session's
+  is left. `terminal-ui.spec.ts` exercises both renderers across a resize from 1440px to 1200px.
+  It leaves through the sidebar drawer and checks that the browser socket closes.
+  Window lists are cached per session so switching sessions never borrows the previous session's
   windows while its request is pending. Hidden panes keep parsing bytes and answering live terminal
   queries, but remain inert and retain their last visible grid size. Selection fits and refreshes every
   visible pane and focuses only the selected one; browser visibility/focus changes refresh it even if the dimensions have not changed.

@@ -141,6 +141,8 @@ test("Inspect is the document by section, filtered, masked until Reveal", async 
   await expect(settings(page)).not.toContainText("s3cret-netlabel")
 
   await pane(page).getByRole("radio", { name: "Inspect" }).click()
+  await expect(pane(page).getByRole("combobox", { name: "Section" })).toBeVisible()
+  await page.getByRole("button", { name: "Focus", exact: true }).click()
   const rail = pane(page).getByRole("navigation", { name: "Sections of the inspect document" })
   await expect(rail.getByRole("button")).toHaveText([
     /^Network\d+$/,

@@ -35,7 +35,7 @@ export type ConfigurationView = "settings" | "inspect" | "edit"
  * container, the specification for a standalone one), over the view.
  *
  * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
- * gives it the sheet's width and the height left under the view strip, and
+ * gives it the space left by the resource header and view controls, and
  * every view owns its scrolling.
  */
 export function ContainerConfiguration({
@@ -121,7 +121,7 @@ export function ContainerConfiguration({
 
   return (
     <div data-slot="container-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
+      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-(--focus-inset)">
         <Segments
           size="inline"
           label="Configuration view"
@@ -180,11 +180,11 @@ export function ContainerConfiguration({
       {view === "edit" ? (
         <SpecEditor editor={editor} />
       ) : raw.error ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
           <ErrorState error={raw.error} onRetry={raw.refresh} />
         </div>
       ) : !doc ? (
-        <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6">
+        <div className="w-full max-w-3xl min-w-0 flex-1 px-(--focus-inset) pt-6">
           <LoadingRows />
         </div>
       ) : view === "inspect" ? (

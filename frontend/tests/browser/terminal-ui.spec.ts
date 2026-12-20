@@ -350,7 +350,12 @@ for (const renderer of ["dom", "webgl"] as const) {
     first.socket.send(Buffer.from("\x1b[?1049l\x1b[6n"))
     await expect.poll(() => first.input.length).toBeGreaterThan(replies)
     expect(await scrollback(page)).toContain("shell history window-a")
-    await page.getByRole("link", { name: "Overview", exact: true }).click()
+    // The resize to 1200px put the shell navigation in its drawer.
+    await page.getByRole("button", { name: "Toggle the sidebar", exact: true }).click()
+    await page
+      .getByRole("dialog", { name: "Sidebar", exact: true })
+      .getByRole("link", { name: "Overview", exact: true })
+      .click()
     await expect(page.locator(".xterm-screen")).toHaveCount(0)
     await expect.poll(() => first.closed).toBe(true)
     expect(errors).toEqual([])

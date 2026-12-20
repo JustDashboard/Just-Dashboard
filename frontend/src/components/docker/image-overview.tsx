@@ -44,9 +44,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-/** The Overview's shape while the image is read, so the first block lands where it stands. */
-export const OVERVIEW_WAITING = "flex flex-col gap-3 py-6 md:py-8"
-
 /**
  * What an image is, read top down in the order it is asked about: where it
  * comes from and whether a newer copy waits there, who runs it (which is

@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useMemo } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
@@ -58,7 +59,7 @@ const BACK = { href: "/proxy/ports", label: "Ports" }
  * (`DetailPage`): the way back, the identity line — the
  * owner as its product, the port and who holds it, where it answers as the
  * state, the socket's verbs at its end (`IdentityVerbs`) — and its views as
- * the view strip under it: Reach (where it answers and why; the path to it
+ * the view list under it: Reach (where it answers and why; the path to it
  * was a wiring picture until 0.9.22, #721), Owner, Clients, History.
  *
  * A port that stops listening keeps its page: it says so, and its history
@@ -207,7 +208,9 @@ function PortMain({
         }
       />,
       loading ? (
-        <LoadingRows />
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>
       ) : error ? (
         <ErrorState error={error} onRetry={onRetry} />
       ) : (
@@ -239,19 +242,17 @@ function PortMain({
   return frame(
     `${name} ${ownerTitle(socket)}`,
     <PortIdentity socket={socket} listedAt={listedAt} {...lineVerbs(socket, verbsFor(socket))} />,
-    <Tabs value={tab} onValueChange={setTab} className="gap-0">
-      <ViewTabList label={`Views of port ${socket.port}`} value={tab} views={views} sticky />
+    <Tabs pageViews value={tab} onValueChange={setTab}>
+      <ViewTabList label={`Views of port ${socket.port}`} value={tab} views={views} />
 
-      <TabsContent value="reach" className="space-y-8 pt-6">
+      <TabsContent value="reach" className="space-y-8">
         {tab === "reach" && <PortReach socket={socket} admin={admin} />}
       </TabsContent>
-      <TabsContent value="owner" className="pt-6">
-        {tab === "owner" && <PortOwner socket={socket} />}
-      </TabsContent>
-      <TabsContent value="clients" className="pt-6">
+      <TabsContent value="owner">{tab === "owner" && <PortOwner socket={socket} />}</TabsContent>
+      <TabsContent value="clients">
         {tab === "clients" && <PortClients socket={socket} />}
       </TabsContent>
-      <TabsContent value="history" className="pt-6">
+      <TabsContent value="history">
         {tab === "history" && <PortChanges port={socket} />}
       </TabsContent>
     </Tabs>,

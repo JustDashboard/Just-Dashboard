@@ -23,7 +23,7 @@ import {
   UserSettings,
 } from "@/components/icons"
 import { get, post } from "@/lib/api"
-import { breakpointQuery } from "@/lib/breakpoints"
+import { gitColumns, TREE, WORK } from "@/lib/workspace-columns"
 import { forgeRepository } from "@/lib/git-repos"
 import { cn } from "@/lib/utils"
 import type {
@@ -38,6 +38,7 @@ import type {
 import { useMemoryState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
 import { usePoll } from "@/hooks/use-poll"
+import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
 import { useGitHubAccount } from "@/hooks/use-github"
 import { useAuth } from "@/hooks/use-auth"
 import { workspaceTab } from "@/hooks/use-query-selection"
@@ -82,26 +83,6 @@ import { VerbMenu, type Verb } from "@/components/verbs"
 
 type Tab = "changes" | "history" | "branches" | "github"
 
-// Where the three columns stop fitting: `lg`, the breakpoint their widths use.
-const onePane = () => window.matchMedia(breakpointQuery("lg", "below")).matches
-
-// The preview is the column that needs the room — a diff is wider than a
-// file name or a commit subject — so the other two start narrow and can be
-// dragged wider; at 1280 with the sidebar open the diff still gets 360px.
-// The middle column starts at the width its four views need whole, counts
-// included, at the shared strip's spacing: at 392 "Branches" sat under the
-// strip's fade and "GitHub" was reached only by scrolling it.
-const TREE = { min: 208, max: 480, base: 240 }
-const WORK = { min: 300, max: 640, base: 424 }
-// What the preview column may never be dragged below. A per-panel maximum is
-// not a layout constraint: two panes each inside their own limit still add up
-// to more than a 1280 row has, and the preview — `flex-1 min-w-0`, so it
-// yields to everything — collapsed to nothing. This is the number that makes
-// the row's arithmetic close.
-const PREVIEW_MIN = 360
-
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-
 /**
  * One repository, as a place to work rather than a report to read.
  *
@@ -122,8 +103,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * serves someone committing for the first time and someone who has done it
  * ten thousand times.
  *
- * Below `lg` three columns are not three smaller columns: stacked, a phone had
- * three short scrolling boxes inside a fourth, and none tall enough to use. So
+ * When even the work list and preview no longer fit, a phone would have
+ * three short scrolling boxes inside a fourth if the columns stacked. Instead
  * there is one pane at a time, the whole height of the screen. The bar along the
  * bottom picks a list, the way a phone app's does, and pressing a row opens what
  * it opened in the third column as a page of its own, with the strip and the bar
@@ -165,8 +146,11 @@ export function RepoWorkspace({
   const [preview, setPreviewState] = useState<GitPreview | null>(() =>
     activePull ? { kind: "pull", number: activePull } : null,
   )
-  // The file tree is a column of its own beside the tabs, and on a phone
-  // another stop on the bar.
+  // The file tree and the list share one column until all three fit.
+  const [treeWidth, setTreeWidth, resetTreeWidth] = usePanelSize("git.tree", TREE.base)
+  const [workWidth, setWorkWidth, resetWorkWidth] = usePanelSize("git.work", WORK.base)
+  const [rowRef, rowWidth] = useWorkspaceWidth()
+  const { single, pair, left, middle } = gitColumns(rowWidth, treeWidth, workWidth)
   const [treeShown, setTreeShown] = useState(false)
   const pick = useCallback(
     (next: Tab) => {
@@ -174,12 +158,12 @@ export function RepoWorkspace({
       setTab(next)
       setTreeShown(false)
       // Asking for a list on a phone means seeing it, and a preview covers it.
-      if (onePane()) {
+      if (single) {
         setPreviewState(null)
         setGraphOpen(false)
       }
     },
-    [setTab],
+    [setTab, single],
   )
   const [fileDrafts, setFileDrafts] = useMemoryState<Record<string, GitFileDraft>>(
     `git.repo.${repo.path}.drafts`,
@@ -192,44 +176,11 @@ export function RepoWorkspace({
   const [remotesOpen, setRemotesOpen] = useState(false)
   const [identityOpen, setIdentityOpen] = useState(false)
   const [worktreesOpen, setWorktreesOpen] = useState(false)
-  const [treeWidth, setTreeWidth, resetTreeWidth] = usePanelSize("git.tree", TREE.base)
-  const [workWidth, setWorkWidth, resetWorkWidth] = usePanelSize("git.work", WORK.base)
-  const [rowWidth, setRowWidth] = useState(0)
-
   // Opening a diff or a file takes the right column, so the graph steps aside.
   const setPreview = useCallback((p: GitPreview | null) => {
     setPreviewState(p)
     if (p) setGraphOpen(false)
   }, [])
-
-  // What the three columns actually have between them, which is the only thing
-  // that can say whether a stored width still fits. The row is measured rather
-  // than assumed because the sidebar opens and closes beside it.
-  //
-  // A ref callback rather than an effect, because an effect runs *after* the
-  // browser has painted: with a width left over from a wider monitor, one
-  // frame of the collapsed layout would be drawn before the fit applied. React
-  // flushes the state set here before paint, and runs the returned cleanup
-  // when the node goes.
-  const rowRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return
-    setRowWidth(el.clientWidth)
-    const observer = new ResizeObserver(() => setRowWidth(el.clientWidth))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-
-  // A width the operator asked for, reduced to one the row can honour. The
-  // middle column is fitted first and the tree second, so when the row runs
-  // out it is the file names that give way and not the work: the changes list
-  // is what the screen is open for. Below `lg` the columns stack and neither
-  // width is applied, so the numbers here are free to be nonsense there.
-  const fitPanel = (want: number, self: { min: number; max: number }, other: number) => {
-    if (!rowWidth) return clamp(want, self.min, self.max)
-    return Math.max(self.min, Math.min(self.max, rowWidth - PREVIEW_MIN - other, want))
-  }
-  const workPx = fitPanel(workWidth, WORK, TREE.min)
-  const treePx = fitPanel(treeWidth, TREE, workPx)
 
   const forge = forgeRepository(repo.remote)
   const forgeMark = forge ? (hostProduct(forge.host) ?? "git") : undefined
@@ -614,7 +565,10 @@ export function RepoWorkspace({
           across the top, then the three columns separated by hairlines. */}
           <div
             style={
-              { "--jd-tree": `${treePx}px`, "--jd-work": `${workPx}px` } as React.CSSProperties
+              {
+                "--jd-tree": `${left.value}px`,
+                "--jd-work": `${middle.value}px`,
+              } as React.CSSProperties
             }
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card"
           >
@@ -634,7 +588,7 @@ export function RepoWorkspace({
             beside the sync verbs. The path goes when there is a remote to
             name instead; it stays on the title's tooltip. */}
             <WorkbenchHeader
-              className={cn(reading && "max-lg:hidden")}
+              className={cn(single && reading && "hidden")}
               back={{
                 label: "Back to repositories",
                 hint: "Back to Local Git",
@@ -748,6 +702,16 @@ export function RepoWorkspace({
                     </TooltipContent>
                   </Tooltip>
 
+                  {pair && (
+                    <IconAction
+                      variant="outline"
+                      label={treeShown ? "Show repository views" : "Show file tree"}
+                      aria-pressed={treeShown}
+                      onClick={() => setTreeShown(!treeShown)}
+                    >
+                      <FolderOpen />
+                    </IconAction>
+                  )}
                   {/* The graph beside where HEAD is: it draws the whole
                 repository's branches, not a view of the middle column, and
                 on that column's strip it pushed the last of the four views
@@ -877,14 +841,12 @@ export function RepoWorkspace({
             each scrolls inside itself. On a small screen each takes the whole
             of it, one at a time, and scrolls inside itself the same way, so
             the commit box stays above the fold. */}
-            <div
-              ref={rowRef}
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex-row"
-            >
+            <div ref={rowRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
               <div
                 className={cn(
-                  "relative flex min-h-0 flex-1 flex-col lg:w-(--jd-tree) lg:flex-none lg:shrink-0 lg:border-r",
-                  (!treeShown || reading) && "max-lg:hidden",
+                  "relative flex min-h-0 min-w-0 flex-col",
+                  single ? "flex-1" : "w-(--jd-tree) shrink-0 border-r",
+                  (single ? !treeShown || reading : pair && !treeShown) && "hidden",
                 )}
               >
                 <FileTree
@@ -904,12 +866,15 @@ export function RepoWorkspace({
                 <ResizeHandle
                   side="left"
                   label="File tree width"
-                  value={treePx}
-                  min={TREE.min}
-                  max={TREE.max}
-                  onChange={(px, commit) => setTreeWidth(clamp(px, TREE.min, TREE.max), commit)}
+                  value={left.value}
+                  min={left.min}
+                  max={left.max}
+                  onChange={(px, commit) => setTreeWidth(left.fit(px), commit)}
                   onReset={resetTreeWidth}
-                  className="absolute inset-y-0 -right-1 z-sticky"
+                  className={cn(
+                    "absolute inset-y-0 -right-1 z-sticky",
+                    single ? "lg:hidden" : "block",
+                  )}
                 />
               </div>
 
@@ -920,8 +885,9 @@ export function RepoWorkspace({
                 value={shown}
                 onValueChange={(next) => pick(next as Tab)}
                 className={cn(
-                  "relative flex min-h-0 flex-1 flex-col lg:w-(--jd-work) lg:flex-none lg:shrink-0 lg:border-r",
-                  (treeShown || reading) && "max-lg:hidden",
+                  "relative flex min-h-0 min-w-0 flex-col",
+                  single ? "flex-1" : "w-(--jd-work) shrink-0 border-r",
+                  (single ? treeShown || reading : pair && treeShown) && "hidden",
                 )}
               >
                 <ViewTabList
@@ -985,7 +951,7 @@ export function RepoWorkspace({
                       ),
                     },
                   ]}
-                  className="px-1 max-lg:hidden"
+                  className={cn("px-1", single && "hidden")}
                 />
                 <TabsPrimitive.Content value="changes" className={PANEL}>
                   <ChangesPanel
@@ -1055,18 +1021,24 @@ export function RepoWorkspace({
                 <ResizeHandle
                   side="left"
                   label="Changes panel width"
-                  value={workPx}
-                  min={WORK.min}
-                  max={WORK.max}
-                  onChange={(px, commit) => setWorkWidth(clamp(px, WORK.min, WORK.max), commit)}
+                  value={middle.value}
+                  min={middle.min}
+                  max={middle.max}
+                  onChange={(px, commit) => setWorkWidth(middle.fit(px), commit)}
                   onReset={resetWorkWidth}
-                  className="absolute inset-y-0 -right-1 z-sticky"
+                  className={cn(
+                    "absolute inset-y-0 -right-1 z-sticky",
+                    single ? "lg:hidden" : "block",
+                  )}
                 />
               </TabsPrimitive.Root>
 
               <div
                 data-slot="git-preview"
-                className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !reading && "max-lg:hidden")}
+                className={cn(
+                  "flex min-h-0 min-w-0 flex-1 flex-col",
+                  single && !reading && "hidden",
+                )}
               >
                 {graphOpen ? (
                   <GraphPanel
@@ -1080,8 +1052,9 @@ export function RepoWorkspace({
               </div>
             </div>
 
-            {!reading && (
+            {single && !reading && (
               <PaneBar
+                className="lg:block"
                 label="Repository"
                 active={treeShown ? "files" : shown}
                 onPick={(key) => (key === "files" ? setTreeShown(true) : pick(key))}

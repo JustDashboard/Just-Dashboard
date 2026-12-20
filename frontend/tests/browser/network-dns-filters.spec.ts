@@ -1,17 +1,23 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { dnsFilters, mockDNSServicePage } from "./network-dns-services-fixture"
 
 // An engine's inventory is a page of its own (`/network/dns/services/<id>`).
 const shown = (page: Page) => page.locator("[data-slot=dns-engine]")
 /** One of the engine page's views, by the word on its tab. */
-const view = (page: Page, name: string) =>
-  page.getByRole("tab", { name: new RegExp(`^${name}`) }).click()
+const view = (page: Page, name: string) => choosePageView(page, new RegExp(`^${name}`))
 const filters = (page: Page) =>
   shown(page).getByRole("region", { name: "Native DNS filter inventory", exact: true })
-const open = async (page: Page) => {
+const selectFilters = async (page: Page) => {
   await page.getByRole("link", { name: "Inspect Fixture DNS", exact: true }).click()
+  // Services has its own picker until navigation commits. Wait for the
+  // engine's views before opening a picker or choosing from the side list.
+  await expect(shown(page).locator("[data-slot=page-view-controls]")).toBeVisible()
   await view(page, "Filters")
   await expect(page).toHaveURL(/\/network\/dns\/services\/dns-fixture\?tab=filters$/)
+}
+const open = async (page: Page) => {
+  await selectFilters(page)
   await expect(
     filters(page).getByRole("heading", { name: "Filter subscriptions", exact: true }),
   ).toBeVisible()
@@ -165,8 +171,7 @@ test("malformed private filter origins fail without displaying returned secrets"
   next.inventory!.sources.entries[0].origin =
     "https://user:fixture-filter-secret@filters.example.test/private?secret=1"
   control.filterPayload = next
-  await page.getByRole("link", { name: "Inspect Fixture DNS", exact: true }).click()
-  await view(page, "Filters")
+  await selectFilters(page)
   await expect(filters(page).getByText(/outside its bounded contract/)).toBeVisible()
   await expect(page.getByText(/fixture-filter-secret/)).toHaveCount(0)
   await expect(

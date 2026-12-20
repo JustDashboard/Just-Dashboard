@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { choosePageView } from "./page-views"
 import { CONTAINERS, VOLUMES, mockVolumes, mountLike, volumeLike } from "./docker-volumes-fixture"
 import { risen } from "./risen"
 
@@ -756,7 +757,7 @@ test("a volume another filesystem backs is kept by a prune, and its password is 
   // its options with the share's password masked.
   await nas.getByRole("link", { name: "nas-backups", exact: true }).click()
   await expect(page.getByText(/A prune leaves it alone/)).toBeVisible()
-  await page.getByRole("tab", { name: "Configuration" }).click()
+  await choosePageView(page, "Configuration")
   await expect(
     page.getByText("o=addr=10.0.0.5,username=backup,password=••••••••••••,vers=3.0"),
   ).toBeVisible()

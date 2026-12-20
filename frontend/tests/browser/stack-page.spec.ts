@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test"
+import { expectToolFrame } from "./detail-frame"
 import { risen } from "./risen"
 import { DETAIL, STACK, mockStackDetail } from "./stack-detail-fixture"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The stack's page as a place of its own (0.9.22): no rail of the other stacks
@@ -59,7 +62,7 @@ test("a stack with no directory has no Files", async ({ page }) => {
   await expect(strip.getByRole("tab", { name: "Files" })).toHaveCount(0)
 })
 
-test("Logs, Files and Compose take the window under the views", async ({ page }) => {
+test("Logs, Files and Compose fill the panel and expand in Focus", async ({ page }) => {
   await mockStackDetail(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [tab, name] of [
@@ -71,11 +74,7 @@ test("Logs, Files and Compose take the window under the views", async ({ page })
     // The page's own view, not the workbench's views inside it.
     const panel = page.getByRole("tabpanel", { name, exact: true })
     await expect(panel).toBeVisible()
-    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
-    const box = (await panel.boundingBox())!
-    expect(Math.round(box.x)).toBe(Math.round(sheet.x))
-    expect(Math.round(box.width)).toBe(Math.round(sheet.width))
-    expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+    await expectToolFrame(page, panel)
   }
 })
 
@@ -115,11 +114,9 @@ test("on a phone the stack's page is one pane with no rail", async ({ page }) =>
   expect(scroll).toBeLessThanOrEqual(0)
 })
 
-// D11: the strip's hairline lands where it waited, across the sheet. The
-// stack's services are several products, whose logos are smaller tiles than
-// the one the waiting line holds a place for.
+// D11: the active view lands where its placeholder stood.
 for (const width of [390, 1440]) {
-  test(`the views' strip holds still while the stack is read at ${width}px`, async ({ page }) => {
+  test(`the content holds still while the stack is read at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockStackDetail(page)
     let release = () => {}
@@ -129,16 +126,16 @@ for (const width of [390, 1440]) {
       await route.fallback()
     })
     await page.goto(`/docker/stacks/${STACK}`)
-    const waiting = page.locator("[data-slot=stack-waiting] > div").first()
+    const waiting = page.locator("[data-slot=page-views-waiting] > div").last()
     await expect(waiting).toBeVisible()
     await risen(page)
     const before = (await waiting.boundingBox())!
     release()
-    const strip = page.locator("[data-slot=view-tabs]")
-    await expect(strip).toBeVisible()
+    const panel = page.locator("[data-page-views=focus] > [data-state=active]")
+    await expect(panel).toBeVisible()
     await risen(page)
-    const after = (await strip.boundingBox())!
-    expect(Math.round(after.y + after.height)).toBe(Math.round(before.y + before.height))
+    const after = (await panel.boundingBox())!
+    expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))
     expect(Math.round(after.width)).toBe(Math.round(before.width))
   })

@@ -1,6 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { choosePageView } from "./page-views"
 import { PG_LINES } from "./logs-lens-fixture"
 import { risen } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The three claims the Docker overhaul rests on, checked in a browser.
@@ -1296,7 +1299,7 @@ test("a stack's logs are one log with a lane per service", async ({ page }) => {
   await mockDocker(page)
   const mocks = await mockServiceLogs(page)
   await page.goto("/docker/stacks/running-app")
-  await page.getByRole("tab", { name: "Logs" }).click()
+  await choosePageView(page, "Logs")
 
   const lines = page.getByLabel("Log lines")
   await expect(lines.getByText("GET /orders 500 upstream timed out")).toBeVisible()
@@ -1380,7 +1383,7 @@ for (const width of [320, 390, 640, 768, 1024, 1280, 1600]) {
     expect(await overflow(), `the container's events overflow at ${width}px`).toBeLessThanOrEqual(1)
 
     await page.goto("/docker/stacks/running-app")
-    await page.getByRole("tab", { name: "Logs" }).click()
+    await choosePageView(page, "Logs")
     await expect(page.getByLabel("Log lines").getByText("listening on :3000")).toBeVisible()
     expect(await overflow(), `the stack's logs overflow at ${width}px`).toBeLessThanOrEqual(1)
   })
@@ -1602,7 +1605,8 @@ test("the inspect view does not undo the masking the environment tab applies", a
   // And in Configuration's Inspect view, the same values are still not on screen.
   await page.getByRole("tab", { name: "Configuration" }).click()
   await page.getByRole("radio", { name: "Inspect" }).click()
-  await page.getByRole("button", { name: /^Config/ }).click()
+  await page.getByRole("combobox", { name: "Section" }).click()
+  await page.getByRole("option", { name: "Config", exact: true }).click()
   await expect(page.getByText(/JD_MASTER_KEY/).first()).toBeVisible()
   await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
   await expect(page.getByText("hunter2")).toHaveCount(0)

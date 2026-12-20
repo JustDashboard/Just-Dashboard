@@ -43,11 +43,11 @@ type Only = "all" | "edited"
 export type KernelDraft = { pending: Record<string, string>; profile?: string }
 
 /** The settings column every settings page in the product is drawn in. */
-const COLUMN = "mx-auto w-full max-w-3xl min-w-0"
+const COLUMN = "w-full max-w-3xl min-w-0"
 
 /**
  * The kernel's own defences against floods and spoofed packets, as the closed
- * list the server offers, in the one centred column a project's settings are
+ * list the server offers, in the one column a project's settings are
  * read in: a section for each thing defended, a row for each setting with
  * what it protects against behind its ⓘ, its sysctl key, and its control — a
  * switch for a setting the kernel holds as off or on, segments for another

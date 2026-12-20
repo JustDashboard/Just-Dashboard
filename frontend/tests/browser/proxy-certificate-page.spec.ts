@@ -3,6 +3,8 @@ import { availability, certs, json, mockProxy, user, yesterday } from "./proxy-f
 import { certbotState, stagingCertificate } from "./fixtures/proxy/certs"
 import { risen } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Certificates page after its 0.8.7 overhaul, and a certificate's own
  * page, which took the place of the sheet: what each opens on, that neither
@@ -136,7 +138,7 @@ for (const width of [1280, 390]) {
     await page.goto("/proxy/certificates")
 
     const identity = page.locator("[data-slot='host-identity']")
-    const strip = page.getByRole("tablist", { name: "Views of the certificates" })
+    const strip = page.locator("[data-slot=page-view-controls]")
     const list = page.getByRole("tabpanel")
     await expect(page.locator("[data-slot='cert-list-loading']")).toBeVisible()
     await risen(page)

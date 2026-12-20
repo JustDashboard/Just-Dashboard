@@ -46,7 +46,7 @@ type ComposeBlock = { path: string; start: number; lines: string[] }
  * is no other Edit: a network is changed by making it again.
  *
  * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
- * gives it the sheet's width and the height left under the view strip, and
+ * gives it the space left by the resource header and view controls, and
  * each view owns its scrolling.
  */
 export function NetworkConfigurationTab({
@@ -127,7 +127,7 @@ export function NetworkConfigurationTab({
 
   return (
     <div data-slot="network-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
+      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-(--focus-inset)">
         <Segments
           size="inline"
           label="Configuration view"
@@ -178,11 +178,11 @@ export function NetworkConfigurationTab({
       </PaneHeader>
 
       {raw.error && !raw.data ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
           <ErrorState error={raw.error} onRetry={raw.refresh} />
         </div>
       ) : !doc ? (
-        <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6">
+        <div className="w-full max-w-3xl min-w-0 flex-1 px-(--focus-inset) pt-6">
           <LoadingRows />
         </div>
       ) : view === "inspect" ? (
@@ -203,7 +203,7 @@ export function NetworkConfigurationTab({
 
 /**
  * What the network was made with, read as a settings page (D8's reading
- * form): one centred column with one label column down it, a section per
+ * form): one narrow column with one label column down it, a section per
  * concern, and in each only what is not Docker's own answer. A compose
  * network's block comes first, since that file is where it is changed.
  * Created and the id are Inspect's; the head's `⋯` copies the id.
@@ -226,7 +226,7 @@ function NetworkSettings({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         data-slot="settings-column"
-        className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8 px-4 pt-6 pb-16 md:px-6"
+        className="flex w-full max-w-3xl min-w-0 flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
         {compose && <ComposeNetwork block={compose} project={project} />}
         <Facts title="Addresses" facts={read.addresses} />

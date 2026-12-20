@@ -135,9 +135,12 @@ export function useBottomStack() {
 }
 
 /** How far up from its bottom edge an element positioned at the foot reaches. */
-function extentOf(element: HTMLElement, layer: StackLayer) {
-  const height = element.getBoundingClientRect().height
+function extentOf(element: HTMLElement, layer: StackLayer, nested: boolean) {
+  const { height, top } = element.getBoundingClientRect()
   if (layer === "dock") return height
+  // An absolute bar inside a pane has a local bottom offset. The pane can
+  // itself end above a phone's pane bar or the gutters of an embedding page.
+  if (nested) return height > 0 ? Math.max(0, window.innerHeight - top) : 0
   const bottom = Number.parseFloat(getComputedStyle(element).bottom)
   return height + (Number.isFinite(bottom) ? bottom : 0)
 }
@@ -152,19 +155,24 @@ function extentOf(element: HTMLElement, layer: StackLayer) {
 export function useStackOccupant(
   element: HTMLElement | null,
   layer: StackLayer,
-  { order = 0, active = true }: { order?: number; active?: boolean } = {},
+  {
+    order = 0,
+    active = true,
+    nested = false,
+  }: { order?: number; active?: boolean; nested?: boolean } = {},
 ) {
   const id = useId()
   useEffect(() => {
     if (!element || !active) return
-    const measure = () => setOccupant(id, { layer, order, extent: extentOf(element, layer) })
+    const measure = () =>
+      setOccupant(id, { layer, order, extent: extentOf(element, layer, nested) })
     measure()
     const stop = watchOccupant(element, layer, measure)
     return () => {
       stop()
       setOccupant(id, null)
     }
-  }, [element, layer, order, active, id])
+  }, [element, layer, order, active, nested, id])
   return id
 }
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
@@ -80,7 +81,7 @@ const BACK = { href: "/processes", label: "Processes" }
  * threads, descriptors, limits, environment, the signals it handles) had
  * nowhere to go. So a process is a destination with a way back, the way a
  * container is (`docker/container-detail`), on the shared detail frame
- * (`DetailPage`), and its views are the view strip under its identity
+ * (`DetailPage`), and its views are the view list under its identity
  * line.
  *
  * The view is remembered, as on every detail page: a reader checking each
@@ -197,12 +198,14 @@ export function ProcessPage() {
           />
         )
       ) : !row ? (
-        <LoadingRows />
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>
       ) : (
-        <Tabs key={pid} value={shown} onValueChange={setTab} className="gap-0">
-          <ViewTabList label={`Views of ${row.name}`} views={views} value={shown} sticky />
+        <Tabs pageViews key={pid} value={shown} onValueChange={setTab}>
+          <ViewTabList label={`Views of ${row.name}`} views={views} value={shown} />
 
-          <TabsContent value="overview" className="pt-6">
+          <TabsContent value="overview">
             <ProcessOverview
               process={row}
               gone={gone}
@@ -213,22 +216,22 @@ export function ProcessPage() {
               onTab={setTab}
             />
           </TabsContent>
-          <TabsContent value="threads" className="flex flex-col pt-4">
+          <TabsContent value="threads" className="flex flex-col">
             {shown === "threads" && <ProcessThreads inspect={inspect.data} />}
           </TabsContent>
-          <TabsContent value="files" className="pt-4">
+          <TabsContent value="files">
             {shown === "files" && <ProcessFiles inspect={inspect.data} />}
           </TabsContent>
-          <TabsContent value="network" className="pt-4">
+          <TabsContent value="network">
             {shown === "network" && <ProcessNetwork row={row} inspect={inspect.data} />}
           </TabsContent>
-          <TabsContent value="environment" className="flex flex-col pt-4">
+          <TabsContent value="environment" className="flex flex-col">
             {shown === "environment" && <ProcessEnvironment inspect={inspect.data} />}
           </TabsContent>
-          <TabsContent value="limits" className="pt-4">
+          <TabsContent value="limits">
             {shown === "limits" && <ProcessLimits row={row} inspect={inspect.data} />}
           </TabsContent>
-          <TabsContent value="control" className="pt-6">
+          <TabsContent value="control">
             {shown === "control" && (
               <ProcessControl
                 row={row}
@@ -243,7 +246,7 @@ export function ProcessPage() {
               />
             )}
           </TabsContent>
-          <TabsContent value="logs" className="flex flex-col pt-4">
+          <TabsContent value="logs" className="flex flex-col">
             {shown === "logs" && <ProcessLogs row={row} owner={owner} pending={ownerPending} />}
           </TabsContent>
         </Tabs>

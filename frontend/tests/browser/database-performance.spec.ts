@@ -2911,33 +2911,35 @@ test("a table gives up its columns one at a time as the view narrows, and is row
   await page.setViewportSize({ width: 1720, height: 900 })
   await visit(page, "/databases/1/performance?view=tables")
   await expect(tables.getByRole("row")).toHaveCount(5)
-  expect(await heads()).toEqual([
-    "Table",
-    "Rows",
-    "Size",
-    "Share",
-    "Dead rows",
-    "Unused space",
-    "Sequential scans",
-    "Vacuumed",
-    "Analysed",
-    "Actions",
-  ])
-  // A laptop, with the rail beside the page: what qualifies a figure goes before the figure.
-  await page.setViewportSize({ width: 1152, height: 900 })
-  await expect
-    .poll(heads)
-    .toEqual(["Table", "Rows", "Size", "Share", "Dead rows", "Vacuumed", "Analysed", "Actions"])
-  await page.setViewportSize({ width: 1024, height: 900 })
-  await expect
-    .poll(heads)
-    .toEqual(["Table", "Rows", "Size", "Share", "Dead rows", "Vacuumed", "Actions"])
-  // What its own column said is said on the row.
-  await expect(tables.getByRole("row", { name: /import_staging/ })).toContainText("never analysed")
-  // The menu is on screen at every one of them.
   const menu = page.getByRole("button", { name: "Maintain public.orders" })
-  const box = await menu.boundingBox()
-  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024)
+  const core = ["Table", "Rows", "Size", "Share", "Dead rows"]
+  const all = ["Unused space", "Sequential scans", "Vacuumed", "Analysed"]
+  // Below 1280 the sidebar moves into a drawer, so the table at 1152
+  // has room for a column it could not fit at 1280.
+  const sizes: [number, string[]][] = [
+    [1720, all],
+    [1280, ["Unused space", "Vacuumed", "Analysed"]],
+    [1152, all],
+    [1024, ["Unused space", "Vacuumed", "Analysed"]],
+    [900, ["Vacuumed", "Analysed"]],
+    [820, ["Vacuumed"]],
+    [680, []],
+  ]
+  for (const [width, extra] of sizes) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect
+      .poll(heads, { message: `columns at ${width}px` })
+      .toEqual([...core, ...extra, "Actions"])
+    if (!extra.includes("Analysed")) {
+      // What its own column said is said on the row.
+      await expect(tables.getByRole("row", { name: /import_staging/ })).toContainText(
+        "never analysed",
+      )
+    }
+    await expect(menu).toBeVisible()
+    const box = (await menu.boundingBox())!
+    expect(box.x + box.width, `action at ${width}px`).toBeLessThanOrEqual(width)
+  }
 
   // No room for a table: every table as rows, and nothing dropped.
   await page.setViewportSize({ width: 390, height: 844 })

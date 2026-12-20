@@ -134,15 +134,15 @@ export function ResolverChain({
             No upstream is configured, so nothing here can answer a lookup.
           </p>
         ) : (
-          <ReadingLines role="list">
+          <ReadingLines role="list" className="grid-cols-1">
             {!view
               ? Array.from({ length: shape.upstreams }, (_, i) => (
-                  <div role="listitem" key={i}>
+                  <div role="listitem" className="min-w-0" key={i}>
                     <WaitingUpstream />
                   </div>
                 ))
               : shown.map((up) => (
-                  <div role="listitem" key={up.id}>
+                  <div role="listitem" className="min-w-0" key={up.id}>
                     <UpstreamLine up={up} view={view} />
                   </div>
                 ))}

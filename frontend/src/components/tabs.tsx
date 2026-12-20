@@ -6,7 +6,10 @@ import { cn } from "@/lib/utils"
 import { ChipCount } from "@/components/chips"
 import { StatusDot, type DotTone } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { LoneView } from "@/components/ui/tabs"
+import { PageViewContext } from "@/components/page-views"
+import { ChevronDown, Fullscreen, FullscreenClose } from "@/components/icons"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { LoneView, Tabs } from "@/components/ui/tabs"
 
 /**
  * One interaction language for every switcher in the product.
@@ -230,12 +233,173 @@ type StripProps<T extends string> = {
   className?: string
 }
 
+/** Flat inside the sheet. Only the view chooser changes presentation on resize.
+ * Keeping the panel siblings mounted protects editors, streams and dirty forms. */
+function PageViewControls<T extends string>({
+  label,
+  views,
+  value,
+  mono,
+  trailing,
+  primary,
+}: StripProps<T>) {
+  const layout = useContext(PageViewContext)!
+  const fewer = useContext(CompactViews)
+  const [expanded, setExpanded] = useState(false)
+  const [open, setOpen] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const current = views.find((view) => view.key === value)
+  const { compact, pickerId, focused, setFocused } = layout
+  // Widening the sheet dismisses an open picker. If the sheet narrows again,
+  // the new trigger should wait for a press.
+  if (!compact && open) setOpen(false)
+  // A picker already costs one press. Always give it every available view.
+  const main =
+    !compact && fewer && views.length > 5
+      ? views.filter(
+          (v, i) => v.key === value || v.dot || (primary ? primary.includes(v.key) : i < 4),
+        )
+      : views
+  const shown = expanded ? views : main
+
+  useLayoutEffect(() => {
+    const node = list.current
+    const active = node?.querySelector<HTMLElement>("[aria-selected=true]")
+    if (!node || !active) return
+    const delta = active.getBoundingClientRect().top - node.getBoundingClientRect().top
+    if (delta < 0) node.scrollTop += delta
+    else if (delta + active.offsetHeight > node.clientHeight)
+      node.scrollTop += delta + active.offsetHeight - node.clientHeight
+  }, [compact, value, shown.length])
+
+  const choices = (
+    <TabsPrimitive.List
+      ref={list}
+      data-slot="page-view-list"
+      aria-label={label}
+      className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain"
+    >
+      {shown.map((view) => (
+        <TabsPrimitive.Trigger
+          key={view.key}
+          value={view.key}
+          disabled={view.disabled}
+          onClick={() => setOpen(false)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") setOpen(false)
+          }}
+          className={cn(
+            TRIGGER,
+            "min-h-9 w-full justify-start rounded-md border-0 px-3 py-1.5 text-left whitespace-normal pointer-coarse:min-h-11",
+            compact && "min-h-11",
+            mono && "font-mono",
+          )}
+        >
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{view.label}</span>
+          <ViewCount count={view.count} room={view.countRoom} />
+          {view.dot && (
+            <span title={view.dot.label} className="flex items-center">
+              <StatusDot tone={view.dot.tone} />
+              <span className="sr-only">, {view.dot.label}</span>
+            </span>
+          )}
+        </TabsPrimitive.Trigger>
+      ))}
+    </TabsPrimitive.List>
+  )
+  return (
+    <div
+      data-slot="page-view-controls"
+      className={cn(
+        "flex shrink-0 gap-2",
+        compact
+          ? "h-11 min-w-0 items-center"
+          : "sticky top-0 z-raised max-h-[min(100%,calc(100svh-10rem))] w-44 flex-col self-start xl:in-[[data-detail-scroll]]:max-h-[100cqh]",
+      )}
+    >
+      {compact ? (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              id={pickerId}
+              data-slot="page-view-picker"
+              className="h-11 min-w-0 shrink justify-start px-3"
+            >
+              <span className="text-muted-foreground">View:</span>
+              <span className="truncate">{current?.label ?? label}</span>
+              <ViewCount count={current?.count} room={current?.countRoom} />
+              {current?.dot && (
+                <>
+                  <StatusDot tone={current.dot.tone} />
+                  <span className="sr-only">{current.dot.label}</span>
+                </>
+              )}
+              <ChevronDown aria-hidden className="ml-auto size-4 text-muted-foreground" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            data-slot="page-view-menu"
+            align="start"
+            aria-label={label}
+            className="flex max-h-(--radix-popover-content-available-height) w-64 flex-col p-1"
+            onOpenAutoFocus={(event) => {
+              const active = list.current?.querySelector<HTMLElement>("[aria-selected=true]")
+              if (active) {
+                event.preventDefault()
+                active.focus()
+              }
+            }}
+          >
+            {choices}
+          </PopoverContent>
+        </Popover>
+      ) : (
+        choices
+      )}
+      {main.length < views.length && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={expanded}
+          className="self-start"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Fewer tabs" : "More tabs"}
+        </Button>
+      )}
+      {trailing}
+      {setFocused && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-pressed={focused}
+          className={cn("text-muted-foreground", compact ? "ml-auto" : "mt-2 justify-start px-3")}
+          onClick={() => setFocused(!focused)}
+        >
+          {focused ? <FullscreenClose aria-hidden /> : <Fullscreen aria-hidden />}
+          {focused ? "Exit focus" : "Focus"}
+        </Button>
+      )}
+    </div>
+  )
+}
+
 /**
  * The strip of a page's views, standing inside a `Tabs` the caller holds
  * (`ui/tabs`), whose `TabsContent` are the panels. `ViewTabs` with
  * `onValueChange` holds the `Tabs` itself.
  */
-export function ViewTabList<T extends string>({
+export function ViewTabList<T extends string>(props: StripProps<T>) {
+  const page = useContext(PageViewContext)
+  if (page) return <PageViewControls {...props} />
+  return <HorizontalViews {...props} />
+}
+
+function HorizontalViews<T extends string>({
   primary,
   label,
   views,
@@ -426,6 +590,7 @@ export function ViewTabs<T extends string>(
         rootClassName?: string
       } & (
           | {
+              pageViews?: boolean | "focus"
               onValueChange: (value: T) => void
               /**
                * Draw no strip when there is one view or none: one tab is a title, not
@@ -435,21 +600,22 @@ export function ViewTabs<T extends string>(
                */
               hideWhenSingle?: boolean
             }
-          | { onValueChange?: undefined; hideWhenSingle?: never }
+          | { onValueChange?: undefined; hideWhenSingle?: never; pageViews?: never }
         )),
 ) {
   if ("mode" in props) return <ModeStrip {...props} />
-  const { onValueChange, hideWhenSingle, children, rootClassName, ...strip } = props
+  const { onValueChange, hideWhenSingle, children, rootClassName, pageViews, ...strip } = props
   if (!onValueChange) return <ViewTabList {...strip} />
   const lone = Boolean(hideWhenSingle) && strip.views.length < 2
   return (
-    <TabsPrimitive.Root
+    <Tabs
+      pageViews={!lone && pageViews}
       value={strip.value}
       onValueChange={(next) => onValueChange(next as T)}
-      className={cn("flex min-w-0 flex-col", rootClassName)}
+      className={cn("flex min-w-0 flex-col gap-0", rootClassName)}
     >
       {!lone && <ViewTabList {...strip} />}
       <LoneView.Provider value={lone}>{children}</LoneView.Provider>
-    </TabsPrimitive.Root>
+    </Tabs>
   )
 }

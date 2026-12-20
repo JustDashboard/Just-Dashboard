@@ -22,7 +22,7 @@ export type VolumeCompose = {
 }
 
 /**
- * A volume read as a settings page (D8's reading form), one centred column:
+ * A volume read as a settings page (D8's reading form), one narrow column:
  * the compose entry that declares it first, since that file is where it is
  * changed; where its data lives, in words, with only the facts that are not
  * Docker's own answer (a local driver and a local scope go unsaid); and its
@@ -49,7 +49,7 @@ export function VolumeSettings({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         data-slot="settings-column"
-        className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8 px-4 pt-6 pb-16 md:px-6"
+        className="flex w-full max-w-3xl min-w-0 flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
         {compose && <ComposeVolume block={compose} />}
 

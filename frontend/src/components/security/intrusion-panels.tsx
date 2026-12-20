@@ -18,6 +18,7 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import type { ServiceLogsProps } from "@/components/logs/service-logs"
 import { PageContext } from "@/components/page"
 import { Status } from "@/components/status-dot"
+import { ViewTabList } from "@/components/tabs"
 import { Tabs } from "@/components/ui/tabs"
 import type { Verb } from "@/components/verbs"
 import { BanDialog, banKey, type BanTarget } from "@/components/security/ban-dialog"
@@ -49,7 +50,7 @@ import {
   LogPaneWaiting,
   ReadingView,
   ViewHead,
-  ViewStrip,
+  ViewBody,
   WorkbenchView,
 } from "@/components/security/view-frame"
 
@@ -64,7 +65,7 @@ const LABELS: Record<IntrusionTab, string> = {
 /**
  * Intrusion prevention: three tools that read different things, on one page
  * of the container page's family (`docker/container-detail.tsx`): the
- * identity line, a strip of views kept in the address (`?tab=`), then the
+ * identity line, a list of views kept in the address (`?tab=`), then the
  * open view.
  *
  * fail2ban reads this host's logs and bans what it saw misbehave; CrowdSec
@@ -148,7 +149,7 @@ export function IntrusionPanels() {
     window.history.replaceState(null, "", `${url.pathname}${url.search}`)
   }, [])
 
-  // The engines this host had the last time the page knew, so the strip
+  // The engines this host had the last time the page knew, so the list
   // holds its shape while the reads are out (D11) and moves only when an
   // engine has been installed or taken away since.
   const [remembered, remember] = useViewState<EngineId[]>("security.intrusion.engines", [])
@@ -352,7 +353,7 @@ export function IntrusionPanels() {
 
   return (
     <>
-      <ViewHead>
+      <ViewHead pageViews>
         <PageContext eyebrow="Security" title="Intrusion prevention" />
         <IdentityHeader
           label="About intrusion prevention"
@@ -391,57 +392,59 @@ export function IntrusionPanels() {
         />
       </ViewHead>
 
-      <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-        <ViewStrip label="Views of intrusion prevention" views={views} value={tab} />
+      <ViewBody>
+        <Tabs pageViews value={tab} onValueChange={setTab} className="min-h-0 flex-1">
+          <ViewTabList label="Views of intrusion prevention" views={views} value={tab} />
 
-        <ReadingView value="overview" open={tab === "overview"}>
-          <IntrusionOverview
-            findings={findings}
-            remedy={remedy}
-            engines={engines}
-            onOpen={setTab}
-            blocks={blocks}
-            client={client}
-            admin={admin}
-            destroy={can("destructive")}
-            confirm={confirm}
-            onChanged={changed}
-          />
-        </ReadingView>
-        <ReadingView value="fail2ban" open={tab === "fail2ban"}>
-          {tab === "fail2ban" && (
-            <Fail2banPanel
-              view={fail2ban}
-              log={fail2banLog}
+          <ReadingView value="overview" open={tab === "overview"}>
+            <IntrusionOverview
+              findings={findings}
+              remedy={remedy}
+              engines={engines}
+              onOpen={setTab}
+              blocks={blocks}
+              client={client}
+              admin={admin}
+              destroy={can("destructive")}
+              confirm={confirm}
               onChanged={changed}
-              onPress={pressLog}
             />
-          )}
-        </ReadingView>
-        <ReadingView value="crowdsec" open={tab === "crowdsec"}>
-          {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
-        </ReadingView>
-        <ReadingView value="suricata" open={tab === "suricata"}>
-          {tab === "suricata" && <SuricataPanel view={suricata} />}
-        </ReadingView>
-        <WorkbenchView value="log">
-          {tab === "log" &&
-            // Until an engine gives the Log a source: fail2ban answering
-            // "not installed" before CrowdSec does left an empty view.
-            (state === undefined && !fail2ban.data?.available ? (
-              <LogPaneWaiting label="Reading the engines' logs" />
-            ) : (
-              <IntrusionLog
-                fail2ban={fail2ban.data?.available ? fail2banLog : undefined}
-                crowdsec={Boolean(crowdsec.data?.installed)}
-                suricata={Boolean(admin && suricata.data?.installed)}
-                source={logSource}
-                ask={ask}
+          </ReadingView>
+          <ReadingView value="fail2ban" open={tab === "fail2ban"}>
+            {tab === "fail2ban" && (
+              <Fail2banPanel
+                view={fail2ban}
+                log={fail2banLog}
                 onChanged={changed}
+                onPress={pressLog}
               />
-            ))}
-        </WorkbenchView>
-      </Tabs>
+            )}
+          </ReadingView>
+          <ReadingView value="crowdsec" open={tab === "crowdsec"}>
+            {tab === "crowdsec" && <CrowdSecPanel view={crowdsec} onChanged={changed} />}
+          </ReadingView>
+          <ReadingView value="suricata" open={tab === "suricata"}>
+            {tab === "suricata" && <SuricataPanel view={suricata} />}
+          </ReadingView>
+          <WorkbenchView value="log">
+            {tab === "log" &&
+              // Until an engine gives the Log a source: fail2ban answering
+              // "not installed" before CrowdSec does left an empty view.
+              (state === undefined && !fail2ban.data?.available ? (
+                <LogPaneWaiting label="Reading the engines' logs" />
+              ) : (
+                <IntrusionLog
+                  fail2ban={fail2ban.data?.available ? fail2banLog : undefined}
+                  crowdsec={Boolean(crowdsec.data?.installed)}
+                  suricata={Boolean(admin && suricata.data?.installed)}
+                  source={logSource}
+                  ask={ask}
+                  onChanged={changed}
+                />
+              ))}
+          </WorkbenchView>
+        </Tabs>
+      </ViewBody>
 
       <BanDialog
         open={banning}
