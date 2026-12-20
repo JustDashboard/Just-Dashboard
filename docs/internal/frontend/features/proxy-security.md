@@ -367,7 +367,9 @@ that route returning (see the decisions page).
   menu (`settings-index.tsx`, `SettingsIndex`) shows the current section above the form. Its entries
   announce a section's count or staged edits, such as "Access 4 directives" or "Authentication,
   edited". Choosing a section moves keyboard focus to its heading and keeps that section marked
-  until the reader scrolls. The save bar stays at the foot of the form (`SaveBarProvider inline`).
+  until the reader scrolls. Reopening the menu or resizing the form preserves that choice even
+  when the section cannot scroll all the way to the top. The save bar stays at the foot of the
+  form (`SaveBarProvider inline`).
   Scroll padding keeps focused fields clear of the menu and save bar. Authentication, Access,
   Sessions and Forwarding each show a count and only the directives the installed sshd
   understands. A row shows the directive's name, a risk word where the

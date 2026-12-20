@@ -2,7 +2,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { openPageViews } from "./page-views"
 import { expectToolFrame } from "./detail-frame"
 import { IMAGES, imageDetail, imageRaw, mockImages } from "./docker-images-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 
 /**
@@ -688,8 +688,8 @@ for (const width of [1440, 390]) {
     await openPageViews(page)
     const strip = tabs(page)
     const boxes = async () => {
-      await risen(page)
-      await page.evaluate(() => document.fonts.ready)
+      // On a phone the list scales into place as the picker opens.
+      await stillFrame(page)
       return {
         line: await line.boundingBox(),
         strip: await strip.boundingBox(),

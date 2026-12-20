@@ -76,7 +76,17 @@ export function SettingsIndex({
         found = list.at(-1)
       setCurrent(found ?? list[0])
     }
-    const release = () => {
+    const release = (event: Event) => {
+      // Checking the menu again must keep the chosen section, even if a
+      // final scroll or resize arrives while the menu opens at the foot.
+      if (
+        event.target instanceof Node &&
+        node.contains(event.target) &&
+        (event.type === "pointerdown" ||
+          (event instanceof KeyboardEvent && ["Enter", " ", "ArrowDown"].includes(event.key)))
+      ) {
+        return
+      }
       held.current = undefined
     }
     read()

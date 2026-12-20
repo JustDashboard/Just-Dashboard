@@ -9,7 +9,7 @@ import {
 } from "@playwright/test"
 import { iso, mockIntrusion, sshd, viewer, type Mutation } from "./security-intrusion-fixture"
 import { loaded } from "./network-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -1451,10 +1451,12 @@ test("a pressed section stays marked where its scroll stops at the foot", async 
   await entry(page, "Forwarding").click()
   await expect.poll(() => atFoot(page)).toBe(true)
   expect(await fromTop(page, "ssh-section-forwarding")).toBeGreaterThan(96)
-  // Fixed wait for a non-event: the place in the outline does not move off Forwarding once the
-  // scroll has ended.
-  await page.waitForTimeout(300)
+  // Reopening the menu is not a scroll. Make the form read its position
+  // again, even when the last scroll event arrived before the press.
+  await expect(index(page)).toContainText("Forwarding")
   await index(page).click()
+  await page.setViewportSize({ width: 1280, height: 1516 })
+  await stillFrame(page)
   await expect(entry(page, "Forwarding")).toHaveAttribute("aria-current", "location")
   await expect(entry(page, "Connect through it")).not.toHaveAttribute("aria-current", "location")
 })

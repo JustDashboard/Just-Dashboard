@@ -1129,7 +1129,9 @@ function HomeViews({
   return (
     <Tabs pageViews value={tab} onValueChange={choose}>
       <ViewTabList label={`Views of @${connection.login}`} views={views} value={tab} />
-      <TabsContent value="overview">{tab === "overview" && overview}</TabsContent>
+      <TabsContent value="overview" className="@container/github">
+        {tab === "overview" && overview}
+      </TabsContent>
       <TabsContent value="repositories" className="flex flex-col gap-4">
         {tab === "repositories" && repositories}
       </TabsContent>
@@ -1151,20 +1153,13 @@ function viewHref(connection: number, tab: HomeTab, filter?: GitHubInboxFilter) 
 }
 
 /**
- * The profile column and the main column, at their widths, from a laptop up:
- * the profile and what the App reaches stand one over the other in the left
- * column, and the main column runs down beside both. On a phone it is one
- * column, the profile first and what the App reaches last.
+ * The year needs 767px for 53 weeks. Only put the profile beside it when
+ * the view still has that room after the profile (16.5rem) and gap (3rem).
+ * Otherwise the profile leads the page and access follows the activity.
  */
 const HOME_GRID =
-  "grid min-w-0 gap-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-12"
+  "grid min-w-0 gap-8 @6xl/github:grid-cols-[16.5rem_minmax(0,1fr)] @6xl/github:grid-rows-[auto_1fr] @6xl/github:gap-x-12"
 
-/**
- * The account's home: its profile in the left column, and in the main one
- * its year, the repositories it pushed to last, the pull requests and issues
- * that are its to look at, and what it did lately. On a phone the columns
- * become one, the profile a compact block at the top.
- */
 function Overview({
   connection,
   profile,
@@ -1204,17 +1199,21 @@ function Overview({
   const recent = recentRepositories(repos)
   return (
     <div className={HOME_GRID} data-slot="github-overview">
-      <ProfileColumn connection={connection} profile={profile} className="lg:col-start-1" />
+      <ProfileColumn
+        connection={connection}
+        profile={profile}
+        className="@6xl/github:col-start-1"
+      />
       <AccessList
         connection={connection}
         installUrl={installUrl}
         refreshing={refreshingAccess}
         onRefresh={onRefreshAccess}
-        className="order-last self-start lg:order-none lg:col-start-1 lg:row-start-2"
+        className="order-last self-start @6xl/github:order-none @6xl/github:col-start-1 @6xl/github:row-start-2"
       />
       <div
         data-slot="github-overview-main"
-        className="flex min-w-0 flex-col gap-10 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        className="flex min-w-0 flex-col gap-10 @6xl/github:col-start-2 @6xl/github:row-span-2 @6xl/github:row-start-1"
       >
         <ContributionCalendar
           contributions={profile?.contributions}
@@ -1299,17 +1298,25 @@ function Overview({
 function HomeSkeleton() {
   return (
     <PageViewsWaiting>
-      <div aria-hidden className={HOME_GRID}>
-        <div className="flex items-center gap-4 lg:flex-col lg:items-start">
-          <Skeleton className="size-16 rounded-full sm:size-20 lg:size-28" />
-          <div className="space-y-2">
-            <Skeleton className="h-6 w-36" />
-            <Skeleton className="h-5 w-24" />
+      <div aria-hidden className="@container/github">
+        <div className={HOME_GRID}>
+          <div className="flex min-w-0 flex-col gap-4 @6xl/github:gap-5">
+            <div className="flex items-center gap-4 @6xl/github:flex-col @6xl/github:items-start">
+              <Skeleton className="size-16 rounded-full sm:size-20 @6xl/github:size-28" />
+              <div className="space-y-2">
+                <Skeleton className="h-6 w-36" />
+                <Skeleton className="h-5 w-24" />
+              </div>
+            </div>
+            <div className="h-17 space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-5 w-28" />
+            </div>
           </div>
-        </div>
-        <div className="flex min-w-0 flex-col gap-10">
-          <Skeleton className="h-36 w-full rounded-lg" />
-          <RepoCardSkeleton count={4} />
+          <div className="flex min-w-0 flex-col gap-10">
+            <ContributionCalendar loading />
+            <RepoCardSkeleton count={4} />
+          </div>
         </div>
       </div>
     </PageViewsWaiting>

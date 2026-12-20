@@ -43,7 +43,7 @@ Under the line, the one thing the state needs:
 
 | State | What the page draws |
 | --- | --- |
-| Loading | The identity line's loading form and the Overview's shape (`HomeSkeleton`: the views' strip, the profile column, the calendar's height, four card ghosts); the route's Suspense fallback is the same (`GitHubListSkeleton`) |
+| Loading | The identity line's loading form and the Overview's shape (`HomeSkeleton`: the view controls, the profile, the calendar's height, four card ghosts); the route's Suspense fallback is the same (`GitHubListSkeleton`) |
 | No App, administrator | `EmptyState` with the mark, one sentence and **Set up** (the setup dialog) |
 | No App, anyone else | The same, saying an administrator sets it up once |
 | No connection | `EmptyState` **Connect GitHub**; where this address is not a registered callback, the connect help in its place (below) |
@@ -52,21 +52,23 @@ Under the line, the one thing the state needs:
 
 ### The views
 
-Connected, the page has four views in the address (`?tab=`, `useDetailTab(HOME_TABS)`; Overview is
-the bare address), drawn as the product's quiet tab strip with the repository count on
-Repositories.
+The connected page has four views. `useDetailTab(HOME_TABS)` stores the choice in `?tab=`
+and leaves the address bare for Overview. The view list sits beside the content and becomes
+a picker when space is tight. Repositories shows the repository count.
 
-**Overview** (`Overview` in `list-page.tsx`): two columns from `lg` (a 16.5rem profile column and
-the main one), one on a phone.
+**Overview** (`Overview` in `list-page.tsx`) uses the width left inside the view. From 72rem
+(`@6xl/github`) the 16.5rem profile column sits beside the year. Below that the profile moves
+above the calendar, giving the year the full width of the view.
 
-- *The profile column* (`home/profile.tsx`): the account's face, round, 112px on a desk and 64px
-  on a phone where it shares a row with the name; the name over the login; the bio; followers and
-  following; company, location and website, each by its glyph, only when GitHub has one (the
-  website through `blogHref`, which adds a scheme and refuses anything but http and https). On a
-  phone that part is one block of one height (`h-17`): the followers and the first fact on one line,
-  the bio in at most two under it, so the calendar does not move when the profile lands. Under a
-  hairline (at the page's foot on a phone), **Reaches**: one line per installation, the account's face, its login, All or Selected
-  (or Suspended), and **Change** (that installation's settings on GitHub); then **Install** and
+- *The profile* (`home/profile.tsx`) shows the account's face, name, login, bio, followers and
+  following. Its face is 112px in the side column, 80px beside the name and 64px on a phone.
+  Company, location and website appear when GitHub has them. The website goes through `blogHref`,
+  which adds a scheme and refuses anything but http and https. Above the calendar, one line of
+  facts and two of bio have a reserved height (`h-17`) to keep the year still when the profile
+  lands. Below 42rem only the followers, following and first fact share that line.
+  **Reaches** follows the profile in the side column and moves to the foot of a single column.
+  Each installation shows the account's face, login, All or Selected (or Suspended), and
+  **Change** (that installation's settings on GitHub). The list ends with **Install** and
   **Refresh access** (`POST …/connections/{id}/refresh`, then the list read again past the
   server's cache). Arriving with `?installed=1` refreshes every active connection once and takes
   the flag off the address.
@@ -223,9 +225,9 @@ search, chips, owner, language and sort, Show more holding still, every card one
 390, the server mark on exactly the two cloned repositories and a menu of words, the expired
 account's Reconnect and the account picker (which keeps the view), the rate limit's time, a
 partial installation, the access list and `?installed=1`, Disconnect; the Overview's profile,
-calendar (53 weeks on a desk, fewer at one height on a phone, the day under the pointer), recent
-cards, previews and activity, and
-the main column holding still while the profile lands; the pull requests' and issues' filters,
+calendar (53 weeks at 1440 and 1920px, fewer at the same height on a phone, the day under the
+pointer), recent cards, previews and activity. The calendar keeps its position and size as the
+account and profile arrive at 1440 and 390px. The tests also cover the pull requests' and issues' filters,
 states, glyphs, where a row opens, and rows of one height, the filter and state kept in the address,
 the list's refresh button and the page's Refresh both reading past the server's minute of memory,
 and a failed first page keeping no other filter's total; the create dialog's rule, refusal and
