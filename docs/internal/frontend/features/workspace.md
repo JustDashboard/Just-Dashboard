@@ -605,8 +605,10 @@ widths to that row. Changing the available space leaves the saved widths intact.
 
 Files reserves 480px for the folder when columns sit side by side. With Places at its default
 264px and Details at 320px, all three fit from 1064px. If the saved widths would squeeze the
-folder, **Show the details** opens a drawer. Escape returns focus to that button. When the row
-widens, the saved Details preference applies again. Below 680px, the bar at the foot
+folder, **Show the details** opens a drawer. With the dashboard sidebar open at 1280px, the
+drawer shows the selected entry's server context and a link to its version history when available.
+Escape returns focus to the button. When the row widens, the saved Details preference applies
+again. Below 680px, the bar at the foot
 (`phone-panes.tsx`) switches between Places, Folder and Details. The strip keeps Back, the path,
 Find and New in one row and puts the other commands in `more-menu.tsx`.
 

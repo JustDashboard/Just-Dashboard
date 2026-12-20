@@ -1010,8 +1010,12 @@ test.describe("a group's page", () => {
     const items = await menu(page)
     await expect(items.getByRole("menuitem", { name: "Disable", exact: true })).toBeVisible()
     await page.keyboard.press("Escape")
+    // The actions menu hands focus back as it closes. Opening the view picker
+    // before that handoff lets the returning focus dismiss it.
+    await expect(page.getByRole("button", { name: "Group actions" })).toBeFocused()
     for (const tab of ["Decisions", "Simulation"]) {
       await choosePageView(page, new RegExp(tab))
+      await expect(page.getByRole("button", { name: `View: ${tab}` })).toBeFocused()
       expect(await sideways(page)).toBeLessThanOrEqual(1)
     }
   })

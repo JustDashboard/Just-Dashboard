@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { risen } from "./risen"
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockNetwork } from "./network-fixture"
 import { mockNetworkWrites, overrides } from "./network-dns-fixture"
@@ -356,7 +357,9 @@ test("a pending SSH apply is confirmed through the same banner in SSH's words", 
 // was the first line of all nineteen, the read-only ones included. It is one
 // row on the Network overview, last on the page, and turning it off there
 // holds as the reader moves to the page that makes the change.
+// Check Traffic with its full list and with its compact picker.
 for (const viewport of [
+  { width: 1440, height: 900 },
   { width: 1280, height: 900 },
   { width: 390, height: 844 },
 ]) {
@@ -367,6 +370,7 @@ for (const viewport of [
     await setup(page)
     const guard = page.getByRole("switch", { name: "Require network reconnection confirmation" })
     const top = async () => {
+      await risen(page)
       const scroller = (await page.locator("[data-workspace-shell-scroll]").boundingBox())!
       const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!
       return Math.round(title.y - scroller.y)
