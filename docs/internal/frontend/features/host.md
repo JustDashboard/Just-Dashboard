@@ -610,26 +610,36 @@ and `docker-network-maturity.spec.ts`
 
 ## `/packages`
 
-Reading register without summary tiles: the host identity laid out as a project's header, with the
-manager beside the distribution, what is owed as its state (*Could not read updates* when the update report failed, rather than the inventory's own count), the inventory count and index age as
-facts with the whole inventory's installed size when the manager reports sizes, **Refresh index**
-as its one command and Re-read and the confirmed upgrades behind its menu; no band (the On disk and
-Updates waiting band went with `BarReading` in #722); count-bearing views, drawn while the inventory is
-still out, and by-hand/everything/dependencies/security/behind chips beside the Software menu
-(`software-menu.tsx`: every software group, largest first, with its bytes and package count); from 1024px framed tables of
-one line a row (the package as the software it is and its name as the link to its page, the
-description as the row's title, version, the changed part of a pending one, the size as a figure in
-its column, security/essential at the edge), below it a card a package of one height; catalogue
-product choices and lit search-result rows that open the package's page, with separate install
-verbs, pending searches hiding obsolete results, and `?q=` opening Add software on a search handed
-over from another page; **Log** reads the manager's logs through its lens and stays available after
-an inventory failure; unreadable updates report errors, missing sizes/advisory coverage say so. The
-list's search, scope, software group and order are one filter (`use-package-filter.ts`, the pure
-part in `inventory.ts`) held when returning from a package.
+Packages uses the reading register. The distribution, update or reboot status, package count,
+installed size and index age share the project identity line. **Reboot required** opens the list of
+affected packages and a link to Terminal for accounts that can use it. Restarting is manual.
+**Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
+confirmed upgrades and **Operations** for opening past and running jobs, including the actor
+that started each one. Selecting a job brings its console into view even from deep in the
+inventory. The header shows no command or recent-job chips.
 
-**Implementation:** packages page, `components/packages/` (`marks.tsx` and `inventory.ts`
-unit-tested), shared job console; checked by `tests/browser/packages-ui.spec.ts`, mocks in
-`packages-fixture.ts`
+The header and view strip stay in place while the view scrolls. On a phone the tab counts give
+way to the four names. The page remembers the view, and the installed list keeps its search,
+scope, software group and order when returning from a package.
+
+- **Installed** uses a sticky table heading at 1024px and up, with package links, versions, size
+  and, where there is room, security and essential labels. Smaller screens use one card per package.
+- **Updates** puts security fixes first. Each card shows the package and proposed version, with
+  the installed version and archive where space allows. The section offers confirmed security
+  and full upgrades when permitted. A failed inventory or update check keeps the last reading
+  with *Not updating*, withdraws both actions and closes any pending upgrade confirmation.
+  A first failure offers **Try again**. When the host has no supported manager, **Check again**
+  retries both reads.
+- **Add software** groups suggestions by purpose. Each suggestion searches, a result opens its
+  package, and a separate Install button starts the job. `?q=` hands in a search from another page.
+- **Log** fills the remaining height. It starts with per-package changes where available, with
+  the manager's transaction history in the source picker. An unreadable inventory still offers
+  the log and a retry. A later inventory failure keeps the last rows with *Not updating*.
+
+**Implementation** lives in the packages route and `components/packages/`, including
+`installed-view.tsx`, `updates-view.tsx`, `install-panel.tsx`, `log-view.tsx` and
+`package-operations.tsx`. Browser checks use `tests/browser/packages-ui.spec.ts` and
+`packages-fixture.ts`.
 
 ## `/packages/[name]`
 
@@ -640,7 +650,7 @@ is, its name and its state (installed or not, an update or a security update wai
 manager is doing to it), then the version it is at, the one an update lands on with its changed part
 in ink and amber for a security fix, its size and its description, **Install** or **Update** as the
 one command and Remove and Remove and purge behind the menu and their confirmations (for an account
-with both `system.admin` and `destructive`, and never for a protected package). The job console
+with both `system.admin` and `destructive`, and never for a protected package). The package console omits the command echo and
 opens under the line, a run started elsewhere for the same package is attached rather than offered
 again, and the package is read again when the run ends. If the inventory read fails, the page
 keeps the package and its usage visible with a separate retry for inventory. This also covers
@@ -1638,8 +1648,8 @@ terminal instead of a package page is that they do not know the name (`postgresq
 `build-essential`, not `gcc`), and a form where you type a guess and press a button to find out you were
 wrong is a form you use once. Install is one press on the row — there was a tray, and it cost a click and
 a concept on every single-package install while protecting against an interruption a job survives anyway.
-The command each install button runs is its `title`. The empty search offers eight software choices
-with product marks; results are `ChoiceRow`s with their install action, so opening a result and starting
+The empty search offers eight software choices with product marks, grouped into Server software
+and Development tools. Results are `ChoiceRow`s with their install action, so opening a result and starting
 an install remain separate gestures. A pending query hides the previous query's results and says it is
 searching; failed reads say so. An active install has a job-backed `Status`; failed or canceled
 attempts offer retry, and completed attempts refresh native package readings.
@@ -1651,7 +1661,7 @@ and package count. Products are grouped by `packageProduct`; unnamed packages us
 section. These sums cover the whole inventory, not the 400-row rendered table. Choosing a group
 clears the search and selects Everything so dependencies appear too; Escape or the menu's All
 software lets it go. What is waiting is the identity's verdict and the Updates view, and the
-confirmed security and all-upgrade actions are the line's menu. The On disk and Updates waiting
+confirmed security and all-upgrade actions are in Updates and the line's menu. The On disk and Updates waiting
 band (`software-band.tsx` (removed)) went with `BarReading` in #722. Missing advisory data is stated; a failed
 update read is an error in the Updates view, never an empty all-clear.
 A package's detail is its own page, `/packages/[name]` (`package-page.tsx`), on the shape a service's
@@ -1666,8 +1676,12 @@ protection and the resumable job: its console opens under the identity line, and
 again when the run ends. The Packages link returns to the filtered list.
 The installed table is one line a row from 1024 pixels, with the size as a figure in its
 column, and a card a package below; a 400-row cap has the count said plainly underneath. The fourth view, **Log**
-(`components/packages/log-view.tsx`), reads what the package manager did from its own logs — apt's
-history with each transaction's command and who asked, dpkg's record, the unattended runs, dnf's — in
-History and Insights only, opening on everything on disk, since a package log is written a few times
-a week and a live tail of it is an empty pane; it is named Log because the pane's own first tab is
-History.
+(`components/packages/log-view.tsx`), opens History on everything on disk. The per-package
+logs from dpkg and dnf come first, followed by transaction and unattended upgrade logs.
+Insights groups the changes by package. Neither view tails these infrequently written files.
+`package-operations.tsx` keeps the job's progress, output, exit status and cancellation controls
+in the shared console. It omits the invocation echoed by the runner on both live and reopened
+jobs, leaving the backend record and the original host log files intact. The console reports
+the outcome of an upgrade or removal once the job ends. If the stream misses the final status,
+the jobs poll prompts a read of the job and its transcript. Both the list and the package page
+refresh their readings when a watched job ends, including after a partial failure.

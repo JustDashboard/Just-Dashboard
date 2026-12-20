@@ -2,20 +2,17 @@ import type { ServiceLogSource } from "@/components/logs/service-logs"
 import type { HostLogProbe } from "@/components/security/host-logs"
 
 /**
- * The files the Log view offers, in the order a reader wants them: apt's
- * transactions with the command that ran them first, then dpkg's per-package
- * record, then what ran unattended overnight and the dpkg output of that
- * run, then what apt printed — and the RPM world's two for a dnf host. Each
- * is one the server reads as a package log without being told.
+ * Start with changes to individual packages. The host's original transaction
+ * history remains available when the reader explicitly selects that file.
  */
 export const PACKAGE_LOGS = [
-  "/var/log/apt/history.log",
   "/var/log/dpkg.log",
+  "/var/log/dnf.rpm.log",
+  "/var/log/apt/history.log",
   "/var/log/unattended-upgrades/unattended-upgrades.log",
   "/var/log/unattended-upgrades/unattended-upgrades-dpkg.log",
   "/var/log/apt/term.log",
   "/var/log/dnf.log",
-  "/var/log/dnf.rpm.log",
 ]
 
 /**

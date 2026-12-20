@@ -156,7 +156,7 @@ test("a package's log is the manager's, searched for its name", async ({ page })
     .getByRole("navigation", { name: "Package views" })
     .getByRole("button", { name: "Log", exact: true })
     .click()
-  await expect(page.getByLabel("Log lines").getByText("install", { exact: true })).toBeVisible()
+  await expect(page.getByLabel("Log lines").getByText("configure", { exact: true })).toBeVisible()
   expect(logs.searches.at(-1)!.get("q")).toBeNull()
 })
 
@@ -429,6 +429,7 @@ test("removing a package still asks first, each way", async ({ page }) => {
     .toEqual([{ path: "/packages/remove", body: { packages: ["nginx"], purge: false } }])
   await expect(identity(page)).toContainText("Removing…")
   await expect(page.getByText("Removing nginx", { exact: true })).toBeVisible()
+  expect(await page.getByText("Remove nginx completed").count()).toBe(0)
 })
 
 test("a manager that keeps configuration whatever it is asked offers no purge", async ({

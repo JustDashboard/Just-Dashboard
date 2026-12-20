@@ -10,14 +10,11 @@ import {
 } from "@/components/packages/package-logs"
 import { useLogFiles } from "@/components/security/log-section"
 import { EmptyState, ErrorState } from "@/components/state"
-import { LoadingPanel } from "@/components/loading"
+import { LogPaneWaiting } from "@/components/security/view-frame"
 
 /** Where the view's reading is kept for the tab: the list's, and a package's own. */
 const STORAGE_KEY = "packages.log"
 const ABOUT_STORAGE_KEY = "packages.page.log"
-
-/** The logs that record one line per package, read first when the view is about one. */
-const PER_PACKAGE = ["/var/log/dpkg.log", "/var/log/dnf.rpm.log"]
 
 /**
  * What the package manager did, read back from its own logs: apt's
@@ -31,32 +28,28 @@ const PER_PACKAGE = ["/var/log/dpkg.log", "/var/log/dnf.rpm.log"]
  * and one strip over another both saying History is two places with one name.
  *
  * `about` narrows it to one package, on that package's page: the same logs
- * searched for its name, dpkg's per-package record first. The narrowing is a
- * chip the reader can press away, and is kept apart from the list's own Log
- * view so reading one package's history does not leave the list's filtered.
+ * searched for its name. The filter can be cleared and is independent of
+ * the one on the list, so looking up a package does not narrow that log.
  */
 export function PackageLogView({
   product,
   about,
-  paneClassName = "h-workbench min-h-80",
+  fill = false,
 }: {
   product?: string
   about?: string
-  paneClassName?: string
+  fill?: boolean
 }) {
   const files = useLogFiles(PACKAGE_LOGS)
-  const sources = useMemo(() => {
-    if (!files.data) return undefined
-    const all = packageLogSources(files.data, product)
-    if (!about) return all
-    const first = (path?: string) => (path && PER_PACKAGE.includes(path) ? 0 : 1)
-    return [...all].sort((a, b) => first(a.path) - first(b.path))
-  }, [files.data, product, about])
+  const sources = useMemo(
+    () => files.data && packageLogSources(files.data, product),
+    [files.data, product],
+  )
   const ask = useMemo(() => (about ? { key: about, q: about } : undefined), [about])
   if (files.error && !files.data) {
-    return <ErrorState error={files.error} onRetry={files.refresh} />
+    return <ErrorState what="package logs" error={files.error} onRetry={files.refresh} />
   }
-  if (!sources) return <LoadingPanel />
+  if (!sources) return <LogPaneWaiting label="Reading package logs" />
   if (sources.length === 0) {
     return files.data && packageLogsOutsideRoots(files.data) ? (
       <EmptyState
@@ -83,7 +76,8 @@ export function PackageLogView({
       // picks another window.
       initialRange="all"
       pickerLabel="Package log"
-      paneClassName={paneClassName}
+      size={fill ? "fill" : undefined}
+      paneClassName={fill ? undefined : "h-workbench min-h-80"}
     />
   )
 }

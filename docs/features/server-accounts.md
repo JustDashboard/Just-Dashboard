@@ -8,7 +8,8 @@ The host itself and the people on it: packages, system users, roles, keys and th
 
 ## The server
 
-- Host package updates on apt, dnf, yum, zypper, pacman or apk; an upgrade a connected Just Hub asks for (with its switch on) is the page's own Upgrade, listed as the hub's
+- Browse installed packages, find software and review updates on apt, dnf, yum, zypper, pacman or apk. Security fixes appear first when the host identifies them. Select **Reboot required** to see which packages need a restart.
+- **Package actions → Operations** shows running and completed jobs, including upgrades requested by a connected Just Hub with permission to install updates.
 - System users, an audit log of every change and the panel's own settings
 - Address, certificate, allowlist and ports applied with automatic rollback
 - One-click self-update with signed release tags, digest-pinned prebuilt images, release notes and automatic rollback if the new version fails to start. Version shows the path to the pre-update database copy or a warning if it failed

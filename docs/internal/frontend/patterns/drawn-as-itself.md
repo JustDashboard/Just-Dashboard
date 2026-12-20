@@ -152,8 +152,8 @@ draws a package as the software its name says it is (`packageProduct`, `componen
 `postgresql-16` and `libpq5` are PostgreSQL, `python3-requests` Python, `linux-image-*` the kernel's
 Tux, `python3-certbot-nginx` Let's Encrypt) and a name that says nothing as its archive section's
 glyph on the same tile (`sectionGlyph`: a library as layers, a tool as a wrench), so `libc6` is never
-drawn as a guess. The page opens on the host's identity line with its distribution as the mark and the
-manager beside the name, an upgrade's origin is the archive that published it (`originProduct`:
+drawn as a guess. The page opens on the host's identity line with the distribution as its mark and
+name. An upgrade’s origin is the archive that published it (`originProduct`:
 Ubuntu's security pocket, `apt.postgresql.org`, a `pgdg16` repository), and the version an upgrade
 lands on keeps the part it shares with the installed one stepped back and the part it changes in ink
 (`VersionTo`, cut at the last field both versions end), amber only for a security fix. System users

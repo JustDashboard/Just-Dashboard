@@ -16,11 +16,10 @@ import {
 import { packageHref } from "@/components/packages/inventory"
 import { PackageMark } from "@/components/packages/marks"
 import { ProductLogo } from "@/components/product-logo"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
-import { EmptyState, Notice } from "@/components/state"
+import { EmptyState, ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -44,12 +43,8 @@ import { Button } from "@/components/ui/button"
  * and a concept on every single-package install, which is almost all of them,
  * and the run it protects against is a job that survives the tab anyway.
  *
- * Plain, like the two lists beside it under the strip: the tab is the block's
- * name, so it carries no header of its own — a search box, a hairline, and
- * choices starting on the page's own edge. The suggested products and results
- * carry the lit edge of things you take; each result is drawn as the
- * software it is (§14), so "postgres" answers with PostgreSQL's elephant
- * beside the three packages that are its and a glyph beside the rest.
+ * Suggestions search by product. A result opens its package, and only its
+ * separate Install button can start a job.
  */
 
 /** Long enough that a word is typed before anything is asked; short enough to feel live. */
@@ -60,28 +55,48 @@ const DEBOUNCE_MS = 220
  * words rather than package names, because `docker` is `docker.io` on apt
  * and `docker` on the rest, and the search reads names and descriptions.
  */
-const SUGGESTIONS: { query: string; product: string; use: string }[] = [
-  { query: "nginx", product: "nginx", use: "Web server" },
-  { query: "postgresql", product: "postgresql", use: "Relational database" },
-  { query: "redis", product: "redis", use: "Cache & queues" },
-  { query: "docker", product: "docker", use: "Container engine" },
-  { query: "nodejs", product: "nodejs", use: "JavaScript runtime" },
-  { query: "python3", product: "python", use: "Python runtime" },
-  { query: "git", product: "git", use: "Version control" },
-  { query: "fail2ban", product: "fail2ban", use: "Intrusion prevention" },
+const SUGGESTIONS = [
+  {
+    title: "Server software",
+    items: [
+      { query: "nginx", product: "nginx", name: "NGINX", use: "Web server and reverse proxy" },
+      {
+        query: "postgresql",
+        product: "postgresql",
+        name: "PostgreSQL",
+        use: "Relational database",
+      },
+      { query: "redis", product: "redis", name: "Redis", use: "In-memory data store" },
+      {
+        query: "fail2ban",
+        product: "fail2ban",
+        name: "Fail2ban",
+        use: "Block repeated login attempts",
+      },
+    ],
+  },
+  {
+    title: "Development tools",
+    items: [
+      { query: "docker", product: "docker", name: "Docker", use: "Container engine" },
+      { query: "nodejs", product: "nodejs", name: "Node.js", use: "JavaScript runtime" },
+      { query: "python3", product: "python", name: "Python 3", use: "Python runtime" },
+      { query: "git", product: "git", name: "Git", use: "Version control" },
+    ],
+  },
 ]
 
 export function InstallPanel({
   onJob,
   asked,
-  manager,
+  available,
   observedJob,
   onSettled,
 }: {
   onJob: (job: Job) => void
   /** A search the address handed over (`/packages?q=frr`): what the box opens on. */
   asked?: string | null
-  manager?: string
+  available: boolean
   observedJob?: Job | null
   onSettled?: () => void
 }) {
@@ -162,99 +177,97 @@ export function InstallPanel({
     }
   }
 
-  const canInstall = can("system.admin")
+  const canInstall = available && can("system.admin")
   const typing = needle.length > 0 && !live
 
   return (
-    <Panel plain>
-      <PanelToolbar>
-        <SearchInput
-          containerClassName="sm:w-96"
-          value={query}
-          autoFocus
-          aria-label="Search available packages"
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="What do you need? nginx, htop, postgres client…"
-          trailing={
-            live && searching ? <Spinner className="mr-1.5 size-3.5 text-muted-foreground" /> : null
+    <div className="flex min-w-0 flex-col gap-6">
+      <SearchInput
+        containerClassName="sm:w-full"
+        value={query}
+        clearable
+        autoFocus
+        aria-label="Search available packages"
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="What do you need?"
+        trailing={searching ? <Spinner className="mr-1.5 size-3.5 text-muted-foreground" /> : null}
+      />
+      {shownError && (
+        <ErrorState
+          what="available packages"
+          error={new Error(shownError)}
+          onRetry={() => setRevision((n) => n + 1)}
+        />
+      )}
+      {!needle && (
+        <div className="grid min-w-0 gap-8 lg:grid-cols-2">
+          {SUGGESTIONS.map((group) => (
+            <Panel plain key={group.title}>
+              <PanelHeader title={group.title} />
+              <PanelBody flush>
+                <ChoiceList aria-label={group.title}>
+                  {group.items.map((item) => (
+                    <ChoiceRow
+                      key={item.query}
+                      onSelect={() => setQuery(item.query)}
+                      title={item.name}
+                      verb={`Search for ${item.name}`}
+                      leading={<ProductLogo id={item.product} size="sm" />}
+                      description={item.use}
+                    />
+                  ))}
+                </ChoiceList>
+              </PanelBody>
+            </Panel>
+          ))}
+        </div>
+      )}
+      {searching && (
+        <p role="status" className="text-body text-muted-foreground">
+          Searching the repositories…
+        </p>
+      )}
+      {!shownError && needle && !searching && shown.length === 0 && (
+        <EmptyState
+          icon={MagnifyingGlass}
+          title={typing ? "Keep typing" : "No matching software"}
+          description={
+            typing
+              ? "Type at least two letters to search."
+              : "Try a shorter name or describe what the software does."
           }
         />
-        {shown.length > 0 && (
-          <span className="text-xs text-muted-foreground">
-            <span className="numeric">{shown.length}</span> match{shown.length === 1 ? "" : "es"}
-            {shown.length >= 60 ? " — the closest ones" : ""}
-          </span>
-        )}
-      </PanelToolbar>
-
-      <PanelBody flush>
-        {shownError && (
-          <Notice tone="warning" title="The search failed" className="mt-4">
-            {shownError}
-          </Notice>
-        )}
-
-        {!needle && (
-          <div className="py-5">
-            <ChoiceGrid columns={2} className="lg:grid-cols-4">
-              {SUGGESTIONS.map((suggestion) => (
-                <ChoiceCard
-                  key={suggestion.query}
-                  onClick={() => setQuery(suggestion.query)}
-                  aria-label={suggestion.query}
-                  className="min-h-0 flex-row items-center gap-3 py-3"
-                >
-                  <ProductLogo id={suggestion.product} size="sm" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-body font-medium">{suggestion.query}</span>
-                    <span className="block text-hint text-muted-foreground">{suggestion.use}</span>
-                  </span>
-                </ChoiceCard>
-              ))}
-            </ChoiceGrid>
-          </div>
-        )}
-        {searching && (
-          <div
-            role="status"
-            className="flex items-center gap-2 py-8 text-body text-muted-foreground"
-          >
-            <Spinner className="size-4" />
-            Searching the repositories…
-          </div>
-        )}
-        {!shownError && needle && !searching && shown.length === 0 && (
-          <EmptyState
-            icon={MagnifyingGlass}
-            className="mt-4"
-            title={typing ? "Keep typing" : "Nothing matches that"}
-            description={
-              typing
-                ? "Type at least two letters to search."
-                : "Try a shorter name or describe what the software does."
+      )}
+      {shown.length > 0 && (
+        <Panel plain>
+          <PanelHeader
+            title="Search results"
+            count={
+              <span role="status">
+                {shown.length >= 60 ? "Closest " : ""}
+                {shown.length} {shown.length === 1 ? "match" : "matches"}
+              </span>
             }
           />
-        )}
-
-        {shown.length > 0 && (
-          <ChoiceList className="pt-3">
-            {shown.map((result) => (
-              <InstallResult
-                key={result.name}
-                result={result}
-                job={installJobs[result.name]}
-                observedJob={observedJob}
-                completed={completed}
-                canInstall={canInstall}
-                starting={starting}
-                manager={manager}
-                install={install}
-              />
-            ))}
-          </ChoiceList>
-        )}
-      </PanelBody>
-    </Panel>
+          <PanelBody flush>
+            <ChoiceList aria-label="Search results">
+              {shown.map((result) => (
+                <InstallResult
+                  key={result.name}
+                  result={result}
+                  job={installJobs[result.name]}
+                  observedJob={observedJob}
+                  completed={completed}
+                  canInstall={canInstall}
+                  starting={starting}
+                  install={install}
+                />
+              ))}
+            </ChoiceList>
+          </PanelBody>
+        </Panel>
+      )}
+    </div>
   )
 }
 
@@ -265,7 +278,6 @@ function InstallResult({
   completed,
   canInstall,
   starting,
-  manager,
   install,
 }: {
   result: PackageSearchResult
@@ -274,7 +286,6 @@ function InstallResult({
   completed: (name: string, job: InstallJob) => void
   canInstall: boolean
   starting: string
-  manager?: string
   install: (name: string) => Promise<void>
 }) {
   const reading = usePoll(
@@ -298,22 +309,28 @@ function InstallResult({
   return (
     <ChoiceRow
       workspaceItem={{ id: result.name, name: result.name }}
+      className="pointer-coarse:min-h-16"
+      busy={running}
       leading={<PackageMark name={result.name} />}
       title={<span className="font-mono">{result.name}</span>}
       verb={result.name}
       description={result.summary || "No description published"}
       href={packageHref(result.name)}
       trailing={
-        <span className="hidden min-w-0 items-center gap-3 sm:flex">
+        <span className="flex min-w-0 items-center gap-3">
           {result.version && (
             <span
-              className="max-w-40 truncate font-mono text-hint text-muted-foreground"
+              className="hidden max-w-40 truncate font-mono text-hint text-muted-foreground sm:block"
               title={result.version}
             >
               {result.version}
             </span>
           )}
-          {result.repository && <Tag>{result.repository}</Tag>}
+          {result.repository && (
+            <span className="hidden w-28 truncate md:block">
+              <Tag>{result.repository}</Tag>
+            </span>
+          )}
           {result.installed && <Status verdict="ok" icon={Check} label="Installed" />}
         </span>
       }
@@ -327,7 +344,7 @@ function InstallResult({
                 onClick={reading.refresh}
                 title={reading.error.message}
               >
-                Recheck install status
+                Recheck
               </Button>
             ) : (
               <Status state="running" label="Installing…" className="px-2" />
@@ -336,6 +353,7 @@ function InstallResult({
             <div className="flex items-center gap-2">
               {retry && (
                 <Status
+                  className="max-sm:sr-only"
                   state={live?.status === "failed" ? "failed" : "stopped"}
                   label={live?.status === "failed" ? "Failed" : "Cancelled"}
                 />
@@ -345,7 +363,6 @@ function InstallResult({
                 variant="outline"
                 pending={starting === result.name}
                 disabled={Boolean(starting)}
-                title={`${manager ?? "Package manager"} install ${result.name}`}
                 onClick={() => void install(result.name)}
               >
                 <Download className="size-4" />
