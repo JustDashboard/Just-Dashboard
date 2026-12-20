@@ -1,5 +1,8 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The hub-aware dashboard against a mocked API: Settings → Hub not connected, waiting for
@@ -1645,9 +1648,9 @@ test("on a phone an idle link keeps its warning across all four views", async ({
   await mock(page, { ...withCapabilities(linked("maintain"), CAPABILITIES), idle: true })
   await page.goto("/dashboard/hub")
   for (const name of ["Permissions", "My sign-in", "Shared data", "Activity"]) {
-    const tab = page.getByRole("tab", { name, exact: true })
-    await tab.click()
-    await expect(tab).toHaveAttribute("aria-selected", "true")
+    await choosePageView(page, name, true)
+    await expect(page.locator("[data-slot=page-view-picker]")).toContainText(name)
+
     await expect(page.locator("[data-slot=hub-link-idle]")).toBeVisible()
     await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0)
     expect(await scrollsSideways(page)).toBe(false)

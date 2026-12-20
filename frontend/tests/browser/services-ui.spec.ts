@@ -1,7 +1,10 @@
+import { choosePageView } from "./page-views"
 import { expect, test } from "@playwright/test"
 import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
 import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The Services page against a host whose services carry their live readings:
@@ -557,9 +560,9 @@ test.describe("on a phone", () => {
       "Limits and security",
       "Control",
     ]) {
-      const chosen = page.getByRole("tab", { name: new RegExp(`^${tab}`) })
-      await chosen.click()
-      await expect(chosen).toHaveAttribute("aria-selected", "true")
+      await choosePageView(page, new RegExp("^" + tab))
+      await expect(page.locator("[data-slot=page-view-picker]")).toContainText(tab)
+
       await stillFrame(page)
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

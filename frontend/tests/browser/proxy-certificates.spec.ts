@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test"
 import { certs, json, mockProxy, mockShowcase, now, user } from "./proxy-fixtures"
 import {
@@ -498,7 +499,7 @@ test("replacing a test certificate says so while it runs, then offers the reload
     page.getByRole("menuitem", { name: "Replace with a real certificate" }),
   ).toHaveAttribute("aria-disabled", "true")
   await page.keyboard.press("Escape")
-  await page.getByRole("tab", { name: "Renewal" }).click()
+  await choosePageView(page, "Renewal")
   const lineage = page
     .getByRole("list", { name: "certbot lineages" })
     .getByRole("listitem")

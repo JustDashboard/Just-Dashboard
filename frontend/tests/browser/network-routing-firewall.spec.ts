@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { firewall, json, loaded, mockNetwork, routing, type Mutation } from "./network-fixture"
 
@@ -120,7 +121,7 @@ test("a target narrows the routes to those covering it and the history to its ch
   await expect(page.getByRole("tooltip")).toContainText("Readings are taken every 30 seconds.")
   await page.keyboard.press("Escape")
 
-  await page.getByRole("tab", { name: "Overview" }).click()
+  await choosePageView(page, "Overview")
   await page.getByRole("textbox", { name: "Target", exact: true }).fill("10.8.0.7")
   // main selects its /24; the office table, which only rule 10000 reaches, its default.
   const routes = page.getByRole("region", { name: "Routes", exact: true })
@@ -128,10 +129,10 @@ test("a target narrows the routes to those covering it and the history to its ch
   await expect(routes.getByText(/3 of \d+ cover 10\.8\.0\.7/)).toBeVisible()
   await routes.getByRole("button", { name: /^tailscale/ }).click()
   await expect(routes.getByText("No route in this table covers 10.8.0.7.")).toBeVisible()
-  await page.getByRole("tab", { name: "History" }).click()
+  await choosePageView(page, "History")
   await expect(page.getByText("No recorded change touches 10.8.0.7")).toBeVisible()
   expect(historyQueries.some((q) => q.includes("target=10.8.0.7"))).toBe(true)
-  await page.getByRole("tab", { name: "Overview" }).click()
+  await choosePageView(page, "Overview")
   await page.getByRole("textbox", { name: "Target", exact: true }).fill("not an address")
   await expect(page.getByText("Use an IPv4 or IPv6 address or network.")).toBeVisible()
 })

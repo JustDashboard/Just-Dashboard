@@ -3,7 +3,6 @@
 import { StaleNotice } from "@/components/stale"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Tabs as TabsPrimitive } from "radix-ui"
 import { Fact } from "@/components/fact-line"
 import {
   ClockRewind,
@@ -20,7 +19,7 @@ import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
-import { Tabs } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
@@ -79,7 +78,7 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * socket hours, the kernel observer, and the latest sample with what a
  * reading can say. A line of what it keeps opens the view it stands for.
  */
-const VIEW = "flex min-w-0 flex-col gap-8 pt-6 focus-ring"
+const VIEW = "flex min-w-0 flex-col gap-8 focus-ring"
 
 export function SocketHistoryPage() {
   const { can } = useAuth()
@@ -275,8 +274,8 @@ export function SocketHistoryPage() {
       : []),
   ]
 
-  // What is kept opens every view, under the strip: its lines are the way
-  // between the views, so they are the same in each, and the strip stands
+  // What is kept opens every view: its lines are the way
+  // between the views, so they are the same in each, and the list stands
   // directly under the line.
   const kept = <FlowsKept data={data} day={filters.day} loading={loading} onJump={jump} />
 
@@ -284,6 +283,7 @@ export function SocketHistoryPage() {
     <Page rise>
       <PageContext eyebrow="Network" title="Socket history" />
       <IdentityHeader
+        className="border-b-0 pb-0"
         fallback={ClockRewind}
         title="Socket history"
         label="About socket history"
@@ -356,17 +356,13 @@ export function SocketHistoryPage() {
               <p>{data.error}</p>
             </Notice>
           )}
-          <Tabs
-            value={view}
-            onValueChange={(next) => show(next as FlowViewKey)}
-            className="min-w-0 gap-0"
-          >
+          <Tabs pageViews value={view} onValueChange={(next) => show(next as FlowViewKey)}>
             <ViewTabList
               label="Views of socket history"
               views={FLOW_VIEWS.map((key) => ({ key, label: FLOW_VIEW_NAME[key] }))}
               value={view}
             />
-            <TabsPrimitive.Content value="hours" className={VIEW}>
+            <TabsContent value="hours" className={VIEW}>
               {kept}
               {untouched ? (
                 <div
@@ -408,8 +404,8 @@ export function SocketHistoryPage() {
                   />
                 </>
               )}
-            </TabsPrimitive.Content>
-            <TabsPrimitive.Content value="observer" className={VIEW}>
+            </TabsContent>
+            <TabsContent value="observer" className={VIEW}>
               {kept}
               {data ? (
                 <KernelObserverPanel
@@ -424,8 +420,8 @@ export function SocketHistoryPage() {
               ) : (
                 <LoadingRows rows={4} />
               )}
-            </TabsPrimitive.Content>
-            <TabsPrimitive.Content value="sample" className={VIEW}>
+            </TabsContent>
+            <TabsContent value="sample" className={VIEW}>
               {kept}
               {data ? (
                 <>
@@ -435,7 +431,7 @@ export function SocketHistoryPage() {
               ) : (
                 <LoadingRows rows={4} />
               )}
-            </TabsPrimitive.Content>
+            </TabsContent>
           </Tabs>
         </>
       )}

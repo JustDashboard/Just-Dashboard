@@ -1720,7 +1720,7 @@ test("no page fades its words with opacity", async ({ page }) => {
   expect(clean, "clean now: take these out of FADED_TODAY").toEqual([])
 })
 
-// D9: a detail fills the sheet even at widths that used to show a second list.
+// D9: a detail owns the sheet. Its views share the body, without a copy of the parent list.
 const FULL_WIDTH_DETAILS: typeof IDENTITY_SURFACES = [
   ["/processes/pm2/api", (page) => mockPM2(page)],
   ["/packages/nginx", (page) => mockPackages(page)],
@@ -1747,6 +1747,22 @@ for (const [path, mock] of FULL_WIDTH_DETAILS) {
       )
     })
     expect(Math.abs(unused)).toBeLessThanOrEqual(1)
+    const views = detail.locator("[data-page-views=list]")
+    await expect(views.locator("[data-slot=page-view-list]")).toBeVisible()
+    const alignment = await views.evaluate((root) => {
+      const list = root.querySelector("[data-slot=page-view-list]")!.getBoundingClientRect()
+      const pane = root
+        .querySelector(':scope > [role="tabpanel"][data-state="active"]')!
+        .getBoundingClientRect()
+      const frame = root.getBoundingClientRect()
+      return [
+        list.left - frame.left,
+        list.width - 176,
+        pane.left - list.right - 24,
+        pane.right - frame.right,
+      ]
+    })
+    for (const delta of alignment) expect(Math.abs(delta)).toBeLessThanOrEqual(1)
   })
 }
 

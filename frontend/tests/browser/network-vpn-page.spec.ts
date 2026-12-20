@@ -1,8 +1,11 @@
+import { choosePageView, openPageViews } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, vpn, type Mutation } from "./network-fixture"
 import { history, now, openMaturity } from "./network-vpn-maturity-fixture"
 import { risen } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 // The VPN page as the deployment pages read: the page's own line, one kind of
 // VPN at a time as a view in the address, each on its own identity line, the
@@ -31,10 +34,7 @@ const archived = [
 const identity = (page: Page, name: string) => page.getByRole("region", { name: `About ${name}` })
 const kinds = (page: Page) => page.getByRole("tablist", { name: "Kinds of VPN" })
 /** One kind of VPN, by the word on its tab. */
-const kind = (page: Page, name: string) =>
-  kinds(page)
-    .getByRole("tab", { name: new RegExp(`^${name}`) })
-    .click()
+const kind = (page: Page, name: string) => choosePageView(page, new RegExp("^" + name))
 
 /** Where a list's cards stand under its first one, and their heights, at rest. */
 async function boxes(page: Page, list: string) {
@@ -69,6 +69,7 @@ for (const width of [1280, 390]) {
       const frame = await page.locator("[data-slot=page]").boundingBox()
       const top = await own.boundingBox()
       expect(top!.y - frame!.y).toBeLessThanOrEqual(40)
+      await openPageViews(page)
       await expect(kinds(page).getByRole("tab")).toHaveText([
         /^WireGuard/,
         /^Tailscale/,
@@ -79,6 +80,8 @@ for (const width of [1280, 390]) {
         "aria-selected",
         "true",
       )
+      if (await page.locator("[data-slot=page-view-picker]").isVisible())
+        await page.keyboard.press("Escape")
 
       const line = identity(page, "wg0")
       await expect(line).toContainText("2 of 5 online")
@@ -123,7 +126,7 @@ for (const width of [1280, 390]) {
       await expect(page.locator("[data-slot=tunnel-peers][data-loading]")).toBeVisible()
       await risen(page)
       const ownBefore = await own.boundingBox()
-      const strip = await kinds(page).boundingBox()
+      const strip = await page.locator("[data-slot=page-view-controls]").boundingBox()
       const before = await line.boundingBox()
       const peers = await page.locator("[data-slot=tunnel-peers]").first().boundingBox()
 
@@ -131,7 +134,7 @@ for (const width of [1280, 390]) {
       await expect(identity(page, "wg0")).toContainText("online")
       await risen(page)
       expect(await own.boundingBox()).toEqual(ownBefore)
-      expect((await kinds(page).boundingBox())!.y).toBe(strip!.y)
+      expect((await page.locator("[data-slot=page-view-controls]").boundingBox())!.y).toBe(strip!.y)
       const after = await identity(page, "wg0").boundingBox()
       expect(after!.y).toBe(before!.y)
       expect(after!.x).toBe(before!.x)

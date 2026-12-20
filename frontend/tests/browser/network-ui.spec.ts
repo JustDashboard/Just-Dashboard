@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { stillFrame } from "./risen"
@@ -194,7 +195,7 @@ test("the routing page lights the rule that answers this browser", async ({ page
   await expect(answering).toContainText("5270")
   await expect(answering).toContainText("your replies (inferred)")
   // Forwarding needed by something cannot be switched off from here.
-  await page.getByRole("tab", { name: "Forwarding" }).click()
+  await choosePageView(page, "Forwarding")
   await expect(page.getByRole("switch", { name: "IPv4 forwarding" })).toBeDisabled()
 })
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
@@ -70,7 +71,7 @@ const BACK = { href: "/processes/pm2", label: "PM2" }
  * product, a process's, linked straight into it. So an application is a
  * destination with a way back, the way a process and a service are
  * (`process-page`, `service-page`): the line it opens on, its views as the
- * view strip under that line and the view in the address.
+ * view list under that line and the view in the address.
  *
  * The page is the application's, not one worker's. PM2 lists a cluster once
  * per worker and the sheet opened one of them under the application's name;
@@ -204,7 +205,9 @@ function AppAbsent({
           />
         }
       >
-        <LoadingRows />
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>
       </AppFrame>
     )
   }
@@ -393,10 +396,10 @@ function AppMain({
         />
       }
     >
-      <Tabs value={shown} onValueChange={setTab} className="gap-0">
-        <ViewTabList label={`Views of ${app.name}`} views={views} value={shown} sticky />
+      <Tabs pageViews value={shown} onValueChange={setTab}>
+        <ViewTabList label={`Views of ${app.name}`} views={views} value={shown} />
 
-        <TabsContent value="overview" className="pt-6">
+        <TabsContent value="overview">
           <PM2AppOverview
             app={app}
             lead={lead}
@@ -409,7 +412,7 @@ function AppMain({
             onSave={save}
           />
         </TabsContent>
-        <TabsContent value="instances" className="pt-4">
+        <TabsContent value="instances">
           {shown === "instances" && (
             <PM2AppInstances
               app={app}
@@ -427,17 +430,17 @@ function AppMain({
             />
           )}
         </TabsContent>
-        <TabsContent value="logs" className="flex flex-col pt-4">
+        <TabsContent value="logs" className="flex flex-col">
           {/* Keyed on the worker asked for, so "Logs" pressed on another worker's
               row starts on that worker's stream with a clean buffer. */}
           {shown === "logs" && (
             <PM2AppLogs key={logWorker ?? "lead"} app={app} worker={logWorker} />
           )}
         </TabsContent>
-        <TabsContent value="environment" className="flex flex-col pt-4">
+        <TabsContent value="environment" className="flex flex-col">
           {shown === "environment" && <PM2AppEnvironment app={app} row={leadRow} />}
         </TabsContent>
-        <TabsContent value="control" className="pt-6">
+        <TabsContent value="control">
           {shown === "control" && (
             <PM2AppControl
               app={app}

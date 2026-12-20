@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import {
   expect,
   test,
@@ -10,6 +11,8 @@ import { iso, mockIntrusion, sshd, viewer, type Mutation } from "./security-intr
 import { loaded } from "./network-fixture"
 import { risen } from "./risen"
 import { rowHeights } from "./row-heights"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The SSH page (`/security/ssh`) against a mocked API: sshd's line, then
@@ -735,19 +738,21 @@ for (const width of [1280, 1720, 2000]) {
     expect(new Set(overview.map((box) => Math.round(box.width))).size).toBe(1)
     expect(overview[0].width).toBeLessThanOrEqual(1440)
     const [{ x: left, width: measure }] = overview
-    // The line and the strip stand on that column: one left edge down the page.
+    // The content clears the 176px list and 24px gap or starts under the picker.
     const head = (await line(page).boundingBox())!
-    expect(Math.abs(head.x - left)).toBeLessThanOrEqual(1)
-    const strip = (await views(page).boundingBox())!
-    expect(Math.abs(strip.x - left)).toBeLessThanOrEqual(1)
-    expect(Math.abs(strip.width - measure)).toBeLessThanOrEqual(1)
-    const first = (await views(page).getByRole("tab", { name: "Overview" }).boundingBox())!
-    expect(first.x).toBeGreaterThanOrEqual(left - 1)
+    const controls = page.locator("[data-slot=page-view-controls]")
+    const strip = (await controls.boundingBox())!
+    const compact = await page.locator("[data-slot=page-view-picker]").isVisible()
+    expect(Math.abs(strip.x - head.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(left - head.x - (compact ? 0 : 200))).toBeLessThanOrEqual(1)
+    expect(Math.abs(left + measure - head.x - head.width)).toBeLessThanOrEqual(1)
+    if (!compact) expect(strip.width).toBe(176)
+
     const top = (await page.locator("[data-slot=ssh-overview]").boundingBox())!
 
-    // Settings: the same column, its index at the left edge and the form
-    // beside it at D8's measure, every section on the form's one edge.
-    await views(page).getByRole("tab", { name: "Settings" }).click()
+    // The form and its jump menu start on the content edge.
+
+    await choosePageView(page, "Settings")
     const column = page.locator("[data-slot=settings-column]")
     await expect(column).toBeVisible()
     await risen(page)
@@ -756,7 +761,7 @@ for (const width of [1280, 1720, 2000]) {
     expect(Math.abs(index.y - top.y)).toBeLessThanOrEqual(1)
     const box = (await column.boundingBox())!
     expect(box.width).toBeLessThanOrEqual(770)
-    expect(box.x).toBeGreaterThan(index.x + index.width)
+    expect(Math.abs(box.x - left)).toBeLessThanOrEqual(1)
     expect(box.x + box.width).toBeLessThanOrEqual(left + measure + 1)
     const sections = await boxes(column.locator("[data-slot=setting]"))
     expect(sections.length).toBeGreaterThanOrEqual(4)
@@ -764,7 +769,7 @@ for (const width of [1280, 1720, 2000]) {
     expect(new Set(sections.map((s) => Math.round(s.width))).size).toBe(1)
 
     // Log: a pane on the same column, from the same top, to the window's foot.
-    await views(page).getByRole("tab", { name: "Log" }).click()
+    await choosePageView(page, "Log")
     await expect(page.getByLabel("Log lines")).toBeVisible()
     await risen(page)
     const sheet = (await page.locator("[data-slot=page]").boundingBox())!
@@ -780,7 +785,7 @@ for (const width of [1280, 1720, 2000]) {
     expect(log.height).toBeGreaterThan(500)
     // The head never moved while the views changed under it.
     expect((await line(page).boundingBox())!).toEqual(head)
-    expect((await views(page).boundingBox())!).toEqual(strip)
+    expect((await controls.boundingBox())!).toEqual(strip)
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0)
@@ -801,13 +806,12 @@ test.describe("on a phone", () => {
     await expect(ways(page).getByRole("columnheader", { name: "Detail" })).toBeHidden()
     expect(await sideways()).toBeLessThanOrEqual(0)
     for (const view of ["Settings", "Log"]) {
-      await views(page).getByRole("tab", { name: view }).click()
+      await choosePageView(page, view)
       await risen(page)
       expect(await sideways(), view).toBeLessThanOrEqual(0)
     }
-    // The log is the whole pane under the strip: the screen's edges, the
-    // sheet's foot, and the strip's hairline as its top, with no side or
-    // top rule of its own and no room between the two.
+    // The log fills the available width and starts 16px below the picker.
+
     await expect(page.getByLabel("Log lines")).toBeVisible()
     await risen(page)
     const sheet = (await page.locator("[data-slot=page]").boundingBox())!
@@ -816,8 +820,9 @@ test.describe("on a phone", () => {
     expect(Math.abs(log.x - sheet.x)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(log.width - sheet.width)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(log.y + log.height - (sheet.y + sheet.height))).toBeLessThanOrEqual(1)
-    const strip = (await page.locator("[data-slot=view-tabs]").boundingBox())!
-    expect(Math.abs(log.y - (strip.y + strip.height))).toBeLessThanOrEqual(0.5)
+    const strip = (await page.locator("[data-slot=page-view-controls]").boundingBox())!
+    expect(Math.abs(log.y - (strip.y + strip.height + 16))).toBeLessThanOrEqual(0.5)
+
     expect(
       await pane.evaluate((node) => {
         const style = getComputedStyle(node)
@@ -929,30 +934,36 @@ test.describe("with scrollbars that take room", () => {
         expect(Math.abs(a[0] - b[0]), `${what}, left`).toBeLessThanOrEqual(1)
         expect(Math.abs(a[1] - b[1]), `${what}, right`).toBeLessThanOrEqual(1)
       }
-      const strip = edges((await views(page).boundingBox())!)
-      near(edges((await line(page).boundingBox())!), strip, "the line")
+      const strip = edges((await page.locator("[data-slot=page-view-controls]").boundingBox())!)
+      const expected = edges((await line(page).boundingBox())!)
+      expect(Math.abs(strip[0] - expected[0])).toBeLessThanOrEqual(1)
+      if (!(await page.locator("[data-slot=page-view-picker]").isVisible())) expected[0] += 200
       for (const block of await page.locator("[data-slot=ssh-overview] > *").all())
-        near(edges((await block.boundingBox())!), strip, "an Overview block")
+        near(edges((await block.boundingBox())!), expected, "an Overview block")
 
-      await views(page).getByRole("tab", { name: "Settings" }).click()
+      await choosePageView(page, "Settings")
       await expect(page.locator("[data-slot=settings-column]")).toBeVisible()
       await risen(page)
       const index = (await page.locator("[data-slot=settings-index]").boundingBox())!
-      expect(Math.abs(index.x - strip[0])).toBeLessThanOrEqual(1)
+      expect(Math.abs(index.x - expected[0])).toBeLessThanOrEqual(1)
 
-      await views(page).getByRole("tab", { name: "Log" }).click()
+      await choosePageView(page, "Log")
       await expect(page.getByLabel("Log lines")).toBeVisible()
       await risen(page)
       const pane = page.getByRole("tabpanel").locator("[data-slot=pane]").first()
-      near(edges((await pane.boundingBox())!), strip, "the log")
-      near(edges((await views(page).boundingBox())!), strip, "the strip, after the views")
+      near(edges((await pane.boundingBox())!), expected, "the log")
+      near(
+        edges((await page.locator("[data-slot=page-view-controls]").boundingBox())!),
+        strip,
+        "the strip, after the views",
+      )
     })
   }
 
   test("a focus ring in the head or the strip is not cut by the room kept for a scrollbar", async ({
     baseURL,
   }) => {
-    const page = await open(baseURL, 1280, 900)
+    const page = await open(baseURL, 1440, 900)
     await mock(page)
     await page.goto("/security/ssh")
     await loaded(page)
@@ -1010,7 +1021,7 @@ test.describe("with scrollbars that take room", () => {
       checked.push(`${at.tab ? "tab" : "head"} ${at.name}`)
       // The strip is one stop: the arrows walk its tabs.
       if (at.tab) {
-        for (const key of ["ArrowRight", "ArrowRight"]) {
+        for (const key of ["ArrowDown", "ArrowDown"]) {
           await page.keyboard.press(key)
           const cut = await page.evaluate(() => {
             const el = document.activeElement as HTMLElement
@@ -1372,9 +1383,10 @@ test("a link to a directive opens Settings on it, with the keyboard there", asyn
 })
 
 /** The index of the settings' sections, and an entry of it by the name it starts with. */
-const index = (page: Page) => page.getByRole("navigation", { name: "Sections of sshd's settings" })
+const index = (page: Page) => page.getByRole("button", { name: /^Jump to/ })
 const entry = (page: Page, name: string) =>
-  index(page).getByRole("button", { name: new RegExp(`^${name}\\b`) })
+  page.getByRole("menuitem", { name: new RegExp("^" + name + "\\b") })
+
 /** How far under the view's top a section stands. */
 const fromTop = (page: Page, id: string) =>
   page.evaluate((id) => {
@@ -1396,11 +1408,10 @@ test("the index marks the section being read, and a press takes the keyboard to 
   await loaded(page)
   await risen(page)
   // A count is said with what it counts: "3", alone, is three of nothing.
+  const indexTop = (await index(page).boundingBox())!.y
+  await index(page).click()
   await expect(entry(page, "Access")).toHaveAccessibleName(/^Access \d+ directives?$/)
   await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
-  // Where it stands before the form scrolls is where it sticks: it rode up
-  // 8px first when its sticky top was less than the view's own top room.
-  const indexTop = (await index(page).boundingBox())!.y
 
   // The section's heading takes the keyboard, so a screen reader says where
   // it landed; the section stands at the top, and its name is marked.
@@ -1408,22 +1419,23 @@ test("the index marks the section being read, and a press takes the keyboard to 
   await expect(
     page.locator("#ssh-section-access").getByRole("heading", { name: "Access", exact: true }),
   ).toBeFocused()
-  await expect(entry(page, "Access")).toHaveAttribute("aria-current", "location")
-  await expect.poll(() => fromTop(page, "ssh-section-access")).toBeLessThanOrEqual(26)
-  expect(await fromTop(page, "ssh-section-access")).toBeGreaterThanOrEqual(22)
+  await expect(index(page)).toContainText("Access")
+  await expect.poll(() => fromTop(page, "ssh-section-access")).toBeLessThanOrEqual(66)
+  expect(await fromTop(page, "ssh-section-access")).toBeGreaterThanOrEqual(62)
 
   // The reader's own scroll takes the mark on: at the foot the last section
   // is the one being read, and at the head the first.
   await page.getByRole("tabpanel").hover()
   await page.mouse.wheel(0, 6000)
   await expect.poll(() => atFoot(page)).toBe(true)
-  await expect(entry(page, "Connect through it")).toHaveAttribute("aria-current", "location")
+  await expect(index(page)).toContainText("Connect through it")
   expect(Math.abs((await index(page).boundingBox())!.y - indexTop)).toBeLessThanOrEqual(0.5)
   await page.mouse.wheel(0, -12000)
-  await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
+  await expect(index(page)).toContainText("Authentication")
 
   // A staged edit is said in place of the count, and named with it.
   await page.getByRole("switch", { name: "Password authentication" }).click()
+  await index(page).click()
   await expect(entry(page, "Authentication")).toHaveAccessibleName("Authentication, edited")
   await expect(entry(page, "Authentication")).not.toContainText(/\d/)
 })
@@ -1436,12 +1448,14 @@ test("a pressed section stays marked where its scroll stops at the foot", async 
   await page.goto("/security/ssh?tab=settings")
   await loaded(page)
   await risen(page)
+  await index(page).click()
   await entry(page, "Forwarding").click()
   await expect.poll(() => atFoot(page)).toBe(true)
   expect(await fromTop(page, "ssh-section-forwarding")).toBeGreaterThan(96)
   // Fixed wait for a non-event: the place in the outline does not move off Forwarding once the
   // scroll has ended.
   await page.waitForTimeout(300)
+  await index(page).click()
   await expect(entry(page, "Forwarding")).toHaveAttribute("aria-current", "location")
   await expect(entry(page, "Connect through it")).not.toHaveAttribute("aria-current", "location")
 })
@@ -1460,6 +1474,7 @@ test("a form that does not scroll is read from its first section", async ({ page
   expect(
     await page.getByRole("tabpanel").evaluate((view) => view.scrollHeight <= view.clientHeight),
   ).toBe(true)
+  await index(page).click()
   await expect(entry(page, "Authentication")).toHaveAttribute("aria-current", "location")
   await expect(entry(page, "Connect through it")).not.toHaveAttribute("aria-current", "location")
 })
@@ -1471,9 +1486,13 @@ test("under reduced motion a press on the index lands at once", async ({ page })
   await page.goto("/security/ssh?tab=settings")
   await loaded(page)
   await risen(page)
+  await index(page).click()
   await entry(page, "Access").click()
+  await expect(
+    page.locator("#ssh-section-access").getByRole("heading", { name: "Access", exact: true }),
+  ).toBeFocused()
   const top = await fromTop(page, "ssh-section-access")
-  expect(Math.abs(top - 24)).toBeLessThanOrEqual(2)
+  expect(Math.abs(top - 64)).toBeLessThanOrEqual(2)
 })
 
 test("with one section to list, the form keeps its own track", async ({ page }) => {
@@ -1503,6 +1522,7 @@ test("Forwarding's head counts its directives as the index does", async ({ page 
   await loaded(page)
   const count = page.locator("#ssh-section-forwarding [data-slot=panel-count]")
   await expect(count).toHaveText(/^\d+ directives?$/)
+  await index(page).click()
   await expect(entry(page, "Forwarding")).toHaveAccessibleName(
     `Forwarding ${await count.textContent()}`,
   )

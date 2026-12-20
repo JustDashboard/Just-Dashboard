@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react"
 import { plural } from "@/lib/format"
-import { cn } from "@/lib/utils"
+import { ChevronDown } from "@/components/icons"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
 export type IndexedSection = {
@@ -18,17 +25,7 @@ export type IndexedSection = {
 /** How far under the scroller's top a section's head counts as the one being read. */
 const READING_LINE = 96
 
-/**
- * A settings view's sections, listed in the column beside the form from `lg`
- * and held at the top as the form scrolls: each name goes to its section, the
- * one being read is marked as the rail marks the current page, and a section
- * holding a staged edit says so in the edited ink.
- *
- * It is what lets a settings form start at the page's left edge, under the
- * identity line and the strip, rather than float in a narrow column centred
- * under a wider page (`view-frame.tsx`): the column beside the fields is the
- * way round them, not empty room.
- */
+/** A section jump menu keeps long forms navigable without a second local list. */
 export function SettingsIndex({
   label,
   sections,
@@ -40,7 +37,8 @@ export function SettingsIndex({
   /** What a count counts, said to a screen reader after the figure: "directive". */
   noun?: string
 }) {
-  const nav = useRef<HTMLElement>(null)
+  const nav = useRef<HTMLDivElement>(null)
+  const jump = useRef<string | undefined>(undefined)
   const [current, setCurrent] = useState<string | undefined>(sections[0]?.id)
   // A pressed section stays the marked one through the scroll its press
   // starts, which can stop short of the reading line or at the form's foot,
@@ -58,7 +56,6 @@ export function SettingsIndex({
     if (!drawn || !node || !scroller) return
     const list = ids.split(" ")
     const read = () => {
-      // Below `lg` the index is not drawn, and there is nothing to mark.
       if (node.getClientRects().length === 0) return
       if (held.current) {
         setCurrent(held.current)
@@ -97,51 +94,62 @@ export function SettingsIndex({
   }, [ids, drawn])
 
   if (!drawn) return null
+  const active = sections.find((section) => section.id === current) ?? sections[0]
   return (
-    <nav
+    <div
       ref={nav}
-      aria-label={label}
       data-slot="settings-index"
-      // Stuck at the view's own top room, so it does not ride up with the form
-      // before it stops.
-      className="sticky top-6 hidden min-w-0 self-start md:top-8 lg:block"
+      className="sticky top-0 z-sticky min-w-0 bg-background py-1"
     >
-      <ul className="flex flex-col gap-0.5">
-        {sections.map((section) => {
-          const on = section.id === current
-          // Said whole, as the eye reads it: a bare "3" is three of nothing,
-          // and a mark's own words run into the name before them.
-          const said = section.edited
-            ? `${section.title}, edited`
-            : section.count !== undefined
-              ? `${section.title} ${plural(section.count, noun)}`
-              : section.title
-          return (
-            <li key={section.id}>
-              <button
-                type="button"
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="outline" className="max-w-full">
+            <span className="text-muted-foreground">Jump to</span>
+            <span className="truncate">{active.title}</span>
+            <ChevronDown aria-hidden className="size-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          aria-label={label}
+          align="start"
+          className="w-60"
+          onCloseAutoFocus={(event) => {
+            // Resolve the jump after the menu closes so its trigger cannot
+            // steal focus back from the section's heading.
+            const id = jump.current
+            jump.current = undefined
+            if (!id) return
+            const target = document.getElementById(id)
+            if (!target) return
+            event.preventDefault()
+            const heading = target.querySelector<HTMLElement>("h2, h3")
+            if (heading) {
+              if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1")
+              heading.focus({ preventScroll: true })
+            }
+            scrollIntoViewRespectingMotion(target)
+          }}
+        >
+          {sections.map((section) => {
+            const on = section.id === current
+            // Said whole, as the eye reads it: a bare "3" is three of nothing,
+            // and a mark's own words run into the name before them.
+            const said = section.edited
+              ? `${section.title}, edited`
+              : section.count !== undefined
+                ? `${section.title} ${plural(section.count, noun)}`
+                : section.title
+            return (
+              <DropdownMenuItem
+                key={section.id}
                 aria-label={said}
                 aria-current={on ? "location" : undefined}
-                onClick={() => {
+                className="aria-[current=location]:bg-accent"
+                onSelect={() => {
                   held.current = section.id
+                  jump.current = section.id
                   setCurrent(section.id)
-                  const target = document.getElementById(section.id)
-                  // The keyboard goes with the eye, to the section's heading:
-                  // a screen reader names that, where the section itself has
-                  // no name to say.
-                  const heading = target?.querySelector<HTMLElement>("h2, h3")
-                  if (heading) {
-                    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1")
-                    heading.focus({ preventScroll: true })
-                  }
-                  scrollIntoViewRespectingMotion(target)
                 }}
-                className={cn(
-                  "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2.5 text-left text-body focus-ring transition-colors",
-                  on
-                    ? "bg-accent font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
-                )}
               >
                 <span className="min-w-0 flex-1 truncate">{section.title}</span>
                 {section.edited ? (
@@ -151,12 +159,12 @@ export function SettingsIndex({
                 ) : section.count !== undefined ? (
                   <span className="numeric shrink-0 text-hint text-faint">{section.count}</span>
                 ) : null}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </nav>
+              </DropdownMenuItem>
+            )
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }
 

@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockNetwork } from "./network-fixture"
 import { mockNetworkWrites, overrides } from "./network-dns-fixture"
@@ -415,7 +416,7 @@ test("the guard turned off on the overview holds on the page that makes the chan
     .getByRole("link", { name: "Traffic" })
     .click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Traffic")
-  await page.getByRole("tab", { name: "Shaping" }).click()
+  await choosePageView(page, "Shaping")
   await page.getByRole("button", { name: "Edit the limits on ens3" }).click()
   const sheet = page.getByRole("dialog")
   await sheet.getByRole("button", { name: "Use cake" }).click()

@@ -3,7 +3,6 @@
 import { StaleNotice } from "@/components/stale"
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Tabs as TabsPrimitive } from "radix-ui"
 import { Fact } from "@/components/fact-line"
 import { LockClosed, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -22,7 +21,7 @@ import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
-import { Tabs } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { IdentityFacts, IdentityStateLoading } from "@/components/network/identity-facts"
 import { InstallFollowUp, InstallHandoff } from "@/components/install-handoff"
@@ -71,7 +70,7 @@ import { VPNLog } from "@/components/network/vpn/vpn-log"
  * - **Log**: what the tunnels' units, tailscaled and Headscale have written.
  *
  * The page opens on the VPNs as one thing (how many tunnels are up, whether
- * the server is on its tailnet, each kind in a few words), then the strip.
+ * the server is on its tailnet, each kind in a few words), then the view list.
  * Each view opens on what it is about, with no row of figures over it: a
  * tunnel, the tailnet and Headscale each have their own identity line. With
  * no `?tab=` the page opens on WireGuard, as it always began with it.
@@ -99,7 +98,7 @@ const GLYPH: Partial<Record<VPNViewKey, string>> = {
   headscale: "headscale",
 }
 
-const PANEL = "min-w-0 pt-6 focus-ring data-[state=inactive]:hidden"
+const PANEL = "min-w-0 focus-ring data-[state=inactive]:hidden"
 /** A view's blocks, a band of ground apart, as the page's own are. */
 const BLOCKS = "flex min-w-0 flex-col gap-8"
 
@@ -113,7 +112,7 @@ function NetworkVPNContent() {
   const data = vpn.data
 
   // Whether this server runs a Headscale, as the last visit found it: the
-  // strip has its tabs before the read lands.
+  // list has its views before the read lands.
   const [held, setHeld] = useViewState("network.vpn.headscale", false)
   const headscale = data ? runsHeadscale(data) : held
   useEffect(() => {
@@ -162,9 +161,7 @@ function NetworkVPNContent() {
     <SaveBarProvider>
       <Page rise>
         <PageContext eyebrow="Network" title="VPN" />
-        {/* One block, as on a process's page: the strip's hairline is the line
-            under the identity, rather than a second one a band of ground away. */}
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-6">
           <Identity vpn={data} failed={failed} headscale={headscale} onRefresh={vpn.refresh} />
           {data && (
             <StaleNotice
@@ -174,7 +171,7 @@ function NetworkVPNContent() {
               lastSuccess={vpn.lastSuccess}
             />
           )}
-          <Tabs value={view} onValueChange={show} className="min-w-0 gap-0">
+          <Tabs pageViews value={view} onValueChange={show}>
             <ViewTabList
               label="Kinds of VPN"
               views={vpnViews(headscale).map((key) => ({
@@ -191,27 +188,27 @@ function NetworkVPNContent() {
             />
 
             {failed ? (
-              <TabsPrimitive.Content value={view} className={PANEL}>
+              <TabsContent value={view} className={PANEL}>
                 <ErrorState error={vpn.error!} onRetry={vpn.refresh} retryable />
-              </TabsPrimitive.Content>
+              </TabsContent>
             ) : !data ? (
               // The view's own shape while it is read: its line and its peers
               // stand where they will, so nothing moves when the answer lands.
-              <TabsPrimitive.Content value={view} className={PANEL} aria-busy>
+              <TabsContent value={view} className={PANEL} aria-busy>
                 <Waiting view={view} />
-              </TabsPrimitive.Content>
+              </TabsContent>
             ) : (
               <>
-                <TabsPrimitive.Content value="wireguard" className={PANEL}>
+                <TabsContent value="wireguard" className={PANEL}>
                   <div className={BLOCKS}>
                     <WireGuard wireguard={data.wireguard} onChanged={vpn.refresh} />
                     {data.wireguard.installed && <ArchivedTunnels onRestored={vpn.refresh} />}
                   </div>
-                </TabsPrimitive.Content>
+                </TabsContent>
 
                 {/* Kept in the document once opened, and hidden by hand: Radix
                   shows a force-mounted panel whichever tab is chosen. */}
-                <TabsPrimitive.Content
+                <TabsContent
                   value="tailscale"
                   forceMount
                   hidden={view !== "tailscale"}
@@ -225,17 +222,17 @@ function NetworkVPNContent() {
                     ) : (
                       <TailscaleBlock tailscale={data.tailscale} onChanged={vpn.refresh} />
                     ))}
-                </TabsPrimitive.Content>
+                </TabsContent>
 
                 {headscale && (
-                  <TabsPrimitive.Content value="headscale" className={PANEL}>
+                  <TabsContent value="headscale" className={PANEL}>
                     <Headscale headscale={data.headscale} />
-                  </TabsPrimitive.Content>
+                  </TabsContent>
                 )}
 
-                <TabsPrimitive.Content value="log" className={PANEL}>
+                <TabsContent value="log" className={PANEL}>
                   <VPNLog vpn={data} />
-                </TabsPrimitive.Content>
+                </TabsContent>
               </>
             )}
           </Tabs>
@@ -250,7 +247,7 @@ function NetworkVPNContent() {
  * as one thing, with how many tunnels are up and whether it is on its tailnet
  * beside the name, then each kind in a few words under its own mark. It is
  * drawn from the first frame, so the read fills the line rather than moving
- * the strip under it.
+ * the views under it.
  */
 function Identity({
   vpn,

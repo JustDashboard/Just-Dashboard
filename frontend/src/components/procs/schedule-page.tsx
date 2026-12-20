@@ -261,7 +261,7 @@ export function CronJobPage() {
             instead={instead}
           />
         </TabsContent>
-        <TabsContent value="runs" className="flex flex-col pt-4">
+        <TabsContent value="runs" className="flex flex-col pt-6">
           {tab === "runs" && <CronJobRuns job={job} cron={data.cron} />}
         </TabsContent>
       </Tabs>
@@ -359,7 +359,7 @@ export function TimerPage() {
         <TabsContent value="overview" className="pt-6">
           <TimerOverview key={timer.unit} timer={timer} zone={data.zone} />
         </TabsContent>
-        <TabsContent value="runs" className="flex flex-col pt-4">
+        <TabsContent value="runs" className="flex flex-col pt-6">
           {tab === "runs" &&
             (timer.activates ? (
               <TimerRuns unit={timer.activates} />

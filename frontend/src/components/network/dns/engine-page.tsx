@@ -1,9 +1,9 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
-import { Tabs as TabsPrimitive } from "radix-ui"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { ApiError, del, errorMessage, get } from "@/lib/api"
@@ -39,7 +39,7 @@ import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
-import { Tabs } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useHubSession } from "@/components/network/hub-session"
@@ -71,7 +71,7 @@ const BACK = { href: SERVICES, label: "DNS" }
  *   reading is whole, its address, what the connection may do, its version
  *   and when it was read — with Review a change as the one command and
  *   updating the connection or disconnecting it in the `⋯`;
- * - its views as the view strip, in the address (`?tab=`): **Overview**
+ * - its views as the view list, in the address (`?tab=`): **Overview**
  *   (who owns it, where it listens, what it forwards to), **Clients**,
  *   **Records**, **Queries**, **Filters**, **DHCP** and **Changes**, where a
  *   change is drafted and every retained review is listed. A review is part
@@ -97,8 +97,7 @@ export function DNSEnginePage() {
   return <Engine key={`${status.user.id}:${id}`} account={status.user.id} id={id} />
 }
 
-// One inset under the strip on every Network detail page.
-const VIEW = "pt-6 focus-ring data-[state=inactive]:hidden"
+const VIEW = "focus-ring data-[state=inactive]:hidden"
 
 function Engine({ account, id }: { account: number; id: string }) {
   const search = useSearchParams()
@@ -319,16 +318,9 @@ function Engine({ account, id }: { account: number; id: string }) {
               // A first read that failed is safe to ask again.
               <ErrorState error={view.error} onRetry={view.refresh} retryable />
             ) : (
-              // The strip's place and the first view's, so the read lands under the line.
-              <div className="flex min-w-0 flex-col">
-                {/* A tab's height over the strip's hairline, as the strip is built. */}
-                <div data-slot="engine-strip" className="border-b border-hairline">
-                  <div className="h-10" />
-                </div>
-                <div className="pt-6">
-                  <LoadingRows rows={4} />
-                </div>
-              </div>
+              <PageViewsWaiting>
+                <LoadingRows rows={4} />
+              </PageViewsWaiting>
             )
           ) : (
             <Views
@@ -464,28 +456,22 @@ function Views({
 }) {
   const connection = view.connection
   return (
-    <Tabs value={tab} onValueChange={(next) => show(next as EngineTab)} className="gap-0">
-      {/* Held at the top of the views as they scroll under the line from `xl`. */}
-      <div
-        data-slot="engine-strip"
-        className="xl:sticky xl:top-0 xl:z-sticky xl:[background-color:var(--panel-ground,var(--background))]"
-      >
-        <ViewTabList
-          label={`Views of ${connection.name}`}
-          views={ENGINE_TABS.map((key) => ({
-            key,
-            label: ENGINE_TAB_NAME[key],
-            count: counts[key],
-          }))}
-          value={tab}
-        />
-      </div>
+    <Tabs pageViews value={tab} onValueChange={(next) => show(next as EngineTab)}>
+      <ViewTabList
+        label={`Views of ${connection.name}`}
+        views={ENGINE_TABS.map((key) => ({
+          key,
+          label: ENGINE_TAB_NAME[key],
+          count: counts[key],
+        }))}
+        value={tab}
+      />
       {(["overview", "clients", "records", "queries"] as const).map((key) => (
-        <TabsPrimitive.Content key={key} value={key} className={VIEW}>
+        <TabsContent key={key} value={key} className={VIEW}>
           {tab === key && <DNSEngineReadings view={view} tab={key} />}
-        </TabsPrimitive.Content>
+        </TabsContent>
       ))}
-      <TabsPrimitive.Content value="filters" forceMount hidden={tab !== "filters"} className={VIEW}>
+      <TabsContent value="filters" forceMount hidden={tab !== "filters"} className={VIEW}>
         {opened.includes("filters") && (
           <DNSServiceFilters
             key={JSON.stringify(connection)}
@@ -493,8 +479,8 @@ function Views({
             ownerStale={stale}
           />
         )}
-      </TabsPrimitive.Content>
-      <TabsPrimitive.Content value="dhcp" forceMount hidden={tab !== "dhcp"} className={VIEW}>
+      </TabsContent>
+      <TabsContent value="dhcp" forceMount hidden={tab !== "dhcp"} className={VIEW}>
         {opened.includes("dhcp") && (
           <DNSServiceDHCP
             key={`dhcp:${JSON.stringify(connection)}`}
@@ -502,10 +488,10 @@ function Views({
             ownerStale={stale}
           />
         )}
-      </TabsPrimitive.Content>
-      <TabsPrimitive.Content value="changes" forceMount hidden={tab !== "changes"} className={VIEW}>
+      </TabsContent>
+      <TabsContent value="changes" forceMount hidden={tab !== "changes"} className={VIEW}>
         {opened.includes("changes") && children.changes}
-      </TabsPrimitive.Content>
+      </TabsContent>
     </Tabs>
   )
 }

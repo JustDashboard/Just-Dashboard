@@ -828,7 +828,9 @@ test("on a phone the page does not scroll sideways and the command is its icon",
   await mockGitHubPage(page)
   for (const view of ["/github", REPOSITORIES, "/github?tab=pulls", "/github?tab=issues"]) {
     await page.goto(view)
-    await expect(page.getByRole("tab", { selected: true })).toBeVisible()
+    await expect(page.locator("[data-slot=page-view-picker]")).toHaveAccessibleName(
+      /^View: (Overview|Repositories|Pull requests|Issues)/,
+    )
     await page.waitForLoadState("networkidle")
     const sideways = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,

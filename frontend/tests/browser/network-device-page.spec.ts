@@ -1,3 +1,4 @@
+import { choosePageView, openPageViews } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
@@ -239,6 +240,7 @@ for (const width of [1280, 390]) {
       await mockNetwork(page, [], { overrides: { "/audit/": trail } })
       await page.goto("/network/interfaces/jd-lab?tab=addresses")
       await loaded(page)
+      await openPageViews(page)
       await expect(page.getByRole("tab", { name: /Addresses/ })).toHaveAttribute(
         "aria-selected",
         "true",
@@ -251,14 +253,15 @@ for (const width of [1280, 390]) {
         ["Settings", "settings"],
         ["History", "history"],
       ]) {
-        await page.getByRole("tab", { name: new RegExp(name) }).click()
+        await choosePageView(page, new RegExp(name))
         await expect(page).toHaveURL(new RegExp(`/network/interfaces/jd-lab\\?tab=${tab}$`))
       }
-      await page.getByRole("tab", { name: "Traffic" }).click()
+      await choosePageView(page, "Traffic")
       await expect(page).toHaveURL(/\/network\/interfaces\/jd-lab$/)
       // A card has no ports: the address asks for a view it does not have.
       await page.goto("/network/interfaces/ens3?tab=ports")
       await loaded(page)
+      await openPageViews(page)
       await expect(page.getByRole("tab", { name: "Ports" })).toHaveCount(0)
       await expect(page.getByRole("tab", { name: "Traffic" })).toHaveAttribute(
         "aria-selected",
@@ -383,7 +386,7 @@ test.describe("returning to Interfaces", () => {
 })
 
 test.describe("a device's page", () => {
-  test.use({ viewport: { width: 1280, height: 900 } })
+  test.use({ viewport: { width: 1440, height: 900 } })
 
   test("draws what the device is wired to, each end opening what it is", async ({ page }) => {
     await mockNetwork(page)
@@ -635,7 +638,7 @@ test.describe("a device's page", () => {
 })
 
 test.describe("an account that may only read", () => {
-  test.use({ viewport: { width: 1280, height: 900 } })
+  test.use({ viewport: { width: 1440, height: 900 } })
 
   test("sees the list with nothing it cannot use", async ({ page }) => {
     await mockNetwork(page, [], { session: reader })

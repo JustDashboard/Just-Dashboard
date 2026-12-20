@@ -1,3 +1,4 @@
+import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   blocks,
@@ -19,6 +20,8 @@ import {
 import { loaded } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * Intrusion and SSH against a mocked API (`security-intrusion-fixture.ts`).
@@ -295,6 +298,7 @@ for (const width of [1280, 1240, 820, 390]) {
     await mockIntrusion(page)
     // A first visit learns which engines this host has.
     await page.goto("/security/intrusion")
+    await openPageViews(page)
     await expect(page.getByRole("tab")).toHaveCount(5)
 
     const release = await gate(page, ENGINE_READS)
@@ -302,6 +306,7 @@ for (const width of [1280, 1240, 820, 390]) {
     const line = page.locator("[data-slot=intrusion-identity]")
     const strip = page.getByRole("tablist", { name: "Views of intrusion prevention" })
     // The strip is the last visit's while the reads are out.
+    await openPageViews(page)
     await expect(strip.getByRole("tab")).toHaveCount(5)
     await risen(page)
     const before = await Promise.all([line, strip].map((part) => part.boundingBox()))
@@ -530,8 +535,11 @@ for (const width of [1280, 1720, 2000]) {
     const overview = [...(await edges())][0]
     // The page's line stands on that column: one left edge down the page.
     const head = (await page.locator("[data-slot=intrusion-identity]").boundingBox())!
-    expect(Math.abs(Math.round(head.x) - Number(overview.split(":")[0]))).toBeLessThanOrEqual(1)
-    await page.getByRole("tab", { name: "fail2ban" }).click()
+    const offset = (await page.locator("[data-slot=page-view-picker]").isVisible()) ? 0 : 200
+    expect(
+      Math.abs(Math.round(head.x + offset) - Number(overview.split(":")[0])),
+    ).toBeLessThanOrEqual(1)
+    await choosePageView(page, "fail2ban")
     await expect(view(page).getByRole("table", { name: "Jails" })).toBeVisible()
     const fail2ban = await edges()
     expect(fail2ban.size).toBe(1)
@@ -539,9 +547,9 @@ for (const width of [1280, 1720, 2000]) {
     expect([...fail2ban][0]).toBe(overview)
     expect(Number(overview.split(":")[1])).toBeLessThanOrEqual(1440)
     // The log too: a pane on that column, not the sheet's edges (13 Dec 2026).
-    const strip = page.getByRole("tablist", { name: "Views of intrusion prevention" })
+    const strip = page.locator("[data-slot=page-view-controls]")
     const stripBox = (await strip.boundingBox())!
-    await page.getByRole("tab", { name: "Log" }).click()
+    await choosePageView(page, "Log")
     await expect(view(page).getByLabel("Log lines")).toBeVisible()
     await risen(page)
     const pane = (await view(page).locator("[data-slot=pane]").first().boundingBox())!
@@ -1298,13 +1306,13 @@ for (const width of [1280, 390]) {
     ).toBe(1)
 
     // The merged list: an address held twice and inside a broader block, and one held once.
-    await page.getByRole("tab", { name: "Overview" }).click()
+    await choosePageView(page, "Overview")
     const blocked = view(page).locator("[data-slot=blocked-row]")
     await expect(blocked).toHaveCount(4)
     await risen(page)
     expect((await tableHeights(blocked)).size).toBe(1)
 
-    await page.getByRole("tab", { name: "Suricata" }).click()
+    await choosePageView(page, "Suricata")
     const alerts = view(page).getByRole("table", { name: "Alert events" })
     await expect(alerts.locator("tbody tr")).toHaveCount(20)
     await risen(page)

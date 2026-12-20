@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -153,8 +154,7 @@ export function GitHubListPage() {
   const admin = can("system.admin")
   const control = can("service.control")
 
-  // The address the browser reached the dashboard at, read after mount so
-  // the server's render and the first client render agree.
+  // Read the browser origin after mount so the first render matches the server.
   const origin = useSyncExternalStore(noSubscription, browserOrigin, serverOrigin)
 
   const setup = usePoll((signal) => get<GitHubSetup>("/github/app", undefined, signal), 0)
@@ -495,6 +495,7 @@ export function GitHubListPage() {
 
   const identity = (
     <IdentityHeader
+      className={loading || active ? "border-b-0 pb-0" : undefined}
       label="About GitHub"
       slot="github-identity"
       loading={loading}
@@ -750,6 +751,7 @@ export function GitHubListSkeleton() {
     <Page>
       <PageContext title="GitHub" />
       <IdentityHeader
+        className="border-b-0 pb-0"
         label="About GitHub"
         slot="github-identity"
         loading
@@ -1088,7 +1090,7 @@ function RepositoryList({
   )
 }
 
-/** The views' strip and the one view on screen; the strip holds the page's place while it is read. */
+/** The connected account's views and the one currently open. */
 function HomeViews({
   tab,
   setTab,
@@ -1125,20 +1127,14 @@ function HomeViews({
     setTab(next)
   }
   return (
-    <Tabs value={tab} onValueChange={choose} className="gap-0">
-      <ViewTabList label={`Views of @${connection.login}`} views={views} value={tab} sticky />
-      <TabsContent value="overview" className="pt-6">
-        {tab === "overview" && overview}
-      </TabsContent>
-      <TabsContent value="repositories" className="flex flex-col gap-4 pt-6">
+    <Tabs pageViews value={tab} onValueChange={choose}>
+      <ViewTabList label={`Views of @${connection.login}`} views={views} value={tab} />
+      <TabsContent value="overview">{tab === "overview" && overview}</TabsContent>
+      <TabsContent value="repositories" className="flex flex-col gap-4">
         {tab === "repositories" && repositories}
       </TabsContent>
-      <TabsContent value="pulls" className="pt-6">
-        {tab === "pulls" && pulls}
-      </TabsContent>
-      <TabsContent value="issues" className="pt-6">
-        {tab === "issues" && issues}
-      </TabsContent>
+      <TabsContent value="pulls">{tab === "pulls" && pulls}</TabsContent>
+      <TabsContent value="issues">{tab === "issues" && issues}</TabsContent>
     </Tabs>
   )
 }
@@ -1297,14 +1293,13 @@ function Overview({
 
 /**
  * The connected page before its reads land, in the Overview's shape: the
- * views' strip, the profile column and the calendar's height, so the page
+ * view controls, the profile column and the calendar's height, so the page
  * does not jump when they arrive (§11).
  */
 function HomeSkeleton() {
   return (
-    <div aria-hidden className="flex min-w-0 flex-col gap-6">
-      <Skeleton className="h-10 w-full max-w-md rounded-md" />
-      <div className={HOME_GRID}>
+    <PageViewsWaiting>
+      <div aria-hidden className={HOME_GRID}>
         <div className="flex items-center gap-4 lg:flex-col lg:items-start">
           <Skeleton className="size-16 rounded-full sm:size-20 lg:size-28" />
           <div className="space-y-2">
@@ -1317,6 +1312,6 @@ function HomeSkeleton() {
           <RepoCardSkeleton count={4} />
         </div>
       </div>
-    </div>
+    </PageViewsWaiting>
   )
 }

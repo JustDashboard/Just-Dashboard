@@ -1,8 +1,11 @@
+import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, type Mutation } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
 import type { EgressGroup, EgressView } from "../../src/lib/network/egress"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * Egress groups against a mocked API: the list as one card a group, and a
@@ -305,7 +308,7 @@ async function openGroup(
     path: `/network/egress/${encodeURIComponent(name)}${query}`,
   })
   await expect(header(page)).toContainText(name)
-  await expect(page.getByRole("tablist", { name: `Views of ${name}` })).toBeVisible()
+  await expect(page.locator("[data-slot=page-view-controls]")).toBeVisible()
 }
 
 const header = (page: Page) => page.locator('[data-slot="egress-group-header"]')
@@ -1008,7 +1011,7 @@ test.describe("a group's page", () => {
     await expect(items.getByRole("menuitem", { name: "Disable", exact: true })).toBeVisible()
     await page.keyboard.press("Escape")
     for (const tab of ["Decisions", "Simulation"]) {
-      await page.getByRole("tab", { name: new RegExp(tab) }).click()
+      await choosePageView(page, new RegExp(tab))
       expect(await sideways(page)).toBeLessThanOrEqual(1)
     }
   })

@@ -1,7 +1,10 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { mockHostLogs } from "./host-logs-fixture"
 import { detail, mockHost, installed, inventory, user } from "./packages-fixture"
 import { risen } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * A package's own page, checked in a browser against a mocked host.
@@ -550,7 +553,7 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/packages/nginx")
     const line = identity(page)
-    const tabs = page.getByRole("tablist", { name: "Views of nginx" })
+    const tabs = page.locator("[data-slot=page-view-controls]")
     const sits = page.locator("[data-slot='neighbours']")
     await expect(line).toContainText("Reading the package…")
     await expect(sits).toHaveAttribute("data-loading", "true")
@@ -608,7 +611,7 @@ test("on a phone the package keeps its way back and actions in reach", async ({ 
     expect(box!.x + box!.width).toBeLessThanOrEqual(390)
   }
   for (const tab of ["Files", "Manual", "Depends", "Overview"]) {
-    await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click()
+    await choosePageView(page, new RegExp(`^${tab}`))
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

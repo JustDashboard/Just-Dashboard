@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import {
@@ -10,6 +11,8 @@ import {
 } from "./network-evidence-fixture"
 import { risen } from "./risen"
 import type { FlowReport, FlowRow } from "../../src/lib/network/flows"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 const path = "/network/flows/"
 
@@ -27,8 +30,7 @@ const top = async (page: Page, locator: Locator) => {
 }
 const reading = (page: Page) => page.getByRole("region", { name: "Selected socket hour" })
 /** One of the page's three views, by the words on its tab. */
-const view = (page: Page, name: string) =>
-  page.getByRole("tablist", { name: "Views of socket history" }).getByRole("tab", { name }).click()
+const view = (page: Page, name: string) => choosePageView(page, name)
 const fact = (scope: Locator, name: string) =>
   scope.locator("dl > div").filter({ has: scope.page().getByText(name, { exact: true }) })
 
