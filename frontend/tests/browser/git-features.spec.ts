@@ -1068,13 +1068,12 @@ test("find reaches the branches search, and leaves a hidden pane's box to the br
   await page.keyboard.press("Control+f")
   await expect(commits).toBeFocused()
 
-  // Below `lg` one pane shows: with Files over Branches the box is mounted
-  // but hidden, and Find aimed at it swallowed the browser's own.
+  // When the list and the tree share a column, Find must leave a
+  // mounted but hidden Branches search alone.
   await page.setViewportSize({ width: 820, height: 1180 })
-  const bar = page.getByRole("navigation", { name: "Repository" })
-  await bar.getByRole("button", { name: "Branches" }).click()
+  await page.getByRole("tab", { name: "Branches", exact: true }).click()
   await expect(search).toBeVisible()
-  await bar.getByRole("button", { name: "Files" }).click()
+  await page.getByRole("button", { name: "Show file tree" }).click()
   await expect(search).toBeHidden()
   const swallowed = () =>
     page.evaluate(() => {
@@ -1087,6 +1086,11 @@ test("find reaches the branches search, and leaves a hidden pane's box to the br
       document.body.dispatchEvent(press)
       return press.defaultPrevented
     })
+  expect(await swallowed()).toBe(false)
+  // On the phone the bar takes over, keeping the tree open.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const bar = page.getByRole("navigation", { name: "Repository" })
+  await expect(bar.getByRole("button", { name: "Files" })).toHaveAttribute("aria-current", "page")
   expect(await swallowed()).toBe(false)
   await bar.getByRole("button", { name: "Branches" }).click()
   await expect(search).toBeVisible()

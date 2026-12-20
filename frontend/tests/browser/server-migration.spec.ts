@@ -119,6 +119,8 @@ test("first sign-in can open the guide and return through Settings to verify a p
   await expect(page).toHaveURL(/\/dashboard\/migration$/)
   await expect(page.locator("[data-slot=page]")).toHaveAttribute("data-register", "flow")
   await expect(page.locator("h1")).toHaveText("Which service do you want to manage?")
+  await expect(page.locator("[data-slot=flow-header]")).toHaveCSS("width", "896px")
+  await expect(page.locator("[data-slot=flow-panel]")).toHaveCSS("width", "896px")
   const database = page.getByRole("button", { name: "pg, Databases" })
   await database.press("Enter")
   await expect(page.locator('[aria-current="step"]')).toHaveText("Review")

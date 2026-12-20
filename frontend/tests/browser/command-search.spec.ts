@@ -14,7 +14,7 @@ const scope = (page: Page, name: string) =>
 
 async function open(page: Page, key = "Control+k") {
   const trigger =
-    page.viewportSize()!.width < 768
+    page.viewportSize()!.width < 1280
       ? page.getByRole("button", { name: "Toggle the sidebar", exact: true })
       : page.locator('[data-slot="sidebar-header"]').getByRole("button", { name: /Search/ })
   await trigger.focus()
@@ -41,7 +41,7 @@ test("find a domain, inspect its container and return to the previous site entir
   await input(page).press("Enter")
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${CONTAINER_ID}$`))
   await expect(page.getByRole("heading", { name: "shop-web", exact: true })).toBeAttached()
-  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible()
+  await expect(page.locator('[data-slot="page-view-picker"]')).toContainText("Overview")
   await open(page)
   await expect(selected(page)).toContainText("Back to shop-ingress")
   await input(page).press("Enter")

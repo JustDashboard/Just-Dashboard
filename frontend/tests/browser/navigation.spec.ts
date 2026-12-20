@@ -600,3 +600,25 @@ test("a server with nginx keeps every page of Proxy & TLS in the rail", async ({
   await expect(rail(page).getByRole("link", { name: "Streams", exact: true })).toBeVisible()
   await expect(rail(page).getByRole("link", { name: "Configuration", exact: true })).toBeVisible()
 })
+
+test("the tablet drawer keeps the working area available on both sides of md", async ({ page }) => {
+  await mockShell(page)
+  await page.setViewportSize({ width: 767, height: 900 })
+  await page.goto("/account")
+  const sheet = page.locator("[data-workspace-shell-scroll]")
+  const button = page.getByRole("button", { name: "Toggle the sidebar", exact: true })
+  for (const width of [767, 768, 1023, 1024, 1279]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(button).toBeVisible()
+    await expect
+      .poll(async () => (await sheet.boundingBox())?.width)
+      .toBeGreaterThanOrEqual(width - 10)
+  }
+  await button.click()
+  await expect(rail(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(rail(page)).toBeHidden()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(rail(page)).toBeVisible()
+  await expect(button).toBeHidden()
+})

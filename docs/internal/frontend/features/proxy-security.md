@@ -146,8 +146,12 @@ In an existing site's Settings, Ctrl+S or Cmd+S during the preview waits for tha
 file and checks. Changing the draft, a blocking check or a failed read cancels the pending
 shortcut. Creation accepts the shortcut only on Review once the form is ready.
 
-A site, stream, certificate or port uses the full content width. Its back link returns to
-the list, which keeps its own filters. Selecting a different record happens there.
+Certificates, Configuration and the detail pages for a site, stream, certificate or port use
+[page views](../components/tabs-chips-segments.md#page-views). The identity spans the page above
+the local view list and content. When the inner width drops below 1024px, the **View** button
+opens the list. Embedded settings start at the content's left edge and stop at 48rem. The stream
+window control stays with Overview and Clients. A reader who only has Files in Configuration
+sees the files directly. Each detail's back link returns to the list, which keeps its filters.
 
 A site is called by its domain, not its file (0.9.1). `siteTitle` (`site-details.ts`) is the first
 real server name (not `_`, not empty) and falls back to the file name; the Sites row, the Overview's
@@ -236,10 +240,10 @@ by account tried, a 24 hours / 7 days / 30 days window that opens on 7 days). Ch
 `security-ui.spec.ts`; captures of every state with `JD_SECURITY_SHOTS=<folder>` and
 `security-logins-shots.spec.ts`
 
-Intrusion (0.9.22) is an identity line and a view strip: the Overview (findings, the engines as
-cards, every refused address once), then `?tab=fail2ban`, `crowdsec`, `suricata` for each installed
-engine and `?tab=log` for their logs; `?tab=blocked` lands on the Overview. A jail is a page,
-`/security/intrusion/jails/[jail]`: its findings, who it holds with when each ban began and ends,
+Intrusion (0.9.22) opens on its identity and Overview, with findings, the engines as cards
+and each refused address listed once. Each installed engine has a view (`?tab=fail2ban`,
+`crowdsec` or `suricata`). The logs share `?tab=log`. The old `?tab=blocked` opens Overview.
+A jail is a page, `/security/intrusion/jails/[jail]`: its findings, who it holds with when each ban began and ends,
 Release and Never ban on each address, its policy, and Ban, Tune and Release all as its verbs
 (Release all asks first, naming how many go, and reads the jail again however it ends: its batches
 can fail after some went through). One
@@ -248,11 +252,13 @@ typed. A stopped fail2ban is started from the page (`POST /systemd/fail2ban.serv
 `service.control`), one that failed on a jail's missing log is pointed at the journal
 (`POST /fail2ban/{jail}/journal`), and an absent one is
 installed from it. SSH (0.8.7) stages its directives in one column and applies them through the
-shared save bar and a review dialog; `?setting=<key>` still lands on a directive. Every view of
-SSH, Intrusion, a jail and Logins stands on one frame (`view-frame.tsx`, 13 Dec 2026): the identity
-line, the view strip, a reading view and a log share one 1440px column, gutter and top margin, and
-from `md` each keeps one scrollbar's room whether it scrolls or not, so switching a tab never moves
-where the page stands.
+shared save bar and a review dialog; `?setting=<key>` still lands on a directive.
+
+SSH, Intrusion and Logins use the same frame (`view-frame.tsx`). `ViewHead` holds the identity
+above `ViewBody`, which contains the local view list or picker and the active panel. The panel
+scrolls independently, keeping the controls in reach. Each jail keeps its two views inline.
+From `md` the header and panel both reserve space for a scrollbar so switching views keeps
+their edges aligned.
 
 **Implementation:** `app/(dashboard)/security/`, `components/security/`; backend in
 [`../backend/observability-security.md`](../../backend/observability-security.md)
@@ -284,7 +290,7 @@ with no Retry. **Needs attention** lists what to fix, worst first, as the
 section's one findings block (`components/security/attention.tsx`: the product's `FindingList` under
 that head, with its count, on every Security page): a tone dot, a few words, the sentence behind
 them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
-Intrusion's engine tab, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
+Intrusion's engine view, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes. The overall verdict waits
 until each read has answered, failed or timed out. If no finding applies, the line says
 "Nothing needs attention". If a relevant read failed, it says "Not every layer could be read"
@@ -310,8 +316,8 @@ A failed row
 says "unreadable" with Retry, and one the reader may not read says "administrators only"
 and is never asked for; a row whose read failed after it answered keeps its words with "Not
 updating" (`Stale`) beside its state, as the identity line and the boundary's head do. The table
-and the cards switch by the panel's own width (`@3xl/protection`), not the window's, so beside an
-open sidebar at 820px each layer is a card, as on a phone; the boundary's rows do the same. A card
+and the cards switch at the panel’s own width (`@3xl/protection`). At 820px the page gutters
+still leave less than 48rem for the table. Each layer and each boundary row uses a card. A card
 is a list row and keeps its height: while its read is out or unreadable it holds the fact lines its
 layer can fill (`CARD_LINES`, bones while waiting, blank when unreadable), so an answer that lands
 late takes them rather than pushing the cards below down; only a sparser answer, or a line that
@@ -362,20 +368,20 @@ that route returning (see the decisions page).
   that say "Reading who is signed in"; the findings and the counts above them, Settings and the Log
   do not wait for it, and who is signed in is asked only once sshd is known to be there. The rules behind
   the words are `ssh-model.ts`, unit-tested. **Settings** (`ssh-settings.tsx`) is the D8 measure
-  (48rem) at the column's left edge, with an index of its sections beside it from `lg`
-  (`settings-index.tsx`, `SettingsIndex`: each section's directive count, *edited* while the draft
-  changes one, each entry named whole to a screen reader, "Access 4 directives" or "Authentication,
-  edited"; the section being read marked, the last one only once a form that scrolls is at its
-  foot; a press takes the keyboard to the section's heading and stays the marked one until the
-  reader scrolls), and the save bar at the form's own foot (`SaveBarProvider inline`) rather than
-  centred on the content area, with scroll padding at the foot of the view so a directive the
-  keyboard brings into view stands clear of it: Authentication, Access, Sessions and Forwarding, each head
-  with its directive count, only the
-  directives the installed sshd understands; a row is the directive's name, a risk word where the
+  (48rem) at the content's left edge. When at least two sections are visible, a sticky **Jump to**
+  menu (`settings-index.tsx`, `SettingsIndex`) shows the current section above the form. Its entries
+  announce a section's count or staged edits, such as "Access 4 directives" or "Authentication,
+  edited". Choosing a section moves keyboard focus to its heading and keeps that section marked
+  until the reader scrolls. Reopening the menu or resizing the form preserves that choice even
+  when the section cannot scroll all the way to the top. The save bar stays at the foot of the
+  form (`SaveBarProvider inline`).
+  Scroll padding keeps focused fields clear of the menu and save bar. Authentication, Access,
+  Sessions and Forwarding each show a count and only the directives the installed sshd
+  understands. A row shows the directive's name, a risk word where the
   value is risky and why behind its ⓘ (with the file and line that set it), its control on the same
   axis, and under them its key in mono beside *sshd runs …* while a change is staged. The draft is
-  held above the views, so it survives a switch, and the view strip marks Settings while it holds
-  one. Reverting a draft to its effective value removes it from the change set. **Save** opens the
+  held above the views, so it survives a switch. The view list marks Settings while a draft is
+  pending. Reverting a draft to its effective value removes it from the change set. **Save** opens the
   review (`ssh-review.tsx`), which lists each old and new value, and for a port move says the
   firewall must already admit the port and, where fail2ban runs an sshd jail, that the jail bans on
   port 22. It names the old `99-just-dashboard.conf` when the save folds it in, and each `Match`
@@ -386,8 +392,8 @@ that route returning (see the decisions page).
   directive. **Log** (`ssh-log.tsx`) is the auth log, `auth.log` or `secure`, else the journal's
   sshd, sudo, su and logind lines, with an attacker's address blocked from its line: a framed pane in
   the views' column, held to the window (`ServiceLogs size="fill"` in a `WorkbenchView`), with a
-  320px floor under which the view scrolls to the pane's foot; on a phone it runs edge to edge with
-  the strip's hairline as its top edge. While the log is being found it waits as the pane it will
+  320px floor under which the view scrolls to the pane's foot. On a phone the pane runs edge to
+  edge, 16px below the picker. While the log is being found it waits as the pane it will
   be (`LogPaneWaiting`). Anyone without `system.admin` is told the page needs an administrator and
   nothing is asked for; a host with no sshd is told the package and command for its distribution;
   these and a failed read stand in for the views and scroll as a view does (`ViewInstead`). The
@@ -402,8 +408,8 @@ that route returning (see the decisions page).
   (`useBoundaryCheck`); the review shows what it does to tunnels, holds its button while a change
   would cut the way in, and confirming it acknowledges it.
 - **Intrusion** (0.9.22) opens on an identity line whose state is the worst thing true of any engine
-  and whose command bans an address through either engine (`ban-dialog.tsx`), then a view strip
-  (`intrusion-panels.tsx`). The picture that stood under the line is gone (`intrusion-picture.tsx` (removed)).
+  and whose command bans an address through either engine (`ban-dialog.tsx`). Its view list
+  reflects the engines installed on the server (`intrusion-panels.tsx`).
   The **Overview** (`intrusion-overview.tsx`) is findings that each carry their fix (for a reader
   without `system.admin`, a finding whose button would say Install says Open, and opens the view
   that names the package), then **Engines**, three cards under a head with no count (the identity
@@ -418,8 +424,8 @@ that route returning (see the decisions page).
   and so on, since three cards can offer it); a reader's absent card has no Install and still opens
   the view that names the package. A reader's Suricata card has no state beside its name, opens
   nothing, and stands on its neighbours' ground. The cards go three across from the section's
-  `@4xl` (56rem) and stand one above the other below that (a tablet beside the sidebar, a laptop
-  window narrower than about 1220px). Then
+  `@4xl` (56rem) and stand one above the other below that, including on a tablet
+  with the global sidebar in a drawer. Then
   **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
   until when, with Release, Look up and Block for good in each row's menu, a search and a holder
   filter past eight rows, your own address marked "your address" (two readers behind one NAT are

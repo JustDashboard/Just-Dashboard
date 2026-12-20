@@ -182,6 +182,9 @@ strategy, and feature ownership behind those rules.
   verification record, and where their pictures and recordings are kept. The entries below pick out
   the records the guides lean on.
 
+- [Page performance audit](../audits/2026-12-20-page-performance/README.md) — route sizes, controlled
+  delays, scaling measurements and the order in which to reduce page and server work.
+
 - [`../audits/2026-10-15-api-keys/README.md`](../audits/2026-10-15-api-keys/README.md)
   — researched key lifecycle improvements, discovery filters, replacement handoff, inactive-record
   deletion with retained audit, focused verification and before/after images.

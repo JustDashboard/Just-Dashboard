@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
@@ -9,6 +10,8 @@ import {
 import { admin, json } from "./network-fixture"
 import { risen } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 // A connected DNS engine as a page of its own (`/network/dns/services/<id>`): the line it
 // opens on, its views in the address, a retained review at an
 // address. What each view holds is `network-dns-services.spec.ts` and the two filter specs.
@@ -17,10 +20,7 @@ const HOME = "/network/dns/services/dns-fixture"
 const engine = (page: Page) => page.locator("[data-slot=dns-engine]")
 const header = (page: Page) => page.locator("[data-slot=dns-engine-header]")
 const strip = (page: Page) => page.getByRole("tablist", { name: "Views of Fixture DNS" })
-const view = (page: Page, name: string) =>
-  strip(page)
-    .getByRole("tab", { name: new RegExp(`^${name}`) })
-    .click()
+const view = (page: Page, name: string) => choosePageView(page, new RegExp("^" + name))
 
 async function box(target: Locator) {
   const found = await target.boundingBox()
@@ -291,17 +291,18 @@ for (const width of [1280, 390]) {
     await expect(header(page)).toContainText("Reading the engine")
     await risen(page)
     const before = await box(header(page))
-    const rule = await box(engine(page).locator("[data-slot=engine-strip]"))
+    const waiting = await box(engine(page).locator("[data-slot=page-views-waiting] > :last-child"))
     release()
     await expect(header(page)).toContainText("Connected")
     await risen(page)
     const after = await box(header(page))
     expect(after.y).toBe(before.y)
     expect(after.height).toBe(before.height)
-    const settled = await box(engine(page).locator("[data-slot=engine-strip]"))
-    expect(settled.y).toBe(rule.y)
-    expect(settled.height).toBe(rule.height)
-    // The first section starts where the waiting rows did.
+    const settled = await box(engine(page).getByRole("tabpanel"))
+    expect(settled.y).toBe(waiting.y)
+    expect(settled.x).toBe(waiting.x)
+    expect(settled.width).toBe(waiting.width)
+
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -317,11 +318,14 @@ test.describe("on a phone", () => {
     await open(page)
     await expectNetworkDetail(page, "engine", "DNS")
     await expect(header(page).getByRole("button", { name: "Review a change" })).toBeVisible()
-    await page.getByRole("button", { name: "Engine actions", exact: true }).click()
+    const actions = page.getByRole("button", { name: "Engine actions", exact: true })
+    await actions.click()
     await expect(page.getByRole("menuitem")).toHaveText(["Update connection", "Disconnect engine"])
     await page.keyboard.press("Escape")
+    await expect(actions).toBeFocused()
     for (const name of ["Clients", "Changes"]) {
       await view(page, name)
+      await expect(page.getByRole("button", { name: `View: ${name}` })).toBeFocused()
       await risen(page)
       expect(
         await page.evaluate(

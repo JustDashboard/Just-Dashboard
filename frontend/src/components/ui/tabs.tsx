@@ -4,6 +4,7 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Tabs as TabsPrimitive } from "radix-ui"
 
+import { PageViewContext, usePageViewLayout } from "@/components/page-views"
 import { cn } from "@/lib/utils"
 
 /**
@@ -17,12 +18,38 @@ import { cn } from "@/lib/utils"
  */
 const LoneView = React.createContext(false)
 
-function Tabs({
-  className,
-  orientation = "horizontal",
-  children,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Root>) {
+type TabsProps = React.ComponentProps<typeof TabsPrimitive.Root> & {
+  /** A resource's views, optionally with Focus for a tool that can use the whole sheet. */
+  pageViews?: boolean | "focus"
+}
+
+function PageTabs({ pageViews, className, children, ...props }: TabsProps) {
+  const { frame, layout, className: placement } = usePageViewLayout(pageViews === "focus")
+  return (
+    <TabsPrimitive.Root
+      {...props}
+      ref={frame}
+      data-slot="tabs"
+      data-page-views={pageViews === "focus" ? "focus" : "list"}
+      data-focused={layout.focused}
+      orientation="vertical"
+      activationMode="manual"
+      className={cn(className, placement)}
+    >
+      <PageViewContext.Provider value={layout}>
+        <LoneView.Provider value={false}>{children}</LoneView.Provider>
+      </PageViewContext.Provider>
+    </TabsPrimitive.Root>
+  )
+}
+
+function Tabs({ pageViews, className, orientation = "horizontal", children, ...props }: TabsProps) {
+  if (pageViews)
+    return (
+      <PageTabs {...props} pageViews={pageViews} className={className}>
+        {children}
+      </PageTabs>
+    )
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
@@ -32,7 +59,9 @@ function Tabs({
       {...props}
     >
       {/* A strip of its own inside a lone view's panel draws its tabs again. */}
-      <LoneView.Provider value={false}>{children}</LoneView.Provider>
+      <PageViewContext.Provider value={null}>
+        <LoneView.Provider value={false}>{children}</LoneView.Provider>
+      </PageViewContext.Provider>
     </TabsPrimitive.Root>
   )
 }
@@ -120,11 +149,14 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
 
 function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
   const lone = React.useContext(LoneView)
+  const page = React.useContext(PageViewContext)
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 focus-ring", className)}
+      className={cn("flex-1 focus-ring", className, page && "min-w-0 pt-0 md:pt-0")}
       {...props}
+      // The picker stays mounted when its list closes and still names the content.
+      {...(page?.compact && { "aria-labelledby": page.pickerId })}
       // Radix spreads these over its own role, label and tab stop.
       {...(lone && { role: undefined, "aria-labelledby": undefined, tabIndex: undefined })}
     />

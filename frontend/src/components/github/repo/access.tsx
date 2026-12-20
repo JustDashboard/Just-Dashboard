@@ -75,7 +75,7 @@ export function RepoAccess() {
   return (
     <div
       data-slot="github-access"
-      className="grid min-w-0 gap-8 pb-6 lg:grid-cols-2 lg:items-start lg:gap-12"
+      className="grid min-w-0 gap-8 pb-6 @3xl/reading:grid-cols-2 @3xl/reading:items-start @3xl/reading:gap-12"
     >
       <AccessYou />
       <AccessPeople />

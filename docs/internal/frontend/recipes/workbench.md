@@ -1,7 +1,8 @@
 # Workbench
 
-One surface held to the window, the sheet its frame, where the reader works for minutes rather than reads. Reference: a
-database's Data, `/databases/[id]/data`, and `/terminal`.
+A workbench gives a tool a fixed amount of space and lets each pane manage its own scrolling.
+A standalone tool such as `/databases/[id]/data` or `/terminal` fills the sheet. A tool inside a
+resource page fills the active view.
 
 **Reference:** `components/database/workbench/chrome.tsx` (`WorkbenchFrame`, the head every
 database workbench shares) and `app/(dashboard)/terminal/page.tsx`. The shot is
@@ -15,7 +16,7 @@ Desktop session and the assistant.
 `Workspace`; `XtermPane`, `CodeEditor`, `CanvasZoom`. All of them are in
 [`../components/workbench.md`](../components/workbench.md).
 
-## The regions, in order
+## Standalone workbenches
 
 1. **The top strip**: the way back (always an arrow), the mark, what is open with its state beside
    it, the workbench's own tools, one command and a `⋯`. A workbench that opens one thing (a board,
@@ -40,6 +41,31 @@ Desktop session and the assistant.
 
 A workbench has no picture, no readings and no sections. Of the standard it is judged on D3, D5,
 D11, D12, D13 and D14 ([`../standard.md`](../standard.md)).
+
+## Embedded workbenches
+
+The five Docker detail pages and the GitHub repository page combine reading views and
+full-height tools. Keep the resource header and the active view in one
+`Page fill="workspace"` with `DETAIL_FRAME` from `components/detail-frame.ts`. The frame is
+centred, at most 1640px including 20px side insets (32px from `md`). Use `DETAIL_HEAD` for
+the back link and identity. The views begin 24px below the header.
+
+- Put `ViewTabList` first in `Tabs pageViews="focus"`. At 1024px of inner width, the list
+  takes 176px and leaves 24px before the panel. In less space the 44px picker sits 16px
+  above the panel. When the available views are still loading, `PageViewsWaiting` reserves
+  the same space.
+- Use `READING` inside each reading panel and `WORKBENCH_PANE` on each tool panel. Both start
+  at the same left edge. Align narrow forms with that edge and cap them at `max-w-3xl`.
+- **Focus** keeps the resource header and picker visible and lets the tool use the full
+  width of the sheet. **Exit focus** restores the layout that fits. Keep the active panel
+  mounted so a stream, draft or editor survives the change. Switching views never turns
+  Focus on automatically.
+- Measure each tool after page navigation has taken its share. Use `until="tool"` with
+  `paneShown`, `PaneBar` and `PaneBack` for pairs that split at 696px (`@split/tool`).
+  Embedded Files uses its own column limits and can open Details in a drawer. See
+  [Space for the work](../components/workbench.md#space-for-the-work).
+- Keep controls for one tool inside that tool. For example, Docker Logs uses a nested
+  `Tabs` for Output and Events, independent of the page's vertical list.
 
 ## Skeleton
 
@@ -98,7 +124,8 @@ those rather than this skeleton.
 
 One pane at a time, the whole height, over a `PaneBar` at the foot: never a short box inside a
 scrolling page. Each pane takes `paneShown`, the page keeps which one is shown, and a pane opened
-from a row has `PaneBack` in its head. The frame is the screen, edge to edge. The top strip keeps
+from a row has `PaneBack` in its head. An embedded tool keeps the resource picker above the
+pane. The standalone frame fills the screen. The top strip keeps
 the back arrow, the name and the command as an icon; the tools move behind the `⋯`. A canvas pans
 with one finger and pinches to zoom. The pages on the bar and their stops are listed in
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md).
@@ -106,13 +133,13 @@ with one finger and pinches to zoom. The pages on the bar and their stops are li
 ## Checklist
 
 - [ ] `Page fill="workspace"`: the frame is the window's height and nothing scrolls but the panes.
-- [ ] No frame of its own: the surface runs to the sheet's edges, hairlines between panes, strips
-      of one height. No framed panes with gutters, no border round the whole.
+- [ ] A standalone tool fills the sheet and an embedded tool fills its panel. Panes share
+      hairlines and their headers line up. Keep the outside of the tool free of borders.
 - [ ] The page is in `HELD_TO_THE_WINDOW` in `design-system.spec.ts` with a fixture that draws it
       loaded and the element it draws once its reads have landed, so the sheet rule is checked on
       the workbench rather than on its loading or error state.
-- [ ] The top strip is `WorkbenchHeader` (or the database head), not a strip drawn by hand: an
-      arrow back, one command, the rest behind `⋯`. One `h1`.
+- [ ] A standalone tool that opens an item uses `WorkbenchHeader` or the database head.
+      An embedded tool keeps the resource header. The page has one `h1`.
 - [ ] The side column resizes with a `ResizeHandle`, and its width is kept.
 - [ ] The page's keys go through `Workspace` or `useShortcuts`; the editor, the terminal and the
       canvas own theirs; `?` opens the help.
@@ -132,6 +159,9 @@ with one finger and pinches to zoom. The pages on the bar and their stops are li
 4. A failed read in one pane shows its error or its strip while the others still answer.
 5. At 390 one pane is shown; a stop on the bar (`getByRole("navigation", { name })`) shows another
    and takes `aria-current="page"`; the document is no wider than the window.
+6. For an embedded tool, `expectToolFrame` in `tests/browser/detail-frame.ts` checks the list
+   width, gap and panel edges, then enters and exits Focus with the same panel mounted.
+   Compare the waiting and loaded panel positions at 390px and 1440px.
 
 `tests/browser/database-data.spec.ts`, `terminal-ui.spec.ts`, `git-ui.spec.ts` and `files-ui.spec.ts`
 are the models. `phone-panes.test.js` fails a foot bar drawn by hand.

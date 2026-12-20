@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectToolFrame } from "./detail-frame"
+import { choosePageView } from "./page-views"
 import {
   CONFIG_VOLUMES,
   CONTAINERS,
@@ -41,9 +43,7 @@ async function open(page: Page, path: string) {
   await page.goto(path)
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
-})
+test.use({ viewport: { width: 1440, height: 900 } })
 
 test("it opens on the volume's line and its Overview, with no picture and no rail", async ({
   page,
@@ -393,7 +393,7 @@ test("a container stopping is seen without waiting for the volume to be read aga
  * The page has its shape before the volume is read: the identity line and the
  * views are where they will be, so nothing moves when it lands.
  */
-for (const width of [1280, 390]) {
+for (const width of [1440, 390]) {
   test(`the page holds still while the volume is read at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockVolumes(page)
@@ -412,7 +412,7 @@ for (const width of [1280, 390]) {
     const head = page.locator("[data-slot=host-identity]")
     const before = {
       head: await head.boundingBox(),
-      strip: await waiting.locator("> div").first().boundingBox(),
+      panel: await waiting.locator("[data-slot=page-views-waiting] > div").last().boundingBox(),
     }
 
     release()
@@ -421,13 +421,25 @@ for (const width of [1280, 390]) {
     await risen(page)
     const after = {
       head: await line.boundingBox(),
-      strip: await page.getByRole("tablist").boundingBox(),
+      panel: await page.getByRole("tabpanel").boundingBox(),
     }
     expect(after.head?.y).toBe(before.head?.y)
     expect(after.head?.height).toBe(before.head?.height)
-    expect(after.strip?.y).toBe(before.strip?.y)
+    expect(after.panel).toEqual(before.panel)
   })
 }
+
+test("Files and Configuration expand in Focus", async ({ page }) => {
+  await open(page, "/docker/volumes/shop_uploads?tab=files")
+  await expect(page.locator("[data-file-listing]")).toBeVisible()
+  await expectToolFrame(page, page.getByRole("tabpanel", { name: "Files" }))
+  await choosePageView(page, "Configuration")
+  const panel = page.getByRole("tabpanel", { name: "Configuration" })
+  await expectToolFrame(page, panel)
+  const settings = panel.locator("[data-slot=settings-column]")
+  await expect(settings).toBeVisible()
+  expect((await settings.boundingBox())!.x).toBe((await panel.boundingBox())!.x)
+})
 
 test("Files holds its own shape while the volume is read", async ({ page }) => {
   await mockVolumes(page)
@@ -531,8 +543,8 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   await expect(page.getByRole("button", { name: "Next volume" })).toHaveCount(0)
 
   for (const name of ["Files", "Configuration", "Overview"]) {
-    await tab(page, name).click()
-    await expect(tab(page, name)).toHaveAttribute("aria-selected", "true")
+    await choosePageView(page, name)
+    await expect(page.locator("[data-slot=page-view-picker]")).toContainText(name)
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
@@ -662,6 +674,7 @@ test("a reader gets the password withheld, with nothing to reveal and nothing to
   await expect(strip(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
 
   await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: "Focus", exact: true }).click()
   await workbench(page)
     .getByRole("navigation", { name: "Sections of the inspect document" })
     .getByRole("button", { name: /^Options/ })
@@ -680,6 +693,7 @@ test("Inspect is the Engine's document by section, and its filter never finds a 
 }) => {
   await configuration(page, "nas-backups")
   await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await page.getByRole("button", { name: "Focus", exact: true }).click()
 
   const nav = workbench(page).getByRole("navigation", { name: "Sections of the inspect document" })
   await expect(nav.getByRole("button")).toHaveText([/^Volume/, /^Options/, /^Everything/])
@@ -767,7 +781,7 @@ const places = (page: Page) => page.getByRole("navigation", { name: "Volume", ex
 
 // Each test waits for its view's first paint, as the Storage tab's specs do:
 // it reads the volume, then the folder, and only then draws the rows.
-async function openFiles(page: Page, name: string, width = 1440, height = 900) {
+async function openFiles(page: Page, name: string, width = 1680, height = 900) {
   await page.setViewportSize({ width, height })
   await mockVolumes(page, { volumes: FILE_VOLUMES })
   await mockJobs(page)

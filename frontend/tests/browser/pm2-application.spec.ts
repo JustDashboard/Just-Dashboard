@@ -12,6 +12,8 @@ import {
 } from "./pm2-fixture"
 import { risen } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * A PM2 application's own page, and the list it is opened from, checked in a
  * browser against a mocked host.

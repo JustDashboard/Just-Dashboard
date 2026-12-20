@@ -37,12 +37,12 @@ type View = "settings" | "inspect"
  * labels in a well, its environment in another) with no way to the document
  * they were read from. It is the container's Configuration now
  * (`container-configuration.tsx`): a strip with Settings and Inspect and the
- * credential reveal at its end, over the view. Settings is one centred
+ * credential reveal at its end, over the view. Settings is one narrow
  * column read from the inspect document, so it and Inspect cannot disagree;
  * the environment is the rows every other environment is drawn with.
  *
  * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
- * gives it the sheet's width and the height left under the view strip, and
+ * gives it the space left by the resource header and view controls, and
  * each view owns its scrolling. An image is not edited, so there is no Edit.
  */
 export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
@@ -70,7 +70,7 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
 
   return (
     <div data-slot="image-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
+      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-(--focus-inset)">
         <Segments
           size="inline"
           label="Configuration view"
@@ -110,11 +110,11 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
       </PaneHeader>
 
       {raw.error ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
           <ErrorState error={raw.error} onRetry={raw.refresh} />
         </div>
       ) : !doc ? (
-        <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6">
+        <div className="w-full max-w-3xl min-w-0 flex-1 px-(--focus-inset) pt-6">
           <LoadingRows />
         </div>
       ) : view === "inspect" ? (
@@ -134,7 +134,7 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
 }
 
 /**
- * The settings a container made from the image starts with, as one centred
+ * The settings a container made from the image starts with, as one narrow
  * column of sections (D8's reading form), each only where it has something
  * to say: how it runs, its health check, its names, what its publisher wrote
  * on it, and its environment.
@@ -146,7 +146,7 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         data-slot="settings-column"
-        className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8 px-4 pt-6 pb-16 md:px-6"
+        className="flex w-full max-w-3xl min-w-0 flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
         <Section title="Runs">
           {read.command && (

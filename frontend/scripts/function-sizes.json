@@ -9,7 +9,7 @@
       "LogsScreen": 613
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1153
+      "TerminalPage": 1140
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 653
@@ -78,7 +78,7 @@
       "FileEditorPanel": 520
     },
     "src/components/files/file-manager.tsx": {
-      "ManagerBody": 934
+      "ManagerBody": 890
     },
     "src/components/files/image-editor.tsx": {
       "ImageEditor": 736
@@ -90,7 +90,7 @@
       "GitHubPanel": 638
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 1027
+      "RepoWorkspace": 1019
     },
     "src/components/github/list-page.tsx": {
       "GitHubListPage": 598

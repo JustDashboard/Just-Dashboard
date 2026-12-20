@@ -1,7 +1,11 @@
 import { expect, test, type Page } from "@playwright/test"
+import { choosePageView, openPageViews } from "./page-views"
+import { expectToolFrame } from "./detail-frame"
 import { ctId, inspectOf, mockNetworkPage, netId, readOnly } from "./docker-network-page-fixture"
 import { NETWORKS } from "./docker-networks-fixture"
-import { risen } from "./risen"
+import { stillFrame } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * A network's own page, against `docker-networks-fixture`'s host: the shop's
@@ -181,7 +185,7 @@ test("the page is the network alone: no rail beside it and no walk", async ({ pa
   await expect(page).toHaveURL(/\/docker\/networks$/)
 })
 
-test("Members and Configuration take the window under the views", async ({ page }) => {
+test("Members and Configuration fill the panel and expand in Focus", async ({ page }) => {
   await mockNetworkPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [tab, name] of [
@@ -191,11 +195,7 @@ test("Members and Configuration take the window under the views", async ({ page 
     await page.goto(`/docker/networks/shop_backend?tab=${tab}`)
     const panel = page.getByRole("tabpanel", { name })
     await expect(panel).toBeVisible()
-    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
-    const box = (await panel.boundingBox())!
-    expect(Math.round(box.x)).toBe(Math.round(sheet.x))
-    expect(Math.round(box.width)).toBe(Math.round(sheet.width))
-    expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+    await expectToolFrame(page, panel)
   }
 })
 
@@ -349,7 +349,7 @@ test("a network the inspect cannot read is drawn from the list, and with neither
   await expect(identity(page)).toHaveCount(0)
 })
 
-for (const width of [1280, 390]) {
+for (const width of [1440, 390]) {
   test(`the page has its shape before the network lands at ${width}px`, async ({ page }) => {
     await mockNetworkPage(page)
     let release = () => {}
@@ -363,12 +363,14 @@ for (const width of [1280, 390]) {
     await page.goto("/docker/networks/shop_backend")
 
     const line = identity(page)
+    await openPageViews(page)
     const tabs = page.getByRole("tablist")
     const flow = overview(page)
     await expect(line.getByText("shop_backend", { exact: true })).toBeVisible()
     await expect(tabs.getByRole("tab")).toHaveCount(3)
     await expect(flow).toHaveAttribute("aria-busy", "true")
-    await risen(page)
+    // On a phone the picker scales into place independently of the page.
+    await stillFrame(page)
     // Each tab where it stands: Members' count lands inside a room held for
     // it, so Configuration does not move when it does.
     const each = () =>
@@ -389,7 +391,7 @@ for (const width of [1280, 390]) {
     release()
     await expect(line.getByText("in use", { exact: true })).toBeVisible()
     await expect(flow).not.toHaveAttribute("aria-busy", "true")
-    await risen(page)
+    await stillFrame(page)
     expect(await line.boundingBox()).toEqual(before.line)
     expect(await tabs.boundingBox()).toEqual(before.tabs)
     await expect(tabs.getByRole("tab", { name: /^Members/ })).toHaveText(/^Members\s*4$/)
@@ -419,7 +421,7 @@ test("on a phone it is one pane: no rail, nothing sideways, every block of the O
     page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(await overflow()).toBeLessThanOrEqual(1)
 
-  await page.getByRole("tab", { name: /Members/ }).click()
+  await choosePageView(page, /Members/)
   const rows = page.locator("[data-slot=member-row]")
   await expect(rows).toHaveCount(4)
   // Two lines a row: its name and state, then its address and the names it answers to.
@@ -436,7 +438,7 @@ test("on a phone it is one pane: no rail, nothing sideways, every block of the O
   expect(new Set(heights).size).toBe(1)
   expect(await overflow()).toBeLessThanOrEqual(1)
 
-  await page.getByRole("tab", { name: "Configuration" }).click()
+  await choosePageView(page, "Configuration")
   await expect(page.getByRole("heading", { name: "Addresses", exact: true })).toBeVisible()
   expect(await overflow()).toBeLessThanOrEqual(1)
 })

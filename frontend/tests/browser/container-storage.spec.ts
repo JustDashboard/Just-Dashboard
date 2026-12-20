@@ -16,9 +16,9 @@ const row = (page: Page, path: string) =>
   page.locator(`[data-file-listing] [data-entry-path="${path}"]`)
 const mounts = (page: Page) => page.getByRole("navigation", { name: "Mounts" })
 
-async function openStorage(page: Page) {
+async function openStorage(page: Page, width = 1440) {
   const mock = await mockContainerStorage(page)
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width, height: 900 })
   await page.goto(STORAGE)
   await row(page, `${VOLUME}/database.sqlite`).waitFor()
   return mock
@@ -111,6 +111,7 @@ test("a bind whose source is a link is the mount under both names", async ({ pag
   await expect(up).toBeDisabled()
   // Back at its top under the other name, the details pane calls it what the
   // crumbs do, not by the last folder of the path the link leads to.
+  await page.getByRole("button", { name: "Show the details" }).click()
   const details = page.locator("[data-files-inspector]").getByRole("heading", { level: 2 })
   await expect(details).toHaveText("/files")
 })
@@ -184,7 +185,7 @@ test("a link that leads out of the mount is not followed", async ({ page }) => {
 test("nothing is read through a link that leads out: a link to one, a picture, a search's hit", async ({
   page,
 }) => {
-  await openStorage(page)
+  await openStorage(page, 1680)
   const read: string[] = []
   page.on("request", (request) => {
     const url = new URL(request.url())
@@ -230,7 +231,7 @@ test("nothing is read through a link that leads out: a link to one, a picture, a
 })
 
 test("a rendered file's pictures and links stay in the mount", async ({ page }) => {
-  await openStorage(page)
+  await openStorage(page, 1680)
   const raw: string[] = []
   page.on("request", (request) => {
     const url = new URL(request.url())
@@ -278,7 +279,7 @@ test("a rendered file's many pictures are asked about a few at a time, each once
     waiting--
     return route.fallback()
   })
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1680, height: 900 })
   await page.goto(STORAGE)
   await row(page, `${VOLUME}/binaryData`).dblclick()
   await row(page, `${VOLUME}/binaryData/gallery.md`).click()

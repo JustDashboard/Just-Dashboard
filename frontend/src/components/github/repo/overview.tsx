@@ -84,16 +84,16 @@ export function RepoOverview({
   return (
     <div
       data-slot="github-repo-overview"
-      className="grid min-w-0 gap-10 pb-6 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-x-12 xl:gap-x-16"
+      className="grid min-w-0 gap-10 pb-6 @3xl/reading:grid-cols-[minmax(0,1fr)_18rem] @3xl/reading:gap-x-12 @5xl/reading:gap-x-16"
     >
       <RepoAbout
         checkouts={checkouts}
         checkoutsLoading={checkoutsLoading}
         checkoutsFailed={checkoutsFailed}
         onClone={onClone}
-        className="lg:col-start-2 lg:row-start-1"
+        className="@3xl/reading:col-start-2 @3xl/reading:row-start-1"
       />
-      <div className="flex min-w-0 flex-col gap-10 lg:col-start-1 lg:row-start-1">
+      <div className="flex min-w-0 flex-col gap-10 @3xl/reading:col-start-1 @3xl/reading:row-start-1">
         <RecentCommits read={commits} runs={runs.data?.runs} />
         {landed(commits) && <OpenPulls read={pulls} />}
         {landed(commits) && landed(pulls) && <Readme read={readme} />}

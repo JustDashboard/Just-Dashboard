@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { TONE_DOT } from "@/components/tone"
 import { StaleNotice } from "@/components/stale"
 import { useEffect, useState } from "react"
@@ -48,9 +49,6 @@ import {
 } from "@/components/network/egress/reading"
 import { useEgressLinks, useEgressView } from "@/components/network/egress/use-egress"
 import { decodeSegment } from "@/lib/route-params"
-
-// One inset under the strip on every Network detail page.
-const VIEW_PANE = "pt-6"
 
 /**
  * One egress group, as a place of its own.
@@ -154,18 +152,11 @@ function LoadingIdentity({ name }: { name: string }) {
   )
 }
 
-/** The views' final shape before the read lands: the strip, then the members. */
 function Loading({ members }: { members?: number }) {
   return (
-    <div className="flex min-w-0 flex-col">
-      {/* A tab's height over the strip's hairline, as the strip is built. */}
-      <div className="border-b border-hairline">
-        <div className="h-10" />
-      </div>
-      <div className={cn(VIEW_PANE, "flex min-w-0 flex-col gap-6")}>
-        <LoadingRows rows={Math.max(2, members ?? 2) + 1} />
-      </div>
-    </div>
+    <PageViewsWaiting>
+      <LoadingRows rows={Math.max(2, members ?? 2) + 1} />
+    </PageViewsWaiting>
   )
 }
 
@@ -283,7 +274,7 @@ function GroupIdentity({
 }
 
 /**
- * The strip directly under the line and the view on screen.
+ * The list directly under the line and the view on screen.
  */
 function GroupViews({
   group,
@@ -316,7 +307,7 @@ function GroupViews({
             : group.runtime.error}
         </Notice>
       )}
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
+      <Tabs pageViews value={tab} onValueChange={setTab}>
         <ViewTabList
           label={`Views of ${group.name}`}
           views={[
@@ -325,16 +316,14 @@ function GroupViews({
             { key: "simulation", label: "Simulation" },
           ]}
           value={tab}
-          sticky
-          className="max-xl:static"
         />
-        <TabsContent value="members" className={cn(VIEW_PANE, "flex min-w-0 flex-col gap-6")}>
+        <TabsContent value="members" className="flex min-w-0 flex-col gap-6">
           <EgressMembers group={group} />
         </TabsContent>
-        <TabsContent value="decisions" className={VIEW_PANE}>
+        <TabsContent value="decisions">
           <EgressDecisions group={group} />
         </TabsContent>
-        <TabsContent value="simulation" className={VIEW_PANE}>
+        <TabsContent value="simulation">
           <EgressSimulationPanel group={group} running={running} />
         </TabsContent>
       </Tabs>

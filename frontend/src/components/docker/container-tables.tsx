@@ -229,7 +229,7 @@ export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) 
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${sites.length} proxy sites forward to port ${port}`}
+          aria-label={`+${sites.length - 1} more. ${sites.length} proxy sites forward to port ${port}`}
           className="numeric shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
         >
           +{sites.length - 1}

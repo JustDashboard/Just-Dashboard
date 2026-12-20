@@ -16,11 +16,13 @@ import type { ConfirmFn } from "@/components/docker/shared"
 import { containerVerdict, killedForMemory, type Verdict } from "@/components/docker/container"
 import { oomKilledIds, recentEntries } from "@/components/docker/containers"
 import { ContainerIdentity, ContainerIdentityWaiting } from "@/components/docker/container-identity"
-import { ContainerOverview, OVERVIEW_WAITING } from "@/components/docker/container-overview"
+import { ContainerOverview } from "@/components/docker/container-overview"
 import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
+import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
 import { Page, PageContext } from "@/components/page"
+import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { ViewTabList } from "@/components/tabs"
@@ -57,7 +59,7 @@ const ContainerConfiguration = dynamic(
 )
 
 /**
- * Every view a container's page has, in the strip's order. `inspect` is not
+ * Every view a container's page has, in navigation order. `inspect` is not
  * drawn: it was a tab of its own until 0.9.22 and is now a view of
  * Configuration, so an old link to it lands there.
  */
@@ -73,25 +75,20 @@ const VIEWS = [
 ] as const
 type View = (typeof VIEWS)[number]
 
-/** The page's gutter, said once for the head, the strip and the reading views. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
 /**
  * One container, as a place of its own.
  *
  * It was a `SidePanel` over the container table until 2026-09-21, and then a
  * page with the Containers list beside it from `xl` as a rail. The operator
  * took the rail away on 8 Dec 2026 ("no need for it"): the page is the
- * container, its head and its views, the whole width of the sheet. The list
+ * container, its head and its views. The list
  * is one press back. The Alt+↑/↓ walk went with the rail, since it walked an
  * order nothing on the page showed any more.
  *
  * The head is the way back, then the container's line: its mark, name, state
  * and the facts that are not the expected answer, the one command and `⋯`.
- * Under it the views, in the address as `?tab=`. Overview, Usage and
- * Environment are read in the page's gutter; Logs, Storage, Configuration and
- * Shell are workbenches that run to the sheet's edges, as a deployment's Logs
- * does, so a log or a file listing gets the window rather than a box in it.
+ * The selected view lives in the address as `?tab=`. Logs, Storage,
+ * Configuration and Shell own their scrolling.
  */
 export function ContainerPage() {
   const { id } = useParams<{ id: string }>()
@@ -107,7 +104,7 @@ export function ContainerPage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace">
+      <Page fill="workspace" className={DETAIL_FRAME}>
         <ContainerBody key={id} containerId={id} onRefresh={onRefresh} />
       </Page>
     </Workspace>
@@ -236,7 +233,7 @@ function ContainerBody({
 
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={DETAIL_HEAD}>
         {/* The way back and the shortcuts' `?`, as every detail page opens. */}
         <PageContext
           back={{ href: "/docker/containers", label: "Containers" }}
@@ -261,41 +258,36 @@ function ContainerBody({
       </div>
 
       {error && !detail && (
-        <div className={cn("py-6", GUTTER)}>
+        <div className="min-h-0 overflow-y-auto">
           <ErrorState error={error} />
         </div>
       )}
       {!detail && !error && (
-        // The strip's own box (its margin, its 40px and its hairline across
-        // the sheet) and the Overview's padding, so neither moves when the
-        // container lands: the hairline sat 4px lower, and inside the gutter.
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="container-waiting">
-          <div
-            aria-hidden
-            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
-          />
-          <div className={cn(OVERVIEW_WAITING, GUTTER)}>
-            <LoadingRows rows={6} />
-          </div>
+          <PageViewsWaiting className="min-h-0 flex-1">
+            <div className="flex flex-col gap-3">
+              <LoadingRows rows={6} />
+            </div>
+          </PageViewsWaiting>
         </div>
       )}
 
       {detail && verdict && (
         <Tabs
+          pageViews="focus"
           value={tab}
           onValueChange={(next) => setTab(next)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
+          className="min-h-0 flex-1"
         >
           <ViewTabList
             label={`Views of ${detail.name}`}
             primary={["overview", "logs", "configure", "shell"]}
             views={views}
             value={tab}
-            className={cn("mt-3", GUTTER)}
           />
 
           <TabsContent value="overview" className={reading("overview")}>
-            <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
+            <div className={READING}>
               <ContainerOverview
                 detail={detail}
                 running={running}
@@ -308,18 +300,17 @@ function ContainerBody({
           </TabsContent>
 
           <TabsContent value="usage" className={reading("usage")}>
-            <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
+            <div className={READING}>
               <ContainerUsageTab key={detail.id} detail={detail} onLimitsSaved={changed} />
             </div>
           </TabsContent>
 
           <TabsContent value="env" className={reading("env")}>
-            <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
+            <div className={READING}>
               <ContainerEnvironmentTab detail={detail} onConfigure={() => setTab("configure")} />
             </div>
           </TabsContent>
 
-          {/* The workbenches: the window's height, the sheet's edges. */}
           <TabsContent value="logs" className={WORKBENCH_PANE}>
             {tab === "logs" && <ContainerLogsTab detail={detail} view={logView} />}
           </TabsContent>
@@ -351,14 +342,6 @@ function ContainerBody({
     </>
   )
 }
-
-/**
- * A workbench view's box (Logs, Storage, Configuration, Shell): a surface to
- * work in rather than a page to read, so it runs to the sheet's edges with
- * the window's height under the strip's hairline, draws no frame of its own
- * and owns its scrolling (`recipes/workbench.md`).
- */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 /**
  * The line the container's page opens on, with its verbs: the first of its

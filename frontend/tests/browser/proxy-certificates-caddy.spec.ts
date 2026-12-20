@@ -1,3 +1,4 @@
+import { openPageViews } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { availability, certs, json, mockProxy, yesterday } from "./proxy-fixtures"
 
@@ -105,6 +106,7 @@ test("a Caddy-only server says Caddy renews, and keeps certbot's views out of th
   await expect(identity).toContainText("all in use valid")
   await expect(identity).toContainText("2 unused")
 
+  await openPageViews(page)
   await expect(page.getByRole("tab", { name: "ACME accounts" })).toHaveCount(0)
   await expect(page.getByRole("tab", { name: "Signing requests" })).toHaveCount(0)
   // The tunnel's Cloudflare token is saved here, certbot or not.
@@ -141,6 +143,7 @@ test("a signing request waiting on a Caddy-only server keeps its view", async ({
     ]),
   )
   await page.goto("/proxy/certificates")
+  await openPageViews(page)
   await expect(page.getByRole("tab", { name: "Signing requests" })).toBeVisible()
   await expect(page.getByRole("tab", { name: "ACME accounts" })).toHaveCount(0)
 })

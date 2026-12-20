@@ -1,7 +1,6 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Tabs as TabsPrimitive } from "radix-ui"
 import { Lightning, Terminal } from "@/components/icons"
 import { get } from "@/lib/api"
 import { clock, dayAt, minuteSpan, plural } from "@/lib/format"
@@ -14,7 +13,7 @@ import { useSessionState } from "@/lib/view-state"
 import { ServiceLogs, type LogWindow, type ServiceLogSource } from "@/components/logs/service-logs"
 import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { ViewTabList } from "@/components/tabs"
-import { TabsContent } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { AROUND_MS, ContainerEvents } from "@/components/docker/container-events"
 
 /** The two readings of a container's or a stack's logs. */
@@ -142,11 +141,11 @@ export function DockerLogsWorkbench({
   }))
 
   return (
-    <TabsPrimitive.Root
+    <Tabs
       value={shown}
       onValueChange={(next) => choose(next as DockerLogsView)}
       data-slot="logs-workbench"
-      className={cn("flex min-h-0 min-w-0 flex-1 flex-col bg-card", className)}
+      className={cn("min-h-0 min-w-0 flex-1 gap-0 bg-card", className)}
     >
       {/* Chosen once by width, so the views are in the document once: the
           strip at a desk, the bar at the pane's foot on a phone. */}
@@ -223,6 +222,6 @@ export function DockerLogsWorkbench({
       </TabsContent>
 
       <PaneBar label="Log view" until="md" stops={stops} active={shown} onPick={choose} />
-    </TabsPrimitive.Root>
+    </Tabs>
   )
 }

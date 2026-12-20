@@ -63,7 +63,9 @@ import { LogoGlyph } from "@/components/logo"
 import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/docker/docker-identity"
+import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
 import { Page, PageContext } from "@/components/page"
+import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import {
   ProductLogo,
@@ -99,23 +101,12 @@ const StackLogsTab = dynamic(
 )
 
 /**
- * Every view a stack's page has, in the strip's order, then the addresses it
+ * Every view a stack's page has, in navigation order, then the addresses it
  * had before 0.9.22: Services is the Overview now, and Deploy preview and
  * History are views of Compose, so an old link lands on them there.
  */
 const VIEWS = ["overview", "logs", "files", "compose", "services", "preview", "history"] as const
 type View = (typeof VIEWS)[number]
-
-/** The page's gutter, said once for the head, the strip and the reading view. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * A workbench view's box (Logs, Files, Compose): a surface to work in rather
- * than a page to read, so it runs to the sheet's edges with the window's
- * height under the strip's hairline, draws no frame of its own and owns its
- * scrolling (`recipes/workbench.md`).
- */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 /**
  * A stack, as the application it is rather than as five container rows.
@@ -125,15 +116,14 @@ const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
  * 2026 the operator asked for what the container page had been given two days
  * before: no rail, no illustrations, fewer words, Logs and Files as
  * workbenches, and the views that were three looks at one thing merged. The
- * page is the stack, its head and its views, the whole width of the sheet;
+ * page is the stack, its head and its views and
  * the list is one press back.
  *
  * The head is the way back, then the stack's line: its services' products,
  * its name, the verdict (which narrows the Overview's table to what is
  * failing), the facts that are not the expected answer, Deploy and `⋯`.
- * Under it the views, in the address as `?tab=`. The Overview is read in the
- * page's gutter; Logs, Files and Compose run to the sheet's edges, as Files
- * and a deployment's Logs do.
+ * The selected view lives in the address as `?tab=`. Logs, Files and
+ * Compose own their scrolling.
  */
 export function StackPage() {
   const { name } = useParams<{ name: string }>()
@@ -162,7 +152,7 @@ export function StackPage() {
         },
       ]}
     >
-      <Page fill="workspace">
+      <Page fill="workspace" className={DETAIL_FRAME}>
         <StackBody key={stack} name={stack} onFailing={setFailing} onControls={onControls} />
       </Page>
     </Workspace>
@@ -496,7 +486,7 @@ function StackBody({
 
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={DETAIL_HEAD}>
         {/* The way back and the shortcuts' `?`, as every detail page opens. */}
         <PageContext
           back={{ href: "/docker/stacks", label: "Stacks" }}
@@ -551,44 +541,33 @@ function StackBody({
       </div>
 
       {error && !data && (
-        <div className={cn("py-6", GUTTER)}>
+        <div className="min-h-0 overflow-y-auto">
           <ErrorState error={error} />
         </div>
       )}
       {!data && !error && (
-        // The strip's own box and the Overview's padding, so neither moves
-        // when the stack lands.
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="stack-waiting">
-          <div
-            aria-hidden
-            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
-          />
-          <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
-            <LoadingRows rows={6} />
-          </div>
+          <PageViewsWaiting className="min-h-0 flex-1">
+            <div className="flex flex-col gap-3">
+              <LoadingRows rows={6} />
+            </div>
+          </PageViewsWaiting>
         </div>
       )}
 
       {data && (
         <Tabs
+          pageViews="focus"
           value={tab}
           onValueChange={(next) => setTab(next)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
+          className="min-h-0 flex-1"
         >
-          <ViewTabList
-            label={`Views of ${name}`}
-            views={views}
-            value={tab}
-            className={cn("mt-3", GUTTER)}
-          />
+          <ViewTabList label={`Views of ${name}`} views={views} value={tab} />
           <TabsContent
             value="overview"
             className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
           >
-            <div
-              ref={services}
-              className={cn("mx-auto w-full max-w-[1440px] scroll-mt-4 py-6 md:py-8", GUTTER)}
-            >
+            <div ref={services} className={cn(READING, "scroll-mt-4")}>
               <StackOverview
                 stack={data}
                 readings={readings}
@@ -609,7 +588,6 @@ function StackBody({
             </div>
           </TabsContent>
 
-          {/* The workbenches: the window's height, the sheet's edges. */}
           <TabsContent value="logs" className={WORKBENCH_PANE}>
             {tab === "logs" && (
               <StackLogsTab stack={data} readings={readings} productOf={productOf} view={logView} />
@@ -714,7 +692,7 @@ function StackMark({
   const products = [...new Set(ids)].filter((id) => id !== "docker")
   // In the 48px box the waiting line's tile holds, so the line is as tall
   // with several products' smaller tiles as with one: it was 6px shorter,
-  // and the views' strip rose by that as the stack landed.
+  // and the local navigation rose by that as the stack landed.
   if (products.length > 1)
     return (
       <span className="flex h-12 shrink-0 items-center">

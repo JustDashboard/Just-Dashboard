@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
@@ -10,6 +11,8 @@ import {
   reader,
 } from "./network-traffic-page-fixture"
 import { risen } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 // The Traffic page as the overhaul left it: an identity line, four views in
 // the address, one-line cards, sheets only for forms, and a container's
@@ -46,11 +49,9 @@ for (const viewport of [
       // It is the first thing on the page.
       expect(await top(identity)).toBeLessThan(viewport.width < 640 ? 130 : 80)
       for (const view of ["Budgets", "Shaping", "eBPF programs", "Bandwidth"]) {
-        await page.getByRole("tab", { name: view, exact: true }).click()
-        await expect(page.getByRole("tab", { name: view, exact: true })).toHaveAttribute(
-          "aria-selected",
-          "true",
-        )
+        await choosePageView(page, view, true)
+        await expect(page.getByRole("tabpanel")).toHaveAccessibleName(new RegExp(view))
+
         await loaded(page)
         await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
         await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)

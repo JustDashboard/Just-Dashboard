@@ -79,6 +79,8 @@ test("the identity line says how the jobs stand and carries the page's commands"
   await page.getByRole("menuitem", { name: "Import from a destination…" }).click()
   await expect(page).toHaveURL(/\/backups\/import$/)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where are the backups?")
+  await expect(page.locator("[data-slot=flow-header]")).toHaveCSS("width", "896px")
+  await expect(page.locator("[data-slot=flow-panel]")).toHaveCSS("width", "896px")
   await page.goBack()
   await expect(page).toHaveURL(/\/backups$/)
   await command.click()

@@ -790,6 +790,9 @@
   --max-height-rail: calc(100svh - 13rem);
   /* The width under which a row's trailing column drops beneath its name. */
   --container-stack: 38rem;
+  /* The repository list and its detail need 336px and 360px respectively.
+     Match the pixel bounds in useSideColumn when picking the first row. */
+  --container-split: 696px;
 
   /* Motion, as a named vocabulary rather than a per-component decision.
    *
@@ -864,9 +867,9 @@
   --text-title--line-height: 1.375rem; /* 22 */
 
   --breakpoint-sm: 40rem; /* 640 — a field row stops stacking */
-  --breakpoint-md: 48rem; /* 768 — the sidebar appears */
-  --breakpoint-lg: 64rem; /* 1024 — a workbench shows its side column */
-  --breakpoint-xl: 80rem; /* 1280 — a detail page holds the identity above the scrolling body */
+  --breakpoint-md: 48rem; /* 768 — the sheet gains its edge and the page gutter becomes 32px */
+  --breakpoint-lg: 64rem; /* 1024 — a workbench may show a side column when it fits */
+  --breakpoint-xl: 80rem; /* 1280 — the sidebar appears and a detail can pin its identity */
   --breakpoint-2xl: 96rem; /* 1536 — a second readings column */
 }
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { mockDatabases } from "./database-fixture"
+import { choosePageView } from "./page-views"
 
 const signedIn = {
   authenticated: true,
@@ -67,12 +68,14 @@ for (const admin of [false, true]) {
       admin ? 1 : 0,
     )
     // A service's compose verbs are in its row's menu, and only for administrators.
-    await panel.getByRole("button", { name: "More actions for web", exact: true }).click()
+    const actions = panel.getByRole("button", { name: "More actions for web", exact: true })
+    await actions.click()
     await expect(page.getByRole("menuitem", { name: "Logs", exact: true })).toBeVisible()
     await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
     await page.keyboard.press("Escape")
+    await expect(actions).toBeFocused()
     await expect(panel.getByRole("button", { name: "Create", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )
@@ -80,7 +83,7 @@ for (const admin of [false, true]) {
     const readOnly = panel.locator("[data-slot=host-identity]").getByTitle(/Only an administrator/)
     if (admin) await expect(readOnly).toHaveCount(0)
     else await expect(readOnly).toHaveText("Read-only")
-    await panel.getByRole("tab", { name: "Compose", exact: true }).click()
+    await choosePageView(page, "Compose", true)
     await expect(panel.getByText(stack.configPath, { exact: true })).toBeVisible()
     await expect(panel.getByRole("button", { name: "Validate", exact: true })).toHaveCount(
       admin ? 1 : 0,
@@ -474,7 +477,7 @@ test("same-name PM2 applications use trusted daemon and process identities", asy
   await row.getByRole("button", { name: "same-name", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/same-name\?account=bob$/)
   await expect(page.locator("[data-slot='pm2-app-identity']")).toContainText("bob")
-  await page.getByRole("tab", { name: "Logs", exact: true }).click()
+  await choosePageView(page, "Logs", true)
   await expect.poll(() => sockets.length).toBe(1)
   expect(sockets[0].searchParams.get("source")).toBe("pm2:bob/0/same-name")
   await page.goto("/processes/pm2")
@@ -482,13 +485,13 @@ test("same-name PM2 applications use trusted daemon and process identities", asy
   await alice.getByRole("button", { name: "same-name", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/same-name\?account=alice/)
   await expect(page.locator("[data-slot='pm2-app-identity']")).toContainText("alice")
-  await page.getByRole("tab", { name: "Logs", exact: true }).click()
+  await choosePageView(page, "Logs", true)
   await expect(
     page.getByText("Add this daemon's log directory to JD_LOG_ROOTS.", { exact: true }),
   ).toBeVisible()
   expect(sockets).toHaveLength(1)
   expect(legacy).toEqual([])
-  // Nor is it described or searched: the sentence is the whole of the tab.
+  // Nor is it described or searched: the sentence is the whole of the view.
   expect(reads.filter((read) => read.searchParams.get("source")?.startsWith("pm2:alice/"))).toEqual(
     [],
   )

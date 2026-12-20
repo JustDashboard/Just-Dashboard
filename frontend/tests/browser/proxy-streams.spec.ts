@@ -11,6 +11,8 @@ import {
   streamStatus,
 } from "./fixtures/proxy/streams"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Streams page, checked for the ways it used to say something untrue: a
  * snippet that breaks nginx on a host without the stream module, a rename

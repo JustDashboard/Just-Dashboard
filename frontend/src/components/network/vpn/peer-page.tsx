@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { useState } from "react"
 import Link from "next/link"
@@ -41,9 +42,6 @@ const LABEL: Record<PeerTab, string> = {
   traffic: "Traffic",
   history: "History",
 }
-
-// One inset under the strip on every Network detail page.
-const VIEW = "pt-6"
 
 /**
  * One WireGuard peer, as a place of its own.
@@ -123,7 +121,9 @@ export function PeerPage() {
         vpn.error ? (
           <ErrorState error={vpn.error} onRetry={vpn.refresh} retryable />
         ) : (
-          <LoadingRows />
+          <PageViewsWaiting>
+            <LoadingRows />
+          </PageViewsWaiting>
         )
       ) : !tunnel || !peer ? (
         <EmptyState
@@ -265,7 +265,7 @@ function PeerIdentity({
   )
 }
 
-/** The strip of a peer's views and the one on screen. */
+/** The list of a peer's views and the one on screen. */
 function PeerViews({
   tunnel,
   peer,
@@ -284,18 +284,16 @@ function PeerViews({
   const name = peer.name || peer.address
   const counts: Partial<Record<PeerTab, number>> = { history: history.data?.events?.length }
   return (
-    <Tabs value={tab} onValueChange={setTab} className="gap-0">
+    <Tabs pageViews value={tab} onValueChange={setTab}>
       <ViewTabList
         label={`Views of ${name}`}
         views={PEER_TABS.map((key) => ({ key, label: LABEL[key], count: counts[key] }))}
         value={tab}
-        sticky
-        className="max-xl:static"
       />
-      <TabsContent value="overview" className={VIEW}>
+      <TabsContent value="overview">
         {tab === "overview" && <PeerOverview tunnel={tunnel} peer={peer} onChanged={onChanged} />}
       </TabsContent>
-      <TabsContent value="traffic" className={VIEW}>
+      <TabsContent value="traffic">
         {tab === "traffic" && (
           <PeerTraffic
             tunnel={tunnel}
@@ -307,7 +305,7 @@ function PeerViews({
           />
         )}
       </TabsContent>
-      <TabsContent value="history" className={VIEW}>
+      <TabsContent value="history">
         {tab === "history" && <PeerHistory peer={peer} history={history} />}
       </TabsContent>
     </Tabs>

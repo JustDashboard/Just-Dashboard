@@ -17,7 +17,7 @@ import { useImageActions } from "@/components/docker/image-actions"
 import { ImageConfiguration } from "@/components/docker/image-configuration"
 import { ImageLayersView } from "@/components/docker/image-layers"
 import { ImageLogo, ReferenceWords, RegistryState } from "@/components/docker/image-marks"
-import { ImageOverview, OVERVIEW_WAITING } from "@/components/docker/image-overview"
+import { ImageOverview } from "@/components/docker/image-overview"
 import { checkRefs, readSteps } from "@/components/docker/image-page-model"
 import {
   imageFreshness,
@@ -28,6 +28,7 @@ import {
 } from "@/components/docker/images"
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
+import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
@@ -38,23 +39,12 @@ import { VerbMenu } from "@/components/verbs"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 
 /**
- * Every view an image's page has, in the strip's order. `history` and
+ * Every view an image's page has, in navigation order. `history` and
  * `containers` are not drawn: they were views of their own until 0.9.22 and
  * are now Layers on every step and the Overview, so an old link lands there.
  */
 const VIEWS = ["overview", "layers", "configuration", "history", "containers"] as const
 type View = (typeof VIEWS)[number]
-
-/** The page's gutter, said once for the head, the strip and the reading view. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * A workbench view's box (Layers, Configuration): a surface to work in rather
- * than a page to read, so it runs to the sheet's edges with the window's
- * height under the strip's hairline, draws no frame of its own and owns its
- * scrolling (`recipes/workbench.md`).
- */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 /**
  * One image, as a place of its own.
@@ -64,13 +54,12 @@ const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
  * from and who runs it over four views. On 10 Dec 2026 the operator asked
  * for it to be overhauled as a container's page was in 0.9.22: no rail and no
  * walk (the list is one press back), no picture, fewer words, every view
- * reworked. The page is the back line, the image's line, its views under a
- * hairline, and the open view the full width.
+ * reworked. The page is the back line, the image's line, and its views.
  *
  * The Overview is read in the page's gutter: where it comes from, who runs
  * it and where its size went. Layers (what were Layers and History, the same
  * steps twice) and Configuration (with the inspect document it is read from)
- * are workbenches that run to the sheet's edges.
+ * are workbenches that own their scrolling.
  *
  * The address names the image by its id (`images.ts`, `imageKey`). A
  * reference in its place, escaped into one segment, is resolved and the
@@ -91,7 +80,7 @@ export function ImagePage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace">
+      <Page fill="workspace" className={DETAIL_FRAME}>
         <ImageBody key={request} request={request} onRefresh={onRefresh} />
       </Page>
     </Workspace>
@@ -236,7 +225,7 @@ function ImageBody({
 
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={DETAIL_HEAD}>
         {/* The way back and the shortcuts' `?`, as every detail page opens. */}
         <PageContext
           back={{ href: "/docker/images", label: "Images" }}
@@ -314,7 +303,7 @@ function ImageBody({
       </div>
 
       {missing ? (
-        <div className={cn("py-6", GUTTER)}>
+        <div className="min-h-0 overflow-y-auto">
           <EmptyState
             icon={Layers}
             title="That image is not on this server"
@@ -327,28 +316,23 @@ function ImageBody({
           />
         </div>
       ) : reading.error && !detail ? (
-        <div className={cn("py-6", GUTTER)}>
+        <div className="min-h-0 overflow-y-auto">
           <ErrorState error={reading.error} onRetry={reading.refresh} />
         </div>
       ) : (
         <Tabs
+          pageViews="focus"
           value={tab}
           onValueChange={(next) => setTab(next)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
+          className="min-h-0 flex-1"
         >
-          {/* The strip stands in its final shape while the image is read. */}
-          <ViewTabList
-            label={`Views of ${name}`}
-            views={views}
-            value={tab}
-            className={cn("mt-3", GUTTER)}
-          />
+          <ViewTabList label={`Views of ${name}`} views={views} value={tab} />
 
           <TabsContent
             value="overview"
             className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
           >
-            <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
+            <div className={READING}>
               {detail && state ? (
                 <ImageOverview
                   detail={detail}
@@ -361,14 +345,13 @@ function ImageBody({
                   onStep={(opening) => setTab("layers", opening)}
                 />
               ) : (
-                <div className={cn(OVERVIEW_WAITING, "py-0 md:py-0")}>
+                <div className="flex flex-col gap-3">
                   <LoadingRows rows={6} />
                 </div>
               )}
             </div>
           </TabsContent>
 
-          {/* The workbenches: the window's height, the sheet's edges. */}
           <TabsContent value="layers" className={WORKBENCH_PANE}>
             {tab === "layers" &&
               (detail ? (
@@ -391,7 +374,7 @@ function ImageBody({
               (detail ? (
                 <ImageConfiguration key={detail.id} detail={detail} />
               ) : (
-                <div className="mx-auto w-full max-w-3xl px-4 pt-6 md:px-6">
+                <div className="w-full max-w-3xl px-(--focus-inset) pt-6">
                   <LoadingRows rows={6} />
                 </div>
               ))}

@@ -5,9 +5,12 @@ outside its role's column is noise: fold it into the nearest role when the page 
 
 | Context | Role | Value (px) | Spelled | Home |
 | --- | --- | --- | --- | --- |
-| Page | gutter | 20, 32 from `md` | `Page` (`px-5 md:px-8`) | `components/page.tsx` |
-| Page | section gap | 24, 32 from `md` | `Page` (`gap-6 md:gap-8`) | `components/page.tsx` |
-| Page | workbench | 0, 12 from `lg`, no gap | `<Page fill="workspace">` | `components/page.tsx` |
+| Page | side gutter | 20, 32 from `md` | `Page` (`--page-inset`) | `components/page.tsx` |
+| Page | top inset | 24 with or without local views | `Page` (`py-6`) | `components/page.tsx` |
+| Page | bottom inset | 24, 32 from `md` | `Page` (`py-6 md:pb-8`) | `components/page.tsx` |
+| Page | section gap | 24, 32 from `md` unless the page has local views | `Page` (`gap-6 md:gap-8`) | `components/page.tsx` |
+| Page | workbench | 0 at every width | `<Page fill="workspace">` | `components/page.tsx` |
+| Local views | list, gap, maximum frame | 176, 24, 1640 | `pageViews` on the tab root | `components/page-views.tsx` |
 | Section | head to body | 12 under the hairline | `PanelHeader plain` (`pb-3`) | `components/panel.tsx` |
 | Settings | rhythm | 32 between sections, 16 head to fields, 20 between fields | `SettingsColumn`, `FormSection` | `components/settings/settings-column.tsx`, `components/form.tsx` |
 | Surface | gutter | 20 | `px-5` | `Panel`, `Row`, `StatTile` |

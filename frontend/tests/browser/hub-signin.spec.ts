@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test"
+import { choosePageView } from "./page-views"
 
 /**
  * Hub sign-in against a mocked API (hub-link-protocol.md §9): `/hub/enter`, where Just Hub opens
@@ -447,16 +448,16 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     await code.fill("123456")
     await page.getByRole("button", { name: "Let Just Hub sign me in" }).click()
     await expect(password).toBeDisabled()
-    await page.getByRole("tab", { name: "Activity" }).click()
+    await choosePageView(page, "Activity")
     await expect(page.locator("#hub-signin-password")).toHaveCount(0)
-    await page.getByRole("tab", { name: "My sign-in" }).click()
+    await choosePageView(page, "My sign-in")
     await expect(password).toBeDisabled()
     await expect(password).toHaveValue("")
     await expect(code).toHaveValue("")
-    await page.getByRole("tab", { name: "Activity" }).click()
+    await choosePageView(page, "Activity")
     release()
     await expect.poll(() => world.calls.length).toBe(1)
-    await page.getByRole("tab", { name: "My sign-in" }).click()
+    await choosePageView(page, "My sign-in")
     await expect(page.getByText("that password is incorrect")).toBeVisible()
     await expect(password).toBeEnabled()
   })

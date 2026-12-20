@@ -143,7 +143,7 @@ function IssuesWorkbench() {
     <>
       <RepoListWorkbench
         name="Issues"
-        sideKey="github.repo.issues.list"
+        column={pick.column}
         slot="github-issues"
         opened={pick.number}
         head={

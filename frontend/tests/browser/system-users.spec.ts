@@ -1,6 +1,9 @@
+import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
 import { risen } from "./risen"
 import { mockSystemUsers, session } from "./system-users-fixture"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 const write = (page: Page, match: (request: Request) => boolean) =>
   page.waitForRequest((request) => request.method() !== "GET" && match(request))
@@ -493,7 +496,7 @@ test.describe("an account", () => {
       0,
     )
     await expect(page.getByRole("button", { name: "Add key" })).toHaveCount(0)
-    await page.getByRole("tab", { name: "Settings" }).click()
+    await choosePageView(page, "Settings")
     await expect(page.getByLabel("Full name")).toBeDisabled()
     await expect(page.getByLabel("Password lasts")).toBeDisabled()
 
@@ -1388,9 +1391,10 @@ test.describe("on a phone", () => {
   test("an account is one pane: its line, its views, no column of siblings", async ({ page }) => {
     await open(page, "/system-users/user/ion")
     await expect(page.locator("[data-slot='account-rail']")).toBeHidden()
+    await openPageViews(page)
     await expect(page.getByRole("tab", { name: "History" })).toBeInViewport()
     await expect(page.getByRole("button", { name: "Next account" })).toHaveCount(0)
-    await page.getByRole("tab", { name: "Settings" }).click()
+    await choosePageView(page, "Settings")
     await page.getByLabel("Full name").fill("Ion P.")
     await expect(saveBar(page)).toBeInViewport()
   })

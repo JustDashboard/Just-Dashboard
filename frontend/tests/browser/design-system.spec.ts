@@ -1720,7 +1720,7 @@ test("no page fades its words with opacity", async ({ page }) => {
   expect(clean, "clean now: take these out of FADED_TODAY").toEqual([])
 })
 
-// D9: a detail fills the sheet even at widths that used to show a second list.
+// D9: a detail owns the sheet. Its views share the body, without a copy of the parent list.
 const FULL_WIDTH_DETAILS: typeof IDENTITY_SURFACES = [
   ["/processes/pm2/api", (page) => mockPM2(page)],
   ["/packages/nginx", (page) => mockPackages(page)],
@@ -1747,6 +1747,22 @@ for (const [path, mock] of FULL_WIDTH_DETAILS) {
       )
     })
     expect(Math.abs(unused)).toBeLessThanOrEqual(1)
+    const views = detail.locator("[data-page-views=list]")
+    await expect(views.locator("[data-slot=page-view-list]")).toBeVisible()
+    const alignment = await views.evaluate((root) => {
+      const list = root.querySelector("[data-slot=page-view-list]")!.getBoundingClientRect()
+      const pane = root
+        .querySelector(':scope > [role="tabpanel"][data-state="active"]')!
+        .getBoundingClientRect()
+      const frame = root.getBoundingClientRect()
+      return [
+        list.left - frame.left,
+        list.width - 176,
+        pane.left - list.right - 24,
+        pane.right - frame.right,
+      ]
+    })
+    for (const delta of alignment) expect(Math.abs(delta)).toBeLessThanOrEqual(1)
   })
 }
 
@@ -1854,7 +1870,7 @@ const placeOf = (page: Page, part: Holding["part"]) =>
   }, part)
 
 /**
- * A tablet's width with the sidebar a column, for the pages whose identity
+ * A tablet's width with the sidebar in a drawer, for the pages whose identity
  * line held more facts than one line there takes: Docker's version, driver
  * and image count land after the list, and wrapped the line under the reader
  * until the Docker line became one line that leaves facts off from the end.
@@ -1869,7 +1885,7 @@ const TABLET_HOLDING = new Set([
 for (const [label, viewport] of [
   ["", { width: 1280, height: 800 }],
   [" on a phone", { width: 390, height: 844 }],
-  [" at 820px with the sidebar open", { width: 820, height: 1000 }],
+  [" at 820px with the sidebar in a drawer", { width: 820, height: 1000 }],
 ] as const) {
   const tablet = viewport.width === 820
   for (const { path, mock, part, hold, today } of HOLDING) {
@@ -1883,7 +1899,10 @@ for (const [label, viewport] of [
       const release = await holdReads(page, hold)
       await page.goto(path)
       await expect(page.locator("[data-slot=page]").first()).toBeVisible()
-      if (tablet) await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+      if (tablet) {
+        await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
+        await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
+      }
       await risen(page)
       const loading = await placeOf(page, part)
       expect(loading, `${path} draws no ${part} while it loads`).not.toBeNull()
@@ -1902,7 +1921,7 @@ for (const [label, viewport] of [
 }
 
 /**
- * At a tablet's width with the sidebar a column, the Containers toolbar's
+ * At a tablet's width with the sidebar in a drawer, the Containers toolbar's
  * first line is as wide as the column can take: the search, the count, the
  * List / By project toggle and Live. Drawn only once the list had landed (the
  * toggle) or a key had narrowed it (the count), they wrapped the line and
@@ -1919,8 +1938,8 @@ test("/docker/containers's toolbar and first row hold still at 820px, as the lis
   await page.goto("/docker/containers")
   await expect(page.locator("[data-slot=page]").first()).toBeVisible()
   await risen(page)
-  // The sidebar is a column of the window here, not a drawer.
-  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
+  await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
   const toolbar = page.locator("[data-slot=list-toolbar]")
   const height = () => toolbar.evaluate((el) => Math.round(el.getBoundingClientRect().height))
   // The first row (or the ghost standing for it), from the sheet's top.
@@ -2316,7 +2335,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockProxyOverview(page),
     (page) => page.getByRole("region", { name: "Logs" }).locator("[data-slot=finding-list] > li"),
   ],
-  // A container's workbench views run to the sheet's edges under its views.
+  // Embedded tools share the active pane and keep the sheet as the outer frame.
   [
     `/docker/containers/${N8N}?tab=logs`,
     (page) => mockContainerPage(page),
@@ -2340,7 +2359,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => mockContainerPage(page),
     (page) => page.locator(".xterm-scrollable-element"),
   ],
-  // A stack's workbench views too (0.9.22).
+  // A stack shares the same frame.
   [
     "/docker/stacks/shop?tab=logs",
     (page) => mockStackDetail(page),
@@ -2352,7 +2371,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
     (page) => page.locator("[data-file-listing]"),
   ],
   ["/docker/stacks/shop?tab=compose", (page) => mockStackDetail(page), editor],
-  // A network's workbench views run to the sheet's edges under its views, as a container's do.
+  // Network membership also fills the active pane.
   [
     "/docker/networks/shop_backend?tab=members",
     (page) => mockNetworkPage(page),
@@ -2372,7 +2391,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
   [
     "/docker/networks/shop_backend?tab=inspect",
     (page) => mockNetworkPage(page),
-    (page) => page.getByRole("button", { name: /^IPAM/ }),
+    (page) => page.getByRole("combobox", { name: "Section", exact: true }),
   ],
   // And a volume's, as a container's do.
   [

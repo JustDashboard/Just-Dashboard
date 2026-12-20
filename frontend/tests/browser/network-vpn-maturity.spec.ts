@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test } from "@playwright/test"
 import { json, vpn, type Mutation } from "./network-fixture"
 import {
@@ -44,12 +45,12 @@ test("a peer's record shows its trend, where it dialled from and its history", a
   await page.goto("/network/vpn")
   await page.getByRole("button", { name: "Open Office" }).click()
   await expect(page.getByRole("region", { name: "About Office" })).toContainText("Handshake stale")
-  await page.getByRole("tab", { name: /^History/ }).click()
+  await choosePageView(page, /^History/)
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/4\?tab=history$/)
   const events = page.getByLabel("Office history")
   await expect(events).toContainText("Handshake went stale")
   await expect(events).toContainText("Peer not added")
-  await page.getByRole("tab", { name: "Traffic" }).click()
+  await choosePageView(page, "Traffic")
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/4\?tab=traffic$/)
   await expect(page.getByText("Office · 24h")).toBeVisible()
   const seen = page.getByLabel("Where Office was seen from")
@@ -275,7 +276,7 @@ test("the tunnel's page checks its endpoint and lists its lifecycle with outcome
   await expect(evidence).toContainText("Not an address of this host")
   await expect(evidence).toContainText("clients may be dialling another machine")
   await expect(evidence).toContainText("not held here")
-  await page.getByRole("tab", { name: /^History/ }).click()
+  await choosePageView(page, /^History/)
   const lifecycle = page.getByLabel("wg0 lifecycle")
   await expect(lifecycle).toContainText("Created")
   await expect(lifecycle).toContainText("rolled back")

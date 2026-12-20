@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -15,9 +16,9 @@ import { Page, PageContext, PageState } from "@/components/page"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
-import { ViewTabList } from "@/components/tabs"
+import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Fact } from "@/components/fact-line"
@@ -188,7 +189,13 @@ function ConfigurationPage() {
       <Page>
         {header}
         <ConfigIdentity loading admin={admin} test={configTest} />
-        <LoadingRows rows={6} />
+        {admin ? (
+          <PageViewsWaiting>
+            <LoadingRows rows={6} />
+          </PageViewsWaiting>
+        ) : (
+          <LoadingRows rows={6} />
+        )}
       </Page>
     )
   }
@@ -270,10 +277,15 @@ function ConfigurationPage() {
         onShowEngine={() => router.push("/proxy")}
       />
 
-      <Tabs value={tab} onValueChange={setTab} className="min-w-0 gap-0">
-        {admin && <ViewTabList label="Configuration views" value={tab} views={[...VIEWS]} />}
-
-        <TabsContent value="files" className="min-w-0 space-y-6 pt-6">
+      <ViewTabs
+        pageViews
+        hideWhenSingle
+        label="Configuration views"
+        value={tab}
+        onValueChange={setTab}
+        views={admin ? [...VIEWS] : [VIEWS[0]]}
+      >
+        <TabsContent value="files" className="min-w-0 space-y-6">
           {files.error ? (
             <ErrorState error={files.error} onRetry={files.refresh} />
           ) : !tree ? (
@@ -297,16 +309,16 @@ function ConfigurationPage() {
         </TabsContent>
         {admin && (
           <>
-            <TabsContent value="effective" className="min-w-0 pt-6">
+            <TabsContent value="effective" className="min-w-0">
               <EffectiveConfigView effective={effective} root={status.nginxDir} onOpen={openFile} />
             </TabsContent>
-            <TabsContent value="settings" className="min-w-0 pt-8">
+            <TabsContent value="settings" className="min-w-0">
               <ConfigSettingsView root={status.nginxDir} onOpen={openFile} onChanged={changed} />
             </TabsContent>
-            <TabsContent value="lint" className="min-w-0 pt-6">
+            <TabsContent value="lint" className="min-w-0">
               <ConfigLintView root={status.nginxDir} onOpen={openFile} />
             </TabsContent>
-            <TabsContent value="history" className="min-w-0 pt-6">
+            <TabsContent value="history" className="min-w-0">
               <ConfigHistoryView
                 root={status.nginxDir}
                 onOpen={(path) => openFile(path, undefined, "history")}
@@ -314,7 +326,7 @@ function ConfigurationPage() {
             </TabsContent>
           </>
         )}
-      </Tabs>
+      </ViewTabs>
 
       <ConfigEditor
         open={selected !== null}
@@ -418,8 +430,6 @@ function ConfigIdentity({
 
   return (
     <IdentityHeader
-      // The view strip under the line draws the rule: the line's own under it
-      // made two.
       className="border-b-0 pb-0"
       mark="nginx"
       title={<span className="font-mono">{tree?.root ?? root ?? "nginx configuration"}</span>}

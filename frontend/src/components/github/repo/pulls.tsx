@@ -97,7 +97,7 @@ export function RepoPullsWorkbench() {
   return (
     <RepoListWorkbench
       name="Pull requests"
-      sideKey="github.repo.pulls.list"
+      column={pick.column}
       slot="github-pulls"
       opened={pick.number}
       head={

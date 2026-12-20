@@ -138,7 +138,7 @@ export function StackPreviewView({
   const { data, error, loading, refresh } = preview
   if (error && !data)
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
         <ErrorState error={error} onRetry={refresh} />
       </div>
     )
@@ -152,7 +152,7 @@ export function StackPreviewView({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-slot="stack-preview">
-      <div className="mx-auto flex w-full max-w-[1440px] min-w-0 flex-col gap-8 px-4 py-5 md:px-6">
+      <div className="flex w-full min-w-0 flex-col gap-8 px-(--focus-inset) py-5">
         <Headline preview={data} loading={loading && !data} unsaved={unsaved} />
 
         <Panel

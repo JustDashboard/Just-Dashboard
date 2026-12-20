@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { INLINE_LINK } from "@/components/inline-link"
 import { useCallback } from "react"
 import Link from "next/link"
@@ -84,7 +85,7 @@ const BACK = { href: "/processes/services", label: "Services" }
  * environment that file gives it, how much of the host it can reach, and the
  * verbs only a full read can offer — had nowhere to go. So a unit is a
  * destination with a way back, the way a process is (`process-page`), on the
- * shared detail frame (`DetailPage`), and its views are the view strip
+ * shared detail frame (`DetailPage`), and its views are the view list
  * under its identity line.
  */
 export function ServicePage() {
@@ -257,12 +258,14 @@ export function ServicePage() {
           detail.error && <ErrorState error={detail.error} />
         )
       ) : !service || missing ? (
-        <LoadingRows />
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>
       ) : (
-        <Tabs key={name} value={shown} onValueChange={setTab} className="gap-0">
-          <ViewTabList label={`Views of ${service.name}`} views={views} value={shown} sticky />
+        <Tabs pageViews key={name} value={shown} onValueChange={setTab}>
+          <ViewTabList label={`Views of ${service.name}`} views={views} value={shown} />
 
-          <TabsContent value="overview" className="pt-6">
+          <TabsContent value="overview">
             <ServiceOverview
               unit={service}
               properties={p}
@@ -273,7 +276,7 @@ export function ServicePage() {
               onDaemonReload={onDaemonReload}
             />
           </TabsContent>
-          <TabsContent value="processes" className="pt-4">
+          <TabsContent value="processes">
             {shown === "processes" && (
               <ServiceProcesses
                 unit={service}
@@ -283,22 +286,22 @@ export function ServicePage() {
               />
             )}
           </TabsContent>
-          <TabsContent value="journal" className="flex flex-col pt-4">
+          <TabsContent value="journal" className="flex flex-col">
             {/* Keyed on the unit so another unit starts a clean buffer. */}
             {shown === "journal" && <ServiceJournal key={service.name} unit={service.name} />}
           </TabsContent>
-          <TabsContent value="dependencies" className="pt-4">
+          <TabsContent value="dependencies">
             {shown === "dependencies" && (
               <ServiceDependencies properties={p} related={related.data} />
             )}
           </TabsContent>
-          <TabsContent value="file" className="pt-4">
+          <TabsContent value="file">
             {shown === "file" && <ServiceFile unit={service} onDaemonReload={onDaemonReload} />}
           </TabsContent>
-          <TabsContent value="environment" className="flex flex-col pt-4">
+          <TabsContent value="environment" className="flex flex-col">
             {shown === "environment" && <ServiceEnvironment unit={service} properties={p} />}
           </TabsContent>
-          <TabsContent value="security" className="pt-4">
+          <TabsContent value="security">
             {shown === "security" && (
               <ServiceSecurity
                 unit={service}
@@ -309,7 +312,7 @@ export function ServicePage() {
               />
             )}
           </TabsContent>
-          <TabsContent value="control" className="pt-6">
+          <TabsContent value="control">
             {shown === "control" && (
               <ServiceControl
                 unit={service}

@@ -631,7 +631,10 @@ for (const [width, height] of [
   })
 }
 
-test("a workbench heads itself, and the shell draws no header over it", async ({ page }) => {
+test("a workbench heads itself and uses the whole sheet without a second header", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 900 })
   await mockDatabases(page)
   for (const path of [
     "/databases/1/data",
@@ -645,6 +648,11 @@ test("a workbench heads itself, and the shell draws no header over it", async ({
     await expect(strip(page), path).toHaveCount(1)
     await expect(strip(page)).toHaveAttribute("data-head", "workbench")
     await expect(header(page)).toHaveCount(0)
+    const available = await page
+      .locator("[data-slot=database-pages]")
+      .evaluate((el) => el.clientWidth)
+    expect(available, path).toBeGreaterThan(1440)
+    await expect(page.locator("[data-slot=page]").first()).toHaveCSS("width", `${available}px`)
   }
   // Where the engine has no such page, the statement that it has none is a
   // reading page, and stands under the header like any other.
@@ -792,44 +800,44 @@ test("on a narrow line the commands stand under the facts, on a phone beside the
       1: { name: "orders-production-primary-eu", environment: "production", readOnly: true },
     },
   })
-  for (const width of [390, 768, 900]) {
+  await page.goto("/databases/1/backups")
+  const name = line(page).getByRole("button", { name: /^Database: orders-production-primary-eu/ })
+  // With the sidebar in its drawer and 20px gutters, 711 and 712 put
+  // the header one pixel below and exactly at its 42rem command breakpoint.
+  for (const width of [390, 711, 712, 768, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto("/databases/1/backups")
-    const name = line(page).getByRole("button", { name: /^Database: orders-production-primary-eu/ })
     await expect(name).toBeVisible()
+    await risen(page)
+    const named = (await name.boundingBox())!
     expect(
       await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       `the name is cut at ${width}`,
     ).toBe(true)
     const open = (await line(page).getByRole("link", { name: "Open data" }).boundingBox())!
     const facts = (await line(page).getByText("PostgreSQL 16.4").boundingBox())!
+    if (width === 711) {
+      expect(open.y, `the command is under the facts at ${width}`).toBeGreaterThan(
+        facts.y + facts.height - 1,
+      )
+    } else {
+      expect(open.x, `the command is right of the name at ${width}`).toBeGreaterThanOrEqual(
+        named.x + named.width - 1,
+      )
+      expect(open.y, `the command starts above the facts at ${width}`).toBeLessThan(facts.y)
+    }
     if (width === 390) {
       // A phone's line is one row over one line of facts: the command is on
       // the name's row, level with it and at its right, above the facts.
-      const named = (await name.boundingBox())!
       const middle = (box: { y: number; height: number }) => box.y + box.height / 2
       expect(
         Math.abs(middle(open) - middle(named)),
         `the command is level with the name at ${width}`,
       ).toBeLessThanOrEqual(2)
-      expect(open.x, `the command is right of the name at ${width}`).toBeGreaterThanOrEqual(
-        named.x + named.width - 1,
-      )
       expect(
         open.y + open.height,
         `the command is above the facts at ${width}`,
       ).toBeLessThanOrEqual(facts.y + 1)
-    } else {
-      expect(open.y, `the command is under the facts at ${width}`).toBeGreaterThan(
-        facts.y + facts.height - 1,
-      )
     }
     expect(await stripOverlaps(page)).toEqual([])
   }
-  // With the room, the commands stand at the line's end, level with the name.
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/databases/1/backups")
-  const open = (await line(page).getByRole("link", { name: "Open data" }).boundingBox())!
-  const facts = (await line(page).getByText("PostgreSQL 16.4").boundingBox())!
-  expect(open.y).toBeLessThan(facts.y)
 })

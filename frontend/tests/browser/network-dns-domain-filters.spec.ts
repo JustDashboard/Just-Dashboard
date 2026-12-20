@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   dnsPolicyChange,
@@ -36,7 +37,7 @@ function configuredGroups(control: DNSServicePageControl) {
 async function openInventory(page: Page) {
   await page.getByRole("link", { name: "Inspect Fixture DNS", exact: true }).click()
   await expect(shown(page).getByRole("heading", { name: "Listeners", exact: true })).toBeVisible()
-  await page.getByRole("tab", { name: /^Changes/ }).click()
+  await choosePageView(page, /^Changes/)
 }
 
 async function draft(page: Page, remove = false) {

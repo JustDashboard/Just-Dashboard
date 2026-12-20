@@ -3,6 +3,8 @@ import { HOST_LOG_SOURCES, mockHostLogs } from "./host-logs-fixture"
 import { loaded } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Security section against a mocked API: every page renders its readings
  * from the shapes the backend sends, the joins between pages hold (an address

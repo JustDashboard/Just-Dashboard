@@ -54,6 +54,7 @@ export type StripProps = {
   path: string | null
   here: FileEntry | null
   canWrite: boolean
+  compact: boolean
   showSidebar: boolean
   setShowSidebar: (v: boolean) => void
   showInspector: boolean
@@ -100,7 +101,7 @@ export type StripProps = {
  * controls dropped among them, so nothing said which buttons belonged
  * together and the boxed ones read as the only ones that were buttons.
  *
- * Below `lg` there is one row of it and no more: the way back, the path, find
+ * With one pane there is one row of it and no more: the way back, the path, find
  * and New, and one button for the rest. Wrapped, it was three rows of glyphs
  * over a phone's listing; the places and the details it had no room to offer
  * at all are panes on the bar at the foot.
@@ -110,14 +111,15 @@ export type StripProps = {
  * page's, and the path cannot be typed past the place's top.
  */
 export function FileManagerStrip(props: StripProps) {
-  const { root, path, here, canWrite, navigation } = props
+  const { root, path, here, canWrite, navigation, compact } = props
+  const wideOnly = compact ? "hidden" : undefined
   return (
-    <PaneHeader className="gap-x-2 gap-y-1.5 px-2 py-1.5 lg:flex-wrap">
+    <PaneHeader className={cn("gap-x-2 gap-y-1.5 px-2 py-1.5", !compact && "flex-wrap")}>
       <IconAction
         variant="outline"
         label={props.showSidebar ? "Hide the sidebar" : "Show the sidebar"}
         aria-pressed={props.showSidebar}
-        className="hidden size-8 lg:inline-flex"
+        className={cn("size-8", wideOnly)}
         onClick={() => props.setShowSidebar(!props.showSidebar)}
       >
         {props.showSidebar ? <SidebarLeftClose /> : <SidebarLeftOpen />}
@@ -125,7 +127,7 @@ export function FileManagerStrip(props: StripProps) {
       {/* The sidebar lists the places; put away at a desk, the same
           list sits behind this button. A phone has them as a pane. */}
       {!root && (
-        <div className={props.showSidebar ? "hidden" : "max-lg:hidden"}>
+        <div className={props.showSidebar ? "hidden" : wideOnly}>
           <PlacesMenu
             places={props.places}
             recent={props.recent}
@@ -151,7 +153,7 @@ export function FileManagerStrip(props: StripProps) {
         </IconAction>
         <IconAction
           label="Forward to next folder"
-          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
+          className={cn(STRIP_SEGMENT, wideOnly)}
           disabled={!navigation.canForward}
           onClick={navigation.forward}
         >
@@ -159,17 +161,13 @@ export function FileManagerStrip(props: StripProps) {
         </IconAction>
         <IconAction
           label="Go to parent folder"
-          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
+          className={cn(STRIP_SEGMENT, wideOnly)}
           disabled={!props.up}
           onClick={() => props.up && props.navigate(props.up)}
         >
           <ArrowUp />
         </IconAction>
-        <IconAction
-          label="Refresh"
-          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
-          onClick={props.reload}
-        >
+        <IconAction label="Refresh" className={cn(STRIP_SEGMENT, wideOnly)} onClick={props.reload}>
           <RefreshClockwise />
         </IconAction>
       </StripGroup>
@@ -177,7 +175,12 @@ export function FileManagerStrip(props: StripProps) {
       {/* Where you are, drawn as the field it turns into on Ctrl+L: the
           folder's colour at its head, the crumbs, and the star at its
           end, because starring is a fact about this path. */}
-      <div className="flex h-8 min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-md border border-input bg-input/30 pr-0.5 pl-0.5 focus-ring-within lg:basis-64">
+      <div
+        className={cn(
+          "flex h-8 min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-md border border-input bg-input/30 pr-0.5 pl-0.5 focus-ring-within",
+          !compact && "basis-64",
+        )}
+      >
         {here &&
           (canWrite && !root ? (
             <FolderColourMenu
@@ -188,13 +191,18 @@ export function FileManagerStrip(props: StripProps) {
               <button
                 type="button"
                 aria-label="Colour all folders"
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md focus-ring-inset transition-colors hover:bg-accent max-lg:hidden"
+                className={cn(
+                  "inline-flex size-7 shrink-0 items-center justify-center rounded-md focus-ring-inset transition-colors hover:bg-accent",
+                  wideOnly,
+                )}
               >
                 <FolderSwatch colour={props.defaultColour ?? "blue"} className="size-4" />
               </button>
             </FolderColourMenu>
           ) : (
-            <span className="inline-flex size-7 shrink-0 items-center justify-center max-lg:hidden">
+            <span
+              className={cn("inline-flex size-7 shrink-0 items-center justify-center", wideOnly)}
+            >
               <FolderIcon name={here.name} path={here.path} className="size-4" />
             </span>
           ))}
@@ -211,7 +219,7 @@ export function FileManagerStrip(props: StripProps) {
           <IconAction
             label={props.starred ? "Unstar this folder" : "Star this folder"}
             aria-pressed={props.starred}
-            className="size-7 focus-ring-inset max-lg:hidden"
+            className={cn("size-7 focus-ring-inset", wideOnly)}
             onClick={() => props.toggleStar(here.path, here.name)}
           >
             {props.starred ? <StarFill className="text-warning" /> : <Star />}
@@ -225,12 +233,20 @@ export function FileManagerStrip(props: StripProps) {
             <button
               type="button"
               aria-label="Find"
-              className="flex items-center gap-2 px-2.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-foreground max-lg:w-8 max-lg:justify-center max-lg:px-0 lg:w-44"
+              className={cn(
+                "flex items-center gap-2 px-2.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-foreground",
+                compact ? "w-8 justify-center px-0" : "w-44",
+              )}
               onClick={() => props.search("names")}
             >
               <MagnifyingGlass className="size-4 shrink-0" />
-              <span className="hidden flex-1 text-left lg:inline">Find files</span>
-              <kbd className="hidden rounded-sm border border-hairline px-1 font-mono text-micro lg:inline">
+              <span className={cn("flex-1 text-left", wideOnly)}>Find files</span>
+              <kbd
+                className={cn(
+                  "rounded-sm border border-hairline px-1 font-mono text-micro",
+                  wideOnly,
+                )}
+              >
                 Ctrl P
               </kbd>
             </button>
@@ -239,14 +255,14 @@ export function FileManagerStrip(props: StripProps) {
         </Tooltip>
         <IconAction
           label="Search inside files"
-          className={cn(STRIP_SEGMENT, "max-lg:hidden")}
+          className={cn(STRIP_SEGMENT, wideOnly)}
           onClick={() => props.search("content")}
         >
           <PreviewDocument />
         </IconAction>
       </StripGroup>
 
-      <div className="flex shrink-0 items-center gap-2 max-lg:hidden">
+      <div className={cn("flex shrink-0 items-center gap-2", wideOnly)}>
         <ToggleGroup
           type="single"
           size="sm"
@@ -285,7 +301,7 @@ export function FileManagerStrip(props: StripProps) {
           <IconAction
             variant="outline"
             label="Open in Files"
-            className="hidden size-8 lg:inline-flex"
+            className={cn("size-8", wideOnly)}
             onClick={props.openInFiles}
           >
             <FolderOpen />
@@ -300,7 +316,7 @@ export function FileManagerStrip(props: StripProps) {
               onLink={props.fetchLink}
             />
             <UploadMenu
-              className="max-lg:hidden"
+              className={wideOnly}
               onFiles={props.uploadFiles}
               onFolder={props.uploadFolder}
             />
@@ -310,12 +326,12 @@ export function FileManagerStrip(props: StripProps) {
           variant="outline"
           label={props.showInspector ? "Hide the details" : "Show the details"}
           aria-pressed={props.showInspector}
-          className="hidden size-8 xl:inline-flex"
+          className={cn("size-8", wideOnly)}
           onClick={() => props.setShowInspector(!props.showInspector)}
         >
           {props.showInspector ? <SidebarRightClose /> : <SidebarRightOpen />}
         </IconAction>
-        <MoreMenu groups={props.moreVerbs} className="lg:hidden" />
+        {compact && <MoreMenu groups={props.moreVerbs} />}
       </div>
     </PaneHeader>
   )

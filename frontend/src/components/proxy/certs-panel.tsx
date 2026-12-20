@@ -29,7 +29,7 @@ import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
-import { ViewTabs } from "@/components/tabs"
+import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ListToolbar } from "@/components/toolbar"
@@ -103,7 +103,7 @@ const RUNS_ID = "renewal-runs"
  * (`/proxy/certificates/<name>`), where its sheet's contents went; the sheet's
  * old address, `?cert=<file>`, lands there.
  *
- * Every view holds its shape while it loads: the line, the strip and the
+ * Every view holds its shape while it loads: the line, the list and the
  * list's toolbar are drawn at once, and rows of the list's own height stand
  * where the certificates will.
  */
@@ -154,7 +154,7 @@ export function CertificatesPage() {
 
   const filters = useCertificateFilters()
 
-  // The views an account has are known from the account alone, so the strip
+  // The views an account has are known from the account alone, so the list
   // is the same while the reads are out as after. The one exception is a
   // server where Caddy renews and certbot is absent: certbot's accounts have
   // nothing to show there and a signing request is for a certificate Caddy
@@ -184,10 +184,10 @@ export function CertificatesPage() {
       <CertificatesIdentity />
       <CertificateRun />
 
-      <Tabs value={shown} onValueChange={setTab} className="gap-0">
-        <ViewTabs label="Views of the certificates" views={views} value={shown} />
+      <Tabs pageViews value={shown} onValueChange={setTab}>
+        <ViewTabList label="Views of the certificates" views={views} value={shown} />
 
-        <TabsContent value="certificates" className="space-y-8 pt-6">
+        <TabsContent value="certificates" className="space-y-8">
           <Panel plain aria-label="Installed certificates">
             {certs.loading && !certs.data ? (
               <InventoryLoading />
@@ -274,11 +274,11 @@ export function CertificatesPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="renewal" className="space-y-8 pt-6">
+        <TabsContent value="renewal" className="space-y-8">
           {shown === "renewal" && <RenewalView onShowLog={showRuns} />}
         </TabsContent>
 
-        <TabsContent value="dns" className={`${COLUMN} pt-6`}>
+        <TabsContent value="dns" className={COLUMN}>
           {shown === "dns" && admin && (
             <>
               {work.providers.loading && !work.providers.data ? (
@@ -305,7 +305,7 @@ export function CertificatesPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="accounts" className={`${COLUMN} pt-6`}>
+        <TabsContent value="accounts" className={COLUMN}>
           {shown === "accounts" &&
             admin &&
             (certbotGone ? (
@@ -321,15 +321,15 @@ export function CertificatesPage() {
             ))}
         </TabsContent>
 
-        <TabsContent value="authority" className={`${COLUMN} pt-6`}>
+        <TabsContent value="authority" className={COLUMN}>
           {shown === "authority" && <AuthorityView />}
         </TabsContent>
 
-        <TabsContent value="requests" className={`${COLUMN} pt-6`}>
+        <TabsContent value="requests" className={COLUMN}>
           {shown === "requests" && <RequestsView />}
         </TabsContent>
 
-        <TabsContent value="watched" className={`${COLUMN} space-y-8 pt-6`}>
+        <TabsContent value="watched" className={`${COLUMN} space-y-8`}>
           {shown === "watched" && (
             <>
               <WatchedDomains admin={admin} added={work.watchedAdded} />

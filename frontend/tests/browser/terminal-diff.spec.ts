@@ -247,6 +247,26 @@ test("each session and window is drawn as the program it is running", async ({ p
   await expect(tabs.locator('img[src="/logos/terminal.svg"]')).toHaveCount(1)
 })
 
+test("the terminal keeps room for typing when its side columns take turns", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 })
+  await mockWorkbench(page, "files")
+  await page.goto("/terminal")
+  const main = page.locator("[data-slot=terminal-pane]")
+  const rail = page.getByLabel("Terminal sessions")
+  const tools = page.getByRole("separator", { name: "Files and git panel width" })
+  await expect(rail).toBeVisible()
+  await expect(tools).toBeHidden()
+  expect((await main.boundingBox())!.width).toBeGreaterThanOrEqual(360)
+  await page.getByRole("button", { name: "Show files & git" }).click()
+  await expect(tools).toBeVisible()
+  await expect(rail).toBeHidden()
+  expect((await main.boundingBox())!.width).toBeGreaterThanOrEqual(360)
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await expect(rail).toBeVisible()
+  await expect(tools).toBeVisible()
+  expect((await main.boundingBox())!.width).toBeGreaterThanOrEqual(360)
+})
+
 test("the rail, emulator and companion strips end on one rule, and only the emulator's strip toggles the panels", async ({
   page,
 }) => {

@@ -25,7 +25,7 @@ Connections, Logins and Firewall lists. Files retains its existing interaction c
 
 A workspace registers its read commands in the command palette's **This page** group. Ctrl/Cmd+F
 focuses the page's search field where one is on screen; a box mounted in a pane hidden behind
-another (one pane at a time below `lg`) is passed over, and with none shown Find is the browser's.
+another is passed over, and with none shown Find is the browser's.
 The palette offers Find only for a visible search field. When help opens, it checks for visible
 rows and a search field in the current view before it lists their keys.
 F5 and Ctrl/Cmd+R refresh the current reads;
@@ -110,7 +110,7 @@ stays active even while these editors are closed or their pages are unmounted. E
 successful save/deletion and `jd-working-state-cleared` clear retained contents. Cleanup increments
 a generation so an old request cannot recreate or remove a new account's draft. These buffers are
 never persisted in Web Storage and a confirmed reload discards them.
-Below `lg` the Git workspace shows one pane at a time, the full height of the screen. A bottom bar picks
+Below 660px of available width the Git workspace shows one full-height pane at a time. A bottom bar picks
 Changes, History, Branches, GitHub or Files; pressing a row opens its preview as a full page with the strip
 and the bar hidden and a back arrow in `PreviewHeader`. `pick` closes an open preview there, so anything
 that asks for a list shows it. The branch graph has no tab strip to live in on a phone and is also in the
@@ -126,14 +126,14 @@ to the window below the break so the pane has a height to be the whole of. These
 
 | Page | Break | Stops | Opens on |
 | --- | --- | --- | --- |
-| Git workspace | `lg` | Changes, History, Branches, GitHub, Files | Changes |
+| Git workspace | 660px available | Changes, History, Branches, GitHub, Files | Changes |
 | Assistant chat | `lg` | Chat, Chats, What it read (and Settings on the assistant's own page) | Chat |
 | `/logs` | `md` | Log, Sources | the log |
 | `/network/tools` | `md` | Tool, Every tool | the tool, the one a link asked for |
-| `/files` | `lg` | Places, Folder, Details | the folder |
+| `/files` | 680px available | Places, Folder, Details | the folder |
 | `/files/editor` | `lg` | Files, Editor | the editor |
 | `/deploy/[id]/logs` | `md` | Requests, Insights, Output, Events | the view the address or the project asks for |
-| `/terminal` | `lg` | Sessions, Terminal, Files, Git | the emulator |
+| `/terminal` | 616px available | Sessions, Terminal, Files, Git | the emulator |
 | A Remote Desktop session | `lg` | Screen, Tools, Computers | the screen |
 | The databases map | `lg` | Databases, Map, Inspector | the canvas |
 | The server map | `lg` | Systems, Map, Inspector | the canvas |
@@ -158,13 +158,15 @@ detail pages (a container, a process, a stack and the rest): each is one pane th
 
 Files keeps its pane against the folder it was picked in, so arriving at a folder by any route (a place,
 a crumb, Back, a search result) shows the listing without an effect to put it there, and a place that is
-already open is still shown when picked. Its strip is one row below `lg` (back, the path scrolled to the
-open folder, find, New) and the rest of the wide strip is a `MoreMenu` of words. A touch has no drag, so
-moving is Cut or Copy from the selection bar or a long press and Paste from the bar or More. The
-inspector hidden at a desk and the sidebar hidden at a desk are both still on the bar. The editor keeps
-the tree and the editor mounted while the other is shown, so an unsaved draft outlives a look at the
-tree; choosing the open file returns to it without asking, another file asks first. `files-ui.spec.ts`
-holds both at 390×844, the strip at 800px and the columns at 1280px.
+already open is still shown when picked. Below 680px inside the workspace, Back, the path, Find,
+New and More share one row. A tap on **More → View → Tiles** switches to the grid.
+To move or copy files by touch, use Cut or Copy on the selection bar or long-press an entry.
+Paste is on the clipboard bar and in More. Places and Details stay on the phone's pane switcher
+even when hidden on desktop. The file tree and editor stay mounted while switching between them,
+so browsing the tree preserves an unsaved draft. Picking the current file returns to the draft.
+Picking a different file asks first.
+`files-ui.spec.ts` taps through the menu at 390×844 with motion enabled and reduced.
+It also checks the wider controls at 844×390 and the Details drawer at 1024px.
 
 A database's four workbenches are on it too, through `components/database/workbench/chrome.tsx`
 (`WorkbenchFrame` takes the bar as `bar` and draws it at the foot of the frame, under the head every one

@@ -784,16 +784,16 @@ test("on a phone each layer is a card, nothing is cut and nothing scrolls sidewa
   }
 })
 
-test("at 820px with the sidebar open the layers are cards and no evidence is cut", async ({
+test("at 820px with the sidebar in a drawer the layers are cards and no evidence is cut", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 820, height: 1000 })
   await mockLogins(page, [], { overrides: UNPROTECTED })
   await page.goto("/security")
   await settledPage(page)
-  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
-  // The column is a phone's width beside the sidebar, so the panel draws its
-  // cards: the table there cut its last column off.
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
+  await expect(page.getByRole("button", { name: "Toggle the sidebar" })).toBeVisible()
+  // Even with the drawer closed the page gutters leave less than 48rem for the table.
   await expect(page.locator("[data-section=overview-protection] table")).toBeHidden()
   await expect(page.locator("[data-section=overview-protection] li[data-layer]")).toHaveCount(6)
   await expect(layer(page, "access")).toContainText("0.0.0.0/0")

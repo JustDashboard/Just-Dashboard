@@ -36,7 +36,9 @@ import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
+import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
 import { Page, PageContext } from "@/components/page"
+import { PageViewsWaiting } from "@/components/page-views"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -60,20 +62,6 @@ import { useViewState } from "@/lib/view-state"
 /** Where the view last shown is kept, which a bare address opens on when the reader arrives. */
 const REMEMBERED_VIEW = "github.repo.tab"
 
-/** The page's gutter, said once for the head, the strip and the reading views. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/** A reading view's column: the gutter, room above and below, and a width it stops at. */
-const READING = cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)
-
-/**
- * A workbench view's box (Commits, Pull requests, Issues, Actions): a
- * surface to work in rather than a page to read, so it runs to the sheet's
- * edges with the window's height under the strip's hairline, draws no frame
- * of its own and owns its scrolling (`recipes/workbench.md`).
- */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
-
 /**
  * One GitHub repository, as a place of its own (D9): the way back to the
  * GitHub page, the repository's line, and its views in the address.
@@ -82,13 +70,12 @@ const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
  * Alt+↑/↓ walking them, and its Overview opened on a picture of the
  * repository wired to its checkouts on this server. The operator took both
  * away on 11 Dec 2026, as they had on a container's page (#696): the page is
- * the repository, its line and its views, the whole width of the sheet, and
+ * the repository, its line and its views, and
  * the checkouts are said in words on the Overview. The list is one press
  * back.
  *
- * Overview, Access and Settings are read in the page's gutter; Commits,
- * Pull requests, Issues and Actions are workbenches that run to the sheet's
- * edges, a list beside the one thing picked in it.
+ * Overview, Access and Settings each use one scroll area. Commits, Pull
+ * requests, Issues and Actions split the space between a list and a detail.
  *
  * Everything is read through one connection, the GitHub account the page
  * acts as (`?account=`). Without one in the address, the first active
@@ -117,7 +104,7 @@ export function GitHubRepoPage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace">
+      <Page fill="workspace" className={DETAIL_FRAME}>
         <RepoBody key={fullName.toLowerCase()} fullName={fullName} onRefresh={onRefresh} />
       </Page>
     </Workspace>
@@ -200,7 +187,7 @@ function RepoBody({
   const unavailable = Boolean(failure || account.none)
 
   const head = (identity: React.ReactNode) => (
-    <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+    <div className={DETAIL_HEAD}>
       {/* The way back and the shortcuts' `?`, as every detail page opens. */}
       <PageContext
         back={back}
@@ -219,7 +206,7 @@ function RepoBody({
     return (
       <>
         {head(null)}
-        <div className={cn("py-6", GUTTER)}>
+        <div className="min-h-0 overflow-y-auto">
           <RepoUnavailable
             fullName={fullName}
             error={failure}
@@ -253,20 +240,15 @@ function RepoBody({
             menu={false}
           />,
         )}
-        {/* The strip's own box (its margin, its 40px and its hairline across
-            the sheet) and a reading view's padding, so neither moves when the
-            repository lands. */}
         <div
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
           data-slot="github-repo-waiting"
         >
-          <div
-            aria-hidden
-            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
-          />
-          <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
-            <LoadingRows rows={6} />
-          </div>
+          <PageViewsWaiting className="min-h-0 flex-1">
+            <div className="flex flex-col gap-3">
+              <LoadingRows rows={6} />
+            </div>
+          </PageViewsWaiting>
         </div>
       </>
     )
@@ -403,13 +385,8 @@ function RepoLoaded({
           onClone={() => setCloning(true)}
         />,
       )}
-      <Tabs value={tab} onValueChange={switchTab} className="flex min-h-0 flex-1 flex-col gap-0">
-        <ViewTabList
-          label={`Views of ${repo.fullName}`}
-          views={views}
-          value={tab}
-          className={cn("mt-3", GUTTER)}
-        />
+      <Tabs pageViews="focus" value={tab} onValueChange={switchTab} className="min-h-0 flex-1">
+        <ViewTabList label={`Views of ${repo.fullName}`} views={views} value={tab} />
         <TabsContent value="overview" className={pane("overview")}>
           {tab === "overview" && (
             <div className={READING}>

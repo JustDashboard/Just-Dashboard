@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { connections, json, repositoryList } from "./github-fixture-data"
 import { manyRepositories, mockGitHubPage, setupFor } from "./github-fixture"
+import { stillFrame } from "./risen"
 
 /**
  * The GitHub page (`/github`) and the rail's split of Git into Local Git and
@@ -435,24 +436,29 @@ test.describe("the Overview", () => {
     await expect(rows(page)).toHaveCount(9)
   })
 
-  test("the calendar shows the latest weeks a phone holds, at the same height", async ({
-    page,
-  }) => {
+  test("the profile moves above the year before the calendar loses weeks", async ({ page }) => {
     const heights: number[] = []
-    for (const width of [1440, 390]) {
+    await mockGitHubPage(page)
+    for (const width of [1920, 1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await mockGitHubPage(page)
       await page.goto("/github")
       const calendar = page.locator("[data-slot=github-contributions] svg")
       await expect(calendar).toBeVisible()
-      const weeks = await calendar.locator("g").count()
-      if (width === 390) expect(weeks).toBeLessThan(53)
-      if (width === 390) expect(weeks).toBeGreaterThan(15)
-      heights.push(Math.round((await calendar.boundingBox())!.height))
+      const weeks = calendar.locator("g")
+      if (width === 390) {
+        expect(await weeks.count()).toBeLessThan(53)
+        expect(await weeks.count()).toBeGreaterThan(15)
+      } else {
+        await expect(weeks).toHaveCount(53)
+      }
+      const profile = (await page.locator("[data-slot=github-profile]").boundingBox())!
       const box = (await calendar.boundingBox())!
+      if (width === 1920) expect(profile.x + profile.width).toBeLessThan(box.x)
+      else expect(profile.y + profile.height).toBeLessThan(box.y)
+      heights.push(Math.round(box.height))
       expect(box.x + box.width).toBeLessThanOrEqual(width)
     }
-    expect(heights[0]).toBe(heights[1])
+    expect(new Set(heights).size).toBe(1)
   })
 
   test("pull requests, review requests, assigned issues and the activity", async ({ page }) => {
@@ -489,26 +495,39 @@ test.describe("the Overview", () => {
     )
   })
 
-  test("nothing under the views jumps when the reads land", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 })
-    let release: () => void = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await mockGitHubPage(page, {
-      handle: async (route, path) => {
-        if (!/\/profile$/.test(path)) return false
-        await held
-        return false
-      },
+  for (const width of [1440, 390]) {
+    test(`the calendar holds its place as the account and profile land at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      let showAccount = () => {}
+      let showProfile = () => {}
+      const account = new Promise<void>((resolve) => (showAccount = resolve))
+      const profile = new Promise<void>((resolve) => (showProfile = resolve))
+      await mockGitHubPage(page, {
+        handle: async (_route, path) => {
+          if (path === "/github/connections") await account
+          if (path.endsWith("/profile")) await profile
+          return false
+        },
+      })
+      await page.goto("/github")
+      const calendar = page.locator("[data-slot=github-contributions]")
+      await expect(calendar).toBeVisible()
+      await stillFrame(page)
+      const before = await calendar.boundingBox()
+
+      showAccount()
+      await expect(page.locator("[data-slot=github-profile]")).toBeVisible()
+      await stillFrame(page)
+      expect(await calendar.boundingBox()).toEqual(before)
+
+      showProfile()
+      await expect(calendar.locator("svg")).toBeVisible()
+      await stillFrame(page)
+      expect(await calendar.boundingBox()).toEqual(before)
     })
-    await page.goto("/github")
-    const calendar = page.locator("[data-slot=github-contributions]")
-    await expect(calendar).toBeVisible()
-    const before = (await page.locator("[data-slot=github-overview-main]").boundingBox())!
-    release()
-    await expect(calendar.locator("svg")).toBeVisible()
-    const after = (await page.locator("[data-slot=github-overview-main]").boundingBox())!
-    expect(Math.abs(after.y - before.y)).toBeLessThan(1)
-  })
+  }
 })
 
 test.describe("pull requests and issues", () => {
@@ -828,7 +847,9 @@ test("on a phone the page does not scroll sideways and the command is its icon",
   await mockGitHubPage(page)
   for (const view of ["/github", REPOSITORIES, "/github?tab=pulls", "/github?tab=issues"]) {
     await page.goto(view)
-    await expect(page.getByRole("tab", { selected: true })).toBeVisible()
+    await expect(page.locator("[data-slot=page-view-picker]")).toHaveAccessibleName(
+      /^View: (Overview|Repositories|Pull requests|Issues)/,
+    )
     await page.waitForLoadState("networkidle")
     const sideways = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,

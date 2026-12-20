@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { createHash } from "node:crypto"
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
 import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixture"
@@ -1770,7 +1771,7 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(picture.getByText("Worker 1 of 2")).toBeVisible()
 
   // Its other worker is a row under Instances, opening its process.
-  await page.getByRole("tab", { name: /Instances/ }).click()
+  await choosePageView(page, /Instances/)
   await expect(page).toHaveURL(/tab=instances/)
   await expect(page.getByRole("link", { name: "Open worker 2, PID 4022" })).toHaveAttribute(
     "href",
@@ -1791,11 +1792,8 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(page).toHaveURL(/\/processes\/pm2\/worker/)
   await expect(line.getByText("errored", { exact: true })).toBeVisible()
   await expect(readings.first()).toContainText("Not running")
-  await page.getByRole("tab", { name: "Logs", exact: true }).click()
-  await expect(page.getByRole("tab", { name: "Logs", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  )
+  await choosePageView(page, "Logs", true)
+  await expect(page.getByRole("tabpanel")).toHaveAccessibleName(/Logs/)
 })
 
 test("services list failed units first and the sheet offers reload where it applies", async ({
@@ -2205,7 +2203,7 @@ test("on a phone a unit's lines start at the pane's edge and its controls stay i
   // The switches for how the lines are drawn are one menu, so the level chips
   // keep their room, and Wrap — what a narrow pane needs — is in it.
   await expect(sheet.getByRole("button", { name: "Wrap" })).toBeHidden()
-  await sheet.getByRole("button", { name: "View" }).click()
+  await sheet.getByRole("button", { name: "View", exact: true }).click()
   await expect(page.getByRole("menuitemcheckbox", { name: "Wrap" })).toBeVisible()
   await page.keyboard.press("Escape")
   const modes = sheet.getByRole("navigation", { name: "Log mode" })
@@ -2219,7 +2217,7 @@ test("a PM2 application's logs are its own lensed stream, beside PM2's count of 
   await page.goto("/processes/pm2")
   await page.getByRole("button", { name: "worker", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/worker/)
-  await page.getByRole("tab", { name: "Logs", exact: true }).click()
+  await choosePageView(page, "Logs", true)
   const view = page.getByRole("tabpanel")
   await expect.poll(() => logs.sockets.at(-1)?.get("source")).toBe("pm2:deploy/1/worker")
   await expect(view.getByText("Restarted 16 times")).toBeVisible()

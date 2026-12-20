@@ -60,7 +60,7 @@ page around it to move.
 
 The navigation sidebar is always expanded on desktop: the shell disables desktop collapse in
 `SidebarProvider` and does not read the old `shell.sidebar` preference. Desktop has no toggle
-and Ctrl/Cmd+B does not collapse it. Below `md` the rail is a sheet. The strip across the top opens
+and Ctrl/Cmd+B does not collapse it. Below `xl` the rail is a drawer so tablet widths stay available for work. The strip across the top opens
 it and the sheet's own head closes it; Ctrl/Cmd+B still toggles it. A page opened from the sheet
 puts it away: `SidebarProvider` closes it when the pathname changes, and a page's row closes it on
 the press, so the row of the page you are already on closes it too. A row that only drills into a
@@ -235,7 +235,7 @@ rows for an administrator and a link to Add features. Full shows every permitted
 The reserved entry `extra-views` in the same list keeps long lists short. The shell provides
 `CompactViews` to the page. Its long tab strips and sidebar subgroups keep the current destination
 and reveal the rest with More tabs and More pages. An existing account without that entry keeps
-its full tab strips. See [tabs](components/tabs-chips-segments.md#viewtabs).
+its full lists of views. The compact picker always offers every permitted choice. See [tabs](components/tabs-chips-segments.md#viewtabs).
 
 What a hidden section loses is exactly three things, each read through `useHiddenSections()`:
 

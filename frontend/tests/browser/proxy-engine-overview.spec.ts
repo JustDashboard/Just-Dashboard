@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { availability, json, mockProxy, user, vhosts } from "./proxy-fixtures"
@@ -1806,6 +1807,7 @@ test("a reader sees the files read-only, with no test and nothing of what nginx 
   await expect(page.locator("[data-slot='host-identity']")).not.toContainText("test")
   await expect(page.getByRole("button", { name: "Test config" })).toHaveCount(0)
   await expect(page.getByRole("tablist", { name: "Configuration views" })).toHaveCount(0)
+  await expect(page.locator('[data-slot="page-view-controls"]')).toHaveCount(0)
   // A view named in the address is an administrator's; a reader stays on the files.
   await page.goto("/proxy/config?tab=settings")
   await expect(page.getByRole("list", { name: "What nginx reads" })).toBeVisible()
@@ -1827,10 +1829,8 @@ test("what nginx loads is listed in its order and searched by text, pattern and 
   await mockProxy(page, { included: true })
   const reads = await watchConfigFiles(page)
   await page.goto("/proxy/config")
-  await page
-    .getByRole("tablist", { name: "Configuration views" })
-    .getByRole("tab", { name: "What nginx loads" })
-    .click()
+  await choosePageView(page, "What nginx loads")
+
   // The view is in the address, so a link and a reload open on it.
   await expect(page).toHaveURL(/[?&]tab=effective/)
 

@@ -63,6 +63,21 @@ window: narrower than one row it folds on purpose, the back, the name and the ve
 **Example.** `components/git/repo-workspace.tsx`: the repository, its remote as the subline, HEAD
 and the sync verbs as tools, the `⋯` and the GitHub account as the menu.
 
+## Space for the work
+
+Terminal reserves at least 360px for its active pane, Git reserves 360px for the diff and
+Files reserves 480px for the listing when it shows side panes. `useWorkspaceWidth` measures
+the row when the tool mounts and whenever its container changes, including when embedded. Files can open Details in a side panel. Terminal and
+Git can drop one column before switching to a single pane. Restore saved widths when the
+room returns. Database Data, Schema, Query and Diagram take the full sheet. Keep these
+surfaces free of an extra page navigation column. See `lib/workspace-columns.ts`.
+
+Embedded Docker and GitHub tools measure the space left after the page inset and local
+navigation. Use `@container/tool` on the active panel and `until="tool"` on its pane controls.
+At 696px (`@split/tool`) a repository list has room for its 336px header and a 360px detail
+pane. Below that width, show one pane at a time. Docker Inspect uses a section picker while
+the page list is visible so the two lists never compete for space.
+
 ## One pane on a phone: PaneBar, PaneBack, paneShown
 
 **Purpose.** Side-by-side columns are not smaller columns on a phone. A page with several panes
@@ -70,8 +85,8 @@ shows one, the whole height of the screen, and a bar along the foot picks which;
 is a page of its own with the bar out of the way and a back arrow in its head (the operator's rule:
 one pane, a bottom bar, details as pages).
 
-**Props.** `paneShown(shown, until)` on each pane: hidden below the break (`md` or `lg`) while it is
-not the one picked, untouched from the break up. `PaneBar({ label, stops, active, onPick, until })`:
+**Props.** `paneShown(shown, until)` hides unselected panes below the chosen breakpoint
+(`md`, `lg` or `tool`). Above it, every pane is visible. `PaneBar({ label, stops, active, onPick, until })`:
 one 56px stop per pane, the glyph over its word, a `count` on the glyph's shoulder, clear of the
 home indicator, not drawn from the break up. It is a bar in the bottom stack
 ([`overlays-confirm.md`](overlays-confirm.md)), so a dock opened over the page (held remote

@@ -3,7 +3,6 @@
 import { StaleNotice } from "@/components/stale"
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Tabs as TabsPrimitive } from "radix-ui"
 import { get } from "@/lib/api"
 import type { DNSTLSReport, DNSView, HostRecords } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
@@ -17,7 +16,7 @@ import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
-import { Tabs } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 
@@ -77,7 +76,7 @@ const noHash = () => ""
  * - **Log**, what the things that answer have written.
  *
  * It was one 4,800px column under a row of four tiles, and it had no shape
- * until its first read landed. The identity line and the strip are drawn from
+ * until its first read landed. The identity line and the list are drawn from
  * the first frame and every block of a view waits at the height it will have
  * (`ghost.tsx`), so the read lands in place.
  *
@@ -238,14 +237,12 @@ export function DNSPage() {
 
   const failed = !data && dns.error
   const unread = failed ? <ErrorState error={dns.error!} onRetry={dns.refresh} /> : null
-  const panel = "min-w-0 pt-6 focus-ring data-[state=inactive]:hidden"
+  const panel = "min-w-0 focus-ring data-[state=inactive]:hidden"
 
   return (
     <Page rise>
       <PageContext eyebrow="Network" title="DNS" />
-      {/* One block, as on a process's page: the strip's hairline is the line
-          under the identity, rather than a second one a band of ground away. */}
-      <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-6">
         <Identity
           view={data}
           failed={Boolean(failed)}
@@ -268,18 +265,14 @@ export function DNSPage() {
           />
         )}
 
-        <Tabs
-          value={view}
-          onValueChange={(next) => show(next as DNSViewKey)}
-          className="min-w-0 gap-0"
-        >
+        <Tabs pageViews value={view} onValueChange={(next) => show(next as DNSViewKey)}>
           <ViewTabList
             label="Views of DNS"
             views={DNS_VIEWS.map((key) => ({ key, label: DNS_VIEW_NAME[key] }))}
             value={view}
           />
 
-          <TabsPrimitive.Content value="resolver" className={panel}>
+          <TabsContent value="resolver" className={panel}>
             {unread ?? (
               <ResolverView
                 view={data}
@@ -291,37 +284,22 @@ export function DNSPage() {
                 onChanged={dns.refresh}
               />
             )}
-          </TabsPrimitive.Content>
+          </TabsContent>
 
           {/* Kept in the document once opened, and hidden by hand: Radix shows
             a force-mounted panel whichever tab is chosen. */}
-          <TabsPrimitive.Content
-            value="lookups"
-            forceMount
-            hidden={view !== "lookups"}
-            className={panel}
-          >
+          <TabsContent value="lookups" forceMount hidden={view !== "lookups"} className={panel}>
             {opened.includes("lookups") && (
               <Lookups tool={search.get("tool")} onTool={(tool) => show("lookups", { tool })} />
             )}
-          </TabsPrimitive.Content>
+          </TabsContent>
 
-          <TabsPrimitive.Content
-            value="settings"
-            forceMount
-            hidden={view !== "settings"}
-            className={panel}
-          >
+          <TabsContent value="settings" forceMount hidden={view !== "settings"} className={panel}>
             {opened.includes("settings") &&
               (unread ?? <SettingsView view={data} hosts={hosts} onChanged={dns.refresh} />)}
-          </TabsPrimitive.Content>
+          </TabsContent>
 
-          <TabsPrimitive.Content
-            value="services"
-            forceMount
-            hidden={view !== "services"}
-            className={panel}
-          >
+          <TabsContent value="services" forceMount hidden={view !== "services"} className={panel}>
             {opened.includes("services") && (
               <>
                 {unread}
@@ -334,11 +312,11 @@ export function DNSPage() {
                 />
               </>
             )}
-          </TabsPrimitive.Content>
+          </TabsContent>
 
-          <TabsPrimitive.Content value="log" className={panel}>
+          <TabsContent value="log" className={panel}>
             {unread ?? <DNSLog view={data} />}
-          </TabsPrimitive.Content>
+          </TabsContent>
         </Tabs>
       </div>
     </Page>
@@ -348,7 +326,7 @@ export function DNSPage() {
 /**
  * The facts' own box. On a phone the three of them take two lines, so two are
  * held from the first frame: the read fills the line rather than adding one
- * and pushing the strip and the picture down.
+ * and pushing the views down.
  */
 const FACTS = "flex min-w-0 flex-wrap content-start items-center gap-x-3 gap-y-1 max-sm:min-h-9"
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -90,7 +91,7 @@ function dotTone(stream: StreamEntry): DotTone {
  * way back, the way a site, a process and a unit are: the identity line —
  * the port as the service its number is, its name, what kind of forward it
  * is, where it goes and who may reach it, its state at the end — and its
- * verbs above it; then its views as the view strip, with the view in
+ * verbs above it; then its views as the view list, with the view in
  * the address (`?tab=`). The Overview says what it carried as reading lines,
  * and last whether nginx reads it and from which file (the forward, port
  * through nginx to the servers behind it, was a wiring picture over them
@@ -236,7 +237,9 @@ function StreamMain({
           command
           menu={false}
         />,
-        <LoadingRows />,
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>,
       )
     }
     return frame(
@@ -279,7 +282,6 @@ function StreamMain({
         ),
       }
 
-  const windowed = (tab === "overview" || tab === "clients") && readable
   const windowChoice = (
     <Segments
       label="Window"
@@ -314,21 +316,17 @@ function StreamMain({
       <StateNotice stream={stream} />
     </>,
     <>
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
+      <Tabs pageViews value={tab} onValueChange={setTab}>
         <ViewTabList
           label={`Views of ${stream.name}`}
           value={tab}
           views={views.map((key) => ({ key, label: TAB_LABEL[key] }))}
-          sticky
-          // Beside the views where there is room; on a phone a row of its
-          // own under them, or it squeezed the strip and cut a view's name.
-          trailing={windowed && <span className="max-sm:hidden">{windowChoice}</span>}
         />
-        {windowed && <div className="pt-3 sm:hidden">{windowChoice}</div>}
 
-        <TabsContent value="overview" className="pt-6">
+        <TabsContent value="overview">
           {tab === "overview" && readable && (
             <div className="flex min-w-0 flex-col gap-8">
+              <div>{windowChoice}</div>
               {window && <LogState traffic={window} settingsHref={settingsHref} />}
               {traffic.error && !window && (
                 <ErrorState error={traffic.error} onRetry={traffic.refresh} />
@@ -344,9 +342,10 @@ function StreamMain({
             </div>
           )}
         </TabsContent>
-        <TabsContent value="clients" className="pt-6">
+        <TabsContent value="clients">
           {tab === "clients" && readable && (
             <div className="flex min-w-0 flex-col gap-6">
+              <div>{windowChoice}</div>
               {window && <LogState traffic={window} settingsHref={settingsHref} />}
               {traffic.error && !window ? (
                 <ErrorState error={traffic.error} onRetry={traffic.refresh} />
@@ -365,11 +364,11 @@ function StreamMain({
             </div>
           )}
         </TabsContent>
-        <TabsContent value="connections" className="pt-6">
+        <TabsContent value="connections">
           {tab === "connections" && readable && <StreamConnections name={name} state={sessions} />}
         </TabsContent>
         {admin && (
-          <TabsContent value="settings" className="pt-6">
+          <TabsContent value="settings">
             {tab === "settings" &&
               (stream.paused ? (
                 <PausedSettings
