@@ -235,13 +235,10 @@ taking a frame:
   sign-in passes, like the profile's, Sessions' and the keys', went on 14 Dec 2026, issue #721), and Workspace as the first-run purposes'
   lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
   sidebar's ground with a switch on each row it may hide; and the four views on
-  Packages — the installed and updates tables, the software search and the package Log (its `Pane`
-  on the page's ground, no panel around it), under one strip of quiet tabs
-  (`ViewTabs`) rather than a segmented tab list, beneath the host's identity and the band of software
-  size and updates waiting — each a toolbar and a hairline over a framed table or, for the
-  catalogue, lit choices on the page's own edge. Security updates carry their command at the end of
-  the Updates waiting block's strip;
-  a reboot owed and a stale index remain notices, and the Git page's repository list under its four readings (its workspace is one framed
+  Packages under the same `ViewTabs` strip. Installed uses the page as its table's frame.
+  Updates and Add software use choice rows. Log fills the remaining height with its own
+  `Pane`, edge to edge on a phone. Reboot details open from the status on the identity line,
+  which also flags a stale index. The Git page has its repository list under its four readings (its workspace is one framed
   workbench of three `Pane flush` columns with a strip across the top, the way the terminal page is
   drawn);
   the Databases workbenches — Data, Query, Schema, Diagram and Logs on a SQL engine, Keys and Console

@@ -12,7 +12,8 @@ import type { HostInfo, Job, PackageDetail, PackageInventory, PackageUsage } fro
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { JobConsole, useJobConsole } from "@/components/job-console"
+import { PackageConsole } from "@/components/packages/package-operations"
+import { useJobConsole } from "@/components/job-console"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
@@ -482,7 +483,7 @@ function PackageMain({
               </span>
             }
           />
-          <JobConsole
+          <PackageConsole
             job={console_.job}
             lines={console_.lines}
             onDismiss={console_.dismiss}

@@ -201,9 +201,9 @@ You can still send a test record while paused. Before rolling back to a version 
 use **Disconnect drain** in Hub and remove any remaining managed row. Older versions cannot send
 through it, but it can resume on a later upgrade.
 
-With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
-page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
-restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
+With *Install system updates on this server* on, the hub starts the same upgrade as the **Packages** page.
+Open **Package actions → Operations** to follow the job or review its result. The starter is
+`hub:<hub name>`, and the upgrade carries on if the dashboard restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
 reboot waiting; the dashboard asks the server's systemd to reboot a few seconds after telling the hub, and says
 so in the hub once it is back. It does not reboot while packages are being upgraded, installed or removed, and turning the switch off
 in those few seconds stops the reboot. Until the reboot has happened (or failed), the Packages page does not

@@ -156,7 +156,7 @@ test("a package's log is the manager's, searched for its name", async ({ page })
     .getByRole("navigation", { name: "Package views" })
     .getByRole("button", { name: "Log", exact: true })
     .click()
-  await expect(page.getByLabel("Log lines").getByText("install", { exact: true })).toBeVisible()
+  await expect(page.getByLabel("Log lines").getByText("configure", { exact: true })).toBeVisible()
   expect(logs.searches.at(-1)!.get("q")).toBeNull()
 })
 

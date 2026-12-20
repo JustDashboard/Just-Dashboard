@@ -297,26 +297,23 @@ record.
 
 ## Packages (§15 pass 2)
 
-Packages took the same exit in 0.7.1 at the operator's request. Installed is a fact in the
-identity and a count on its view; by-hand and dependencies are scope chips; Updates is its view's
-count, the security chip and the band's Updates waiting; On disk heads the software band. The band
-(`components/packages/software-band.tsx` (removed)) was two bar readings (§10) until #722 (14 Dec 2026), when
-`BarReading` was removed: the installed size became the identity's fact, the press that narrowed to
-a software group the Software menu in Installed's toolbar, and the upgrades the line's menu. On disk is Processes' question
-applied to installed software: the five largest products, or archive sections for packages no
-product names, as spans of one bar of the installed size in the disk measurement's hue, with every
-other package in one muted span. Its figures glide on arrival and to a new inventory; a press
-narrows Installed to that group, including its dependencies. Updates waiting, a queue of rows until
-0.8.5, is one bar with a span per pending package, security first in amber, the first five named
-and each opening its package's page; the strip's end carries the security/all-upgrade decisions.
-No advisory data is said rather than counted as no security updates. A package's detail, a sheet
-until 0.8.7, is its own page (`/packages/[name]`, `components/packages/package-page.tsx`): the
-identity line with its state and one command, what it needs and what it gives (a picture until
-14 Dec 2026, two lists since, `Neighbours`), its
-views in the address and a link back to Packages. Catalogue suggestions and results, and the
-page's service/file/dependency destinations, take the lit choice edge (pass 3). Tables retain
-their frame, one line a row with the size as a figure in its column (the bar under each size went:
-it re-drew every row when a filter changed), and are a card a package below 1024px.
+The operator asked to remove the running command from the header and the large reboot notice.
+Packages uses a project's identity line and one view strip. The distribution stands beside the
+verdict. **Reboot required** opens the complete package list on demand, so even several kernel
+updates leave the views in place. The menu's **Operations** lists jobs by purpose and actor
+instead of the executable. Reopening a job uses the same console as starting one.
+
+Installed size and index age belong to the header, package counts to the views and filters.
+Installed is read down its columns, so the table uses the page as its frame, with a sticky heading
+and one line per row. Below 1024px it switches to cards. The Software menu ranks groups by size
+and includes their dependencies. Updates are destinations, with the version change and origin
+on each card, security first. Add software uses the project Overview's paired sections for server
+software and development tools. The Log pane takes the rest of the window.
+
+A package has its own page (`/packages/[name]`, `components/packages/package-page.tsx`) with a
+way back and views in the address. Its Overview pairs what it needs with what it gives
+(`Neighbours`). Catalogue suggestions and results, services, files and dependencies use the
+shared choice rows (pass 3).
 
 ## The Docker overview and the section's pages (§15 pass 2)
 
