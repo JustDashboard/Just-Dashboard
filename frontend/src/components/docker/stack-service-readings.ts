@@ -2,6 +2,7 @@ import type {
   ComposeService,
   Container,
   ContainerPort,
+  ContainerSparkline,
   ContainerStats,
   DockerEvent,
   DockerNetwork,
@@ -104,6 +105,7 @@ export type ServiceReading = {
   rate?: NetRate
   /** The processor's last hour, a bucket a point. */
   trend?: number[]
+  memoryTrend?: number[]
   /** Running under this project with no service in the compose file. */
   orphan: boolean
   bucket: ServiceBucket
@@ -304,7 +306,7 @@ export function serviceReadings({
   stats: Record<string, ContainerStats>
   rates: Record<string, NetRate>
   /** Each container's last hour, by container name. */
-  trends: Map<string, number[]>
+  trends: Map<string, ContainerSparkline>
   events: DockerEvent[]
   now: number
 }): ServiceReading[] {
@@ -350,6 +352,7 @@ export function serviceReadings({
         code === 0 &&
         (asked === undefined ? service.finished === true : asked === false)
       const replica = replicas[index]
+      const history = container && trends.get(container.name)
       return {
         key: replica && replica > 1 ? `${service.name} #${replica}` : service.name,
         replica,
@@ -358,7 +361,8 @@ export function serviceReadings({
         containerId,
         stat: up && containerId ? stats[containerId] : undefined,
         rate: up && containerId ? rates[containerId] : undefined,
-        trend: container ? trends.get(container.name) : undefined,
+        trend: history?.cpu,
+        memoryTrend: history?.mem,
         orphan: orphaned.has(service.name),
         bucket: bucketOf(state, health, code, oomKilled, missing),
         state,
@@ -640,14 +644,18 @@ export function stackVerdict(all: ServiceReading[], deployed: boolean): StackVer
   if (orphans > 0) return { tone: "warning", label: `${services(orphans)} not in the compose file` }
   // A job that ran and ended is done, not down.
   const finished = readings.filter((r) => r.finished).length
-  if (counts.running === 0) {
-    return finished === present
-      ? { tone: "stopped", label: "Finished" }
-      : { tone: "stopped", label: "Stopped", bucket: "stopped" }
-  }
-  const down = counts.stopped + counts.paused - finished
-  if (down > 0)
-    return { tone: "warning", label: `${down} of ${present} stopped`, bucket: "stopped" }
+  if (finished === present) return { tone: "stopped", label: "Finished" }
+  // A verdict opens a single chip. Count only the services it will reveal.
+  const stopped = counts.stopped - finished
+  if (stopped === present) return { tone: "stopped", label: "Stopped", bucket: "stopped" }
+  if (stopped > 0)
+    return { tone: "warning", label: `${stopped} of ${present} stopped`, bucket: "stopped" }
+  if (counts.paused > 0)
+    return {
+      tone: "warning",
+      label: counts.paused === present ? "Paused" : `${counts.paused} of ${present} paused`,
+      bucket: "paused",
+    }
   if (finished > 0)
     return { tone: "running", label: `${counts.running} running · ${finished} finished` }
   return { tone: "running", label: present === 1 ? "Running" : `All ${present} running` }
@@ -869,6 +877,8 @@ export type StackUsage = {
   heaviest?: { key: string; memory: number; limit?: number; share?: number }
   /** The stack's processor over the last hour: its services' lines summed, the newest points aligned. */
   trend: number[]
+  memoryTrend: number[]
+  cpuReady: boolean
 }
 
 /**
@@ -878,7 +888,10 @@ export type StackUsage = {
  * is it the stack that is heavy, and which of it.
  */
 export function stackUsage(
-  readings: Pick<ServiceReading, "key" | "state" | "stat" | "trend" | "container">[],
+  readings: Pick<
+    ServiceReading,
+    "key" | "state" | "stat" | "trend" | "memoryTrend" | "container"
+  >[],
 ): StackUsage {
   const running = readings.some((r) => r.state === "running")
   const measured = readings.filter((r) => r.stat)
@@ -905,12 +918,25 @@ export function stackUsage(
       }
     }
   }
-  const lines = readings.map((r) => r.trend ?? []).filter((line) => line.length > 0)
+  return {
+    running,
+    measured: measured.length > 0,
+    cpuReady: measured.some((r) => r.stat?.cpuReady !== false),
+    cpu,
+    memory,
+    busiest,
+    heaviest,
+    trend: sumHistory(readings.map((r) => r.trend ?? [])),
+    memoryTrend: sumHistory(readings.map((r) => r.memoryTrend ?? [])),
+  }
+}
+
+// Newly created services have fewer buckets. Align the newest samples.
+function sumHistory(lines: number[][]) {
   const length = Math.max(0, ...lines.map((line) => line.length))
-  const trend = Array.from({ length }, (_, i) =>
+  return Array.from({ length }, (_, i) =>
     lines.reduce((total, line) => total + (line[i - (length - line.length)] ?? 0), 0),
   )
-  return { running, measured: measured.length > 0, cpu, memory, busiest, heaviest, trend }
 }
 
 /** A published port of the stack's, as a row of its Ports table: the way in and the service behind it. */

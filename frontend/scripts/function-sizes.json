@@ -69,7 +69,7 @@
       "FileEditorPanel": 520
     },
     "src/components/files/file-manager.tsx": {
-      "ManagerBody": 890
+      "ManagerBody": 875
     },
     "src/components/files/image-editor.tsx": {
       "ImageEditor": 736
@@ -87,7 +87,7 @@
       "GitHubListPage": 598
     },
     "src/components/logs/log-workspace.tsx": {
-      "LogWorkspace": 562
+      "LogWorkspace": 557
     },
     "src/components/map/canvas.tsx": {
       "MapCanvas": 822

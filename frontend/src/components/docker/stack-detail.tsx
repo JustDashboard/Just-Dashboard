@@ -17,7 +17,7 @@ import {
 } from "@/components/icons"
 import { dedupeEvents } from "@/lib/docker-events"
 import { notify } from "@/lib/toast"
-import { get } from "@/lib/api"
+import { ApiError, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type {
   Container,
@@ -75,6 +75,7 @@ import {
   imageProduct,
   imageProducts,
 } from "@/components/product-logo"
+import { Stale } from "@/components/stale"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -172,6 +173,46 @@ const NO_CONTROLS: StackControls = {
   toggleFailing: () => {},
 }
 
+/** Keep the last identities for ownership checks during a reconnect. The
+ * service states come from the stack poll until the next inventory frame. */
+function useStackContainers(name: string) {
+  const [containers, setContainers] = useState<Container[]>()
+  // The socket closed before its first frame: what waits for it stops
+  // waiting, rather than holding for the fallback's seconds.
+  const [socketDown, setSocketDown] = useState(false)
+  const [stats, setStats] = useState<Record<string, ContainerStats>>({})
+  const [rates, setRates] = useState<Record<string, NetRate>>({})
+  const lastFrame = useRef<Record<string, ContainerStats>>({})
+  const onContainers = useCallback(
+    (envelope: Envelope) => {
+      if (envelope.type === "containers") {
+        setSocketDown(false)
+        setContainers((envelope.data as Container[]).filter((c) => c.composeStack === name))
+      } else if (envelope.type === "stats") {
+        const frame = envelope.data as ContainerStats[]
+        setRates(networkRates(lastFrame.current, frame))
+        lastFrame.current = Object.fromEntries(frame.map((s) => [s.id, s]))
+        setStats(lastFrame.current)
+      }
+    },
+    [name],
+  )
+  useSocket("/docker/containers/stream", {
+    onMessage: onContainers,
+    onClose: ({ byUs }) => {
+      if (byUs) return
+      // Fall back to the stack poll. A disconnected socket's last container
+      // state would otherwise override newer answers and still look live.
+      setSocketDown(true)
+      setStats({})
+      setRates({})
+      lastFrame.current = {}
+    },
+  })
+
+  return { containers, socketDown, stats, rates }
+}
+
 function StackBody({
   name,
   onFailing,
@@ -204,6 +245,16 @@ function StackBody({
   const [epoch, setEpoch] = useState(0)
   const [draft, setDraft] = useComposeDraft(name)
 
+  // The Compose editor unmounts on a visit to Logs or Files. The in-memory
+  // draft still needs protection from a reload in any view of the stack.
+  const unsaved = draft !== null
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [unsaved])
+
   const runner = useComposeJobs(name, can("system.admin"), (job) => {
     if (job.kind.endsWith(".down") && job.status === "succeeded") {
       router.replace("/docker/stacks")
@@ -227,38 +278,7 @@ function StackBody({
     refresh()
   }, [refresh])
 
-  /*
-    The stack's containers from the socket the containers page reads, which
-    reports a state change the moment Docker makes it and every container's
-    frame every two seconds; the stack poll is ten seconds behind it. Network
-    rates are measured frame against frame.
-  */
-  const [containers, setContainers] = useState<Container[]>()
-  // The socket closed before its first frame: what waits for it stops
-  // waiting, rather than holding for the fallback's seconds.
-  const [socketDown, setSocketDown] = useState(false)
-  const [stats, setStats] = useState<Record<string, ContainerStats>>({})
-  const [rates, setRates] = useState<Record<string, NetRate>>({})
-  const lastFrame = useRef<Record<string, ContainerStats>>({})
-  const onContainers = useCallback(
-    (envelope: Envelope) => {
-      if (envelope.type === "containers") {
-        setContainers((envelope.data as Container[]).filter((c) => c.composeStack === name))
-      } else if (envelope.type === "stats") {
-        const frame = envelope.data as ContainerStats[]
-        setRates(networkRates(lastFrame.current, frame))
-        lastFrame.current = Object.fromEntries(frame.map((s) => [s.id, s]))
-        setStats(lastFrame.current)
-      }
-    },
-    [name],
-  )
-  useSocket("/docker/containers/stream", {
-    onMessage: onContainers,
-    onClose: ({ byUs }) => {
-      if (!byUs) setSocketDown(true)
-    },
-  })
+  const { containers, socketDown, stats, rates } = useStackContainers(name)
 
   // An hour of shape per container, in one request: this second's reading
   // says nothing about the ten minutes a service spent pinned before it.
@@ -273,7 +293,7 @@ function StackBody({
     [],
   )
   const trendByName = useMemo(
-    () => new Map((trends.data ?? []).map((line) => [line.name, line.cpu])),
+    () => new Map((trends.data ?? []).map((line) => [line.name, line])),
     [trends.data],
   )
 
@@ -310,7 +330,7 @@ function StackBody({
         ? serviceReadings({
             services: data.services,
             orphans: data.orphans,
-            containers: containers ?? [],
+            containers: socketDown ? [] : (containers ?? []),
             stats,
             rates,
             trends: trendByName,
@@ -318,7 +338,7 @@ function StackBody({
             now: readAt,
           })
         : [],
-    [data, containers, stats, rates, trendByName, events, readAt],
+    [data, containers, socketDown, stats, rates, trendByName, events, readAt],
   )
   // Named by the row each happened to, so a replica's crash opens that replica.
   const changes = useMemo(() => rowChanges(serviceChanges(events), readings), [events, readings])
@@ -408,13 +428,26 @@ function StackBody({
         : !can("system.admin")
           ? "Only an administrator can edit or run a compose stack."
           : undefined
-  const verbs = useStackVerbs({ data, own, run, confirmRun, busy })
+  const deploySaved = () => {
+    if (unsaved) {
+      confirmRun(
+        "up",
+        "Deploy saved file",
+        <>
+          <p>
+            Deploy <b>{name}</b> from disk? Your unsaved Compose changes stay in the editor.
+          </p>
+          <p className="font-mono text-hint text-muted-foreground">{COMPOSE_ACTIONS.up.command}</p>
+        </>,
+      )
+      return
+    }
+    void run("up").catch((err) => notify.error("Deploy failed", err))
+  }
+  const verbs = useStackVerbs({ data, own, deploySaved, confirmRun, busy })
   // Deploy where the reader has just read what it will do: the preview, and
   // the editor that saved a file nothing runs yet.
-  const deploy =
-    control && !busy && can("service.control")
-      ? () => void run("up").catch((err) => notify.error(`${COMPOSE_ACTIONS.up.label} failed`, err))
-      : undefined
+  const deploy = control && !busy && can("service.control") ? deploySaved : undefined
 
   // The Overview's per-service verbs (stack-service-verbs.tsx).
   const service = useServiceVerbs({
@@ -456,6 +489,13 @@ function StackBody({
     },
   ]
 
+  // A verdict pressed from farther down the Overview brings Services back into view.
+  const services = useRef<HTMLDivElement>(null)
+  const showServices = () =>
+    requestAnimationFrame(() =>
+      scrollIntoViewRespectingMotion(services.current, { block: "start" }),
+    )
+
   const refreshTrends = trends.refresh
   useEffect(() => {
     onControls({
@@ -472,18 +512,11 @@ function StackBody({
       toggleFailing: () => {
         setTab("overview")
         setState(state === "failing" ? "" : "failing")
+        showServices()
       },
     })
   })
   useEffect(() => onFailing(state === "failing"), [onFailing, state])
-
-  // The table is the last block of the view now, so a press that narrows it
-  // brings it to the reader rather than changing something off the screen.
-  const services = useRef<HTMLDivElement>(null)
-  const showServices = () =>
-    requestAnimationFrame(() =>
-      scrollIntoViewRespectingMotion(services.current, { block: "nearest" }),
-    )
 
   return (
     <>
@@ -501,6 +534,8 @@ function StackBody({
         {data ? (
           <IdentityHeader
             className="animate-rise border-b-0 pb-0"
+            label={`About ${shown}`}
+            oneLine
             logo={
               <StackMark stack={data} containers={containers} own={own} deployment={deployment} />
             }
@@ -519,12 +554,12 @@ function StackBody({
                     showServices()
                   }}
                 >
-                  <Status tone={verdict.tone} label={verdict.label} />
+                  <Status className="hit-area" tone={verdict.tone} label={verdict.label} />
                 </VerdictButton>
               ) : (
                 <Status
                   tone={verdict.tone}
-                  live={verdict.tone === "running" && containers !== undefined}
+                  live={verdict.tone === "running" && containers !== undefined && !socketDown}
                   label={verdict.label}
                 />
               )
@@ -533,9 +568,12 @@ function StackBody({
         ) : error ? null : (
           <StackIdentityWaiting />
         )}
+        {data && <Stale form="strip" subject="stack details" error={error} onRetry={refresh} />}
         {data?.declaredError && (
           <Notice title="The compose file does not parse" icon={Warning} tone="danger">
-            <span className="font-mono text-hint">{data.declaredError}</span>
+            <span className="block max-h-20 overflow-y-auto font-mono text-hint wrap-anywhere">
+              {data.declaredError}
+            </span>
           </Notice>
         )}
         {runner.console}
@@ -543,7 +581,11 @@ function StackBody({
 
       {error && !data && (
         <div className="min-h-0 overflow-y-auto">
-          <ErrorState error={error} />
+          <ErrorState
+            error={error}
+            retryable={!(error instanceof ApiError && error.status === 404)}
+            onRetry={refresh}
+          />
         </div>
       )}
       {!data && !error && (
@@ -566,7 +608,11 @@ function StackBody({
           <ViewTabList label={`Views of ${name}`} views={views} value={tab} />
           <TabsContent
             value="overview"
-            className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
+            className={cn(
+              // The scroller owns the panels' phone gutter and reading lines' hover bleed.
+              "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]",
+              tab === "overview" && "animate-rise",
+            )}
           >
             <div ref={services} className={cn(READING, "scroll-mt-4")}>
               <StackOverview
@@ -585,6 +631,8 @@ function StackBody({
                 onCompose={() => setTab("compose")}
                 onEvents={() => setTab("logs", "events")}
                 live={containers !== undefined || socketDown}
+                disconnected={socketDown}
+                feed={feed}
               />
             </div>
           </TabsContent>
@@ -755,16 +803,16 @@ function stackFacts({
       <Link
         href={`/git?repo=${encodeURIComponent(git.path)}`}
         title={git.subject}
-        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm align-top focus-ring hover:text-foreground"
+        className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm align-top focus-ring hover:text-foreground"
       >
         <ProductGlyph id="git" />
-        <span className="truncate">{git.branch ?? "repository"}</span>
         {git.dirty && (
-          <span className="numeric" style={{ color: "var(--git-modified)" }}>
+          <span className="numeric shrink-0" style={{ color: "var(--git-modified)" }}>
             {git.changes} uncommitted
           </span>
         )}
-        {git.behind > 0 && <span className="numeric">{git.behind} behind</span>}
+        {git.behind > 0 && <span className="numeric shrink-0">{git.behind} behind</span>}
+        <span className="truncate font-mono">{git.branch ?? "repository"}</span>
       </Link>
     </Fact>
   )
@@ -796,8 +844,13 @@ function stackFacts({
         </Fact>
       )}
       {leads && gitFact}
+      {total > 0 && running.running < total && (
+        <Fact key="running" className="numeric">
+          {running.running} of {total} running
+        </Fact>
+      )}
       {dir && (
-        <Fact key="dir" mono>
+        <Fact key="dir" mono title={dir} className="truncate">
           {dir}
         </Fact>
       )}
@@ -815,11 +868,9 @@ function stackFacts({
         </Fact>
       )}
       {!leads && gitFact}
-      {total > 0 && (
-        <Fact key="running" className="numeric">
-          {running.running < total
-            ? `${running.running} of ${total} running`
-            : plural(total, "service")}
+      {total > 0 && running.running === total && (
+        <Fact key="services" className="numeric">
+          {plural(total, "service")}
         </Fact>
       )}
     </>
@@ -829,14 +880,14 @@ function stackFacts({
 function useStackVerbs({
   data,
   own,
-  run,
+  deploySaved,
   confirmRun,
   busy,
 }: {
   data?: StackDetail
   /** The dashboard's own stack, which keeps only the way into its directory. */
   own: boolean
-  run: (action: ComposeActionKey) => Promise<void>
+  deploySaved: () => void
   confirmRun: (action: ComposeActionKey, title: string, description: React.ReactNode) => void
   busy: boolean
 }): Verb[] {
@@ -853,12 +904,6 @@ function useStackVerbs({
         }
       : undefined
   if (own) return shell ? [shell] : []
-  // A verb with no confirmation says its own failure: what failed, and why
-  // under it in the error's words, as a confirmed one's dialog says it.
-  const quiet = (title: string, fn: () => Promise<void>) => () => {
-    fn().catch((err) => notify.error(`${title} failed`, err))
-  }
-
   /**
    * Compose's verbs, named for what they do to the server.
    *
@@ -887,15 +932,13 @@ function useStackVerbs({
 
   const verbs: Verb[] = []
   if (can("service.control")) {
-    // Deploy is not destructive: it starts what is missing and replaces what
-    // changed. It gets no confirmation for the same reason it is the command.
     verbs.push({
       key: "up",
       label: COMPOSE_ACTIONS.up.label,
       icon: Play,
       inline: true,
       disabled: busy,
-      run: quiet(COMPOSE_ACTIONS.up.label, () => run("up")),
+      run: deploySaved,
     })
   }
   if (can("destructive")) {

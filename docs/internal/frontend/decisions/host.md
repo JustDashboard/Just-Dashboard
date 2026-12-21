@@ -1239,14 +1239,13 @@ cards that each said a state word, so a worker in a restart loop read "restartin
 database a step from its memory limit reading "running", and nothing on the page moved. Where the
 strip's figures went, and what took their place (`docker/stack-detail.tsx`):
 
-- **The identity line.** `HostIdentity` with the stack's services' products overlapping as its
-  mark, the compose file, the directory, the checkout (branch, uncommitted changes in
-  `--git-modified`, how far behind), how many services run and how many ports it publishes (0.9.22 trimmed this to what is not the
-  expected answer: see *the whole page* below); at its end the verdict (`stackVerdict` in `docker/stack-service-readings.ts`, unit-tested): the worst
-  thing true of it, counted — *1 service failing* before *1 not created* before *All 5 running* —
-  which narrows the table to those services when pressed, and the compose verb's participle
-  shimmering while one runs. The deploy verbs stay beside the way back. The views are the
-  underlined strip (`ViewTabs`) over Radix's tabs, the identity line's own rule giving way to it.
+- **The identity line.** `IdentityHeader` names the stack beside its services' overlapping
+  products. The checkout shows uncommitted changes and how far behind it is before the branch,
+  so a long branch still leaves those warnings visible. The verdict (`stackVerdict` in
+  `docker/stack-service-readings.ts`, unit-tested) leads with the worst state, counted in services.
+  Pressing it brings the matching rows into view. Paused and stopped have distinct filters.
+  Deploy and the menu stay on this line. The shared page views give the stack a view list or a
+  picker according to the available width.
 - **The services as a table of live readings** (§12), from the containers socket the containers
   page reads rather than the ten-second stack poll, so a state changes when Docker's does. A state
   is read with the event log beside it: an exit the OOM killer caused is *Out of memory*, a
@@ -1265,17 +1264,15 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   named in its lane.
 - **A picture of how it is reached**, `docker/stack-map.tsx` (removed in 0.9.22), the deployment Runtime map's shape (that map removed on 14 Dec 2026)
   under a plain head: the ports it publishes on this server, its services as their products with
-  their state in the tile's corner, and the Docker networks they are on. A wire pulses while its
-  service moves more than a kilobyte a second, at the Network section's `pulseDuration`; it is
-  dashed and red where a port leads to a service that is not running, and amber where a database
-  answers on every interface.
+  their state in the tile's corner, and the Docker networks they are on. A wire pulsed with
+  traffic and warned about stopped services or a database answering on every interface.
 - **The Overview (0.9.22).** With the container page's overhaul (#696) the stack's Services view
   became its Overview (`docker/stack-overview.tsx`) and the two blocks above went, `StackUsageBand`
   (removed) and `StackMap` (removed): the band's
   Processor and Memory are two `ReadingLine`s under *Resources* (the stack's share of the server's
-  cores and memory, each naming its heaviest service, the processor's hour summed from its
-  services'), its Recent is a list at the view's foot (`docker/stack-recent.tsx`, one line a change,
-  a stop somebody asked for never a crash), and the picture's facts are the Ports and Networks tables
+  cores and memory, each naming its heaviest service and summing the services' last hour).
+  Recent is a list at the view's foot (`docker/stack-recent.tsx`, one line per change, an
+  intentional stop marked as such). Reachability lives in the Ports and Networks tables
   (`docker/stack-reach.tsx`) the container page reads them in, each port traced through the proxy and
   the firewall by the stack's own `GET /docker/stacks/{name}/routes`. The services come first, as the
   reason the page is opened; the table lost its footer and shows its chips only while the services
@@ -1299,7 +1296,8 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   that could start it again; the server refuses its verbs and a save of its file as well
   (`409 own_stack`), so the page withholds what would only be refused, by the server's word (`own`)
   where nothing the page lists says so; a run it refuses says why in the run's output and in its
-  toast, and a verb run without a confirmation (Deploy, a service's Start and Create) names itself in
+  toast. With a Compose draft, Deploy asks before deploying the saved file and keeps the draft.
+  A verb run without a confirmation (Deploy with no draft, a service's Start and Create) names itself in
   its toast's title with the reason under it, as a confirmed one does. Its Compose view reads its
   file without Save or Restore, by a link
   straight to it too; its mark is the dashboard's from the first read where its images say so. A
@@ -1322,22 +1320,24 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
     History keeps it, and Restore in History hands its file to File as a draft opened on its diff.
   - *Preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence, then a framed
     table of the services with why, the tag the image moves to and what the service is doing now,
-    rows of one height, then the diff beside the volumes. The bar of the services in the colour of
-    what happens to each was cut in 0.9.22: it repeated the table's Change column as a picture.
+    then the diff beside the volumes. Compact rows open their reasons on a press. The bar
+    removed in 0.9.22 repeated the table's Change column as a picture.
   - *File* (`docker/stack-compose.tsx`) is the Files editor's shape: the path and the file's state
     (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*) in the strip, an
     outline beside the editor where each service carries its live state, and a status line naming
-    where the cursor is in the stack's terms. A conflict, a validation error, a restored file and a
-    save are each one line over the editor, never a block that pushes it down.
+    where the cursor is in the stack's terms. Feedback has a reserved line. A validation result
+    belongs to the draft checked and clears when that draft is discarded or replaced.
   - *Files* (`docker/stack-files.tsx`) is the Files manager held inside the stack's directory, as a
     container's Storage tab holds it inside the mounts (10 Dec 2026: "must feel exactly like using
     the /files page"). The "what compose reads" table over a small browser became the manager's side
     column, one row per path with the services that read it, *Missing* and git's word; the sizes,
     dates and per-service sentences went, since the listing says the first two and a row's title the
-    last. A bind mount out of the directory is a place of its own rather than a closed row, because
+    last. Details gives the same explanation on touch and keyboard. Runtime paths and paths
+    outside the directory have their own groups. An allowed bind mount is a place of its own, because
     it is where a service keeps what it writes; the compose file goes to the Compose view, whose
     checks and draft the plain editor would skip.
   - *History* (`docker/stack-history.tsx`) shows a rail of records beside the selected record.
+    Like Outline, the rail takes at most 45% of the tool and becomes a pane below 696px.
     The strip of time in each file's colour was cut in 0.9.22 — it read as decoration, not fact,
     beside a rail that already says when and which file.
   - *Logs* (`docker/stack-logs.tsx`, 0.9.22) is the container's Logs workbench
@@ -1346,4 +1346,5 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
     cards it had over the log (lines, errors and a sparkline each) went: it was the metric-card row the
     operator took off the container's Logs. A service's errors in the last hour are a count beside its
     name in the picker's list, in the danger ink; lines are told apart by the service's name in its
-    lane colour, never a bar down the line.
+    lane colour. The messages line up in a column. On phones Timeline starts folded in History
+    so the lines are visible above the pane bar, and Output wraps until the reader sets Wrap.

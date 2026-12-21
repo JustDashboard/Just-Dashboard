@@ -653,7 +653,8 @@ folder in container Storage, stack Files and volume Files, with its own trail in
 `/files` session keys; the side column is handed where the manager is and a way to show a folder or
 choose a file in its folder (`ScopeAt`, `use-scope-reveal.ts`), and `scope.onOpenFile` takes a file
 the page opens itself (a stack's compose file) before any way into the editor reaches it,
-and a link that leads out of that folder is not followed, read through or written through — judged
+and `scope.side.pending` keeps a hidden sidebar mounted until its selection reaches a new root
+on a phone. A link that leads out of that folder is not followed, read through or written through — judged
 by the server's `linkEnd` where it gives one — and a folder listed outside is stepped back from
 (`scope.ts`, `scope-guard.ts`, `use-scoped-navigation.ts`, checked by
 `tests/browser/container-storage.spec.ts`). On `/files` itself every link is followed as before. The
@@ -754,9 +755,10 @@ in [`../backend/git-backups-users.md`](../../backend/git-backups-users.md#git-wo
 
 Every log source in one place: a source rail (`source-rail.tsx`) beside one pane with Live, History
 and Insights (`log-workspace.tsx`), the same readings and views a service's own page reads through
-`service-logs.tsx`. Over a stack's logs a lens's readings are reading lines
-(`readings="lines"`, `logs/lens-reading-line.tsx`, the lines Security draws the same readings as),
-not a row of tiles; a container's own page draws none (its Logs tab is a workbench, 0.9.22); a database's and a scheduled job's put them on the lens row's chips. In
+`service-logs.tsx`. The stack and container Logs workbenches open straight on the lines, with
+Events alongside. On a phone stack output wraps by default and History's Timeline opens on
+request. An explicit Wrap choice still applies across panes. A database and a scheduled job
+put readings on the lens row's chips. In
 Insights a breakdown of one or two values is a ranked line each, not a framed table. The whole journal's identity line carries the systemd logo, how many units
 write to it, its size on disk and its oldest line (`GET /logs/source?source=journal:`, asked once
 the journal is the source on screen; the two facts keep their room while they are asked). A kind

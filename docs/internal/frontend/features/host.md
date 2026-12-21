@@ -285,9 +285,10 @@ Since 0.9.22 the stack page omits the list of other stacks and its Alt+↑/↓ s
 Overview is a reading view. Logs, Files and Compose fill the active panel in
 `stack-detail.tsx`. The old links
 `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
-History. An address that names a stack's folder from before stacks found on disk were named as compose
-names them (`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to its name, the query
-kept. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
+History. Shared links with `?tabs=` redirect to the same view under `?tab=`, keeping the other
+parameters. An explicit `tab` takes precedence. An old address that names the stack's folder
+(`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to its Compose name, keeping
+the query. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
 page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-state.tsx`) when every
 service has; the list's strip draws the job grey as *finished*, and a finished stack is left out of
 a bulk Deploy, its Deploy in its row's menu. The State chips count it as its row says it: a stack
@@ -1375,14 +1376,14 @@ that does something.
   stopped together from a bar at the foot, three at a time through the destructive budget (a
   refusal is waited out); the dashboard's own stack and the read-only ones cannot be chosen, and
   there is no bulk Stop & remove, which takes each stack's name typed. The joins, buckets, owners,
-  sort and bulk plan are pure (`stack-readings.ts`, unit-tested). A stack's own page follows the same rule as a container's: the compose verbs that are pressed
-  daily (deploy, restart) sit inline, and the rest are behind one overflow menu, one word to a line,
-  drawn the same way as the container menu. The Overview shows a table when its content column
-  has at least 1024px after navigation. At smaller widths each service's readings sit below its
-  name. With both navigation columns visible, `stack-detail.spec.ts` checks the list at 1440px
-  and the table at 1680px. The deploy preview has a framed table of services and deployment
-  history sits beside the selected record. The network panel's shape
-  diagram is the one `Group tinted` fence the section keeps, and a diff sits in a `Well`.
+  sort and bulk plan are pure (`stack-readings.ts`, unit-tested).
+- On a stack's own page the daily actions for a service sit inline, with the rest behind one
+  overflow menu. The stack itself keeps Deploy and its menu on the identity line. The Overview
+  shows a table from 768px of content width after navigation, adding a ports column at 1024px.
+  Published ports are always in Ports.
+  Below 768px each service's readings sit below its name. `stack-detail.spec.ts` checks the
+  list at 820px and the table at 1280, 1366, 1440 and 1680px window widths. The deploy preview
+  has a framed table of services and deployment history sits beside the selected record.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
   services' products as its mark, or, for a deployment's stack, the project's mark and name with
   *Deployment* (or *Preview*) linking to the project and the compose name after it, as the Stacks
@@ -1397,9 +1398,12 @@ that does something.
   folder's file gives the project another name than the one it runs as (the hover says compose run
   there without `-p` starts a second copy); and how many of its services run only
   while some do not, a scaled service counted once, against its services even where the server, with
-  no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), counted in services as the count is, a scaled service said by its replica with the most news (one failing or starting, else one running), which narrows the table
-  to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.22, a container's Overview's
-  family), read top down: the services (`stack-services-table.tsx`) fed by the
+  no file to read, counts containers. The verdict (*1 service failing*, *1 not created*,
+  *All 5 running*) counts a scaled service once, giving priority to a failing or starting
+  replica. Press a warning to filter to those services and scroll the result into view. Paused
+  services have their own verdict. The stack, its routes, networks and recent events each offer a
+  retry after a failed read. A failed refresh keeps the last reading with *Not updating*.
+  Overview (`stack-overview.tsx`) starts with the services (`stack-services-table.tsx`) fed by the
   containers socket — the service as its image's product, the name the button that opens its
   container, its state read with the event log (out of memory, crashed or stopped by the exit status
   and whether a stop was asked for, a restart loop counted, a job that exited 0 on its own
@@ -1414,10 +1418,14 @@ that does something.
   and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
   with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
   against the server's cores and its memory as a share of the server, each naming the heaviest
-  service, left out while nothing runs (the services say that) and back when something starts. Then how it is reached as two framed tables (`stack-reach.tsx`): Ports, each way in to the
-  service behind it traced through the proxy and the firewall by `GET /docker/stacks/{name}/routes`
-  (a port on every interface amber, Trace for an administrator), and Networks with their driver,
-  *internal* and their services; a service on the server's own network is a warning line under them.
+  service, left out while nothing runs and back when something starts. Each shows its last hour
+  or a measured share while history fills. Memory can be read while CPU still waits for its
+  second sample. A lost socket clears live readings and lets the stack poll supply service states
+  until the inventory returns. Two framed tables follow (`stack-reach.tsx`). Ports traces each way
+  in through the proxy and the firewall by `GET /docker/stacks/{name}/routes` (a port on every
+  interface amber, Trace for an administrator). On phones each port's reach, proxy and firewall
+  verdict run under the address. Networks gives each network's driver, *internal* flag and
+  services. A service on the server's own network is a warning line under them.
   Last, *Recent* (`stack-recent.tsx`), the last six changes from `/docker/events?stack=` with *All
   events* into the Logs view, each named by the row it happened to (a replica's crash is *web #2*'s
   and opens that replica, `rowChanges`), drawn only when there is one, where its arrival moves
@@ -1435,18 +1443,22 @@ that does something.
     strip of *File · Preview · History* with the view's verbs at its end, each view taking the
     remaining height. `?tab=preview` and `?tab=history` still land on their views. Its views:
   - the deploy preview (`stack-preview.tsx`, above), which reads the file on disk and says so on its
-    second line while the File view holds an unsaved edit, since its Deploy runs that file;
+    second line while the File view holds an unsaved edit. Preview reads again on opening and
+    when a pending save finishes. With a draft, Deploy from any view asks before running the saved
+    file. On narrow screens the service's change opens its explanation on a press.
   - the compose file (`stack-compose.tsx`), editable in place with an outline beside it that can be
-    widened (a `PaneBar` of File and Outline below 696px of tool width) — each section
+    widened to 45% of the tool (a `PaneBar` of File and Outline below 696px of tool width) — each section
     and the names under it a press from their line, each service with its live state — a state that
     says whether the screen is the disk and whether compose took it, a status line that says where the
     cursor is in the stack's terms (*services · api*), Ctrl+S, and a review of an unsaved edit as a diff
     against the file on disk. An edit survives a look at another view (kept in memory, never written
-    down: a compose file holds passwords, so a reload asks first). Validation jumps to the line compose
-    names in the draft (never to a line it names in another of the stack's files), and its answer is said for a draft too, before *Unsaved changes* (on a phone, where the strip
-    has no room for the status, as a line over the file); a file changed on disk keeps the draft in one line with *Review current file*; saving says
-    *Saved. Not deployed yet.* in one line and puts Deploy in the strip. A stack with no compose file
-    here says so;
+    down because a compose file holds passwords). Reload asks first even in another stack view.
+    Discard asks before replacing a draft. Discard and Restore clear the old validation result.
+    Validation jumps to the line Compose names in the draft, ignoring line numbers in other
+    files. The answer takes priority over *Unsaved changes* and appears above the file on phones.
+    A file changed on disk keeps the draft with *Review current file*. Saving says
+    *Saved. Not deployed yet.* and puts Deploy in the strip. A stack with no compose file here
+    says so.
   - the stack's directory (`stack-files.tsx`, `StackFilesTab`), a workbench: the Files manager
     itself held inside the directory (`FileManager` with a `scope`, as a container's Storage tab), so
     drag and drop, uploads, rename, the Trash with Undo, the editor and viewer and quick-open all work
@@ -1459,17 +1471,17 @@ that does something.
     file, its `.env`, then each build context and Dockerfile, env file, bind mount, `configs`/`secrets`
     file, `include:` and `extends.file`, one two-line row each with the services that read it in their
     lanes' ink, git's word for a change and *Missing* where it is not on disk (red for what compose
-    cannot build, start or read without, amber for a mount Docker creates empty; what it costs on
-    hover). Until the file is read and the disk has answered, only the directory and the compose file
-    are listed, so the rest land together under them; a read that never answers (a mount that no
-    longer does) is waited for five seconds, and what is listed stays listed. A press opens it in the manager: a folder as the listing, a file chosen in its folder. A
-    bind mount out of the directory is a place of its own (the manager's root moves to it, as a
-    container's mounts are), one compose fills in from `${VAR}` or `~`, or outside `JD_FILE_ROOTS`, is
-    listed closed with why on hover. The compose file goes to the Compose view however it is opened
-    (`scope.onOpenFile`), so its checks, draft and conflict handling are never skipped;
-  - the deployment history (`stack-history.tsx`): the records as a rail that can be widened
-    and the one picked read whole beside it (a `PaneBar` of Deployments and
-    Record on a phone) — who did what from which commit, whether its images are still here, how its
+    cannot build, start or read without, amber for a mount Docker creates empty). Details gives
+    the path and the consequence on touch and keyboard. The directory and compose file appear
+    first. A path check that takes over five seconds reads *Unknown* and retries on the next
+    15-second poll. Failed file and directory reads offer a retry. A press on a folder lists it
+    and a press on a file selects it in its folder. *Outside the directory* groups external paths,
+    each allowed mount a root of its own. *Set at runtime* groups paths containing `${VAR}` or `~`.
+    Those and paths outside `JD_FILE_ROOTS` stay closed with the reason in Details. The compose
+    file always opens in Compose (`scope.onOpenFile`) to keep its checks and draft handling.
+  - the deployment history (`stack-history.tsx`) has a rail of records, resizable up to 45%
+    of the tool, and the selected record beside it (a `PaneBar` of Deployments and
+    Record below 696px) — who did what from which commit, whether its images are still here, how its
     file differs from the one on disk now, the digests running just before, and *Restore*, which puts
     that file into File as a draft opened on its diff — asking first where it would replace an unsaved
     edit, and held against the file on disk it was made over, as an edit is. The strip of time in each file's colour is gone
@@ -1488,7 +1500,13 @@ that does something.
     the trigger. Events is `ContainerEvents` over the project, each row named by its service and marked
     by its product; an exit's *Output around this* opens History a minute either side, on All services
     when that is open, else on the service that exited. No cards, readings or Insights over the pane;
-    on a phone one pane with the two views on a bar at its foot.
+    on a phone one pane with the two views on a bar at its foot. *Output around this* moves
+    focus to Output. Phone History starts with Timeline folded so the lines stay in view.
+    Merged messages line up after the service name. On phones output wraps until the reader
+    chooses a Wrap setting.
+
+  The browser checks are `stack-page.spec.ts`, `stack-detail.spec.ts`, `stack-logs.spec.ts`,
+  `stack-files.spec.ts` and `stack-compose.spec.ts`.
 
   The outline and the line diff are `stack-views.ts`, unit-tested; the line diff
   (`lib/line-diff.ts`) trims equal head and foot lines and falls back to removed-then-added past
@@ -1709,8 +1727,8 @@ shortcuts, held arrivals and focus restoration.
 
 A container and a stack are their own destinations — `/docker/containers/<id>` and
 `/docker/stacks/<name>` — since 2026-09-21: each holds its logs, and the container a shell and
-the stack a compose editor, which is the test for a page rather than a sheet (`shell.md`). The
-container takes `?tab=` so a link can ask its question — "show me the logs" lands on the logs. The
+the stack a compose editor, which is the test for a page rather than a sheet (`shell.md`). Both
+accept `?tab=` so a link can open a specific view such as Logs. The
 `?container=` and `?stack=` addresses those pages replaced still resolve, by redirect. Deployment
 runtime rows use these handoffs, including when a container disappears between the observation and
 the click: the page reports it, and a container removed from its own page returns to the list.

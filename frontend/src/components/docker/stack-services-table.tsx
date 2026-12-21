@@ -146,7 +146,12 @@ export function ServicesPanel({
       </PanelHeader>
       <PanelBody flush>
         {readings.length === 0 ? (
-          <EmptyNote className="px-5 py-4">None is in that state.</EmptyNote>
+          <EmptyNote
+            className="px-5 py-4"
+            action={{ label: "Show all", onClick: () => setState("") }}
+          >
+            No services match this filter.
+          </EmptyNote>
         ) : (
           <ServiceRows rows={readings} {...rows} />
         )}
@@ -191,15 +196,15 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
     )
   }
   return (
-    <Table className="table-fixed">
+    <Table className="table-fixed @max-5xl/reading:[&_tr>:is(th,td):not(:first-child,:last-child)]:px-2">
       <TableHeader className={stickyTableHeader}>
         <TableRow>
           <TableHead className="pl-5">Service</TableHead>
-          <TableHead className="w-56">State</TableHead>
-          <TableHead className="w-32 text-right">CPU</TableHead>
-          <TableHead className="w-48 text-right">Memory</TableHead>
-          <TableHead className="w-40 pl-6">Ports</TableHead>
-          <TableHead className="w-28 pr-5">
+          <TableHead className="w-46 @4xl/reading:w-52 @5xl/reading:w-56">State</TableHead>
+          <TableHead className="w-28 text-right @4xl/reading:w-32">CPU</TableHead>
+          <TableHead className="w-42 text-right @4xl/reading:w-52">Memory</TableHead>
+          <TableHead className="hidden w-40 pl-6 @5xl/reading:table-cell">Ports</TableHead>
+          <TableHead className="w-32 pr-5 pointer-coarse:w-38">
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
@@ -220,11 +225,11 @@ export function ServiceRows({ rows, wide, ...rest }: ServiceRowsProps) {
 }
 
 /**
- * The narrowest column the services are a table in: the fixed columns
- * (State 14rem, CPU 8, Memory 12, Ports 10, the verbs 7, 51rem in all) and
- * 13rem left for the service's logo, name and image.
+ * Keep comparable readings side by side after the view list takes its
+ * share. Below 64rem the bindings live in Ports alone. At 48rem the other
+ * columns still leave 176px for the service and its mark.
  */
-export const TABLE_WIDTH = 64 * 16
+export const TABLE_WIDTH = 48 * 16
 
 type RowProps = Omit<ServiceRowsProps, "rows" | "wide"> & {
   reading: ServiceReading
@@ -312,7 +317,7 @@ function ServiceTableRow({
       <TableCell className="py-2">
         <MemoryCell reading={reading} heaviest={heaviest} />
       </TableCell>
-      <TableCell className="py-2 pl-6">
+      <TableCell className="hidden py-2 pl-6 @5xl/reading:table-cell">
         <Ports reading={reading} />
       </TableCell>
       <TableCell className="py-2 pr-5">
@@ -339,11 +344,11 @@ function ServiceNarrowRow({
 }: RowProps) {
   const acting = pending && pending.service === reading.service.name ? pending.label : undefined
   const { stat } = reading
-  const figures = [
-    stat && stat.cpuReady !== false ? `${percent(stat.cpuPercent)} CPU` : undefined,
-    stat ? bytes(stat.memUsage) : undefined,
-    ...published(reading).map((port) => port.label),
-  ].filter(Boolean)
+  const limit = reading.container?.memoryLimit || (stat?.memLimited ? stat.memLimit : 0)
+  const near = Boolean(stat && limit && stat.memPercent >= NEAR_LIMIT)
+  const cpu = stat && stat.cpuReady !== false ? `${percent(stat.cpuPercent)} CPU` : undefined
+  const memory = stat && bytes(stat.memUsage)
+  const ports = published(reading)
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the button a keyboard opens it by
     <li
@@ -356,7 +361,12 @@ function ServiceNarrowRow({
       )}
       onClick={(event) => {
         if (!reading.containerId) return
-        if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
+        const target = event.target as HTMLElement
+        if (
+          !event.currentTarget.contains(target) ||
+          target.closest("a, button, [role^='menuitem']")
+        )
+          return
         onOpen(reading)
       }}
     >
@@ -371,19 +381,26 @@ function ServiceNarrowRow({
           the name only: at 320px the memory was cut mid-unit and a port
           dropped beside an empty column. */}
       <div className="col-span-2 col-start-2 mt-1.5 min-w-0">
-        <ServiceState reading={reading} acting={acting} />
+        <ServiceState reading={reading} acting={acting} inline />
       </div>
       {/* One line of figures, the ports after them, cut at the row's edge
           rather than wrapped: a row is one height whatever it holds, and
           every port is the Ports table's too. The whole line is its title. */}
       <p
-        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground"
-        title={figures.join(" · ") || undefined}
+        className="numeric col-span-2 col-start-2 mt-0.5 min-h-[1lh] truncate font-mono text-hint text-muted-foreground [&>span+span]:ml-2.5"
+        title={
+          [cpu, memory, ...ports.map((port) => port.label)].filter(Boolean).join(" · ") || undefined
+        }
       >
-        {figures.map((figure, index) => (
-          <span key={figure} className={cn(index > 0 && "ml-2.5")}>
-            {figure}
+        {cpu && <span>{cpu}</span>}
+        {memory && (
+          <span className={cn(near && "text-warning")}>
+            <span>{memory}</span>
+            {near && <span> / {bytes(limit, 0)}</span>}
           </span>
+        )}
+        {ports.map(({ key, label }) => (
+          <span key={key}>{label}</span>
         ))}
       </p>
     </li>
@@ -396,7 +413,15 @@ function ServiceNarrowRow({
  * by the containers socket; a service on its way somewhere, or one a verb is
  * acting on, shimmers, because it is happening.
  */
-function ServiceState({ reading, acting }: { reading: ServiceReading; acting?: string }) {
+function ServiceState({
+  reading,
+  acting,
+  inline,
+}: {
+  reading: ServiceReading
+  acting?: string
+  inline?: boolean
+}) {
   const now = useNow(1000, reading.state === "running")
   const detail = stateDetail(reading, now)
   const tone = bucketTone(reading.bucket)
@@ -413,10 +438,16 @@ function ServiceState({ reading, acting }: { reading: ServiceReading; acting?: s
     </span>
   )
   return (
-    <div className="flex min-w-0 flex-col items-start">
+    <div
+      className={cn(
+        "flex min-w-0",
+        inline ? "items-center gap-2 [&>span]:shrink-0" : "flex-col items-start",
+      )}
+    >
       {status}
       {/* A non-breaking space keeps a row with no second line as tall as its neighbours. */}
       <p
+        title={detail?.text}
         className={cn(
           "numeric max-w-full truncate text-hint",
           detail?.tone === "danger"
@@ -462,7 +493,7 @@ function CpuCell({ reading }: { reading: ServiceReading }) {
           height={16}
           color={HUE.cpu}
           label={`${reading.key}'s processor over the last hour`}
-          className="shrink-0 animate-rise"
+          className="min-w-0 animate-rise"
         />
       )}
       <span className={cn("numeric w-12 text-right font-mono", near && "text-warning")}>
@@ -496,6 +527,7 @@ function MemoryCell({ reading, heaviest }: { reading: ServiceReading; heaviest: 
     >
       <Meter
         size="cell"
+        className="hidden shrink @4xl/reading:block"
         decorative
         value={share}
         color={near ? "var(--warning)" : limited ? HUE.mem : "var(--muted-foreground)"}

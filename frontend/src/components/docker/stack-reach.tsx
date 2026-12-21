@@ -59,7 +59,7 @@ export function StackReach({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {(ports.length > 0 || networks.length > 0) && (
-        <div className="grid min-w-0 items-start gap-8 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0">
+        <div className="grid min-w-0 items-start gap-8 @6xl/reading:has-[>:nth-child(2)]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0">
           {ports.length > 0 && (
             <StackPortsTable ports={ports} productOf={productOf} onOpen={onOpen} />
           )}
@@ -105,8 +105,12 @@ function ServiceCell({
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <ServiceGlyph product={productOf(service)} />
-      <RowLink title={service} onClick={() => onOpen(service)} className="text-body">
-        {service}
+      <RowLink
+        title={service}
+        onClick={() => onOpen(service)}
+        className="hit-area overflow-visible text-body"
+      >
+        <span className="block truncate">{service}</span>
       </RowLink>
     </span>
   )
@@ -143,8 +147,10 @@ function StackPortsTable({
         aria-label="Ports"
       >
         <PanelHeader title={<Definition name="port">Ports</Definition>} count={ports.length} />
-        <Table>
-          <TableHeader>
+        {/* Below 32rem the address and destination share the first line.
+            Exposure and firewall need the full row, even for a short host name. */}
+        <Table className="@max-lg/ports:block">
+          <TableHeader className="@max-lg/ports:sr-only">
             <TableRow>
               <TableHead className="pl-5">Published</TableHead>
               <TableHead>Service</TableHead>
@@ -157,7 +163,7 @@ function StackPortsTable({
               )}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="@max-lg/ports:block">
             {ports.map((port) => {
               const scope =
                 port.binding === "all"
@@ -168,8 +174,12 @@ function StackPortsTable({
               const reach = reachWords({ scope, route: port.route })
               const firewall = firewallWords(port.route)
               return (
-                <TableRow key={port.key} title={port.route?.reasoning}>
-                  <TableCell className="py-2.5 pl-5 font-mono whitespace-nowrap">
+                <TableRow
+                  key={port.key}
+                  title={port.route?.reasoning}
+                  className="@max-lg/ports:grid @max-lg/ports:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @max-lg/ports:items-center @max-lg/ports:gap-x-3 @max-lg/ports:gap-y-1.5 @max-lg/ports:px-5 @max-lg/ports:py-3 @max-lg/ports:[&>td]:p-0"
+                >
+                  <TableCell className="py-2.5 pl-5 font-mono whitespace-nowrap @max-lg/ports:wrap-anywhere @max-lg/ports:whitespace-normal">
                     {port.published}
                     {port.protocol !== "tcp" && (
                       <span className="text-muted-foreground">/{port.protocol}</span>
@@ -183,15 +193,20 @@ function StackPortsTable({
                   </TableCell>
                   <TableCell
                     className={cn(
-                      "w-full max-w-0 py-2.5 @4xl/ports:w-1/2",
+                      "w-full max-w-0 py-2.5 @max-lg/ports:col-span-full @max-lg/ports:row-start-2 @max-lg/ports:max-w-none @4xl/ports:w-1/2",
                       !trace && "pr-5 @4xl/ports:pr-4",
                     )}
                   >
                     {/* One line's height: a tag's line is half a pixel taller than
                         the status beside it, which made an inferred port's row the
                         one row taller than the rest. */}
-                    <span className="flex h-[1lh] min-w-0 items-center gap-x-2">
-                      <Status tone={reach.tone} label={reach.word} truncate className="min-w-0" />
+                    <span className="flex h-[1lh] min-w-0 items-center gap-x-2 @max-lg/ports:h-auto">
+                      <Status
+                        tone={reach.tone}
+                        label={reach.word}
+                        truncate
+                        className="min-w-0 @max-lg/ports:[&>.truncate]:wrap-anywhere @max-lg/ports:[&>.truncate]:whitespace-normal"
+                      />
                       {port.route?.reach === "proxied" && (port.route.sites?.length ?? 0) > 1 && (
                         <MoreSites
                           sites={port.route.sites!}
@@ -204,7 +219,7 @@ function StackPortsTable({
                     </span>
                     <span
                       className={cn(
-                        "block truncate text-hint",
+                        "block truncate text-hint @max-lg/ports:pl-3 @max-lg/ports:wrap-anywhere @max-lg/ports:whitespace-normal",
                         SECOND_LINE,
                         firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
                       )}
@@ -223,7 +238,7 @@ function StackPortsTable({
                     <span className="block truncate">{firewall.word}</span>
                   </TableCell>
                   {trace && (
-                    <TableCell className="py-2 pr-5 text-right whitespace-nowrap">
+                    <TableCell className="py-2 pr-5 text-right whitespace-nowrap @max-lg/ports:col-start-3 @max-lg/ports:row-start-1">
                       {port.containerId && (
                         <Button size="xs" variant="outline" asChild>
                           <Link
@@ -296,17 +311,20 @@ function StackNetworksTable({
         title={<Definition name="network">Networks</Definition>}
         count={networks.length}
       />
-      <Table>
-        <TableHeader>
+      <Table className="@max-md/networks:block">
+        <TableHeader className="@max-md/networks:sr-only">
           <TableRow>
             <TableHead className="pl-5">Network</TableHead>
             <TableHead>Driver</TableHead>
             <TableHead className="pr-5">Services</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="@max-md/networks:block">
           {networks.map((network) => (
-            <TableRow key={network.name}>
+            <TableRow
+              key={network.name}
+              className="@max-md/networks:grid @max-md/networks:grid-cols-[minmax(0,1fr)_auto] @max-md/networks:items-center @max-md/networks:gap-x-3 @max-md/networks:gap-y-1 @max-md/networks:px-5 @max-md/networks:py-3 @max-md/networks:[&>td]:p-0"
+            >
               <TableCell className="max-w-40 py-2.5 pl-5 font-medium @xl/networks:max-w-60">
                 <span className="block truncate" title={network.name}>
                   {network.short}
@@ -318,7 +336,7 @@ function StackNetworksTable({
               </TableCell>
               {/* One service is the button that opens it; several are their
                   names on one line, cut with the whole list on its title. */}
-              <TableCell className="w-full max-w-0 py-2.5 pr-5">
+              <TableCell className="w-full max-w-0 py-2.5 pr-5 @max-md/networks:col-span-full @max-md/networks:max-w-none">
                 {network.services.length === 1 ? (
                   <ServiceCell
                     service={network.services[0]}

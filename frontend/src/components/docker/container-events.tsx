@@ -382,6 +382,10 @@ function EventItem({
   // A stack's log names a container by its service, so its events do too:
   // one name, and one lane colour, for `db` on the whole page.
   const name = event.service || event.name
+  const time = loop ? `${clock(loop.since)}–${clock(loop.until)}` : clock(event.time)
+  // A loop's three actions left too little room for even "worker" beside
+  // two timestamps. In a narrow stack pane the time belongs with the age.
+  const separateTime = named && loop
 
   const title = loop
     ? `Restarted ×${loop.times} in ${spanWords(Date.parse(loop.until) - Date.parse(loop.since))}${
@@ -429,22 +433,30 @@ function EventItem({
             <p className="truncate text-body leading-5 font-medium">{title}</p>
             <div className="flex h-6 min-w-0 items-center gap-x-2" data-slot="event-facts">
               <FactLine nowrap className="text-hint text-muted-foreground">
-                <Fact
-                  className="numeric shrink-0!"
-                  title={timestamp(loop ? loop.since : event.time)}
-                >
-                  {loop ? `${clock(loop.since)}–${clock(loop.until)}` : clock(event.time)}
-                </Fact>
                 {named && name && (
                   <Fact className="font-mono" style={laneStyle(name)} title={name}>
                     {name}
                   </Fact>
                 )}
+                <Fact
+                  className={cn("numeric shrink-0!", separateTime && "@max-xl:hidden")}
+                  title={timestamp(loop ? loop.since : event.time)}
+                >
+                  {time}
+                </Fact>
               </FactLine>
               {verbs}
             </div>
           </div>
           <div className="flex h-5 shrink-0 items-center gap-2 overflow-hidden">
+            {separateTime && (
+              <span
+                className="numeric shrink-0 text-hint text-muted-foreground @xl:hidden"
+                title={timestamp(loop.since)}
+              >
+                {time}
+              </span>
+            )}
             {/* An exit code is the one fact that changes what you do next, so
                 it stays on the row at every width rather than in the sentence. */}
             {!loop && event.exitCode && event.exitCode !== "0" && (
