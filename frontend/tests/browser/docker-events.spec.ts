@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { CONTAINERS, EVENTS, mockEvents } from "./docker-events-fixture"
+import { CONTAINERS, EVENTS, mockEvents, NOW as fixtureTime } from "./docker-events-fixture"
 import { risen } from "./risen"
 
 /**
@@ -10,6 +10,8 @@ import { risen } from "./risen"
  */
 
 test.beforeEach(async ({ page }) => {
+  // A reused worker can load the fixture more than a restart window before these tests run.
+  await page.clock.setFixedTime(fixtureTime)
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 
@@ -93,7 +95,7 @@ test("an unhealthy check alone is a failure the chip counts and narrows to", asy
   const start = EVENTS.find((e) => e.name === "redis" && e.action === "start")!
   const sick = {
     ...start,
-    time: new Date(Date.now() - 5 * 60_000).toISOString(),
+    time: new Date(fixtureTime - 5 * 60_000).toISOString(),
     action: "health_status: unhealthy",
     message: "redis is failing its health check",
     level: "error" as const,
@@ -162,7 +164,7 @@ test("the window narrows everything, and an arriving event is drawn", async ({ p
 
   mock.emit([
     {
-      time: new Date().toISOString(),
+      time: new Date(fixtureTime).toISOString(),
       type: "container",
       action: "start",
       name: "worker",
