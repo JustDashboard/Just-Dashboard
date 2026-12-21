@@ -21,7 +21,8 @@ import { ContainerOverview } from "@/components/docker/container-overview"
 import { containerMounts } from "@/components/docker/storage"
 import { useContainerEvents } from "@/components/docker/use-container-events"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
@@ -336,15 +337,15 @@ function ContainerBody({
             </div>
           </TabsContent>
 
-          <TabsContent value="logs" className={WORKBENCH_PANE}>
+          <TabsContent value="logs" className={DOCKER_TOOL}>
             {tab === "logs" && <ContainerLogsTab detail={detail} view={logView} />}
           </TabsContent>
 
-          <TabsContent value="mounts" className={WORKBENCH_PANE}>
+          <TabsContent value="mounts" className={DOCKER_TOOL}>
             {tab === "mounts" && <ContainerStorageTab detail={detail} />}
           </TabsContent>
 
-          <TabsContent value="configure" className={WORKBENCH_PANE}>
+          <TabsContent value="configure" className={DOCKER_TOOL}>
             {tab === "configure" && (
               <ContainerConfiguration
                 detail={detail}
@@ -357,7 +358,7 @@ function ContainerBody({
           </TabsContent>
 
           {shell && (
-            <TabsContent value="shell" className={WORKBENCH_PANE}>
+            <TabsContent value="shell" className={DOCKER_TOOL}>
               {tab === "shell" && <ContainerShellTab detail={detail} />}
             </TabsContent>
           )}

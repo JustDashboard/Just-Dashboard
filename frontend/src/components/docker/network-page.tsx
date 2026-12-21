@@ -15,7 +15,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useDetailTab } from "@/components/detail-page"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
@@ -300,7 +301,7 @@ function NetworkBody({
             </div>
           </TabsContent>
 
-          <TabsContent value="members" className={WORKBENCH_PANE}>
+          <TabsContent value="members" className={DOCKER_TOOL}>
             {tab === "members" && !network && <PaneWaiting />}
             {tab === "members" && network && (
               <NetworkMembersTab
@@ -317,7 +318,7 @@ function NetworkBody({
             )}
           </TabsContent>
 
-          <TabsContent value="configuration" className={WORKBENCH_PANE}>
+          <TabsContent value="configuration" className={DOCKER_TOOL}>
             {tab === "configuration" && !network && <PaneWaiting />}
             {tab === "configuration" && network && (
               <NetworkConfigurationTab

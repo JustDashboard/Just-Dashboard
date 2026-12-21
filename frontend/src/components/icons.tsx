@@ -20,7 +20,6 @@ import {
   ArrowUpRightIcon,
   ArrowUturnDownIcon,
   ArrowUturnLeftIcon,
-  ArrowUturnRightIcon,
   ArrowsPointingInIcon,
   ArrowsPointingOutIcon,
   ArrowsRightLeftIcon,
@@ -170,11 +169,11 @@ import { cn } from "@/lib/utils"
  * the glyph, because that is what they always were. Where Heroicons has no
  * drawing at all — there is no floppy disk, no git branch — the mapping picks
  * the nearest true thing (`DocumentArrowDown` for save, `Share` for a branch)
- * and says so next to it. The side-panel toggles are the exception: there was
- * no near-enough drawing, so they are drawn here (`sidebarGlyph`).
+ * and says so next to it. The side-panel toggles, restart arrow and loading
+ * ring have their own drawings here.
  *
  * **Both themes come free, and that is a property to protect.** Every glyph
- * here paints with `fill="currentColor"` and nothing else — no hard-coded hex,
+ * here uses `currentColor` for its fill or stroke — no hard-coded hex,
  * no gradient, no light-mode assumption. An icon is therefore whatever the text
  * colour around it is, which means it inherits `text-muted-foreground` on a
  * near-white card and on a near-black one without either being a special case.
@@ -254,7 +253,7 @@ export const FullscreenClose: Icon = adapt(ArrowsPointingInIcon, "FullscreenClos
 
 /* The verbs. Heroicons has no floppy disk — `DocumentArrowDown` (a sheet being
    kept) is the save glyph. `Pencil` is the squared edit pencil; `Filter` is
-   the funnel; refresh and the spinner below are the same circular arrow. */
+   the funnel. Restart has one arrow so it stays distinct from Refresh. */
 export const Plus: Icon = adapt(PlusIcon, "Plus")
 export const Minus: Icon = adapt(MinusIcon, "Minus")
 export const Cross: Icon = adapt(XMarkIcon, "Cross")
@@ -272,7 +271,31 @@ export const MagnifyingGlassMinus: Icon = adapt(MagnifyingGlassMinusIcon, "Magni
 export const MagnifyingGlassPlus: Icon = adapt(MagnifyingGlassPlusIcon, "MagnifyingGlassPlus")
 export const Filter: Icon = adapt(FunnelIcon, "Filter")
 export const RefreshClockwise: Icon = adapt(ArrowPathIcon, "RefreshClockwise")
-export const RotateClockwise: Icon = adapt(ArrowUturnRightIcon, "RotateClockwise")
+export const RotateClockwise: Icon = function RotateClockwise({
+  size = 16,
+  title,
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.25}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      data-slot="icon"
+      {...props}
+    >
+      {title && <title>{title}</title>}
+      <path d="M21 3v6h-6M21 9l-2.64-3.36A9 9 0 1 0 20.5 15" />
+    </svg>
+  )
+}
+RotateClockwise.displayName = "RotateClockwise"
 export const RotateCounterClockwise: Icon = adapt(ArrowUturnLeftIcon, "RotateCounterClockwise")
 export const Backspace: Icon = adapt(BackspaceIcon, "Backspace")
 export const Crop: Icon = adapt(ScissorsIcon, "Crop")

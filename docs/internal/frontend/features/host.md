@@ -250,6 +250,8 @@ resource's views form a 176px list beside the active panel. Below that width a p
 above it. **Focus** switches to the picker and expands the tool across the sheet, keeping the
 same view mounted. **Exit focus** restores the available layout. Every panel starts at the
 same left edge, including the narrower Settings columns. Each tool owns its scrolling.
+`DOCKER_TOOL` in `docker/detail-views.ts` keeps the panes and toolbars on the page background.
+The Settings and Inspect switch lines up with the first section below it.
 
 The overview starts its reads and streams alongside the layout's `/docker/ping` check.
 A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
@@ -350,7 +352,8 @@ a `PaneBar` switches between Volume, Folder and Details. Fixture:
 
 **Implementation:** `components/docker/`; checked by `tests/browser/docker-overview.spec.ts`,
 `stacks-ui.spec.ts`, `stack-detail.spec.ts`, `container-page.spec.ts`, `docker-events.spec.ts` and
-`docker-ui.spec.ts`; see
+`docker-ui.spec.ts`. The Events tests use the fixture clock so the restart loop stays within its
+ten-minute window even when a worker loaded the events earlier in the run. See
 [`host.md`](host.md#docker-panels) and
 [`../backend/docker-files-logs.md`](../../backend/docker-files-logs.md)
 

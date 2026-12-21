@@ -9,7 +9,7 @@ import type { Page, Route } from "@playwright/test"
  * empty buffer — which is all the Docker suite mocked — renders none of it.
  */
 
-const NOW = Date.now()
+export const NOW = Date.now()
 const MIN = 60_000
 const HOUR = 60 * MIN
 

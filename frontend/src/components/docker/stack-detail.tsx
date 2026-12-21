@@ -63,7 +63,8 @@ import { LogoGlyph } from "@/components/logo"
 import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/docker/docker-identity"
-import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
@@ -588,19 +589,19 @@ function StackBody({
             </div>
           </TabsContent>
 
-          <TabsContent value="logs" className={WORKBENCH_PANE}>
+          <TabsContent value="logs" className={DOCKER_TOOL}>
             {tab === "logs" && (
               <StackLogsTab stack={data} readings={readings} productOf={productOf} view={logView} />
             )}
           </TabsContent>
           {files && (
-            <TabsContent value="files" className={WORKBENCH_PANE}>
+            <TabsContent value="files" className={DOCKER_TOOL}>
               {tab === "files" && (
                 <StackFilesTab stack={data} onOpenCompose={() => setTab("compose")} />
               )}
             </TabsContent>
           )}
-          <TabsContent value="compose" className={WORKBENCH_PANE}>
+          <TabsContent value="compose" className={DOCKER_TOOL}>
             {tab === "compose" && (
               <StackComposeTab
                 stack={data}

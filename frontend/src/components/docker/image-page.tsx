@@ -28,7 +28,8 @@ import {
 } from "@/components/docker/images"
 import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
-import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
 import { EmptyState, ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
@@ -352,7 +353,7 @@ function ImageBody({
             </div>
           </TabsContent>
 
-          <TabsContent value="layers" className={WORKBENCH_PANE}>
+          <TabsContent value="layers" className={DOCKER_TOOL}>
             {tab === "layers" &&
               (detail ? (
                 <ImageLayersView
@@ -369,7 +370,7 @@ function ImageBody({
               ))}
           </TabsContent>
 
-          <TabsContent value="configuration" className={WORKBENCH_PANE}>
+          <TabsContent value="configuration" className={DOCKER_TOOL}>
             {tab === "configuration" &&
               (detail ? (
                 <ImageConfiguration key={detail.id} detail={detail} />
