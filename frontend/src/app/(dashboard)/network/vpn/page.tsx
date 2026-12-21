@@ -389,12 +389,10 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
               </>
             }
           />
-          <Panel plain>
+          <Panel plain className="settings-column">
             <PanelHeader title="Set up a tunnel" />
             <PanelBody>
-              <div className="max-w-3xl">
-                <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />
-              </div>
+              <WireGuardSetup initialReservationId={initialReservationId} onCreated={created} />
             </PanelBody>
           </Panel>
         </>

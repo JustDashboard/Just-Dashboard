@@ -1,6 +1,6 @@
 # Settings: save and pending
 
-Settings are one left-aligned column under one floating save bar, with a strip for what is stored and
+Settings are one centred column under one floating save bar, with a strip for what is stored and
 not in force yet (D8). There is no autosave (T8 was not adopted).
 
 A reader changes three things two screens apart and then looks for Save. One bar, in one place,
@@ -16,7 +16,7 @@ says how many edits the page holds, where they are and when they take effect.
 
 ## The parts
 
-- **`SettingsColumn`** (`components/settings/settings-column.tsx`): the one left-aligned column at the
+- **`SettingsColumn`** (`components/settings/settings-column.tsx`): the one centred column at the
   fields' width, the strip at its head and room at its foot for the bar. Every settings page is
   drawn in it, so their widths cannot drift.
 - **`SettingForm`** (`components/settings/setting-card.tsx`): one `<form>` and one write. It draws

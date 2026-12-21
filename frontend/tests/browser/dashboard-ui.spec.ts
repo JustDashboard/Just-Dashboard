@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
@@ -19,7 +20,7 @@ import { risen } from "./risen"
  *
  * The 0.8.7 pass brought both to the deployment pages' shape. Each opens on
  * the identity line laid out as a project's header; Configuration's settings
- * are one left-aligned column with the sentences behind each name's ⓘ and the
+ * are one centred column with the sentences behind each name's ⓘ and the
  * settings pages' one floating bar, Restart and Rebuild are the line's `⋯`,
  * and what `.env` holds that is not running is the strip at the column's
  * head. The Version page says what an update needs in a line each.
@@ -638,11 +639,11 @@ test("the stack is the path a request takes, and the allowlist is its networks",
   await expect(networks.getByText("your tailnet")).toBeVisible()
 })
 
-test("the settings are one column, a switch is one line, and nothing explains itself under a field", async ({
+test("the settings are one centred column, a switch is one line, and nothing explains itself under a field", async ({
   page,
 }) => {
   await mockApi(page)
-  for (const width of [1280, 390]) {
+  for (const width of [1920, 1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/dashboard/configuration")
     const column = page.locator("[data-slot=settings-column]")
@@ -665,7 +666,9 @@ test("the settings are one column, a switch is one line, and nothing explains it
       expect(section.width).toBe(sections[0].width)
       if (index > 0) expect(section.y).toBeGreaterThanOrEqual(sections[index - 1].bottom)
     }
-    expect(sections[0].width).toBeLessThanOrEqual(768)
+    const frame = page.locator("[data-slot=page]")
+    await expectSettingsColumn(page.locator("[data-slot=stack-facts]"), frame)
+    await expectSettingsColumn(column, frame)
 
     // No sentence under a field or a switch: the reasons are behind each name's ⓘ.
     // The restart's record keeps its line of when and by whom: that is a fact, not an explanation.
@@ -811,6 +814,10 @@ test("the configuration page opens where it will stand, and an install nobody ca
   const outline = page.locator("[data-slot=choice-list-skeleton], [data-slot=skeleton]").first()
   await expect(outline).toBeVisible()
   const waiting = await outline.boundingBox()
+  const frame = page.locator("[data-slot=page]")
+  const placeholders = frame.locator(":scope > [data-slot=skeleton]")
+  await expect(placeholders).toHaveCount(2)
+  for (const placeholder of await placeholders.all()) await expectSettingsColumn(placeholder, frame)
   release()
   const line = page.locator("[data-slot=host-identity]")
   await expect(line).toBeVisible()

@@ -215,7 +215,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/settings-page.tsx` | A deployment's settings page: its configuration read, what is saved but not live, and its forms, in the one settings column. | keep |
 | `SettingForm`, `SettingSection`, `settingStatus` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | One form of a settings page, one section, and where a section stands against what is live. | keep |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | The settings page's old home, re-exported; `SettingsPage` from `settings/settings-page.tsx` is the one. | retired (0.9.0) |
-| `SettingsColumn` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A form up to 48rem wide aligned to the start of its page or local view. | keep |
+| `SettingsColumn` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A form up to 48rem wide centred in its page or local view. | keep |
 | `SwitchRows`, `SwitchRow` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A switch as a full-width row, in a run ruled apart. | keep |
 | `EditedTag` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A section holding a change not applied yet, in git's modified colour. | keep |
 | `NoticeLines`, `NoticeLine` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | One-line notices under a page's identity line, ruled apart. | keep |

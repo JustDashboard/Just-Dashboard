@@ -49,8 +49,8 @@ TLS tools (`/proxy/tls`) share the local side list and the compact **View** pick
 (`TLSTools` in `request-tester.tsx`). Live report, Every site (`?view=fleet`) and Request tester
 (`?tool=request`) stay links, so Back and opening a tool in another tab still work. The report and
 tester links preserve the scan target. Opening Request tester never sends a request to the site.
-On Tunnel, the connection form starts at the left edge of the identity line and keeps its reading
-width. Paste a token and Create with the API select how to fill that form.
+On Tunnel, the connection form is centred under the full-width identity line.
+Paste a token and Create with the API select how to fill that form.
 
 On a server whose sites the Docker Caddy ingress serves (`ingressContainer` set, no nginx), the pages that
 read nginx say so in one sentence and offer no install, since Caddy holds ports 80 and 443: Streams reads
@@ -156,7 +156,7 @@ shortcut. Creation accepts the shortcut only on Review once the form is ready.
 Certificates, Configuration and the detail pages for a site, stream, certificate or port use
 [page views](../components/tabs-chips-segments.md#page-views). The identity spans the page above
 the local view list and content. Below `xl` or with less than 1024px of inner width, the **View** button
-opens the list. Embedded settings start at the content's left edge and stop at 48rem. The stream
+opens the list. Embedded settings are centred in the active panel up to 48rem. The stream
 window control stays with Overview and Clients. A reader who only has Files in Configuration
 sees the files directly. Each detail's back link returns to the list, which keeps its filters.
 
@@ -375,7 +375,7 @@ that route returning (see the decisions page).
   that say "Reading who is signed in"; the findings and the counts above them, Settings and the Log
   do not wait for it, and who is signed in is asked only once sshd is known to be there. The rules behind
   the words are `ssh-model.ts`, unit-tested. **Settings** (`ssh-settings.tsx`) is the D8 measure
-  (48rem) at the content's left edge. When at least two sections are visible, a sticky **Jump to**
+  (48rem) centred in the active panel. When at least two sections are visible, a sticky **Jump to**
   menu (`settings-index.tsx`, `SettingsIndex`) shows the current section above the form. Its entries
   announce a section's count or staged edits, such as "Access 4 directives" or "Authentication,
   edited". Choosing a section moves keyboard focus to its heading and keeps that section marked

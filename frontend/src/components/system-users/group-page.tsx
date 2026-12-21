@@ -346,7 +346,7 @@ function GroupViews({
 
         <TabsContent value="members">
           {tab === "members" && (
-            <div className="w-full max-w-3xl min-w-0 animate-rise pb-20">
+            <div className="settings-column animate-rise pb-20">
               <MembersForm
                 group={group}
                 users={users}
@@ -366,7 +366,7 @@ function GroupViews({
                 event.preventDefault()
                 void saveAll?.()
               }}
-              className="w-full max-w-3xl min-w-0 animate-rise pb-20"
+              className="settings-column animate-rise pb-20"
             >
               <FormSections>
                 <SettingSection

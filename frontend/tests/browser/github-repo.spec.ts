@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
-import { expectToolFrame } from "./detail-frame"
+import { expectSettingsColumn, expectToolFrame } from "./detail-frame"
 import { apiError, json, localRepos, repositories, repositoryDetail } from "./github-fixture-data"
 import {
   HEAD_SHA,
@@ -94,12 +94,15 @@ test.describe("the frame", () => {
     const description = settings.getByLabel("Description")
     await description.fill("Keep this draft")
     await risen(page)
+    const view = page.getByRole("tabpanel", { name: /^Settings/ })
+    await expectSettingsColumn(settings, view)
     const column = (await settings.boundingBox())!
+    const before = await view.boundingBox()
     expect((await page.locator("[data-slot=page]").boundingBox())!.width).toBe(1640)
     await page.getByRole("tab", { name: "Commits" }).click()
     const panel = page.getByRole("tabpanel", { name: "Commits", exact: true })
     await expect(panel).toBeVisible()
-    expect((await panel.boundingBox())!.x).toBe(column.x)
+    expect(await panel.boundingBox()).toEqual(before)
     await expectToolFrame(page, panel)
     await page.getByRole("tab", { name: /^Settings/ }).click()
     await expect(description).toHaveValue("Keep this draft")

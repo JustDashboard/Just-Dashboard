@@ -48,7 +48,7 @@ export function SettingsView({
   const [outcome, setOutcome] = useState<ResolverOutcome>()
   if (!view) {
     return (
-      <div aria-hidden className="w-full max-w-3xl min-w-0 pb-20">
+      <div aria-hidden className="settings-column pb-20">
         <FormSections>
           {SECTIONS.map((title) => (
             <FormSection key={title} aside title={title} hint={<Bar className="w-40" />}>
@@ -69,7 +69,7 @@ export function SettingsView({
   return (
     <SaveBarProvider>
       {/* The room at the foot is the save bar's, so it never lies over the last field. */}
-      <div className="w-full max-w-3xl min-w-0 space-y-8 pb-20">
+      <div className="settings-column space-y-8 pb-20">
         {outcome && <ResolverOutcomeNote outcome={outcome} />}
         {!can("system.admin") && (
           <FormNote>

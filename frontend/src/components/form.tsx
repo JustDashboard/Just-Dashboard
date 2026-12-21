@@ -434,8 +434,8 @@ export function FormSection({
  * width so the hairlines stop where the fields do — a settings page's forms
  * included, which are its children rather than sections.
  *
- * Keep both standalone and embedded forms on the page or panel's left
- * edge so their headings line up with the other content above them.
+ * The outer settings column centres the form together with its notices
+ * and pending changes. Sections share that column's edges.
  */
 export function FormSections({ className, ...props }: React.ComponentProps<"div">) {
   return (

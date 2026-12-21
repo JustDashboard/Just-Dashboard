@@ -43,9 +43,8 @@ import { Switch } from "@/components/ui/switch"
 
 /**
  * The SSH page's Settings view: sshd's directives in four short groups
- * (Authentication, Access, Sessions, Forwarding) at the fields' width from
- * the view's left edge. A section menu follows the reader, and the save
- * bar stays at the foot of the same column.
+ * (Authentication, Access, Sessions, Forwarding). Centre the section menu,
+ * fields and inline save bar together in the active view.
  * Changes are staged in a draft the page holds above its views,
  * so switching to the Overview and back keeps them; Save opens the review
  * (`ssh-review.tsx`).
@@ -168,9 +167,9 @@ export function SSHSettings({
   ]
 
   return (
-    <div className="w-full max-w-3xl min-w-0 space-y-4">
+    <div className="settings-column space-y-4">
       <SettingsIndex label="Sections of sshd's settings" sections={indexed} noun="directive" />
-      <SettingsColumn sectioned={false} className="mx-0">
+      <SettingsColumn sectioned={false}>
         <SaveBarProvider inline>
           {count.known && count.accounts === 0 && (
             <Notice tone="warning" icon={Key} title="No account holds an SSH key">

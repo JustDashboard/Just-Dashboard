@@ -27,7 +27,7 @@ import { useDashboardUsers } from "@/components/account/dashboard-users"
  * among its facts, the client and network this session came in through drawn
  * as themselves, and the second factor's verdict beside its name — then
  * everything signed in as this account, as two short lists, and under them
- * one left-aligned column, as a project's settings are: the profile, saved from
+ * one centred column, as a project's settings are: the profile, saved from
  * the floating bar, and what the role allows.
  *
  * It opened on four tiles — two-factor, sessions, keys, users — and the

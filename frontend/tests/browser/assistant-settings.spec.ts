@@ -1,9 +1,10 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockHost, user } from "./host-fixture"
 import { risen } from "./risen"
 
 /**
- * The assistant's settings view (`/assistant?view=settings`): one left-aligned
+ * The assistant's settings view (`/assistant?view=settings`): one centred
  * column of sections on hairlines, as a project's settings are. The chat in
  * front of it, and what the settings write, are `assistant.spec.ts`'s.
  */
@@ -95,13 +96,15 @@ for (const width of [1440, 1280, 390]) {
     // Model: who answers as a line of facts, and the picker at its end.
     const model = page.locator("#assistant-model")
     const switcher = (await page.locator("[data-slot=page-view-controls]").boundingBox())!
-    const fields = (await model.boundingBox())!
+    const panel = page.locator("[data-slot=page-view-panel]")
+    await expectSettingsColumn(model, panel)
+    const body = (await panel.boundingBox())!
     if (width === 1440) {
-      expect(Math.round(fields.y - switcher.y)).toBe(0)
-      expect(Math.round(fields.x - switcher.x - switcher.width)).toBe(24)
+      expect(Math.round(body.y - switcher.y)).toBe(0)
+      expect(Math.round(body.x - switcher.x - switcher.width)).toBe(24)
     } else {
-      expect(Math.round(fields.y - switcher.y - switcher.height)).toBe(16)
-      expect(fields.x).toBe(switcher.x)
+      expect(Math.round(body.y - switcher.y - switcher.height)).toBe(16)
+      expect(body.x).toBe(switcher.x)
     }
     await expect(model.locator('img[src="/logos/claude.svg"]').first()).toBeVisible()
     await expect(model).toContainText("Anthropic")

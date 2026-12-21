@@ -32,3 +32,19 @@ export async function expectToolFrame(page: Page, tool: Locator) {
   expect(await tool.boundingBox()).toEqual(box)
   expect(await tool.evaluate((node, previous) => node === previous, mounted)).toBe(true)
 }
+
+/** D8 uses the space inside the page or panel, after navigation and gutters. */
+export async function expectSettingsColumn(column: Locator, area: Locator) {
+  await expect(column).toBeVisible()
+  const { left, width } = await area.evaluate((element) => {
+    const style = getComputedStyle(element)
+    const start = parseFloat(style.paddingLeft)
+    return {
+      left: element.getBoundingClientRect().left + element.clientLeft + start,
+      width: element.clientWidth - start - parseFloat(style.paddingRight),
+    }
+  })
+  const box = (await column.boundingBox())!
+  expect(Math.abs(box.width - Math.min(width, 768))).toBeLessThanOrEqual(1)
+  expect(Math.abs(box.x + box.width / 2 - (left + width / 2))).toBeLessThanOrEqual(1)
+}

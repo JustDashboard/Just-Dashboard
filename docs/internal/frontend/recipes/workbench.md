@@ -55,11 +55,11 @@ the back link and identity. The views begin 24px below the header.
   above the panel. When the available views are still loading, `PageViewsWaiting` reserves
   the same space.
 - Use `READING` inside each reading panel and `WORKBENCH_PANE` on each tool panel. Both start
-  at the same left edge. Align narrow forms with that edge and cap them at `max-w-3xl`.
+  at the same left edge. Centre narrow forms inside that panel, up to 48rem (D8).
 - On Docker details use `DOCKER_TOOL` from `components/docker/detail-views.ts`. It keeps the
   layout of `WORKBENCH_PANE` and gives the tool, its header and sticky rows the page background.
   Use `CONFIGURATION_HEADER` for the Settings and Inspect switch and the stack's Compose views.
-  The controls align with the content below and leave 12px before the hairline. In Focus they
+  The controls use the full toolbar width and leave 12px before the hairline. In Focus they
   keep the page inset.
 - **Focus** keeps the resource header and picker visible and lets the tool use the full
   width of the sheet. **Exit focus** restores the layout that fits. Keep the active panel

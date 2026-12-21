@@ -1346,6 +1346,12 @@
 }
 
 @layer components {
+  /* D8: centre the whole form in the space left by navigation. Loading
+     placeholders and settings that own their scroll use the same measure. */
+  .settings-column {
+    @apply mx-auto w-full max-w-3xl min-w-0;
+  }
+
   /* The small caps label that opens a section, a panel header or a stat tile.
    *
    * It appears often enough — and has to stay identical in all of them for the

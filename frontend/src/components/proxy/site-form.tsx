@@ -1732,7 +1732,7 @@ function SiteFormBody({
             : undefined
     return (
       <PageLayout.Provider value>
-        <div data-slot="site-settings" className="w-full max-w-3xl min-w-0 space-y-6 pb-24">
+        <div data-slot="site-settings" className="settings-column space-y-6 pb-24">
           <SettingsParts
             name={name}
             view={view}

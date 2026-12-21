@@ -27,8 +27,7 @@ facts are its Overview's findings and the table of how a login gets in, which sa
 open the directive that changes it. Firewall's defaults are a settings section under its rule table,
 saved by the page's save bar (0.8.7, below); SSH
 sets its directives in a column of `SettingSection`s behind the product's save bar (its Settings
-view since 0.9.22; centred until 13 Dec 2026, at the column's left edge beside an index of its
-sections since, below), and
+view since 0.9.22, now centred together with the Jump to menu, below), and
 Intrusion's jail choices carry their watched service's mark, state and comparable readings (both
 are described in the next paragraph). Firewall and
 Intrusion each end on their own log (SSH did until 0.9.22, when its auth log became the Log view, a
@@ -88,7 +87,7 @@ answering) with the fix that answers it — **Start**, or point the jail at the 
 client's words under a fold; an absent one hands off to its package, EPEL first on the RHEL family.
 SSH's four readings were lines on a hue each (`--tag-green` for a login, amber for a failure, red
 for an unknown account, violet for the addresses behind them; tiles in the same hues since 13 Dec
-2026), and its directives are a column of `SettingSection`s (centred until 13 Dec 2026): a switch
+2026), and its directives are a column of `SettingSection`s: a switch
 for a yes or no, `Segments` for three short words, a list
 otherwise, each row one height with *sshd runs …* under a staged value. While the draft changes
 something an *Edited N* chip stands at the end of the first section's title line and narrows the
@@ -192,10 +191,9 @@ scrolled centred on 15px less than the head did, and a tab moved the column half
 holds only from `md`, because Chromium keeps the gutter even for a scrollbar it hides, and a phone's
 log would stop 15px short of the screen; a desktop window narrower than `md` with such scrollbars
 keeps the half-scrollbar shift, which was accepted, since a width is all there is to tell it from
-a phone by. sshd's Settings keep D8's measure for the form but stand at the column's left edge,
-with an index of their sections in the space the centring wasted (`settings-index.tsx`), which says
-which section holds a staged change, and the save bar holds to the form's own foot (`inline`):
-centred on the content area, it stood to the right of a form at the left edge. The same note said
+a phone by. At that point sshd's Settings moved to the left edge beside a section index
+(`settings-index.tsx`). The save bar moved to the form's own foot (`inline`) so it stayed
+under the fields. The same note said
 the pages read as "just text same sizing spanning on all the page": the day's counts were a table
 whose figures were body text, and the engines a table of three rows. The counts are `DayCounts`
 tiles now, the figure large in its hue over the day's shape and each tile still the press into the
@@ -226,6 +224,11 @@ At 1536px, the sidebar and the view list together can leave too little room for 
 The SSH and jail overviews now place sections side by side when the content column has 72rem
 (`@6xl`). With a 24px gap and a 3:2 split, the first table keeps 42rem for its details, even
 inside a border. Below that width the sections stack.
+
+**Centred settings (21 Dec 2026).** The Jump to menu now sits above the SSH fields, leaving
+the full panel width for the form. On a wide display, starting at the left edge put all the
+spare space on the right. The menu, 48rem form and inline save bar now share the centre of
+the panel. The view list, Overview and Log keep their positions.
 
 ## No wiring pictures in the proxy (0.9.22, #721)
 

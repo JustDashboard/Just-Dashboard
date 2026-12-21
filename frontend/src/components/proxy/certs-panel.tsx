@@ -79,7 +79,7 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * 22rem side column, and across a laptop's whole width a lineage's meter was
  * a thousand pixels of bar.
  */
-const COLUMN = "max-w-3xl"
+const COLUMN = "settings-column"
 
 /** The section the Renewal view's "Show log" brings into view. */
 const RUNS_ID = "renewal-runs"

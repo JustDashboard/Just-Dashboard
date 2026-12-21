@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page } from "@playwright/test"
 import { mockContainerPage, N8N } from "./container-page-fixture"
 import { mockNetwork } from "./network-fixture"
@@ -58,7 +59,7 @@ test("the detail owns one list, a stable body and a single keyboard stop for the
   await expect.poll(() => origin(page)).toEqual(before)
 })
 
-test("DNS keeps its form and resolver on one edge and restores picker focus on Escape", async ({
+test("DNS centres settings within the resolver panel and restores picker focus on Escape", async ({
   page,
 }) => {
   await mockNetwork(page, [], { overrides })
@@ -69,13 +70,11 @@ test("DNS keeps its form and resolver on one edge and restores picker focus on E
   await choosePageView(page, "Settings")
   await expect(page).toHaveURL(/tab=settings/)
   await expect.poll(() => origin(page)).toEqual(before)
-  const form = panel(page).locator(".max-w-3xl").first()
-  await expect(form).toBeVisible()
-  const bounds = await form.boundingBox()
-  expect(Math.abs(bounds!.x - before[2])).toBeLessThanOrEqual(1)
-  expect(bounds!.width).toBeLessThanOrEqual(768)
+  const form = panel(page).locator(".settings-column")
+  await expectSettingsColumn(form, panel(page))
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(picker(page)).toContainText("Settings")
+  await expectSettingsColumn(form, panel(page))
   await expect(list(page)).toHaveCount(0)
   await openPageViews(page)
   await expect(list(page).getByRole("tab", { name: "Settings" })).toBeFocused()

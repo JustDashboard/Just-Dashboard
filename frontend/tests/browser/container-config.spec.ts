@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { N8N, STANDALONE, mockContainerPage } from "./container-page-fixture"
@@ -327,9 +328,7 @@ test("inspect is a view of the tab, masked until revealed, and its old address o
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
 })
 
-test("Configuration shares the page surface and aligns its controls with the settings", async ({
-  page,
-}) => {
+test("Configuration centres settings below the full-width toolbar", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
@@ -353,10 +352,10 @@ test("Configuration shares the page surface and aligns its controls with the set
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
-    const settings = (await tab.locator("[data-slot=settings-column]").boundingBox())!
+    await expectSettingsColumn(tab.locator("[data-slot=settings-column]"), tab)
     const controls = (await strip(page).boundingBox())!
     const row = (await header.boundingBox())!
-    expect(controls.x).toBe(settings.x)
+    expect(controls.x).toBe(row.x)
     expect(row.y + row.height - controls.y - controls.height).toBeGreaterThanOrEqual(12)
     expect(controls.x).toBeGreaterThanOrEqual(20)
     expect(row.x + row.width).toBeLessThanOrEqual(width - 20)

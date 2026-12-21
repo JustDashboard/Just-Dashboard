@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
@@ -10,7 +11,7 @@ import { risen } from "./risen"
  * chips narrow, and Security opens on its identity line and its sections.
  *
  * The 0.8.7 pass brought Profile, Security and API keys to the deployment
- * pages' shape: the profile and the factors are sections of one left-aligned
+ * pages' shape: the profile and the factors are sections of one centred
  * column with the settings pages' floating bar, no sentence stands under a
  * title or a field, the role ladder is names and glyphs, and the keys open on
  * a line that counts them and are cards as the accounts are.
@@ -249,7 +250,7 @@ test("the profile opens on the account's identity line and what is signed in as 
     /Everything: a root shell/,
   )
 
-  // The profile and the ladder are two sections of one left-aligned column.
+  // The profile and the ladder are two sections of one centred column.
   const column = page.locator("[data-slot=settings-column]")
   const sections = column.locator("[data-slot=setting]")
   await expect(sections).toHaveCount(2)
@@ -262,14 +263,7 @@ test("the profile opens on the account's identity line and what is signed in as 
   )
   expect(boxes[1]).toEqual(boxes[0])
   expect(boxes[0].width).toBeLessThanOrEqual(768)
-  const edge = await page
-    .locator("[data-slot=page]")
-    .evaluate((node) =>
-      Math.round(
-        node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft),
-      ),
-    )
-  expect(boxes[0].x).toBe(edge)
+  await expectSettingsColumn(column, page.locator("[data-slot=page]"))
   // No sentence under a section or a field.
   await expect(column.locator("p.text-hint")).toHaveCount(0)
   await expect(page.getByText(/cropped to a square/)).toHaveCount(0)
@@ -464,14 +458,7 @@ test("security is a form with its state under each head", async ({ page }) => {
     if (index > 0) expect(box.y).toBeGreaterThanOrEqual(boxes[index - 1].bottom)
   }
   expect(boxes[0].width).toBeLessThanOrEqual(768)
-  const edge = await page
-    .locator("[data-slot=page]")
-    .evaluate((node) =>
-      Math.round(
-        node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft),
-      ),
-    )
-  expect(boxes[0].x).toBe(edge)
+  await expectSettingsColumn(column, page.locator("[data-slot=page]"))
   await expect(page.getByRole("link", { name: "Review where you are signed in" })).toHaveAttribute(
     "href",
     "/account/sessions",

@@ -60,7 +60,7 @@ export function GameSettings({ projectId }: { projectId: number }) {
   // changes that are not live like any other project.
   const state = useConfiguration(projectId, project.environmentId)
   // No identity line over the column: Players opens on it, and every other
-  // settings page keeps to the one left-aligned column (PGD-18).
+  // settings page keeps to the one centred column (PGD-18).
   return (
     <SettingsPage state={state}>
       {() => <PropertiesForm projectId={projectId} files={overview.data?.files} />}

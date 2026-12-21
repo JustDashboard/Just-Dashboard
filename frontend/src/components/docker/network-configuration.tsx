@@ -183,7 +183,7 @@ export function NetworkConfigurationTab({
           <ErrorState error={raw.error} onRetry={raw.refresh} />
         </div>
       ) : !doc ? (
-        <div className="w-full max-w-3xl min-w-0 flex-1 px-(--focus-inset) pt-6">
+        <div className="settings-column flex-1 px-(--focus-inset) pt-6">
           <LoadingRows />
         </div>
       ) : view === "inspect" ? (
@@ -227,7 +227,7 @@ function NetworkSettings({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         data-slot="settings-column"
-        className="flex w-full max-w-3xl min-w-0 flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
+        className="settings-column flex flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
         {compose && <ComposeNetwork block={compose} project={project} />}
         <Facts title="Addresses" facts={read.addresses} />

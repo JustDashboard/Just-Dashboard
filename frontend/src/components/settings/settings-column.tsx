@@ -9,7 +9,7 @@ import { Tag } from "@/components/tag"
 import { Switch } from "@/components/ui/switch"
 
 /**
- * The column every settings page is drawn in: one left-aligned run of
+ * The column every settings page is drawn in: one centred run of
  * `SettingSection`s at the fields' width, what is pending at its head, and
  * room at its foot for the floating save bar (`SaveBarProvider`, which the
  * page puts around it), so the bar never lies over the last field.
@@ -39,10 +39,7 @@ export function SettingsColumn({
   children: React.ReactNode
 }) {
   return (
-    <div
-      data-slot="settings-column"
-      className={cn("w-full max-w-3xl min-w-0 space-y-6 pb-20", className)}
-    >
+    <div data-slot="settings-column" className={cn("settings-column space-y-6 pb-20", className)}>
       {strip}
       {sectioned ? <FormSections>{children}</FormSections> : children}
     </div>

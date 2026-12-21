@@ -79,7 +79,7 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * command it runs and what it costs: they were two framed cards beside the
  * path, the loudest things on a page they are rarely pressed on. The restart they start is watched under the path.
  *
- * **The settings** are one left-aligned column of sections, as a project's
+ * **The settings** are one centred column of sections, as a project's
  * settings are (`components/settings/setting-card.tsx`), the certificate first
  * because picking one fills the address, the interface and the allowlist
  * under it. They were two columns across the width, which set two unrelated
@@ -258,8 +258,8 @@ function Configuration() {
         skeleton={
           <>
             <ChoiceListSkeleton rows={1} mark={false} aside={false} />
-            <Skeleton className="h-64 rounded-xl" />
-            <Skeleton className="h-96 w-full max-w-3xl rounded-xl" />
+            <Skeleton className="settings-column h-64 rounded-xl" />
+            <Skeleton className="settings-column h-96 rounded-xl" />
           </>
         }
       />
@@ -454,7 +454,7 @@ function Configuration() {
       )}
 
       {uninstallRun && (
-        <Panel plain className="animate-rise">
+        <Panel plain className="settings-column animate-rise">
           <PanelHeader title={removing ? "Uninstalling" : "Last uninstall"} />
           <PanelBody>
             <UninstallProgress
@@ -471,14 +471,14 @@ function Configuration() {
         </Panel>
       )}
 
-      <Panel plain hidden={removing}>
+      <Panel plain hidden={removing} className="settings-column">
         <PanelHeader title="Stack" />
         <PanelBody>
           <StackFacts report={report} restarting={running} />
         </PanelBody>
       </Panel>
 
-      {/* One left-aligned column, a section to a row, as a project's settings
+      {/* One centred column, a section to a row, as a project's settings
           are. The certificate is first because picking one fills the
           address, the interface and the allowlist under it. */}
       {!removing && (
@@ -527,10 +527,8 @@ function Configuration() {
             )
           }
         >
-          {/* The restart is the column's first section, as a deploy's pending
-              strip is: it ran at the page inset above a centred column, so
-              the page had two left edges. The Stack stays the one
-              full-width block. */}
+          {/* Keep the restart on the same edges as the Stack and the fields
+              it put into effect. */}
           {run && (
             <SettingSection title={running ? "Restarting" : "Last restart"}>
               <RestartProgress
