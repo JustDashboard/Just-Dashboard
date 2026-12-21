@@ -32,7 +32,7 @@ type Basis = PathEvidence["basis"]
  * the green of success: a measurement is green's colour only if it worked,
  * and a refused connection is as much a measurement as an accepted one.
  */
-const KIND: Record<Basis, { word: string; hue?: string }> = {
+export const EVIDENCE_KIND: Record<Basis, { word: string; hue?: string }> = {
   observed: { word: "Snapshot", hue: "var(--chart-2)" },
   modeled: { word: "Model", hue: "var(--chart-4)" },
   measured: { word: "Measured", hue: "var(--chart-3)" },
@@ -67,7 +67,7 @@ const PRODUCT: Record<string, string> = {
 
 // Runs saved before the investigator named the Ports page by its address
 // still carry the old one, which is not a page.
-const ownerHref = (path: string) => (path === "/ports" ? "/proxy/ports" : path)
+export const ownerHref = (path: string) => (path === "/ports" ? "/proxy/ports" : path)
 
 /**
  * How one connection would travel, as a chain of wired hops: DNS, the policy
@@ -82,7 +82,6 @@ const ownerHref = (path: string) => (path === "/ports" ? "/proxy/ports" : path)
  * counts are now the key to the colours, and the list is the chain.
  */
 export function PathReport({ result }: { result: PathResult }) {
-  const counts = evidenceCounts(result.evidence)
   const scope = result.scope
   return (
     <section aria-label="Connection path report" className="min-w-0 space-y-6">
@@ -105,22 +104,7 @@ export function PathReport({ result }: { result: PathResult }) {
         </p>
       </header>
 
-      <ul aria-label="Evidence kinds" className="flex flex-wrap gap-x-5 gap-y-1.5 text-hint">
-        {KINDS.map((basis) => (
-          <li key={basis} className="flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className={cn(
-                "size-2 rounded-full",
-                !KIND[basis].hue && "border border-border-strong bg-control",
-              )}
-              style={KIND[basis].hue ? { background: KIND[basis].hue } : undefined}
-            />
-            <span>{KIND[basis].word}</span>{" "}
-            <span className="numeric text-muted-foreground">{counts[basis]}</span>
-          </li>
-        ))}
-      </ul>
+      <EvidenceKinds evidence={result.evidence} />
 
       <ol aria-label="Hops" className="min-w-0">
         {result.evidence.map((item, index) => {
@@ -155,10 +139,46 @@ export function PathReport({ result }: { result: PathResult }) {
   )
 }
 
-function Hop({ item, line }: { item: PathEvidence; line?: "solid" | "dashed" }) {
-  const kind = KIND[item.basis]
+export function EvidenceKinds({ evidence }: { evidence: PathEvidence[] }) {
+  const counts = evidenceCounts(evidence)
+  return (
+    <ul aria-label="Evidence kinds" className="flex flex-wrap gap-x-5 gap-y-1.5 text-hint">
+      {KINDS.map((basis) => (
+        <li key={basis} className="flex items-center gap-1.5">
+          <span
+            aria-hidden
+            className={cn(
+              "size-2 rounded-full",
+              !EVIDENCE_KIND[basis].hue && "border border-border-strong bg-control",
+            )}
+            style={EVIDENCE_KIND[basis].hue ? { background: EVIDENCE_KIND[basis].hue } : undefined}
+          />
+          <span>{EVIDENCE_KIND[basis].word}</span>{" "}
+          <span className="numeric text-muted-foreground">{counts[basis]}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** One visual key for evidence on the investigator and a published port. */
+export function EvidenceMark({ item, size = "md" }: { item: PathEvidence; size?: "sm" | "md" }) {
+  const kind = EVIDENCE_KIND[item.basis]
   const Glyph = GLYPH[item.id] ?? DotMark
   const product = PRODUCT[item.id]
+  return (
+    <WireMark size={size} hue={kind.hue} className="bg-transparent">
+      {product ? (
+        <ProductGlyph id={product} />
+      ) : (
+        <Glyph aria-hidden className={cn(!kind.hue && "text-muted-foreground")} />
+      )}
+    </WireMark>
+  )
+}
+
+function Hop({ item, line }: { item: PathEvidence; line?: "solid" | "dashed" }) {
+  const kind = EVIDENCE_KIND[item.basis]
   const state = item.state.replaceAll("_", " ")
   const limitations = item.limitations.filter(Boolean)
   return (
@@ -186,13 +206,7 @@ function Hop({ item, line }: { item: PathEvidence; line?: "solid" | "dashed" }) 
             {/* The wire stops at the mark, so it needs no ground of its own
                 to hide one, and the report is drawn on a pane, a sheet and a
                 page alike. */}
-            <WireMark size="md" hue={kind.hue} className="bg-transparent">
-              {product ? (
-                <ProductGlyph id={product} />
-              ) : (
-                <Glyph aria-hidden className={cn(!kind.hue && "text-muted-foreground")} />
-              )}
-            </WireMark>
+            <EvidenceMark item={item} />
           </span>
         }
         eyebrow={

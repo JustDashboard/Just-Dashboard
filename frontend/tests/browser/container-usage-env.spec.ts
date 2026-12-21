@@ -19,19 +19,32 @@ test("the image's defaults fold under what the container was given", async ({ pa
   await expect(own.getByRole("row").filter({ hasText: "N8N_HOST" })).toBeVisible()
   await expect(own.getByRole("row").filter({ hasText: "NODE_VERSION" })).toHaveCount(0)
 
-  const fold = page.getByRole("button", { name: /6 from the image/ })
+  const fold = page.getByRole("button", { name: "6 from the image", exact: true })
   await expect(fold).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByRole("table", { name: "The image's defaults" })).toHaveCount(0)
-  await fold.click()
+  await fold.press("Enter")
   await expect(fold).toHaveAttribute("aria-expanded", "true")
   const image = page.getByRole("table", { name: "The image's defaults" })
   await expect(image.getByRole("row")).toHaveCount(6)
   await expect(image.getByRole("row").filter({ hasText: "NODE_VERSION" })).toContainText("20.19.0")
 
-  // A filter says how many of the folded defaults it matched.
+  // Matches in the image are visible immediately. Clearing the filter
+  // restores the disclosure as the operator left it.
+  await fold.press("Space")
+  const filter = page.getByRole("textbox", { name: "Filter the environment" })
+  await filter.fill("version")
+  await expect(
+    page.getByRole("button", { name: "3 of 6 from the image", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true")
+  await expect(image.getByRole("row")).toHaveCount(3)
+  await filter.press("Escape")
+  await expect(fold).toHaveAttribute("aria-expanded", "false")
+  await expect(image).toHaveCount(0)
   await fold.click()
-  await page.getByRole("textbox", { name: "Filter the environment" }).fill("version")
-  await expect(page.getByRole("button", { name: /3 of 6 from the image/ })).toBeVisible()
+  await filter.fill("redis")
+  await expect(page.getByRole("button", { name: /from the image/ })).toHaveCount(0)
+  await page.getByRole("button", { name: "Clear the environment filter" }).click()
+  await expect(image.getByRole("row")).toHaveCount(6)
 })
 
 for (const width of [1280, 390]) {
@@ -48,6 +61,8 @@ for (const width of [1280, 390]) {
     const plain = row("DB_POSTGRESDB_USER")
     const next = row("N8N_ENCRYPTION_KEY")
     await expect(secret).toBeVisible()
+    await expect(plain.locator("td").first()).toHaveCSS("padding-left", "16px")
+    await expect(plain.locator("td").last()).toHaveCSS("padding-right", "16px")
     const before = {
       secret: await secret.boundingBox(),
       plain: await plain.boundingBox(),

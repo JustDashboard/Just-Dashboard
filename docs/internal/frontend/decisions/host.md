@@ -1188,7 +1188,9 @@ Environment was a framed table of every variable, kind chips over it and a sente
 credentials, with an image's twenty defaults mixed among the three the container was given. The
 inspect handler now names the variables the image already set to the same value (`imageEnv`), and
 the tab shows what the container was given first, the image's defaults folded into one quiet line
-under them. Every row is one line in every state: a reveal puts the value in the mask's place.
+under them. The closed row gives the count alone. Filtering opens matching defaults and clearing
+the filter restores the previous choice. A value takes one line beside its name on a wide screen,
+below it on a phone. Reveal puts the value in the mask's place.
 Copy hands over a `.env` with unrevealed credentials still masked, and Edit goes where the
 variables are set, the stack's compose file or the container's Configuration.
 
@@ -1206,8 +1208,10 @@ it now names only when nothing brings the container back; a container that keeps
 counts its restarts, amber from five. The Overview is the readings, what just happened — each
 event in its own words, "Started" rather than the container's name before every line — how it is
 reached as two tables (its published ports with the proxy site, the firewall's word and
-**Trace**; its networks), and the containers beside it. A published port the firewall cannot
-close is one warning line, its reason in the title, where it was a notice with a paragraph. The
+**Trace**; its networks), and the containers beside it. Ports keeps the host binding and the
+container port together. Open the binding for the route reasoning, including on touch screens.
+A possible firewall bypass has a warning line. Networks links to each network and keeps both
+address families and the gateway available when the tables stack. The
 reading views (Overview, Usage, Environment) keep the page's gutter; the workbench views (Logs,
 Storage, Configuration, Shell) run to the sheet's edges and take the window under the views, as
 Files and a project's logs do. Inspect is not a tab of its own any more: it said what

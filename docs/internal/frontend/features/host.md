@@ -1515,14 +1515,13 @@ that does something.
   `StatTile`s until 14 Dec 2026, #724, as the Usage tab already said them), its recent events
   with loops folded and each said in its own words ("Started", not the container's name again;
   `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
-  site (the first one, and a quiet "+N" that lists the rest in a popover when several forward to
-  the port, so the row keeps its height), the firewall's word and **Trace**, and its networks. Each
-  table reads its own panel's width (container queries `@container/ports` and `/networks`), not the
-  window's, since beside each other on a wide screen they are narrower than alone on a laptop: under
-  56rem the inside port and the firewall's word are a ports row's second line, under 36rem the
-  gateway goes; the words that remain are cut rather than wrapped (a network's name and aliases
-  whole in a title, a port's reasoning on its row), so every row is one height and nothing scrolls
-  sideways at any width — and the containers of its compose
+  site (a "+N" lists the others), the firewall's verdict and **Trace**, and its networks. The
+  tables share a row from 72rem of available width. A lone table uses the full width. Inside Ports,
+  the host binding and container port share one line below 36rem, and the firewall follows access
+  below 48rem. Open the binding for the full address and route reasoning. A possible external
+  route is an inference from local rules. Networks links each name to its page, keeps both IP
+  families available and omits empty columns. Below 36rem a gateway sits under its address.
+  Long or multiple addresses and aliases open in place. Next come the containers of its compose
   project, or of its own networks, as a live table (`container-company.tsx`). The overview is
   `container-overview.tsx`. Since 0.9.22 there is no picture of how it is reached and what it keeps
   (the operator: no illustrations), no "how it runs" block (Configuration says it), and no list
@@ -1535,14 +1534,23 @@ that does something.
   Events also check the browser connection. Live resource readings use their own connection.
   Logs, Storage, Configuration and Shell
   fill the active panel and expand across the sheet in Focus. The tables are in
-  `container-tables.tsx` (ports and networks). **Environment**
+  `container-tables.tsx` (ports and networks).
+  **Trace** opens `published-path.tsx` for an administrator when the host port, protocol and family
+  identify one binding. The page reads the mapping and evidence together. A failed refresh keeps
+  the last complete pair with a stale notice. `published-evidence.tsx` puts the mapping and scope
+  beside the layers, or the mapping first and scope last on a phone. Each layer opens its full
+  findings, limitations, time and link to its owner. `published-readings.ts` supplies the short
+  findings and falls back to the owner's summary for other states. The evidence key and marks
+  come from `network/path-report.tsx`. **Environment**
   (`container-env-tab.tsx`, its arithmetic in `container-env.ts`) is the variables the container
-  was given, then the image's defaults (the inspect's `imageEnv`) folded into one line that opens on
-  demand; one line per row in every state, a credential — by its name, or a URL with a password in
-  its value — masked with a reveal in place and a copy, a value the server withheld below
-  `system.admin` saying "hidden" with neither, a filter that never searches a masked value, Copy as a
-  `.env` that keeps the masks and quotes what a shell would split, and Edit (administrators only) to
-  the stack's compose file or the Configuration tab. No variable at all keeps the section's head and
+  was given, then a disclosure with the count of the image's defaults (the inspect's `imageEnv`).
+  Each value sits beside its name, or below it on a phone, with space for the same actions in
+  both groups. Filtering counts both groups and opens matching defaults. Clearing the filter
+  restores the previous disclosure state. A credential — by its name, or a URL with a password in
+  its value — is masked with a reveal in place and a copy action. A value the server withheld below
+  `system.admin` says "hidden" with neither action. The filter never searches a masked value.
+  Copy as a `.env` keeps the masks and quotes what a shell would split. Edit (administrators only)
+  opens the stack's compose file or the Configuration tab. No variable at all keeps the section's head and
   Edit over one line. The section is `EnvironmentSection`, which a process's, a service's and a PM2
   application's Environment tab draw too, with their own table label and empty line (a PM2 cluster's
   says whose beside the title, "of worker #0", the reasoning on hover). The Environment view

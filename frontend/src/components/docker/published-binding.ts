@@ -1,3 +1,5 @@
+import type { PortExposure } from "@/lib/types"
+
 /**
  * A published port as the inbound path is asked for it, and the address of
  * the page that reads that path, kept apart from React so it is tested in
@@ -26,7 +28,7 @@ export function publishedPathHref(container: string, binding: PublishedBinding) 
   return `/docker/containers/${encodeURIComponent(container)}/published/${segment}`
 }
 
-const SEGMENT = /^(tcp|udp|sctp)-(\d{1,5})(-ipv6)?$/
+const SEGMENT = /^(tcp|udp)-(\d{1,5})(-ipv6)?$/
 
 /** The binding a page's segment names, or nothing for one no port could be. */
 export function parseBinding(segment: string): PublishedBinding | undefined {
@@ -37,17 +39,25 @@ export function parseBinding(segment: string): PublishedBinding | undefined {
   return { protocol: match[1], hostPort, family: match[3] ? "inet6" : "inet" }
 }
 
-/**
- * Whether a container publishes the binding a path page names, read from the
- * same exposure its Ports table draws its Trace rows from. Its family is left
- * out: Docker lists a port bound in both families once on some versions, and
- * the path read says which family answered.
- */
-export function publishes(
-  exposure: readonly { hostPort?: number; protocol: string }[] | undefined,
-  binding: Pick<PublishedBinding, "hostPort" | "protocol">,
+/** The path endpoint can distinguish families, but not two addresses in one family. */
+export function publishedBindingKey(port: {
+  hostIp?: string
+  ipv6?: boolean
+  hostPort?: number
+  protocol: string
+}) {
+  return `${bindingFamily(port.hostIp, port.ipv6)}/${port.hostPort}/${port.protocol}`
+}
+
+export function matchingPublications(
+  exposure: readonly PortExposure[] | undefined,
+  binding: PublishedBinding,
 ) {
-  return (exposure ?? []).some(
-    (port) => port.hostPort === binding.hostPort && port.protocol === binding.protocol,
-  )
+  const key = `${binding.family}/${binding.hostPort}/${binding.protocol}`
+  return (exposure ?? []).filter((port) => publishedBindingKey(port) === key)
+}
+
+export function hostBinding(port: PortExposure) {
+  const ip = port.hostIp || (port.ipv6 ? "::" : "0.0.0.0")
+  return `${ip.includes(":") ? `[${ip}]` : ip}:${port.hostPort}`
 }

@@ -7,6 +7,12 @@ import type {
   PortRoute,
 } from "@/lib/types"
 import type { DotTone } from "@/components/status-dot"
+import {
+  bindingFamily,
+  hostBinding,
+  publishedBindingKey,
+  type PublishedBinding,
+} from "@/components/docker/published-binding"
 import { crashed, exitWords } from "@/components/docker/words"
 
 /**
@@ -179,7 +185,7 @@ function byService(members: Container[]) {
 
 export type PortRow = {
   key: string
-  /** `127.0.0.1:5678`, or the bare port where it is on every interface. */
+  /** Keep the wildcard address so two bindings of the same port have distinct names. */
   published: string
   hostIp?: string
   hostPort?: number
@@ -189,6 +195,7 @@ export type PortRow = {
   /** Docker publishes each family as its own binding; the path is asked for one. */
   ipv6?: boolean
   route?: PortRoute
+  trace?: PublishedBinding
 }
 
 /**
@@ -198,22 +205,22 @@ export type PortRow = {
  * port is drawn from the first and annotated by the second.
  */
 export function portRows(exposure: PortExposure[], routes: PortRoute[] | undefined): PortRow[] {
-  const key = (ip: string | undefined, port: number | undefined, protocol: string) =>
-    `${ip ?? ""}:${port ?? ""}/${protocol}`
-  const traced = new Map(
-    (routes ?? []).map((route) => [key(route.hostIp, route.hostPort, route.protocol), route]),
-  )
+  // Inspect and the route read can straddle a remap of the same host port.
+  const key = (port: PortExposure | PortRoute) =>
+    `${port.hostIp ?? ""}:${port.hostPort ?? ""}/${port.protocol}>${port.containerPort}`
+  const traced = new Map((routes ?? []).map((route) => [key(route), route]))
+  // The trace route names a family, not a particular host address. If
+  // several addresses share its key, the API would return just the first.
+  const bindings = new Map<string, number>()
+  for (const port of exposure) {
+    const binding = publishedBindingKey(port)
+    bindings.set(binding, (bindings.get(binding) ?? 0) + 1)
+  }
   return exposure.map((port) => {
-    const id = key(port.hostIp, port.hostPort, port.protocol)
-    const ip = port.hostIp?.includes(":") ? `[${port.hostIp}]` : port.hostIp
+    const id = key(port)
     return {
-      key: `${id}>${port.containerPort}`,
-      published:
-        port.hostPort === undefined
-          ? "not published"
-          : port.scope === "all" || !ip
-            ? String(port.hostPort)
-            : `${ip}:${port.hostPort}`,
+      key: id,
+      published: port.hostPort === undefined ? "not published" : hostBinding(port),
       hostIp: port.hostIp,
       hostPort: port.hostPort,
       containerPort: port.containerPort,
@@ -221,6 +228,16 @@ export function portRows(exposure: PortExposure[], routes: PortRoute[] | undefin
       scope: port.scope,
       ipv6: port.ipv6,
       route: traced.get(id),
+      trace:
+        port.hostPort &&
+        (port.protocol === "tcp" || port.protocol === "udp") &&
+        bindings.get(publishedBindingKey(port)) === 1
+          ? {
+              hostPort: port.hostPort,
+              protocol: port.protocol,
+              family: bindingFamily(port.hostIp, port.ipv6),
+            }
+          : undefined,
     }
   })
 }
@@ -245,6 +262,42 @@ export function reachWords(row: Pick<PortRow, "scope" | "route">): {
   if (row.scope === "private") return { word: "from the private network", tone: "notice" }
   if (row.scope === "all") return { word: "from every interface", tone: "warning" }
   return { word: "not worked out", tone: "unknown" }
+}
+
+/**
+ * The route is a conclusion from local rules. Only an external check can
+ * establish that requests actually arrive. Also, Docker calls any specific
+ * address "private" here, even when it belongs to a public interface.
+ */
+export function portAccess(row: Pick<PortRow, "scope" | "route">): {
+  word: string
+  tone: DotTone
+} {
+  const reach = row.route?.reach
+  if (reach === "external") return { word: "External access possible", tone: "warning" }
+  if (!reach || reach === "unknown") {
+    if (row.scope === "private") return { word: "One host address", tone: "notice" }
+    if (row.scope === "all")
+      return { word: reach ? "External access unknown" : "All interfaces", tone: "warning" }
+  }
+  return reachWords(row)
+}
+
+/** Docker iterates a map of networks on each inspect. Keep rows in place across polls. */
+export function networkRows({
+  id,
+  networkDetails,
+}: Pick<ContainerDetail, "id" | "networkDetails">) {
+  const short = id.slice(0, 12)
+  return networkDetails
+    .map((network) => ({
+      ...network,
+      aliases: [
+        ...new Set(network.aliases.filter((name) => name && name !== short && name !== id)),
+      ],
+      addresses: [network.ipAddress, network.ipv6Address].filter((ip): ip is string => !!ip),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /**

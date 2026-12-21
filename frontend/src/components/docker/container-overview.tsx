@@ -41,7 +41,7 @@ export function ContainerOverview({
 }) {
   const frames = useContainerFrames(detail.id, active && running)
   return (
-    <div className="flex min-w-0 flex-col gap-10">
+    <div className="@container/overview flex min-w-0 flex-col gap-10">
       <ContainerReadings detail={detail} frames={frames} onUsage={onUsage} />
       <ContainerRecent detail={detail} onEvents={onEvents} />
       <Reach detail={detail} routes={routes} />
@@ -67,8 +67,9 @@ function Reach({ detail, routes }: { detail: ContainerDetail; routes?: PortRoute
       </Section>
     )
   }
+  if (!detail.networkDetails.length && !detail.exposure?.some((port) => port.hostPort)) return null
   return (
-    <div className="grid min-w-0 items-start gap-8 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0">
+    <div className="grid min-w-0 items-start gap-8 @6xl/overview:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0 [&>:only-child]:col-span-full">
       <PortsTable detail={detail} routes={routes} />
       <NetworksTable detail={detail} />
     </div>
