@@ -522,6 +522,6 @@ template's yes-or-no input is an `OptionRow` whose label is the title, never a s
 label with an *On*/*Off* word beside it.
 
 `hint` stays on the component, and §5's second exception is why: the ambiguous-candidate rows on
-Configure pass `high confidence · Next.js via recipe in apps/web`, which is **data** about the option
-rather than prose about the switch, and data stays. Roughly forty-five option rows elsewhere in the
-product still pass prose; they are not wrong so much as not yet done.
+the Project step show confidence, framework, build method and directory. That is data about the
+option. The candidates form a single-choice `ChoiceGrid` because the operator picks one service
+for detection. Use `OptionRow` for options the operator can switch independently.

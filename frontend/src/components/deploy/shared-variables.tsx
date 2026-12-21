@@ -5,11 +5,13 @@ import type { FormEvent } from "react"
 import Link from "next/link"
 import { ApiError, del, get, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
-import { relativeTime } from "@/lib/format"
+import { plural, relativeTime } from "@/lib/format"
 import { NOT_A_SIGN_IN, secretValueField } from "@/lib/secret-field"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { useColumnWidth } from "@/hooks/use-column-width"
+import { useFocusTrail } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentSharedVariable, DeploymentVariable } from "@/lib/types"
 import { InitialsMark } from "@/components/user-avatar"
@@ -20,10 +22,12 @@ import { ProductGlyph, variableProduct } from "@/components/product-logo"
 import { SidePanel } from "@/components/side-panel"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { EmptyState, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   InputGroup,
   InputGroupAddon,
@@ -40,7 +44,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Copy, Eye, EyeOff, Linked, Pencil, Plus, Trash } from "@/components/icons"
-import { useColumnWidth } from "@/hooks/use-column-width"
 import { RevealedValue, ValueType, VariableMark } from "@/components/deploy/settings/variable-type"
 import {
   parseSharedReference,
@@ -76,6 +79,7 @@ type Sensitivity = DeploymentVariable["sensitivity"]
 type Draft = { name: string; value: string; sensitivity: Sensitivity; editing: boolean }
 
 const EDITOR_FORM = "shared-variable-editor"
+const COLUMN_WIDTH = 600
 
 function without(values: Record<string, string>, key: string) {
   const rest = { ...values }
@@ -116,7 +120,7 @@ export function SharedVariables({
   const variables = useSharedVariables(scope)
   const list = variables.data
   const [column, columnWidth] = useColumnWidth()
-  const wide = columnWidth >= 600
+  useFocusTrail()
   const { confirm, dialog } = useConfirm()
   const [draft, setDraft] = useState<Draft>()
   const [shown, setShown] = useState(false)
@@ -141,16 +145,15 @@ export function SharedVariables({
 
   const name = draft?.name.trim() ?? ""
   const nameProblem = Boolean(draft && !draft.editing && name && !SHARED_NAME.test(name))
-  const exists = Boolean(
-    draft && !draft.editing && list?.some((variable) => variable.name === name),
-  )
+  const existing = name ? list?.find((variable) => variable.name === name) : undefined
+  const replacing = Boolean(existing && !draft?.editing)
   // A new one needs its value; an edit with the field left empty keeps the
   // sealed one, which is how the type changes without retyping a secret.
   const incomplete = !draft || !name || nameProblem || (!draft.editing && !draft.value)
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault()
-    if (!draft || incomplete) return
+    if (!draft || incomplete || saving) return
     setSaving(true)
     setFormError("")
     try {
@@ -158,12 +161,15 @@ export function SharedVariables({
         sensitivity: draft.sensitivity,
         ...(draft.value || !draft.editing ? { value: draft.value } : {}),
       })
-      notify.success(draft.editing ? "Shared variable saved" : "Shared variable added", {
-        description:
-          saved.usedBy.length > 0
-            ? "Each variable reading it takes it on its next deploy."
-            : undefined,
-      })
+      notify.success(
+        draft.editing || replacing ? "Shared variable saved" : "Shared variable added",
+        {
+          description:
+            saved.usedBy.length > 0
+              ? "Environments use the saved value on their next deploy."
+              : undefined,
+        },
+      )
       setRevealed((current) => without(current, name))
       close()
       variables.refresh()
@@ -198,24 +204,28 @@ export function SharedVariables({
 
   const remove = (variable: DeploymentSharedVariable) =>
     confirm({
-      title: `Remove ${variable.name}`,
+      title: `Remove ${word} variable`,
       confirmLabel: "Remove variable",
+      workingLabel: "Removing variable…",
       subject: {
         mark: <VariableMark variable={variable} product={variableProduct(variable.name)} />,
-        name: <span className="font-mono">{variable.name}</span>,
+        name: <span className="font-mono wrap-anywhere whitespace-normal">{variable.name}</span>,
         facts: (
-          <FormFact label="Read as" mono>
-            {variable.reference}
+          <FormFact label="Type">
+            {variable.sensitivity === "secret" ? "Secret" : "Config"}
           </FormFact>
         ),
       },
       // The server stays the authority: the verb is not withheld while the
       // variable is read, because its refusal names the readers.
-      description: <p>{removalNote(variable)}</p>,
+      description: <p className="wrap-anywhere">{removalNote(variable)}</p>,
       action: async () => {
         await del(`${base}/${encodeURIComponent(variable.name)}`)
       },
-      onDone: () => variables.refresh(),
+      onDone: () => {
+        setRevealed((current) => without(current, variable.name))
+        variables.refresh()
+      },
     })
 
   const verbsFor = (variable: DeploymentSharedVariable): Verb[] => {
@@ -227,7 +237,7 @@ export function SharedVariables({
     if (canEdit)
       verbs.push({
         key: "reveal",
-        label: isShown ? "Hide value" : "Reveal value",
+        label: `${isShown ? "Hide" : "Reveal"} value of ${variable.name}`,
         icon: isShown ? EyeOff : Eye,
         inline: true,
         progressive: "Revealing…",
@@ -236,7 +246,7 @@ export function SharedVariables({
       })
     verbs.push({
       key: "copy",
-      label: isShown ? `Copy ${variable.name}` : "Copy reference",
+      label: isShown ? `Copy value of ${variable.name}` : `Copy reference to ${variable.name}`,
       icon: Copy,
       inline: true,
       run: () =>
@@ -261,26 +271,49 @@ export function SharedVariables({
 
   // The server's page has one Add, in the primary face its sibling sections'
   // Adds have; inside a project's settings it is a section's verb, outline.
-  const addButton = canEdit && (
-    <Button size="sm" variant={scope.kind === "server" ? "default" : "outline"} onClick={add}>
-      <Plus className="size-3.5" /> Add variable
+  const addButton = canEdit && list && list.length > 0 && (
+    <Button
+      size="sm"
+      variant={scope.kind === "server" ? "default" : "outline"}
+      onClick={add}
+      aria-label="Add variable"
+    >
+      <Plus className="size-3.5" />
+      <span>
+        Add<span className={scope.kind === "server" ? "max-sm:hidden" : undefined}> variable</span>
+      </span>
     </Button>
   )
 
   const body = (
     <div ref={column} className="min-w-0">
+      {list && (
+        <Stale
+          form="strip"
+          error={variables.error}
+          subject={`${word} variables`}
+          onRetry={variables.refresh}
+          className="mb-3"
+        />
+      )}
       {variables.error && !list ? (
-        <ErrorState error={variables.error} onRetry={variables.refresh} />
+        <ErrorState
+          error={variables.error}
+          what={`the ${word} variables`}
+          onRetry={variables.refresh}
+        />
       ) : !list ? (
-        <ChoiceListSkeleton rows={3} />
+        <ChoiceListSkeleton rows={3} lines={columnWidth >= COLUMN_WIDTH ? 1 : 2} />
       ) : list.length === 0 ? (
         <EmptyState
           icon={Linked}
           title={`No ${word} variables yet`}
           description={
-            scope.kind === "server"
-              ? "Define a value once and read it from any project's variables as ${{server.NAME}}."
-              : "Define a value once and read it from any of this project's environments as ${{project.NAME}}."
+            <>
+              {scope.kind === "server" ? "Any project" : "Any environment in this project"} can
+              reference a shared value as{" "}
+              <code className="font-mono">{sharedReference(scope.kind, "NAME")}</code>.
+            </>
           }
           action={
             canEdit && (
@@ -298,7 +331,7 @@ export function SharedVariables({
               index={index}
               variable={variable}
               revealed={revealed[variable.name]}
-              wide={wide}
+              width={columnWidth}
               canEdit={canEdit}
               onEdit={() => edit(variable)}
               verbs={verbsFor(variable)}
@@ -309,94 +342,124 @@ export function SharedVariables({
     </div>
   )
 
-  const editing = draft?.editing
-    ? list?.find((variable) => variable.name === draft.name)
-    : undefined
   return (
     <>
       {frame({
         count: list?.length,
         variables: list,
         failed: Boolean(variables.error && !list),
-        actions: list && list.length > 0 ? addButton : undefined,
+        actions:
+          canEdit && !list && !variables.error ? (
+            <Skeleton className="h-8 w-16 sm:w-28 pointer-coarse:h-10" />
+          ) : (
+            addButton
+          ),
         body,
       })}
       <SidePanel
         open={Boolean(draft) && canEdit}
-        onOpenChange={(next) => !next && close()}
-        title={draft?.editing ? `Edit ${draft.name}` : `Add ${word} variable`}
+        onOpenChange={(next) => !next && !saving && close()}
+        title={
+          draft?.editing ? (
+            <>
+              {existing && <VariableMark variable={existing} product={variableProduct(name)} />}
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                Edit <span className="font-mono">{draft.name}</span>
+              </span>
+            </>
+          ) : (
+            `Add ${word} variable`
+          )
+        }
         description="A value defined once and read by reference."
-        size="md"
+        size="sm"
         footer={
           <>
-            <FormNote className="mr-auto max-sm:hidden">
-              Readers take it on their next deploy
-            </FormNote>
+            {existing && existing.usedBy.length > 0 && (
+              <FormNote className="mr-auto max-sm:w-full">
+                Changes apply on the next deploy.
+              </FormNote>
+            )}
             <Button variant="outline" onClick={close} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" form={EDITOR_FORM} pending={saving} disabled={incomplete}>
-              {draft?.editing ? "Save variable" : "Add variable"}
+              {draft?.editing ? "Save variable" : replacing ? "Replace variable" : "Add variable"}
             </Button>
           </>
         }
       >
         {draft && (
-          <form id={EDITOR_FORM} onSubmit={(event) => void save(event)} className="space-y-6">
-            {editing && (
-              <FormFacts>
-                <FormFact label="Read as" mono>
-                  {editing.reference}
-                </FormFact>
-                <FormFact label="Read by">
-                  {editing.usedBy.length === 0
-                    ? "nothing yet"
-                    : `${editing.usedBy.length} variable${editing.usedBy.length === 1 ? "" : "s"}`}
-                </FormFact>
-              </FormFacts>
-            )}
-            <div className="grid min-w-0 gap-4 sm:grid-cols-main-end">
-              {!draft.editing && (
-                <Field
-                  label="Variable name"
-                  htmlFor="shared-variable-name"
-                  error={
-                    nameProblem
-                      ? "Use a letter first, then up to 127 letters, numbers or underscores."
-                      : undefined
+          <form
+            id={EDITOR_FORM}
+            onSubmit={(event) => void save(event)}
+            onChange={() => setFormError("")}
+            className="space-y-5"
+          >
+            {draft.editing ? (
+              <div className="space-y-1 border-b border-hairline pb-4">
+                <p className="font-mono text-body wrap-anywhere">
+                  {sharedReference(scope.kind, name)}
+                </p>
+                {existing && (
+                  <FormFacts>
+                    <FormFact label="Read by">
+                      {existing.usedBy.length
+                        ? plural(existing.usedBy.length, "variable")
+                        : "nothing yet"}
+                    </FormFact>
+                    <FormFact label="Changed">
+                      {relativeTime(existing.updatedAt)}
+                      {existing.updatedBy && ` by ${existing.updatedBy}`}
+                    </FormFact>
+                  </FormFacts>
+                )}
+              </div>
+            ) : (
+              <Field
+                label="Variable name"
+                htmlFor="shared-variable-name"
+                error={
+                  nameProblem
+                    ? "Use a letter first, then up to 127 letters, numbers or underscores."
+                    : undefined
+                }
+                hint={
+                  replacing ? (
+                    <span key="exists" role="status" className="block animate-rise text-warning">
+                      This name is in use. Saving replaces its value and type.
+                    </span>
+                  ) : name && !nameProblem ? (
+                    <span key="read-as" className="block font-mono wrap-anywhere">
+                      {sharedReference(scope.kind, name)}
+                    </span>
+                  ) : undefined
+                }
+              >
+                <Input
+                  id="shared-variable-name"
+                  required
+                  value={draft.name}
+                  onChange={(event) =>
+                    setDraft({ ...draft, name: event.target.value.toUpperCase() })
                   }
-                  hint={
-                    exists ? (
-                      <span key="exists" className="block animate-rise">
-                        {name} exists — saving replaces its value and type.
-                      </span>
-                    ) : name && !nameProblem ? (
-                      <span key="read-as" className="block font-mono">
-                        {sharedReference(scope.kind, name)}
-                      </span>
-                    ) : undefined
-                  }
-                >
-                  <Input
-                    id="shared-variable-name"
-                    value={draft.name}
-                    onChange={(event) =>
-                      setDraft({ ...draft, name: event.target.value.toUpperCase() })
-                    }
-                    {...NOT_A_SIGN_IN}
-                    spellCheck={false}
-                    placeholder="STRIPE_SECRET_KEY"
-                    className="font-mono"
-                  />
-                </Field>
-              )}
-              <Field label="Type">
-                <ValueType
-                  value={draft.sensitivity}
-                  onChange={(sensitivity) => setDraft({ ...draft, sensitivity })}
+                  {...NOT_A_SIGN_IN}
+                  spellCheck={false}
+                  placeholder="STRIPE_SECRET_KEY"
+                  className="font-mono"
                 />
               </Field>
-            </div>
+            )}
+            <Field label="Type" className="sm:w-fit">
+              <ValueType
+                value={draft.sensitivity}
+                onChange={(sensitivity) => {
+                  setFormError("")
+                  setShown(false)
+                  setDraft({ ...draft, sensitivity })
+                }}
+              />
+            </Field>
             <Field
               label="Value"
               htmlFor="shared-variable-value"
@@ -406,8 +469,12 @@ export function SharedVariables({
                 <InputGroupInput
                   id="shared-variable-value"
                   {...secretValueField(draft.sensitivity === "secret" && !shown)}
+                  required={!draft.editing}
                   value={draft.value}
-                  onChange={(event) => setDraft({ ...draft, value: event.target.value })}
+                  onChange={(event) => {
+                    if (!event.target.value) setShown(false)
+                    setDraft({ ...draft, value: event.target.value })
+                  }}
                   placeholder={draft.editing ? "Unchanged" : undefined}
                 />
                 {draft.sensitivity === "secret" && draft.value && (
@@ -423,7 +490,12 @@ export function SharedVariables({
               </InputGroup>
             </Field>
             {formError && (
-              <FormNote key={formError} tone="danger" className="animate-rise">
+              <FormNote
+                key={formError}
+                role="alert"
+                tone="danger"
+                className="animate-rise wrap-anywhere"
+              >
                 {formError}
               </FormNote>
             )}
@@ -439,13 +511,14 @@ export function SharedVariables({
  * One shared variable, drawn as an environment's variable is: its name and the
  * reference that reads it on one line, and at its edge whether a reader still
  * runs an earlier value, how many read it and who changed it. Its value,
- * revealed, takes the reference's place. Narrow, the reference goes under the
- * name with the count beside it. Nothing ever hangs under the row.
+ * revealed, takes the reference's place. On a phone the count and mark share
+ * a press, leaving the line under the name for the type and state or the
+ * revealed value. The complete reference is in the readers' popover.
  */
 function SharedRow({
   variable,
   revealed,
-  wide,
+  width,
   canEdit,
   index,
   onEdit,
@@ -453,19 +526,30 @@ function SharedRow({
 }: {
   variable: DeploymentSharedVariable
   revealed?: string
-  wide: boolean
+  width: number
   canEdit: boolean
   index: number
   onEdit: () => void
   verbs: Verb[]
 }) {
+  const wide = width >= COLUMN_WIDTH
+  // In a settings column a reference beside the pending state fits only
+  // "${{ser…". Give the space to the state and keep the reference in Details.
+  const full = width >= 900
   const waiting = waitingReaders(variable) > 0
+  const mark = <VariableMark variable={variable} product={variableProduct(variable.name)} />
+  const type = variable.sensitivity === "secret" ? "Secret" : "Config"
   const value =
     revealed !== undefined ? (
       <RevealedValue name={variable.name} value={revealed} />
-    ) : (
-      <span className="block h-4 truncate font-mono leading-4 text-foreground">
+    ) : wide && (!waiting || full) ? (
+      <span className="block h-4 truncate font-mono leading-4" title={variable.reference}>
         {variable.reference}
+      </span>
+    ) : (
+      <span className="flex min-w-0 items-center gap-2">
+        {(!waiting || width >= 330) && <span>{type}</span>}
+        {waiting && <Status tone="warning" label="Not live yet" />}
       </span>
     )
   const changed = `Changed ${relativeTime(variable.updatedAt)}${variable.updatedBy ? ` by ${variable.updatedBy}` : ""}`
@@ -481,36 +565,37 @@ function SharedRow({
       verb={`Edit ${variable.name}`}
       disabled={!canEdit}
       onSelect={onEdit}
-      leading={<VariableMark variable={variable} product={variableProduct(variable.name)} />}
-      title={<span className="font-mono">{variable.name}</span>}
+      leading={wide ? mark : <SharedReaders variable={variable} changed={changed} mark={mark} />}
+      title={
+        <span className="font-mono" title={variable.name}>
+          {variable.name}
+        </span>
+      }
       columns={wide}
-      className={wide ? "min-h-11 py-1.5" : "py-2"}
+      className={wide ? "min-h-11 py-1.5" : "gap-1.5 px-1.5 py-0.5"}
       description={
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 flex-1">{value}</span>
-          {wide ? (
-            waiting && (
-              <Status
-                key="waiting"
-                tone="notice"
-                label="Saved · not live yet"
-                className="animate-rise"
-              />
-            )
-          ) : (
-            <SharedReaders variable={variable} waiting={waiting} />
+          {full && waiting && (
+            <Status
+              key="waiting"
+              tone="warning"
+              label="Saved · not live yet"
+              className="animate-rise"
+            />
           )}
         </span>
       }
       trailing={
         wide ? (
           <>
-            <SharedReaders variable={variable} wide />
+            {full && <span className="w-12 text-hint text-muted-foreground">{type}</span>}
+            <SharedReaders variable={variable} changed={changed} />
             {changedBy}
           </>
         ) : undefined
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${variable.name}`} />}
+      actions={<VerbActions mode="dim" verbs={verbs} menuLabel={`Actions for ${variable.name}`} />}
     />
   )
 }
@@ -519,59 +604,76 @@ function SharedRow({
  * How many variables read this one, opening on who they are. The readers were
  * a band under the row, which made a read variable a taller card than an unread
  * one, with empty room under its mark. Each is a link to the page it is read
- * from, and says if it still runs an earlier value. On a phone the row has room
- * for one word here, so a value not live yet says that instead of the count.
+ * from, and says if it still runs an earlier value. A variable with no
+ * readers still has a reference and change history to inspect on a phone.
  */
 function SharedReaders({
   variable,
-  wide = false,
-  waiting = false,
+  mark,
+  changed,
 }: {
   variable: DeploymentSharedVariable
-  wide?: boolean
-  waiting?: boolean
+  mark?: React.ReactNode
+  changed: string
 }) {
-  // One width, so the edge is the same on every row and the values line up.
-  const width = wide && "w-14 text-right"
-  if (variable.usedBy.length === 0)
-    return (
-      <span className={cn("shrink-0 text-hint whitespace-nowrap text-muted-foreground", width)}>
-        Not read
-      </span>
-    )
-  const count = `Read by ${variable.usedBy.length}`
+  const count = variable.usedBy.length ? `Read by ${variable.usedBy.length}` : "Not read"
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={count}
+        aria-label={`${count}, details for ${variable.name}`}
         className={cn(
-          "numeric shrink-0 rounded-sm text-hint whitespace-nowrap text-muted-foreground focus-ring hover:text-foreground",
-          width,
+          "numeric hit-area shrink-0 rounded-sm text-hint whitespace-nowrap text-muted-foreground underline decoration-dotted underline-offset-2 focus-ring hover:text-foreground hover:decoration-solid",
+          mark ? "flex w-14 flex-col items-center gap-0.5" : "w-16 text-right",
         )}
       >
-        {waiting ? <Status tone="notice" label="Not live yet" /> : count}
+        {mark}
+        <span className="block max-w-full truncate">{count}</span>
       </PopoverTrigger>
       {/* A press in here reaches the row through React even from a portal, and
           the row would open its editor. */}
-      <PopoverContent align="end" onClick={(event) => event.stopPropagation()}>
-        <ul aria-label={`Variables reading ${variable.name}`} className="space-y-2 text-hint">
-          {readersByProject(variable.usedBy).map((project) => (
-            <li key={project.projectId} className="min-w-0 text-muted-foreground">
-              <Link
-                href={`/deploy/${project.projectId}/settings/variables`}
-                className="rounded-sm font-medium text-foreground focus-ring hover:underline"
+      <PopoverContent
+        aria-label={`Details for ${variable.name}`}
+        align={mark ? "start" : "end"}
+        collisionPadding={12}
+        className="max-h-(--radix-popover-content-available-height) w-80 space-y-3 wrap-anywhere"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="space-y-1">
+          <p className="font-mono text-body">{variable.reference}</p>
+          <p className="text-hint text-muted-foreground">
+            {variable.sensitivity === "secret" ? "Secret" : "Config"} · {changed}
+          </p>
+        </div>
+        {variable.usedBy.length > 0 ? (
+          <ul
+            aria-label={`Variables reading ${variable.name}`}
+            className="divide-y divide-hairline border-t border-hairline text-hint"
+          >
+            {readersByProject(variable.usedBy).map((project) => (
+              <li
+                key={project.projectId}
+                className="min-w-0 space-y-1 py-2 text-muted-foreground last:pb-0"
               >
-                {project.projectName}
-              </Link>
-              {project.uses.map((use) => (
-                <span key={`${use.environmentId}-${use.variable}`} className="block break-words">
-                  {use.environmentName} as <span className="font-mono">{use.variable}</span>
-                  {use.waiting && <span className="text-warning"> (not live yet)</span>}
-                </span>
-              ))}
-            </li>
-          ))}
-        </ul>
+                <Link
+                  href={`/deploy/${project.projectId}/settings/variables`}
+                  className="hit-area inline-flex min-h-6 max-w-full items-center rounded-sm text-body font-medium text-foreground underline underline-offset-2 focus-ring"
+                >
+                  {project.projectName}
+                </Link>
+                {project.uses.map((use) => (
+                  <span key={`${use.environmentId}-${use.variable}`} className="block">
+                    {use.environmentName} as <span className="font-mono">{use.variable}</span>
+                    {use.waiting && (
+                      <span className="inline-block text-warning"> (not live yet)</span>
+                    )}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-hint text-muted-foreground">No variables use this value.</p>
+        )}
       </PopoverContent>
     </Popover>
   )

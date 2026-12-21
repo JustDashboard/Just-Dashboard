@@ -366,8 +366,13 @@ test("a plan nothing gates is warned about on review, acknowledged, and deployed
   await expect(warnings.getByText(/TCP on port 8080/)).toBeVisible()
   // A warning is accepted or fixed, never silently passed: the action asks
   // for the acknowledgement first, then carries it to the server.
-  await expect(page.getByRole("button", { name: "Acknowledge, then deploy" })).toBeVisible()
+  await page.getByRole("button", { name: "Review warnings" }).click()
+  await expect(warnings.getByRole("checkbox")).toBeFocused()
+  expect(journey.commits()).toBe(0)
   await warnings.getByRole("checkbox").check()
+  await expect(page.getByRole("button", { name: "Review the checks" })).toContainText(
+    "1 acknowledged",
+  )
   await page.getByRole("button", { name: "Deploy", exact: true }).click()
   await expect(page).toHaveURL(/\/deploy\/77\/runs\/84$/)
   expect(journey.commitBody()).toMatchObject({ acknowledgedWarnings: ["cutover_unverified"] })

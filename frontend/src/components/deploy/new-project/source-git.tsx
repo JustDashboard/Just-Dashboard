@@ -1,9 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { External, LockClosed, RefreshClockwise, Terminal } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
+import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { githubAppStage, useGitHubAccount, useGitHubApp } from "@/hooks/use-github"
@@ -12,12 +13,11 @@ import { CredentialSelect } from "@/components/deploy/credentials-page"
 import type { DeploymentDraftSource, GitHubAppRepository, GitHubRepoSummary } from "@/lib/types"
 import { Disclosure, Field, OptionList, OptionRow } from "@/components/form"
 import { FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
-import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Row, RowList } from "@/components/row-list"
+import { Row, RowList, RowsSkeleton } from "@/components/row-list"
 import { SearchInput } from "@/components/search-input"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { IconAction } from "@/components/icon-action"
 import { Tag } from "@/components/tag"
@@ -48,12 +48,6 @@ function asError(error: unknown) {
   return error instanceof Error ? error : new Error(String(error))
 }
 
-/**
- * Import a repository one of this dashboard's two GitHub identities can
- * reach, or paste any Git URL. Importing inspects immediately with the default
- * branch — the branch itself is changed on Configure, once a plan exists to
- * re-detect.
- */
 /** Only a clone URL is prefilled from a link: anything else stays out of the field. */
 function cloneURL(value?: string) {
   const trimmed = value?.trim() ?? ""
@@ -137,7 +131,6 @@ export function SourceGit({
 }) {
   const status = useGitHubAccount()
   const signedIn = Boolean(status.data?.available && status.data.account?.loggedIn)
-  const cliLogin = status.data?.account?.login
   const repos = usePoll(
     (signal) => get<GitHubRepoSummary[]>("/git/github/repos", undefined, signal),
     0,
@@ -157,16 +150,6 @@ export function SourceGit({
   // already connected.
   const app = useGitHubApp()
   const stage = githubAppStage(app.data)
-  // Every read is guarded: an unmocked path answers `[]` in the design-system
-  // browser run, so `app.data` is sometimes an array with no fields at all.
-  const installations = app.data?.installations ?? []
-  // One operator, one GitHub account, both identities on it — the ordinary
-  // install, and the one where the CLI's own count is always zero because the
-  // App already grants everything it could offer. GitHub logins are
-  // case-insensitive, so the comparison is too.
-  const sameAccount = Boolean(
-    cliLogin && installations.some((one) => one.account.toLowerCase() === cliLogin.toLowerCase()),
-  )
   // Every field is remembered for the tab, so a look at another page — the
   // credential this repository needs, say — never means finding it again.
   const [filter, setFilter] = useSessionState("deploy.new.git.filter", "")
@@ -197,8 +180,20 @@ export function SourceGit({
   )
   const [includeLfs, setIncludeLfs] = useSessionState("deploy.new.git.lfs", false)
   const [busy, setBusy] = useState("")
-  const [failure, setFailure] = useState<Error>()
+  const [failure, setFailure] = useState<{ manual: boolean; error: Error }>()
+  const errorRef = useRef<HTMLDivElement>(null)
+  const urlRef = useRef<HTMLInputElement>(null)
+  const filterRef = useRef<HTMLInputElement>(null)
   const inspection = useSourceInspection(onInspected)
+
+  useEffect(() => {
+    if (failure) scrollIntoViewRespectingMotion(errorRef.current, { block: "nearest" })
+  }, [failure])
+
+  const focusUrl = () => {
+    urlRef.current?.focus({ preventScroll: true })
+    scrollIntoViewRespectingMotion(urlRef.current, { block: "center" })
+  }
 
   const doImport = async (
     source: DeploymentDraftSource,
@@ -215,7 +210,7 @@ export function SourceGit({
         inspectAndPrepare(name, "web", source, { sourceLabel, githubRepo }),
       )
     } catch (error) {
-      setFailure(asError(error))
+      setFailure({ manual: key === "manual", error: asError(error) })
     } finally {
       setBusy("")
     }
@@ -237,6 +232,26 @@ export function SourceGit({
       repo.nameWithOwner,
       repo.nameWithOwner,
     )
+
+  const importUrl = () => {
+    const url = manualUrl.trim()
+    if (!url) return
+    void doImport(
+      {
+        kind: "git",
+        mode: "git_url",
+        url,
+        ref: manualRef.trim() || "main",
+        credentialId,
+        includeSubmodules,
+        includeLfs,
+      },
+      deploymentName(repositoryName(url)),
+      url,
+      undefined,
+      "manual",
+    )
+  }
 
   const needle = filter.trim().toLowerCase()
   // One list: what the App grants first, then what the signed-in account can
@@ -284,11 +299,7 @@ export function SourceGit({
       repo.nameWithOwner.toLowerCase().includes(needle) ||
       (repo.description ?? "").toLowerCase().includes(needle))
 
-  // Which identity clones a row used to be a bare `App` tag at its right
-  // edge, three characters at 10px beside the language and nothing on the
-  // page defining them. Provenance is a property of the whole run of rows, so
-  // it is a heading over the run — and only when there is more than one, since
-  // a single group is a heading over everything.
+  // The group says which identity will clone each repository.
   const groups = [
     { key: "app", label: "From the GitHub App", repos: fromApp.filter(matches).sort(byRecency) },
     { key: "cli", label: "From the GitHub CLI", repos: fromCli.filter(matches).sort(byRecency) },
@@ -303,80 +314,58 @@ export function SourceGit({
   const listing = status.loading || (signedIn && repos.loading) || appRepos.loading || app.loading
   const canBrowse = listing || signedIn || stage === "import" || pickable.length > 0
 
-  // The two identities, as the accounts they are. When the App is installed on
-  // the account the CLI is signed in as — the ordinary install — that is one
-  // account reached two ways, and two rows with the same face and the same
-  // name read as two accounts.
-  const appAccount = installations.map((one) => one.account).join(", ")
-  const merged = sameAccount && stage === "import" && signedIn
-  // Not connected, the App's row says so and Connect is on the title line.
-  const unconnected = stage === "create" || stage === "install" ? stage : undefined
+  const showOwner = owners.length > 1 || owner !== "all"
+  const filtered = needle || owner !== "all"
+  const refresh = () => {
+    status.refresh()
+    repos.refresh()
+    appRepos.refresh()
+    app.refresh()
+  }
+  const inspectionError = failure && (
+    <div ref={errorRef} className="scroll-my-4">
+      <ErrorState error={failure.error} />
+    </div>
+  )
+  const count = filtered
+    ? `${visibleCount} of ${pickable.length} repositories`
+    : plural(pickable.length, "repository", "repositories")
 
   return (
-    // The list and the ways around it, each the height of the window: the
-    // rows scroll inside the panel that holds them and everything else stays
-    // put, which is what the Git page's list does for the checkouts on disk.
-    <div className="grid min-w-0 gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill">
-      {/* The one surface on this screen that carries depth (§16): choosing a
-          repository is what the reader came here to do, and the paste field
-          beside it is the fallback for when this list has not got it. Two
-          surfaces with depth would be two foregrounds, which is none. */}
-      <FlowPanel className="min-w-0 xl:max-h-full xl:min-h-0 xl:self-start">
+    <div className="grid min-w-0 gap-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill">
+      <FlowPanel className="max-xl:overflow-clip xl:max-h-full xl:min-h-0 xl:self-start">
         <FlowPanelHeader
           title="Import Git repository"
           actions={
-            canBrowse && (
-              <span className="numeric text-hint text-muted-foreground">
-                {needle || owner !== "all"
-                  ? `${visibleCount} of ${pickable.length}`
-                  : plural(pickable.length, "repository", "repositories")}
+            <>
+              <span
+                role="status"
+                className="numeric text-hint text-muted-foreground max-xl:sr-only"
+              >
+                {busy
+                  ? "Importing…"
+                  : listing
+                    ? "Loading repositories…"
+                    : pickable.length > 0
+                      ? count
+                      : null}
               </span>
-            )
+              <Button variant="outline" size="xs" className="xl:hidden" onClick={focusUrl}>
+                Use URL
+              </Button>
+            </>
           }
         />
         <FlowPanelBody className="flex min-h-0 flex-1 flex-col gap-4">
-          {failure && <ErrorState error={failure} />}
-          {status.error && <ErrorState error={status.error} />}
-          {repos.error && <ErrorState error={repos.error} />}
-          {/* With neither identity connected there is nothing to list, and the
-              surface this screen is built around used to be an empty band
-              between its title and its foot. It says why and draws what would
-              fill it; the verbs are the identity rows' own (Connect, Sign in),
-              beside the state they change.
-
-              Only once both identities have answered: a read that failed is
-              not an account that is missing, and saying "no account
-              connected" under an App that is installed — or under the error
-              that says the CLI could not be asked — is the page stating
-              something it does not know. */}
-          {!canBrowse && !status.error && !app.error && (
-            <EmptyState
-              mark={<ProductLogo id="github" />}
-              title="No GitHub account connected"
-              description={
-                status.data?.available === false
-                  ? "Connect the GitHub App, and the repositories it reaches are listed here. Any clone URL works without it."
-                  : "Connect the GitHub App or sign the CLI in, and the repositories they reach are listed here. Any clone URL works without either."
-              }
-            />
-          )}
-          {!canBrowse && !status.error && app.error && (
-            <EmptyNote>
-              Nothing can be listed until the GitHub App answers. Any clone URL works without it.
-            </EmptyNote>
-          )}
           {canBrowse && (
-            <>
-              {/* On a phone the search takes a line of its own, so it goes
-                  last there and the owner and the refresh share the first —
-                  in source order the refresh was left alone on a third. */}
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {showOwner && (
                 <Select value={owner} onValueChange={setOwner}>
                   <SelectTrigger aria-label="Repository owner" className="w-44 max-sm:flex-1">
-                    <SelectValue />
+                    <SelectValue>{owner === "all" ? "All owners" : owner}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All repositories</SelectItem>
+                    <SelectItem value="all">All owners</SelectItem>
                     {owners.map((name) => (
                       <SelectItem key={name} value={name}>
                         {name}
@@ -384,92 +373,132 @@ export function SourceGit({
                     ))}
                   </SelectContent>
                 </Select>
-                <SearchInput
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value)}
-                  placeholder="Filter repositories"
-                  aria-label="Filter repositories"
-                  containerClassName="min-w-0 flex-1 max-sm:order-last sm:w-auto"
-                />
-                <IconAction
-                  label="Refresh repositories"
-                  onClick={() => {
-                    repos.refresh()
-                    appRepos.refresh()
-                    app.refresh()
-                  }}
-                >
-                  <RefreshClockwise />
-                </IconAction>
-              </div>
-              {listing && <LoadingRows rows={6} />}
-              {!listing && visibleCount === 0 && (
-                // The repair for "my repository is not here" belongs where the
-                // absence is felt, not on a settings page two navigations
-                // away — which is where every platform that got this right
-                // ended up putting it.
-                <EmptyNote>
-                  {pickable.length === 0
-                    ? "Neither GitHub identity lists a repository yet."
-                    : "No repository matches that filter."}{" "}
-                  {app.data?.installUrl && (
-                    <>
-                      If the one you want is missing, the App has probably not been granted it —{" "}
+              )}
+              <SearchInput
+                ref={filterRef}
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                clearable
+                clearLabel="Clear filter"
+                placeholder="Filter repositories"
+                aria-label="Filter repositories"
+                className="sm:h-9"
+                containerClassName={cn(
+                  "min-w-0 flex-1 sm:w-auto",
+                  showOwner ? "max-sm:order-last" : "max-sm:basis-0",
+                )}
+              />
+              <IconAction label="Refresh repositories" onClick={refresh}>
+                <RefreshClockwise />
+              </IconAction>
+            </div>
+          )}
+          <div
+            aria-busy={listing}
+            className="-mx-3 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto max-xl:[&_button]:scroll-mb-16"
+          >
+            {!failure?.manual && inspectionError}
+            {status.error && (
+              <ErrorState
+                error={status.error}
+                what="the GitHub CLI account"
+                onRetry={status.refresh}
+              />
+            )}
+            {repos.error && (
+              <ErrorState
+                error={repos.error}
+                what="GitHub CLI repositories"
+                onRetry={repos.refresh}
+              />
+            )}
+            {listing && <ChoiceListSkeleton rows={6} lines={2} />}
+            {!canBrowse && !status.error && !app.error && !appRepos.error && (
+              <EmptyState
+                mark={<ProductLogo id="github" />}
+                title="No GitHub account connected"
+                description={
+                  status.data?.available === false
+                    ? "Connect the GitHub App or paste a clone URL."
+                    : "Connect the GitHub App, sign in with the CLI or paste a clone URL."
+                }
+              />
+            )}
+            {!listing &&
+              !status.error &&
+              !repos.error &&
+              !pickable.length &&
+              (app.error || appRepos.error ? (
+                <EmptyNote action={{ label: "Try again", onClick: refresh }}>
+                  Nothing can be listed until the GitHub App answers. You can still use a clone URL.
+                </EmptyNote>
+              ) : (
+                canBrowse && (
+                  <EmptyNote>
+                    No repositories available.{" "}
+                    {app.data?.installUrl && (
                       <a
                         href={app.data.installUrl}
                         target="_blank"
                         rel="noreferrer noopener"
                         className="rounded-sm underline underline-offset-2 focus-ring"
                       >
-                        adjust repository access
+                        Adjust repository access
                       </a>
-                      . A public clone URL works without either identity.
-                    </>
-                  )}
-                </EmptyNote>
-              )}
-              {/* Padded by the rows' own bleed. A scroll container over rows
-                  that bleed grows a sideways scrollbar otherwise, which is
-                  what it had. */}
-              <div className="-mx-3 max-h-[min(60svh,42rem)] overflow-y-auto px-3 xl:max-h-none xl:min-h-0 xl:flex-1">
-                {!listing &&
-                  groups.map((group) => (
-                    <div key={group.key} className="animate-rise space-y-2 pt-3 first:pt-0">
-                      {groups.length > 1 && <p className="eyebrow">{group.label}</p>}
-                      <ChoiceList aria-label={group.label}>
-                        {group.repos.map((repo) => (
-                          <RepoRow
-                            key={repo.nameWithOwner}
-                            repo={repo}
-                            pending={busy === repo.nameWithOwner}
-                            onImport={() => importRepo(repo)}
-                          />
-                        ))}
-                      </ChoiceList>
-                    </div>
-                  ))}
-              </div>
-            </>
-          )}
+                    )}
+                  </EmptyNote>
+                )
+              ))}
+            {!listing && pickable.length > 0 && visibleCount === 0 && (
+              <EmptyNote
+                action={{
+                  label: "Clear filters",
+                  onClick: () => {
+                    setFilter("")
+                    setOwner("all")
+                    filterRef.current?.focus()
+                  },
+                }}
+              >
+                No repository matches that filter.
+              </EmptyNote>
+            )}
+            {!listing &&
+              groups.map((group) => (
+                <div key={group.key} className="animate-rise space-y-2">
+                  <GroupRule label={group.label} count={group.repos.length} />
+                  <ChoiceList className="@container" aria-label={group.label}>
+                    {group.repos.map((repo) => (
+                      <RepoRow
+                        key={repo.nameWithOwner}
+                        repo={repo}
+                        pending={busy === repo.nameWithOwner}
+                        onImport={() => importRepo(repo)}
+                      />
+                    ))}
+                  </ChoiceList>
+                </div>
+              ))}
+          </div>
         </FlowPanelBody>
-        {/* Under the rows they govern, not inside the paste panel: these apply
-            to whichever import fires — a row's press as much as the pasted
-            URL. They lived inside "Branch & authentication" once, which reads
-            as being about the field beside it, and a repository that needed
-            its submodules failed its build with no hint that the switch
-            existed. The qualifier is in the title, not in `facts`: `facts`
-            says what a fold holds and yields the row on a phone, and this is a
-            caveat about what the switches inside reach. */}
-        <div className="shrink-0 border-t border-hairline px-4 py-2">
-          <Disclosure quiet summary="Clone options · apply to every import here">
+        {/* The switches apply to both routes. Keep them within reach even
+            when the page itself scrolls through a long list on a phone. */}
+        <div className="shrink-0 border-t border-hairline px-4 py-2 max-xl:sticky max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface">
+          <Disclosure
+            quiet
+            summary="Clone options · all imports"
+            facts={[includeSubmodules && "Submodules", includeLfs && "Git LFS"]
+              .filter(Boolean)
+              .join(" · ")}
+          >
             <OptionList>
               <OptionRow
-                title="Clone the submodules listed in .gitmodules"
+                title="Clone submodules"
                 checked={includeSubmodules}
                 onCheckedChange={setIncludeSubmodules}
               />
               <OptionRow
-                title="Download Git LFS objects, not their pointer files"
+                title="Download Git LFS objects"
                 checked={includeLfs}
                 onCheckedChange={setIncludeLfs}
               />
@@ -478,238 +507,259 @@ export function SourceGit({
         </div>
       </FlowPanel>
 
-      {/* Beside the rows at this width, under them at every other. Who the
-          rows come from, then the fallback for a repository neither identity
-          lists — never the primary way in, and second in the DOM so a phone
-          reaches the rows first. Scrolling at this width clips whatever it
-          holds to its own box, which cut the focus ring drawn outside each
-          field and the fold's wash that bleeds to a row's edge. The column
-          pads by the wider of the two and pulls the padding back out, so the
-          fields still line up with the rows' panel. */}
+      {/* Leave room for the fields' focus rings in the scrolling column. */}
       <div className="flex min-w-0 flex-col gap-6 xl:-mx-3 xl:-my-1 xl:min-h-0 xl:overflow-y-auto xl:px-3 xl:py-1">
-        {/* Said once, in one place: "why are these the repositories I can
-            see" used to have no answer anywhere on the page. Each identity is
-            a face, a name and a count — and one account reached through both
-            is one face, with the two ways it is reached as its second line. */}
-        <Panel plain className="animate-rise">
-          <PanelHeader
-            title="GitHub"
-            actions={
-              app.data?.installUrl ? (
-                <Button variant="outline" size="xs" asChild>
-                  <a href={app.data.installUrl} target="_blank" rel="noreferrer noopener">
-                    <External className="size-3" />
-                    Adjust access
-                  </a>
-                </Button>
-              ) : (
-                !status.loading &&
-                !app.loading &&
-                stage === "create" && (
-                  <Button variant="outline" size="xs" asChild>
-                    <Link href="/deploy/credentials">Connect</Link>
-                  </Button>
-                )
-              )
-            }
-          />
-          <PanelBody flush>
-            {/* Held until both identities have answered: drawn as two rows and then
-                folded into one when the second arrived, the one account read as two
-                for a moment and then changed its mind. */}
-            {status.loading || app.loading ? (
-              <LoadingRows rows={1} className="pt-1" />
-            ) : (
-              <>
-                <RowList aria-label="GitHub connections">
-                  {merged ? (
-                    <Row
-                      leading={<IdentityMark account={cliLogin} kind="app" />}
-                      title={appAccount}
-                      subtitle="GitHub App · GitHub CLI"
-                      trailing={
-                        <>
-                          <span className="numeric text-hint text-muted-foreground">
-                            {plural(pickable.length, "repository", "repositories")}
-                          </span>
-                          <Status tone="running" label="Connected" />
-                        </>
-                      }
-                    />
-                  ) : (
-                    <>
-                      {unconnected ? (
-                        <UnconnectedApp stage={unconnected} />
-                      ) : (
-                        <Row
-                          leading={<IdentityMark account={installations[0]?.account} kind="app" />}
-                          // The account, not the App's generated name: "Just
-                          // Dashboard e4e5" is this dashboard's own label for
-                          // itself, and what the reader is checking is whose
-                          // repositories these are.
-                          title={installations.length > 0 ? appAccount : "GitHub App"}
-                          subtitle={
-                            stage === "import"
-                              ? "GitHub App"
-                              : // The rows wait for both answers, so no stage
-                                // here is a read that failed, not one pending.
-                                "Could not be read just now"
-                          }
-                          trailing={
-                            <>
-                              {stage === "import" && (
-                                <span className="numeric text-hint text-muted-foreground">
-                                  {plural(fromApp.length, "repository", "repositories")}
-                                </span>
-                              )}
-                              <Status
-                                tone={stage === "import" ? "running" : "unknown"}
-                                label={stage === "import" ? "Installed" : "Unknown"}
-                              />
-                            </>
-                          }
-                        />
-                      )}
-                      <Row
-                        leading={
-                          <IdentityMark account={signedIn ? cliLogin : undefined} kind="cli" />
-                        }
-                        title={signedIn ? cliLogin : "GitHub CLI"}
-                        subtitle={
-                          signedIn
-                            ? "GitHub CLI"
-                            : !status.data
-                              ? "Could not be read just now"
-                              : status.data.available === false
-                                ? "gh is not installed on this host, so signing in is not available here"
-                                : "Installed on this host, nobody signed in"
-                        }
-                        trailing={
-                          <>
-                            {signedIn && (
-                              <span className="numeric text-hint text-muted-foreground">
-                                {plural(fromCli.length, "repository", "repositories")}
-                              </span>
-                            )}
-                            <Status
-                              tone={signedIn ? "running" : "unknown"}
-                              label={
-                                signedIn
-                                  ? "Signed in"
-                                  : !status.data
-                                    ? "Unknown"
-                                    : status.data.available === false
-                                      ? "Unavailable"
-                                      : "Signed out"
-                              }
-                            />
-                            {!signedIn && status.data && status.data.available !== false && (
-                              <Link
-                                href="/git"
-                                className="rounded-sm text-hint underline underline-offset-2 focus-ring"
-                              >
-                                Sign in
-                              </Link>
-                            )}
-                          </>
-                        }
-                      />
-                    </>
-                  )}
-                </RowList>
-              </>
-            )}
-            {/* An optional integration that cannot be read is information, not
-                a failure: the page used to paint a red error block across the
-                primary import path whenever GitHub was unreachable. What it
-                costs is said where it shows — here while the CLI still lists
-                repositories, in the empty panel when nothing does. */}
-            {app.error && canBrowse && (
-              <p className="pt-3 text-hint text-muted-foreground">
-                Anything the App grants is missing from the list until it can be read again.
-              </p>
-            )}
-          </PanelBody>
-        </Panel>
-
+        <GitHubConnections
+          app={app}
+          status={status}
+          signedIn={signedIn}
+          appCount={listing || appRepos.error ? undefined : fromApp.length}
+          cliCount={listing || repos.error ? undefined : fromCli.length}
+          partial={pickable.length > 0 && Boolean(appRepos.error || app.error)}
+        />
         <Panel plain>
           <PanelHeader title="Or paste a Git URL" />
-          <PanelBody className="space-y-3">
-            {/* The host is read as the URL is typed and drawn at the field's
-                head, so "is this the GitLab one" is answered by the mark
-                before the address is read to its end — the same mark the
-                project will carry once it exists. */}
-            <Field label="Clone URL" htmlFor="manual-url">
-              <InputGroup>
-                <InputGroupAddon aria-hidden className="px-3">
-                  <ProductGlyph id={hostProduct(manualUrl) ?? "git"} />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="manual-url"
-                  value={manualUrl}
-                  onChange={(event) => setManualUrl(event.target.value)}
-                  placeholder="https://github.com/you/app.git"
-                  className="font-mono"
-                />
-              </InputGroup>
-            </Field>
-            <Disclosure
-              quiet
-              summary="Branch & authentication"
-              facts={credentialId ? "Ref and credential set" : `Defaults to ${manualRef || "main"}`}
+          <PanelBody>
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                importUrl()
+              }}
             >
-              <div className="grid gap-3">
-                <Field label="Branch or tag" htmlFor="manual-ref">
-                  <Input
-                    id="manual-ref"
-                    value={manualRef}
-                    onChange={(event) => setManualRef(event.target.value)}
+              <Field label="Clone URL" htmlFor="manual-url">
+                <InputGroup>
+                  <InputGroupAddon aria-hidden className="px-3">
+                    <ProductGlyph id={hostProduct(manualUrl) ?? "git"} />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    ref={urlRef}
+                    id="manual-url"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={manualUrl}
+                    onChange={(event) => setManualUrl(event.target.value)}
+                    placeholder="https://github.com/you/app.git"
                     className="font-mono"
                   />
-                </Field>
-                <Field label="Credential" htmlFor="manual-credential">
-                  <CredentialSelect
-                    id="manual-credential"
-                    kind="git"
-                    value={credentialId}
-                    onChange={setCredentialId}
-                  />
-                </Field>
-              </div>
-            </Disclosure>
-            {/* Outline while there are repositories to pick, because then the
-                rows are the advance (§16). With neither identity listing one,
-                there is nothing to choose and this field is the way forward,
-                so it takes the command face. */}
-            <Button
-              className="w-full"
-              variant={pickable.length > 0 ? "outline" : "default"}
-              pending={busy === "manual"}
-              disabled={!manualUrl.trim()}
-              onClick={() =>
-                void doImport(
-                  {
-                    kind: "git",
-                    mode: "git_url",
-                    url: manualUrl.trim(),
-                    ref: manualRef.trim() || "main",
-                    credentialId,
-                    includeSubmodules,
-                    includeLfs,
-                  },
-                  deploymentName(repositoryName(manualUrl)),
-                  manualUrl.trim(),
-                  undefined,
-                  "manual",
-                )
-              }
-            >
-              Import
-            </Button>
+                </InputGroup>
+              </Field>
+              <Disclosure
+                quiet
+                summary="Branch & authentication"
+                facts={
+                  <span className="font-mono">
+                    {manualRef.trim() || "main"}
+                    {credentialId ? " · Credential set" : ""}
+                  </span>
+                }
+              >
+                <div className="grid gap-3">
+                  <Field label="Branch or tag" htmlFor="manual-ref">
+                    <Input
+                      id="manual-ref"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={manualRef}
+                      onChange={(event) => setManualRef(event.target.value)}
+                      className="font-mono"
+                    />
+                  </Field>
+                  <Field label="Credential" htmlFor="manual-credential">
+                    <CredentialSelect
+                      id="manual-credential"
+                      kind="git"
+                      value={credentialId}
+                      onChange={setCredentialId}
+                    />
+                  </Field>
+                </div>
+              </Disclosure>
+
+              {failure?.manual && inspectionError}
+              <Button
+                type="submit"
+                className="w-full"
+                variant={listing || pickable.length > 0 ? "outline" : "default"}
+                pending={busy === "manual"}
+                disabled={!manualUrl.trim() || Boolean(busy)}
+              >
+                Import
+              </Button>
+            </form>
           </PanelBody>
         </Panel>
       </div>
     </div>
+  )
+}
+
+function GitHubConnections({
+  app,
+  status,
+  signedIn,
+  appCount,
+  cliCount,
+  partial,
+}: {
+  app: ReturnType<typeof useGitHubApp>
+  status: ReturnType<typeof useGitHubAccount>
+  signedIn: boolean
+  appCount?: number
+  cliCount?: number
+  partial: boolean
+}) {
+  const stage = githubAppStage(app.data)
+  const cliLogin = status.data?.account?.login
+  const installations = app.data?.installations ?? []
+  const appAccount = installations.map((one) => one.account).join(", ")
+  // One account reached two ways is still one account. GitHub login names
+  // are case-insensitive, even across the App and CLI responses.
+  const merged =
+    signedIn &&
+    stage === "import" &&
+    installations.some((one) => one.account.toLowerCase() === cliLogin?.toLowerCase())
+  const unconnected = stage === "create" || stage === "install" ? stage : undefined
+  return (
+    <Panel plain className="animate-rise">
+      <PanelHeader
+        title="GitHub"
+        className="xl:mt-2.5"
+        actions={
+          app.data?.installUrl ? (
+            <Button variant="outline" size="xs" asChild>
+              <a href={app.data.installUrl} target="_blank" rel="noreferrer noopener">
+                <External className="size-3" />
+                Adjust access
+              </a>
+            </Button>
+          ) : (
+            !status.loading &&
+            !app.loading &&
+            stage === "create" && (
+              <Button variant="outline" size="xs" asChild>
+                <Link href="/deploy/credentials">Connect</Link>
+              </Button>
+            )
+          )
+        }
+      />
+      <PanelBody flush>
+        {/* Wait for both answers so a single account never appears as two. */}
+        {status.loading || app.loading ? (
+          <RowsSkeleton rows={2} />
+        ) : (
+          <>
+            <RowList aria-label="GitHub connections">
+              {merged ? (
+                <Row
+                  leading={<IdentityMark account={cliLogin} kind="app" />}
+                  title={appAccount}
+                  subtitle="GitHub App · GitHub CLI"
+                  trailing={
+                    <>
+                      {appCount !== undefined && cliCount !== undefined && (
+                        <span className="numeric text-hint text-muted-foreground">
+                          {plural(appCount + cliCount, "repository", "repositories")}
+                        </span>
+                      )}
+                      <Status tone="running" label="Connected" />
+                    </>
+                  }
+                />
+              ) : (
+                <>
+                  {unconnected ? (
+                    <UnconnectedApp stage={unconnected} />
+                  ) : (
+                    <Row
+                      leading={<IdentityMark account={installations[0]?.account} kind="app" />}
+                      // The account, not the App's generated name: "Just
+                      // Dashboard e4e5" is this dashboard's own label for
+                      // itself, and what the reader is checking is whose
+                      // repositories these are.
+                      title={installations.length > 0 ? appAccount : "GitHub App"}
+                      subtitle={
+                        stage === "import"
+                          ? "GitHub App"
+                          : // The rows wait for both answers, so no stage
+                            // here is a read that failed, not one pending.
+                            "Could not be read just now"
+                      }
+                      trailing={
+                        <>
+                          {stage === "import" && appCount !== undefined && (
+                            <span className="numeric text-hint text-muted-foreground">
+                              {plural(appCount, "repository", "repositories")}
+                            </span>
+                          )}
+                          <Status
+                            tone={stage === "import" ? "running" : "unknown"}
+                            label={stage === "import" ? "Installed" : "Unknown"}
+                          />
+                        </>
+                      }
+                    />
+                  )}
+                  <Row
+                    leading={<IdentityMark account={signedIn ? cliLogin : undefined} kind="cli" />}
+                    title={signedIn ? cliLogin : "GitHub CLI"}
+                    subtitle={
+                      signedIn
+                        ? "GitHub CLI"
+                        : !status.data
+                          ? "Could not be read just now"
+                          : status.data.available === false
+                            ? "gh is not installed"
+                            : "Installed on this server"
+                    }
+                    trailing={
+                      <>
+                        {signedIn && cliCount !== undefined && (
+                          <span className="numeric text-hint text-muted-foreground">
+                            {plural(cliCount, "repository", "repositories")}
+                          </span>
+                        )}
+                        <Status
+                          tone={signedIn ? "running" : "unknown"}
+                          label={
+                            signedIn
+                              ? "Signed in"
+                              : !status.data
+                                ? "Unknown"
+                                : status.data.available === false
+                                  ? "Unavailable"
+                                  : "Signed out"
+                          }
+                        />
+                        {!signedIn && status.data && status.data.available !== false && (
+                          <Link
+                            href="/git"
+                            className="hit-area rounded-sm text-hint underline underline-offset-2 focus-ring"
+                          >
+                            Sign in
+                          </Link>
+                        )}
+                      </>
+                    }
+                  />
+                </>
+              )}
+            </RowList>
+          </>
+        )}
+        {/* Keep an optional App failure beside the account when the CLI can still list repositories. */}
+        {partial && (
+          <p className="pt-3 text-hint text-muted-foreground">
+            GitHub App data is unavailable. Refresh to try again.
+          </p>
+        )}
+      </PanelBody>
+    </Panel>
   )
 }
 
@@ -741,15 +791,33 @@ function RepoRow({
       verb={`Import ${repo.nameWithOwner}`}
       onSelect={onImport}
       busy={pending}
-      // The owner is the face beside the row, so in the title it steps back
-      // and the name — what tells forty rows apart — is the ink.
+      // A long organisation name must leave room for the part that
+      // distinguishes two repositories, even in the narrow desktop column.
       title={
-        <>
-          <span className="text-muted-foreground">{repo.owner}/</span>
-          {repo.name}
-        </>
+        <span className="flex">
+          <span className="max-w-1/3 truncate text-muted-foreground">{repo.owner}</span>
+          <span className="text-muted-foreground">/</span>
+          <span className="truncate">{repo.name}</span>
+        </span>
       }
-      description={repo.description}
+      description={
+        <span className="flex h-4 items-center gap-1.5">
+          {pending ? (
+            <span className="text-foreground">Importing…</span>
+          ) : (
+            <>
+              {repo.archived && <Tag>archived</Tag>}
+              {repo.fork && <Tag>fork</Tag>}
+              <BranchChip
+                branch={repo.defaultBranch || "main"}
+                title={repo.defaultBranch}
+                className="max-w-24 shrink py-0 sm:hidden"
+              />
+              {repo.description && <span className="min-w-0 truncate">{repo.description}</span>}
+            </>
+          )}
+        </span>
+      }
       leading={<ForgeFace login={repo.owner} provider="github" />}
       trailing={
         <>
@@ -759,34 +827,24 @@ function RepoRow({
               aria-label="Private repository"
             />
           )}
-          {repo.archived && <Tag>archived</Tag>}
-          {repo.fork && <Tag>fork</Tag>}
-          {/* The branch an import builds unless it is told otherwise, drawn as
-              the Git page draws one — the repository whose default is not
-              `main` is the one this saves a trip back for. */}
-          <BranchChip branch={repo.defaultBranch} className="hidden max-w-28 md:inline-flex" />
-          {/* On a phone the coloured mark is the language (§14) and the name
-              needs the width the word took — "acme/design-tok…" beside a full
-              TYPESCRIPT. A language with no mark keeps its word. */}
+          <BranchChip
+            branch={repo.defaultBranch || "main"}
+            title={repo.defaultBranch}
+            className="hidden max-w-28 sm:inline-flex"
+          />
+          {/* A known language keeps its mark when the list is narrow.
+              Unmarked languages keep their name, bounded like a branch. */}
           {repo.language && (
-            <Tag className="max-sm:[&_svg+span]:sr-only">
+            <Tag
+              title={repo.language}
+              className="max-w-28 @max-stack:max-w-16 @max-stack:[&_img+span]:sr-only"
+            >
               <LanguageMark language={repo.language} />
             </Tag>
           )}
-          {/* The last push is the reading that decides which of forty
-              repositories is the one, and it was on the wire and drawn
-              nowhere. While an import is in flight the same slot carries the
-              present participle (§13), so a press that takes a second says so
-              rather than sitting still — and nothing has to reserve a column
-              that is empty on every other row. */}
-          {(repo.pushedAt || pending) && (
-            <span
-              className={cn(
-                "numeric hidden w-20 shrink-0 text-right text-hint sm:inline",
-                pending ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {pending ? "Importing…" : relativeTime(repo.pushedAt)}
+          {repo.pushedAt && (
+            <span className="numeric hidden w-20 shrink-0 text-right text-hint text-muted-foreground sm:inline">
+              {relativeTime(repo.pushedAt)}
             </span>
           )}
         </>

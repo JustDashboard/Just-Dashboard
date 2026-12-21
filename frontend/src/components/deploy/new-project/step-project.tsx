@@ -1,9 +1,10 @@
 "use client"
 
 import { plural } from "@/lib/format"
-import { Fragment, useEffect, useRef } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import type {
   DeploymentBuildMethod,
+  DeploymentDetection,
   DeploymentDraftSource,
   DeploymentRecipe,
   GitHubBranch,
@@ -11,11 +12,12 @@ import type {
   RailpackProvider,
   WorkloadProfile,
 } from "@/lib/types"
-import { Disclosure, Field, FieldRow, FormFact, FormFacts, FormSection } from "@/components/form"
-import { OptionList, OptionRow } from "@/components/form"
+import { Disclosure, Field, FieldRow, FormSection, OptionList, OptionRow } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
-import { ProductGlyph, frameworkProduct } from "@/components/product-logo"
+import { ProductGlyph, buildMethodProduct, frameworkProduct } from "@/components/product-logo"
+import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { Check } from "@/components/icons"
 import { FileIcon } from "@/components/file-icon"
 import { CODE, ShellWords } from "@/components/code"
 import { cn } from "@/lib/utils"
@@ -38,7 +40,6 @@ import {
   buildMethodHint,
   frameworkLabel,
   humanize,
-  railpackProviderLabel,
 } from "@/components/deploy/vocabulary"
 import {
   DOTNET_VERSIONS,
@@ -109,6 +110,75 @@ function buildMethodPatch(method: DeploymentBuildMethod) {
     spaFallback: undefined,
     secrets: [],
   }
+}
+
+/** Picking a build replaces the previous choice and re-reads the source. */
+function DetectedBuilds({
+  detection,
+  busy,
+  onPick,
+}: {
+  detection: DeploymentDetection
+  busy: boolean
+  onPick: (id: string) => void
+}) {
+  // Detection disables the surrounding fieldset. Return to the radio after
+  // the new plan lands so the next arrow key still moves through the group.
+  const picked = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (busy || !picked.current) return
+    if (document.activeElement === document.body) picked.current.focus()
+    picked.current = null
+  }, [busy])
+
+  return (
+    <FormSection level={2} title="Choose what to build" className="wrap-anywhere">
+      {detection.selectionReason && <Notice title={detection.selectionReason} />}
+      <ChoiceGrid mode="single" columns={2} label="Detected candidates">
+        {detection.candidates.map((item) => {
+          const selected = item.id === detection.selectedId
+          const blocker = candidateBlocker(item)
+          const standing = candidateStanding(item)
+          const mark =
+            frameworkProduct(item.framework) ?? buildMethodProduct(item.buildMethod, item)
+          return (
+            <ChoiceCard
+              key={item.id}
+              className="h-full"
+              selected={selected}
+              disabled={busy}
+              onClickCapture={(event) => {
+                if (!selected && event.currentTarget === document.activeElement)
+                  picked.current = event.currentTarget
+              }}
+              onClick={() => {
+                if (!selected) onPick(item.id)
+              }}
+            >
+              <span className="flex w-full items-center gap-2">
+                {mark && <ProductGlyph id={mark} />}
+                <ChoiceCardTitle className="min-w-0 flex-1">{item.name}</ChoiceCardTitle>
+                {selected && <Check aria-hidden className="size-4 shrink-0 text-brand" />}
+              </span>
+              <ChoiceCardHint>
+                {item.framework && `${frameworkLabel(item.framework)} · `}
+                {humanize(item.buildMethod)} · {item.confidence} confidence
+                {item.root && item.root !== "." && (
+                  <code className="block font-mono text-foreground">{item.root}</code>
+                )}
+              </ChoiceCardHint>
+              {standing && <ChoiceCardHint>{standing}</ChoiceCardHint>}
+              {blocker && (
+                <ChoiceCardHint className="text-warning">
+                  Cannot build as detected — {blocker}
+                </ChoiceCardHint>
+              )}
+            </ChoiceCard>
+          )
+        })}
+      </ChoiceGrid>
+    </FormSection>
+  )
 }
 
 /**
@@ -219,8 +289,6 @@ export function StepProject({
         ]
       : []
 
-  const candidates = flow.detection?.candidates ?? []
-  const ambiguous = candidates.length > 1
   const requirements = flow.detection?.gitRequirements
   const candidateRoot = flow.candidate?.root ?? ""
   const submodules = submodulesForRoot(requirements, candidateRoot)
@@ -268,35 +336,43 @@ export function StepProject({
             <ShellWords command={command} />
           </Fragment>
         ))}
-        {buildPlaces.map((place) => ` · ${place}`)}
+        {buildCommands.length > 0 && buildPlaces.length > 0 && " · "}
+        {buildPlaces.join(" · ")}
       </>
     ) : (
       "Detected defaults"
     )
 
+  const tasks = configuration.build.releaseTasks?.length ?? 0
+  const secrets = configuration.build.secrets?.length ?? 0
   const extraFacts =
     [
-      (configuration.build.releaseTasks?.length ?? 0) > 0 &&
-        `${configuration.build.releaseTasks!.length} release tasks`,
-      (configuration.build.secrets?.length ?? 0) > 0 &&
-        `${configuration.build.secrets!.length} build secrets`,
+      tasks > 0 && plural(tasks, "release task"),
+      secrets > 0 && plural(secrets, "build secret"),
       configuration.build.targetPlatform,
-      configuration.build.noCache && "without the cache",
+      configuration.build.noCache && "No cache",
     ]
       .filter(Boolean)
-      .join(" · ") || "Platform, cache, release tasks, build secrets"
+      .join(" · ") || "Platform & cache"
   const frameworkMark = frameworkProduct(flow.candidate?.framework)
+  const evidence = flow.candidate?.evidence ?? []
+  const missingOutput =
+    flow.profile === "static" &&
+    configuration.build.method === "recipe" &&
+    !configuration.build.outputDirectory?.trim()
+  const needsBuild =
+    !flow.candidate ||
+    Boolean(flow.detection?.unavailable) ||
+    missingOutput ||
+    Boolean(errors.startCommand)
+  // Resolving a missing value must not close the fold on the first keystroke.
+  const [buildOpen, setBuildOpen] = useState(needsBuild)
 
   return (
     <>
       <FormSection
-        id={SECTION_IDS.source}
-        title="Source"
-        /* What detection made of it, at the section's edge rather than
-           floating beside the branch control — a tag annotates the thing it
-           sits at the end of (§4). Untinted: a framework is a fixed property,
-           and green is a reading of state (§3). Its own mark goes before the
-           word, the one the plan drawing's Build node carries. */
+        level={2}
+        title="Project"
         actions={
           flow.candidate?.framework && (
             <span className="inline-flex items-center gap-1.5">
@@ -306,15 +382,85 @@ export function StepProject({
           )
         }
       >
-        {/* The source's own name and mark are the first node of the plan
-            drawing, so neither is repeated here: this section is the controls
-            that change it. */}
+        <FieldRow className={profileOptions.length ? undefined : "sm:grid-cols-1"}>
+          <Field
+            label="Project name"
+            htmlFor="deployment-name"
+            info="This name appears in URLs, container labels and release history."
+            error={
+              nameInvalid
+                ? "Start with a letter or number. Use up to 64 letters, numbers, dots, dashes, or underscores."
+                : nameCollides
+                  ? "This project name is taken. Choose another."
+                  : undefined
+            }
+          >
+            <Input
+              id="deployment-name"
+              required
+              maxLength={64}
+              className="font-mono"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-invalid={nameInvalid || nameCollides}
+              value={flow.name}
+              onBlur={onNameTouched}
+              onChange={(event) => onFlowChange({ ...flow, name: event.target.value })}
+            />
+          </Field>
+          {profileOptions.length > 0 && (
+            <Field
+              label="Project type"
+              htmlFor="workload-type"
+              hint={
+                isImageSource
+                  ? "Choose Web application to check readiness before switching traffic."
+                  : undefined
+              }
+            >
+              <Select
+                value={flow.profile}
+                onValueChange={(value) => onChangeProfile(value as WorkloadProfile)}
+              >
+                <SelectTrigger id="workload-type" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {profileOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </FieldRow>
+      </FormSection>
+
+      <FormSection
+        level={2}
+        id={SECTION_IDS.source}
+        title="Source"
+        className="wrap-anywhere"
+        actions={
+          isGitSource ? (
+            <span className="min-w-0 font-mono text-hint text-muted-foreground">
+              {flow.sourceLabel}
+            </span>
+          ) : (
+            <Tag>{SOURCE_KIND_LABELS[flow.source.kind]}</Tag>
+          )
+        }
+      >
         {isGitSource && (
           <Field
             label="Branch"
             htmlFor="source-branch"
-            hint="The commit at its head is what this first release builds."
-            className="sm:max-w-xs"
+            info="The first release builds the latest commit on this branch."
+            className="sm:max-w-md"
           >
             {flow.githubRepo ? (
               <Select value={branch} onValueChange={onChangeBranch}>
@@ -339,6 +485,9 @@ export function StepProject({
                 value={branch}
                 disabled={branchBusy}
                 className="font-mono"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 onChange={(event) => onEditBranch(event.target.value)}
                 onBlur={(event) => onChangeBranch(event.target.value)}
                 onKeyDown={(event) => {
@@ -350,17 +499,7 @@ export function StepProject({
             )}
           </Field>
         )}
-        {!isGitSource && (
-          /* Data rather than a caption (§5): a non-git source has no control
-             on this screen — changing it is the way out at the foot — so what
-             the section holds is what the source *is*. */
-          <FormFacts>
-            <FormFact label="From" mono>
-              {flow.sourceLabel}
-            </FormFact>
-            <FormFact label="Kind">{SOURCE_KIND_LABELS[flow.source.kind]}</FormFact>
-          </FormFacts>
-        )}
+        {!isGitSource && <p className="font-mono text-body">{flow.sourceLabel}</p>}
         {/* Submodules and LFS objects are part of what gets built, so they
             are switched here, beside the branch, rather than only on the
             source picker the reader has already left. Detection turns them on
@@ -369,15 +508,15 @@ export function StepProject({
           <OptionList>
             {requirements.submodules && (
               <OptionRow
-                title="Clone the submodules listed in .gitmodules"
+                title="Clone Git submodules"
                 hint={
                   submodules.length
                     ? `${submodules.map((submodule) => submodule.path).join(", ")}${
                         submodules.some((submodule) => !submodule.sameSource)
-                          ? " — one is on another host; the source's credential must reach it"
+                          ? " — the source credential needs access to another host"
                           : ""
                       }`
-                    : "None of them is inside the directory this project builds."
+                    : "No submodules in the build directory."
                 }
                 checked={Boolean(flow.source.includeSubmodules)}
                 disabled={branchBusy}
@@ -386,15 +525,13 @@ export function StepProject({
             )}
             {requirements.lfs && (
               <OptionRow
-                title="Download Git LFS objects, not their pointer files"
+                title="Download Git LFS objects"
                 hint={
                   lfsFiles === undefined
-                    ? `The repository keeps ${requirements.lfsFiles} files in LFS, more than detection lists; some may be under the build root. The server needs git-lfs installed.`
+                    ? `${plural(requirements.lfsFiles ?? 0, "file")} in LFS. Some may be in the build directory. Requires git-lfs on the server.`
                     : lfsFiles > 0
-                      ? `${plural(lfsFiles, "file")} under the build root ${
-                          lfsFiles === 1 ? "is" : "are"
-                        } stored in LFS. The server needs git-lfs installed.`
-                      : "No file under the build root is stored in LFS."
+                      ? `${plural(lfsFiles, "file")} in the build directory. Requires git-lfs on the server.`
+                      : "No LFS files in the build directory."
                 }
                 checked={Boolean(flow.source.includeLfs)}
                 disabled={branchBusy}
@@ -434,7 +571,7 @@ export function StepProject({
             a registry manifest — and a source carrying one of these is a
             source that lands the reader on this step. */}
         {(flow.candidate?.needsDecision?.length ?? 0) > 0 && (
-          <Notice title="Detection could not answer everything">
+          <Notice title="Settings to review">
             <ul className="list-disc space-y-1 pl-4">
               {flow.candidate!.needsDecision.map((decision) => (
                 <li key={decision}>{humanize(decision)}</li>
@@ -447,10 +584,7 @@ export function StepProject({
             source, and a plan built from it cannot build. */}
         {composeSourceForCandidate(flow.source, flow.candidate) && (
           <Notice tone="warning" title="This Compose file has not been analysed">
-            <p>
-              Its services, images and builds are read when the repository is deployed as a Compose
-              stack.
-            </p>
+            <p>Switch to Compose to inspect its services, images and builds.</p>
             <Button
               type="button"
               size="sm"
@@ -464,7 +598,7 @@ export function StepProject({
           </Notice>
         )}
         {processes.length > 0 && (
-          <Disclosure quiet summary={`Other processes this source runs · ${processes.length}`}>
+          <Disclosure quiet summary={`Other processes · ${processes.length}`}>
             <ul className="space-y-1.5 text-hint">
               {processes.map((process) => (
                 <li key={`${process.kind}-${process.name}`}>
@@ -481,8 +615,7 @@ export function StepProject({
               ))}
             </ul>
             <p className="pt-2 text-hint">
-              A project runs one process. Each of these needs a project of its own from this
-              repository, with its command as the start command.
+              Create a project for each process and use its command as the start command.
             </p>
           </Disclosure>
         )}
@@ -500,19 +633,14 @@ export function StepProject({
         {/* The files behind every default above, so a proposal can be
             checked rather than taken on trust: which lockfile matched, which
             script starts the server. */}
-        {(flow.candidate?.evidence?.length ?? 0) > 0 && (
-          <Disclosure
-            quiet
-            summary={`What detection read · ${flow.candidate!.evidence.length} ${
-              flow.candidate!.evidence.length === 1 ? "file" : "files"
-            }`}
-          >
+        {evidence.length > 0 && (
+          <Disclosure quiet summary={`Files inspected · ${evidence.length}`}>
             {/* Each file drawn as what it is — npm's for a package.json, Bun's
                 for its lockfile, Docker's for a Dockerfile — so the evidence
                 behind a default is found by its mark rather than by reading a
                 column of paths. */}
-            <ul aria-label="What detection read" className="min-w-0 space-y-1.5">
-              {flow.candidate!.evidence.map((item, index) => (
+            <ul aria-label="Files inspected" className="min-w-0 space-y-1.5">
+              {evidence.map((item, index) => (
                 <li key={`${item.path}-${index}`} className="flex min-w-0 items-start gap-2.5">
                   <FileIcon
                     entry={{
@@ -535,7 +663,7 @@ export function StepProject({
           <div className="space-y-2 pt-1">
             <div className="flex flex-wrap gap-1.5">
               {flow.detection.compose.services.map((service) => (
-                <Tag key={service.name} mono>
+                <Tag key={service.name} mono className="max-w-full whitespace-normal">
                   {service.name}
                 </Tag>
               ))}
@@ -544,7 +672,8 @@ export function StepProject({
               <Field
                 label="Primary service"
                 htmlFor="compose-primary-service"
-                hint="Readiness and the release's container follow it. Detection picks one that builds or publishes a port, never a database."
+                hint="This service determines readiness and the release container."
+                info="The default service builds an image or publishes a port. Databases are excluded from automatic selection."
               >
                 <Select
                   value={
@@ -578,7 +707,7 @@ export function StepProject({
               </Notice>
             ))}
             <Disclosure quiet summary="Effective Compose plan">
-              <Well className="max-h-72 text-hint whitespace-pre-wrap">
+              <Well className="text-hint whitespace-pre-wrap sm:max-h-72">
                 {flow.detection.compose.preview}
               </Well>
             </Disclosure>
@@ -586,117 +715,20 @@ export function StepProject({
         )}
       </FormSection>
 
-      {ambiguous && (
-        <FormSection title="Choose the detected candidate">
-          {/* Why the list is here is what the reader needs before picking,
-              so it is a notice over the rows, not a line under the title. */}
-          <Notice
-            title={
-              flow.detection?.selectionReason ??
-              (flow.detection?.selectedId
-                ? "Ranked, with the application first. Pick another if the checked one is not it."
-                : "Multiple equally strong roots or build methods were found.")
-            }
-          />
-          <OptionList role="group" aria-label="Detected candidates">
-            {candidates.map((item) => {
-              // What stops a candidate building is the reason to pick another
-              // one, so it is said in the row instead of after Deploy.
-              const blocker = candidateBlocker(item)
-              return (
-                <OptionRow
-                  key={item.id}
-                  title={item.name}
-                  tone={blocker ? "warning" : "default"}
-                  hint={[
-                    `${humanize(item.confidence)} confidence · ${
-                      item.framework ? `${item.framework} via ` : ""
-                    }${humanize(item.buildMethod)}${
-                      item.root && item.root !== "." ? ` in ${item.root}` : ""
-                    }`,
-                    candidateStanding(item),
-                    blocker && `cannot build as detected: ${blocker}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  checked={item.id === flow.detection?.selectedId}
-                  onCheckedChange={(checked) => checked && onPickCandidate(item.id)}
-                  disabled={busy === "detect"}
-                />
-              )
-            })}
-          </OptionList>
-        </FormSection>
+      {flow.detection && flow.detection.candidates?.length > 1 && (
+        <DetectedBuilds
+          detection={flow.detection}
+          busy={busy === "detect"}
+          onPick={onPickCandidate}
+        />
       )}
-
-      <FormSection title="Project">
-        <FieldRow columns={2}>
-          <Field
-            label="Project name"
-            htmlFor="deployment-name"
-            hint="Used in URLs, container labels and release history."
-            error={
-              nameInvalid
-                ? "Start with a letter or number. Use up to 64 letters, numbers, dots, dashes, or underscores."
-                : nameCollides
-                  ? "A project already has this name. Choose another before deploying."
-                  : undefined
-            }
-          >
-            <Input
-              id="deployment-name"
-              required
-              maxLength={64}
-              autoComplete="off"
-              aria-invalid={nameInvalid || nameCollides}
-              value={flow.name}
-              onBlur={onNameTouched}
-              onChange={(event) => onFlowChange({ ...flow, name: event.target.value })}
-            />
-          </Field>
-          {profileOptions.length > 0 && (
-            <Field
-              label="Project type"
-              htmlFor="workload-type"
-              hint={
-                isImageSource
-                  ? "Calling an image a web application is what earns it a health gate and a release with no downtime."
-                  : undefined
-              }
-            >
-              <Select
-                value={flow.profile}
-                onValueChange={(value) => onChangeProfile(value as WorkloadProfile)}
-              >
-                <SelectTrigger id="workload-type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {profileOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          )}
-        </FieldRow>
-      </FormSection>
 
       {isGitSource && (
         <Disclosure
           id={SECTION_IDS.build}
-          open={
-            !flow.candidate ||
-            Boolean(flow.detection?.unavailable) ||
-            (flow.profile === "static" &&
-              configuration.build.method === "recipe" &&
-              !configuration.build.outputDirectory)
-          }
+          open={needsBuild || buildOpen}
+          onOpenChange={setBuildOpen}
           facts={buildFacts}
-          // No framework in the head: the Source section's tag and the plan's
-          // Build node already name it, and this made it four times on screen.
           summary="Build & output settings"
         >
           {/* Three groups, not one auto-flowing grid. With every field in one
@@ -706,7 +738,12 @@ export function StepProject({
               fold reads as a different form on two repositories. Grouped, the
               reader gets the pipeline in the order it runs: what builds it,
               what it runs, where the files are. */}
-          <div className="space-y-5">
+          <div
+            className="space-y-5 wrap-anywhere"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          >
             <FieldRow columns={2}>
               <Field
                 label="Build method"
@@ -733,15 +770,7 @@ export function StepProject({
                 </Select>
               </Field>
               {configuration.build.method === "railpack" && (
-                <Field
-                  label="Railpack provider"
-                  htmlFor="railpack-provider"
-                  hint={
-                    flow.candidate?.railpackProvider
-                      ? `Leave on Railpack's detection, which reads this directory as ${railpackProviderLabel(flow.candidate.railpackProvider)}.`
-                      : "Leave on Railpack's detection unless it picks the wrong language."
-                  }
-                >
+                <Field label="Railpack provider" htmlFor="railpack-provider">
                   <Select
                     value={configuration.build.railpackProvider ?? "detect"}
                     onValueChange={(value) =>
@@ -769,7 +798,7 @@ export function StepProject({
                 <Field
                   label="Railpack configuration"
                   htmlFor="railpack-config"
-                  hint="Leave empty to read railpack.json when the repository has one."
+                  hint="Defaults to railpack.json if present."
                   error={errors.railpackConfig}
                 >
                   <Input
@@ -844,8 +873,8 @@ export function StepProject({
                       packageManagerReading(flow.candidate, configuration.build.packageManager) ??
                       ((flow.candidate?.packageManagers?.length ?? 0) > 1 &&
                       !flow.candidate?.packageManager
-                        ? `This repository has lockfiles for ${flow.candidate?.packageManagers?.join(" and ")}. Choose the one it uses.`
-                        : "Leave on the lockfile unless the repository has more than one.")
+                        ? `Multiple lockfiles. Choose ${flow.candidate?.packageManagers?.join(" or ")}.`
+                        : undefined)
                     }
                   >
                     <Select
@@ -900,7 +929,7 @@ export function StepProject({
                   htmlFor="go-package"
                   hint={
                     (flow.candidate?.goMainPackages?.length ?? 0) > 1
-                      ? `This module has several commands: ${goMainPackageList(flow.candidate)}. Choose the one to build.`
+                      ? `Choose a command to build from ${goMainPackageList(flow.candidate)}.`
                       : "Leave empty to build the module's only command."
                   }
                 >
@@ -925,8 +954,8 @@ export function StepProject({
                     htmlFor="cargo-bin"
                     hint={
                       flow.candidate?.rust?.binary
-                        ? `This crate builds ${flow.candidate.rust.binaries?.join(", ")}; ${flow.candidate.rust.binary} is served unless you choose another.`
-                        : `This crate builds ${flow.candidate?.rust?.binaries?.join(", ")}. Choose the one to serve.`
+                        ? `Defaults to ${flow.candidate.rust.binary}. Available binaries include ${flow.candidate.rust.binaries?.join(", ")}.`
+                        : `Choose a binary to serve from ${flow.candidate?.rust?.binaries?.join(", ")}.`
                     }
                   >
                     <Input
@@ -944,7 +973,7 @@ export function StepProject({
                 <Field
                   label="Go version"
                   htmlFor="go-version"
-                  hint="Leave empty to use .go-version or go.mod."
+                  info="Leave empty to use .go-version or go.mod."
                 >
                   <Input
                     id="go-version"
@@ -962,10 +991,10 @@ export function StepProject({
                     label="Node version"
                     htmlFor="node-version"
                     hint={
-                      flow.candidate?.nodeVersion
-                        ? `Leave empty to build on Node ${flow.candidate.nodeVersion}.`
-                        : "Leave empty to use .nvmrc, .node-version or engines.node."
+                      flow.candidate?.nodeVersion &&
+                      `Defaults to Node ${flow.candidate.nodeVersion}.`
                     }
+                    info="Leave empty to use .nvmrc, .node-version or engines.node."
                     error={errors.nodeVersion}
                   >
                     <Input
@@ -983,7 +1012,7 @@ export function StepProject({
                   <Field
                     label="Python version"
                     htmlFor="python-version"
-                    hint="Leave empty to use .python-version, runtime.txt, .tool-versions, Pipfile or pyproject.toml."
+                    info="Leave empty to use .python-version, runtime.txt, .tool-versions, Pipfile or pyproject.toml."
                     error={errors.pythonVersion}
                   >
                     <Input
@@ -998,10 +1027,8 @@ export function StepProject({
                 <Field
                   label="Java version"
                   htmlFor="java-version"
-                  hint={
-                    javaVersionReading(flow.candidate) ??
-                    "Leave on the build files to use what pom.xml, the Gradle scripts or a version file declare."
-                  }
+                  hint={javaVersionReading(flow.candidate)}
+                  info="The default comes from pom.xml, Gradle or a version file."
                   error={errors.javaVersion}
                 >
                   <Select
@@ -1029,10 +1056,8 @@ export function StepProject({
                   <Field
                     label=".NET version"
                     htmlFor="dotnet-version"
-                    hint={
-                      dotnetVersionReading(flow.candidate) ??
-                      "Leave on the project to use its target framework and global.json."
-                    }
+                    hint={dotnetVersionReading(flow.candidate)}
+                    info="The default comes from the target framework and global.json."
                     error={errors.dotnetVersion}
                   >
                     <Select
@@ -1096,7 +1121,7 @@ export function StepProject({
                   htmlFor="build-command"
                   hint={
                     configuration.build.method === "railpack"
-                      ? "Leave empty for the one Railpack's plan runs."
+                      ? "Defaults to the Railpack build plan."
                       : undefined
                   }
                 >
@@ -1111,7 +1136,7 @@ export function StepProject({
                 <Field
                   label="Start command"
                   htmlFor="start-command"
-                  hint="Leave empty and set an output directory to serve static files instead."
+                  error={missingOutput ? undefined : errors.startCommand}
                 >
                   <Input
                     id="start-command"
@@ -1125,7 +1150,11 @@ export function StepProject({
             )}
 
             <FieldRow columns={2}>
-              <Field label="Root directory" htmlFor="root-directory" hint="For a monorepo.">
+              <Field
+                label="Root directory"
+                htmlFor="root-directory"
+                info="Set this to build a subdirectory of the repository."
+              >
                 <Input
                   id="root-directory"
                   value={configuration.build.rootDirectory ?? ""}
@@ -1137,7 +1166,14 @@ export function StepProject({
               <Field
                 label="Output directory"
                 htmlFor="output-directory"
-                hint="Set only for a site with no server process."
+                hint={
+                  configuration.build.method === "recipe"
+                    ? "For static sites, leave the start command empty."
+                    : "Set only for a site with no server process."
+                }
+                error={
+                  missingOutput ? "Set the directory to serve, such as dist or out." : undefined
+                }
               >
                 <Input
                   id="output-directory"

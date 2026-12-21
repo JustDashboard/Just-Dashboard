@@ -8,16 +8,20 @@
  */
 export function EngineSteps({
   way,
+  showAddress = false,
 }: {
   /** Whether the server is to be started here or is one that already runs. */
   way: "start" | "connect"
+  showAddress?: boolean
 }) {
   const steps =
     way === "start"
       ? [
-          ["Pick an engine", "Its settings open here."],
-          ["Started on this server", "Nothing is started until you create it."],
-          ["Connected once it answers", "It opens on the database's home."],
+          ["Choose an engine", "Review its version, account and limits here."],
+          ["Create the database", "Docker starts it on this server with local access by default."],
+          showAddress
+            ? ["Copy the connection string", "It appears here after the database answers."]
+            : ["Open the database", "Its home opens automatically once it answers."],
         ]
       : [
           ["Pick an engine", "Its address opens here."],

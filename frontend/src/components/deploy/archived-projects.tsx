@@ -19,6 +19,7 @@ import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { VerbMenu } from "@/components/verbs"
@@ -57,8 +58,9 @@ export function ArchivedProjects() {
     (signal) => get<ArchivedDeployment[]>("/deploy/", { view: "archived" }, signal),
     10000,
   )
+  const term = query.trim().toLowerCase()
   const projects = (result.data ?? []).filter((project) =>
-    project.name.toLowerCase().includes(query.trim().toLowerCase()),
+    project.name.toLowerCase().includes(term),
   )
 
   // Unarchiving hands the name back to the pool it was reserved from, so the
@@ -138,32 +140,51 @@ export function ArchivedProjects() {
     <Page rise>
       <PageContext back={BACK} title="Archived" />
       <Panel plain>
-        <PanelToolbar>
-          <SearchInput
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search archive"
-            aria-label="Search archive"
+        {result.data && (
+          <Stale
+            form="strip"
+            subject="archived projects"
+            error={result.error}
+            onRetry={result.refresh}
           />
-          {result.data && (
-            <span className="numeric ml-auto text-hint text-muted-foreground">
-              {plural(result.data.length, "project")}
-            </span>
-          )}
-        </PanelToolbar>
+        )}
+        {result.data?.length !== 0 && (
+          <PanelToolbar>
+            <SearchInput
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search archive"
+              aria-label="Search archive"
+              clearable
+            />
+            {result.data && (
+              <span role="status" className="numeric ml-auto text-hint text-muted-foreground">
+                {term && `${projects.length} of `}
+                {plural(result.data.length, "project")}
+              </span>
+            )}
+          </PanelToolbar>
+        )}
         <PanelBody flush className="pt-3">
-          {result.error ? (
-            <ErrorState error={result.error} onRetry={result.refresh} />
-          ) : result.loading && !result.data ? (
+          {result.error && !result.data ? (
+            <ErrorState what="archived projects" error={result.error} onRetry={result.refresh} />
+          ) : !result.data ? (
             <ArchivedRows />
+          ) : result.data.length === 0 ? (
+            <EmptyState
+              icon={Archive}
+              title="No archived deployments"
+              description="Archived deployments keep their history here."
+            />
           ) : projects.length === 0 ? (
             <EmptyState
-              icon={query ? MagnifyingGlass : Archive}
-              title={query ? "No matching deployments" : "No archived deployments"}
-              description={
-                query
-                  ? "Try a different name."
-                  : "Archived deployments appear here with their saved history."
+              icon={MagnifyingGlass}
+              title="No matching deployments"
+              className="border-0 py-6"
+              action={
+                <Button size="sm" variant="outline" onClick={() => setQuery("")}>
+                  Clear search
+                </Button>
               }
             />
           ) : (
@@ -194,10 +215,9 @@ export function ArchivedProjects() {
                           </span>
                         </span>
                       ) : (
-                        <>
-                          Archived {relativeTime(project.archivedAt)} · created{" "}
-                          {calendarDate(project.createdAt)}
-                        </>
+                        <span title={`Created ${calendarDate(project.createdAt)}`}>
+                          Archived {relativeTime(project.archivedAt)}
+                        </span>
                       )
                     }
                     trailing={
@@ -231,7 +251,7 @@ const BACK = { href: "/deploy", label: "Deployments" }
 
 /** Three rows in the archive's shape, before its first answer. */
 function ArchivedRows() {
-  return <ChoiceListSkeleton rows={3} lines={2} />
+  return <ChoiceListSkeleton rows={3} lines={2} band={1} />
 }
 
 /**

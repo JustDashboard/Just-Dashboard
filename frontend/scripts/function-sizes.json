@@ -14,9 +14,6 @@
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 653
     },
-    "src/components/database/connect/start.tsx": {
-      "DatabaseCreation": 618
-    },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 720
     },
@@ -42,16 +39,10 @@
       "TableView": 662
     },
     "src/components/deploy/new-project/configure.tsx": {
-      "Configure": 911
-    },
-    "src/components/deploy/new-project/source-git.tsx": {
-      "SourceGit": 586
-    },
-    "src/components/deploy/new-project/source-template.tsx": {
-      "SourceTemplate": 533
+      "Configure": 893
     },
     "src/components/deploy/new-project/step-project.tsx": {
-      "StepProject": 1045
+      "StepProject": 1011
     },
     "src/components/deploy/project-deployments.tsx": {
       "ProjectDeployments": 523

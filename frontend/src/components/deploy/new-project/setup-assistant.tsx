@@ -142,16 +142,13 @@ export function SetupAssistantOffer({ onClick }: { onClick: () => void }) {
       type="button"
       data-slot="setup-assistant-offer"
       onClick={onClick}
-      className="mb-4 flex w-full min-w-0 items-center gap-3 rounded-xl border border-rule-brand bg-wash-brand p-3 text-left focus-ring transition-colors hover:border-brand"
+      className="mb-3 flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
     >
       <AssistantMark product={assistantProduct(view)} size="sm" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5 text-body font-medium">
           <Sparkles aria-hidden className="size-3.5 text-signal" />
           Let the assistant set this up
-        </span>
-        <span className="block text-hint leading-relaxed text-muted-foreground">
-          It chooses the settings. You just press Deploy.
         </span>
       </span>
     </button>

@@ -145,6 +145,7 @@ export function planGroups({
   variableCount,
   checking,
   findings,
+  acknowledged = [],
   automatic,
 }: {
   flow: ConfigureFlow
@@ -155,6 +156,7 @@ export function planGroups({
   checking: boolean
   /** Preflight's answer for the plan as it stands, when there is one. */
   findings?: DeploymentPreflightFinding[]
+  acknowledged?: string[]
   /** Whether a push deploys, for a source that watches a branch. */
   automatic?: boolean
 }): PlanGroup[] {
@@ -379,28 +381,34 @@ export function planGroups({
   const blocked =
     findings?.filter((finding) => finding.severity === "blocked" || finding.severity === "decision")
       .length ?? 0
-  const warned = findings?.filter((finding) => finding.severity === "warning").length ?? 0
+  const warnings = findings?.filter((finding) => finding.severity === "warning") ?? []
+  const outstanding = warnings.filter((finding) => !acknowledged.includes(finding.code)).length
+  const unavailable = findings?.filter((finding) => finding.severity === "unavailable").length ?? 0
   const preflightRow: PlanRow = {
     key: "preflight",
     verb: "Review the checks",
     step: "review",
-    label: "Checked against this server",
+    label: "Server checks",
     glyph: "preflight",
     reading: checking
-      ? "Asking this server about the plan…"
+      ? "Checking…"
       : !findings
         ? "Asked when you reach Review"
         : blocked > 0
           ? `${blocked} to fix before it deploys`
-          : warned > 0
-            ? `${warned} to acknowledge · ${passed} passed`
-            : `${passed} ${passed === 1 ? "check" : "checks"} passed`,
+          : outstanding > 0
+            ? `${outstanding} to acknowledge · ${passed} passed`
+            : unavailable > 0
+              ? `${unavailable} unavailable · ${passed} passed`
+              : warnings.length > 0
+                ? `${warnings.length} acknowledged · ${passed} passed`
+                : `${passed} ${passed === 1 ? "check" : "checks"} passed`,
     tone:
       !findings || checking
         ? "default"
         : blocked > 0
           ? "danger"
-          : warned > 0
+          : outstanding > 0 || unavailable > 0
             ? "warning"
             : "passed",
   }

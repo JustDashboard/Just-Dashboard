@@ -91,6 +91,19 @@ function asError(error: unknown) {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+export type CreatedProject = {
+  draftId: string
+  projectId: number
+  operation: "save" | "deploy"
+}
+
+function showPendingWarning() {
+  const pending = document.querySelector<HTMLElement>(
+    '#deployment-warning-acknowledgements [role="checkbox"][aria-checked="false"]',
+  )
+  scrollIntoViewRespectingMotion(pending, { block: "center", focus: true })
+}
+
 /**
  * The configure half of `/deploy/new`, for every source from a picked
  * repository to a reviewed template — and, since this pass, four screens
@@ -114,6 +127,8 @@ function asError(error: unknown) {
  */
 export function Configure({
   flow,
+  created,
+  onCreated,
   onFlowChange,
   onChangeSource,
   initialAdvanced,
@@ -123,6 +138,8 @@ export function Configure({
   onAssistChange,
 }: {
   flow: ConfigureFlow
+  created?: CreatedProject
+  onCreated: (project: CreatedProject) => void
   // Accepts the functional updater form too: the two calls in `submit` below
   // run after an `await`, and merging onto the closed-over `flow` there would
   // revert anything the operator typed while the request was in flight.
@@ -316,10 +333,6 @@ export function Configure({
     "deploy.new.configure.gitPolicy",
     { automatic: true, watchInclude: [], watchExclude: [], commitStatuses: true },
   )
-  const [created, setCreated] = useState<{
-    projectId: number
-    environmentId: number
-  }>()
   // A stack's preset is a template that names its stack, and the outcome
   // points at the stack's page. Read from the definition rather than carried
   // on the flow, so a setup resumed from its draft knows it too.
@@ -451,7 +464,7 @@ export function Configure({
     })
   }
 
-  const current: ConfigureStepKey = created ? "done" : step === "done" ? "review" : step
+  const current = step
   const [opening, setOpening] = useState<{ section: PlanSection } | null>(null)
 
   /** The head of the screen, so a step change starts where the question is. */
@@ -503,7 +516,7 @@ export function Configure({
         const element = document.getElementById(fold)
         if (element instanceof HTMLDetailsElement) element.open = true
       }
-      scrollIntoViewRespectingMotion(document.getElementById(SECTION_IDS[section]))
+      scrollIntoViewRespectingMotion(document.getElementById(SECTION_IDS[section]), { focus: true })
     })
   }, [opening, current])
 
@@ -674,9 +687,19 @@ export function Configure({
 
       const blockers = blockingFindings(checkedDraft.preflight.findings)
       const warnings = warningFindings(checkedDraft.preflight.findings)
-      if (blockers.length) return
+      if (blockers.length) {
+        requestAnimationFrame(() =>
+          scrollIntoViewRespectingMotion(document.getElementById("deployment-verdict"), {
+            focus: true,
+          }),
+        )
+        return
+      }
       const outstanding = warnings.filter((finding) => !acknowledged.includes(finding.code))
-      if (outstanding.length) return
+      if (outstanding.length) {
+        requestAnimationFrame(showPendingWarning)
+        return
+      }
 
       const commit = await commitDraft(
         checkedDraft.draft,
@@ -685,7 +708,8 @@ export function Configure({
         isGitSource ? gitPolicy : undefined,
       )
       onStepChange("done")
-      setCreated({ projectId: commit.projectId, environmentId: commit.environmentId })
+      onCreated({ draftId, projectId: commit.projectId, operation })
+      toTop()
       // What waited to be asked of the draft is the new deployment's now.
       assistant.committed(commit)
 
@@ -782,6 +806,7 @@ export function Configure({
     variableCount,
     checking: busy === "check",
     findings: preflight?.findings,
+    acknowledged,
     automatic: isGitSource ? gitPolicy.automatic : undefined,
   })
   const openRow = (row: PlanRow) => (row.section ? openSection(row.section) : goto(row.step))
@@ -796,62 +821,26 @@ export function Configure({
       data-slot="plan-rail-column"
       className="min-w-0 xl:col-start-1 xl:row-start-1 xl:min-h-0 xl:overflow-y-auto"
     >
-      {!created && <SetupAssistantOffer onClick={() => onAssistChange(true)} />}
+      <SetupAssistantOffer onClick={() => onAssistChange(true)} />
       <PlanRail flow={flow} groups={groups} current={current} onOpen={openRow} />
     </aside>
   )
 
-  if (created)
+  if (created) {
     return (
-      <div className={LAYOUT}>
-        {/* The outcome lands on the same focused surface the plan was decided
-            on (§17), not on a framed `Panel` borrowed from the reading
-            register — the sequence ends where it was being worked. Its name
-            is the page's `h1`, which is where the question was: a panel
-            header repeating it would be the same sentence twice. */}
-        <FlowPanel className="min-w-0 xl:col-start-2 xl:row-start-1 xl:self-start">
-          <FlowPanelBody className="space-y-4">
-            {failure ? (
-              <ErrorState error={failure} />
-            ) : (
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background">
-                  <Check aria-hidden className="size-5 text-success" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-title font-semibold tracking-tight">{flow.name}</p>
-                  <TextShimmer className="text-body">Starting the first release…</TextShimmer>
-                </div>
-              </div>
-            )}
-            <p className="text-body text-muted-foreground">
-              {stackOf
-                ? "Your stack is saved. Once its first release is live the dashboard sets the applications up and connects them; the stack's page says how far that is and what is left for you."
-                : "Your project, configuration and environment are saved. Open the deployment to check its run history and continue."}
-            </p>
-          </FlowPanelBody>
-          {/* A stack's next page is the one that says how its setup is going;
-              its run history is the quieter way on. */}
-          <FlowActions
-            secondary={
-              stackOf && (
-                <Button variant="ghost" asChild>
-                  <Link href={`/deploy/${created.projectId}/deployments`}>Open deployment</Link>
-                </Button>
-              )
-            }
-          >
-            <Button asChild>
-              <Link href={`/deploy/${created.projectId}/${stackOf ? "stack" : "deployments"}`}>
-                {stackOf ? "Open the stack" : "Open deployment"}
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </FlowActions>
-        </FlowPanel>
-        {rail}
-      </div>
+      <ProjectOutcome
+        created={created}
+        name={flow.name}
+        stack={Boolean(stackOf)}
+        failure={failure}
+      />
     )
+  }
+
+  const finish = (operation: "save" | "deploy") => {
+    if (!blockers.length && outstanding.length) return showPendingWarning()
+    void submit(operation)
+  }
 
   return (
     /* The plan on the left and the step's fields beside it, the run page's
@@ -882,7 +871,7 @@ export function Configure({
             key={current}
             className="animate-rise space-y-6 xl:min-h-0 xl:overflow-y-auto"
           >
-            {failure && <ErrorState error={failure} />}
+            {failure && <StepError error={failure} />}
             {assistant.deferred && (
               <FormNote>
                 The assistant is working on this draft. Your change is read once it has finished.
@@ -960,10 +949,15 @@ export function Configure({
               step behind it, so the way back out of the sequence is the way
               back to the chooser — one control, not two words for it. */}
           <FlowActions
+            className="max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
             note={
-              !last
-                ? undefined
-                : "Deploy saves the plan, applies the environment, and starts the release."
+              last && (
+                <>
+                  Deploy starts the first release of{" "}
+                  <strong className="font-medium wrap-anywhere text-foreground">{flow.name}</strong>
+                  .
+                </>
+              )
             }
             secondary={
               <>
@@ -978,7 +972,7 @@ export function Configure({
                 {last && (
                   <Button
                     variant="ghost"
-                    onClick={() => void submit("save")}
+                    onClick={() => finish("save")}
                     pending={busy === "save"}
                     disabled={Boolean(busy) || assistant.working}
                   >
@@ -990,7 +984,8 @@ export function Configure({
           >
             {last ? (
               <Button
-                onClick={() => void submit("deploy")}
+                className="max-sm:order-first max-sm:w-full"
+                onClick={() => finish("deploy")}
                 pending={busy === "deploy"}
                 disabled={Boolean(busy) || assistant.working}
               >
@@ -998,11 +993,11 @@ export function Configure({
                 {blockers.length
                   ? "Re-check and deploy"
                   : outstanding.length
-                    ? "Acknowledge, then deploy"
+                    ? "Review warnings"
                     : "Deploy"}
               </Button>
             ) : (
-              <Button onClick={advance} disabled={Boolean(busy)}>
+              <Button className="max-sm:flex-1" onClick={advance} disabled={Boolean(busy)}>
                 <ArrowRight className="size-4" />
                 Continue
               </Button>
@@ -1021,5 +1016,76 @@ export function Configure({
         />
       )}
     </div>
+  )
+}
+
+// Errors land above the fields, often out of view of the command that raised them.
+function StepError({ error }: { error: Error }) {
+  const target = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    scrollIntoViewRespectingMotion(target.current, { block: "nearest", focus: true })
+  }, [error])
+  return (
+    <div ref={target} tabIndex={-1} className="rounded-lg focus-ring">
+      <ErrorState error={error} />
+    </div>
+  )
+}
+
+// Commit and starting a run are separate requests. Once committed there is
+// no editable draft, even when we could not confirm that the run started.
+function ProjectOutcome({
+  created,
+  name,
+  stack,
+  failure,
+}: {
+  created: CreatedProject
+  name: string
+  stack: boolean
+  failure?: Error
+}) {
+  const project = `/deploy/${created.projectId}`
+  const savedOnly = created.operation === "save"
+  return (
+    <FlowPanel className="w-full max-w-3xl xl:max-h-full xl:min-h-0 xl:self-start">
+      <FlowPanelBody className="space-y-4 xl:min-h-0 xl:overflow-y-auto">
+        <div className="flex min-w-0 items-center gap-2">
+          <Check aria-hidden className="size-5 shrink-0 text-success" />
+          <p className="text-title font-semibold tracking-tight wrap-anywhere">{name}</p>
+        </div>
+        {failure ? (
+          <>
+            <ErrorState error={failure} />
+            <p className="text-body text-muted-foreground">
+              The {stack ? "stack" : "project"} is saved. Check the run history before starting
+              another release.
+            </p>
+          </>
+        ) : (
+          <TextShimmer className="text-body">
+            {savedOnly ? "Opening project…" : "Starting the first release…"}
+          </TextShimmer>
+        )}
+      </FlowPanelBody>
+      <FlowActions
+        className="max-sm:[&>div]:w-full"
+        secondary={
+          stack &&
+          !savedOnly && (
+            <Button variant="ghost" asChild>
+              <Link href={`${project}/stack`}>Open the stack</Link>
+            </Button>
+          )
+        }
+      >
+        <Button className="max-sm:w-full" asChild>
+          <Link href={savedOnly ? project : `${project}/deployments`}>
+            {savedOnly ? "Open project" : "Open deployment"}
+            <ArrowRight className="size-4" />
+          </Link>
+        </Button>
+      </FlowActions>
+    </FlowPanel>
   )
 }

@@ -26,10 +26,14 @@ Ship from a repository, an image, a Compose file or a template, with releases yo
 </td>
 <td width="50%" valign="top">
 <a href="../readme/deploy-new.png"><img src="../readme/deploy-new.png" alt="The new project flow choosing an application template"></a>
-<p align="center"><b>New project</b><br><sub>A repository, an image, a stack or a template</sub></p>
+<p align="center"><b>New project</b><br><sub>A repository, Docker, a template, a stack or a standalone database</sub></p>
 </td>
 </tr>
 </table>
+
+On **New project → Stacks**, compare presets by service count, memory and disk. Select one to see
+its services and limitations, then expand **Service details and pinned images** to inspect the
+versions. Expand **HTTPS addresses** under the domain to check each app's address before continuing.
 
 ## Releases you can trust
 

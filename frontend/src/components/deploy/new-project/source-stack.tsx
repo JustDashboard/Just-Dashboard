@@ -14,6 +14,8 @@ import type {
   SmartStackCatalogueService,
   SmartStackPreset,
 } from "@/lib/types"
+import { Explain } from "@/components/explain"
+import { Fact, FactLine } from "@/components/fact-line"
 import { Disclosure, FieldCheck, FieldChecks } from "@/components/form"
 import { FlowActions, FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
@@ -58,9 +60,8 @@ function asError(error: unknown) {
  * adds, setting the applications up once they run, is read on the project's
  * Stack page.
  *
- * The screen says what a preset is before anything is pressed: what it runs
- * and how each service is reached, what it asks of the server, and what it
- * cannot do. Nothing here is offered that is not built: a preset is the
+ * The screen says what a preset runs, what it asks of the server and
+ * what it cannot do before anything is pressed. A preset is the
  * whole choice.
  *
  * The preset's options are its template's inputs, asked with the fields the
@@ -140,15 +141,14 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
   const proceed = async () => {
     if (!entry || !preset || !definition || blocked || busy) return
     setAttempted(true)
+    setFailure(undefined)
     if (invalid.length > 0) {
       if (invalid.some((input) => input.advanced && !input.required)) setShowAdvanced(true)
-      setFailure(
-        new Error(invalid.map((input) => `${input.label}: ${errors[input.name]}`).join(" ")),
-      )
+      // Let an advanced field mount before returning the reader to it.
+      requestAnimationFrame(() => document.getElementById(`blueprint-${invalid[0].name}`)?.focus())
       return
     }
     setBusy(true)
-    setFailure(undefined)
     let current = true
     try {
       const { profile, source } = templateDraftSource(definition, inputs)
@@ -230,14 +230,6 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
         />
         <PanelBody className="flex min-h-0 flex-1 flex-col">
           <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
-            <div className="max-w-3xl space-y-1.5 text-body leading-relaxed text-muted-foreground">
-              <p>{entry.description}</p>
-              <p className="text-foreground">
-                No films, series or sources are included. Media is kept in the stack&apos;s own
-                volume, separate from the applications&apos; data.
-              </p>
-            </div>
-
             {/* Kinds, so cards (§16), and one choice out of the set, so a
                 radiogroup: picking one unpicks the other. */}
             <ChoiceGrid mode="single" label="Preset" columns={2}>
@@ -246,62 +238,49 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
                   key={one.id}
                   index={index}
                   verb={`${one.title} preset`}
-                  title={one.title}
-                  description={one.description}
+                  title={
+                    <span className="inline-flex items-center gap-2">
+                      {one.title}
+                      {one.recommended && <Tag tone="success">Recommended</Tag>}
+                    </span>
+                  }
+                  description={presetSummary(one)}
                   selected={one.id === preset.id}
                   onClick={() => choose(one)}
                   trailing={
-                    <span className="mt-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
-                      {one.recommended && <Tag tone="success">Recommended</Tag>}
-                      <Tag>{plural(one.services.length, "service")}</Tag>
-                      <Tag>{memoryWords(one.memoryMb)} memory</Tag>
-                    </span>
+                    <FactLine className="numeric mt-auto text-hint text-muted-foreground">
+                      <Fact>{plural(one.services.length, "service")}</Fact>
+                      <Fact>{memoryWords(one.memoryMb)} RAM limit</Fact>
+                      <Fact>~{one.diskGb} GB for apps</Fact>
+                    </FactLine>
                   }
                 />
               ))}
             </ChoiceGrid>
 
-            <section className="min-w-0 space-y-2" aria-labelledby="stack-services">
-              <p id="stack-services" className="eyebrow">
-                What {preset.title} runs
-              </p>
-              <ul
-                className="grid min-w-0 gap-x-6 sm:grid-cols-2"
-                aria-label={`Services ${preset.title} runs`}
-              >
-                {services.map((service) => (
-                  <li
-                    key={service.name}
-                    className="flex min-w-0 items-start gap-2.5 border-b border-hairline py-2"
-                  >
-                    <ProductLogo id={serviceProduct(service)} size="sm" />
-                    <span className="min-w-0 flex-1 space-y-0.5">
-                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-body font-medium text-foreground">
-                          {service.title}
-                        </span>
-                        {service.access === "worker" && <Tag>Background</Tag>}
-                      </span>
-                      <span className="block text-hint leading-relaxed text-muted-foreground">
-                        {service.purpose}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="max-w-3xl text-hint leading-relaxed text-muted-foreground">
-                {addressSentence(services)} {footprintWords(preset)}
-              </p>
-            </section>
+            <ul
+              className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3"
+              aria-label={`Services ${preset.title} runs`}
+            >
+              {services.map((service) => (
+                <li key={service.name} className="flex min-w-0 items-center gap-2">
+                  <ProductLogo id={serviceProduct(service)} size="sm" />
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-body font-medium text-foreground">
+                    <span className="wrap-anywhere">{service.title}</span>
+                    {service.access === "worker" && <Tag>Background</Tag>}
+                  </span>
+                </li>
+              ))}
+            </ul>
 
             {(preset.limitations?.length ?? 0) > 0 && (
               <section className="min-w-0 space-y-2" aria-labelledby="stack-limitations">
                 <p id="stack-limitations" className="eyebrow">
-                  What it does not do
+                  Before deploying
                 </p>
                 <ul
                   aria-label={`What ${preset.title} does not do`}
-                  className="max-w-3xl list-disc space-y-1 pl-4 text-body leading-relaxed text-foreground"
+                  className="max-w-3xl list-disc space-y-1.5 pl-4 text-body text-muted-foreground"
                 >
                   {preset.limitations?.map((limitation) => (
                     <li key={limitation}>{limitation}</li>
@@ -310,18 +289,19 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
               </section>
             )}
 
-            {/* The pins are for whoever checks them, not a step of choosing. */}
-            <Disclosure quiet summary="Pinned images">
-              <ul className="min-w-0 space-y-1" aria-label="Pinned images">
+            <Disclosure quiet summary="Service details and pinned images">
+              <p className="max-w-3xl text-hint leading-relaxed text-muted-foreground">
+                {addressSentence(services)} {footprintWords(preset)}
+              </p>
+              <ul className="min-w-0 divide-y divide-hairline" aria-label="Pinned images">
                 {services.map((service) => (
                   <li
                     key={service.name}
-                    className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-hint"
+                    className="min-w-0 space-y-1 py-2 text-hint text-muted-foreground"
                   >
-                    <span className="shrink-0 text-foreground">{service.title}</span>
-                    <span className="min-w-0 font-mono break-all text-muted-foreground">
-                      {service.image}
-                    </span>
+                    <p className="font-medium text-foreground">{service.title}</p>
+                    <p>{service.purpose}</p>
+                    <p className="font-mono break-all">{service.image}</p>
                   </li>
                 ))}
               </ul>
@@ -340,7 +320,18 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
       >
         <FlowPanelHeader
           title={`${entry.title} · ${preset.title}`}
-          actions={definition && <Tag mono>v{definition.version}</Tag>}
+          actions={
+            definition && (
+              <>
+                {definition.access?.kind === "managed" && (
+                  <Explain label="How the dashboard sets up sign-in">
+                    {definition.access.note}
+                  </Explain>
+                )}
+                <Tag mono>v{definition.version}</Tag>
+              </>
+            )
+          }
         />
         <FlowPanelBody className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
           {detail.loading && !definition && (
@@ -355,9 +346,6 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
               what="this preset's settings"
             />
           )}
-          {/* Beside the command that raised it: what Continue refused, or
-              what the inspection it started ran into. */}
-          {failure && <ErrorState error={failure} />}
           {definition && (
             <fieldset disabled={busy} className="min-w-0 space-y-4">
               {blocked && (
@@ -365,7 +353,9 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
                   {definition.unavailableReason || "Choose the other preset."}
                 </Notice>
               )}
-              <AccessPromise access={definition.access} />
+              {definition.access?.kind !== "managed" && (
+                <AccessPromise access={definition.access} />
+              )}
               {basic.map((input) =>
                 input === loginInput ? (
                   <LoginField
@@ -388,6 +378,7 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
                     />
                     {input.kind === "domain" && (
                       <AddressPreview
+                        key={templateId}
                         services={services}
                         domain={inputs[input.name] ?? input.default ?? ""}
                       />
@@ -432,8 +423,24 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
             </fieldset>
           )}
         </FlowPanelBody>
-        <FlowActions note="Nothing is created until you deploy. The name, the address and the review come next.">
-          <Button pending={busy} disabled={!definition || blocked} onClick={() => void proceed()}>
+        {failure && <ErrorState className="mx-4 mb-3" error={failure} />}
+        <FlowActions
+          className="max-sm:[&>div]:w-full"
+          note={
+            attempted &&
+            invalid.length > 0 && (
+              <span className="text-destructive">
+                {invalid.map((input) => `${input.label}: ${errors[input.name]}`).join(" ")}
+              </span>
+            )
+          }
+        >
+          <Button
+            className="max-sm:w-full"
+            pending={busy}
+            disabled={!definition || blocked}
+            onClick={() => void proceed()}
+          >
             Continue
           </Button>
         </FlowActions>
@@ -444,8 +451,8 @@ export function SourceStack({ onInspected }: { onInspected: (flow: ConfigureFlow
 
 /**
  * The address each app gets from the domain above, as the server will make
- * them: one line each, the name in mono, so what Deploy creates is read
- * before it is pressed. Nothing is drawn until there is a domain.
+ * them. Show the count until opened, then let the whole name wrap so
+ * the suffix is readable on a touch screen too.
  */
 function AddressPreview({
   services,
@@ -457,19 +464,16 @@ function AddressPreview({
   const addresses = plannedAddresses(services, domain)
   if (addresses.length === 0) return null
   return (
-    <ul aria-label="The address each app gets" className="min-w-0 divide-y divide-hairline">
-      {addresses.map((address) => (
-        <li key={address.service} className="flex h-7 min-w-0 items-center gap-3 text-hint">
-          <span className="w-24 shrink-0 truncate text-muted-foreground">{address.title}</span>
-          <span
-            className="min-w-0 flex-1 truncate font-mono text-foreground"
-            title={address.hostname}
-          >
-            {address.hostname}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <Disclosure quiet summary={plural(addresses.length, "HTTPS address", "HTTPS addresses")}>
+      <ul aria-label="The address each app gets" className="min-w-0 divide-y divide-hairline">
+        {addresses.map((address) => (
+          <li key={address.service} className="min-w-0 space-y-0.5 py-2 text-hint">
+            <span className="block text-muted-foreground">{address.title}</span>
+            <span className="block font-mono break-all text-foreground">{address.hostname}</span>
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
   )
 }
 
@@ -507,12 +511,24 @@ function LoginField({
             </FieldCheck>
           </FieldChecks>
         ) : (
-          input.description ||
-          "Optional. Leave it empty and the dashboard makes one; the stack's page shows it."
+          "Leave blank to generate an admin password. View or change it on the Stack page."
         )
       }
     />
   )
+}
+
+// Compare outcomes here. The catalogue's descriptions enumerate all the
+// services again, crowding out both the choice and its limitations.
+function presetSummary(preset: SmartStackPreset) {
+  switch (preset.templateId) {
+    case "media-complete":
+      return "Play media and download approved requests from your sources."
+    case "media-essential":
+      return "Play media and collect requests. You add each title yourself."
+    default:
+      return preset.description
+  }
 }
 
 /** A service's mark: its own where the product has one, else what its image is. */

@@ -97,6 +97,7 @@ export function RuntimeLimits({
           <Input
             id="adv-host-port"
             type="number"
+            inputMode="numeric"
             min={0}
             max={65535}
             value={configuration.runtime.hostPort ?? 0}
@@ -157,11 +158,12 @@ export function RuntimeLimits({
           </Select>
         </Field>
       </FieldRow>
-      <FieldRow columns={3}>
+      <FieldRow columns={2} className="gap-y-4">
         <Field label="Memory limit (MB)" htmlFor="adv-memory" hint="0 for no limit.">
           <Input
             id="adv-memory"
             type="number"
+            inputMode="numeric"
             min={0}
             value={configuration.runtime.memoryMb ?? 0}
             onChange={(event) => updateRuntime({ memoryMb: Number(event.target.value) || 0 })}
@@ -172,6 +174,7 @@ export function RuntimeLimits({
           <Input
             id="adv-cpus"
             type="number"
+            inputMode="decimal"
             min={0}
             step="0.1"
             value={configuration.runtime.cpus ?? 0}
@@ -183,23 +186,23 @@ export function RuntimeLimits({
           <Input
             id="adv-pids"
             type="number"
+            inputMode="numeric"
             min={0}
             value={configuration.runtime.pidsLimit ?? 0}
             onChange={(event) => updateRuntime({ pidsLimit: Number(event.target.value) || 0 })}
             className="font-mono"
           />
         </Field>
-      </FieldRow>
-      <FieldRow columns={3}>
         <Field
           label="Largest upload (MB)"
           htmlFor="adv-max-body"
-          hint={`0 keeps the proxy's default: ${DEFAULT_REQUEST_BODY_LIMIT}. A set limit is refused with 413 on both.`}
+          hint={`0 keeps the default (${DEFAULT_REQUEST_BODY_LIMIT}). Requests above the limit get HTTP 413.`}
           error={errors.maxRequestBodyMb}
         >
           <Input
             id="adv-max-body"
             type="number"
+            inputMode="numeric"
             min={0}
             max={MAX_REQUEST_BODY_MB}
             value={configuration.runtime.maxRequestBodyMb ?? 0}
@@ -258,7 +261,7 @@ export function HealthChecks({ configuration, onChange }: AdvancedProps) {
       </div>
       <div className="border-t border-hairline pt-3">
         <OptionRow
-          title="Add a smoke check against the live route after activation"
+          title="Smoke test the live route after activation"
           checked={Boolean(smoke)}
           onCheckedChange={(on) =>
             setCheck(
@@ -311,7 +314,9 @@ export function StorageMounts({ configuration, onChange }: AdvancedProps) {
           fold's head has already stated. */}
       {mounts.length === 0 ? (
         <EmptyNote className="px-0 py-2 text-left">
-          Nothing is mounted, so whatever the container writes is gone on its next release.
+          {configuration.build.method === "compose"
+            ? "Check the Compose file for service mounts."
+            : "Add a mount to keep files between releases."}
         </EmptyNote>
       ) : (
         <MountRows
@@ -491,8 +496,15 @@ function CheckFields({
   const updateConfig = (patch: Record<string, unknown>) =>
     onChange({ ...check, config: { ...config, ...patch } })
   return (
-    <div className="space-y-3">
-      <FieldRow columns={onRemove ? 3 : 2}>
+    <div
+      className="space-y-3"
+      role="group"
+      aria-label={idPrefix === "smoke" ? "Smoke check" : "Readiness check"}
+    >
+      <FieldRow
+        columns={2}
+        className={onRemove ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : undefined}
+      >
         <Field label="Kind" htmlFor={`${idPrefix}-kind`}>
           <Select
             value={check.kind}
@@ -519,7 +531,13 @@ function CheckFields({
         </Field>
         {onRemove && (
           <div className="flex items-end">
-            <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onRemove}
+              aria-label="Remove readiness check"
+            >
               <Trash className="size-3.5" /> Remove
             </Button>
           </div>
@@ -530,6 +548,8 @@ function CheckFields({
           <Field label="Path" htmlFor={`${idPrefix}-path`} hint="Starts with /.">
             <Input
               id={`${idPrefix}-path`}
+              autoCapitalize="none"
+              spellCheck={false}
               value={String(config.path ?? "/")}
               onChange={(event) => updateConfig({ path: event.target.value })}
               className="font-mono"
@@ -543,6 +563,7 @@ function CheckFields({
             <Input
               id={`${idPrefix}-port`}
               type="number"
+              inputMode="numeric"
               min={0}
               max={65535}
               value={config.port ? String(config.port) : ""}
@@ -556,8 +577,10 @@ function CheckFields({
       )}
       {check.kind === "http" && (
         <OptionRow
-          title="Any answer counts"
-          hint="Anything below 500 except 400 and 421 passes, for an API with no page at this path. Off, only a 2xx passes."
+          title="Any answer counts — below 500 except 400 and 421"
+          hint={
+            !config.acceptAnyAnswer && !config.expectedStatus ? "Currently 2xx only" : undefined
+          }
           checked={Boolean(config.acceptAnyAnswer)}
           onCheckedChange={(acceptAnyAnswer) =>
             updateConfig(
@@ -577,6 +600,9 @@ function CheckFields({
           >
             <Input
               id={`${idPrefix}-host`}
+              inputMode="url"
+              autoCapitalize="none"
+              spellCheck={false}
               value={String(config.host ?? "")}
               onChange={(event) => updateConfig({ host: event.target.value })}
               className="font-mono"
@@ -586,6 +612,7 @@ function CheckFields({
             <Input
               id={`${idPrefix}-tcp-port`}
               type="number"
+              inputMode="numeric"
               min={0}
               max={65535}
               value={config.port ? String(config.port) : ""}
@@ -614,6 +641,7 @@ function CheckFields({
             <Input
               id={`${idPrefix}-attempts`}
               type="number"
+              inputMode="numeric"
               min={0}
               max={60}
               value={config.attempts ? String(config.attempts) : ""}
@@ -625,6 +653,7 @@ function CheckFields({
             <Input
               id={`${idPrefix}-timeout`}
               type="number"
+              inputMode="numeric"
               min={0}
               max={60}
               value={config.timeoutSeconds ? String(config.timeoutSeconds) : ""}
@@ -638,6 +667,7 @@ function CheckFields({
             <Input
               id={`${idPrefix}-interval`}
               type="number"
+              inputMode="numeric"
               min={0}
               max={60}
               value={config.intervalSeconds ? String(config.intervalSeconds) : ""}

@@ -6,14 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation"
 import {
   Archive,
   Bell,
-  Box,
   CloudUpload,
-  Cross,
-  Database,
-  GitHubMark,
-  GridMasonry,
   Key,
-  Layers,
   MagnifyingGlass,
   Plus,
   StopCircle,
@@ -34,15 +28,14 @@ import type {
   TrafficPulse,
 } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { IconAction } from "@/components/icon-action"
+import { Stale } from "@/components/stale"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput, SearchInputSkeleton } from "@/components/search-input"
 import { StatusWords } from "@/components/status-dot"
-import { Toolbar } from "@/components/toolbar"
+import { ListToolbar } from "@/components/toolbar"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { ProductGlyphs, ProductLogo, ProductLogos } from "@/components/product-logo"
+import { ProductLogo, ProductLogos } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { VerbMenu, type Verb } from "@/components/verbs"
@@ -56,7 +49,6 @@ import { ProjectMark } from "@/components/project-mark"
 import { MiniReleasePath } from "@/components/deploy/run-pipeline"
 import { RunActorMark } from "@/components/deploy/run-marks"
 import {
-  DATABASE_ENGINE_LABELS,
   isCancellable,
   runCommit,
   runTitle,
@@ -101,8 +93,12 @@ const GRID = "grid gap-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
  */
 export function FleetSkeleton() {
   return (
-    <>
-      <SearchInputSkeleton />
+    <div className="flex min-w-0 flex-col gap-4">
+      <ListToolbar
+        search={<SearchInputSkeleton />}
+        actions={<Skeleton className="h-8 w-36 rounded-md pointer-coarse:h-10" />}
+        chips={<Skeleton className="h-7 w-48 rounded-md" />}
+      />
       <ul aria-hidden className={GRID}>
         {[0, 1, 2].map((index) => (
           <li key={index}>
@@ -110,15 +106,13 @@ export function FleetSkeleton() {
           </li>
         ))}
       </ul>
-    </>
+    </div>
   )
 }
 
 /**
- * The page reads top to bottom as the question an operator brings to it: the
- * runs in flight are the thing moving; the Attention list names what somebody
- * has to act on, in the engine's own words; and the projects follow, worst
- * first, each drawn as the product it is, carrying its own traffic.
+ * Runs in progress come first, then the projects, worst first. Each carries
+ * its own traffic and the state filters count the whole fleet.
  */
 function Fleet() {
   const { can } = useAuth()
@@ -133,7 +127,6 @@ function Fleet() {
   // name room to be read.
   const roomy = useBreakpoint("sm")
   const lined = useBreakpoint("lg")
-  const wide = useBreakpoint("xl")
   // While anything is building the fleet follows it every two seconds, so a
   // card's stage keeps up with the run; at rest it reads every five.
   const [inFlight, setInFlight] = useState(false)
@@ -254,24 +247,20 @@ function Fleet() {
     },
   ]
 
-  // One verb and a ⋯, after how many of the fleet a search or a chip left.
-  // Notifications and Credentials are the sidebar's, which shows them beside
-  // this page from md; on a phone, where the sidebar is a drawer away, the
-  // menu carries them too. Archived is only here. On a phone the verb is one
-  // word, so the search keeps the room it needs on its line. The fleet is
-  // cards only (25 Nov 2026), so no layout switch stands beside them.
+  // The sidebar carries Notifications and Credentials on a desktop. Keep
+  // them beside Archived on a phone, where the sidebar is a drawer away.
   const actions = (
-    <div className="ml-auto flex shrink-0 items-center gap-2">
+    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
       {narrowed && (
-        <span className="numeric text-hint text-muted-foreground">
+        <span role="status" className="numeric text-hint text-muted-foreground">
           {filtered.length} of {deployments.length}
         </span>
       )}
       {admin && (
         <Button size="sm" asChild>
-          <Link href="/deploy/new" aria-label={roomy ? undefined : "New project"}>
+          <Link href="/deploy/new">
             <Plus className="size-3.5" />
-            {roomy ? "New project" : "New"}
+            New project
           </Link>
         </Button>
       )}
@@ -287,12 +276,15 @@ function Fleet() {
       <PageContext title="Deployments" />
 
       {fleet.loading && !fleet.data && <FleetSkeleton />}
-      {fleet.error && !fleet.data && <ErrorState error={fleet.error} onRetry={fleet.refresh} />}
+      {fleet.error && !fleet.data && (
+        <ErrorState what="deployments" error={fleet.error} onRetry={fleet.refresh} />
+      )}
 
       {/* The fleet rises once, when the first snapshot
           lands (§11), with the page's own rhythm between its blocks. */}
       {fleet.data && (
         <div className="flex min-w-0 animate-rise flex-col gap-6 md:gap-8">
+          <Stale form="strip" subject="deployments" error={fleet.error} onRetry={fleet.refresh} />
           {fleet.data.activeWork.length > 0 && (
             <InProgressPanel
               work={fleet.data.activeWork}
@@ -305,76 +297,50 @@ function Fleet() {
             />
           )}
 
-          {/* Only what somebody has to act on, with the engine's own reason.
-              The Attention chip below narrows the cards to the same projects. */}
-
-          {empty && <FleetEmpty admin={admin} />}
+          {empty && <FleetEmpty admin={admin} archivedCount={archive.data?.length} />}
 
           {deployments.length > 0 && (
             <div className="flex min-w-0 flex-col gap-4">
-              {/* From xl it is one line: search, chips, the count, the verb.
-                  Below xl the search, the count and the verb share the first
-                  line and the chips take the whole of the second, scrolling
-                  on a phone to the screen's edge, where a chip cut in half
-                  says there is more. */}
-              <Toolbar className="justify-between gap-x-4">
-                <div className="flex w-full min-w-0 items-center gap-2 xl:w-auto">
+              <ListToolbar
+                search={
                   <SearchInput
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    // On a phone the field shares its line with the layout,
-                    // the verb and the menu, and the full placeholder was cut
-                    // mid-word; its name still says what it searches.
-                    placeholder={roomy ? "Search deployments" : "Search"}
+                    placeholder="Name, domain or source"
                     aria-label="Search deployments"
-                    containerClassName="max-sm:flex-1"
-                    className={cn(query && "pr-8")}
-                    trailing={
-                      query && (
-                        <IconAction
-                          label="Clear search"
-                          className="size-6"
-                          onClick={() => setQuery("")}
-                        >
-                          <Cross className="size-3" />
-                        </IconAction>
-                      )
-                    }
+                    clearable
+                    clearLabel="Clear search"
                   />
-                  {!wide && actions}
-                </div>
-                {/* A state nothing is in gets no chip — a filter that can only
-                    return nothing is furniture — unless it is the one chosen,
-                    which must stay visible to be unchosen. The counts are the
-                    fleet's, so a chip says what is waiting before it is
-                    pressed. */}
-                <ChipStrip className="grow basis-full xl:basis-0">
-                  {FLEET_FILTERS.map(({ key, label }) =>
-                    key === "all" || counts[key] > 0 || filter === key ? (
-                      <FilterChip
-                        key={key}
-                        selected={filter === key}
-                        onClick={() => setFilter(key)}
-                        className={cn(
-                          counts[key] > 0 &&
-                            key === "failed" &&
-                            "text-destructive hover:text-destructive",
-                        )}
-                      >
-                        {label}
-                        <ChipCount>{counts[key]}</ChipCount>
-                      </FilterChip>
-                    ) : null,
-                  )}
-                </ChipStrip>
-                {wide && actions}
-              </Toolbar>
+                }
+                actions={actions}
+                chips={
+                  <ChipStrip role="group" aria-label="Filter deployments">
+                    {FLEET_FILTERS.map(({ key, label }) =>
+                      key === "all" || counts[key] > 0 || filter === key ? (
+                        <FilterChip
+                          key={key}
+                          selected={filter === key}
+                          onClick={() => setFilter(key)}
+                          className={cn(
+                            counts[key] > 0 &&
+                              key === "failed" &&
+                              "text-destructive hover:text-destructive",
+                          )}
+                        >
+                          {label}
+                          <ChipCount>{counts[key]}</ChipCount>
+                        </FilterChip>
+                      ) : null,
+                    )}
+                  </ChipStrip>
+                }
+              />
 
               {filtered.length === 0 ? (
                 <EmptyState
                   icon={MagnifyingGlass}
                   title="No deployments match"
-                  description="Clear the search or pick another chip."
+                  className="border-0 py-6"
                   action={
                     <Button
                       size="sm"
@@ -564,78 +530,73 @@ function InProgressPanel({
   )
 }
 
-/**
- * The ways into the fleet, one click nearer: the four sources `/deploy/new`
- * opens on, and Compose, which opens its Docker tab where stacks are offered.
- */
-const SOURCES: {
-  key: string
-  title: string
-  verb: string
-  description: string
-  mark: React.ComponentType<{ className?: string }>
-  products: string[]
-}[] = [
+// Compose opens Docker for an existing file. Stacks starts a connected
+// group of applications from a preset, a different choice on /deploy/new.
+const SOURCES = [
   {
     key: "git",
     title: "Git repository",
     verb: "Import a Git repository",
-    description: "Build from a branch; a push can deploy it.",
-    mark: GitHubMark,
-    products: ["github", "gitlab", "bitbucket", "codeberg"],
+    description: "Build from a branch",
+    logo: "github",
   },
   {
     key: "image",
     title: "Docker image",
     verb: "Run a Docker image",
-    description: "Run an image from any registry.",
-    mark: Box,
-    products: ["docker", "quay", "harbor"],
+    description: "Pull from a registry",
+    logo: "docker",
   },
   {
     key: "template",
     title: "Template",
     verb: "Start from a template",
-    description: "A reviewed application, ready to run.",
-    mark: GridMasonry,
-    products: ["n8n", "grafana", "uptime-kuma", "vaultwarden"],
+    description: "Install a ready-made app",
+    logo: "n8n",
+  },
+  {
+    key: "stack",
+    title: "Stacks",
+    verb: "Browse stacks",
+    description: "Set up connected apps",
+    logo: "jellyfin",
   },
   {
     key: "database",
     title: "Database",
     verb: "Launch a database",
-    description: "PostgreSQL, MySQL, MariaDB, Redis or MongoDB.",
-    mark: Database,
-    products: Object.keys(DATABASE_ENGINE_LABELS),
+    description: "Choose a database engine",
+    logo: "postgres",
   },
   {
     key: "compose",
     title: "Compose",
     verb: "Deploy a Compose stack",
-    description: "Several containers from one compose file.",
-    mark: Layers,
-    products: ["docker-compose"],
+    description: "Use a Compose file",
+    logo: "docker-compose",
   },
 ]
 
-/**
- * No projects yet. The empty state says what goes here, drawn as the places a
- * project comes from, and under it the five ways in as cards — lit, because
- * each is a choice (§16), and each lands on its tab of `/deploy/new` through
- * `?source=`.
- */
-function FleetEmpty({ admin }: { admin: boolean }) {
+function FleetEmpty({ admin, archivedCount }: { admin: boolean; archivedCount?: number }) {
   return (
     <>
       <EmptyState
+        className="border-0 py-6"
         mark={<ProductLogos ids={["github", "docker", "docker-compose"]} size="md" />}
-        title="Deploy your first project"
-        description="Everything you deploy has a home here."
+        title={admin && archivedCount === 0 ? "Deploy your first project" : "No active projects"}
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">
             {admin && (
               <Button size="sm" asChild>
                 <Link href="/deploy/new">New project</Link>
+              </Button>
+            )}
+            {/* With no active projects there is no toolbar to open the archive. */}
+            {archivedCount !== 0 && (
+              <Button size="sm" variant="outline" asChild>
+                <Link href="/deploy?view=archived">
+                  Archived{archivedCount !== undefined && ` (${archivedCount})`}
+                </Link>
               </Button>
             )}
             <Button size="sm" variant="outline" asChild>
@@ -646,25 +607,23 @@ function FleetEmpty({ admin }: { admin: boolean }) {
       />
       {admin && (
         <section className="flex min-w-0 flex-col gap-3">
-          <p className="eyebrow">Start from</p>
-          <ChoiceGrid columns={3}>
+          <h2 className="eyebrow">Start from</h2>
+          <ChoiceList
+            aria-label="Project sources"
+            className="grid gap-2 space-y-0 lg:grid-cols-2 xl:grid-cols-3"
+          >
             {SOURCES.map((source, index) => (
-              <ChoiceCard
+              <ChoiceRow
                 key={source.key}
                 index={index}
                 href={`/deploy/new?source=${source.key}`}
                 verb={source.verb}
                 title={source.title}
-                mark={source.mark}
+                leading={<ProductLogo id={source.logo} size="sm" />}
                 description={source.description}
-                trailing={
-                  <span className="mt-auto pt-1">
-                    <ProductGlyphs ids={source.products} />
-                  </span>
-                }
               />
             ))}
-          </ChoiceGrid>
+          </ChoiceList>
         </section>
       )}
     </>

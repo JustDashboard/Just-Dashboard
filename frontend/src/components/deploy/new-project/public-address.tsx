@@ -7,7 +7,7 @@ import { errorMessage, get } from "@/lib/api"
 import { zoneWords } from "@/lib/app-domain"
 import { useAppDomain } from "@/hooks/use-app-domain"
 import { useAuth } from "@/hooks/use-auth"
-import { Field, FormNote, FormSection, OptionRow } from "@/components/form"
+import { Field, FormNote, OptionRow } from "@/components/form"
 import { INLINE_LINK } from "@/components/inline-link"
 import { Segments } from "@/components/segments"
 import { Notice } from "@/components/state"
@@ -26,6 +26,47 @@ import { useServiceTitles } from "@/components/deploy/stack/use-stack"
 import type { DeploymentConfiguration, DeploymentHostnameSuggestion } from "@/lib/types"
 
 type Domain = DeploymentConfiguration["domains"][number]
+
+/** A phone's input can hide the whole suffix behind the HTTPS and check buttons. */
+function PhoneAddress({ domain }: { domain: Domain }) {
+  const host = domain.hostname.trim().toLowerCase()
+  if (!host) return null
+  return (
+    <code
+      aria-hidden
+      className="block font-mono text-hint wrap-anywhere text-muted-foreground sm:hidden"
+    >
+      {domain.https ? "https" : "http"}://{host}
+    </code>
+  )
+}
+
+/** Keep the DNS answer beside the name. A blocker gets its own notice, once. */
+function hostnameHint(
+  answer: DeploymentHostnameSuggestion | undefined,
+  https: boolean,
+  zone: string,
+) {
+  if (!answer) return "Point a DNS record at this server."
+  if (answer.method === "none") return
+  const dns =
+    answer.method === "sslip" && answer.address
+      ? `Resolves to ${answer.address} automatically.`
+      : undefined
+  if (!https) return dns
+  if (answer.covered) return answer.detail
+  const method = answer.certificateMethod
+  if (!method) return dns
+  if (method === "app-domain")
+    return `The release issues this server's wildcard certificate for ${wildcardOf(answer.hostname)} through ${zone} before launch and renews it automatically.`
+  if (method === "dns-01" && answer.certificateDnsProvider)
+    return `Certbot uses the saved ${answer.certificateDnsProvider} credentials for the DNS challenge and renews the certificate automatically.`
+  const issuance =
+    method === "caddy"
+      ? "The managed Caddy ingress orders the certificate before launch and renews it automatically."
+      : `Certbot gets the certificate via ${method} before launch and renews it automatically.`
+  return [dns, issuance].filter(Boolean).join(" ")
+}
 
 /**
  * The address the deployment answers on, and the certificate it needs to do
@@ -89,7 +130,9 @@ export function PublicAddress({
   const update = (patch: Partial<Domain>) => setPrimary({ ...base, ...patch })
   const normalizedHostname = hostname.trim().toLowerCase()
   const current = checked?.hostname.toLowerCase() === normalizedHostname ? checked : suggestion
-  const matches = current?.hostname.toLowerCase() === normalizedHostname
+  const error = checkError?.hostname === normalizedHostname ? checkError.message : undefined
+  const answer =
+    !error && current?.hostname.toLowerCase() === normalizedHostname ? current : undefined
   /**
    * Whether the name will answer over HTTPS, as a reading at its own label.
    *
@@ -102,12 +145,13 @@ export function PublicAddress({
    * above it had already said. A state is a `Status` — a dot and a word (§4) —
    * and the place for it is beside the thing it is a state of.
    */
-  const certificate =
-    !https || !matches || !current
+  const certificate = !https
+    ? { tone: "warning" as const, label: "HTTP only" }
+    : !answer || answer.method === "none"
       ? undefined
-      : current.covered
+      : answer.covered
         ? { tone: "running" as const, label: "HTTPS ready" }
-        : current.certificateMethod
+        : answer.certificateMethod
           ? { tone: "notice" as const, label: "Certificate on deploy" }
           : { tone: "warning" as const, label: "HTTPS unavailable" }
 
@@ -158,7 +202,7 @@ export function PublicAddress({
   }
 
   return (
-    <FormSection id={id} title="Public address">
+    <div id={id} className="min-w-0 space-y-3 wrap-anywhere">
       <OptionRow
         title="Publish on a public hostname"
         checked={publish}
@@ -170,9 +214,17 @@ export function PublicAddress({
           {choices.length > 1 && (
             <Segments
               label="Address"
+              className="max-sm:[&>button]:px-2 [&>button:not(:last-child)]:shrink"
               value={chosen?.value ?? "own"}
               options={[
-                ...choices.map((choice) => ({ value: choice.value, label: choice.label })),
+                ...choices.map((choice) => ({
+                  value: choice.value,
+                  label: (
+                    <span className="truncate" title={choice.label}>
+                      {choice.label}
+                    </span>
+                  ),
+                })),
                 { value: "own", label: "Your domain" },
               ]}
               onChange={pick}
@@ -193,17 +245,22 @@ export function PublicAddress({
           <Field
             label="Hostname"
             htmlFor="public-hostname"
-            error={checkError?.hostname === normalizedHostname ? checkError.message : undefined}
-            trailing={certificate && <Status tone={certificate.tone} label={certificate.label} />}
-            hint={
-              matches
-                ? current?.detail
-                : "Point a record at this server, or use the one suggested here."
+            error={error}
+            trailing={
+              <span id="public-hostname-status" role="status" className="flex">
+                {certificate && <Status tone={certificate.tone} label={certificate.label} />}
+              </span>
             }
+            hint={hostnameHint(answer, https, zoneWords(offer))}
           >
-            <InputGroup>
+            <InputGroup aria-label="Primary hostname and HTTPS">
               <InputGroupInput
                 id="public-hostname"
+                aria-describedby="public-hostname-status"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={hostname}
                 onChange={(event) => update({ hostname: event.target.value })}
                 onBlur={(event) => void recheck(event.target.value)}
@@ -217,6 +274,7 @@ export function PublicAddress({
                 />
                 <InputGroupButton
                   aria-label="Re-check this hostname"
+                  disabled={!normalizedHostname}
                   pending={checking}
                   onClick={() => void recheck(hostname)}
                 >
@@ -225,20 +283,22 @@ export function PublicAddress({
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
+            <PhoneAddress domain={base} />
           </Field>
-          {/* Only what nothing above says. That a certificate is coming is the
-              `Status` at the label and the server's hint under the field; the
-              name is in the field. What is left is who orders it, when, and
-              that nobody has to renew it. */}
-          {https && matches && current && !current.covered && current.certificateMethod && (
-            <FormNote>
-              {current.certificateMethod === "caddy"
-                ? "The managed Caddy ingress orders the certificate before the release starts, and renews it automatically."
-                : current.certificateMethod === "app-domain"
-                  ? `The release issues this server's wildcard certificate for ${wildcardOf(current.hostname)} through ${zoneWords(offer)} before it starts, and renews it automatically.`
-                  : `Certbot orders the certificate over the ${current.certificateMethod} challenge before the release starts, and renews it automatically.`}
-            </FormNote>
-          )}
+          {https &&
+            answer &&
+            answer.method !== "none" &&
+            !answer.covered &&
+            !answer.certificateMethod && (
+              <Notice tone="warning" icon={Warning} title="Automatic HTTPS unavailable">
+                {answer.certificateIssue ||
+                  answer.detail ||
+                  "Certificate readiness could not be confirmed."}{" "}
+                <Link href="/proxy/certificates" className={INLINE_LINK}>
+                  Certificates page
+                </Link>
+              </Notice>
+            )}
           {offer.hint && choices.length < 2 && (
             <FormNote>
               {offer.hint}{" "}
@@ -294,22 +354,6 @@ export function PublicAddress({
               </Field>
             </div>
           </OptionRow>
-          {/* One banner, and only for the case that needs a decision. A
-              `Notice` is for what the reader has to act on; the two that said
-              "this is fine" and "this will happen by itself" were framed
-              blocks spending a tinted box each on an outcome nobody has to do
-              anything about. */}
-          {https && matches && current && !current.covered && !current.certificateMethod && (
-            <Notice tone="warning" icon={Warning} title="Automatic HTTPS unavailable">
-              {current.certificateIssue ?? "Certificate readiness could not be confirmed."} Review
-              certificate options on the{" "}
-              <Link href="/proxy/certificates" className="underline underline-offset-2">
-                Certificates page
-              </Link>
-              .
-            </Notice>
-          )}
-
           {/* The other names, as a plain list: the certificate reading above
               belongs to the primary one, and repeating it per row would say
               the same thing four times. */}
@@ -324,14 +368,18 @@ export function PublicAddress({
                       entry.service && (
                         <ServiceRoute
                           title={serviceTitle(entry.service)}
-                          className="text-hint text-muted-foreground"
+                          className="max-w-36 text-right text-hint wrap-anywhere text-muted-foreground sm:max-w-xs"
                         />
                       )
                     }
                   >
-                    <InputGroup>
+                    <InputGroup aria-label={`Hostname ${index + 2} and HTTPS`}>
                       <InputGroupInput
                         id={`extra-hostname-${index}`}
+                        inputMode="url"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
                         value={entry.hostname}
                         placeholder="www.example.com"
                         className="font-mono"
@@ -366,6 +414,7 @@ export function PublicAddress({
                         </InputGroupButton>
                       </InputGroupAddon>
                     </InputGroup>
+                    <PhoneAddress domain={entry} />
                   </Field>
                 </li>
               ))}
@@ -385,11 +434,10 @@ export function PublicAddress({
       </OptionRow>
       {current?.method === "none" && (
         <Notice tone="warning" icon={Warning} title="This server has no public address">
-          A hostname cannot be generated. The deployment still runs; reach it through the port it
-          publishes, or set a domain that resolves here.
+          Use a domain that points here or reach the app through its published port.
         </Notice>
       )}
-    </FormSection>
+    </div>
   )
 }
 

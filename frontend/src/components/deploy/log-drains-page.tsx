@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Lightning, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
+import { Lightning, Logs, Pause, Pencil, Play, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -10,15 +10,19 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentSummary, LogDrain, LogDrainKind, LogDrainStream } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Fact } from "@/components/fact-line"
+import { IdentityHeader } from "@/components/identity-header"
+import { Panel, PanelBody } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid, ProductCard } from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import { Field, FieldRow, FormNote, FormSection, OptionList, OptionRow } from "@/components/form"
-import { ProductGlyph, ProductLogo } from "@/components/product-logo"
+import { IconAction } from "@/components/icon-action"
+import { ProductLogo } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -52,40 +56,35 @@ const KINDS: {
     kind: "otlp",
     title: "OpenTelemetry",
     short: "OTLP over HTTP",
-    hint: "OTLP over HTTP: a Collector, Grafana Cloud, Honeycomb, Axiom, Datadog, New Relic and more.",
+    hint: "Send logs and traces to an OTLP collector or Grafana Cloud.",
     placeholder: "http://collector:4318",
   },
   {
     kind: "loki",
     title: "Grafana Loki",
-    short: "Loki's push API",
-    hint: "Loki's push API, self-hosted or Grafana Cloud Logs.",
+    short: "Push API",
+    hint: "Push logs to your own Loki server or Grafana Cloud Logs.",
     placeholder: "http://loki:3100",
   },
   {
     kind: "http",
     title: "JSON lines over HTTP",
-    short: "One JSON object per line",
-    hint: "One JSON object per line: Vector, Fluent Bit, Logstash, Axiom's ingest API.",
+    short: "over HTTP",
+    hint: "Send one record per line to Vector, Fluent Bit, Logstash or Axiom.",
     placeholder: "https://api.axiom.co/v1/datasets/deploys/ingest",
   },
 ]
 
 const KIND_TITLE: Record<LogDrainKind, string> = {
   otlp: "OpenTelemetry",
-  loki: "Loki",
+  loki: "Grafana Loki",
   http: "JSON lines",
 }
 
-/** A format's own mark, bare, beside its name in the sheet's chooser. */
-function KindMark({ kind, className }: { kind: LogDrainKind; className?: string }) {
-  return <ProductGlyph id={DRAIN_PRODUCT[kind]} className={className} />
-}
-
 const ENDPOINT_HINT: Record<LogDrainKind, string> = {
-  otlp: "The OTLP base address, as an exporter takes it: /v1/logs, and /v1/traces for traces, are added unless already there.",
-  loki: "Loki's address: /loki/api/v1/push is added unless it is already there.",
-  http: "Records are POSTed here as application/x-ndjson, gzip-compressed.",
+  otlp: "Use the base URL. We add /v1/logs and /v1/traces as needed.",
+  loki: "We add /loki/api/v1/push if the URL doesn’t include it.",
+  http: "Accepts gzip-compressed POST requests with application/x-ndjson.",
 }
 
 const SUGGESTED_HEADERS: Record<LogDrainKind, string[]> = {
@@ -147,11 +146,10 @@ function draftOf(drain: LogDrain): Draft {
 
 /**
  * Log drains: where deployments' output and requests are copied while they
- * happen. The page reads as Notifications beside it does: a one-line card per
+ * happen. The identity line counts drains and queued records. One card per
  * drain — where it sends and what, a dot and a word for how it is doing, and
  * the one figure that matters most — and under them the projects no drain
- * copies. The destination's own
- * words, when it refuses, are a press on that word away. The sheet asks for
+ * copies. Press the status for the destination's reply. The sheet asks for
  * the format, the address and the credential, then what to send.
  */
 export function LogDrainsPage() {
@@ -169,9 +167,24 @@ export function LogDrainsPage() {
   const wide = useBreakpoint("sm")
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState<number[]>([])
   const [formError, setFormError] = useState<string>()
   const { confirm, dialog } = useConfirm()
   const list = drains.data
+  const editing = draft?.id ? list?.find((drain) => drain.id === draft.id) : undefined
+  const headers = draft?.headers?.filter((header) => header.name.trim() || header.value)
+  // Omitted headers keep the saved ones. The warning, Save and the request
+  // must agree even for an existing drain with no saved credentials.
+  const endpointProblem =
+    draft &&
+    drainEndpointProblem(
+      draft.endpoint,
+      Boolean(headers ? headers.length : editing?.headerNames.length),
+    )
+  const issue =
+    draft?.id && !editing
+      ? "This drain is no longer available."
+      : draft && saveIssue(draft, endpointProblem, headers)
 
   const open = (next: Draft) => {
     setFormError(undefined)
@@ -183,7 +196,7 @@ export function LogDrainsPage() {
   }
 
   const save = async () => {
-    if (!draft) return
+    if (!draft || issue || saving) return
     setSaving(true)
     setFormError(undefined)
     const streams: LogDrainStream[] = []
@@ -199,8 +212,7 @@ export function LogDrainsPage() {
       streams,
       ...(traces ? { traceUrl: draft.traceUrl.trim() } : {}),
       projects: draft.everyProject ? [] : draft.projects,
-      // Omitted on an edit that did not touch them, so the sealed ones stay.
-      headers: draft.headers?.filter((header) => header.name.trim() || header.value),
+      headers,
     }
     try {
       if (draft.id) await put(`/deploy/log-drains/${draft.id}`, body)
@@ -209,8 +221,7 @@ export function LogDrainsPage() {
       close()
       drains.refresh()
     } catch (err) {
-      // A refusal of what was typed is said under the form, where it can be
-      // corrected, rather than in a toast that leaves with the answer.
+      // Keep the refusal beside Save, even when the form is scrolled.
       if (err instanceof ApiError && err.status < 500) setFormError(err.message)
       else notify.error("Could not save the drain", err)
     } finally {
@@ -219,6 +230,7 @@ export function LogDrainsPage() {
   }
 
   const test = async (drain: LogDrain) => {
+    setTesting((ids) => [...ids, drain.id])
     try {
       await post(`/deploy/log-drains/${drain.id}/test`)
       notify.success(`${drain.name} took the test record`, {
@@ -226,6 +238,8 @@ export function LogDrainsPage() {
       })
     } catch (err) {
       notify.error(`${drain.name} did not take the test record`, err)
+    } finally {
+      setTesting((ids) => ids.filter((id) => id !== drain.id))
     }
   }
 
@@ -244,8 +258,7 @@ export function LogDrainsPage() {
       confirmLabel: "Remove drain",
       description: (
         <p>
-          Nothing more is sent to it. What it already delivered stays where it is, and what is
-          waiting to be sent is dropped.
+          Delivery stops and queued records are lost. Records already sent stay at the destination.
         </p>
       ),
       action: async () => {
@@ -261,8 +274,8 @@ export function LogDrainsPage() {
         key: "test",
         label: "Send test",
         icon: Lightning,
-        inline: true,
-        progressive: "Sending…",
+        inline: wide,
+        disabled: testing.includes(drain.id),
         run: () => void test(drain),
       },
       ...(drain.hubManaged
@@ -275,21 +288,36 @@ export function LogDrainsPage() {
     ]
   }
 
-  const editing = draft?.id ? list?.find((drain) => drain.id === draft.id) : undefined
   // A first read that failed is settled, not still on its way: the list says
   // so with a way to try again.
   const failed = Boolean(drains.error && !list)
   const uncopied = list && list.length > 0 ? uncopiedProjects(list, projects) : []
+  const queued = list?.reduce((count, drain) => count + drain.status.queued, 0) ?? 0
 
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Log drains" />
-      <Panel plain>
-        <PanelHeader
-          title="Drains"
-          count={list && list.length > 0 ? drainsCount(list) : undefined}
-          actions={
-            admin && (
+      <Panel plain aria-busy={drains.loading}>
+        <IdentityHeader
+          slot="panel-header"
+          label="About log drains"
+          title="Log drains"
+          fallback={Logs}
+          loading={drains.loading}
+          oneLine
+          facts={
+            list ? (
+              <>
+                <Fact>{drainsCount(list)}</Fact>
+                {queued > 0 && <Fact>{plural(queued, "record")} waiting</Fact>}
+              </>
+            ) : failed ? (
+              "Unavailable"
+            ) : undefined
+          }
+          command={
+            admin &&
+            Boolean(list?.length) && (
               <Button size="sm" onClick={() => open(emptyDraft("otlp"))}>
                 <Plus className="size-3.5" />
                 Add drain
@@ -298,17 +326,30 @@ export function LogDrainsPage() {
           }
         />
         <PanelBody>
+          {list && drains.error && (
+            <Stale
+              form="strip"
+              error={drains.error}
+              subject="log drains"
+              onRetry={drains.refresh}
+              className="mb-3"
+            />
+          )}
           {failed && drains.error ? (
             // Named, so a plain network failure offers Try again too.
             <ErrorState error={drains.error} what="the log drains" onRetry={drains.refresh} />
           ) : !list ? (
-            // A row's host under its name, and on a phone its state over its
-            // reach and figure, as `DrainRow` draws them.
+            // On a phone the state and figure share a line above the reach.
             <ChoiceListSkeleton rows={2} lines={2} band={2} />
           ) : list.length === 0 ? (
             admin ? (
               // The empty page is the sheet's first question: which format.
-              <ChoiceGrid columns={3} className="animate-rise">
+              <ChoiceGrid
+                role="group"
+                aria-label="Add a log drain"
+                columns={3}
+                className="animate-rise"
+              >
                 {KINDS.map((option, index) => (
                   <ChoiceCard
                     key={option.kind}
@@ -322,7 +363,7 @@ export function LogDrainsPage() {
                 ))}
               </ChoiceGrid>
             ) : (
-              <EmptyNote>No log drains</EmptyNote>
+              <EmptyNote>No log drains. An administrator can add one.</EmptyNote>
             )
           ) : (
             <>
@@ -333,6 +374,7 @@ export function LogDrainsPage() {
                     drain={drain}
                     projects={projects}
                     wide={wide}
+                    testing={testing.includes(drain.id)}
                     verbs={verbsFor(drain)}
                     onEdit={admin && !drain.hubManaged ? () => open(draftOf(drain)) : undefined}
                   />
@@ -344,7 +386,7 @@ export function LogDrainsPage() {
               {uncopied.length > 0 && (
                 <p
                   data-testid="drains-uncopied"
-                  className="mt-3 text-hint break-words text-muted-foreground"
+                  className="mt-3 text-body wrap-anywhere text-muted-foreground"
                 >
                   Not copied: {uncopied.map((project) => project.name).join(", ")}
                 </p>
@@ -356,16 +398,42 @@ export function LogDrainsPage() {
 
       <SidePanel
         open={Boolean(draft)}
-        onOpenChange={(next) => !next && close()}
-        title={draft?.id ? `Edit ${editing?.name ?? "drain"}` : "Add drain"}
-        description="Copies what deployments say — their containers' output and the requests they served — to a log service, while it happens."
+        onOpenChange={(next) => !next && !saving && close()}
+        title={
+          editing ? (
+            <>
+              <ProductLogo id={DRAIN_PRODUCT[editing.kind]} size="sm" />
+              <span className="min-w-0 flex-1 truncate">Edit {editing.name}</span>
+            </>
+          ) : draft?.id ? (
+            "Edit drain"
+          ) : (
+            "Add drain"
+          )
+        }
+        description="Choose where to send deployment logs and which projects to include."
         size="md"
         footer={
           <>
+            {(formError || issue) && (
+              <FormNote
+                id="drain-save-issue"
+                role={formError ? "alert" : "status"}
+                tone={formError ? "danger" : "default"}
+                className="mr-auto max-h-24 min-w-0 flex-1 overflow-y-auto wrap-anywhere"
+              >
+                {formError || issue}
+              </FormNote>
+            )}
             <Button variant="outline" onClick={close} disabled={saving}>
               Cancel
             </Button>
-            <Button pending={saving} disabled={!draft || !ready(draft)} onClick={save}>
+            <Button
+              pending={saving}
+              disabled={!draft || Boolean(issue)}
+              aria-describedby={formError || issue ? "drain-save-issue" : undefined}
+              onClick={save}
+            >
               {draft?.id ? "Save drain" : "Add drain"}
             </Button>
           </>
@@ -374,10 +442,10 @@ export function LogDrainsPage() {
         {draft && (
           <DrainForm
             draft={draft}
-            onChange={setDraft}
+            onChange={open}
             saved={editing}
             projects={projects}
-            formError={formError}
+            problem={endpointProblem}
           />
         )}
       </SidePanel>
@@ -386,20 +454,21 @@ export function LogDrainsPage() {
   )
 }
 
-function ready(draft: Draft) {
-  if (!draft.name.trim() || !draft.endpoint.trim()) return false
+function saveIssue(
+  draft: Draft,
+  problem: ReturnType<typeof drainEndpointProblem>,
+  headers?: DrainHeaderDraft[],
+) {
+  if (!draft.name.trim() && !draft.endpoint.trim()) return "Enter a name and endpoint."
+  if (!draft.name.trim()) return "Enter a name."
+  if (!draft.endpoint.trim()) return "Enter an endpoint."
+  if (problem === "credential-over-http") return "Use HTTPS for headers."
+  if (headers?.some((header) => !header.name.trim() || !header.value))
+    return "Complete or remove the unfinished header."
   const traces = draft.traces && draft.kind === "otlp"
-  if (!draft.output && !draft.requests && !traces) return false
-  if (traces && traceLinkProblem(draft.traceUrl)) return false
-  if (!draft.everyProject && draft.projects.length === 0) return false
-  const headers = draft.headers?.filter((header) => header.name.trim() || header.value) ?? []
-  if (headers.some((header) => !header.name.trim() || !header.value)) return false
-  return (
-    drainEndpointProblem(
-      draft.endpoint,
-      headers.length > 0 || Boolean(draft.id && !draft.headers),
-    ) !== "credential-over-http"
-  )
+  if (!draft.output && !draft.requests && !traces) return "Choose at least one stream."
+  if (traces && traceLinkProblem(draft.traceUrl)) return "Check the trace link."
+  if (!draft.everyProject && draft.projects.length === 0) return "Choose at least one project."
 }
 
 /**
@@ -408,19 +477,21 @@ function ready(draft: Draft) {
  * Every state is the same height: the destination's own words, which were a
  * second line under a failing drain, open from the state word.
  *
- * A phone has no room for the state and the figure beside the name, and
- * keeps them on a second line under it, on every row alike.
+ * On a phone the state and figure move below the name, with the whole
+ * width of the last line left for the streams and projects.
  */
 function DrainRow({
   drain,
   projects,
   wide,
+  testing,
   verbs,
   onEdit,
 }: {
   drain: LogDrain
   projects: DeploymentSummary[]
   wide: boolean
+  testing: boolean
   verbs: Verb[]
   onEdit?: () => void
 }) {
@@ -431,15 +502,10 @@ function DrainRow({
     // Shown as typed.
   }
   const reach = drainReach(drain, projects)
-  const state = <DrainStatus drain={drain} />
-  const figure = drainFigure(drain)
-  const reading = (
-    <span className={cn("numeric text-hint whitespace-nowrap", figure.warning && "text-warning")}>
-      {figure.text}
-    </span>
-  )
+  const state = <DrainStatus drain={drain} reach={reach} wide={wide} />
   return (
     <ChoiceRow
+      busy={testing}
       leading={
         <ProductLogo
           id={DRAIN_PRODUCT[drain.kind]}
@@ -458,28 +524,21 @@ function DrainRow({
           {wide && ` · ${reach}`}
         </>
       }
-      trailing={
-        wide && (
-          // Fixed widths, so down a list the states are one column and the
-          // figures end on one edge.
-          <span className="flex items-center gap-3 text-muted-foreground">
-            <span className="flex w-28">{state}</span>
-            <span className="flex w-28 justify-end">{reading}</span>
-          </span>
+      trailing={wide && state}
+      actions={
+        verbs.length > 0 && (
+          // The touch button is 40px in a 36px line. Use the row's padding
+          // for the extra 2px on each side so the loading row still fits.
+          <VerbActions
+            className="-my-0.5"
+            mode="dim"
+            verbs={verbs}
+            menuLabel={`Actions for ${drain.name}`}
+          />
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${drain.name}`} />}
     >
-      {!wide && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-          {/* A flex line, so the state is its own 16px: as a word in a line of
-              hint it sat on that line's baseline and made it a pixel taller
-              than the ghost row's (#660). */}
-          <div className="flex basis-full">{state}</div>
-          <span className="min-w-0 flex-1 truncate">{reach}</span>
-          {reading}
-        </div>
-      )}
+      {!wide && state}
     </ChoiceRow>
   )
 }
@@ -490,8 +549,9 @@ function DrainRow({
  * waiting, and the address in full. It was a second line under the name,
  * which made a failing drain a taller card than a healthy one.
  */
-function DrainStatus({ drain }: { drain: LogDrain }) {
+function DrainStatus({ drain, reach, wide }: { drain: LogDrain; reach: string; wide: boolean }) {
   const word = drainStateWord(drain)
+  const figure = drainFigure(drain)
   const health = drainHealth(drain)
   const { status } = drain
   const facts: [string, string][] = [
@@ -504,28 +564,42 @@ function DrainStatus({ drain }: { drain: LogDrain }) {
   if (drain.headerNames.length > 0) facts.push(["Sends", `${drain.headerNames.join(", ")}, sealed`])
   return (
     <Popover>
-      <PopoverTrigger
-        aria-label={`${word.label}: how ${drain.name} is doing`}
-        className="flex rounded-sm focus-ring"
-      >
-        <Status tone={word.tone} label={word.label} />
+      <PopoverTrigger className="hit-area flex min-w-0 flex-col gap-2 rounded-sm text-left text-hint text-muted-foreground underline-offset-4 focus-ring hover:underline data-[state=open]:underline">
+        <span className="flex w-full items-center justify-between gap-3 sm:w-60">
+          <Status tone={word.tone} label={word.label} />
+          <span className={cn("numeric truncate", figure.warning && "text-warning")}>
+            {figure.text}
+          </span>
+        </span>
+        {!wide && <span className="w-full truncate">{reach}</span>}
+        <span className="sr-only">Delivery details for {drain.name}</span>
       </PopoverTrigger>
       {/* A press in here reaches the row through React even from a portal, and
           the row would open its editor. */}
-      <PopoverContent align="end" className="w-80" onClick={(event) => event.stopPropagation()}>
+      <PopoverContent
+        aria-label={`Delivery to ${drain.name}`}
+        align={wide ? "end" : "center"}
+        collisionPadding={12}
+        className="max-h-(--radix-popover-content-available-height) w-80"
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="space-y-3 text-hint">
-          <p className={cn("break-words", health.tone === "warning" && "text-warning")}>
+          <div className="space-y-1 wrap-anywhere">
+            <p className="text-body font-medium">{drain.name}</p>
+            <p className="text-muted-foreground">{reach}</p>
+          </div>
+          <p className={cn("wrap-anywhere", health.tone === "warning" && "text-warning")}>
             {health.line}
           </p>
           <dl className="grid grid-cols-start-main gap-x-4 gap-y-1">
             {facts.map(([name, value]) => (
               <div key={name} className="contents">
                 <dt className="text-muted-foreground">{name}</dt>
-                <dd className="numeric min-w-0 text-right break-words">{value}</dd>
+                <dd className="numeric min-w-0 text-right wrap-anywhere">{value}</dd>
               </div>
             ))}
           </dl>
-          <p className="font-mono break-all text-muted-foreground">
+          <p className="font-mono wrap-anywhere text-muted-foreground">
             {KIND_TITLE[drain.kind]} · {drain.endpoint}
           </p>
         </div>
@@ -543,207 +617,116 @@ function DrainForm({
   onChange,
   saved,
   projects,
-  formError,
+  problem,
 }: {
   draft: Draft
   onChange: (draft: Draft) => void
   saved?: LogDrain
   projects: DeploymentSummary[]
-  formError?: string
+  problem?: ReturnType<typeof drainEndpointProblem>
 }) {
   const patch = (fields: Partial<Draft>) => onChange({ ...draft, ...fields })
   const kind = KINDS.find((option) => option.kind === draft.kind) ?? KINDS[0]
-  const headers = draft.headers
-  const sending = headers
-    ? headers.some((header) => header.name.trim() && header.value)
-    : Boolean(saved?.headerNames.length)
-  const problem = drainEndpointProblem(draft.endpoint, sending)
-  const setHeader = (index: number, fields: Partial<DrainHeaderDraft>) =>
-    patch({
-      headers: (headers ?? []).map((header, at) =>
-        at === index ? { ...header, ...fields } : header,
-      ),
-    })
   return (
     <div className="flex flex-col gap-6">
-      <fieldset className="min-w-0">
-        <legend className="mb-1.5 text-body font-medium">Format</legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {KINDS.map((option) => {
-            const selected = draft.kind === option.kind
-            return (
-              <ChoiceCard
-                key={option.kind}
-                selected={selected}
-                className="min-h-0 flex-row items-start gap-2.5 px-3 py-2.5"
-                onClick={() => patch({ kind: option.kind })}
-              >
-                <KindMark
-                  kind={option.kind}
-                  className={cn(
-                    "mt-px size-4 shrink-0",
-                    selected ? "text-brand" : "text-muted-foreground",
-                  )}
-                />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <ChoiceCardTitle>{option.title}</ChoiceCardTitle>
-                  <ChoiceCardHint className="line-clamp-2">{option.short}</ChoiceCardHint>
-                </span>
-              </ChoiceCard>
-            )
-          })}
-        </div>
-        <FormNote className="mt-2">{kind.hint}</FormNote>
-      </fieldset>
-
       <FormSection title="Destination">
-        <Field label="Name" htmlFor="drain-name">
-          <Input
-            id="drain-name"
-            value={draft.name}
-            onChange={(event) => patch({ name: event.target.value })}
-            placeholder={kind.title}
-          />
-        </Field>
-        <Field label="Endpoint" htmlFor="drain-endpoint" hint={ENDPOINT_HINT[draft.kind]}>
-          <Input
-            id="drain-endpoint"
-            value={draft.endpoint}
-            onChange={(event) => patch({ endpoint: event.target.value })}
-            placeholder={kind.placeholder}
-            spellCheck={false}
-            className="font-mono text-body"
-          />
-        </Field>
-        {problem === "credential-over-http" ? (
-          <FormNote tone="warning">
-            A header goes over https, or to this machine; this address would send it in the clear.
-          </FormNote>
-        ) : problem === "cleartext" ? (
-          <FormNote>
-            Plain http: records — client addresses and whatever the application prints — cross the
-            network unencrypted.
-          </FormNote>
-        ) : null}
-        {headers ? (
-          <div className="flex flex-col gap-2">
-            {headers.map((header, index) => (
-              <FieldRow key={index}>
-                <Field label={index === 0 ? "Header" : undefined} htmlFor={`drain-header-${index}`}>
-                  <Input
-                    id={`drain-header-${index}`}
-                    aria-label={`Header ${index + 1} name`}
-                    value={header.name}
-                    onChange={(event) => setHeader(index, { name: event.target.value })}
-                    placeholder="Authorization"
-                    spellCheck={false}
-                  />
-                </Field>
-                <Field
-                  label={index === 0 ? "Value" : undefined}
-                  htmlFor={`drain-header-value-${index}`}
-                >
-                  <Input
-                    id={`drain-header-value-${index}`}
-                    aria-label={`Header ${index + 1} value`}
-                    type="password"
-                    value={header.value}
-                    onChange={(event) => setHeader(index, { value: event.target.value })}
-                    placeholder="Bearer …"
-                    spellCheck={false}
-                  />
-                </Field>
-              </FieldRow>
-            ))}
-            <span className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  patch({
-                    headers: [
-                      ...headers,
-                      {
-                        name:
-                          SUGGESTED_HEADERS[draft.kind].find(
-                            (name) => !headers.some((header) => header.name === name),
-                          ) ?? "",
-                        value: "",
-                      },
-                    ],
-                  })
-                }
-              >
-                <Plus className="size-3.5" />
-                Add header
-              </Button>
-              <span className="text-hint text-muted-foreground">
-                Sealed with the dashboard&apos;s master key and never shown again.
-              </span>
-            </span>
-          </div>
-        ) : (
-          <FormNote>
-            {saved?.headerNames.length ? (
+        <ChoiceGrid mode="single" label="Format" className="gap-2 sm:grid-cols-3">
+          {KINDS.map((option) => (
+            <ProductCard
+              key={option.kind}
+              product={DRAIN_PRODUCT[option.kind]}
+              label={KIND_TITLE[option.kind]}
+              detail={option.short}
+              selected={draft.kind === option.kind}
+              onClick={() => patch({ kind: option.kind })}
+            />
+          ))}
+        </ChoiceGrid>
+        <FieldRow columns={3}>
+          <Field label="Name" htmlFor="drain-name">
+            <Input
+              id="drain-name"
+              required
+              value={draft.name}
+              onChange={(event) => patch({ name: event.target.value })}
+              placeholder={kind.title}
+            />
+          </Field>
+          <Field
+            label="Endpoint"
+            className="sm:col-span-2"
+            htmlFor="drain-endpoint"
+            error={
+              problem === "credential-over-http"
+                ? "Use HTTPS or a loopback IP for the header. Otherwise this address would send it in the clear."
+                : undefined
+            }
+            hint={
               <>
-                Sends {saved.headerNames.join(", ")}, sealed.{" "}
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0"
-                  onClick={() => patch({ headers: [{ name: "", value: "" }] })}
-                >
-                  Replace headers
-                </Button>
+                {ENDPOINT_HINT[draft.kind]}
+                {problem === "cleartext" && (
+                  <span role="status" className="block text-warning">
+                    Logs and client addresses cross the network unencrypted.
+                  </span>
+                )}
               </>
-            ) : (
-              <>
-                Sends no header.{" "}
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0"
-                  onClick={() =>
-                    patch({ headers: [{ name: SUGGESTED_HEADERS[draft.kind][0], value: "" }] })
-                  }
-                >
-                  Add one
-                </Button>
-              </>
-            )}
-          </FormNote>
-        )}
+            }
+          >
+            <Input
+              id="drain-endpoint"
+              required
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              value={draft.endpoint}
+              onChange={(event) => patch({ endpoint: event.target.value })}
+              placeholder={kind.placeholder}
+              spellCheck={false}
+              className="font-mono"
+            />
+          </Field>
+        </FieldRow>
+        <DrainHeaders
+          kind={draft.kind}
+          headers={draft.headers}
+          savedNames={saved?.headerNames ?? []}
+          onChange={(headers) => patch({ headers })}
+        />
       </FormSection>
 
       <FormSection title="What to send">
-        <OptionList>
+        <OptionList role="group" aria-label="Streams">
           <OptionRow
             title="Container output"
-            hint="Every line the deployment's containers write, with the stream and container it came from."
+            hint="Every line of stdout and stderr, with the container name."
             checked={draft.output}
             onCheckedChange={(output) => patch({ output })}
           />
           <OptionRow
             title="Requests"
-            hint="Each request the ingress served: method, path, status, duration and client."
+            hint="Method, path, status, duration and client address."
             checked={draft.requests}
             onCheckedChange={(requests) => patch({ requests })}
           />
           {draft.kind === "otlp" && (
             <OptionRow
               title="Traces"
-              hint="Each request again as a span on /v1/traces — the deployment as its service, the method and route as its name, the status, client and release beside it — under the trace the ingress sends the application, so its own spans join it."
+              hint="One span per request, linked to the application’s spans."
               checked={draft.traces}
               onCheckedChange={(traces) => patch({ traces })}
             >
               <Field
                 label="Trace link"
                 htmlFor="drain-trace-url"
-                info="Where your tracing service opens a trace, with {traceId} where the id goes. The request console draws it beside each request's trace."
+                hint="Optional. Use {traceId} in the URL to open a trace from Logs."
                 error={traceLinkProblem(draft.traceUrl)}
               >
                 <Input
                   id="drain-trace-url"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={draft.traceUrl}
                   placeholder="https://grafana.example.com/explore?traceId={traceId}"
                   className="font-mono"
@@ -752,22 +735,32 @@ function DrainForm({
               </Field>
             </OptionRow>
           )}
+        </OptionList>
+      </FormSection>
+
+      <FormSection title="Projects">
+        <OptionList>
           <OptionRow
             title="Every project"
-            hint="Including the ones created after this drain."
+            hint={
+              draft.everyProject
+                ? "Includes new projects automatically."
+                : `${draft.projects.length} selected`
+            }
             checked={draft.everyProject}
             onCheckedChange={(everyProject) => patch({ everyProject })}
           />
         </OptionList>
         {!draft.everyProject && (
-          <OptionList aria-label="Projects">
+          <OptionList role="group" aria-label="Projects">
+            {projects.length === 0 && <FormNote>No projects available to select.</FormNote>}
             {projects.map((project) => (
               <OptionRow
                 key={project.id}
                 title={
-                  <span className="inline-flex items-center gap-2">
+                  <span className="flex min-w-0 items-center gap-2">
                     <ProjectMark deployment={project} size="xs" />
-                    {project.name}
+                    <span className="min-w-0 wrap-anywhere">{project.name}</span>
                   </span>
                 }
                 checked={draft.projects.includes(project.id)}
@@ -782,20 +775,128 @@ function DrainForm({
             ))}
           </OptionList>
         )}
-        <OptionList>
-          <OptionRow
-            title="Enabled"
-            hint="A paused drain keeps its settings and sends nothing."
-            checked={draft.enabled}
-            onCheckedChange={(enabled) => patch({ enabled })}
-          />
-        </OptionList>
       </FormSection>
-      {formError && (
-        <FormNote tone="danger" role="alert">
-          {formError}
+      <OptionList className="border-t border-hairline pt-2">
+        <OptionRow
+          title="Enabled"
+          hint={
+            saved?.enabled
+              ? "Pausing stops delivery and discards queued records."
+              : "When paused, the drain keeps its settings and sends nothing."
+          }
+          checked={draft.enabled}
+          onCheckedChange={(enabled) => patch({ enabled })}
+        />
+      </OptionList>
+    </div>
+  )
+}
+
+/**
+ * Only names come back from the server. Replacing headers edits the entire
+ * set, so keep a way back to the sealed set until Save.
+ */
+function DrainHeaders({
+  kind,
+  headers,
+  savedNames,
+  onChange,
+}: {
+  kind: LogDrainKind
+  headers?: DrainHeaderDraft[]
+  savedNames: string[]
+  onChange: (headers?: DrainHeaderDraft[]) => void
+}) {
+  const rows = headers ?? []
+  // New fields precede Add in the tab order. Land on the first one that
+  // needs typing, including the value when a name has been suggested.
+  const [focusRow, setFocusRow] = useState(0)
+  const append = (next: DrainHeaderDraft[]) => {
+    setFocusRow(rows.length)
+    onChange([...rows, ...next])
+  }
+  if (!headers && savedNames.length > 0) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <FormNote className="min-w-0 wrap-anywhere">
+          Sends {savedNames.join(", ")}, sealed.
         </FormNote>
-      )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => append(savedNames.map((name) => ({ name, value: "" })))}
+        >
+          Replace headers
+        </Button>
+      </div>
+    )
+  }
+
+  const setHeader = (index: number, fields: Partial<DrainHeaderDraft>) =>
+    onChange(rows.map((header, at) => (at === index ? { ...header, ...fields } : header)))
+  const addHeader = () => {
+    const name = SUGGESTED_HEADERS[kind].find(
+      (name) => !rows.some((header) => header.name.toLowerCase() === name.toLowerCase()),
+    )
+    append([{ name: name ?? "", value: "" }])
+  }
+  const clearing =
+    savedNames.length > 0 && !rows.some((header) => header.name.trim() || header.value)
+  return (
+    <div className="min-w-0 space-y-3">
+      {rows.map((header, index) => (
+        <div key={index} className="flex min-w-0 items-end gap-2">
+          <FieldRow className="min-w-0 flex-1">
+            <Field label={`Header ${index + 1} name`}>
+              <Input
+                autoFocus={index === focusRow && !header.name}
+                value={header.name}
+                onChange={(event) => setHeader(index, { name: event.target.value })}
+                placeholder="Authorization"
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
+                className="font-mono"
+              />
+            </Field>
+            <Field label={`Header ${index + 1} value`}>
+              <Input
+                autoFocus={index === focusRow && Boolean(header.name)}
+                type="password"
+                autoComplete="new-password"
+                value={header.value}
+                onChange={(event) => setHeader(index, { value: event.target.value })}
+                placeholder="Bearer …"
+                spellCheck={false}
+              />
+            </Field>
+          </FieldRow>
+          <IconAction
+            label={`Remove header ${index + 1}`}
+            onClick={() => onChange(rows.filter((_, at) => at !== index))}
+          >
+            <Trash />
+          </IconAction>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Button variant="outline" size="sm" onClick={addHeader} disabled={rows.length >= 16}>
+          <Plus className="size-3.5" />
+          Add header
+        </Button>
+        {savedNames.length > 0 && (
+          <Button variant="ghost" size="sm" onClick={() => onChange(undefined)}>
+            Keep saved headers
+          </Button>
+        )}
+        {clearing ? (
+          <FormNote tone="warning" role="status">
+            Saving removes all saved headers.
+          </FormNote>
+        ) : (
+          <FormNote>Header values are sealed and never shown again.</FormNote>
+        )}
+      </div>
     </div>
   )
 }

@@ -9,6 +9,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useSessionState } from "@/lib/view-state"
 import type {
   BlueprintDetail,
+  BlueprintInput,
   BlueprintService,
   BlueprintSummary,
   GameImportPreview,
@@ -258,15 +259,11 @@ export function SourceTemplate({
   const showYours = topic === "all" || topic === "yours"
   const matched =
     shelves.reduce((total, shelf) => total + shelf.entries.length, 0) + yoursMatched.length
+  const visible = shown.reduce(
+    (count, shelf) => count + shelf.entries.length,
+    showYours ? yoursMatched.length : 0,
+  )
 
-  const revealOnSmallScreen = (id: string) => {
-    if (window.matchMedia(breakpointQuery("xl")).matches) return
-    requestAnimationFrame(() => {
-      const panel = document.getElementById(id)
-      panel?.focus({ preventScroll: true })
-      scrollIntoViewRespectingMotion(panel)
-    })
-  }
   const select = (entry: BlueprintSummary) => {
     if (entry.id !== selectedId) {
       inspection.cancel()
@@ -275,7 +272,12 @@ export function SourceTemplate({
       setAttempted(false)
       setFailure(undefined)
     }
-    revealOnSmallScreen("template-settings")
+    // Tab should enter the chosen form even if dozens of cards follow this one.
+    requestAnimationFrame(() => {
+      const panel = document.getElementById("template-settings")
+      panel?.focus({ preventScroll: true })
+      if (!window.matchMedia(breakpointQuery("xl")).matches) scrollIntoViewRespectingMotion(panel)
+    })
   }
 
   const declared = definition?.inputs ?? []
@@ -284,9 +286,7 @@ export function SourceTemplate({
     (total, service) => total + service.resources.memoryMb,
     0,
   )
-  // A field that must be filled is never behind a fold. Everything else about
-  // `advanced` holds; what does not hold is hiding the one answer without
-  // which the template cannot be used at all.
+  // A required answer must never be hidden behind a fold.
   const basic = declared.filter((input) => !input.advanced || input.required)
   const advanced = declared.filter((input) => input.advanced && !input.required)
   // A stack's preset reached by a link: it is offered on the Stacks tab, with
@@ -297,30 +297,38 @@ export function SourceTemplate({
   const projectName = definition ? deploymentName(definition.name) : ""
   const suggestion = useSuggestedDomain(definition, projectName, setInputs)
 
-  /**
-   * What the reviewed definition will refuse, asked here instead.
-   *
-   * `Render` rejects a missing required input with `"domain" is required` —
-   * after the draft has been created, named and saved, and phrased as the
-   * server's own field name. The same rule, run before the press, names the
-   * field the reader is looking at and costs nothing.
-   */
+  // Catch missing answers before starting a draft. The same errors drive
+  // the inline hints and the note by the command, even as answers change.
   const [attempted, setAttempted] = useState(false)
   const errors = templateInputErrors(declared, inputs)
-  const invalid = declared.filter((input) => errors[input.name])
+  const invalid = [...basic, ...advanced].find((input) => errors[input.name])
+  const field = (input: BlueprintInput) => (
+    <div key={input.name} data-template-error={attempted && errors[input.name] ? "" : undefined}>
+      <BlueprintField
+        input={input}
+        value={inputs[input.name] ?? input.default ?? ""}
+        error={attempted ? errors[input.name] : undefined}
+        suggested={input.kind === "domain" ? suggestion : undefined}
+        onChange={(value) => setInputs((current) => ({ ...current, [input.name]: value }))}
+      />
+    </div>
+  )
 
   const use = async () => {
     if (!definition || blocked || busy) return
     setAttempted(true)
-    if (invalid.length > 0) {
-      if (invalid.some((input) => input.advanced)) setShowAdvanced(true)
-      setFailure(
-        new Error(invalid.map((input) => `${input.label}: ${errors[input.name]}`).join(" ")),
-      )
+    setFailure(undefined)
+    if (invalid) {
+      if (advanced.some((input) => errors[input.name])) setShowAdvanced(true)
+      // Wait for the fold to open. A switch, unlike a text field, has no blueprint id.
+      requestAnimationFrame(() => {
+        const target = document.querySelector("#template-settings [data-template-error]")
+        target?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true })
+        scrollIntoViewRespectingMotion(target, { block: "center" })
+      })
       return
     }
     setBusy(true)
-    setFailure(undefined)
     let current = true
     try {
       const { profile, source } = templateDraftSource(definition, inputs)
@@ -350,20 +358,33 @@ export function SourceTemplate({
     // it says what will open in it until something does, so choosing the
     // first template does not reflow every card in the grid.
     <div className="grid min-w-0 items-start gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_24rem] xl:grid-rows-fill xl:items-stretch">
-      <Panel plain id="template-catalogue" tabIndex={-1} className="min-w-0 scroll-mt-4 xl:min-h-0">
+      {/* On a phone the form loads above the catalogue. Anchoring to a card
+          while it loads would scroll the new heading and first fields away. */}
+      <Panel
+        plain
+        id="template-catalogue"
+        aria-label="Application templates"
+        tabIndex={-1}
+        className="min-w-0 scroll-mt-4 max-xl:[overflow-anchor:none] xl:min-h-0"
+      >
         <PanelHeader
           title="Application templates"
-          actions={
+          count={
             catalogue.data && (
-              <span className="numeric text-hint text-muted-foreground">
+              <span role="status">
+                {visible !== listed && `${visible} of `}
                 {plural(listed, "template")}
               </span>
             )
           }
         />
         <PanelBody className="flex min-h-0 flex-1 flex-col gap-3">
-          {catalogue.error && <ErrorState error={catalogue.error} />}
+          {catalogue.error && (
+            <ErrorState error={catalogue.error} onRetry={catalogue.refresh} what="the templates" />
+          )}
           <SearchInput
+            clearable
+            stopEscape
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
             placeholder="Search templates"
@@ -402,47 +423,45 @@ export function SourceTemplate({
               })}
             </ChipStrip>
           )}
-          {catalogue.loading && !catalogue.data && <LoadingRows rows={4} />}
-          {catalogue.data && shown.length === 0 && topic !== "all" && topic !== "yours" && (
-            <EmptyNote>
-              {matched === 0
-                ? "No template matches that search."
-                : "Nothing on this shelf matches."}
+          {catalogue.loading && !catalogue.data && (
+            <div role="status" aria-label="Loading templates">
+              <LoadingRows rows={4} />
+            </div>
+          )}
+          {catalogue.data && visible === 0 && (needle || !showYours) && (
+            <EmptyNote
+              action={
+                matched > 0
+                  ? { label: "Show all topics", onClick: () => setTopic("all") }
+                  : undefined
+              }
+            >
+              {matched === 0 ? "No template matches that search." : "No matches in this topic."}
             </EmptyNote>
-          )}
-          {catalogue.data && topic === "all" && matched === 0 && needle && (
-            <EmptyNote>No template matches that search.</EmptyNote>
-          )}
-          {catalogue.data && topic === "yours" && yoursMatched.length === 0 && needle && (
-            <EmptyNote>None of your templates matches that search.</EmptyNote>
           )}
           {/* Padded by the cards' own lit edge, which would otherwise run
               under the scrollbar, and pulled back out so the cards still start
               where the search field does. */}
           <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
             {catalogue.data && showYours && (yoursMatched.length > 0 || !needle) && (
-              <section className="space-y-2" aria-labelledby="your-templates">
-                <p id="your-templates" className="eyebrow">
-                  Your templates
-                </p>
+              <section aria-label="Your templates">
                 {yoursMatched.length > 0 ? (
-                  <ChoiceGrid columns="fill" role="group" aria-label="Your templates">
-                    {yoursMatched.map((entry, index) => (
-                      <TemplateCard
-                        key={entry.id}
-                        entry={entry}
-                        index={index}
-                        selected={selectedId === entry.id}
-                        onSelect={() => select(entry)}
-                      />
-                    ))}
-                  </ChoiceGrid>
+                  <TemplateShelf
+                    label="Your templates"
+                    entries={yoursMatched}
+                    selectedId={selectedId}
+                    onSelect={select}
+                  />
                 ) : (
                   // One line and the way to make one: the Templates page says
                   // how, from a Compose file or a running deployment.
-                  <EmptyNote as="div" dense className="text-left">
-                    Templates you add appear here.{" "}
-                    <Button size="xs" variant="outline" className="ml-1.5" asChild>
+                  <EmptyNote
+                    as="div"
+                    dense
+                    className="flex flex-wrap items-center gap-2 p-0 text-left"
+                  >
+                    Templates you add appear here.
+                    <Button size="xs" variant="outline" asChild>
                       <Link href="/deploy/templates">Open Templates</Link>
                     </Button>
                   </EmptyNote>
@@ -456,39 +475,13 @@ export function SourceTemplate({
                 rather than as a narrow column with the width empty beside it. */}
             <div className={SHELVES}>
               {shown.map((shelf) => (
-                // The cards arrive staggered by their own index, so the group
-                // does not also rise: that is one block animating twice.
-                <div
+                <TemplateShelf
                   key={shelf.key}
-                  className={cn(
-                    "flex min-w-0 flex-col gap-2",
-                    shelf.entries.length > 1 && "col-span-full",
-                  )}
-                >
-                  <p className="eyebrow">{shelf.label}</p>
-                  {/* Kinds, so cards (§16). The shelf is the grid's
-                    `role="group"` name — a bare `aria-label` on a div names
-                    nothing, so the eyebrow would reach a reader and no one
-                    else. */}
-                  <ChoiceGrid
-                    columns="fill"
-                    role="group"
-                    aria-label={shelf.label}
-                    // Beside a taller neighbour a lone card is its height, as
-                    // the cards of one shelf already are each other's.
-                    className="flex-1"
-                  >
-                    {shelf.entries.map((entry, index) => (
-                      <TemplateCard
-                        key={entry.id}
-                        entry={entry}
-                        index={index}
-                        selected={selectedId === entry.id}
-                        onSelect={() => select(entry)}
-                      />
-                    ))}
-                  </ChoiceGrid>
-                </div>
+                  label={shelf.label}
+                  entries={shelf.entries}
+                  selectedId={selectedId}
+                  onSelect={select}
+                />
               ))}
             </div>
           </div>
@@ -510,69 +503,49 @@ export function SourceTemplate({
           aria-busy={detail.loading || busy}
         >
           <FlowPanelHeader
+            className="flex-nowrap"
             title={
               <span className="flex min-w-0 items-center gap-2.5">
                 <ProductLogo
                   id={templateLogo({ id: selectedId, image: chosen?.image ?? "" })}
                   size="sm"
                 />
-                <span className="truncate">{definition?.name ?? chosen?.name ?? "Template"}</span>
+                <span className="wrap-anywhere whitespace-normal">
+                  {definition?.name ?? chosen?.name ?? "Template"}
+                </span>
               </span>
             }
-            actions={definition && <Tag mono>v{definition.version}</Tag>}
+            actions={
+              <>
+                {definition && <Tag mono>v{definition.version}</Tag>}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="xl:hidden"
+                  aria-label="Change template"
+                  onClick={() =>
+                    scrollIntoViewRespectingMotion(document.getElementById("template-catalogue"), {
+                      focus: true,
+                    })
+                  }
+                >
+                  Change
+                </Button>
+              </>
+            }
           />
-          <FlowPanelBody className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+          <FlowPanelBody
+            key={selectedId}
+            className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
+          >
             {detail.loading && (
               <div role="status" aria-label="Loading template settings">
                 <LoadingRows rows={6} />
               </div>
             )}
-            {detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} />}
-            {/* Beside the command that raised it: what "Use this template"
-                refused, or what the inspection it started ran into. */}
-            {failure && <ErrorState error={failure} />}
+            {detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} retryable />}
             {definition && (
-              <fieldset disabled={busy} className="min-w-0 space-y-4">
-                {/* Facts, not a fenced block: inside the one framed surface a
-                hairline box is a frame drawn inside a frame. */}
-                <div className="min-w-0 space-y-1.5 text-xs text-muted-foreground">
-                  <p className="flex min-w-0 flex-wrap items-center gap-2">
-                    <Tag>{definition.provenance.license}</Tag>
-                    {stackServices.length > 0 ? (
-                      <Tag>Compose stack</Tag>
-                    ) : (
-                      <Tag mono className="max-w-full truncate">
-                        {definition.image.reference}
-                      </Tag>
-                    )}
-                  </p>
-                  <p>
-                    {templateProvenance(definition)}{" "}
-                    {stackServices.length > 0
-                      ? `Memory limits add up to ${stackFootprint} MB across ${plural(stackServices.length, "service")}.`
-                      : `Recommended memory ${definition.resources.memoryMb} MB.`}
-                  </p>
-                  {definition.update.notes && <p>{definition.update.notes}</p>}
-                  <p className="flex flex-wrap gap-3">
-                    <Link
-                      href={definition.docsUrl}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring"
-                    >
-                      Documentation <ArrowUpRight className="size-3" />
-                    </Link>
-                    <Link
-                      href={definition.provenance.upstreamUrl}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring"
-                    >
-                      Upstream project <ArrowUpRight className="size-3" />
-                    </Link>
-                  </p>
-                </div>
-
+              <fieldset disabled={busy} className="min-w-0 space-y-4 wrap-anywhere">
                 {inStack ? (
                   <Notice title="This is a preset of a stack">
                     Choose it on the Stacks tab, which says what the stack sets up and what it
@@ -586,9 +559,19 @@ export function SourceTemplate({
                   )
                 )}
 
+                <div className="space-y-1 text-hint text-muted-foreground">
+                  {stackServices.length > 0 ? (
+                    <Tag>Compose stack</Tag>
+                  ) : (
+                    <p className="font-mono text-foreground">{definition.image.reference}</p>
+                  )}
+                  <p className="numeric">
+                    {stackServices.length > 0
+                      ? `Memory limits add up to ${stackFootprint} MB across ${plural(stackServices.length, "service")}.`
+                      : `${definition.resources.memoryMb} MB of memory recommended.`}
+                  </p>
+                </div>
                 <AccessPromise access={definition.access} />
-
-                {stackServices.length > 0 && <StackServices services={stackServices} />}
 
                 {definition.profile === "game" && (
                   <ExistingServerImport
@@ -617,23 +600,9 @@ export function SourceTemplate({
                   />
                 )}
 
-                {basic.map((input) => (
-                  <BlueprintField
-                    key={input.name}
-                    input={input}
-                    value={inputs[input.name] ?? input.default ?? ""}
-                    error={attempted ? errors[input.name] : undefined}
-                    suggested={input.kind === "domain" ? suggestion : undefined}
-                    onChange={(value) =>
-                      setInputs((current) => ({ ...current, [input.name]: value }))
-                    }
-                  />
-                ))}
+                {basic.map(field)}
 
-                {/* A fold inside the settings, drawn as the other folds on these
-                    screens are (§7) — it was an underlined 12px text button.
-                    Controlled, so a failed validation on a field in here can
-                    open it; the fields mount only while it is open. */}
+                {/* Controlled so a failed validation can open the fold. */}
                 {advanced.length > 0 && (
                   <Disclosure
                     quiet
@@ -641,21 +610,7 @@ export function SourceTemplate({
                     open={showAdvanced}
                     onOpenChange={setShowAdvanced}
                   >
-                    {showAdvanced && (
-                      <div className="space-y-4">
-                        {advanced.map((input) => (
-                          <BlueprintField
-                            key={input.name}
-                            input={input}
-                            value={inputs[input.name] ?? input.default ?? ""}
-                            error={attempted ? errors[input.name] : undefined}
-                            onChange={(value) =>
-                              setInputs((current) => ({ ...current, [input.name]: value }))
-                            }
-                          />
-                        ))}
-                      </div>
-                    )}
+                    {showAdvanced && <div className="space-y-4">{advanced.map(field)}</div>}
                   </Disclosure>
                 )}
 
@@ -663,10 +618,7 @@ export function SourceTemplate({
                     (§14): nobody has anything to decide about these. */}
                 {(definition.secrets?.length ?? 0) > 0 && (
                   <div className="space-y-1.5">
-                    <FormNote>
-                      Generated on this server when the plan is saved, and never shipped with the
-                      blueprint:
-                    </FormNote>
+                    <FormNote>Generated on this server when you save the plan</FormNote>
                     <ul className="min-w-0 space-y-1 text-hint leading-relaxed">
                       {definition.secrets?.map((secret) => (
                         <li key={secret.name} className="min-w-0">
@@ -680,28 +632,34 @@ export function SourceTemplate({
                     </ul>
                   </div>
                 )}
+                {stackServices.length > 0 && <StackServices services={stackServices} />}
+                <TemplateProvenance definition={definition} />
               </fieldset>
             )}
           </FlowPanelBody>
-          {/* The one brand-faced command on the screen, at the foot of the
-              surface it acts on. */}
+          {failure && <ErrorState className="mx-4 mb-3" error={failure} />}
           <FlowActions
-            secondary={
-              <Button
-                variant="ghost"
-                className="h-11 xl:hidden"
-                onClick={() => revealOnSmallScreen("template-catalogue")}
-              >
-                Choose another template
-              </Button>
+            className="max-sm:[&>div]:w-full"
+            note={
+              attempted &&
+              invalid && (
+                <span className="text-destructive">
+                  {invalid.label}: {errors[invalid.name]}
+                </span>
+              )
             }
           >
-            <Button pending={busy} disabled={!definition || blocked} onClick={() => void use()}>
+            <Button
+              className="max-sm:w-full"
+              pending={busy}
+              disabled={!definition || blocked}
+              onClick={() => void use()}
+            >
               Use this template
             </Button>
           </FlowActions>
         </FlowPanel>
-      ) : (
+      ) : visible > 0 ? (
         // Only at the width that draws the two columns: stacked, a promise
         // above the catalogue is a block of nothing between the reader and it.
         <EmptyState
@@ -713,13 +671,70 @@ export function SourceTemplate({
           title="Pick a template"
           description="Its settings open here. Nothing is created until you deploy it."
         />
-      )}
+      ) : null}
+    </div>
+  )
+}
+
+function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
+  return (
+    <div className="space-y-1 border-t border-hairline pt-3 text-hint text-muted-foreground">
+      <p>{templateProvenance(definition)}</p>
+      <p>Licence · {definition.provenance.license}</p>
+      {definition.update.notes && <p>{definition.update.notes}</p>}
+      <div className="flex flex-wrap gap-x-4">
+        <Link
+          href={definition.docsUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+        >
+          Documentation <ArrowUpRight aria-hidden className="size-3" />
+        </Link>
+        <Link
+          href={definition.provenance.upstreamUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+        >
+          Upstream project <ArrowUpRight aria-hidden className="size-3" />
+        </Link>
+      </div>
     </div>
   )
 }
 
 /** The shelves' grid: the columns `ChoiceGrid columns="fill"` lays its cards in, and its gap. */
 const SHELVES = "grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-x-3 gap-y-5"
+
+function TemplateShelf({
+  label,
+  entries,
+  selectedId,
+  onSelect,
+}: {
+  label: string
+  entries: BlueprintSummary[]
+  selectedId: string
+  onSelect: (entry: BlueprintSummary) => void
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-2", entries.length > 1 && "col-span-full")}>
+      <h3 className="eyebrow">{label}</h3>
+      <ChoiceGrid columns="fill" role="group" aria-label={label} className="flex-1">
+        {entries.map((entry, index) => (
+          <TemplateCard
+            key={entry.id}
+            entry={entry}
+            index={index}
+            selected={selectedId === entry.id}
+            onSelect={() => onSelect(entry)}
+          />
+        ))}
+      </ChoiceGrid>
+    </div>
+  )
+}
 
 /**
  * One template on a shelf or in Your templates: its mark, name and what it is
@@ -818,7 +833,7 @@ function StackServices({ services }: { services: BlueprintService[] }) {
                 <span className="block text-hint leading-relaxed text-muted-foreground">
                   {service.purpose}
                 </span>
-                <span className="block truncate font-mono text-hint text-muted-foreground">
+                <span className="block font-mono text-hint wrap-anywhere text-muted-foreground">
                   {service.image.reference}
                 </span>
               </span>
@@ -841,16 +856,16 @@ function StackServices({ services }: { services: BlueprintService[] }) {
           </li>
         )}
         <li>
-          Deploys as one Compose stack: each deploy stops the running stack before starting the new
-          one, so expect a short interruption.
+          Each deploy stops the running stack before starting the new one. Expect a short
+          interruption.
         </li>
         <li>
-          Shared passwords are generated on this server and handed to each service that needs them;
-          you never type or see them unless you reveal them.
+          This server generates and shares passwords with the services that need them. You can
+          reveal them later.
         </li>
         <li>
-          Backups archive every volume of the stack. A copy of a running database&apos;s files is
-          not a consistent dump, so restore one into a stopped stack.
+          Backups include all volumes. A running database&apos;s files are not a consistent dump.
+          Stop the stack before restoring.
         </li>
       </ul>
     </div>
@@ -908,7 +923,12 @@ function GameVersionField({
       hint={
         list?.status === "available"
           ? `${list.versions.length} releases read from the upstream manifest.`
-          : (list?.reason ?? "Reading the upstream version list…")
+          : list?.reason ||
+            (versions.loading
+              ? "Reading the upstream version list…"
+              : usable
+                ? "Showing the last available version list."
+                : "Version list unavailable. Enter an exact version.")
       }
     >
       {usable ? (
@@ -972,8 +992,11 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
     return (
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex min-h-9 items-center text-xs underline underline-offset-4 focus-ring"
+        onClick={() => {
+          setOpen(true)
+          requestAnimationFrame(() => document.getElementById("game-import-path")?.focus())
+        }}
+        className="inline-flex min-h-9 items-center text-body underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
       >
         I already have a server on this machine
       </button>
@@ -1063,8 +1086,8 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
             </Notice>
           )}
           <p className="text-muted-foreground">
-            The fields above were filled in from this server. This creates a new server; transfer
-            your world files, mods and plugins separately if you want to keep them.
+            Review the settings below. This creates a new server. Transfer your world files, mods
+            and plugins separately to keep them.
           </p>
         </div>
       )}

@@ -127,9 +127,10 @@ height. The command is the full width at the foot of the surface.
    sentence, the page is a reading page and §15 is what you want.
 2. **Ask the question.** The `h1` becomes what the screen is asking. The way out is `back`, drawn as
    every page's back link above the question. No sentence under it — §5 holds.
-3. **Draw the spine.** `FlowSteps`, with the steps taken from the state machine underneath rather
-   than invented: `/deploy/new`'s three are the draft's own `source` → `configuration` → commit, so
-   the spine cannot drift from what the server thinks is happening.
+3. **Draw the spine.** Take the steps for `FlowSteps` from the flow the reader follows. On
+   `/deploy/new` these are Source → Project → Runtime → Variables → Review. Detection can take
+   the reader straight to the first unresolved step. A standalone database follows its own
+   sequence of Engine → Settings → Create → Ready.
 4. **Pick the one focused surface.** The thing being decided on this screen becomes a `FlowPanel`.
    Everything else on the page stays a `Panel plain` — supporting facts do not get depth, and a
    second `FlowPanel` is the pass failing.
@@ -157,12 +158,11 @@ height. The command is the full width at the foot of the surface.
    (`max-h-full`) and scrolls itself. A surface that scrolls also clips whatever its contents draw
    outside themselves — a field's focus ring four pixels out, a quiet fold's wash twelve — so a
    scrolling column of fields pays that bleed and takes it back (`-mx-3 -my-1 px-3 py-1`), as a
-   scrolling list pays its rows'. `/deploy/new` is the reference: every source is the same two
-   columns (the focused surface, capped at the window's height with `max-h-full self-start`, and a 22rem
-   column beside it), unfinished setups moved from a block above the strip into a counted button beside
-   the question, and a Configure step with more settings than fit scrolls its fields between the heading
-   and Continue. The Database tab shares `/databases/new`'s shelved engine catalogue and settings
-   panel: each column scrolls independently, with the Create command held at the panel's foot. Below
+   scrolling list pays its rows'. On `/deploy/new`, Git and Docker have a 22rem column beside
+   the picker. Template and Stacks give their settings 24rem. Unfinished setups open from a
+   counted button beside the question. A Configure step with more settings than fit scrolls its
+   fields between the heading and Continue. The Database tab shares `/databases/new`'s engine
+   catalogue and settings panel. Each column scrolls independently, with Create at the foot. Below
    `xl` the columns stack and the page scrolls as every other page does — a phone is not a window to hold. `deploy-new.spec.ts` asserts the shell does not scroll at 1280×800 on every
    source and every Configure step.
 9. **Verify.** `scripts/test-changed.sh`, then screenshots at 1280 and

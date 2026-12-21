@@ -5,6 +5,33 @@ import { FormNote } from "@/components/form"
 import { ProductLogo, imageProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 
+/** The tag is often the only difference between images. Give it the full line
+ * under the service name even in a narrow sheet. */
+export function TemplateService({
+  name,
+  image,
+  isPublic,
+  role,
+}: {
+  name: string
+  image: string
+  isPublic?: boolean
+  role?: string
+}) {
+  return (
+    <li className="flex min-w-0 items-center gap-2 text-body">
+      <ProductLogo id={imageProduct(image)} size="sm" />
+      <div className="min-w-0 flex-1 wrap-anywhere">
+        <div className="flex items-baseline gap-2">
+          <span className="min-w-0 font-mono">{name}</span>
+          {isPublic ? <Tag tone="success">Public</Tag> : role && <Tag>{role}</Tag>}
+        </div>
+        <p className="font-mono text-hint text-muted-foreground">{image}</p>
+      </div>
+    </li>
+  )
+}
+
 /**
  * What a template made from a Compose file or a deployment will ask, read off
  * the definition the server built in a dry run: what it runs, which answers
@@ -19,37 +46,34 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
   const generated = definition.secrets ?? []
   const services = definition.services ?? []
   return (
-    <div className="min-w-0 space-y-4" aria-label="What the template asks">
+    <div
+      className="min-w-0 space-y-4 wrap-anywhere"
+      role="group"
+      aria-label="What the template asks"
+    >
       <div className="min-w-0 space-y-1.5">
         <p className="eyebrow">Runs</p>
         {services.length > 0 ? (
-          <ul className="min-w-0 space-y-1">
-            {services.map((service) => {
-              const owner = service.ports?.some((port) => port.exposure === "proxy")
-              return (
-                <li key={service.name} className="flex min-w-0 items-center gap-2 text-body">
-                  <ProductLogo id={imageProduct(service.image.reference)} size="sm" />
-                  <span className="font-mono text-foreground">{service.name}</span>
-                  <span className="min-w-0 truncate font-mono text-hint text-muted-foreground">
-                    {service.image.reference}
-                  </span>
-                  {owner && <Tag tone="success">Public</Tag>}
-                </li>
-              )
-            })}
+          <ul className="min-w-0 space-y-3">
+            {services.map((service) => (
+              <TemplateService
+                key={service.name}
+                name={service.name}
+                image={service.image.reference}
+                isPublic={service.ports?.some((port) => port.exposure === "proxy")}
+              />
+            ))}
           </ul>
         ) : (
           <p className="flex min-w-0 items-center gap-2 text-body">
             <ProductLogo id={imageProduct(definition.image.reference)} size="sm" />
-            <span className="min-w-0 truncate font-mono text-foreground">
-              {definition.image.reference}
-            </span>
+            <span className="min-w-0 font-mono text-foreground">{definition.image.reference}</span>
           </p>
         )}
       </div>
       {asked.length > 0 && (
         <div className="min-w-0 space-y-1.5">
-          <p className="eyebrow">Asked when it is chosen</p>
+          <p className="eyebrow">Template inputs</p>
           <ul className="min-w-0 space-y-1 text-body">
             {asked.map((input) => (
               <li key={input.name} className="min-w-0">
@@ -68,7 +92,7 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
       )}
       {secrets.length > 0 && (
         <div className="min-w-0 space-y-1.5">
-          <p className="eyebrow">Asked on the Variables screen</p>
+          <p className="eyebrow">Secrets to enter in Variables</p>
           <p className="min-w-0 font-mono text-body break-words text-foreground">
             {secrets.map((input) => input.variable).join(", ")}
           </p>
@@ -76,15 +100,14 @@ export function TemplatePreviewFacts({ definition }: { definition: BlueprintDeta
       )}
       {generated.length > 0 && (
         <div className="min-w-0 space-y-1.5">
-          <p className="eyebrow">Generated for each deployment</p>
+          <p className="eyebrow">Generated per deployment</p>
           <p className="min-w-0 font-mono text-body break-words text-foreground">
             {generated.map((secret) => secret.variable).join(", ")}
           </p>
         </div>
       )}
       <FormNote>
-        No value of this server&apos;s is kept: a password becomes a secret the next deployment is
-        asked for or generates, and its address is the domain it is given.
+        Each deployment uses its own secrets and domain. The template saves neither.
       </FormNote>
     </div>
   )

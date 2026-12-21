@@ -280,11 +280,11 @@ test("an ntfy channel takes a generated topic and will not send a token over pla
 
   await page.goto("/deploy/notifications")
   await page.getByRole("button", { name: "Add channel", exact: true }).click()
-  const kinds = page.getByRole("group", { name: "Deliver to" }).getByRole("button")
+  const kinds = page.getByRole("radiogroup", { name: "Deliver to" }).getByRole("radio")
   await expect(kinds).toHaveCount(10)
   await page
-    .getByRole("group", { name: "Deliver to" })
-    .getByRole("button", { name: /^ntfy/ })
+    .getByRole("radiogroup", { name: "Deliver to" })
+    .getByRole("radio", { name: /^ntfy/ })
     .click()
 
   const dialog = page.getByRole("dialog")
@@ -346,8 +346,8 @@ test("a Teams channel names a retired connector, and a Pushover edit keeps its k
   await page.goto("/deploy/notifications")
   await page.getByRole("button", { name: "Add channel", exact: true }).click()
   await page
-    .getByRole("group", { name: "Deliver to" })
-    .getByRole("button", { name: /^Microsoft Teams/ })
+    .getByRole("radiogroup", { name: "Deliver to" })
+    .getByRole("radio", { name: /^Microsoft Teams/ })
     .click()
   const dialog = page.getByRole("dialog")
   const webhook = page.getByLabel("Teams Workflows webhook URL")
