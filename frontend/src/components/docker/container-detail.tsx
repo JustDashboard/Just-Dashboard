@@ -9,6 +9,7 @@ import { get, post, ApiError } from "@/lib/api"
 import type { ContainerDetail, PortRoute } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
+import { Stale } from "@/components/stale"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { useContainerControl, useContainerVerbs } from "@/components/docker/container-actions"
@@ -229,7 +230,11 @@ function ContainerBody({
       ]
     : []
   const reading = (view: View) =>
-    cn("min-h-0 flex-1 overflow-y-auto", tab === view && "animate-rise")
+    // Let the scroller own the gutter used by edge-to-edge panels and row hover.
+    cn(
+      "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]",
+      tab === view && "animate-rise",
+    )
 
   return (
     <>
@@ -255,11 +260,31 @@ function ContainerBody({
         ) : error ? null : (
           <ContainerIdentityWaiting />
         )}
+        {detail && (
+          <Stale form="strip" subject="container details" error={error} onRetry={refreshDetail} />
+        )}
+        {detail &&
+          tab === "overview" &&
+          routes.error &&
+          (routes.data ? (
+            <Stale
+              form="strip"
+              subject="port routes"
+              error={routes.error}
+              onRetry={refreshRoutes}
+            />
+          ) : (
+            <ErrorState retryable error={routes.error} onRetry={refreshRoutes} />
+          ))}
       </div>
 
       {error && !detail && (
         <div className="min-h-0 overflow-y-auto">
-          <ErrorState error={error} />
+          <ErrorState
+            error={error}
+            retryable={!(error instanceof ApiError && error.status === 404)}
+            onRetry={refreshDetail}
+          />
         </div>
       )}
       {!detail && !error && (

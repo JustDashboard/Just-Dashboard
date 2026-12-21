@@ -71,9 +71,7 @@ test("the overview says how it is reached in words and tables, not a picture", a
   // The ports, read down a table with the firewall's answer beside each, and
   // what that answer means as one line rather than a paragraph.
   const ports = page.getByRole("table").filter({ hasText: "Firewall" })
-  await expect(ports.getByRole("row").filter({ hasText: "9464" })).toContainText(
-    "ufw denies it, and Docker goes around",
-  )
+  await expect(ports.getByRole("row").filter({ hasText: "9464" })).toContainText("Bypasses ufw")
   const proxied = ports.getByRole("row").filter({ hasText: "5678" })
   await expect(proxied).toContainText("through automations.example.test")
   // Two sites forward to 5678: the second is a quiet +1 that opens the list,
@@ -486,7 +484,10 @@ for (const width of [390, 1440]) {
     await expect(panel).toBeVisible()
     // Live readings keep changing long after the panel has reached its final position.
     await risen(page)
-    const after = (await panel.boundingBox())!
+    // The scrollport includes the row hover gutter. Compare the actual
+    // reading column to the placeholder, including both horizontal edges.
+    const after = (await panel.locator(":scope > div").boundingBox())!
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))
     expect(Math.round(after.width)).toBe(Math.round(before.width))

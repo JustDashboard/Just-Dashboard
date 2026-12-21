@@ -153,6 +153,7 @@ type WorkspaceProps = {
   name?: React.ReactNode
   /** The source's facts, beside its name: its kind, path, size, state. */
   facts?: React.ReactNode
+  windowLabel?: string
   /**
    * Commands for the source, after the views' tabs at the strip's end, as
    * glyphs: a boxed button between the name and the tabs split the strip in
@@ -507,13 +508,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       onPointerDownCapture={() => claimPane(paneId)}
       onFocusCapture={() => claimPane(paneId)}
     >
-      {/* The strip names what is being read and which question is being
-          asked of it. The tabs are the section-tab underline because Live and
-          History are two places within the source, not two commands. Where
-          the pane is too narrow for the name beside every tab — a phone, a
-          sheet — the tabs take a line of their own under it rather than
-          squeezing the name to its chevron. Where the page names the source
-          above the pane, the tabs lead the strip, as a deployment's do. */}
+      {/* On narrow panes the modes wrap below a source that needs its own line. */}
       <div className="flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2">
         {named ? (
           <div className="@container flex min-w-[min(10rem,100%)] flex-1 items-center gap-2 py-1.5">
@@ -581,6 +576,7 @@ export function LogWorkspace(props: WorkspaceProps) {
             reading && offersWindow ? (
               <TimeWindow
                 presets={WINDOW_PRESETS}
+                anchor={props.windowLabel}
                 value={props.range}
                 since={props.since}
                 until={props.until}
@@ -1260,7 +1256,7 @@ function SearchEmpty({
     )
   }
   if (error) {
-    return <ErrorState error={new Error(error)} className="max-w-lg" />
+    return <ErrorState retryable error={new Error(error)} onRetry={onRun} className="max-w-lg" />
   }
   if (!result) {
     return (

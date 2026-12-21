@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { Check, ChevronDown, Clock } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { minuteSpan } from "@/lib/format"
+import { dayAt, minuteSpan } from "@/lib/format"
 import { logTimeInput, parseLogTimeInput, resolveRange } from "@/lib/log/filter"
 import { StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -45,6 +45,7 @@ function localTime(date: Date) {
  */
 export function TimeWindow({
   presets,
+  anchor,
   value,
   since,
   until,
@@ -55,6 +56,8 @@ export function TimeWindow({
   className,
 }: {
   presets: WindowPreset[]
+  /** The event that opened this particular range. */
+  anchor?: string
   /** A preset's id, or "custom" for the span in `since` and `until`. */
   value: string
   since?: string
@@ -76,13 +79,27 @@ export function TimeWindow({
   const window = resolveRange("custom", from, to)
   const ready = Boolean(fromAt && toAt && !window.error)
 
-  const label = live
+  const span = live
     ? "Live"
     : custom
       ? since
         ? minuteSpan(since, until || undefined)
         : "Pick a range"
       : (preset?.label ?? "Window")
+
+  // The extra event label is hidden on a phone. Include the day here for
+  // older events unless the span already names both days.
+  const fromDay = since && new Date(since)
+  const label =
+    anchor &&
+    custom &&
+    !live &&
+    fromDay &&
+    until &&
+    fromDay.toDateString() !== new Date().toDateString() &&
+    fromDay.toDateString() === new Date(until).toDateString()
+      ? `${dayAt(fromDay)}, ${span}`
+      : span
 
   const pick = (fn: () => void) => {
     fn()
@@ -110,6 +127,7 @@ export function TimeWindow({
           variant="outline"
           size="sm"
           aria-label={`Time window: ${label}`}
+          aria-description={custom && !live ? anchor : undefined}
           className={cn("max-w-64 min-w-0 shrink-0 gap-2 px-2.5 text-body font-normal", className)}
         >
           {live ? (

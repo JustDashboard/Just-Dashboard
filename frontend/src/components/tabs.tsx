@@ -418,7 +418,7 @@ function PageViewControls<T extends string>({
               id={pickerId}
               data-slot="page-view-picker"
               className={cn(
-                "h-11 min-w-0 shrink justify-start px-3",
+                "h-11 min-w-0 shrink justify-start px-3 [--count-ink:currentColor]",
                 workbench && "hit-area h-9 px-2",
               )}
             >

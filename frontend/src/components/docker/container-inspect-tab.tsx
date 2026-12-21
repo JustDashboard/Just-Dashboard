@@ -199,6 +199,7 @@ export function InspectView({
           <Button
             size="xs"
             variant="ghost"
+            disabled={narrowed === undefined}
             className="-mr-2 shrink-0"
             onClick={() =>
               void copyText(

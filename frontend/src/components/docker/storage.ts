@@ -120,17 +120,18 @@ export function shownPlace(input: {
   chosen: string | null
   mounts: Mount[]
   states: (MountState | undefined)[] | undefined
-  notKept: number
+  /** Unknown after a failed read. Keep the place available for retry. */
+  notKept: number | undefined
   changesRead: boolean
 }): { current: string | null; settled: boolean } {
   const { chosen, mounts, states, notKept, changesRead } = input
   const opened = states ? firstOpen(mounts, states) : -1
   const folder = states && states[opened] === "folder" ? mountKey(mounts[opened]) : null
   const settled = states !== undefined && (folder !== null || changesRead)
-  const kept = chosen === NOT_KEPT ? notKept > 0 : mounts.some((m) => mountKey(m) === chosen)
+  const kept = chosen === NOT_KEPT ? notKept !== 0 : mounts.some((m) => mountKey(m) === chosen)
   if (chosen !== null && kept) return { current: chosen, settled }
   if (!settled) return { current: null, settled }
-  return { current: folder ?? (notKept > 0 ? NOT_KEPT : null), settled }
+  return { current: folder ?? (notKept !== 0 ? NOT_KEPT : null), settled }
 }
 
 /** Where a container writes as a matter of course, and nobody means to keep. */

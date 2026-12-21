@@ -885,7 +885,13 @@ test("the commands sit in the workbench's strip, not in a page header", async ({
 
   await expect(page.locator("[data-slot='page-header']")).toHaveCount(0)
   const strip = page.locator("[data-slot='pane-header']").first()
-  for (const name of ["Find", "New", "Upload", "Hide the sidebar", "Hide the details"]) {
+  for (const name of [
+    "Find files Ctrl P",
+    "New",
+    "Upload",
+    "Hide the sidebar",
+    "Hide the details",
+  ]) {
     await expect(strip.getByRole("button", { name, exact: true })).toBeVisible()
   }
   // The strip starts where the page's frame does: nothing sits above it.
@@ -941,7 +947,7 @@ test("find responds from the current listing before a disk search and opens from
     await json(route, { root: home, hits: [], truncated: false, visited: 5, elapsedMs: 500 })
   })
   await openFiles(page)
-  await page.getByRole("button", { name: "Find", exact: true }).click()
+  await page.getByRole("button", { name: /^Find files\b/ }).click()
   const input = page.getByRole("combobox", { name: "Find by name" })
   await input.fill("ntsmd")
   await expect(page.getByRole("option")).toContainText("notes.md")
@@ -1042,7 +1048,7 @@ test.describe("fixed search palette", () => {
         } else {
           await page
             .getByRole("button", {
-              name: mode === "names" ? "Find" : "Search inside files",
+              name: mode === "names" ? /^Find files(?: Ctrl P)?$/ : "Search inside files",
               exact: true,
             })
             .click()
@@ -1213,7 +1219,7 @@ test.describe("fixed search palette", () => {
     await page.getByRole("navigation", { name: "Places" }).locator("button[title='/etc']").click()
     await expect(page.getByRole("button", { name: "Folders in /etc" })).toBeVisible()
     await page.setViewportSize({ width: 375, height: 812 })
-    await page.getByRole("button", { name: "Find", exact: true }).click()
+    await page.getByRole("button", { name: /^Find files\b/ }).click()
     const dialog = page.getByRole("dialog", { name: "Find files" })
     const input = dialog.getByRole("combobox")
     const frame = await dialog.boundingBox()
@@ -1319,7 +1325,7 @@ test("local name results remain usable when the disk search fails", async ({ pag
     ),
   )
   await openFiles(page)
-  await page.getByRole("button", { name: "Find", exact: true }).click()
+  await page.getByRole("button", { name: /^Find files\b/ }).click()
   const input = page.getByRole("combobox", { name: "Find by name" })
   await input.fill("ntsmd")
   await expect(page.getByText("Disk search unavailable")).toBeVisible()
@@ -1385,7 +1391,7 @@ test("full editors and the search palette fit desktop and phone widths", async (
     await page.getByRole("radio", { name: "Tiles", exact: true }).click()
     await page.screenshot({ path: `test-results/files-tiles-${width}.png` })
   }
-  await page.getByRole("button", { name: "Find", exact: true }).click()
+  await page.getByRole("button", { name: /^Find files\b/ }).click()
   await page.getByRole("combobox", { name: "Find by name" }).fill("ntsmd")
   await expect(page.getByRole("option")).toContainText("notes.md")
   const resultBounds = await page.getByRole("listbox", { name: "Search results" }).boundingBox()
@@ -2701,7 +2707,7 @@ test.describe("Files on a phone", () => {
       await route.fallback()
     })
     await page.goto("/files")
-    await expect(strip(page).getByRole("button", { name: "Find", exact: true })).toBeVisible()
+    await expect(strip(page).getByRole("button", { name: /^Find files\b/ })).toBeVisible()
     await risen(page)
     const loading = { strip: await boxOf(strip(page)), bar: await boxOf(bar(page)) }
     release()
@@ -2714,7 +2720,7 @@ test.describe("Files on a phone", () => {
     // finger a compact control is 40 tall (0.9.0), so one row is 40 on the
     // strip's 6px padding and its hairline, 53; a second row would be 90.
     expect(loading.strip.height).toBeLessThanOrEqual(53)
-    for (const name of ["Back to previous folder", "Find", "New", "More"]) {
+    for (const name of ["Back to previous folder", "Find files", "New", "More"]) {
       await expect(strip(page).getByRole("button", { name, exact: true })).toBeVisible()
     }
     for (const name of [

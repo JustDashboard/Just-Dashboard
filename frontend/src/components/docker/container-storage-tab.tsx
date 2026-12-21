@@ -34,7 +34,7 @@ import {
  * layer's warning in a box under both. The question somebody opens this tab
  * with — did the backup land, what is in this volume, can I drop a file in —
  * is answered by doing it here. What the container wrote where nothing keeps
- * it is a place of its own under the mounts, shown only when there is any.
+ * it is a place of its own under the mounts, hidden only when the check finds none.
  *
  * A workbench: the root runs to the box the page gives it, draws no frame and
  * owns its scrolling.
@@ -56,6 +56,18 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
       ),
     [changes.data, mounts],
   )
+  // Only a successful, empty diff can rule out files lost on replacement.
+  const unknown = changes.error !== undefined
+  const layer = changes.error ? (
+    <ErrorState
+      what="files not kept on replacement"
+      error={changes.error}
+      onRetry={changes.refresh}
+      className="m-4"
+    />
+  ) : notKept.length > 0 ? (
+    <NotKeptView containerId={detail.id} paths={notKept} />
+  ) : null
   const [chosen, setChosen] = useState<string | null>(null)
   // A mount that is one file opens in the viewer or the editor, over the tab.
   const [file, setFile] = useState<FileEntry | null>(null)
@@ -66,7 +78,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
     chosen,
     mounts,
     states: sources.data ? states : undefined,
-    notKept: notKept.length,
+    notKept: unknown ? undefined : notKept.length,
     changesRead: changes.data !== undefined || changes.error !== undefined,
   })
   const index = mounts.findIndex((m) => mountKey(m) === current)
@@ -74,7 +86,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
   const open = mount && sources.data?.[index]?.state === "folder" ? mount : undefined
 
   if (mounts.length === 0) {
-    return <NoMounts containerId={detail.id} notKept={notKept} />
+    return <NoMounts layer={layer} />
   }
 
   const pick = (key: string) => {
@@ -106,7 +118,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
           mounts={mounts}
           sources={sources.data}
           current={current}
-          notKept={notKept.length}
+          notKept={unknown ? undefined : notKept.length}
           onPick={(key) => {
             pick(key)
             shown()
@@ -116,7 +128,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
     },
     body:
       current === NOT_KEPT ? (
-        <NotKeptView containerId={detail.id} paths={notKept} />
+        layer
       ) : settled && !open ? (
         <Quiet>
           {states.includes("file")
@@ -132,7 +144,7 @@ export function ContainerStorageTab({ detail }: { detail: ContainerDetail }) {
           {readOnly && <ReadOnlyLine />}
         </>
       ) : undefined,
-    explainError: (error) => <Unreachable error={error} />,
+    explainError: (error, retry) => <Unreachable error={error} retry={retry} />,
   }
 
   return (
@@ -175,19 +187,13 @@ export function MountFile({ entry, onClose }: { entry: FileEntry | null; onClose
 }
 
 /** Nothing mounted: the one sentence that matters, and what it has written anyway. */
-function NoMounts({
-  containerId,
-  notKept,
-}: {
-  containerId: string
-  notKept: ReturnType<typeof notKeptPaths>
-}) {
+function NoMounts({ layer }: { layer: React.ReactNode }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
-      <Quiet className={notKept.length > 0 ? "flex-none border-b border-hairline py-8" : undefined}>
+      <Quiet className={layer ? "flex-none border-b border-hairline py-8" : undefined}>
         Nothing is mounted: everything it writes is lost when it is replaced.
       </Quiet>
-      {notKept.length > 0 && <NotKeptView containerId={containerId} paths={notKept} />}
+      {layer}
     </div>
   )
 }
@@ -236,9 +242,11 @@ export function ReadOnlyLine() {
 /** A mount the server would not list, said as what it means rather than as a 403. */
 export function Unreachable({
   error,
+  retry,
   place = "this mount's source",
 }: {
   error: Error
+  retry?: () => void
   /** What could not be opened, in the hover's sentence. */
   place?: string
 }) {
@@ -258,5 +266,5 @@ export function Unreachable({
   if (error instanceof ApiError && error.status === 404) {
     return <Quiet>This folder is no longer on this server&apos;s disk.</Quiet>
   }
-  return <ErrorState error={error} className="m-4" />
+  return <ErrorState retryable error={error} onRetry={retry} className="m-4" />
 }

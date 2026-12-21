@@ -17,7 +17,9 @@ import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
 import { useSocket, type Envelope } from "@/hooks/use-socket"
 import { Panel, PanelHeader } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { Bone } from "@/components/bone"
+import { Stale } from "@/components/stale"
+import { EmptyNote, ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { EventMark, EventWho } from "@/components/docker/event-marks"
 import { containerProduct } from "@/components/product-logo"
@@ -53,7 +55,7 @@ export function ContainerRecent({
     if (envelope.type !== "events") return
     setLive((prev) => [...(envelope.data as DockerEvent[])].concat(prev).slice(0, 200))
   }, [])
-  useSocket("/docker/events/stream", { query: scope, onMessage })
+  const socket = useSocket("/docker/events/stream", { query: scope, onMessage })
 
   const entries = useMemo(
     () =>
@@ -78,22 +80,59 @@ export function ContainerRecent({
           <button
             type="button"
             onClick={onEvents}
-            className="flex items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
+            className="hit-area flex items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
           >
             All events <ArrowRight className="size-3" />
           </button>
         }
       />
-      {feed.data && entries.length === 0 ? (
-        <EmptyNote className="pt-3">
-          Nothing has happened to it since the dashboard began listening
-          {/* As the Events page reads it: Go's zero time, a log that never
+      {feed.error ? (
+        feed.data ? (
+          <Stale form="strip" subject="events" error={feed.error} onRetry={feed.refresh} />
+        ) : (
+          <ErrorState what="recent events" error={feed.error} onRetry={feed.refresh} />
+        )
+      ) : feed.data && !feed.data.listening ? (
+        <p role="status" className="pt-3 text-hint text-warning">
+          Not listening to Docker events
+        </p>
+      ) : feed.data && socket.state !== "open" ? (
+        <p role="status" className="pt-3 text-hint text-muted-foreground">
+          {socket.state === "connecting"
+            ? "Connecting to events…"
+            : "Disconnected from Docker events"}
+        </p>
+      ) : null}
+      {!feed.data && !feed.error ? (
+        <div
+          aria-label="Reading recent events"
+          aria-busy="true"
+          className="divide-y divide-hairline"
+        >
+          {Array.from({ length: SHOWN }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 py-2.5">
+              <Bone className="size-8" />
+              <div className="flex h-9 flex-col justify-around">
+                <Bone className="h-3 w-36" />
+                <Bone className="h-2 w-24" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : entries.length === 0 ? (
+        feed.data?.listening &&
+        !feed.error &&
+        socket.state === "open" && (
+          <EmptyNote className="pt-3">
+            Nothing has happened to it since the dashboard began listening
+            {/* As the Events page reads it: Go's zero time, a log that never
               began, parses to a date long past and is no start. */}
-          {feed.data.since && Date.parse(feed.data.since) > 0
-            ? `, ${listeningAgo(Date.parse(feed.data.since), now)}`
-            : ""}
-          .
-        </EmptyNote>
+            {feed.data.since && Date.parse(feed.data.since) > 0
+              ? `, ${listeningAgo(Date.parse(feed.data.since), now)}`
+              : ""}
+            .
+          </EmptyNote>
+        )
       ) : (
         <ul className="divide-y divide-hairline" aria-label="Recent events">
           {entries.map((entry) => (

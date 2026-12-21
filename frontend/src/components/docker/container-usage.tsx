@@ -40,7 +40,7 @@ export function useContainerUsage(containerId: string, live?: LiveRows) {
   const params = windowQuery(effective, rangeSpec(effective.key).points)
   const signature = JSON.stringify(params)
 
-  const { data, error, loading } = usePoll<ContainerHistory>(
+  const { data, error, loading, refresh } = usePoll<ContainerHistory>(
     (signal) =>
       get<ContainerHistory>(
         `/docker/containers/${encodeURIComponent(containerId)}/stats/history`,
@@ -67,6 +67,7 @@ export function useContainerUsage(containerId: string, live?: LiveRows) {
     limit: streaming ? live.memoryLimit : memoryLimit(data),
     events,
     history: data,
+    refresh,
     error: streaming ? undefined : error,
     loading: !streaming && loading,
   }
