@@ -13,6 +13,9 @@ Every container, stack, image, volume and network on the server, with what each 
 - Create from a template, a pasted `docker run` or a form
 - Docker state, health checks and recorded lifecycle events
 - Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
+- **Ports** pairs each host address and port with its container port. Administrators can **Trace** a unique TCP or UDP binding to inspect Docker, firewall and proxy evidence. The trace sends no packets. A proxy can still forward requests to a port bound to this server alone.
+- **Networks** links to each network and shows the container’s addresses, gateway and aliases when available.
+- **Environment** shows the variables you set first. Expand the count to see defaults inherited from the image. Filtering opens matching defaults and skips masked values.
 - Settings and Inspect each start with credentials masked. For a standalone container, you can leave an edit, check another tab and use **Resume edit** to continue. The draft stays in memory in this browser tab. Reloading the page clears it.
 - **Not kept** shows which files a replacement would lose. If Docker cannot check, open **Not kept** and choose **Try again**.
 - **Open new shell** starts a fresh session after a disconnect.
