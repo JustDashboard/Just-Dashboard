@@ -88,6 +88,9 @@ export function ContainerIdentity({
       title={detail.name}
       facts={
         <>
+          {detail.restartCount >= 5 && (
+            <Fact className="numeric text-warning">{plural(detail.restartCount, "restart")}</Fact>
+          )}
           {!ownImage && (
             <Fact>
               <span className="inline-flex min-w-0 items-baseline font-mono" title={detail.image}>
@@ -120,10 +123,8 @@ export function ContainerIdentity({
           )}
           {up && <Fact className={cn("numeric", running && "text-foreground")}>{up}</Fact>}
           {neverRestarted && <Fact>{restartWords(detail.restartPolicy)}</Fact>}
-          {detail.restartCount > 0 && (
-            <Fact className={cn("numeric", detail.restartCount >= 5 && "text-warning")}>
-              {plural(detail.restartCount, "restart")}
-            </Fact>
+          {detail.restartCount > 0 && detail.restartCount < 5 && (
+            <Fact className="numeric">{plural(detail.restartCount, "restart")}</Fact>
           )}
         </>
       }

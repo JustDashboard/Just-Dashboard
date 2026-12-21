@@ -40,7 +40,7 @@ export function firewallWords(route: PortRoute | undefined): { word: string; ton
   const backend = firewall.backend ?? "the firewall"
   if (firewall.enabled === false) return { word: `${backend} is off` }
   if (firewall.dockerBypass && firewall.verdict === "denied")
-    return { word: `${backend} denies it, and Docker goes around`, tone: "warning" }
+    return { word: `Bypasses ${backend}`, tone: "warning" }
   switch (firewall.verdict) {
     case "allowed":
       return { word: `${backend} allows it` }
@@ -172,7 +172,12 @@ export function PortsTable({
                       {/* The verdict is the binding, proxy and firewall read together;
                           the path is every layer between the outside and the container,
                           with the ones nothing here can see said as unknown. */}
-                      <Button size="xs" variant="outline" asChild>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="pointer-coarse:min-w-11"
+                        asChild
+                      >
                         <Link
                           href={publishedPathHref(detail.id, {
                             hostPort: row.hostPort!,
@@ -230,7 +235,7 @@ export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) 
         <button
           type="button"
           aria-label={`+${sites.length - 1} more. ${sites.length} proxy sites forward to port ${port}`}
-          className="numeric shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+          className="numeric hit-area min-w-6 shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-w-11"
         >
           +{sites.length - 1}
         </button>

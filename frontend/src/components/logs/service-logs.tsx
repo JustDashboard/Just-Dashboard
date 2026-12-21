@@ -555,7 +555,8 @@ export function ServiceLogs(props: ServiceLogsProps) {
         <SelectTrigger
           size="sm"
           aria-label={props.pickerLabel ?? "Log source"}
-          className="h-7 max-w-72 min-w-0 gap-1.5 border-transparent bg-transparent px-1.5 font-medium shadow-none max-sm:h-8"
+          aria-description={given?.label}
+          className="h-7 max-w-72 min-w-0 shrink gap-1.5 border-transparent bg-transparent px-1.5 font-medium shadow-none max-sm:h-8"
         >
           {/* Drawn here rather than copied from the item, so the item's
               count of errors stays in the list and out of the trigger. */}
@@ -695,6 +696,7 @@ export function ServiceLogs(props: ServiceLogsProps) {
           leading={!picker && product ? <ProductGlyph id={product} /> : undefined}
           name={picker}
           facts={facts}
+          windowLabel={onWindow ? props.window?.label : undefined}
           actions={
             (props.actions || exportable) && (
               <>

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { choosePageView } from "./page-views"
 import { N8N, STANDALONE, mockContainerPage } from "./container-page-fixture"
 
 /**
@@ -45,6 +46,13 @@ test("a compose container reads its settings beside its service's block, with th
   await expect(block).not.toContainText("correct-horse-battery")
   await page.getByRole("button", { name: "Reveal 1" }).click()
   await expect(block).toContainText("correct-horse-battery")
+  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await expect(page.getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await expect(page.getByText(/correct-horse-battery/)).toHaveCount(0)
+  await page.getByRole("button", { name: "Reveal 4" }).click()
+  await strip(page).getByRole("radio", { name: "Settings" }).click()
+  await expect(block).not.toContainText("correct-horse-battery")
+  await expect(page.getByRole("button", { name: "Reveal 1" })).toBeVisible()
 
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
   await expect(page.getByText("tini -- /docker-entrypoint.sh")).toBeVisible()
@@ -314,6 +322,7 @@ test("inspect is a view of the tab, masked until revealed, and its old address o
   // The filter reads what is drawn, so a masked value is not found by searching for it.
   await page.getByLabel("Filter the inspect document").fill("correct-horse")
   await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeDisabled()
   await strip(page).getByRole("radio", { name: "Settings" }).click()
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
 })
@@ -359,4 +368,56 @@ test("on a phone each view is one pane, and nothing scrolls sideways", async ({ 
   await expect(page.locator(".monaco-editor")).toBeHidden()
   await expect(page.getByText("Change a field to preview.")).toBeVisible()
   expect(await sideways()).toBe(true)
+})
+
+for (const width of [390, 1440]) {
+  test(`the specification survives a tab switch and only a confirmed discard clears it at ${width}px`, async ({
+    page,
+  }) => {
+    await mockContainerPage(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
+    const button = (name: string) => page.getByRole("button", { name, exact: true })
+    await button("Edit").click()
+    await expect(page.locator(".monaco-editor")).toContainText("uptime-kuma:1", { timeout: 20000 })
+    const original = await editorValue(page)
+    const draft = original.replace("uptime-kuma:1", "uptime-kuma:2")
+    await setEditorValue(page, draft)
+    await expect(button("Preview")).toBeEnabled()
+    await choosePageView(page, "Usage")
+    await expect(page.getByTestId("container-usage")).toBeVisible()
+    await choosePageView(page, "Configuration")
+    await button("Resume edit").click()
+    await expect.poll(() => editorValue(page)).toBe(draft)
+    await expect(page.getByText("Unsaved", { exact: true })).toBeVisible()
+    await setEditorValue(page, "{")
+    await expect(button("Preview")).toBeDisabled()
+    await button("Discard").click()
+    const dialog = page.getByRole("dialog", { name: "Discard changes?" })
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    expect(await editorValue(page)).toBe("{")
+    await button("Discard").click()
+    await dialog.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect.poll(async () => (await editorValue(page)).replaceAll("\r\n", "\n")).toBe(original)
+    await expect(button("Discard")).toHaveCount(0)
+  })
+}
+
+test("a failed Compose read can recover beside the other settings", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.route(
+    "**/api/v1/docker/stacks/automations/config",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "File unavailable" } },
+      }),
+    { times: 1 },
+  )
+  await page.goto(`/docker/containers/${N8N}?tab=configure`)
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByLabel("The n8n service in compose.yaml")).toContainText(
+    "image: docker.n8n.io/n8nio/n8n:1.98.2",
+  )
 })

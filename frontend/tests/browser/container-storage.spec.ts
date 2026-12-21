@@ -222,7 +222,7 @@ test("nothing is read through a link that leads out: a link to one, a picture, a
   // A search's hit in another folder is asked about before it opens.
   await page.getByRole("button", { name: "Parent folder", exact: true }).click()
   await expect(row(page, `${VOLUME}/database.sqlite`)).toBeVisible()
-  await page.getByRole("button", { name: "Find", exact: true }).click()
+  await page.getByRole("button", { name: /^Find files\b/ }).click()
   await page.getByRole("combobox", { name: "Find by name" }).fill("shot")
   await page.getByRole("option").filter({ hasText: "shot.png" }).click()
   await expect(page.getByText("shot.png leads out of /home/node/.n8n")).toBeVisible()

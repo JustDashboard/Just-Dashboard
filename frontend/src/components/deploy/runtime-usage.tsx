@@ -29,6 +29,7 @@ import {
   ReadingLines,
   ReadingMark,
 } from "@/components/reading-line"
+import { Stale } from "@/components/stale"
 import { ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -282,10 +283,16 @@ export function RuntimeUsage({
           plain
           note="History is not being recorded on this server. Set JD_METRICS_RETENTION to keep it."
         />
-      ) : usage.error ? (
-        <ErrorState error={usage.error} />
+      ) : usage.error && !history ? (
+        <ErrorState retryable error={usage.error} onRetry={usage.refresh} />
       ) : (
         <>
+          <Stale
+            form="strip"
+            subject="resource history"
+            error={usage.error}
+            onRetry={usage.refresh}
+          />
           <Section title="Processor and memory">
             <div className="grid gap-8 lg:grid-cols-2 [&>*]:min-w-0">
               <ChartPanel
@@ -403,7 +410,7 @@ function BusyNow({
     <HeadReading
       items={[
         {
-          label: "busy",
+          label: "of one core",
           value: percent(stats.cpuPercent),
           color: HUE.cpu,
           tone: stats.cpuLimit ? utilisationTone(stats.cpuPercent / stats.cpuLimit) : "default",

@@ -232,7 +232,8 @@ export function FileManagerStrip(props: StripProps) {
           <TooltipTrigger asChild>
             <button
               type="button"
-              aria-label="Find"
+              aria-label={compact ? "Find files" : undefined}
+              aria-keyshortcuts="Control+P Meta+P"
               className={cn(
                 "flex items-center gap-2 px-2.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-foreground",
                 compact ? "w-8 justify-center px-0" : "w-44",

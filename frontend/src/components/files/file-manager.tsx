@@ -213,7 +213,7 @@ export type FileManagerScope = {
   /** A line above the rows. */
   notice?: ReactNode
   /** What a refused listing says instead of the server's words. */
-  explainError?: (error: Error) => ReactNode
+  explainError?: (error: Error, retry: () => void) => ReactNode
   /**
    * A file the embedding page opens itself rather than in the editor — a
    * stack's compose file, which has its own view. True when it took it.

@@ -55,7 +55,12 @@ export type ListingProps = {
   shown: boolean
   reducedMotion: boolean
   path: string | null
-  listing: { data?: FileListing | null; loading: boolean; error?: Error | null }
+  listing: {
+    refresh: () => void
+    data?: FileListing | null
+    loading: boolean
+    error?: Error | null
+  }
   entries: FileEntry[]
   byPath: Map<string, FileEntry>
   selected: Set<string>
@@ -93,7 +98,7 @@ export type ListingProps = {
   /** A line above the rows, for what the embedding page knows about this place. */
   notice?: ReactNode
   /** What the embedding page says in place of a listing the server refused. */
-  explainError?: (error: Error) => ReactNode
+  explainError?: (error: Error, retry: () => void) => ReactNode
 }
 
 /**
@@ -230,8 +235,8 @@ export function FileManagerListing(props: ListingProps) {
           )}
           {(listing.loading || path === null) && <LoadingRows className="p-4" />}
           {listing.error &&
-            (props.explainError?.(listing.error) ?? (
-              <ErrorState error={listing.error} className="m-4" />
+            (props.explainError?.(listing.error, listing.refresh) ?? (
+              <ErrorState error={listing.error} onRetry={listing.refresh} className="m-4" />
             ))}
 
           {listing.data && view === "grid" && (
@@ -255,7 +260,7 @@ export function FileManagerListing(props: ListingProps) {
 
           {listing.data && view === "list" && (
             <div key={path} className="relative min-h-0 flex-1 animate-rise overflow-hidden">
-              <Table className="mb-24" containerClassName="h-full">
+              <Table className="mb-24 @max-xl:table-fixed" containerClassName="h-full">
                 <TableHeader className={stickyTableHeader}>
                   <TableRow>
                     <TableHead className="w-8">
@@ -273,8 +278,17 @@ export function FileManagerListing(props: ListingProps) {
                         }
                       />
                     </TableHead>
-                    <SortHead label="Name" {...sortBy("name")} className="w-full" />
-                    <SortHead label="Size" {...sortBy("size")} align="right" />
+                    <SortHead
+                      label="Name"
+                      {...sortBy("name")}
+                      className="@max-xl:px-2 @xl:w-full"
+                    />
+                    <SortHead
+                      label="Size"
+                      {...sortBy("size")}
+                      align="right"
+                      className="@max-xl:w-18 @max-xl:px-1"
+                    />
                     <SortHead
                       label="Modified"
                       {...sortBy("modified")}
@@ -286,7 +300,7 @@ export function FileManagerListing(props: ListingProps) {
                       {...sortBy("mode")}
                       className={cn("w-20", COLUMN.mode)}
                     />
-                    <TableHead label="Actions" className="w-px" />
+                    <TableHead label="Actions" className="w-px @max-xl:w-24 @max-xl:px-1" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>

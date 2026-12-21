@@ -11,6 +11,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { useContainerFrame } from "@/hooks/use-container-live"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { TileTrend } from "@/components/sparkline"
+import { Stale } from "@/components/stale"
+import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { HUE } from "@/components/live-figure"
 import { RuntimeUsage } from "@/components/deploy/runtime-usage"
@@ -88,7 +90,8 @@ export function ContainerUsageTab({
             rows={rows}
             over={over}
             loading={loading}
-            exits={feed.data ? exits : undefined}
+            feed={feed}
+            exits={feed.data || detail.oomKilled ? exits : undefined}
             onEdit={edit}
           />
         )}
@@ -120,6 +123,7 @@ function UsageReadings({
   over,
   loading,
   exits,
+  feed,
   onEdit,
 }: {
   detail: ContainerDetail
@@ -128,6 +132,7 @@ function UsageReadings({
   over: string
   loading: boolean
   exits?: ExitCounts
+  feed: ReturnType<typeof useContainerEvents>
   onEdit?: () => void
 }) {
   const frame = useContainerFrame(detail.id)
@@ -164,7 +169,10 @@ function UsageReadings({
     cpu === undefined ? undefined : processorReading(cpu, quota, stats?.hostCpus, throttled)
   const pids = stats?.pids ?? newest.pids?.value
   const pidsShare = pids !== undefined && pidsLimit > 0 ? (pids / pidsLimit) * 100 : undefined
-  const exit = exits ? exitWords(exits) : undefined
+  // A known crash remains evidence even when Docker stopped reporting.
+  const complete = feed.data?.listening && !feed.error
+  const exit = exits && (complete || exits.kills || exits.crashes) ? exitWords(exits) : undefined
+  const missing = feed.error ? "Unavailable" : feed.data ? "Not listening" : "Reading its events"
   const warn = needsMemoryLimit(memLimit, exits?.kills ?? 0, stats?.memHostPercent)
 
   return (
@@ -207,25 +215,44 @@ function UsageReadings({
               : undefined
           }
         >
-          {exit ? exit.words : <NoReading>Reading its events</NoReading>}
+          {exit ? exit.words : <NoReading>{missing}</NoReading>}
         </ReadingLine>
         <ReadingLine
           mark={<ReadingMark glyph={ListOrdered} hue={HUE.load} tone={shareTone(pidsShare)} />}
           name="Processes"
-          hint={pids !== undefined && !stats ? asOf(newest.pids) : undefined}
+          hint={
+            pids !== undefined && !stats && newest.pids
+              ? minuteAt(new Date(newest.pids.ts))
+              : undefined
+          }
           trend={trend("pids", "Processes", HUE.load)}
         >
           {pids === undefined ? (
             absent
           ) : (
             <span className="numeric">
-              {pidsLimit > 0
-                ? `${pids.toLocaleString()} of ${pidsLimit.toLocaleString()} allowed`
-                : `${pids.toLocaleString()} running`}
+              {!stats
+                ? pids.toLocaleString() + " at last sample"
+                : pidsLimit > 0
+                  ? `${pids.toLocaleString()} of ${pidsLimit.toLocaleString()} allowed`
+                  : `${pids.toLocaleString()} running`}
             </span>
           )}
         </ReadingLine>
       </ReadingLines>
+      {feed.error ? (
+        feed.data ? (
+          <Stale form="strip" subject="exits" error={feed.error} onRetry={feed.refresh} />
+        ) : (
+          <ErrorState retryable error={feed.error} onRetry={feed.refresh} />
+        )
+      ) : (
+        exit &&
+        feed.data &&
+        !feed.data.listening && (
+          <span className="text-hint text-warning">Not listening to Docker events</span>
+        )
+      )}
       {warn && <NoLimitNotice detail={detail} onEdit={onEdit} />}
     </div>
   )

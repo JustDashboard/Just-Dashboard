@@ -4,6 +4,8 @@ import { useMemo } from "react"
 import type { ContainerDetail } from "@/lib/types"
 import { relativeTime, timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { Bone } from "@/components/bone"
+import { ErrorState } from "@/components/state"
 import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { CODE, CodeLines, ShellWords } from "@/components/code"
@@ -45,12 +47,18 @@ export function ContainerSettings({
   detail,
   doc,
   compose,
+  loadingFile,
+  fileError,
+  retryFile,
 }: {
   detail: ContainerDetail
   /** The inspect document, already masked as the reader chose. */
   doc: Record<string, unknown>
   /** The service's block from its compose file, when it can be read. */
   compose?: ComposeBlock
+  loadingFile: boolean
+  fileError?: Error
+  retryFile: () => void
 }) {
   const read = useMemo(() => readSettings(doc, detail), [doc, detail])
   const running = detail.state === "running"
@@ -61,6 +69,24 @@ export function ContainerSettings({
         data-slot="settings-column"
         className="flex w-full max-w-3xl min-w-0 flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
+        {loadingFile && (
+          <Section title="Compose">
+            {/* Reserve a typical service excerpt, allowing for wrapped lines
+                on phones. The settings below it are already usable. */}
+            <Well aria-busy="true" aria-label="Reading the Compose service">
+              <div className="flex h-[13lh] flex-col justify-around sm:h-[10lh]">
+                {Array.from({ length: 10 }, (_, i) => (
+                  <Bone key={i} className={i % 3 === 0 ? "h-3 w-1/3" : "ml-4 h-3 w-2/3"} />
+                ))}
+              </div>
+            </Well>
+          </Section>
+        )}
+        {fileError && (
+          <Section title="Compose">
+            <ErrorState retryable error={fileError} onRetry={retryFile} />
+          </Section>
+        )}
         {compose && <ComposeService block={compose} service={detail.composeService} />}
 
         <Section title="Runs">

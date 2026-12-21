@@ -12,7 +12,10 @@ Every container, stack, image, volume and network on the server, with what each 
 - Containers, stacks, images, volumes, networks and events, each a page
 - Create from a template, a pasted `docker run` or a form
 - Docker state, health checks and recorded lifecycle events
-- Reviewed container configuration and live resource limits
+- Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
+- Settings and Inspect each start with credentials masked. For a standalone container, you can leave an edit, check another tab and use **Resume edit** to continue. The draft stays in memory in this browser tab. Reloading the page clears it.
+- **Not kept** shows which files a replacement would lose. If Docker cannot check, open **Not kept** and choose **Try again**.
+- **Open new shell** starts a fresh session after a disconnect.
 - Every container in one list: named by the deployment or compose project it belongs to, filtered by state or project, grouped by project, and started, stopped, restarted or removed several at a time
 - Every compose stack in one list: what is wrong with each named on its row, a deployment's stack named by its project, sorted by what it uses, filtered by state or kind, and deployed, restarted or stopped several at a time
 - Every image in one list: the containers made from each, whether its registry has a newer one, sorted by any column, and pulled or removed several at a time, with the space unused images and the build cache hold reclaimed in one decision that names what it gives back

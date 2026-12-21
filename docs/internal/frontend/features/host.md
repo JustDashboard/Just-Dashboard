@@ -1524,7 +1524,13 @@ that does something.
   `container-overview.tsx`. Since 0.9.22 there is no picture of how it is reached and what it keeps
   (the operator: no illustrations), no "how it runs" block (Configuration says it), and no list
   of other containers. `Page fill="workspace"` uses `DETAIL_FRAME` around the identity and views.
-  Overview, Usage and Environment are reading views. Logs, Storage, Configuration and Shell
+  Overview, Usage and Environment are reading views. Their scroll area includes the gutter
+  used by row highlights and the edges of phone tables. The reading column stays aligned with
+  the tool views. Overview reserves six rows for Recent. A failed refresh marks the affected
+  reading as **Not updating** and leaves the last successful result in view. Recent, Usage and
+  the Events pane check Docker’s listening flag before reporting an empty history. Recent and
+  Events also check the browser connection. Live resource readings use their own connection.
+  Logs, Storage, Configuration and Shell
   fill the active panel and expand across the sheet in Focus. The tables are in
   `container-tables.tsx` (ports and networks). **Environment**
   (`container-env-tab.tsx`, its arithmetic in `container-env.ts`) is the variables the container
@@ -1555,8 +1561,10 @@ that does something.
   anyone else who may change limits. Sizes keep three figures ("690 MB of 2.0 GB allowed", "0.98
   GB" rather than "1000 MB") and a processor quota is said at two places ("0.30 of 1.5 cores
   allowed"); the interfaces (`container-interfaces.tsx`) are a table only with two or more.
-  `RuntimeUsage` takes `running={false}` for a stopped container: no
-  socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
+  Overview and Usage share `processorReading`. It reports cores used against the quota and
+  gives throttling priority over the quota percentage. The raw chart percentage uses one core
+  as its baseline. For a stopped container `RuntimeUsage` takes `running={false}`, opens no
+  socket and dates the last recorded process count. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
   (`container-storage-tab.tsx`) is the Files manager itself, held inside the mounts: `FileManager`
   (`components/files/file-manager.tsx`, the component `/files` renders) with a `scope`. Its sidebar is
@@ -1600,7 +1608,10 @@ that does something.
   groups that fit an address: `measureGroups`), and Plan for the steps and commands that move a
   path onto a volume (a file is refused, with the reason). A running database's files are named in
   one quiet line over the listing. With nothing mounted the tab says
-  so in one sentence, with Not kept under it. The embedded [Files manager](workspace.md#files)
+  so in one sentence, with Not kept under it. Only a successful empty check rules out unkept
+  paths. A failed check keeps **Not kept** available with an unknown count and a retry, even
+  when the container has no mounts. A failed folder read can retry inside the same mount.
+  The embedded [Files manager](workspace.md#files)
   measures its own row. Below 680px the bar offers Mounts, Folder and Details. When *Not kept*
   replaces the folder, the bar offers just Mounts and Not kept.
   **Logs** (`container-logs-tab.tsx` over `docker-logs-workbench.tsx`, which the stack's page draws too, 0.9.22) is a workbench drawn as a deployment's Logs page: one
@@ -1637,7 +1648,10 @@ that does something.
   *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) uses a section picker while the
   page's list of views is visible or the tool has less than 696px. Otherwise the sections sit
   beside the document. The selected section shows colour-coded JSON that the reader can fold
-  and filter. Copy takes what is shown. Masked credentials never match the filter (`maskInspect`: the environment, by a
+  and filter. Copy takes what is shown and is disabled when the filter has no matches.
+  A matching JSON null is still a value. Switching views resets Reveal. The Compose excerpt
+  reserves space while it loads and offers its own retry alongside the other settings.
+  Masked credentials never match the filter (`maskInspect`: the environment, by a
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
   check, an image's ONBUILD triggers each as the Dockerfile line it is (`maskBuildTrigger`), the labels, the annotations, the log
@@ -1654,14 +1668,20 @@ that does something.
   refused for an auto-remove container or without `destructive`; the page then moves to the
   replacement's id (the server removes the old container just before it answers, so while a
   replacement is made the page does not take the old id's 404 for the container going away,
-  `onReplacing`). Below 696px of tool width, a `PaneBar` switches between Specification
+  `onReplacing`). Unsaved specification text, including invalid JSON, stays in the browser
+  tab’s memory by container ID through `createEditorDraftStore`. **Resume edit** restores it.
+  Reloading warns of unsaved work. Confirming Discard, completing a replacement or clearing
+  the account’s working state clears the draft. Below 696px of tool width, a `PaneBar` switches between Specification
   and Review. **Shell** (`container-shell-tab.tsx`) fills the active panel, its
   40px strip (one height with the Logs strip) saying `account@container` (root in amber) and the
   working directory, the run-as switch where the image declares a user, and one strip at the foot —
   the control keys, then read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release,
   `XtermPane`'s `keysAside`), scrolling sideways with no scrollbar and its edge shaded where it runs
   on (`useEdgeFade`), that type themselves into the session — no `env`, which would print every credential the
-  Environment tab hides. `build-dialog.tsx` is where the
+  Environment tab hides. After a disconnect **Open new shell** starts another Docker exec.
+  Only a persistent terminal can offer to reconnect to the running session. Scrollback search
+  clears its previous result and highlighting when the query changes.
+  `build-dialog.tsx` is where the
   git panel and Docker stop being two products: a repository we already pull is a build context.
 
 Six deep links are worth preserving: `/files?path=`, `/git?repo=`, `/terminal?cwd=`, `/terminal?as=` (a shell as that account, from its System users page),

@@ -96,7 +96,7 @@
       "GitHubListPage": 598
     },
     "src/components/logs/log-workspace.tsx": {
-      "LogWorkspace": 567
+      "LogWorkspace": 562
     },
     "src/components/map/canvas.tsx": {
       "MapCanvas": 822
@@ -126,7 +126,7 @@
       "RemoteSession": 762
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1430,
+      "XtermPane": 1429,
       "XtermPane › useEffect(…)": 612,
       "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 596
     }

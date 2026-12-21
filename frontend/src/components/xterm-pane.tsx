@@ -338,6 +338,7 @@ export function XtermPane({
   onToggleFullscreen,
   fullscreenActive,
   terminalSessionId,
+  reconnectLabel = "Reconnect",
   active = true,
   visible = active,
   layoutSize,
@@ -420,6 +421,8 @@ export function XtermPane({
    * container's stdin.
    */
   terminalSessionId?: string
+  /** An exec opens a fresh shell on the next connection. */
+  reconnectLabel?: string
   /** Only the focused pane auto-focuses and publishes the server focus frame. */
   active?: boolean
   /** Every visible split fits independently; hidden windows retain their grid. */
@@ -439,6 +442,7 @@ export function XtermPane({
   const [fullscreen, setFullscreen] = useState(false)
   const [searching, setSearching] = useState(false)
   const [needle, setNeedle] = useState("")
+  const [searched, setSearched] = useState("")
   const [matches, setMatches] = useState<{ index: number; count: number }>({ index: -1, count: 0 })
   const [findOptions, setFindOptions] = useState({
     caseSensitive: false,
@@ -1393,10 +1397,18 @@ export function XtermPane({
     fullscreenRef.current = toggleFullscreen
   }, [toggleFullscreen])
 
+  const closeSearch = () => {
+    setSearching(false)
+    setSearched("")
+    searchRef.current?.clearDecorations()
+    termRef.current?.focus()
+  }
+
   const runSearch = useCallback(
     (direction: "next" | "previous") => {
       const search = searchRef.current
       if (!search || !needle) return
+      setSearched(needle)
       const options = {
         caseSensitive: findOptions.caseSensitive,
         regex: findOptions.regex,
@@ -1469,13 +1481,15 @@ export function XtermPane({
               <Input
                 autoFocus
                 value={needle}
-                onChange={(e) => setNeedle(e.target.value)}
+                onChange={(e) => {
+                  setNeedle(e.target.value)
+                  setSearched("")
+                  searchRef.current?.clearDecorations()
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") runSearch(e.shiftKey ? "previous" : "next")
                   if (e.key === "Escape") {
-                    setSearching(false)
-                    searchRef.current?.clearDecorations()
-                    termRef.current?.focus()
+                    closeSearch()
                   }
                 }}
                 aria-label="Find in scrollback"
@@ -1483,7 +1497,11 @@ export function XtermPane({
                 className="h-7 w-44 text-xs"
               />
               <span className="numeric w-14 shrink-0 text-center text-micro text-muted-foreground">
-                {needle ? (matches.count ? `${matches.index + 1}/${matches.count}` : "none") : ""}
+                {needle && needle === searched
+                  ? matches.count
+                    ? `${matches.index + 1}/${matches.count}`
+                    : "none"
+                  : ""}
               </span>
               <FindToggle
                 label="Match case"
@@ -1512,14 +1530,7 @@ export function XtermPane({
               <PaneButton label="Next match" onClick={() => runSearch("next")}>
                 <ArrowDown className="size-3.5" />
               </PaneButton>
-              <PaneButton
-                label="Close search"
-                onClick={() => {
-                  setSearching(false)
-                  searchRef.current?.clearDecorations()
-                  termRef.current?.focus()
-                }}
-              >
+              <PaneButton label="Close search" onClick={closeSearch}>
                 <Cross className="size-3.5" />
               </PaneButton>
             </div>
@@ -1602,24 +1613,12 @@ export function XtermPane({
         </div>
       )}
 
-      {/*
-        A dashboard session's dropped socket is retried on its own (see the
-        socket effect) and the button only skips the wait. The compose
-        runner's is not: re-issuing its GET runs the command again, so there
-        the retry is the button alone.
-      */}
       {state === "closed" && (
-        <div className="flex items-center gap-2 border-b border-hairline bg-muted/40 px-3 py-1.5 text-xs">
-          <span className="flex-1 text-muted-foreground">
-            {terminalSessionId
-              ? "Connection lost. The session is still running on the server — reconnecting."
-              : "The connection to this session ended. It is still running on the server."}
-          </span>
-          <Button size="xs" variant="outline" onClick={() => setGeneration((g) => g + 1)}>
-            <RotateClockwise className="size-3" />
-            Reconnect
-          </Button>
-        </div>
+        <ClosedConnection
+          persistent={Boolean(terminalSessionId)}
+          label={reconnectLabel}
+          onRetry={() => setGeneration((g) => g + 1)}
+        />
       )}
 
       {error && (
@@ -1781,7 +1780,7 @@ function ControlKeys({
       onScroll={onScroll}
       onFocus={onFocus}
       className={cn(
-        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 [&::-webkit-scrollbar]:hidden",
+        "flex shrink-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto border-t border-hairline bg-surface-header px-2 py-1 pointer-coarse:py-0 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11 [&::-webkit-scrollbar]:hidden",
         edge,
       )}
     >
@@ -2234,4 +2233,30 @@ function downloadScrollback(term: Terminal) {
   anchor.click()
   URL.revokeObjectURL(url)
   notify.success(`Saved ${lines.length.toLocaleString()} lines`)
+}
+
+// Only the dashboard terminal can resume its session. A container starts a
+// new exec, and the compose runner would repeat its command.
+function ClosedConnection({
+  persistent,
+  label,
+  onRetry,
+}: {
+  persistent: boolean
+  label: string
+  onRetry: () => void
+}) {
+  return (
+    <div className="flex items-center gap-2 border-b border-hairline bg-muted/40 px-3 py-1.5 text-xs">
+      <span className="flex-1 text-muted-foreground">
+        {persistent
+          ? "Connection lost. The session is still running on the server — reconnecting."
+          : "Connection closed."}
+      </span>
+      <Button size="xs" variant="outline" onClick={onRetry}>
+        <RotateClockwise className="size-3" />
+        {label}
+      </Button>
+    </div>
+  )
 }

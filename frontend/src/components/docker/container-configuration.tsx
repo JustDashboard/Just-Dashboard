@@ -79,6 +79,7 @@ export function ContainerConfiguration({
   )
   // The service's block, read from the file the stack page edits, when the
   // container's project has one this dashboard can read.
+  const hasFile = Boolean(stack && detail.composeService)
   const file = usePoll(
     (signal) =>
       get<{ path: string; content: string }>(
@@ -88,7 +89,7 @@ export function ContainerConfiguration({
       ),
     0,
     [stack],
-    { enabled: Boolean(stack && detail.composeService) },
+    { enabled: hasFile },
   )
 
   const masked = useMemo(() => (raw.data ? maskInspect(raw.data) : undefined), [raw.data])
@@ -107,6 +108,7 @@ export function ContainerConfiguration({
   }
   // What is hidden on the view on screen: Settings draws the service's block,
   // the command, the health check and the labels; Inspect the whole document.
+  const waitingForFile = view === "settings" && hasFile && !file.data && !file.error
   const hidden =
     view === "inspect"
       ? (masked?.masked ?? 0)
@@ -115,6 +117,7 @@ export function ContainerConfiguration({
         : 0
 
   const open = (next: ConfigurationView) => {
+    setRevealed(false)
     if (next === "edit") setEditing(true)
     setView(next)
   }
@@ -143,7 +146,7 @@ export function ContainerConfiguration({
           />
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {hidden > 0 && (
+          {!waitingForFile && doc && hidden > 0 && (
             <Button
               size="xs"
               variant="ghost"
@@ -171,7 +174,7 @@ export function ContainerConfiguration({
             </Button>
           ) : !stack && admin ? (
             <Button size="xs" variant="outline" onClick={() => open("edit")}>
-              Edit
+              {editor.dirty ? "Resume edit" : "Edit"}
             </Button>
           ) : null}
         </span>
@@ -196,7 +199,17 @@ export function ContainerConfiguration({
           masked={!revealed && (masked?.masked ?? 0) > 0}
         />
       ) : (
-        <ContainerSettings detail={detail} doc={doc} compose={compose} />
+        <ContainerSettings
+          detail={detail}
+          doc={doc}
+          compose={compose}
+          loadingFile={waitingForFile}
+          fileError={file.error}
+          retryFile={() => {
+            setRevealed(false)
+            file.refresh()
+          }}
+        />
       )}
     </div>
   )

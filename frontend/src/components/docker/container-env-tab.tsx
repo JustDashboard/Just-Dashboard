@@ -139,7 +139,7 @@ export function EnvironmentSection({
           : own.length
       }
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pointer-coarse:min-h-11">
           {own.length > 0 && (
             <CopyButton text={dotenv(own, (name) => revealed.has(name))} label="Copy as .env" />
           )}
@@ -251,7 +251,7 @@ function ImageDefaults({
         type="button"
         aria-expanded={opened}
         onClick={onOpen}
-        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground"
+        className="hit-area flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground"
       >
         <Chevron aria-hidden className="size-3.5 shrink-0" />
         <span className="shrink-0 font-medium">
@@ -298,7 +298,7 @@ function EnvTable({
       <colgroup>
         <col className="sm:w-[36%]" />
         <col className="max-sm:hidden" />
-        <col className="w-22" />
+        <col className="w-22 pointer-coarse:w-26" />
       </colgroup>
       <TableBody>
         {rows.map((row) => {
@@ -370,7 +370,7 @@ function RowActions({
 }) {
   if (row.withheld) return null
   return (
-    <span className="inline-flex h-8 items-center gap-0.5">
+    <span className="inline-flex h-8 items-center gap-0.5 pointer-coarse:gap-1 pointer-coarse:pr-0.5">
       <CopyAction text={row.value} label={`Copy ${row.name}`} reveal={!row.secret} />
       {row.secret && (
         <IconAction

@@ -212,6 +212,8 @@ test("a container killed for memory with no limit says so once, with the fix", a
   await expect(readings.locator("[data-slot=reading-line]", { hasText: "Exits" })).toContainText(
     "Killed for memory once",
   )
+  await expect(readings).toContainText("3 at last sample")
+  await expect(readings).not.toContainText("3 running")
   const notice = page.getByTestId("no-memory-limit")
   await expect(notice).toContainText("No memory limit")
   // Standalone: the fix is this container's own limits.

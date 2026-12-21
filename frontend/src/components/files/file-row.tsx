@@ -146,7 +146,7 @@ export const FileRow = memo(function FileRow({
           aria-label={`Select ${entry.name}`}
         />
       </TableCell>
-      <TableCell className="py-1.5">
+      <TableCell className="py-1.5 @max-xl:px-2">
         <div className="flex max-w-[30rem] min-w-0 items-center gap-2.5">
           {near || active ? (
             <Thumbnail entry={entry} size="row" />
@@ -180,7 +180,7 @@ export const FileRow = memo(function FileRow({
           <EntryContextPhrase path={entry.path} />
         </div>
       </TableCell>
-      <TableCell className="numeric text-right font-mono whitespace-nowrap text-muted-foreground">
+      <TableCell className="numeric text-right font-mono whitespace-nowrap text-muted-foreground @max-xl:px-1">
         {entry.isDir || away ? "—" : bytes(entry.size)}
       </TableCell>
       <TableCell
@@ -199,11 +199,11 @@ export const FileRow = memo(function FileRow({
           above and below made it 16px taller than a folder's row, which has
           none. The name cell's mark is what sets every row's height. */}
       <TableCell
-        className="py-0"
+        className="py-0 @max-xl:px-1"
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >
-        <RowActions className="justify-end">
+        <RowActions className="justify-end pointer-coarse:gap-1 pointer-coarse:pr-0.5">
           {!entry.isDir && (
             <>
               {fullControls ? (
