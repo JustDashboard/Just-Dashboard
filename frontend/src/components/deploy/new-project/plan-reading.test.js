@@ -73,8 +73,10 @@ test("the steps hold the parts they decide, and a worker has no address", () => 
 })
 
 test("preflight's answer is read as what stands between the plan and Deploy", () => {
-  const reading = (findings) =>
-    rows(planGroups({ flow, errors: {}, variableCount: 0, checking: false, findings })).preflight
+  const reading = (findings, acknowledged) =>
+    rows(
+      planGroups({ flow, errors: {}, variableCount: 0, checking: false, findings, acknowledged }),
+    ).preflight
   expect(reading(undefined)).toMatchObject({
     reading: "Asked when you reach Review",
     tone: "default",
@@ -90,6 +92,14 @@ test("preflight's answer is read as what stands between the plan and Deploy", ()
   expect(reading([{ severity: "blocked" }, { severity: "warning" }])).toMatchObject({
     reading: "1 to fix before it deploys",
     tone: "danger",
+  })
+  expect(reading([{ severity: "warning", code: "slow" }], ["slow"])).toMatchObject({
+    reading: "1 acknowledged · 0 passed",
+    tone: "passed",
+  })
+  expect(reading([{ severity: "pass" }, { severity: "unavailable" }])).toMatchObject({
+    reading: "1 unavailable · 1 passed",
+    tone: "warning",
   })
 })
 

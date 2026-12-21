@@ -1,9 +1,9 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useState } from "react"
 import { useMemoryState } from "@/lib/view-state"
 import {
-  Check,
+  Bell,
   ClockRewind,
   Copy,
   Envelope,
@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils"
 import { notify } from "@/lib/toast"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import type {
   NotificationChannel,
   NotificationChannelConfig,
@@ -33,9 +33,12 @@ import type {
   NotificationOutcome,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
+import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
+import { Fact } from "@/components/fact-line"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
 import { EmptyNote, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { Status, StatusDot } from "@/components/status-dot"
 import { SidePanel } from "@/components/side-panel"
 import { Tag } from "@/components/tag"
@@ -69,7 +72,6 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
-  InputGroupText,
   InputGroupToggle,
 } from "@/components/ui/input-group"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -87,9 +89,9 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * every release — which is why this is its own destination off the fleet
  * page rather than a tab nested under a single project.
  *
- * The page's one question is whether the messages are arriving, and it opens
- * on the channels as cards drawn as the service each posts to, each saying
- * how its last message went and carrying its last fourteen as a strip, beside
+ * The identity line counts channels whose latest message failed or is being
+ * retried, separately from the day's messages. Each channel's card says
+ * how its last message went and shows its last fourteen as a strip, beside
  * the messages themselves, newest first. A card opens the channel's own
  * sheet: what it is, and every attempt to reach it.
  *
@@ -151,14 +153,14 @@ const KINDS: { kind: NotificationChannelKind; title: string; hint: string }[] = 
  * "Failed" on a channel whose every message arrived read as a failure.
  */
 const EVENTS: { event: NotificationEvent; label: string; hint: string }[] = [
-  { event: "run.started", label: "Started", hint: "A build or release has begun." },
-  { event: "run.succeeded", label: "Succeeded", hint: "The release is live." },
+  { event: "run.started", label: "Started", hint: "A build or release begins." },
+  { event: "run.succeeded", label: "Succeeded", hint: "The release goes live." },
   {
     event: "run.failed",
     label: "Failed",
-    hint: "Including a verified rollback to the previous release.",
+    hint: "Includes automatic rollbacks.",
   },
-  { event: "run.cancelled", label: "Cancelled", hint: "Stopped by an operator before finishing." },
+  { event: "run.cancelled", label: "Cancelled", hint: "Includes runs superseded by a newer run." },
 ]
 
 const DEFAULT_EVENTS: NotificationEvent[] = ["run.succeeded", "run.failed"]
@@ -170,6 +172,7 @@ const EVENT_WORD: Record<string, string> = {
   "run.failed": "Run failed",
   "run.cancelled": "Cancelled",
   "run.finished": "Run finished",
+  "release.rolled_back": "Release rolled back",
   test: "Test message",
   "traffic.firing": "Traffic alert fired",
   "traffic.recovered": "Traffic back to normal",
@@ -260,6 +263,7 @@ const STORED: Partial<Record<NotificationChannelKind, { label: string; hint: str
 
 // The server's own shapes (notifications.go), so a form is refused here, with
 // its reason lit beside the field, rather than by a 400 after the press.
+const WEBHOOK_ENDPOINT = /^https?:\/\/\S+$/
 const TELEGRAM_TOKEN = /^[0-9]{5,}:[A-Za-z0-9_-]{30,}$/
 const TELEGRAM_CHAT = /^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})$/
 const NTFY_TOPIC = /^[-_A-Za-z0-9]{1,64}$/
@@ -297,7 +301,7 @@ function emptyDraft(kind: NotificationChannelKind): Draft {
 }
 
 function eventLabel(events: string[]) {
-  if (events.length === 0) return "Every event"
+  if (!events.length || EVENTS.every(({ event }) => events.includes(event))) return "All run events"
   if (events.length === 1 && events[0] === "run.finished") return "Every outcome"
   return EVENTS.filter((item) => events.includes(item.event))
     .map((item) => item.label)
@@ -418,7 +422,7 @@ function ready(draft: Draft) {
   const config = draft.config
   switch (draft.kind) {
     case "webhook":
-      return /^https?:\/\/\S+$/.test(draft.url.trim())
+      return WEBHOOK_ENDPOINT.test(draft.url.trim())
     case "discord":
     case "slack":
     case "mattermost":
@@ -670,8 +674,9 @@ export function NotificationsPage() {
       },
       description: (
         <p>
-          Deployment events stop reaching {channel.target || channel.url}. Delivery history for this
-          channel is removed with it.
+          Deployment events and alerts will stop reaching{" "}
+          <span className="font-mono wrap-anywhere">{channel.target || channel.url}</span>. This
+          also deletes the channel’s delivery history.
         </p>
       ),
       action: async () => {
@@ -700,8 +705,8 @@ export function NotificationsPage() {
     setDraft(emptyDraft(kind))
   }
 
-  // Declared once, and drawn by the card (Send test inline, the rest in its
-  // menu) and by the channel's sheet (named buttons), so the two agree.
+  // On a phone the whole card opens history. Sending a real test takes a
+  // deliberate press in the menu or in that sheet.
   const verbsFor = (channel: NotificationChannel, where: "card" | "sheet"): Verb[] => {
     const verbs: Verb[] = []
     if (admin) {
@@ -711,9 +716,9 @@ export function NotificationsPage() {
         // The server refuses every delivery to a paused channel, so the verb
         // is not offered as though it might work.
         icon: PaperAirplane,
-        inline: true,
+        inline: where === "sheet" || wide,
         progressive: "Sending test…",
-        disabled: !channel.enabled || testing.has(channel.id),
+        disabled: !channel.enabled || testing.has(channel.id) || switching?.id === channel.id,
         run: () => void test(channel),
       })
       verbs.push({
@@ -727,6 +732,7 @@ export function NotificationsPage() {
         label: channel.enabled ? "Pause channel" : "Resume channel",
         icon: channel.enabled ? Pause : Play,
         progressive: channel.enabled ? "Pausing…" : "Resuming…",
+        disabled: switching?.id === channel.id,
         run: () => void toggle(channel, !channel.enabled),
       })
     }
@@ -760,34 +766,28 @@ export function NotificationsPage() {
     }
   }
 
-  // A channel that has given up on its last message first, then one still
-  // retrying, then the rest as the server lists them.
-  const rank = (channel: NotificationChannel) =>
-    channel.enabled && channel.lastDelivery?.status === "failed"
-      ? channel.lastDelivery.nextAttemptAt
-        ? 1
-        : 0
-      : 2
-  const ordered = [...list].sort((a, b) => rank(a) - rank(b))
+  const ordered = [...list].sort((a, b) => channelRank(a) - channelRank(b))
   const paused = list.filter((channel) => !channel.enabled).length
   const history = list.find((channel) => channel.id === historyId)
   const historyVerbs = history ? verbsFor(history, "sheet") : []
   const editing = draft?.id ? list.find((channel) => channel.id === draft.id) : undefined
 
   return (
-    <Page>
+    <Page rise className="@container">
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Notifications" />
 
-      {/* Beside the messages once a card stays one line there; stacked below that. */}
+      <ChannelIdentity channels={channels} onAdd={admin ? () => add("discord") : undefined} />
+
+      {/* Reserve the messages' column while the channels are being read. */}
       <div
         className={cn(
-          "grid min-w-0 items-start gap-8 2xl:gap-x-10",
-          list.length > 0 && "2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
+          "grid min-w-0 items-start gap-6 @5xl:gap-8",
+          (channels.loading || list.length > 0) && "@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
         )}
       >
         <Panel plain>
           <PanelHeader
-            title="Channels"
+            title={admin && channels.data && !list.length ? "Choose a service" : "Channels"}
             count={
               list.length > 0 ? (
                 <>
@@ -796,18 +796,21 @@ export function NotificationsPage() {
                 </>
               ) : undefined
             }
-            actions={
-              admin && (
-                <Button size="sm" onClick={() => add("discord")}>
-                  <Plus className="size-3.5" />
-                  Add channel
-                </Button>
-              )
-            }
           />
           <PanelBody>
+            <Stale
+              form="strip"
+              subject="channels"
+              error={channels.data ? channels.error : undefined}
+              onRetry={channels.refresh}
+              className="mb-3"
+            />
             {channels.error && !channels.data ? (
-              <ErrorState error={channels.error} onRetry={channels.refresh} />
+              <ErrorState
+                what="notification channels"
+                error={channels.error}
+                onRetry={channels.refresh}
+              />
             ) : !channels.data ? (
               // Under a card's name its target; on a phone its delivery and events too.
               <ChoiceListSkeleton rows={3} lines={2} band={2} />
@@ -815,7 +818,7 @@ export function NotificationsPage() {
               admin ? (
                 <FirstChannel onAdd={add} />
               ) : (
-                <EmptyNote>No notification channels</EmptyNote>
+                <EmptyNote>Ask an administrator to add the first notification channel.</EmptyNote>
               )
             ) : (
               <ChoiceList aria-label="Notification channels" className="animate-rise">
@@ -836,26 +839,42 @@ export function NotificationsPage() {
             )}
           </PanelBody>
         </Panel>
-        {list.length > 0 && <RecentMessages channels={list} logs={logs} />}
+        {(channels.loading || list.length > 0) && <RecentMessages channels={list} logs={logs} />}
       </div>
 
       <SidePanel
         open={Boolean(draft) || Boolean(issued)}
-        onOpenChange={(open) => !open && closeForm()}
+        onOpenChange={(open) => !open && !saving && closeForm()}
         title={
-          issued
-            ? `${issued.name} is ready`
-            : draft?.id
-              ? `Edit ${editing?.name ?? "channel"}`
-              : "Add channel"
+          <span className="min-w-0 truncate">
+            {issued
+              ? `${issued.name} is ready`
+              : draft?.id
+                ? `Edit ${editing?.name ?? "channel"}`
+                : "Add channel"}
+          </span>
         }
-        description="Every project's deployment events go to each channel."
+        description={
+          issued
+            ? "Copy the signing secret now. It is shown only once."
+            : "Choose which run events to send for all projects."
+        }
+        initialFocus={draft?.id ? "body" : "first"}
         size="md"
         footer={
           issued ? (
             <Button onClick={closeForm}>Done</Button>
           ) : (
             <>
+              {error && (
+                <FormNote
+                  tone="danger"
+                  role="alert"
+                  className="max-h-24 w-full overflow-y-auto wrap-anywhere"
+                >
+                  {error}
+                </FormNote>
+              )}
               <Button variant="outline" onClick={closeForm} disabled={saving}>
                 Cancel
               </Button>
@@ -875,7 +894,7 @@ export function NotificationsPage() {
                 <div className="flex min-w-0 items-center gap-3">
                   <ChannelTile channel={editing} />
                   <div className="min-w-0 space-y-0.5">
-                    <p className="truncate text-body font-medium">{editing.name}</p>
+                    <p className="text-body font-medium wrap-anywhere">{editing.name}</p>
                     <FormFacts>
                       <FormFact label="Delivers to">{kindTitle(editing.kind)}</FormFact>
                       <FormFact label="Added">{calendarDate(editing.createdAt)}</FormFact>
@@ -891,15 +910,27 @@ export function NotificationsPage() {
               ) : (
                 <KindPicker
                   value={draft.kind}
-                  // Switching kind keeps the events and starts the kind's
-                  // own fields afresh.
-                  onChange={(kind) => setDraft({ ...emptyDraft(kind), events: draft.events })}
+                  // Never carry credentials between services. A custom name
+                  // and the decision to start paused belong to the channel.
+                  onChange={(kind) =>
+                    setDraft({
+                      ...emptyDraft(kind),
+                      name: draft.name === kindTitle(draft.kind) ? kindTitle(kind) : draft.name,
+                      events: draft.events,
+                      enabled: draft.enabled,
+                    })
+                  }
                 />
               )}
 
-              <Field label="Name" htmlFor="notification-name">
+              <Field
+                label="Name"
+                htmlFor="notification-name"
+                error={!draft.name.trim() && "Enter a channel name."}
+              >
                 <Input
                   id="notification-name"
+                  required
                   value={draft.name}
                   onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                 />
@@ -911,6 +942,7 @@ export function NotificationsPage() {
                 </FormNote>
               )}
               <ChannelFields
+                key={draft.kind}
                 draft={draft}
                 onChange={setDraft}
                 stored={editing?.target}
@@ -925,47 +957,7 @@ export function NotificationsPage() {
                 onReplace={() => setRevealDelivery(true)}
               />
 
-              <FormSection title="Events">
-                <OptionList>
-                  {EVENTS.map((item) => (
-                    <OptionRow
-                      key={item.event}
-                      title={item.label}
-                      hint={item.hint}
-                      checked={draft.events.includes(item.event) || draft.events.length === 0}
-                      onCheckedChange={(checked) => {
-                        const current =
-                          draft.events.length === 0 ? EVENTS.map((e) => e.event) : draft.events
-                        setDraft({
-                          ...draft,
-                          events: checked
-                            ? [...new Set([...current, item.event])]
-                            : current.filter((event) => event !== item.event),
-                        })
-                      }}
-                    />
-                  ))}
-                </OptionList>
-                <FormNote>
-                  Traffic alerts reach this channel through the alert rules that name it, whatever
-                  is chosen here.
-                </FormNote>
-              </FormSection>
-
-              <FormSection title="Delivery">
-                <OptionRow
-                  title="Deliver as soon as it is saved"
-                  hint="Off keeps the channel, its settings and its history, and sends nothing until it is resumed."
-                  checked={draft.enabled}
-                  onCheckedChange={(enabled) => setDraft({ ...draft, enabled })}
-                />
-              </FormSection>
-
-              {error && (
-                <FormNote tone="danger" role="alert">
-                  {error}
-                </FormNote>
-              )}
+              <ChannelOptions draft={draft} onChange={setDraft} />
             </div>
           )
         )}
@@ -980,6 +972,63 @@ export function NotificationsPage() {
       />
       {dialog}
     </Page>
+  )
+}
+
+// A channel that has given up on its last message first, then one still
+// retrying, then the rest as the server lists them.
+const channelRank = (channel: NotificationChannel) =>
+  channel.enabled && channel.lastDelivery?.status === "failed"
+    ? channel.lastDelivery.nextAttemptAt
+      ? 1
+      : 0
+    : 2
+
+function ChannelIdentity({
+  channels,
+  onAdd,
+}: {
+  channels: PollState<NotificationChannel[]>
+  onAdd?: () => void
+}) {
+  const list = channels.data ?? []
+  const failing = list.filter((channel) => channelRank(channel) === 0).length
+  const retrying = list.filter((channel) => channelRank(channel) === 1).length
+  return (
+    <IdentityHeader
+      label="About notifications"
+      title="Notifications"
+      fallback={Bell}
+      loading={channels.loading}
+      oneLine
+      facts={
+        !channels.loading ? (
+          <>
+            {channels.error && !channels.data && (
+              <Fact className="text-warning">Channels unavailable</Fact>
+            )}
+            {failing > 0 && (
+              <Fact className="text-destructive">{plural(failing, "channel")} failing</Fact>
+            )}
+            {retrying > 0 && (
+              <Fact className="text-warning">{plural(retrying, "channel")} retrying</Fact>
+            )}
+            {channels.data && list.length === 0 && <Fact>No channels yet</Fact>}
+            {list.length > 0 && list.every((channel) => !channel.enabled) && (
+              <Fact className="text-warning">All channels paused</Fact>
+            )}
+            <Fact>All projects</Fact>
+            {!onAdd && <Fact>Read only</Fact>}
+          </>
+        ) : undefined
+      }
+      {...IdentityVerbs({
+        name: "notifications",
+        verbs: onAdd
+          ? [{ key: "add", label: "Add channel", short: "Add", icon: Plus, run: onAdd }]
+          : [],
+      })}
+    />
   )
 }
 
@@ -1026,40 +1075,42 @@ function RecentMessages({
     <Panel plain>
       <PanelHeader
         title="Recent messages"
-        actions={
-          // As tall as the button in the Channels header, so beside it the two
-          // titles and the two rules stand on the same lines.
-          <div className="flex min-h-8 items-center">
-            {messages && messages.length > 0 && (
-              <p className="text-hint text-muted-foreground">
-                <span className="numeric font-medium text-foreground">{delivered}</span> delivered ·{" "}
-                <span
-                  className={cn(
-                    "numeric font-medium",
-                    failed > 0 ? "text-destructive" : "text-foreground",
-                  )}
-                >
-                  {failed}
-                </span>{" "}
-                failed
-                {retrying > 0 && (
-                  <>
-                    {" "}
-                    · <span className="numeric font-medium text-foreground">{retrying}</span>{" "}
-                    retrying
-                  </>
-                )}{" "}
-                · last 24h
-              </p>
-            )}
-          </div>
+        count={
+          messages && messages.length > 0 ? (
+            <>
+              <span className="numeric font-medium text-foreground">{delivered}</span> delivered ·{" "}
+              <span
+                className={cn(
+                  "numeric font-medium",
+                  failed > 0 ? "text-destructive" : "text-foreground",
+                )}
+              >
+                {failed}
+              </span>{" "}
+              failed
+              {retrying > 0 && (
+                <>
+                  {" "}
+                  · <span className="numeric font-medium text-foreground">{retrying}</span> retrying
+                </>
+              )}{" "}
+              · last 24h
+            </>
+          ) : undefined
         }
       />
       <PanelBody>
-        {logs.error ? (
-          <ErrorState error={logs.error} onRetry={logs.refresh} />
+        <Stale
+          form="strip"
+          error={messages ? logs.error : undefined}
+          subject="recent messages"
+          onRetry={logs.refresh}
+          className="mb-3"
+        />
+        {logs.error && !messages ? (
+          <ErrorState what="recent messages" error={logs.error} onRetry={logs.refresh} />
         ) : !messages ? (
-          <RowsSkeleton rows={3} />
+          <RowsSkeleton rows={RECENT_MESSAGES} />
         ) : shown.length === 0 ? (
           <EmptyNote>No messages sent yet</EmptyNote>
         ) : (
@@ -1193,16 +1244,17 @@ function ChannelCard({
           </span>
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${channel.name}`} />}
+      actions={<VerbActions mode="dim" verbs={verbs} menuLabel={`Actions for ${channel.name}`} />}
     >
       {!wide && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-          {/* A line of its own, so the state is never read as one more word of
-              the events after it; a flex one, so it is the state's own 16px and
-              not a pixel taller on the hint's baseline (#660). */}
-          <div className="flex basis-full">{last}</div>
-          <span className="min-w-0">{eventLabel(channel.events)}</span>
-          {strip}
+        <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
+          {/* The strip belongs with the last outcome. The event list gets a
+              full line so four selections never push the strip onto a third. */}
+          <div className="flex items-center justify-between gap-2">
+            {last}
+            {strip}
+          </div>
+          <span className="truncate">{eventLabel(channel.events)}</span>
         </div>
       )}
     </ChoiceRow>
@@ -1336,8 +1388,13 @@ function ChannelSheet({
     <SidePanel
       open={Boolean(channel)}
       onOpenChange={(open) => !open && onClose()}
-      title={channel ? `${channel.name} · history` : "History"}
+      title={
+        <span className="min-w-0 truncate">
+          {channel ? `${channel.name} · history` : "History"}
+        </span>
+      }
       description="Recent delivery attempts for this channel."
+      initialFocus="body"
       size="md"
       actions={
         channel &&
@@ -1352,7 +1409,7 @@ function ChannelSheet({
             <ChannelTile channel={channel} size="md" />
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-title font-semibold tracking-tight">{kindTitle(channel.kind)}</p>
-              <p className="truncate font-mono text-hint text-muted-foreground">
+              <p className="font-mono text-hint wrap-anywhere text-muted-foreground">
                 {channel.target || channel.url}
                 {channel.via && ` · via ${channel.via}`}
               </p>
@@ -1368,8 +1425,18 @@ function ChannelSheet({
             </span>
           </div>
 
-          {deliveries.error ? (
-            <ErrorState error={deliveries.error} onRetry={deliveries.refresh} />
+          <Stale
+            form="strip"
+            error={deliveries.data ? deliveries.error : undefined}
+            subject="delivery history"
+            onRetry={deliveries.refresh}
+          />
+          {deliveries.error && !deliveries.data ? (
+            <ErrorState
+              what="delivery history"
+              error={deliveries.error}
+              onRetry={deliveries.refresh}
+            />
           ) : deliveries.loading && !deliveries.data ? (
             <RowsSkeleton rows={3} />
           ) : log.length === 0 ? (
@@ -1377,17 +1444,25 @@ function ChannelSheet({
           ) : (
             <>
               <div className="space-y-2">
-                <p className="text-hint text-muted-foreground">
+                <p className="numeric text-hint text-muted-foreground">
                   <span className="numeric font-medium text-foreground">{delivered}</span> delivered
-                  · <span className="numeric font-medium text-foreground">{failed}</span> failed
+                  ·{" "}
+                  <span
+                    className={cn(
+                      "font-medium",
+                      failed > 0 ? "text-destructive" : "text-foreground",
+                    )}
+                  >
+                    {failed}
+                  </span>{" "}
+                  failed
                   {retrying > 0 && (
                     <>
                       {" "}
-                      · <span className="numeric font-medium text-foreground">{retrying}</span>{" "}
-                      retrying
+                      · <span className="font-medium text-warning">{retrying}</span> retrying
                     </>
                   )}{" "}
-                  · of the last {plural(log.length, "attempt")}
+                  · {plural(log.length, "attempt")}
                 </p>
                 <OutcomeStrip
                   label={`Last ${plural(strip.length, "attempt")}`}
@@ -1492,16 +1567,12 @@ function KindPicker({
   value: NotificationChannelKind
   onChange: (kind: NotificationChannelKind) => void
 }) {
-  const label = useId()
   return (
-    <div className="space-y-1.5">
-      <p id={label} className="text-body font-medium">
-        Deliver to
-      </p>
+    <FormSection title="Deliver to">
       <ChoiceGrid
         columns="compact"
-        role="group"
-        aria-labelledby={label}
+        mode="single"
+        label="Deliver to"
         className="gap-2 xl:grid-cols-3"
       >
         {KINDS.map((item) => (
@@ -1517,10 +1588,57 @@ function KindPicker({
       </ChoiceGrid>
       {/* The logo and the name are the choice; where to find the address is
           worth the whole sentence, once, for the kind that is chosen. */}
-      <p className="text-hint leading-relaxed text-muted-foreground">
-        {KINDS.find((item) => item.kind === value)?.hint}
-      </p>
-    </div>
+      <FormNote>{KINDS.find((item) => item.kind === value)?.hint}</FormNote>
+    </FormSection>
+  )
+}
+
+function ChannelOptions({ draft, onChange }: { draft: Draft; onChange: (draft: Draft) => void }) {
+  // Empty means all events. Older channels stored all terminal outcomes
+  // as run.finished. Keep the stored representation until the operator edits it.
+  const selected = EVENTS.filter(
+    ({ event }) =>
+      !draft.events.length ||
+      draft.events.includes(event) ||
+      (event !== "run.started" && draft.events.includes("run.finished")),
+  ).map(({ event }) => event)
+  return (
+    <>
+      <FormSection title="Run events" actions={<FormNote>All projects</FormNote>}>
+        <OptionList>
+          {EVENTS.map(({ event, label, hint }) => (
+            <OptionRow
+              key={event}
+              title={label}
+              hint={hint}
+              checked={selected.includes(event)}
+              onCheckedChange={(checked) =>
+                onChange({
+                  ...draft,
+                  events: checked
+                    ? [...selected, event]
+                    : selected.filter((item) => item !== event),
+                })
+              }
+            />
+          ))}
+        </OptionList>
+        {selected.length === 1 && (
+          <FormNote tone="warning">
+            Turning off the last event selects all four. Pause delivery below to stop messages.
+          </FormNote>
+        )}
+        <FormNote>Alert rules choose their channels separately.</FormNote>
+      </FormSection>
+      <FormSection title="Delivery">
+        <OptionRow
+          title="Enable delivery"
+          hint="When paused, the channel keeps its settings and history but sends no messages."
+          checked={draft.enabled}
+          onCheckedChange={(enabled) => onChange({ ...draft, enabled })}
+        />
+      </FormSection>
+    </>
   )
 }
 
@@ -1544,7 +1662,6 @@ function ChannelFields({
   open: boolean
   onReplace: () => void
 }) {
-  const [shown, setShown] = useState(false)
   const config = (patch: Partial<Draft["config"]>) =>
     onChange({ ...draft, config: { ...draft.config, ...patch } })
   const keepHint = draft.id ? "Leave blank to keep the stored value." : undefined
@@ -1553,9 +1670,14 @@ function ChannelFields({
       const receiver = webhookProduct(draft.url)
       return (
         <Field
-          label="HTTPS endpoint"
+          label="Endpoint URL"
           htmlFor="notification-url"
-          hint="Receives signed JSON with the project, environment, run number, outcome, reason and a link to the run."
+          hint="Receives signed JSON. The endpoint is visible in the channel list."
+          error={
+            draft.url.trim() &&
+            !WEBHOOK_ENDPOINT.test(draft.url.trim()) &&
+            "Enter a full HTTP or HTTPS address."
+          }
         >
           <InputGroup>
             <InputGroupAddon>
@@ -1564,6 +1686,7 @@ function ChannelFields({
             <InputGroupInput
               id="notification-url"
               type="url"
+              required
               placeholder="https://hooks.example.com/deploy"
               value={draft.url}
               onChange={(event) => onChange({ ...draft, url: event.target.value })}
@@ -1586,21 +1709,22 @@ function ChannelFields({
         return (
           // The stored address is a reading, not a field: nothing here takes
           // input until the reader chooses to replace it.
-          <Field label={stored.label} hint={stored.hint}>
-            <InputGroup>
-              <InputGroupAddon>
-                <ProductGlyph id={channelProduct(draft.kind)!} />
-              </InputGroupAddon>
-              <InputGroupText className="min-w-0 flex-1 px-3 font-mono text-hint text-muted-foreground">
-                <span className="truncate">{storedTarget}</span>
-              </InputGroupText>
-              <InputGroupAddon align="inline-end" className="gap-0 p-0">
-                <InputGroupButton aria-label="Replace delivery settings" onClick={onReplace}>
-                  Replace
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-          </Field>
+          <FormSection
+            title={stored.label}
+            actions={
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label="Replace delivery settings"
+                onClick={onReplace}
+              >
+                Replace
+              </Button>
+            }
+          >
+            {storedTarget && <p className="font-mono text-body wrap-anywhere">{storedTarget}</p>}
+            <FormNote>{stored.hint}</FormNote>
+          </FormSection>
         )
       if (draft.kind === "ntfy" || draft.kind === "gotify" || draft.kind === "pushover")
         return <PushFields draft={draft} onChange={onChange} keepHint={keepHint} />
@@ -1613,37 +1737,20 @@ function ChannelFields({
       const chat = draft.config.chatId?.trim() ?? ""
       return (
         <>
-          <div className="space-y-2">
-            <Field
-              label="Bot token"
-              htmlFor="notification-bot-token"
-              hint={`From @BotFather. Add the bot to the chat first.${keepHint ? ` ${keepHint}` : ""}`}
-            >
-              <InputGroup>
-                <InputGroupAddon>
-                  <ProductGlyph id="telegram" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="notification-bot-token"
-                  type={shown ? "text" : "password"}
-                  placeholder="123456789:AA…"
-                  value={draft.config.botToken ?? ""}
-                  onChange={(event) => config({ botToken: event.target.value })}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className={cn(shown && "font-mono")}
-                />
-                <InputGroupAddon align="inline-end" className="gap-0 p-0">
-                  <InputGroupToggle
-                    icon={shown ? EyeOff : Eye}
-                    label="Show"
-                    aria-label="Show bot token"
-                    pressed={shown}
-                    onPressedChange={setShown}
-                  />
-                </InputGroupAddon>
-              </InputGroup>
-            </Field>
+          <Field
+            label="Bot token"
+            htmlFor="notification-bot-token"
+            hint={`From @BotFather. Add the bot to the chat first.${keepHint ? ` ${keepHint}` : ""}`}
+          >
+            <SecretInput
+              id="notification-bot-token"
+              label="bot token"
+              product="telegram"
+              required={!draft.id}
+              placeholder="123456789:AA…"
+              value={draft.config.botToken ?? ""}
+              onChange={(botToken) => config({ botToken })}
+            />
             {token && (
               <FieldChecks>
                 {/* The id before the colon is the bot's, and is not the secret. */}
@@ -1654,19 +1761,18 @@ function ChannelFields({
                 </FieldCheck>
               </FieldChecks>
             )}
-          </div>
-          <div className="space-y-2">
-            <Field label="Chat id" htmlFor="notification-chat-id">
-              <Input
-                id="notification-chat-id"
-                placeholder="-1001234567890 or @channel"
-                value={draft.config.chatId ?? ""}
-                onChange={(event) => config({ chatId: event.target.value })}
-                className="font-mono"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </Field>
+          </Field>
+          <Field label="Chat id" htmlFor="notification-chat-id">
+            <Input
+              id="notification-chat-id"
+              required
+              placeholder="-1001234567890 or @channel"
+              value={draft.config.chatId ?? ""}
+              onChange={(event) => config({ chatId: event.target.value })}
+              className="font-mono"
+              autoComplete="off"
+              spellCheck={false}
+            />
             {chat && (
               <FieldChecks>
                 <FieldCheck met={TELEGRAM_CHAT.test(chat)}>
@@ -1674,7 +1780,7 @@ function ChannelFields({
                 </FieldCheck>
               </FieldChecks>
             )}
-          </div>
+          </Field>
         </>
       )
     }
@@ -1727,62 +1833,50 @@ function WebhookField({
   const url = draft.config.webhookUrl ?? ""
   const shape = webhookShape(url)
   const other = shape && shape !== kind ? kindTitle(shape) : undefined
+  const error = other
+    ? draft.id
+      ? `That is a ${other} address. This channel posts to ${title}.`
+      : `That is a ${other} address. Choose ${other} above.`
+    : kind === "teams" && retiredConnector(url)
+      ? "That is an Office 365 connector, which Teams stopped delivering to in May 2026. Create a Workflows webhook in the channel instead."
+      : url.trim() && shape !== kind
+        ? `Enter a valid ${title} webhook URL.`
+        : undefined
   return (
-    <div className="space-y-2">
-      <Field
-        label={field.label}
-        htmlFor="notification-webhook"
-        hint={`${field.hint}${keepHint ? ` ${keepHint}` : ""}`}
-      >
-        <InputGroup>
-          <InputGroupAddon>
-            <ProductGlyph id={channelProduct(kind)!} />
-          </InputGroupAddon>
-          <InputGroupInput
-            id="notification-webhook"
-            type="url"
-            placeholder={field.placeholder}
-            value={url}
-            onChange={(event) =>
-              onChange({ ...draft, config: { ...draft.config, webhookUrl: event.target.value } })
-            }
-            autoComplete="off"
-            spellCheck={false}
-          />
-          {shape === kind && (
-            <InputGroupAddon align="inline-end">
-              <InputGroupText className="text-success">
-                <Check className="size-3.5" />
-                <span className="max-sm:sr-only">{title} webhook</span>
-              </InputGroupText>
-            </InputGroupAddon>
-          )}
-        </InputGroup>
-      </Field>
-      {other && (
-        <FormNote tone="warning">
-          {draft.id
-            ? `That is a ${other} address; this channel posts to ${title}.`
-            : `That is a ${other} address — choose ${other} above.`}
-        </FormNote>
+    <Field
+      label={field.label}
+      htmlFor="notification-webhook"
+      hint={`${field.hint}${keepHint ? ` ${keepHint}` : ""}`}
+      error={error}
+    >
+      <SecretInput
+        id="notification-webhook"
+        label="webhook address"
+        product={channelProduct(kind)}
+        required={!draft.id}
+        inputMode="url"
+        placeholder={field.placeholder}
+        value={url}
+        onChange={(webhookUrl) => onChange({ ...draft, config: { ...draft.config, webhookUrl } })}
+      />
+      {shape === kind && (
+        <FieldChecks>
+          <FieldCheck met>{title} webhook</FieldCheck>
+        </FieldChecks>
       )}
-      {kind === "teams" && retiredConnector(url) && (
-        <FormNote tone="warning">
-          That is an Office 365 connector, which Teams stopped delivering to in May 2026. Create a
-          Workflows webhook in the channel instead.
-        </FormNote>
-      )}
-    </div>
+    </Field>
   )
 }
 
-/** A token typed as a password, with the eye that shows it. */
+/** A credential stays masked until the operator chooses to read it. */
 function SecretInput({
   id,
   label,
   value,
   placeholder,
   product,
+  required,
+  inputMode,
   onChange,
 }: {
   id: string
@@ -1790,6 +1884,8 @@ function SecretInput({
   value: string
   placeholder?: string
   product?: string
+  required?: boolean
+  inputMode?: "url"
   onChange: (value: string) => void
 }) {
   const [shown, setShown] = useState(false)
@@ -1802,6 +1898,8 @@ function SecretInput({
       )}
       <InputGroupInput
         id={id}
+        required={required}
+        inputMode={inputMode}
         type={shown ? "text" : "password"}
         placeholder={placeholder}
         value={value}
@@ -1854,34 +1952,34 @@ function PushFields({
   const serverField = (label: string, placeholder: string, hint: string) => {
     const shape = server ? serverShape(server, draft.kind === "gotify" || Boolean(token)) : "ok"
     return (
-      <div className="space-y-2">
-        <Field label={label} htmlFor="notification-server" hint={`${hint}${keep}`}>
-          <InputGroup>
-            <InputGroupAddon>
-              <ProductGlyph id={draft.kind} />
-            </InputGroupAddon>
-            <InputGroupInput
-              id="notification-server"
-              type="url"
-              placeholder={placeholder}
-              value={draft.config.serverUrl ?? ""}
-              onChange={(event) => config({ serverUrl: event.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </InputGroup>
-        </Field>
-        {shape === "malformed" && (
-          <FormNote tone="warning">
-            {server} is not a server&apos;s address: http or https, without a sign-in or query.
-          </FormNote>
-        )}
-        {shape === "cleartext" && (
-          <FormNote tone="warning">
-            A token is not sent over plain http. Use https, or this server&apos;s own 127.0.0.1.
-          </FormNote>
-        )}
-      </div>
+      <Field
+        label={label}
+        htmlFor="notification-server"
+        hint={`${hint}${keep}`}
+        error={
+          shape === "malformed"
+            ? "Enter an HTTP or HTTPS address without credentials, a query or a fragment."
+            : shape === "cleartext"
+              ? "A token is not sent over plain http. Use HTTPS or a loopback address."
+              : undefined
+        }
+      >
+        <InputGroup>
+          <InputGroupAddon>
+            <ProductGlyph id={draft.kind} />
+          </InputGroupAddon>
+          <InputGroupInput
+            id="notification-server"
+            type="url"
+            required={draft.kind === "gotify" && !draft.id}
+            placeholder={placeholder}
+            value={draft.config.serverUrl ?? ""}
+            onChange={(event) => config({ serverUrl: event.target.value })}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </InputGroup>
+      </Field>
     )
   }
   switch (draft.kind) {
@@ -1891,36 +1989,35 @@ function PushFields({
       return (
         <>
           {serverField("Server", "https://ntfy.sh", "ntfy.sh, or the address of your own server.")}
-          <div className="space-y-2">
-            <Field
-              label="Topic"
-              htmlFor="notification-topic"
-              hint={`${
-                publicServer
-                  ? "On ntfy.sh anyone who knows the topic reads every message, so make it one nobody would guess."
-                  : "Subscribe to the same topic in the ntfy app."
-              }${keep}`}
-            >
-              <InputGroup>
-                <InputGroupInput
-                  id="notification-topic"
-                  placeholder="jd-deploys-…"
-                  value={draft.config.topic ?? ""}
-                  onChange={(event) => config({ topic: event.target.value })}
-                  className="font-mono"
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                <InputGroupAddon align="inline-end" className="gap-0 p-0">
-                  <InputGroupButton
-                    aria-label="Generate a topic"
-                    onClick={() => config({ topic: randomTopic() })}
-                  >
-                    Generate
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-            </Field>
+          <Field
+            label="Topic"
+            htmlFor="notification-topic"
+            hint={`${
+              publicServer
+                ? "On ntfy.sh anyone who knows the topic reads every message, so make it one nobody would guess."
+                : "Subscribe to the same topic in the ntfy app."
+            }${keep}`}
+          >
+            <InputGroup>
+              <InputGroupInput
+                id="notification-topic"
+                required={!draft.id}
+                placeholder="jd-deploys-…"
+                value={draft.config.topic ?? ""}
+                onChange={(event) => config({ topic: event.target.value })}
+                className="font-mono"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <InputGroupAddon align="inline-end" className="gap-0 p-0">
+                <InputGroupButton
+                  aria-label="Generate a topic"
+                  onClick={() => config({ topic: randomTopic() })}
+                >
+                  Generate
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
             {topic && (
               <FieldChecks>
                 <FieldCheck met={NTFY_TOPIC.test(topic)}>
@@ -1930,21 +2027,19 @@ function PushFields({
                 </FieldCheck>
               </FieldChecks>
             )}
-          </div>
-          <div className="space-y-2">
-            <Field
-              label="Access token"
-              htmlFor="notification-token"
-              hint={`Only for a server that asks for sign-in: create one under Account → Access tokens, or with ntfy token add.${keep}`}
-            >
-              <SecretInput
-                id="notification-token"
-                label="access token"
-                placeholder="tk_…"
-                value={draft.config.token ?? ""}
-                onChange={(value) => config({ token: value })}
-              />
-            </Field>
+          </Field>
+          <Field
+            label="Access token"
+            htmlFor="notification-token"
+            hint={`Only for a server that asks for sign-in: create one under Account → Access tokens, or with ntfy token add.${keep}`}
+          >
+            <SecretInput
+              id="notification-token"
+              label="access token"
+              placeholder="tk_…"
+              value={draft.config.token ?? ""}
+              onChange={(value) => config({ token: value })}
+            />
             {token && (
               <FieldChecks>
                 <FieldCheck met={NTFY_TOKEN.test(token)}>
@@ -1952,7 +2047,7 @@ function PushFields({
                 </FieldCheck>
               </FieldChecks>
             )}
-          </div>
+          </Field>
         </>
       )
     }
@@ -1964,19 +2059,18 @@ function PushFields({
             "https://gotify.example.com",
             "The address your Gotify app connects to.",
           )}
-          <div className="space-y-2">
-            <Field
-              label="Application token"
-              htmlFor="notification-token"
-              hint={`From Apps → Create application on the Gotify server.${keep}`}
-            >
-              <SecretInput
-                id="notification-token"
-                label="application token"
-                value={draft.config.token ?? ""}
-                onChange={(value) => config({ token: value })}
-              />
-            </Field>
+          <Field
+            label="Application token"
+            htmlFor="notification-token"
+            hint={`From Apps → Create application on the Gotify server.${keep}`}
+          >
+            <SecretInput
+              id="notification-token"
+              label="application token"
+              required={!draft.id}
+              value={draft.config.token ?? ""}
+              onChange={(value) => config({ token: value })}
+            />
             {token && (
               <FieldChecks>
                 <FieldCheck met={GOTIFY_TOKEN.test(token)}>
@@ -1986,27 +2080,26 @@ function PushFields({
                 </FieldCheck>
               </FieldChecks>
             )}
-          </div>
+          </Field>
         </>
       )
     case "pushover": {
       const user = draft.config.userKey?.trim() ?? ""
       return (
         <>
-          <div className="space-y-2">
-            <Field
-              label="Application token"
-              htmlFor="notification-token"
-              hint={`From Create an Application/API Token on pushover.net.${keep}`}
-            >
-              <SecretInput
-                id="notification-token"
-                label="application token"
-                product="pushover"
-                value={draft.config.token ?? ""}
-                onChange={(value) => config({ token: value })}
-              />
-            </Field>
+          <Field
+            label="Application token"
+            htmlFor="notification-token"
+            hint={`From Create an Application/API Token on pushover.net.${keep}`}
+          >
+            <SecretInput
+              id="notification-token"
+              label="application token"
+              required={!draft.id}
+              product="pushover"
+              value={draft.config.token ?? ""}
+              onChange={(value) => config({ token: value })}
+            />
             {token && (
               <FieldChecks>
                 <FieldCheck met={PUSHOVER_KEY.test(token)}>
@@ -2014,20 +2107,19 @@ function PushFields({
                 </FieldCheck>
               </FieldChecks>
             )}
-          </div>
-          <div className="space-y-2">
-            <Field
-              label="User or group key"
-              htmlFor="notification-user-key"
-              hint={`Your user key from pushover.net, or a delivery group's. Failures and alerts are sent at high priority, which sounds through quiet hours.${keep}`}
-            >
-              <SecretInput
-                id="notification-user-key"
-                label="user key"
-                value={draft.config.userKey ?? ""}
-                onChange={(value) => config({ userKey: value })}
-              />
-            </Field>
+          </Field>
+          <Field
+            label="User or group key"
+            htmlFor="notification-user-key"
+            hint={`Your user key from pushover.net, or a delivery group's. Failures and alerts are sent at high priority, which sounds through quiet hours.${keep}`}
+          >
+            <SecretInput
+              id="notification-user-key"
+              label="user key"
+              required={!draft.id}
+              value={draft.config.userKey ?? ""}
+              onChange={(value) => config({ userKey: value })}
+            />
             {user && (
               <FieldChecks>
                 <FieldCheck met={PUSHOVER_KEY.test(user)}>
@@ -2035,7 +2127,7 @@ function PushFields({
                 </FieldCheck>
               </FieldChecks>
             )}
-          </div>
+          </Field>
         </>
       )
     }
@@ -2075,13 +2167,18 @@ function MailFields({
     <>
       <FormSection title="Mail server">
         <FieldRow className="sm:grid-cols-[minmax(0,1fr)_7rem]">
-          <Field label="SMTP host" htmlFor="notification-smtp-host">
+          <Field
+            label="SMTP host"
+            htmlFor="notification-smtp-host"
+            error={host && !SMTP_HOST.test(host) && "Enter a hostname or IP address."}
+          >
             <InputGroup>
               <InputGroupAddon>
                 {service ? <ProductGlyph id={service} /> : <Envelope aria-hidden />}
               </InputGroupAddon>
               <InputGroupInput
                 id="notification-smtp-host"
+                required
                 placeholder="smtp.example.com"
                 value={draft.config.smtpHost ?? ""}
                 onChange={(event) => config({ smtpHost: event.target.value })}
@@ -2104,9 +2201,6 @@ function MailFields({
             />
           </Field>
         </FieldRow>
-        {host && !SMTP_HOST.test(host) && (
-          <FormNote tone="warning">{host} is not a hostname or an address.</FormNote>
-        )}
         <Field label="Security" hint={security?.hint}>
           <Segments
             label="Security"
@@ -2164,23 +2258,37 @@ function MailFields({
       </FormSection>
 
       <FormSection title="Message">
-        <Field label="From" htmlFor="notification-from">
+        <Field
+          label="From"
+          htmlFor="notification-from"
+          error={from && !isAddress(from) && "Enter a sender address."}
+        >
           <Input
             id="notification-from"
+            required
+            inputMode="email"
             placeholder="Deployments <deploys@example.com>"
             value={draft.config.from ?? ""}
             onChange={(event) => config({ from: event.target.value })}
             autoComplete="off"
           />
         </Field>
-        {from && !isAddress(from) && <FormNote tone="warning">{from} is not an address.</FormNote>}
         <Field
           label="Recipients"
           htmlFor="notification-to"
+          error={
+            wrong
+              ? `Check recipient ${recipients.indexOf(wrong) + 1}. Enter a valid address.`
+              : recipients.length > 20
+                ? `Enter up to 20 addresses. You listed ${recipients.length}.`
+                : undefined
+          }
           hint={`One address per line, up to twenty.${draft.id ? " Recipients replace the stored list when saved." : ""}`}
         >
           <Textarea
             id="notification-to"
+            required
+            inputMode="email"
             placeholder={"ops@example.com\nteam@example.com"}
             value={draft.config.toText}
             onChange={(event) => config({ toText: event.target.value })}
@@ -2188,24 +2296,19 @@ function MailFields({
             spellCheck={false}
           />
         </Field>
-        {recipients.length > 0 && (
-          <div aria-live="polite" className="space-y-1.5">
-            {people.length > 0 && (
-              <p className="flex flex-wrap items-center gap-1.5 text-hint text-muted-foreground">
-                <span className="numeric mr-1">{plural(people.length, "recipient")}</span>
-                {people.slice(0, 12).map((address) => (
-                  <span key={address} title={address} className="flex">
-                    <InitialsMark name={address} size="xs" />
-                  </span>
-                ))}
-                {people.length > 12 && <span className="numeric">+{people.length - 12}</span>}
-              </p>
-            )}
-            {wrong && <FormNote tone="warning">{wrong} is not an address.</FormNote>}
-            {recipients.length > 20 && (
-              <FormNote tone="warning">At most twenty — {recipients.length} are listed.</FormNote>
-            )}
-          </div>
+        {people.length > 0 && (
+          <p
+            aria-live="polite"
+            className="flex flex-wrap items-center gap-1.5 text-hint text-muted-foreground"
+          >
+            <span className="numeric mr-1">{plural(people.length, "recipient")}</span>
+            {people.slice(0, 12).map((address) => (
+              <span key={address} title={address} className="flex">
+                <InitialsMark name={address} size="xs" />
+              </span>
+            ))}
+            {people.length > 12 && <span className="numeric">+{people.length - 12}</span>}
+          </p>
         )}
       </FormSection>
     </>

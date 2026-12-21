@@ -114,15 +114,15 @@ test.describe("An ambiguous detection", () => {
     // Two equally strong candidates is a question only the operator can
     // answer, so the sequence opens on the screen that asks it.
     await expect(page.getByRole("heading", { name: "What are you building?" })).toBeVisible()
-    const picker = page.getByRole("group", { name: "Detected candidates" })
+    const picker = page.getByRole("radiogroup", { name: "Detected candidates" })
     await expect(picker.getByText("Next.js web application")).toBeVisible()
     await expect(picker.getByText("Background worker")).toBeVisible()
-    await expect(picker.getByRole("switch", { name: /Background worker/ })).not.toBeChecked()
+    await expect(picker.getByRole("radio", { name: /Background worker/ })).not.toBeChecked()
 
-    await picker.getByRole("switch", { name: /Background worker/ }).click()
+    await picker.getByRole("radio", { name: /Background worker/ }).click()
 
     await expect.poll(() => detectBodies.at(-1)?.selectedId).toBe("worker-candidate")
-    await expect(picker.getByRole("switch", { name: /Background worker/ })).toBeChecked()
+    await expect(picker.getByRole("radio", { name: /Background worker/ })).toBeChecked()
     await expect(page.getByRole("combobox", { name: "Project type" })).toContainText(
       "Worker or bot",
     )

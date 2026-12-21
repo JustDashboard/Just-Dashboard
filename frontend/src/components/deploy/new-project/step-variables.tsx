@@ -127,6 +127,7 @@ export function StepVariables({
         onDotenvChange={onDotenvChange}
         platformSkipped={platformSkipped}
         retainedKeys={retainedKeys}
+        suppliedVariables={suppliedVariables}
         onRemoveRetainedKey={onRemoveRetainedKey}
         hostNetwork={configuration.runtime.hostNetwork}
         databases={flow.candidate?.databases}
@@ -167,19 +168,16 @@ export function StepVariables({
       <Disclosure
         id={SECTION_IDS.variables}
         summary="Variable references & scopes"
-        // Deliberately not "stored or generated value", which is how the
-        // section inside words it: a fold's `facts` join its accessible name,
-        // and a control named "…generated values" answers a test looking for
-        // the environment row's own "Generate" button.
-        facts={
-          declared > 0
-            ? `${declared} declared by the plan`
-            : "Plan-declared names, not literal secrets"
-        }
+        facts={declared ? `${declared} declared in the plan` : "None declared"}
         open={openOnArrival}
       >
         {referenceError && (
-          <Notice tone="warning" title="Remove the pasted value first">
+          <Notice
+            tone="warning"
+            live="alert"
+            title="Remove the pasted value first"
+            className="mb-3 wrap-anywhere"
+          >
             {referenceError}
           </Notice>
         )}

@@ -33,7 +33,9 @@ import type {
   GitHubAppInstallation,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { IdentityHeader } from "@/components/identity-header"
+import { Fact } from "@/components/fact-line"
+import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { Hold, Sweep } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -73,7 +75,12 @@ import {
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
 import { VerbActions, type Verb } from "@/components/verbs"
-import { AccountFace, GitHubAppPanel, projectsUsing } from "@/components/deploy/github-app-card"
+import {
+  AccountFace,
+  GitHubAppCallback,
+  GitHubAppPanel,
+  projectsUsing,
+} from "@/components/deploy/github-app-card"
 import { SourceBranch } from "@/components/git/glyphs"
 import { ProjectMark } from "@/components/project-mark"
 import { useGitHubApp } from "@/hooks/use-github"
@@ -85,19 +92,10 @@ import { useBreakpoint } from "@/lib/breakpoints"
  * these by id instead of carrying its own copy, so rotating a token happens
  * once here rather than once per project that used it.
  *
- * The page opens on the GitHub App, whose state is said in its own section —
- * its header, its picture on the page's own ground and its setup path — and
- * then the credentials as cards you open to edit, each drawn as the host it
- * signs in to: github.com is GitHub's mark and gitlab.com GitLab's, which is
- * how the reader already knows them (§14).
- *
- * It carries no tiles (design-system §15 pass 2's exit). It had four, and each
- * said what a card or the list's header says where the thing is: how many are
- * held and across how many hosts is the header's, with the hosts drawn on the
- * cards; how many a project's source reads through is the In use rule's count,
- * and the projects are named on the cards they read through; one saved and
- * never used says so on its own card, in amber; and when each was last used
- * is beside its name.
+ * The identity line counts credentials and hosts and flags those never
+ * used. The group rules count those in use, and each card names the
+ * projects and the last use (§15 pass 2). The GitHub App has its own status
+ * beside the list, or below it on a phone, with a way straight to setup.
  */
 
 /**
@@ -112,27 +110,27 @@ const KIND_OPTIONS: {
 }[] = [
   {
     kind: "git_bearer",
-    title: "Git token over HTTPS",
-    short: "Token sent as the HTTPS password",
-    hint: "A personal access token, sent as the HTTPS password when cloning or pulling.",
+    title: "Git token",
+    short: "Clone over HTTPS",
+    hint: "Clone and pull over HTTPS with a personal access token.",
   },
   {
     kind: "git_ssh",
     title: "SSH key",
-    short: "Private key for clone and pull",
-    hint: "A private key used to clone and pull over SSH.",
+    short: "Clone over SSH",
+    hint: "Clone and pull over SSH with a private key.",
   },
   {
     kind: "registry",
     title: "Registry login",
-    short: "Login for a container registry",
-    hint: "A username and password or token for a container registry.",
+    short: "Pull images",
+    hint: "Pull private images with a password or token.",
   },
   {
     kind: "provider_token",
     title: "Provider token",
-    short: "Calls the provider's API",
-    hint: "Calls a GitLab, Gitea or Forgejo API for the host it names — commit statuses and preview comments.",
+    short: "Report status",
+    hint: "Post statuses and preview comments to GitLab, Gitea or Forgejo.",
   },
 ]
 
@@ -178,13 +176,9 @@ const KIND_WORD: Record<DeploymentCredentialKind, string> = {
   github_app: "app",
 }
 
-const TARGET_HINT: Record<DeploymentCredentialKind, string> = {
-  git_bearer: "The Git host this token signs in to.",
-  git_ssh: "The Git host this key signs in to.",
-  registry: "Required. The registry host, with its port if it has one.",
-  provider_token:
-    "The Git host it writes to, as the repository's address names it, with its port if it has one.",
-  github_app: "github.com",
+const TARGET_HINT: Partial<Record<DeploymentCredentialKind, string>> = {
+  registry: "Include the port if the registry uses one.",
+  provider_token: "Match the host and port in the repository URL.",
 }
 
 const TARGET_PLACEHOLDER: Record<DeploymentCredentialKind, string> = {
@@ -204,9 +198,9 @@ const SECRET_LABEL: Record<DeploymentCredentialKind, string> = {
 }
 
 const SECRET_HINT: Record<DeploymentCredentialKind, string> = {
-  git_bearer: "A personal access token that can read the repositories it will clone.",
+  git_bearer: "The token needs read access to the repositories.",
   git_ssh: "A private key in PEM form; the public half goes in the provider's deploy keys.",
-  registry: "The password, or an access token, that goes with the username.",
+  registry: "",
   provider_token:
     "GitLab: the api scope, Developer or above. Gitea and Forgejo: write:repository, and write:issue with read:user for preview comments.",
   github_app: "",
@@ -366,7 +360,9 @@ export function CredentialsPage() {
     { enabled: admin },
   )
   const githubApp = useGitHubApp()
-  const list = credentials.data
+  const denied =
+    credentials.error instanceof ApiError && [401, 403].includes(credentials.error.status)
+  const list = admin && !denied ? credentials.data : undefined
   // The projects behind a credential are drawn as themselves on its card, so
   // the fleet is read once — and only when some credential names one.
   const fleet = usePoll(
@@ -592,58 +588,92 @@ export function CredentialsPage() {
     },
   ].filter((group) => group.rows.length > 0)
   const hosts = new Set((list ?? []).map((credential) => credential.target).filter(Boolean))
+  const neverUsed = list?.filter((credential) => !credential.lastUsedAt).length ?? 0
   const editing = draft?.id ? list?.find((credential) => credential.id === draft.id) : undefined
 
   return (
-    <Page>
+    <Page className="@container">
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Credentials" />
 
-      <GitHubAppPanel
-        admin={admin}
-        status={githubApp}
-        credentials={list}
-        onChange={credentials.refresh}
+      <IdentityHeader
+        slot="panel-header"
+        label="About credentials"
+        title="Saved credentials"
+        fallback={Key}
+        oneLine
+        loading={credentials.loading}
+        facts={
+          !credentials.loading ? (
+            <>
+              {!admin ? (
+                <Fact>Read only</Fact>
+              ) : credentials.error && !list ? (
+                <Fact className="text-warning">Credentials unavailable</Fact>
+              ) : list?.length ? (
+                <>
+                  {neverUsed > 0 && <Fact className="text-warning">{neverUsed} never used</Fact>}
+                  <Fact>{plural(list.length, "credential")}</Fact>
+                  {hosts.size > 0 && <Fact>{plural(hosts.size, "host")}</Fact>}
+                </>
+              ) : (
+                <Fact>None saved</Fact>
+              )}
+              <Fact product="github" className="@5xl:hidden">
+                <a
+                  href="#github-app"
+                  className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
+                >
+                  GitHub App
+                </a>
+              </Fact>
+            </>
+          ) : undefined
+        }
+        command={
+          admin && (
+            <Button
+              size="sm"
+              aria-label="Add credential"
+              onClick={() => open(emptyDraft("git_bearer"))}
+            >
+              <Plus className="size-3.5" />
+              Add
+            </Button>
+          )
+        }
       />
-      {/* The App's block is a different height in each of its states, and
-          which one it is in is not known until it answers. */}
-      <Hold until={!githubApp.loading} />
+      <GitHubAppCallback refresh={githubApp.refresh} onChange={credentials.refresh} />
 
-      <Panel plain>
-        <PanelHeader
-          title="Saved credentials"
-          count={
-            list && list.length > 0 ? (
-              <>
-                {plural(list.length, "credential")}
-                {/* A host is optional for every kind but a registry login.
-                    Left out on a phone, where it pushed the command under
-                    the title. */}
-                {hosts.size > 0 && (
-                  <span className="max-sm:hidden"> · {plural(hosts.size, "host")}</span>
-                )}
-              </>
-            ) : undefined
-          }
-          actions={
-            admin && (
-              <Button size="sm" onClick={() => open(emptyDraft("git_bearer"))}>
-                <Plus className="size-3.5" />
-                Add credential
-              </Button>
-            )
-          }
-        />
-        <PanelBody>
+      <div className="grid min-w-0 items-start gap-6 @5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @5xl:gap-8">
+        <div className="@container min-w-0">
+          {list && (
+            <Stale
+              form="strip"
+              subject="credentials"
+              error={credentials.error}
+              onRetry={credentials.refresh}
+              className="mb-3"
+            />
+          )}
           {!admin ? (
             <EmptyNote>An administrator manages the saved credentials.</EmptyNote>
-          ) : credentials.error ? (
-            <ErrorState error={credentials.error} onRetry={credentials.refresh} />
+          ) : credentials.error && !list ? (
+            <ErrorState
+              what="the saved credentials"
+              error={credentials.error}
+              onRetry={credentials.refresh}
+            />
           ) : credentials.loading && !list ? (
-            <ChoiceListSkeleton rows={3} />
+            <ChoiceListSkeleton rows={3} lines={2} band={2} />
           ) : (list?.length ?? 0) === 0 ? (
             // The empty list is the same picker the sheet opens on: the four
             // kinds, each pressed straight into its form.
-            <ChoiceGrid columns={2} className="animate-rise">
+            <ChoiceGrid
+              columns={2}
+              role="group"
+              aria-label="Add a credential"
+              className="animate-rise"
+            >
               {KIND_OPTIONS.map((option, index) => (
                 <ChoiceCard
                   key={option.kind}
@@ -670,22 +700,41 @@ export function CredentialsPage() {
               {list?.map(card)}
             </ChoiceList>
           )}
-        </PanelBody>
-      </Panel>
+        </div>
+        {/* The number of cards above the App on a phone is unknown on first load. */}
+        <Hold until={!credentials.loading} />
+        <GitHubAppPanel
+          admin={admin}
+          status={githubApp}
+          credentials={list}
+          onChange={credentials.refresh}
+        />
+      </div>
 
       <SidePanel
         open={Boolean(draft)}
         onOpenChange={(open) => !open && closeDraft()}
-        title={draft?.id ? `Edit ${editing?.name ?? "credential"}` : "Add credential"}
-        description="A token or key the server uses to read a private repository or registry."
+        title={
+          draft?.id ? (
+            <span className="min-w-0 wrap-anywhere">Edit {editing?.name ?? "credential"}</span>
+          ) : (
+            "Add credential"
+          )
+        }
+        description="A deployment token, SSH key or registry login."
         size="md"
         footer={
           <>
             <Button variant="outline" onClick={closeDraft} disabled={saving}>
               Cancel
             </Button>
-            <Button pending={saving} disabled={incomplete} onClick={save}>
-              {draft?.id ? "Save credential" : "Add credential"}
+            <Button
+              aria-label={draft?.id ? "Save credential" : "Add credential"}
+              pending={saving}
+              disabled={incomplete}
+              onClick={save}
+            >
+              {draft?.id ? "Save" : "Add"}
             </Button>
           </>
         }
@@ -730,10 +779,9 @@ export function CredentialsPage() {
  * projects" says which two: marks alone until the card has the width for
  * their names.
  *
- * One line, so the verbs stand on the card's middle: the projects were a
- * second line under the name, which left the verbs level with the name over
- * an empty corner on every card in use. A phone has no room for that line and
- * keeps the second one.
+ * On a phone the kind and last use share a line and the projects sit beside
+ * their count on the next. A project name can arrive after the credential,
+ * so it may take the room beside the count but never add another line.
  *
  * An App credential gets the card without its control: there is nothing on it
  * to edit. Its kind still lines up with the others'.
@@ -765,20 +813,19 @@ function CredentialCard({
       <Tag>{KIND_LABEL[credential.kind]}</Tag>
     )
   const shown = projects.slice(0, 3)
-  const usage = (
-    <>
-      {usageLabel(projectsUsing(credential), reportsFor(credential))}
-      {" · "}
-      <span className={cn(!credential.lastUsedAt && "text-warning")}>
-        {lastUsedLabel(credential.lastUsedAt)}
-      </span>
-    </>
+  const usage = usageLabel(projectsUsing(credential), reportsFor(credential))
+  const lastUsed = (
+    <span className={cn("shrink-0", !credential.lastUsedAt && "text-warning")}>
+      {lastUsedLabel(credential.lastUsedAt)}
+    </span>
   )
   const readers = shown.length > 0 && (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      <span className={cn(wide && "sr-only")}>
-        {credential.usedBy > 0 ? "reads the source of" : "writes statuses for"}
-      </span>
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-2 overflow-hidden text-hint text-muted-foreground",
+        wide && "max-w-48 @4xl:max-w-72",
+      )}
+    >
       {shown.map((project) => (
         <span
           key={project.id}
@@ -786,64 +833,68 @@ function CredentialCard({
           className="inline-flex min-w-0 items-center gap-1.5"
         >
           <ProjectMark deployment={project} size="xs" />
-          <span className={cn("truncate text-muted-foreground", wide && "max-w-36 max-xl:sr-only")}>
-            {project.name}
-          </span>
+          <span className={cn("truncate", wide && "@max-3xl:sr-only")}>{project.name}</span>
         </span>
       ))}
       {projects.length > shown.length && (
-        <span className="numeric">+{projects.length - shown.length}</span>
+        <span className="numeric shrink-0">+{projects.length - shown.length}</span>
       )}
     </span>
   )
   return (
     <ChoiceRow
       leading={<CredentialMark credential={credential} installation={installation} />}
-      title={credential.name}
+      title={
+        <span className="font-mono" title={credential.name}>
+          {credential.name}
+        </span>
+      }
       verb={`Edit ${credential.name}`}
       onSelect={onEdit}
       disabled={!onEdit}
       busy={probing}
       description={
-        // On a phone the line holds the literal alone; how it is used goes
-        // under the name, where it has the card's width instead of the
-        // hundred pixels the verbs leave.
-        wide || !where ? (
-          <>
-            {where && (
-              <>
-                <span className="font-mono">{where}</span>
-                {" · "}
-              </>
-            )}
-            {usage}
-          </>
-        ) : (
-          <span className="font-mono">{where}</span>
-        )
+        <span className="flex min-w-0 items-center gap-1">
+          {where ? (
+            <span className="truncate font-mono" title={where}>
+              {where}
+            </span>
+          ) : (
+            !wide && "No host"
+          )}
+          {wide && (
+            <>
+              <span className="shrink-0">
+                {where && "· "}
+                {usage} ·
+              </span>
+              {lastUsed}
+            </>
+          )}
+        </span>
       }
       trailing={
-        wide ? (
+        wide && (
           <>
-            {readers && <span className="mr-2 text-hint text-muted-foreground">{readers}</span>}
+            {readers}
             {/* The widest kind's width, so down a list the kinds end on one
                 edge and the projects before them on another. */}
             <span className="flex w-24 justify-end">{tag}</span>
-            {!onEdit && <span aria-hidden className="w-3.5 shrink-0" />}
           </>
-        ) : (
-          // The arrow's slot, kept for the App's row on a phone as well, so
-          // the verbs after it end on one edge down the list.
-          !onEdit && <span aria-hidden className="w-3.5 shrink-0" />
         )
       }
       actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${credential.name}`} />}
     >
       {!wide && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-hint text-muted-foreground">
-          {tag}
-          {where && <span>{usage}</span>}
-          {readers}
+        <div className="space-y-2 text-hint text-muted-foreground">
+          <div className="flex items-center justify-between gap-2">
+            {tag}
+            {lastUsed}
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="shrink-0">{usage}</span>
+            {readers}
+          </div>
         </div>
       )}
     </ChoiceRow>
@@ -885,12 +936,27 @@ function CredentialForm({
   const HostGlyph = KIND_GLYPH[draft.kind]
   const name = effectiveName(draft)
   const projects = saved ? projectsUsing(saved) : 0
+  const reports = saved ? reportsFor(saved) : 0
 
   const hostField = (
     <Field
       label="Host"
       htmlFor="credential-target"
-      hint={TARGET_HINT[draft.kind]}
+      trailing={
+        draft.kind === "registry" && (
+          <span className="text-hint text-muted-foreground">Required</span>
+        )
+      }
+      // A long pasted URL took the entire field when the preview shared its line.
+      hint={
+        host && host !== draft.target.trim() ? (
+          <span className="wrap-anywhere">
+            saves as <span className="font-mono text-foreground">{host}</span>
+          </span>
+        ) : (
+          TARGET_HINT[draft.kind]
+        )
+      }
       error={fieldErrors.target}
     >
       <InputGroup>
@@ -901,6 +967,7 @@ function CredentialForm({
         </InputGroupAddon>
         <InputGroupInput
           id="credential-target"
+          aria-required={draft.kind === "registry"}
           value={draft.target}
           onChange={(event) => onChange({ ...draft, target: event.target.value })}
           placeholder={TARGET_PLACEHOLDER[draft.kind]}
@@ -908,15 +975,6 @@ function CredentialForm({
           autoComplete="off"
           spellCheck={false}
         />
-        {/* A pasted URL is fine: say what it will be saved as, before
-            the press rather than after. */}
-        {host && host !== draft.target.trim() && (
-          <InputGroupAddon align="inline-end">
-            <InputGroupText>
-              saves as <span className="font-mono text-foreground">{host}</span>
-            </InputGroupText>
-          </InputGroupAddon>
-        )}
       </InputGroup>
     </Field>
   )
@@ -927,7 +985,7 @@ function CredentialForm({
         <div className="flex min-w-0 items-start gap-3">
           <CredentialMark credential={saved} installation={installation} />
           <div className="min-w-0 space-y-1">
-            <p className="truncate text-body font-medium">{saved.name}</p>
+            <p className="truncate font-mono text-body font-medium">{saved.name}</p>
             <FormFacts>
               <FormFact label="Kind">
                 <span className="inline-flex items-center gap-1 align-[-2px]">
@@ -943,8 +1001,8 @@ function CredentialForm({
                   </span>
                 </FormFact>
               )}
-              <FormFact label="Used by">
-                {projects > 0 ? plural(projects, "project") : "nothing"}
+              <FormFact label={reports > 0 ? "Statuses for" : "Used by"}>
+                {reports || projects ? plural(reports || projects, "project") : "nothing"}
               </FormFact>
               <FormFact label="Last used">
                 {saved.lastUsedAt ? relativeTime(saved.lastUsedAt) : "never"}
@@ -967,7 +1025,7 @@ function CredentialForm({
       ) : (
         <fieldset className="min-w-0">
           <legend className="mb-1.5 text-body font-medium">Kind</legend>
-          <div className="grid grid-cols-2 gap-2">
+          <ChoiceGrid columns={2} className="auto-rows-fr grid-cols-2 gap-2">
             {KIND_OPTIONS.map((option) => {
               const Glyph = KIND_GLYPH[option.kind]
               const selected = draft.kind === option.kind
@@ -975,7 +1033,7 @@ function CredentialForm({
                 <ChoiceCard
                   key={option.kind}
                   selected={selected}
-                  className="min-h-0 flex-row items-start gap-2.5 px-3 py-2.5"
+                  className="h-full min-h-0 flex-row items-start gap-2.5 px-3 py-2.5"
                   onClick={() => {
                     if (!selected) onKind(option.kind)
                   }}
@@ -994,19 +1052,34 @@ function CredentialForm({
                 </ChoiceCard>
               )
             })}
-          </div>
+          </ChoiceGrid>
         </fieldset>
       )}
 
-      <div className="space-y-2">
+      <FormSection title="Connection">
         <Field
           label="Name"
           htmlFor="credential-name"
-          hint="Left empty, it is saved under the name shown."
+          hint={
+            !draft.name.trim() && NAME_RULE.test(name) ? (
+              "Leave blank to use the suggested name."
+            ) : (
+              <FieldChecks>
+                <FieldCheck met={/^[A-Za-z0-9]/.test(name)}>
+                  starts with a letter or digit
+                </FieldCheck>
+                <FieldCheck met={/^[A-Za-z0-9._-]*$/.test(name)}>
+                  letters, digits . - _ only
+                </FieldCheck>
+                <FieldCheck met={name.length <= 64}>64 at most</FieldCheck>
+              </FieldChecks>
+            )
+          }
           error={fieldErrors.name}
         >
           <Input
             id="credential-name"
+            className="font-mono"
             value={draft.name}
             onChange={(event) => onChange({ ...draft, name: event.target.value })}
             placeholder={suggestedName(draft)}
@@ -1014,27 +1087,19 @@ function CredentialForm({
             spellCheck={false}
           />
         </Field>
-        {/* The server's own rule for a name, lit as it is met, so a refusal is
-            never the first the reader hears of it. */}
-        <FieldChecks>
-          <FieldCheck met={/^[A-Za-z0-9]/.test(name)}>starts with a letter or digit</FieldCheck>
-          <FieldCheck met={/^[A-Za-z0-9._-]*$/.test(name)}>letters, digits . - _ only</FieldCheck>
-          <FieldCheck met={name.length <= 64}>64 at most</FieldCheck>
-        </FieldChecks>
-      </div>
-
-      <FormSection title="Where it signs in">
         {draft.kind === "registry" ? (
           <FieldRow>
             {hostField}
             <Field
               label="Username"
               htmlFor="credential-username"
-              hint="Required. The account the registry knows this login by."
+              trailing={<span className="text-hint text-muted-foreground">Required</span>}
               error={fieldErrors.username}
             >
               <Input
                 id="credential-username"
+                aria-required
+                className="font-mono"
                 value={draft.username}
                 onChange={(event) => onChange({ ...draft, username: event.target.value })}
                 autoComplete="off"
@@ -1055,11 +1120,11 @@ function CredentialForm({
           error={fieldErrors.secret}
           projects={projects}
         />
-        <FormNote>Sealed with the server’s key. The dashboard never shows it again.</FormNote>
+        <FormNote>Encrypted on this server. You can’t view it after saving.</FormNote>
       </FormSection>
 
       {formError && (
-        <FormNote tone="danger" role="alert">
+        <FormNote tone="danger" role="alert" className="wrap-anywhere">
           {formError}
         </FormNote>
       )}
@@ -1076,9 +1141,7 @@ function KindGlyph({ kind }: { kind: DeploymentCredentialKind }) {
  * The secret, and what it says about itself. A token names its issuer by its
  * prefix, so the field draws it and warns when the issuer is not the host's;
  * a key names its format on its first line, so the field names it and warns
- * on the public half. A key can also be read from its file. The hint under
- * the field stays the sentence it always was — the reading is beside it, not
- * instead of it.
+ * on the public half. A key can also be read from its file.
  */
 function SecretField({
   draft,
@@ -1096,9 +1159,7 @@ function SecretField({
   const [shown, setShown] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const label = SECRET_LABEL[draft.kind]
-  const hint = draft.id
-    ? `${SECRET_HINT[draft.kind]} Leave empty to keep the stored secret.`
-    : SECRET_HINT[draft.kind]
+  const hint = draft.id ? "Leave empty to keep the stored secret." : SECRET_HINT[draft.kind]
   const hostMark = hostProduct(host)
   const token = draft.kind === "git_ssh" ? undefined : tokenProduct(draft.secret)
   const shape = draft.kind === "git_ssh" ? sshKeyShape(draft.secret) : undefined
@@ -1110,6 +1171,7 @@ function SecretField({
         <Field
           label={label}
           htmlFor="credential-secret"
+          info={draft.id ? SECRET_HINT[draft.kind] : undefined}
           hint={hint}
           error={error}
           trailing={
@@ -1142,23 +1204,27 @@ function SecretField({
         >
           <Textarea
             id="credential-secret"
+            aria-required={!draft.id}
             value={draft.secret}
             onChange={(event) => set(event.target.value)}
-            placeholder={
-              draft.id
-                ? "Leave empty to keep the stored key"
-                : "-----BEGIN OPENSSH PRIVATE KEY-----"
-            }
-            className="min-h-40 font-mono sm:text-xs"
+            placeholder={draft.id ? "New private key" : "Paste a PEM private key"}
+            className="max-h-80 min-h-40 font-mono sm:text-xs"
             autoComplete="off"
             spellCheck={false}
           />
         </Field>
       ) : (
-        <Field label={label} htmlFor="credential-secret" hint={hint} error={error}>
+        <Field
+          label={label}
+          htmlFor="credential-secret"
+          info={draft.id ? SECRET_HINT[draft.kind] : undefined}
+          hint={hint}
+          error={error}
+        >
           <InputGroup>
             <InputGroupInput
               id="credential-secret"
+              aria-required={!draft.id}
               type={shown ? "text" : "password"}
               value={draft.secret}
               onChange={(event) => set(event.target.value)}
@@ -1187,21 +1253,20 @@ function SecretField({
         </Field>
       )}
       {token && hostMark && token.product !== hostMark && (
-        <FormNote tone="warning">
+        <FormNote tone="warning" role="status" className="wrap-anywhere">
           This looks like a {token.word}, but the host is {host}.
         </FormNote>
       )}
       {shape === "public" && (
-        <FormNote tone="warning">
-          That is the public half — paste the private key; the public half goes in the provider’s
-          deploy keys.
+        <FormNote tone="warning" role="status">
+          That is the public half. Paste the private key here.
         </FormNote>
       )}
       {draft.id && draft.secret && projects > 0 && (
         <FormNote tone="warning">
           {projects === 1
-            ? "1 project reads its source through this; its next run uses the new secret."
-            : `${projects} projects read their source through this; their next run uses the new secret.`}
+            ? "1 project will use the new secret on its next run."
+            : `${projects} projects will use the new secret on their next run.`}
         </FormNote>
       )}
     </>
@@ -1278,7 +1343,7 @@ function TestCredentialDialog({
     <Modal
       open={Boolean(credential)}
       onOpenChange={(open) => !busy && !open && close()}
-      title={credential ? `Test ${credential.name}` : "Test credential"}
+      title={<span className="min-w-0 wrap-anywhere">Test {credential?.name ?? "credential"}</span>}
       description="Send a live check using this credential right now."
       size="sm"
       bodyClassName="relative p-4"
@@ -1295,7 +1360,7 @@ function TestCredentialDialog({
     >
       {busy && <Sweep className="absolute inset-x-0 top-0 h-0.5" />}
       {credential && (
-        <div className="space-y-4">
+        <div className="space-y-4 wrap-anywhere">
           <div className="flex min-w-0 items-center gap-3">
             <CredentialMark credential={credential} installation={installation} />
             <FormFacts>
@@ -1326,12 +1391,19 @@ function TestCredentialDialog({
           >
             <Input
               id="credential-test-subject"
+              aria-required
               value={subject}
               onChange={(event) => setSubject(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void run()
               }}
-              placeholder={registry ? `${target}/owner/app:latest` : "owner/name"}
+              placeholder={
+                registry
+                  ? `${target}/owner/app:latest`
+                  : target
+                    ? "owner/name"
+                    : "https://git.example.org/owner/app.git"
+              }
               className="font-mono"
               autoComplete="off"
               spellCheck={false}

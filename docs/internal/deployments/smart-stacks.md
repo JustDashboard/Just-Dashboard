@@ -73,8 +73,8 @@ configuration steps against the live release's containers and records each step'
   it anywhere else. The presets first said `setup`, which told the person the first visitor claims
   the account, and the Overview's First sign-in block stood under "Do this now: nobody owns this
   yet" for a stack someone had long since signed in to. For `managed` that block has no warning and
-  links **See the login** to the Stack page; the Stacks tab says "The dashboard sets it up and keeps
-  the login".
+  links **See the login** to the Stack page. On the Stacks tab, **How the dashboard sets up sign-in**
+  opens the preset's access note beside its version.
 
 ## Addresses
 
@@ -359,8 +359,11 @@ The frontend is `components/deploy/new-project/source-stack.tsx` (the tab) and
 `components/deploy/stack/` (the project's pages), its words and reads in the unit-tested
 `stack-model.ts` and `sources-model.ts`.
 
-- **The Stacks tab.** The domain input is filled with the server's hostname suggestion and is
-  required. Under it is the address each app will get, made in the browser by `serviceHostname`, a
+- **The Stacks tab.** Each preset shows its purpose, service count, memory limit and estimated
+  app storage. The selected preset lists the services and limitations. **Service details and pinned
+  images** opens the purpose and image of each service. The required domain starts with the server's
+  hostname suggestion. Expand the count of **HTTPS addresses** below it to see the hostnames
+  update as the domain changes. The browser calculates them with `serviceHostname`, a
   copy of `blueprint.ServiceHostname` with the catalogue's `address` labels and `primary`. The two
   must agree; `stack-model.test.js` holds the TS copy to the rule. The optional secret input
   `login-password` is a password field held in memory only (`useMemoryState`, never the tab's

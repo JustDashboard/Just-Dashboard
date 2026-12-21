@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Archive, Check, Heart, Key, Route, ShieldCheck } from "@/components/icons"
+import { Archive, Check, Heart, Key, Route, type Icon } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { FormNote, FormSection } from "@/components/form"
 import { Group } from "@/components/panel"
@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label"
 import type { DeploymentPreflightFinding } from "@/lib/types"
 import { FindingRow, findingRemedy } from "@/components/deploy/deployment-findings"
 import { variableFixLabel } from "@/components/deploy/failure-cause"
-import { StepMark, type ReleaseNodeState } from "@/components/deploy/vocabulary"
+import { StatusDot } from "@/components/status-dot"
 import { CODE, ShellWords } from "@/components/code"
 import { AutomaticDeployment } from "@/components/deploy/new-project/automatic-deployment"
 import type { ConfigureFlow, DraftGitPolicy } from "@/components/deploy/new-project/draft"
@@ -23,40 +23,12 @@ import {
   composeNamedVolumes,
   secretShape,
 } from "@/components/deploy/new-project/plan-reading"
-import type { Icon } from "@/components/icons"
 import { findingLinkLabel } from "@/lib/finding-destinations"
 
 /**
- * Step four: **is this right.**
- *
- * The step that did not exist. Preflight is a step of the draft's own state
- * machine on the server, and it used to run inside the press of Deploy — so
- * its findings appeared at the foot of a screen the reader had already
- * finished reading, under a button they had already pressed, and the button's
- * word changed under their finger from "Deploy" to "Re-check and deploy".
- * Given a screen of its own it is what it always was: the last look before
- * the thing is made.
- *
- * It opens on the answer: what this server said about the plan, the way the
- * run page opens on how a run ended — the findings to fix and the warnings to
- * acknowledge under one line saying what stands between the plan and Deploy.
- *
- * What it reads back after that is what the rail beside it does not. The rail
- * carries the project, its source, build, container, address and the rest one
- * row each, and repeating any of those here would be the same sentence twice —
- * which is why the name, the type and the variable count left this screen.
- * What it cannot carry is everything the release will *do to this server*: the
- * data it keeps between rebuilds, the secrets it mints, the question it asks
- * the application before sending anyone to it, and what happens to the
- * previous release at the cutover. Each of those is drawn as what it is — a
- * path, a variable on the product its name says holds it, a request — and
- * each is derived from the plan rather than from the source, so every
- * reviewed template reads the same way.
- *
- * Before this, none of that was here. A template with no blocking finding drew
- * one section of four facts against a four-node drawing half a screen taller
- * than it, and the emptiest screen in the sequence was the one under the
- * irreversible button.
+ * Lead with what needs a decision before Deploy. The plan beside the form
+ * names the source and runtime. Review says what happens to traffic, local
+ * data and secrets when one release replaces another.
  */
 export function StepReview({
   flow,
@@ -121,7 +93,8 @@ export function StepReview({
   const stackVolumes = composeNamedVolumes(flow)
   const readiness = configuration.checks.filter((check) => check.phase === "readiness")
   const smoke = configuration.checks.filter((check) => check.phase === "smoke")
-  const gated = flow.profile === "web" || flow.profile === "static"
+  const requiresReadiness = flow.profile === "web" || flow.profile === "static"
+  const { strategy } = configuration.runtime
 
   return (
     <>
@@ -131,7 +104,6 @@ export function StepReview({
         blockers={blockers}
         warnings={warnings}
         acknowledged={acknowledged}
-        acknowledgementsDisabled={false}
         onAcknowledgedChange={onAcknowledgedChange}
         onOpenRemedy={onOpenRemedy}
         canOpenRemedy={canOpenRemedy}
@@ -139,30 +111,36 @@ export function StepReview({
         onInspectAgain={onInspectAgain}
       />
 
-      <FormSection title="Data it keeps">
-        {stackVolumes.length > 0 ? (
-          // A Compose stack keeps what its own file mounts: named volumes,
-          // which every release of the stack reuses and backups archive.
-          <ul aria-label="Kept between releases" className="min-w-0 space-y-1">
-            {stackVolumes.map((volume) => (
+      <FormSection title="Release plan" level={2}>
+        <ul className="min-w-0 space-y-1">
+          {stackVolumes.length > 0 ? (
+            stackVolumes.map((volume) => (
               <ReviewItem
                 key={`${volume.service}:${volume.target}`}
                 glyph={Archive}
                 title={
                   <code className={cn("font-mono break-all", CODE.path)}>{volume.target}</code>
                 }
-                detail={`${volume.service} · the stack's ${volume.name} volume · kept between releases`}
+                detail={
+                  <>
+                    <code className="font-mono">{volume.service}</code> keeps the{" "}
+                    <code className="font-mono">{volume.name}</code> volume between releases.
+                  </>
+                }
               />
-            ))}
-          </ul>
-        ) : mounts.length === 0 ? (
-          <FormNote>
-            Nothing survives a rebuild. Every release starts from the image, so anything the
-            application writes is gone when the next one replaces it.
-          </FormNote>
-        ) : (
-          <ul aria-label="Kept between releases" className="min-w-0 space-y-1">
-            {mounts.map((mount) => {
+            ))
+          ) : mounts.length === 0 ? (
+            <ReviewItem
+              glyph={Archive}
+              title={
+                configuration.build.method === "compose"
+                  ? "No named volumes"
+                  : "No persistent storage"
+              }
+              detail="The next release discards files the app writes outside mounted paths."
+            />
+          ) : (
+            mounts.map((mount) => {
               const dependency = configuration.dependencies.find(
                 (entry) => entry.kind === "storage" && entry.resourceId === mount.source,
               )
@@ -174,31 +152,80 @@ export function StepReview({
                   title={
                     <code className={cn("font-mono break-all", CODE.path)}>{mount.target}</code>
                   }
-                  detail={
-                    <>
-                      {[
-                        config.purpose,
-                        mount.ownership === "managed"
-                          ? "kept in a managed volume"
-                          : dependency?.resourceKind === "volume"
-                            ? "an existing named volume"
-                            : "an existing path on this host",
-                        mount.readOnly && "read-only",
-                        config.backup && "included in backups",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </>
-                  }
+                  detail={[
+                    config.purpose,
+                    mount.ownership === "managed"
+                      ? "managed volume"
+                      : dependency?.resourceKind === "volume"
+                        ? "existing named volume"
+                        : "existing host path",
+                    "kept between releases",
+                    mount.readOnly && "read-only",
+                    config.backup && "included in backups",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 />
               )
-            })}
-          </ul>
-        )}
+            })
+          )}
+          {!readiness.some((check) => check.required) && (
+            <ReviewItem
+              glyph={Heart}
+              title={readiness.length ? "No required readiness check" : "No readiness check"}
+              detail={
+                requiresReadiness ? (
+                  <span className="text-warning">Add a required check in Runtime to deploy.</span>
+                ) : flow.profile === "worker" ? (
+                  "This worker runs in the background."
+                ) : (
+                  "The release can go live without passing a readiness check."
+                )
+              }
+            />
+          )}
+          {[...readiness, ...smoke].map((check, index) => (
+            <ReviewItem
+              key={`${check.phase}:${check.name}:${index}`}
+              glyph={Heart}
+              title={check.name || (check.phase === "smoke" ? "Smoke test" : "Readiness check")}
+              detail={
+                <>
+                  <ShellWords command={checkTarget(check)} />
+                  {[
+                    checkBudget(check),
+                    check.phase === "smoke" && check.name && "smoke test",
+                    !check.required && "optional",
+                  ]
+                    .filter(Boolean)
+                    .map((part) => ` · ${part}`)
+                    .join("")}
+                </>
+              }
+            />
+          ))}
+          <ReviewItem
+            glyph={Route}
+            title={
+              strategy === "blue_green"
+                ? "Candidate first"
+                : strategy === "canary"
+                  ? "Canary"
+                  : "Stop first"
+            }
+            detail={
+              strategy === "blue_green"
+                ? "The current release serves traffic until the new one passes its required checks."
+                : strategy === "canary"
+                  ? "Later releases take a share of traffic before promotion."
+                  : "Updates stop the running container before starting its replacement. Expect downtime."
+            }
+          />
+        </ul>
       </FormSection>
 
       {generated.length > 0 && (
-        <FormSection title="Secrets made on this server">
+        <FormSection title="Secrets made on this server" level={2}>
           <ul className="min-w-0 space-y-1">
             {generated.map((variable) => (
               <ReviewItem
@@ -206,21 +233,21 @@ export function StepReview({
                 product={variableProduct(variable.name)}
                 glyph={Key}
                 title={<code className={cn("font-mono", CODE.key)}>{variable.name}</code>}
-                detail={`${secretShape(variable)}, made when this plan is saved`}
+                detail={secretShape(variable)}
               />
             ))}
           </ul>
           {/* Said once, here: a generated value is the one thing on the plan
               that cannot be recovered by reading the source it came from. */}
           <FormNote>
-            Each is minted from this server&apos;s own randomness, stored sealed, and never shipped
-            with the source. Back them up with the data they protect.
+            This server generates and encrypts these secrets when you save the plan. They stay out
+            of the source. Back them up with the data they protect.
           </FormNote>
         </FormSection>
       )}
 
       {settled.length > 0 && (
-        <FormSection title="Values set in the plan">
+        <FormSection title="Values set in the plan" level={2}>
           <ul className="min-w-0 space-y-1">
             {settled.map((variable) => (
               <ReviewItem
@@ -240,57 +267,13 @@ export function StepReview({
         </FormSection>
       )}
 
-      <FormSection title="Before it takes traffic">
-        {readiness.length === 0 ? (
-          <FormNote tone={gated ? "warning" : "default"}>
-            {gated
-              ? "No readiness check. The release goes live without asking the application whether it started, so a container that crashes on boot still takes the address."
-              : "No readiness check. This workload answers no requests, so the release is complete once the container is running."}
-          </FormNote>
-        ) : (
-          <ul aria-label="Readiness checks" className="min-w-0 space-y-1">
-            {[...readiness, ...smoke].map((check, index) => (
-              <ReviewItem
-                key={`${check.phase}:${check.name}:${index}`}
-                glyph={Heart}
-                title={check.name}
-                detail={
-                  <span>
-                    <ShellWords command={checkTarget(check)} />
-                    {[checkBudget(check), check.phase === "smoke" && "after it is live"]
-                      .filter(Boolean)
-                      .map((part) => ` · ${part}`)
-                      .join("")}
-                  </span>
-                }
-              />
-            ))}
-          </ul>
-        )}
-      </FormSection>
-
-      <FormSection title="At the cutover">
-        <ul className="min-w-0">
-          <ReviewItem
-            glyph={Route}
-            title={
-              configuration.runtime.strategy === "blue_green" ? "Candidate first" : "Stop first"
-            }
-            detail={
-              /* "Nothing is lost" only when something is kept: with no mounts
-               the section above has just said the opposite. */
-              configuration.runtime.strategy === "blue_green"
-                ? "The new container starts beside the running one and only takes the address once it has answered, so a release that never becomes ready changes nothing."
-                : mounts.length === 0
-                  ? "The running container is stopped before the new one starts, so on every release after the first this project is unreachable for a few seconds."
-                  : "The running container is stopped before the new one starts. Nothing is lost — the data above is kept — but on every release after the first this project is unreachable for a few seconds."
-            }
-          />
-        </ul>
-      </FormSection>
-
       {isGitSource && (
-        <AutomaticDeployment branch={branch} policy={gitPolicy} onChange={onGitPolicyChange} />
+        <AutomaticDeployment
+          branch={branch}
+          local={flow.source.kind === "local"}
+          policy={gitPolicy}
+          onChange={onGitPolicyChange}
+        />
       )}
 
       <PassedChecks findings={findings} checking={checking} />
@@ -298,24 +281,12 @@ export function StepReview({
   )
 }
 
-/**
- * What this server said about the plan, at the head of the screen that asks
- * whether it is right: the run page's outcome, before the run.
- *
- * Its findings used to be the last section of the screen, under a page of
- * facts and over the button whose word they changed — "Deploy" became "Re-check
- * and deploy" because of something drawn below the fold. The answer is the
- * first thing now: a tile in how the check went, one line saying what stands
- * between the plan and Deploy, how many checks passed, and under it the
- * findings to fix and the warnings to acknowledge.
- */
 function Verdict({
   findings,
   checking,
   blockers,
   warnings,
   acknowledged,
-  acknowledgementsDisabled,
   onAcknowledgedChange,
   onOpenRemedy,
   canOpenRemedy,
@@ -327,7 +298,6 @@ function Verdict({
   blockers: DeploymentPreflightFinding[]
   warnings: DeploymentPreflightFinding[]
   acknowledged: string[]
-  acknowledgementsDisabled: boolean
   onAcknowledgedChange: (codes: string[]) => void
   onOpenRemedy: (finding: DeploymentPreflightFinding) => void
   canOpenRemedy: (finding: DeploymentPreflightFinding) => boolean
@@ -336,155 +306,125 @@ function Verdict({
 }) {
   if (!checking && findings.length === 0) return null
   const passed = findings.filter((finding) => finding.severity === "pass").length
-  const outstanding = warnings.filter((finding) => !acknowledged.includes(finding.code))
-  const state: ReleaseNodeState | undefined = checking
-    ? undefined
-    : blockers.length > 0
-      ? "failed"
-      : outstanding.length > 0
+  // An unavailable check is evidence the operator needs, even when it doesn't
+  // block deployment or require an acknowledgement.
+  const unavailable = findings.filter((finding) => finding.severity === "unavailable")
+  const outstanding = warnings.filter((finding) => !acknowledged.includes(finding.code)).length
+  const tone = checking
+    ? "unknown"
+    : blockers.length
+      ? "danger"
+      : outstanding || unavailable.length
         ? "warning"
-        : "passed"
-  const headline =
-    blockers.length > 0
-      ? `${blockers.length} ${blockers.length === 1 ? "thing stops" : "things stop"} this deploy`
-      : outstanding.length > 0
-        ? `${outstanding.length} ${outstanding.length === 1 ? "warning" : "warnings"} to acknowledge first`
-        : warnings.length > 0
-          ? "Ready to deploy, its warnings acknowledged"
-          : "Nothing stops this deploy"
+        : "running"
+  const passedText = `${passed} server ${passed === 1 ? "check" : "checks"} passed`
+  const headline = blockers.length
+    ? `${blockers.length} ${blockers.length === 1 ? "issue blocks" : "issues block"} deployment`
+    : outstanding
+      ? `Acknowledge ${outstanding} ${outstanding === 1 ? "warning" : "warnings"}`
+      : unavailable.length
+        ? `${unavailable.length} ${unavailable.length === 1 ? "check" : "checks"} unavailable`
+        : warnings.length
+          ? `${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"} acknowledged`
+          : passedText
   return (
-    <section aria-label="What this server said about the plan" className="min-w-0 space-y-3">
-      <div className="flex min-w-0 items-center gap-3.5">
-        <span
-          aria-hidden
-          className={cn(
-            "relative flex size-10 shrink-0 items-center justify-center rounded-lg border",
-            state === "failed" && "border-rule-danger bg-wash-danger text-destructive",
-            state === "warning" && "border-rule-warning bg-wash-warning text-warning",
-            state === "passed" && "border-rule-success bg-wash-success text-success",
-            !state && "border-hairline bg-background text-muted-foreground",
-          )}
-        >
-          <ShieldCheck className="size-5" />
-          {state && (
-            <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-sm border border-hairline bg-background">
-              <StepMark state={state} className="size-3 [&_svg]:size-3" />
-            </span>
-          )}
-        </span>
-        <div className="min-w-0 space-y-0.5">
-          {checking ? (
-            <TextShimmer className="text-title leading-tight font-semibold tracking-tight">
-              Checking the plan against this server…
-            </TextShimmer>
-          ) : (
-            <p className="text-title leading-tight font-semibold tracking-tight">{headline}</p>
-          )}
-          <p className="numeric text-xs text-muted-foreground">
-            {checking
-              ? "The port, the build, the address and what the release keeps"
-              : `${passed} ${passed === 1 ? "check" : "checks"} passed against this server`}
-          </p>
-        </div>
+    <section
+      id="deployment-verdict"
+      tabIndex={-1}
+      aria-label="Preflight checks"
+      className="min-w-0 scroll-mt-4 space-y-3 rounded-sm wrap-anywhere focus-ring"
+    >
+      <div role="status" aria-atomic="true" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h2 className="flex items-center gap-2 text-title font-semibold tracking-tight">
+          <StatusDot tone={tone} />
+          {checking ? <TextShimmer>Checking the plan…</TextShimmer> : headline}
+        </h2>
+        {!checking && passed > 0 && headline !== passedText && (
+          <span className="numeric text-hint text-muted-foreground">{passedText}</span>
+        )}
       </div>
 
-      {blockers.length > 0 && (
-        <div className="space-y-2">
-          {blockers.map((finding, index) => (
-            <FindingRow
-              key={`${finding.code}:${finding.fieldId ?? index}`}
-              finding={finding}
-              index={index}
-              onOpenRemedy={onOpenRemedy}
-              canOpenRemedy={canOpenRemedy(finding)}
-              fixAction={
-                finding.fix && onApplyFix
-                  ? { label: variableFixLabel(finding.fix), onApply: () => onApplyFix(finding) }
-                  : undefined
-              }
-            />
-          ))}
-        </div>
-      )}
+      {[...blockers, ...unavailable].map((finding, index) => (
+        <FindingRow
+          key={`${finding.code}:${finding.fieldId ?? index}`}
+          finding={finding}
+          index={index}
+          onOpenRemedy={onOpenRemedy}
+          canOpenRemedy={canOpenRemedy(finding)}
+          fixAction={
+            finding.fix && onApplyFix
+              ? { label: variableFixLabel(finding.fix), onApply: () => onApplyFix(finding) }
+              : undefined
+          }
+        />
+      ))}
       {warnings.length > 0 && (
-        <Group id="deployment-warning-acknowledgements" tone="warning" className="space-y-2">
-          {warnings.map((finding, index) => (
-            <Label
-              key={`${finding.code}:${finding.fieldId ?? index}`}
-              /* An `OptionRow`'s anatomy, at an `OptionRow`'s sizes: title
-                 at body, everything under it at hint. It was one 12px
-                 block throughout, which is a step the ladder does not have
-                 between the two (§8). */
-              className="flex min-h-11 items-start gap-3 text-hint leading-relaxed"
-            >
-              <Checkbox
-                className="mt-0.5"
-                checked={acknowledged.includes(finding.code)}
-                disabled={acknowledgementsDisabled}
-                onCheckedChange={(checked) =>
-                  onAcknowledgedChange(
-                    checked
-                      ? [...new Set([...acknowledged, finding.code])]
-                      : acknowledged.filter((code) => code !== finding.code),
-                  )
-                }
-              />
-              <span className="min-w-0">
-                <span className="block text-body font-medium">{finding.title}</span>
-                <span className="mt-0.5 block text-muted-foreground">
-                  {finding.measured || finding.means}
-                </span>
-                {/* A warning is a thing to accept *or* fix, and this said
-                    only what it was: the remedy and the owning feature's
-                    page were dropped, so "link a backup job" arrived with
-                    nowhere to do it. */}
-                {findingRemedy(finding) && (
-                  <span className="mt-1 block font-normal">
-                    <b className="font-medium">Next:</b> {findingRemedy(finding)}
-                    {finding.deepLink && (
-                      <>
-                        {" · "}
-                        <Link href={finding.deepLink} className="underline underline-offset-2">
-                          {findingLinkLabel(finding.deepLink)}
-                        </Link>
-                      </>
-                    )}
-                  </span>
-                )}
-                {finding.fix && onApplyFix && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    className="mt-1.5"
-                    onClick={(event) => {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      onApplyFix(finding)
-                    }}
-                  >
-                    {variableFixLabel(finding.fix)}
-                  </Button>
-                )}
-                {finding.code === "source_moved" && onInspectAgain && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    className="mt-1.5"
-                    onClick={(event) => {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      onInspectAgain()
-                    }}
-                  >
-                    Inspect again
-                  </Button>
-                )}
-              </span>
-            </Label>
-          ))}
-        </Group>
+        <div
+          id="deployment-warning-acknowledgements"
+          role="group"
+          aria-label="Warnings"
+          className="space-y-2"
+        >
+          {warnings.map((finding, index) => {
+            const id = `deployment-warning-${index}`
+            const remedy = findingRemedy(finding)
+            return (
+              <Group
+                key={`${finding.code}:${finding.fieldId ?? index}`}
+                tone="warning"
+                className="space-y-1.5 text-hint leading-relaxed"
+              >
+                <p id={id} className="text-body font-medium">
+                  {finding.title}
+                </p>
+                <div id={`${id}-details`} className="space-y-1 text-muted-foreground">
+                  {finding.measured && <p className="font-mono">{finding.measured}</p>}
+                  {finding.means && finding.means !== finding.measured && <p>{finding.means}</p>}
+                  {remedy && <p className="text-foreground">{remedy}</p>}
+                </div>
+                {/* Reading a remedy or applying a fix must never accept the risk. */}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <Label className="min-h-11 cursor-pointer text-body">
+                    <Checkbox
+                      aria-labelledby={`${id}-accept ${id}`}
+                      aria-describedby={`${id}-details`}
+                      checked={acknowledged.includes(finding.code)}
+                      onCheckedChange={(checked) =>
+                        onAcknowledgedChange(
+                          checked
+                            ? [...new Set([...acknowledged, finding.code])]
+                            : acknowledged.filter((code) => code !== finding.code),
+                        )
+                      }
+                    />
+                    <span id={`${id}-accept`}>Acknowledge</span>
+                  </Label>
+                  {finding.deepLink && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={finding.deepLink}>{findingLinkLabel(finding.deepLink)}</Link>
+                    </Button>
+                  )}
+                  {finding.fix && onApplyFix && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-8 max-w-full py-1.5 text-left wrap-anywhere whitespace-normal pointer-coarse:min-h-11"
+                      onClick={() => onApplyFix(finding)}
+                    >
+                      {variableFixLabel(finding.fix)}
+                    </Button>
+                  )}
+                  {finding.code === "source_moved" && onInspectAgain && (
+                    <Button type="button" variant="outline" size="sm" onClick={onInspectAgain}>
+                      Inspect again
+                    </Button>
+                  )}
+                </div>
+              </Group>
+            )
+          })}
+        </div>
       )}
     </section>
   )
@@ -507,14 +447,12 @@ function ReviewItem({
   detail?: React.ReactNode
 }) {
   return (
-    <li className="flex min-w-0 items-start gap-3 py-1">
+    <li className="flex min-w-0 items-start gap-3 py-1 wrap-anywhere">
       <ProductLogo id={product} size="sm" fallback={glyph} />
       <div className="min-w-0 flex-1 pt-px">
-        <p className="min-w-0 text-body font-medium break-words">{title}</p>
+        <p className="min-w-0 text-body font-medium">{title}</p>
         {detail && (
-          <p className="min-w-0 text-hint leading-relaxed break-words text-muted-foreground">
-            {detail}
-          </p>
+          <p className="min-w-0 text-hint leading-relaxed text-muted-foreground">{detail}</p>
         )}
       </div>
     </li>
@@ -554,8 +492,8 @@ function PassedChecks({
   )
   if (checking || passed.length === 0) return null
   return (
-    <FormSection title="Checked against this server">
-      <ul className="grid min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+    <FormSection title="Passed checks" level={2}>
+      <ul className="grid min-w-0 gap-x-6 gap-y-1.5 wrap-anywhere sm:grid-cols-2">
         {passed.map((finding, index) => {
           const reading = readings.has(finding.code) && finding.measured
           return (
@@ -569,7 +507,7 @@ function PassedChecks({
                 {reading && (
                   <ShellWords
                     command={finding.measured!}
-                    className="block text-hint break-words whitespace-pre-wrap"
+                    className="block text-hint whitespace-pre-wrap"
                   />
                 )}
               </span>

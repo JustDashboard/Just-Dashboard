@@ -33,8 +33,10 @@ export function DatabaseProgress({
         )}
       />
       {!failed && (
-        <p className="flex items-baseline justify-between gap-3 text-body" role="status">
-          <TextShimmer className="font-medium">{phaseSentence(phase, built)}</TextShimmer>
+        <p className="flex items-baseline justify-between gap-3 text-body">
+          <span role="status">
+            <TextShimmer className="font-medium">{phaseSentence(phase, built)}</TextShimmer>
+          </span>
           <span className="numeric shrink-0 text-hint text-muted-foreground">{elapsed}s</span>
         </p>
       )}
