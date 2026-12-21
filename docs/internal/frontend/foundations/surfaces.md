@@ -221,7 +221,7 @@ taking a frame:
   both of the dashboard's own pages — on Version the identity line, the update in flight and the
   history (a timeline: the version in a sticky column, a rail with a mark per release, the notes at
   a readable measure), and on Configuration the identity line with Restart and Rebuild behind its
-  `⋯`, the request's path, the restart record, and the settings as one left-aligned column of
+  `⋯`, the request's path, the restart record, and the settings as one centred column of
   `SettingSection`s, each head over its fields — the framed things on those two pages are the
   transcript console, which is a `Pane`, and the cards you pick; the Backups page —
   an identity line, then the jobs as destination cards (a
@@ -234,7 +234,7 @@ taking a frame:
   signed in as the account as two short lists (sessions, keys) and the roles as a ladder, Sessions' identity line over
   this device and rows that carry each session's life on a shared axis, the keys as rows under
   chips, the users' identity line and band over cards in a
-  `ChoiceList` under chips, Security's sections in one left-aligned column (its picture of what a
+  `ChoiceList` under chips, Security's sections in one centred column (its picture of what a
   sign-in passes, like the profile's, Sessions' and the keys', went on 14 Dec 2026, issue #721), and Workspace as the first-run purposes'
   lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
   sidebar's ground with a switch on each row it may hide; and the four views on

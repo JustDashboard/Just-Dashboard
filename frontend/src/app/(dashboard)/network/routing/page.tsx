@@ -258,7 +258,7 @@ function Routing() {
             forceMount
             className="min-w-0 data-[state=inactive]:hidden"
           >
-            <div className="w-full max-w-3xl min-w-0 pb-20">
+            <div className="settings-column pb-20">
               {failed ? (
                 view === "forwarding" && (
                   <ErrorState error={routing.error!} onRetry={routing.refresh} retryable />

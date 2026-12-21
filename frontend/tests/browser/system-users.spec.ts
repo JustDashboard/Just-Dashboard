@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { choosePageView, openPageViews } from "./page-views"
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
 import { risen } from "./risen"
@@ -1207,7 +1208,7 @@ test.describe("a group", () => {
 })
 
 test.describe("account defaults", () => {
-  test("are one left-aligned column whose heads name the file each writes", async ({ page }) => {
+  test("are one centred column whose heads name the file each writes", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await open(page, "/system-users/defaults")
     await expect(page.locator("[data-slot='host-identity']")).toContainText(
@@ -1228,10 +1229,7 @@ test.describe("account defaults", () => {
     await expect(page.getByText("Empty is forever", { exact: false })).toHaveCount(0)
 
     const form = page.getByRole("form", { name: "Account defaults" })
-    const formBox = await box(form)
-    const header = await box(page.locator("[data-slot='host-identity']"))
-    expect(formBox.width).toBe(768)
-    expect(formBox.x).toBe(header.x)
+    await expectSettingsColumn(form, page.locator("[data-slot=page]"))
   })
 
   test("save together, from the one bar, what they always sent", async ({ page }) => {

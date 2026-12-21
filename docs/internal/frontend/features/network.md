@@ -20,7 +20,7 @@ Traffic keeps the same 24px top inset as the Network overview with either
 control. On a phone, Escape returns focus to **Group actions** on an egress group and
 **Engine actions** on a DNS engine. After a view selection, focus returns to **View**
 (`network-egress.spec.ts`, `network-dns-engine.spec.ts`).
-Settings start at the same edge as the readings and stop at 48rem.
+Settings are centred in the active panel and fill up to 48rem.
 Capture, namespace and tunnel details reserve the space for their list or picker while loading.
 
 Eighteen reporting pages: topology/overview, interfaces/namespaces, IPv4/IPv6 routes and policy

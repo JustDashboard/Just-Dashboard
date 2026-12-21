@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { choosePageView } from "./page-views"
 import {
   expect,
@@ -750,19 +751,17 @@ for (const width of [1280, 1720, 2000]) {
 
     const top = (await page.locator("[data-slot=ssh-overview]").boundingBox())!
 
-    // The form and its jump menu start on the content edge.
-
+    // The form and its jump menu share the centre of the reading area.
     await choosePageView(page, "Settings")
     const column = page.locator("[data-slot=settings-column]")
     await expect(column).toBeVisible()
     await risen(page)
     const index = (await page.locator("[data-slot=settings-index]").boundingBox())!
-    expect(Math.abs(index.x - left)).toBeLessThanOrEqual(1)
+    await expectSettingsColumn(column, page.getByRole("tabpanel"))
     expect(Math.abs(index.y - top.y)).toBeLessThanOrEqual(1)
     const box = (await column.boundingBox())!
-    expect(box.width).toBeLessThanOrEqual(770)
-    expect(Math.abs(box.x - left)).toBeLessThanOrEqual(1)
-    expect(box.x + box.width).toBeLessThanOrEqual(left + measure + 1)
+    expect(index.x).toBe(box.x)
+    expect(index.width).toBe(box.width)
     const sections = await boxes(column.locator("[data-slot=setting]"))
     expect(sections.length).toBeGreaterThanOrEqual(4)
     expect(new Set(sections.map((s) => Math.round(s.x))).size).toBe(1)
@@ -945,7 +944,9 @@ test.describe("with scrollbars that take room", () => {
       await expect(page.locator("[data-slot=settings-column]")).toBeVisible()
       await risen(page)
       const index = (await page.locator("[data-slot=settings-index]").boundingBox())!
-      expect(Math.abs(index.x - expected[0])).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(index.x + index.width / 2 - (expected[0] + expected[1]) / 2),
+      ).toBeLessThanOrEqual(1)
 
       await choosePageView(page, "Log")
       await expect(page.getByLabel("Log lines")).toBeVisible()

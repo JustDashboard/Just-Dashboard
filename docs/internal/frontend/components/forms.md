@@ -19,7 +19,7 @@ Fields, options, settings sections, the save bar, the pending strip and the dang
 ## Purpose
 
 A form is a label, a control and one line under it, as many times as the task needs; a page that
-*is* a form is one left-aligned column of sections under one floating Save. These parts are the only way
+*is* a form is one centred column of sections under one floating Save. These parts are the only way
 the product draws either, so a field reads the same in a dialog, a sheet, a flow and a settings page,
 and a screen reader hears its hint and its error wherever it is.
 
@@ -207,11 +207,12 @@ from its own. The rail spent a third of the width on a few words a section and s
 line of the first field label beside it, so a section read as two labels side by side. `aside`
 keeps its name from that column, and now means a section of the page rather than of a dialog.
 
-**The form starts at the left edge of its page or active view.** Keep a single column
-up to 48rem wide for both standalone and embedded settings. Align loading blocks, notices,
-pending changes and errors to that edge. This keeps the fields under the same heading when
-the view changes, including on a wide display. `SettingsColumn` supplies the measure and
-room for the save bar. A dialog or a guided flow can centre its own content.
+**Centre the form in its page or active view.** `SettingsColumn` uses the shared
+`settings-column` class in `globals.css` and leaves room for the save bar. Use the same class
+for loading placeholders and for a form that needs its own scroll container. The column
+fills the space inside the gutters up to 48rem. Any extra space falls equally on either
+side, after the view list and its gap. Keep notices, pending changes and errors on the
+fields' edges. Resource headers, toolbars and full-width views keep their usual width.
 
 **Spacing does what the rail was for, and type keeps the ranks apart.** The space is asymmetric on
 purpose: 32px above and below every section, so 64px and a hairline between one section and the
@@ -282,7 +283,7 @@ configuration, and a draft keyed on the revision was thrown away by a save of th
 
 **A setting on a reading page takes the same bar.** Routing's forwarding is two switches on a
 page that otherwise reports, and stood mid-page as two half-width blocks with a sentence and
-footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one left-aligned
+footnotes each. It is a view of that page now (`network/routing/forwarding.tsx`): one centred
 `SettingSection` saying in words what the setting carries and for whom, then a switch row a
 family on hairlines, in a `SettingForm` on a `SaveBarProvider` the page mounts itself, with
 `applies="immediately"`. A switch pressed is a draft; Save turns a family on at once and asks
@@ -320,10 +321,10 @@ restarts* on the save bar (`SettingApplies` `"restart"`).
 `inline` within the view that owns the draft. The grants
 staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
 *Review…* rather than *Save*, because what it sends is read as the server's statements first.
-sshd's Settings (`security/ssh-settings.tsx`, 13 Dec 2026) are the second case: the form stands at
-the column's left edge with a Jump to menu above the fields (`SettingsIndex`), so the provider
-inside its `SettingsColumn` is `inline`; centred on the content area, the bar stood to the right of
-the fields it saves. An inline bar still joins the bottom stack, so the view's scroller keeps room
+sshd's Settings (`security/ssh-settings.tsx`) centre the Jump to menu (`SettingsIndex`), fields
+and save bar together in the space left by the view list. The provider inside `SettingsColumn`
+is `inline` so the bar stays under the fields as the list gives way to the picker.
+An inline bar still joins the bottom stack, so the view's scroller keeps room
 for it at its foot as it does for any bar there (`VIEW_SCROLL`'s `scroll-padding-bottom` over
 `--bottom-occupied`), and a directive the keyboard brings into view stands clear of it.
 
@@ -337,7 +338,7 @@ listed only where the engine has it, Version only for an administrator and the d
 role that may destroy. What else
 the server holds is not among them: it changes nothing about the connection, and Home's *Databases on
 this server* already lists it with Connect and New database, so the old `#databases` anchor opens Home. Every page
-is one left-aligned column of `SettingSection`s under the page's one save bar, and the labels and the
+is one centred column of `SettingSection`s under the page's one save bar, and the labels and the
 protection switch are one `SettingForm` over two sections, saved there rather than by a button of
 their own. Two of them open on their facts: General on the address the dashboard dials (the
 account it signs in as, the server that answers and whether it does, the database it opens), with

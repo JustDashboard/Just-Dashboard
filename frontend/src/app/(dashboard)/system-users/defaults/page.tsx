@@ -136,7 +136,7 @@ function Defaults() {
             )
           }
         />
-        <div className="w-full max-w-3xl min-w-0 space-y-6 pb-20">
+        <div className="settings-column space-y-6 pb-20">
           {error && !data && <ReadFailed error={error} onRetry={refresh} />}
           {(data || waiting) && (
             <DefaultsForm

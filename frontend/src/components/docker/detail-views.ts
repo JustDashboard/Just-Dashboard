@@ -8,5 +8,5 @@ export const DOCKER_TOOL = cn(
   "[--card:var(--background)] [--surface-header:var(--background)]",
 )
 
-// Line up the switch and actions with the settings below, also in Focus.
+// Keep the toolbar at the panel edges across Settings, Inspect and Focus.
 export const CONFIGURATION_HEADER = "flex-wrap gap-x-3 gap-y-2 px-(--focus-inset) pt-0 pb-3"

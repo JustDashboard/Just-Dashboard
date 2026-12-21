@@ -3,7 +3,7 @@
   "limit": 500,
   "functions": {
     "src/app/(dashboard)/dashboard/configuration/page.tsx": {
-      "Configuration": 718
+      "Configuration": 716
     },
     "src/app/(dashboard)/logs/page.tsx": {
       "LogsScreen": 613

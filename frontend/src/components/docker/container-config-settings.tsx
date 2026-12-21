@@ -67,7 +67,7 @@ export function ContainerSettings({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         data-slot="settings-column"
-        className="flex w-full max-w-3xl min-w-0 flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
+        className="settings-column flex flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
         {loadingFile && (
           <Section title="Compose">

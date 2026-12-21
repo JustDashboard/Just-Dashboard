@@ -426,7 +426,7 @@ function AssistantSettingsView({
 
   return (
     <>
-      <div className="w-full max-w-3xl min-w-0 animate-rise">
+      <div className="settings-column animate-rise">
         <FormSections>
           <SettingSection
             id="assistant-model"

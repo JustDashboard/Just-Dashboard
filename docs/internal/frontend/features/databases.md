@@ -36,7 +36,7 @@ Performance across all engines, MongoDB Access (Users and Roles), and the accoun
 session and table detail pages use `ViewTabs pageViews`. The view list stands beside the content
 when the desktop has room for both. A View picker replaces it on narrower pages. A single view
 needs neither control. The address keeps the same `?view=` or `?tab=` and account edits in another
-view remain staged. Settings forms start at the content edge.
+view remain staged. Settings forms are centred in the available space.
 
 While the fleet is first being read, the unfiltered control center shows saved connections as
 links marked *Checking…*. If the first check fails, the links stay available with *Health
@@ -134,7 +134,7 @@ told lately, with channels reached, pending and failed. An administrator adds a 
 kinds its engine can be watched for (server down, disk, connections, replication, a backup failed or
 missed), with its line, how long it must hold, a cooldown and whether its recovery is told, and
 sends a test from the rule's menu. Settings is a group of pages in the rail, as a project's are
-(`shell/settings-pages.ts`), each a left-aligned column with one save bar, headed by a
+(`shell/settings-pages.ts`), each a centred column with one save bar, headed by a
 strip of what the server has stored and not yet read (a parameter or a library waiting for a
 restart, each named as the way to where it is changed, with Restart beside them for the role that
 may interrupt the server; `ops/settings-pending.tsx`; unsaved edits join the strip while it is drawn

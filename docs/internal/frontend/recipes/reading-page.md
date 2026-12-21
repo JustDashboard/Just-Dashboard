@@ -149,7 +149,7 @@ redesigned now starts from them:
 - **An item has its own [detail page](detail-page.md).** Give it a way back, the identity
   line with its command and the views in `?tab=`. Use `DetailPage` to give the item the full width.
   Keep small add or edit forms in sheets and redirect older detail links to the page.
-- **Settings are one left-aligned column** under one save bar, with a `PendingStrip` for what is stored
+- **Settings are one centred column** under one save bar, with a `PendingStrip` for what is stored
   and not in force; the same bar serves a setting on a reading page and a column beside a rail
   ([`settings-page.md`](settings-page.md)).
 - **A thing that is not there has one screen**, `components/missing-thing.tsx`

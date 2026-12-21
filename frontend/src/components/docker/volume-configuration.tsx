@@ -186,7 +186,7 @@ export function VolumeConfiguration({
       {view === "settings" && composeUnknown ? (
         <div
           data-slot="settings-waiting"
-          className="w-full max-w-3xl min-w-0 flex-1 px-(--focus-inset) pt-6"
+          className="settings-column flex-1 px-(--focus-inset) pt-6"
         >
           <LoadingRows />
         </div>
@@ -203,7 +203,7 @@ export function VolumeConfiguration({
           <ErrorState error={raw.error} onRetry={raw.refresh} />
         </div>
       ) : !doc ? (
-        <div className="w-full max-w-3xl min-w-0 flex-1 px-(--focus-inset) pt-6">
+        <div className="settings-column flex-1 px-(--focus-inset) pt-6">
           <LoadingRows />
         </div>
       ) : (

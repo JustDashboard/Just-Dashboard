@@ -249,9 +249,9 @@ identity share a frame up to 1640px wide. From `xl` with at least 1024px inside 
 resource's views form a 176px list beside the active panel. Below that width a picker sits
 above it. **Focus** switches to the picker and expands the tool across the sheet, keeping the
 same view mounted. **Exit focus** restores the available layout. Every panel starts at the
-same left edge, including the narrower Settings columns. Each tool owns its scrolling.
+same left edge. Settings columns are centred within their panels. Each tool owns its scrolling.
 `DOCKER_TOOL` in `docker/detail-views.ts` keeps the panes and toolbars on the page background.
-The Settings and Inspect switch lines up with the first section below it.
+The Settings and Inspect switch stays at the start of the full-width toolbar.
 
 The overview starts its reads and streams alongside the layout's `/docker/ping` check.
 A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
@@ -604,7 +604,7 @@ Configuration share the same panel position. Members and Configuration fill the 
   for an administrator on a network a compose project made, which opens the stack's compose file
   (`/docker/stacks/<project>?tab=compose`, same tab). Docker has no network update, so there is no
   other Edit. *Settings* (logic in `network-settings.ts`, unit-tested) reads the document as a
-  settings page aligned to the panel's left edge, saying only what is not Docker's own
+  settings page centred within the panel, saying only what is not Docker's own
   answer: a compose network's block from the file's top-level `networks:` at the file's line
   numbers, masked (`networkExcerpt`, found by its compose key or by a `name:` inside a block;
   compose's implicit `default`, not in the file, has none); **Addresses**, each pool by family
@@ -989,7 +989,7 @@ require a change, lock, unlock only when there is a password behind the lock, re
 by paste, GitHub import or generation, with label, restrictions,
 last use and a weak-key warning, and give it to other accounts); its routes to root with the file
 each rule is in, its own sudo rule, and its groups; what it is running right now, drawn only when it
-is running something. **Settings**: profile, password rules and limits as one left-aligned column of
+is running something. **Settings**: profile, password rules and limits as one centred column of
 sections under one floating save bar; they are still three writes, and the bar sends each form that
 holds an edit. A disabled account's expiry is not offered and not sent, since an empty one is how an
 account is enabled. **History**: sign-ins, refusals, sudo commands and dashboard changes on one line
@@ -1040,7 +1040,7 @@ by the one floating bar whichever view the edit was made in. It was a sheet over
 
 ## `/system-users/defaults`
 
-What an account is born under, as one left-aligned column: New accounts (default shell, grace after a
+What an account is born under, as one centred column: New accounts (default shell, grace after a
 password expires, what `/etc/skel` holds with a link to it) and Passwords (how long one lasts, how
 soon it can change, the warning, the shortest allowed and how many kinds of character), each head
 naming the file it writes; one floating save bar; and the operator's own templates, one line each.
@@ -1666,7 +1666,7 @@ that does something.
   masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose
   container, the specification for a standalone one (administrators only). *Settings*
   (`container-config-settings.tsx`, readings in `container-settings.ts`) reads the inspect document as
-  one left-aligned column up to 48rem wide. A compose container's service block keeps the
+  one centred column up to 48rem wide. A compose container's service block keeps the
   line numbers of the file on disk, with credentials masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
   `--password-file` path), a named client's password (`redis-cli -a`, `mysql -px`), a credential
   header (`Authorization: Bearer` keeps its scheme), a JSON or YAML field named for one, a block

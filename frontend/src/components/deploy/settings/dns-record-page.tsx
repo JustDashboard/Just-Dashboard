@@ -141,7 +141,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
   return (
     <section
       aria-label={`DNS record for ${hostname}`}
-      className="flex max-w-3xl min-w-0 flex-col gap-5"
+      className="settings-column flex flex-col gap-5"
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <h2 className="min-w-0 truncate font-mono text-lg/6 font-semibold tracking-tight">

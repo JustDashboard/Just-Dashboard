@@ -369,7 +369,7 @@ function PeerOverview({
       },
     })
   return (
-    <div className="flex max-w-3xl min-w-0 flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
       {findings.length > 0 && (
         <Notice tone="warning" title={findings.length === 1 ? "Needs a look" : "Need a look"}>
           <ul className="space-y-1" aria-label={`${name} findings`}>

@@ -537,7 +537,7 @@ function Setup({
       />
       {/* The connector's line says it: cloudflared dials out, so no port opens here. */}
       <TunnelWay status={status} />
-      <div className="w-full max-w-3xl min-w-0 space-y-6">
+      <div className="settings-column space-y-6">
         {!admin ? (
           <Notice title="Only an administrator connects a tunnel">
             A tunnel token, or the Cloudflare API token spent on creating one, is an

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { expectToolFrame } from "./detail-frame"
+import { expectSettingsColumn, expectToolFrame } from "./detail-frame"
 import { choosePageView } from "./page-views"
 import {
   CONFIG_VOLUMES,
@@ -437,8 +437,7 @@ test("Files and Configuration expand in Focus", async ({ page }) => {
   const panel = page.getByRole("tabpanel", { name: "Configuration" })
   await expectToolFrame(page, panel)
   const settings = panel.locator("[data-slot=settings-column]")
-  await expect(settings).toBeVisible()
-  expect((await settings.boundingBox())!.x).toBe((await panel.boundingBox())!.x)
+  await expectSettingsColumn(settings, panel)
 })
 
 test("Files holds its own shape while the volume is read", async ({ page }) => {

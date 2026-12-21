@@ -375,7 +375,7 @@ function ImageBody({
               (detail ? (
                 <ImageConfiguration key={detail.id} detail={detail} />
               ) : (
-                <div className="w-full max-w-3xl px-(--focus-inset) pt-6">
+                <div className="settings-column px-(--focus-inset) pt-6">
                   <LoadingRows rows={6} />
                 </div>
               ))}
