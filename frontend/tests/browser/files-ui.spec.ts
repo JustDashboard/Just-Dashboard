@@ -885,7 +885,13 @@ test("the commands sit in the workbench's strip, not in a page header", async ({
 
   await expect(page.locator("[data-slot='page-header']")).toHaveCount(0)
   const strip = page.locator("[data-slot='pane-header']").first()
-  for (const name of ["Find", "New", "Upload", "Hide the sidebar", "Hide the details"]) {
+  for (const name of [
+    "Find files Ctrl P",
+    "New",
+    "Upload",
+    "Hide the sidebar",
+    "Hide the details",
+  ]) {
     await expect(strip.getByRole("button", { name, exact: true })).toBeVisible()
   }
   // The strip starts where the page's frame does: nothing sits above it.
@@ -1042,7 +1048,7 @@ test.describe("fixed search palette", () => {
         } else {
           await page
             .getByRole("button", {
-              name: mode === "names" ? "Find" : "Search inside files",
+              name: mode === "names" ? /^Find files(?: Ctrl P)?$/ : "Search inside files",
               exact: true,
             })
             .click()
@@ -2714,7 +2720,7 @@ test.describe("Files on a phone", () => {
     // finger a compact control is 40 tall (0.9.0), so one row is 40 on the
     // strip's 6px padding and its hairline, 53; a second row would be 90.
     expect(loading.strip.height).toBeLessThanOrEqual(53)
-    for (const name of ["Back to previous folder", "Find", "New", "More"]) {
+    for (const name of ["Back to previous folder", "Find files", "New", "More"]) {
       await expect(strip(page).getByRole("button", { name, exact: true })).toBeVisible()
     }
     for (const name of [
