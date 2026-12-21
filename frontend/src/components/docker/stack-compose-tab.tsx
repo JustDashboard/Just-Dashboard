@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { DiffCount } from "@/components/diff-count"
 import { IconAction } from "@/components/icon-action"
 import { PaneHeader } from "@/components/panel"
+import { CONFIGURATION_HEADER } from "./detail-views"
 import { Segments } from "@/components/segments"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type VerbSpec } from "@/components/verbs"
@@ -124,7 +125,7 @@ export function StackComposeTab({
 
   return (
     <div data-slot="stack-compose" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
+      <PaneHeader className={CONFIGURATION_HEADER}>
         <Segments
           size="inline"
           label="Compose view"

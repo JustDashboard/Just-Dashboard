@@ -13,6 +13,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 
 import { LoadingRows } from "@/components/loading"
 import { PaneHeader, Well } from "@/components/panel"
+import { CONFIGURATION_HEADER } from "./detail-views"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
 import { Segments } from "@/components/segments"
@@ -70,7 +71,7 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
 
   return (
     <div data-slot="image-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-(--focus-inset)">
+      <PaneHeader className={CONFIGURATION_HEADER}>
         <Segments
           size="inline"
           label="Configuration view"

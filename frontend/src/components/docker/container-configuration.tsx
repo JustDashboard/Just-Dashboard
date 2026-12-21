@@ -8,6 +8,7 @@ import type { ContainerDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { PaneHeader } from "@/components/panel"
+import { CONFIGURATION_HEADER } from "./detail-views"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { SearchInput } from "@/components/search-input"
@@ -121,7 +122,7 @@ export function ContainerConfiguration({
 
   return (
     <div data-slot="container-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-(--focus-inset)">
+      <PaneHeader className={CONFIGURATION_HEADER}>
         <Segments
           size="inline"
           label="Configuration view"

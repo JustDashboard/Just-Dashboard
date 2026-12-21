@@ -30,7 +30,8 @@ import {
   type Backup,
 } from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
-import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
 import { PageViewsWaiting } from "@/components/page-views"
 import { containerProduct } from "@/components/product-logo"
@@ -243,7 +244,7 @@ function VolumeBody({
             {tab === "files" ? (
               // Files holds its own shape before the volume is read: the side
               // column and the manager, nothing open.
-              <div className={WORKBENCH_PANE}>
+              <div className={DOCKER_TOOL}>
                 <VolumeFilesTab volume={undefined} productOf={live.productOf} />
               </div>
             ) : (
@@ -281,11 +282,11 @@ function VolumeBody({
             </div>
           </TabsContent>
 
-          <TabsContent value="files" className={WORKBENCH_PANE}>
+          <TabsContent value="files" className={DOCKER_TOOL}>
             {tab === "files" && <VolumeFilesTab volume={volume} productOf={live.productOf} />}
           </TabsContent>
 
-          <TabsContent value="configuration" className={WORKBENCH_PANE}>
+          <TabsContent value="configuration" className={DOCKER_TOOL}>
             {tab === "configuration" && (
               <VolumeConfiguration
                 volume={volume}

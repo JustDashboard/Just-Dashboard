@@ -318,7 +318,9 @@ test("inspect is a view of the tab, masked until revealed, and its old address o
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
 })
 
-test("the tab draws no frame inside the sheet", async ({ page }) => {
+test("Configuration shares the page surface and aligns its controls with the settings", async ({
+  page,
+}) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
@@ -329,6 +331,30 @@ test("the tab draws no frame inside the sheet", async ({ page }) => {
     return [style.borderTopWidth, style.borderLeftWidth, style.borderRadius]
   })
   expect(frame).toEqual(["0px", "0px", "0px"])
+
+  const sheet = await page
+    .locator("[data-slot=sidebar-inset]")
+    .evaluate((el) => getComputedStyle(el).backgroundColor)
+  await expect(page.getByRole("tabpanel", { name: "Configuration" })).toHaveCSS(
+    "background-color",
+    sheet,
+  )
+  const header = tab.locator("[data-slot=pane-header]")
+  await expect(header).toHaveCSS("background-color", sheet)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+    const settings = (await tab.locator("[data-slot=settings-column]").boundingBox())!
+    const controls = (await strip(page).boundingBox())!
+    const row = (await header.boundingBox())!
+    expect(controls.x).toBe(settings.x)
+    expect(row.y + row.height - controls.y - controls.height).toBeGreaterThanOrEqual(12)
+    expect(controls.x).toBeGreaterThanOrEqual(20)
+    expect(row.x + row.width).toBeLessThanOrEqual(width - 20)
+  }
+
+  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await expect(tab.locator("[data-slot=pane]:visible").last()).toHaveCSS("background-color", sheet)
 })
 
 test("on a phone each view is one pane, and nothing scrolls sideways", async ({ page }) => {

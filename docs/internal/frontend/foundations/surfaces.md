@@ -11,6 +11,9 @@ navigation steps back (Just Hub's frame, 0.9.1). On a phone the sheet is the scr
 window (a workbench: the maps, the terminal, Files, Git, a board, the network tools, a database's
 Data, Query, Schema and Diagram, a Remote Desktop session) runs its working surface to the sheet's
 edges, `bg-card` with no border and no radius, and divides its panes with hairlines (`Pane flush`).
+An [embedded Docker tool](../recipes/workbench.md#embedded-workbenches) shares its detail
+page's background. Hairlines separate its controls and panes. The controls, code wells and
+editor keep their own surfaces.
 A pane on a reading page stands on the page's gutter at its sides and its foot (32px from `md`).
 A Security page's Log is that pane on a page held to the window: `WorkbenchView`
 (`security/view-frame.tsx`) draws it as a framed `Pane` on the views' shared content column, as tall as the
