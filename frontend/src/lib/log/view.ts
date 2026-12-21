@@ -60,8 +60,9 @@ const TIMES = new Set<string>(LOG_TIMES.map((t) => t.id))
  * had a `timestamps` switch; merging the new defaults over it would have
  * turned an operator's "no times" back on, so an old `false` becomes `off`.
  */
-export function readLogView(raw: unknown): LogViewSettings {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULTS
+export function readLogView(raw: unknown, wrapByDefault = false): LogViewSettings {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return { ...DEFAULTS, wrap: wrapByDefault }
   const stored = raw as Partial<Record<keyof LogViewSettings | "timestamps", unknown>>
   const time =
     typeof stored.time === "string"
@@ -74,23 +75,30 @@ export function readLogView(raw: unknown): LogViewSettings {
   const flag = (value: unknown, fallback: boolean) =>
     typeof value === "boolean" ? value : fallback
   return {
-    wrap: flag(stored.wrap, DEFAULTS.wrap),
+    wrap: flag(stored.wrap, wrapByDefault),
     time,
     highlight: flag(stored.highlight, DEFAULTS.highlight),
     dedupe: flag(stored.dedupe, DEFAULTS.dedupe),
   }
 }
 
-let current: LogViewSettings | null = null
+// No choice yet is distinct from switching Wrap off. Changing just the
+// clock on a phone must not set a wrap preference for every other pane.
+const INITIAL: Partial<LogViewSettings> = {}
+let current: Partial<LogViewSettings> | null = null
 const listeners = new Set<() => void>()
 
-function load(): LogViewSettings {
+function load(): Partial<LogViewSettings> {
   if (current) return current
   try {
     const raw = window.localStorage.getItem(KEY)
-    current = raw ? readLogView(JSON.parse(raw)) : DEFAULTS
+    const saved = raw ? JSON.parse(raw) : null
+    current = {
+      ...readLogView(saved),
+      wrap: typeof saved?.wrap === "boolean" ? saved.wrap : undefined,
+    }
   } catch {
-    current = DEFAULTS
+    current = INITIAL
   }
   return current
 }
@@ -106,15 +114,16 @@ export function setLogView(patch: Partial<LogViewSettings>) {
   for (const listener of listeners) listener()
 }
 
-export function useLogView(): LogViewSettings {
-  return useSyncExternalStore(
+export function useLogView(wrapByDefault = false): LogViewSettings {
+  const saved = useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
     () => load(),
-    () => DEFAULTS,
+    () => INITIAL,
   )
+  return readLogView(saved, wrapByDefault)
 }
 
 // One formatter per mode, built once: `toLocaleTimeString` per row builds a

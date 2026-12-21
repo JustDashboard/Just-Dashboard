@@ -135,6 +135,42 @@ function useFileColumns(prefix: string, path: string | null, customBody: boolean
   }
 }
 
+function PlacesPane({
+  columns: { single, strip, left },
+  pane,
+  pending,
+  children,
+}: {
+  columns: ReturnType<typeof useFileColumns>
+  pane: FilesPane
+  pending?: boolean
+  children: ReactNode
+}) {
+  const shown = single ? pane === "places" : strip.showSidebar
+  // Changing roots brings the folder forward on a phone. Let the sidebar
+  // finish selecting a path under the new root before it unmounts.
+  if (!shown && !pending) return null
+  return (
+    <div
+      className={cn(
+        "relative flex min-h-0 min-w-0",
+        single ? "flex-1" : "w-(--jd-files-rail) shrink-0 border-r border-hairline",
+        !shown && "hidden",
+      )}
+    >
+      {children}
+      {!single && (
+        <ResizeHandle
+          side="left"
+          label="Sidebar width"
+          {...left}
+          className="absolute inset-y-0 -right-1 z-sticky block"
+        />
+      )}
+    </div>
+  )
+}
+
 function FileDetails({
   columns: { single, inDrawer, strip, right },
   pane,
@@ -200,6 +236,8 @@ export type FileManagerScope = {
   side: {
     label: string
     icon: ReactNode
+    /** The side column still has a selection to reveal after switching roots. */
+    pending?: boolean
     /**
      * The side column's rows; `opened` brings the folder forward on a phone,
      * and `at` is where the manager is, with a way to take it somewhere.
@@ -1031,42 +1069,27 @@ function ManagerBody({
         )}
 
         <div className="flex min-h-0 min-w-0 flex-1">
-          {(single ? pane === "places" : strip.showSidebar) && (
-            <div
-              className={cn(
-                "relative flex min-h-0 min-w-0",
-                single ? "flex-1" : "w-(--jd-files-rail) shrink-0 border-r border-hairline",
-              )}
-            >
-              {scope ? (
-                <SideColumn
-                  content={scope.side.content}
-                  opened={() => setPicked({ pane: "folder", dir: path })}
-                  path={path}
-                  reveal={revealHere}
-                />
-              ) : (
-                <FilesSidebar
-                  places={places.data}
-                  path={path ?? "/"}
-                  recent={recent}
-                  canWrite={canWrite}
-                  onNavigate={pickPlace}
-                  onBookmarksChange={(next) => void saveBookmarks(next)}
-                  onDropPaths={(paths, dir, mode) => void ops.movePaths(paths, dir, mode)}
-                  onDropFiles={(transfer, dir) => void ops.dropFiles(transfer, dir)}
-                />
-              )}
-              {!single && (
-                <ResizeHandle
-                  side="left"
-                  label="Sidebar width"
-                  {...left}
-                  className="absolute inset-y-0 -right-1 z-sticky block"
-                />
-              )}
-            </div>
-          )}
+          <PlacesPane columns={columns} pane={pane} pending={scope?.side.pending}>
+            {scope ? (
+              <SideColumn
+                content={scope.side.content}
+                opened={() => setPicked({ pane: "folder", dir: path })}
+                path={path}
+                reveal={revealHere}
+              />
+            ) : (
+              <FilesSidebar
+                places={places.data}
+                path={path ?? "/"}
+                recent={recent}
+                canWrite={canWrite}
+                onNavigate={pickPlace}
+                onBookmarksChange={(next) => void saveBookmarks(next)}
+                onDropPaths={(paths, dir, mode) => void ops.movePaths(paths, dir, mode)}
+                onDropFiles={(transfer, dir) => void ops.dropFiles(transfer, dir)}
+              />
+            )}
+          </PlacesPane>
 
           {body ? (
             <div

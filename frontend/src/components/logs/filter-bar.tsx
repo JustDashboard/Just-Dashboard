@@ -88,6 +88,7 @@ function ownsSlash(id: string) {
  */
 export function FilterBar({
   mode,
+  compact,
   filter,
   onFilterChange,
   onSubmit,
@@ -111,6 +112,7 @@ export function FilterBar({
   onLensChange,
 }: {
   mode: LogMode
+  compact: boolean
   filter: LogFilterState
   onFilterChange: (filter: LogFilterState) => void
   /** Enter, or Search: with the filter as it stands once `key:value` words became fields. */
@@ -192,6 +194,13 @@ export function FilterBar({
     (boot && isJournal ? 1 : 0) +
     (onLensChange && (lens ?? "") !== (pageLens ?? "") ? 1 : 0)
   const detected = lensFor(detectedLens)?.label
+  const hint =
+    mode === "live"
+      ? "Filter the live stream · Enter searches the history"
+      : fieldKeys?.size
+        ? "Search words, or a field like user:postgres"
+        : "Search this log's history"
+  const shortHint = mode === "live" ? "Filter live logs" : "Search logs"
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
@@ -212,13 +221,7 @@ export function FilterBar({
             value={filter.q}
             onChange={(e) => set({ q: e.target.value })}
             aria-label={mode === "live" ? "Filter the stream" : "Search this log's history"}
-            placeholder={
-              mode === "live"
-                ? "Filter the live stream · Enter searches the history"
-                : fieldKeys?.size
-                  ? "Search words, or a field like user:postgres"
-                  : "Search this log's history"
-            }
+            placeholder={compact ? shortHint : hint}
             className="sm:text-body"
           />
           {filter.q && (

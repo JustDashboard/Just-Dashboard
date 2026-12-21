@@ -19,6 +19,8 @@ import { usePoll } from "@/hooks/use-poll"
 import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
+import { Button } from "@/components/ui/button"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -82,16 +84,15 @@ export function previewChanges(preview: DeployPreview | undefined) {
 }
 
 /**
- * The preview, read once Preview is first opened and again after each compose
- * command the page runs: for an administrator it asks Compose for its hashes,
- * which a look at the file alone should not cost.
+ * A plan applies to the file on disk. Returning from an edit must never
+ * offer Deploy for the plan from before the save, even for a frame.
  */
 export function useStackPreview(stack: string, epoch: number, enabled = true) {
   return usePoll<DeployPreview>(
     (signal) =>
       get<DeployPreview>(`/docker/stacks/${encodeURIComponent(stack)}/preview`, undefined, signal),
     0,
-    [stack, epoch],
+    [stack, epoch, enabled],
     { enabled },
   )
 }
@@ -139,7 +140,7 @@ export function StackPreviewView({
   if (error && !data)
     return (
       <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
-        <ErrorState error={error} onRetry={refresh} />
+        <ErrorState what="the deploy preview" error={error} onRetry={refresh} />
       </div>
     )
 
@@ -152,23 +153,27 @@ export function StackPreviewView({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-slot="stack-preview">
-      <div className="flex w-full min-w-0 flex-col gap-8 px-(--focus-inset) py-5">
+      <Stale form="strip" subject="the deploy preview" error={error} onRetry={refresh} />
+      <div className="flex w-full min-w-0 flex-col gap-6 px-(--focus-inset) py-5">
         <Headline preview={data} loading={loading && !data} unsaved={unsaved} />
 
-        <Panel
-          // Framed: a table, the frame is the edge of its scroll (§2).
-          framed
-          aria-label="Services"
-        >
+        {/* A framed panel bleeds past the phone's gutters. The embedded
+            scroller ends there, so only the desktop table gets an edge. */}
+        <Panel plain aria-label="Services">
           <PanelHeader title="Services" count={data ? services.length : undefined} />
           <PanelBody flush>
             {!data ? (
               <div className="p-3">
                 <LoadingRows rows={6} />
               </div>
+            ) : services.length === 0 ? (
+              <EmptyNote dense>No services in this preview.</EmptyNote>
             ) : (
               <>
-                <Table className="table-fixed max-md:hidden">
+                <Table
+                  className="table-fixed"
+                  containerClassName="rounded-xl border @max-4xl/tool:hidden"
+                >
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
                       {/* Shares, not widths: beside the rail the table is narrow, and
@@ -191,7 +196,7 @@ export function StackPreviewView({
                     ))}
                   </TableBody>
                 </Table>
-                <ul className="divide-y divide-hairline md:hidden">
+                <ul className="divide-y divide-hairline @4xl/tool:hidden">
                   {services.map((change) => (
                     <ChangeItem
                       key={change.name}
@@ -207,7 +212,7 @@ export function StackPreviewView({
         </Panel>
 
         {data && (
-          <div className="grid min-w-0 gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid min-w-0 gap-6 @4xl/tool:grid-cols-[minmax(0,1fr)_20rem]">
             <FileChanges
               preview={data}
               productOf={productOf}
@@ -287,8 +292,8 @@ function Headline({
         )}
         {unsaved && (
           <>
-            <span className="text-faint max-sm:hidden">·</span>
-            <span className="text-warning max-sm:basis-full">
+            <span className="text-faint @max-split/tool:hidden">·</span>
+            <span className="text-warning @max-split/tool:basis-full">
               The file on disk, not your unsaved draft
             </span>
           </>
@@ -329,14 +334,9 @@ function FileChanges({
         actions={
           <span className="flex items-center gap-2">
             {changed && <DiffCount added={counts.added} removed={counts.removed} />}
-            <button
-              type="button"
-              onClick={onEdit}
-              className="flex h-7 items-center gap-1 rounded-md px-1.5 text-hint text-muted-foreground focus-ring hover:text-foreground"
-            >
+            <Button size="xs" variant="outline" onClick={onEdit} aria-label="Open compose file">
               Open
-              <ArrowRight aria-hidden className="size-3" />
-            </button>
+            </Button>
           </span>
         }
       />
@@ -428,7 +428,6 @@ function Why({ change }: { change: ServiceChange }) {
   )
 }
 
-/** The image the service runs, and where it moves to when the tag changed. */
 /**
  * The image a service moves to. On a phone the row has under half its width
  * for it, so the old tag gives way (the row's Why already says the image
@@ -446,11 +445,11 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
           title={title}
         >
           <span className="min-w-0 shrink-[2] truncate">{afterRepo}</span>
-          <span className="min-w-0 truncate text-muted-foreground line-through decoration-1 max-md:hidden">
+          <span className="min-w-0 truncate text-muted-foreground line-through decoration-1 @max-4xl/tool:hidden">
             {beforeTag}
           </span>
           <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
-          <span className="shrink-0 text-success">{afterTag}</span>
+          <span className="min-w-0 truncate text-success">{afterTag}</span>
         </span>
       )
     }
@@ -459,7 +458,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
         className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
         title={title}
       >
-        <span className="min-w-0 truncate text-muted-foreground line-through max-md:hidden">
+        <span className="min-w-0 truncate text-muted-foreground line-through @max-4xl/tool:hidden">
           {change.imageBefore}
         </span>
         <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
@@ -484,7 +483,7 @@ function NowCell({ change, reading }: { change: ServiceChange; reading?: Service
       className="block min-w-0"
       title={up && change.change === "recreate" ? "Down while it is replaced" : undefined}
     >
-      <Status tone={bucketTone(reading.bucket)} label={reading.word} live={up} />
+      <Status truncate tone={bucketTone(reading.bucket)} label={reading.word} live={up} />
     </span>
   )
 }
@@ -532,13 +531,28 @@ function ChangeItem({
 }) {
   const quiet = change.change === "unchanged"
   return (
-    <li
-      data-change={change.change}
-      className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4"
-    >
+    <li data-change={change.change} className="flex h-16 min-w-0 flex-col justify-center gap-1">
       <span className="flex min-w-0 items-center justify-between gap-3">
         <ServiceLabel name={change.name} product={product} muted={quiet} />
-        <ChangeWord kind={change.change} />
+        <span className="inline-flex shrink-0 items-center gap-2 pr-4">
+          <ChangeWord kind={change.change} />
+          <Explain
+            label={`Why ${change.name}`}
+            align="end"
+            contentClassName="wrap-anywhere"
+            entry={{
+              title: change.name,
+              body: (
+                <>
+                  <p>{change.reason}</p>
+                  {(change.imageAfter || reading?.service.image) && (
+                    <p className="mt-1 font-mono">{change.imageAfter || reading?.service.image}</p>
+                  )}
+                </>
+              ),
+            }}
+          />
+        </span>
       </span>
       <span className="flex min-w-0 items-center gap-3">
         <span className="min-w-0 flex-1">

@@ -1,8 +1,18 @@
 "use client"
 
 import { useState } from "react"
-import { CodeWrap, Copy, MagnifyingGlass, Play, RefreshClockwise } from "@/components/icons"
+import {
+  CheckCircle,
+  CodeWrap,
+  Copy,
+  FloppyDisk,
+  MagnifyingGlass,
+  Play,
+  PreviewDocument,
+  RefreshClockwise,
+} from "@/components/icons"
 import { copyText } from "@/lib/clipboard"
+import { cn } from "@/lib/utils"
 import type { StackDetail } from "@/lib/types"
 import { useConfirm } from "@/components/confirm-dialog"
 import { DiffCount } from "@/components/diff-count"
@@ -19,7 +29,7 @@ import {
   type ComposeDraft,
   type ComposeFileState,
 } from "@/components/docker/stack-compose"
-import { StackHistoryView, useStackHistory } from "@/components/docker/stack-history"
+import { StackHistoryView } from "@/components/docker/stack-history"
 import {
   previewChanges,
   StackPreviewView,
@@ -91,26 +101,38 @@ export function StackComposeTab({
     setAsked(initialView)
     setShownView(initialView)
   }
+  const file = useComposeFile({ stack, draft, setDraft, canWrite, onSaved })
   const setView = (next: ComposeView) => {
+    if (next === "file") file.setShown("file")
     setShownView(next)
     onViewChange?.(next)
   }
-  const file = useComposeFile({ stack, draft, setDraft, canWrite, onSaved })
-  // Kept open once seen, so the strip's Deploy does not wait on a second read.
-  const [previewed, setPreviewed] = useState(initialView === "preview")
-  if (view === "preview" && !previewed) setPreviewed(true)
-  const preview = useStackPreview(stack.name, epoch, previewed)
-  const history = useStackHistory(stack.name, epoch)
+  // A save can finish after Preview opens. Only ask about the settled file.
+  const preview = useStackPreview(stack.name, epoch, view === "preview" && file.pending !== "save")
+  const discard = () =>
+    confirm({
+      title: "Discard your draft",
+      description: <p>Return to the saved compose file and lose your unsaved changes.</p>,
+      confirmLabel: "Discard",
+      action: async () => {
+        if (file.conflict) await file.refresh(true)
+        else file.replaceDraft(null)
+        return "reported"
+      },
+    })
 
   // A restored file is a draft over the file on disk as it is read now, with
   // that read's revision, so a save still refuses a file changed since. It
   // takes the place of an unsaved edit only once the reader says so.
   const restore =
-    canWrite && stack.configPath
+    canWrite && stack.configPath && file.disk !== undefined && !file.working
       ? (content: string, from: string) => {
           const put = () => {
-            setDraft({ content, from, original: file.original, revision: file.revision })
-            file.setReview(true)
+            file.replaceDraft(
+              content === file.original
+                ? null
+                : { content, from, original: file.original, revision: file.revision },
+            )
             setView("file")
           }
           if (!file.dirty || file.content === content) return put()
@@ -118,14 +140,22 @@ export function StackComposeTab({
             title: "Replace your draft",
             description: <p>Your unsaved edit is replaced by the file from {from}.</p>,
             confirmLabel: "Replace",
-            action: async () => put(),
+            action: async () => {
+              put()
+              return "reported"
+            },
           })
         }
       : undefined
 
   return (
     <div data-slot="stack-compose" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className={CONFIGURATION_HEADER}>
+      <PaneHeader
+        className={cn(
+          CONFIGURATION_HEADER,
+          "min-h-11 @max-xl/tool:gap-x-2 pointer-coarse:min-h-13",
+        )}
+      >
         <Segments
           size="inline"
           label="Compose view"
@@ -140,16 +170,24 @@ export function StackComposeTab({
           onChange={setView}
         />
         {view === "file" && stack.configPath && (
-          <span className="flex min-w-0 items-center gap-2 max-sm:hidden">
+          <span className="flex min-w-0 flex-1 items-center gap-2 @max-split/tool:hidden">
             <FilePath path={stack.configPath} />
-            {file.content !== undefined && <ComposeFileStatus file={file} />}
+            {file.disk !== undefined && <ComposeFileStatus file={file} />}
           </span>
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {view === "file" && (
-            <FileTools file={file} canValidate={canValidate} onDeploy={onDeploy} busy={busy} />
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 pointer-coarse:gap-3">
+          {view === "file" && stack.configPath && file.disk !== undefined && (
+            <FileTools
+              file={file}
+              canValidate={canValidate}
+              onDeploy={onDeploy}
+              busy={busy}
+              onDiscard={discard}
+            />
           )}
-          {view === "preview" && <PreviewTools preview={preview} onDeploy={onDeploy} busy={busy} />}
+          {view === "preview" && (
+            <PreviewTools preview={preview} onDeploy={onDeploy} busy={busy} unsaved={file.dirty} />
+          )}
         </span>
       </PaneHeader>
 
@@ -158,7 +196,7 @@ export function StackComposeTab({
           file={file}
           readings={readings}
           productOf={productOf}
-          confirm={confirm}
+          onDiscard={discard}
           onDeploy={onDeploy}
         />
       )}
@@ -176,8 +214,8 @@ export function StackComposeTab({
       {view === "history" && (
         <StackHistoryView
           stack={stack.name}
-          history={history}
-          current={file.disk}
+          epoch={epoch}
+          file={file}
           productOf={productOf}
           onRestore={restore}
         />
@@ -208,11 +246,13 @@ function FileTools({
   canValidate,
   onDeploy,
   busy,
+  onDiscard,
 }: {
   file: ComposeFileState
   canValidate: boolean
   onDeploy?: () => void
   busy: boolean
+  onDiscard: () => void
 }) {
   if (file.content === undefined) return null
   const content = file.content
@@ -223,14 +263,17 @@ function FileTools({
       icon: MagnifyingGlass,
       shortcut: "Ctrl F",
       disabled: !file.commands || file.review,
-      run: () => file.commands?.run("actions.find"),
+      run: () => {
+        file.setShown("file")
+        requestAnimationFrame(() => file.commands?.run("actions.find"))
+      },
     },
     {
       key: "wrap",
       label: "Wrap long lines",
       icon: CodeWrap,
       checked: file.wrap,
-      run: () => file.setWrap((on) => !on),
+      run: () => file.setWrap(!file.wrap),
     },
     {
       key: "copy",
@@ -245,7 +288,8 @@ function FileTools({
             label: "Discard the draft",
             icon: RefreshClockwise,
             danger: true,
-            run: () => file.setDraft(null),
+            disabled: file.working,
+            run: onDiscard,
           },
         ]
       : []),
@@ -253,37 +297,54 @@ function FileTools({
   return (
     <>
       {file.dirty && (
-        <Button
+        <IconAction
+          label="Review"
           size="xs"
-          variant={file.review ? "secondary" : "ghost"}
+          className="@max-xl/tool:w-8"
+          variant={file.review ? "outline" : "ghost"}
           aria-pressed={file.review}
-          onClick={() => file.setReview((on) => !on)}
+          onClick={() => {
+            file.setShown("file")
+            file.setReview(!file.review || file.shown === "outline")
+          }}
         >
-          Review
-          <DiffCount added={file.counts.added} removed={file.counts.removed} />
-        </Button>
+          <PreviewDocument className="size-4 @xl/tool:hidden" />
+          <span className="flex items-center gap-1 @max-xl/tool:hidden">
+            Review
+            <DiffCount added={file.counts.added} removed={file.counts.removed} />
+          </span>
+        </IconAction>
       )}
       {canValidate && (
-        <Button
+        <IconAction
+          label="Validate"
+          className="@max-xl/tool:w-8"
           size="xs"
           variant="outline"
           onClick={() => void file.check()}
           disabled={file.working}
+          pending={file.pending === "check"}
         >
-          Validate
-        </Button>
+          <CheckCircle className="size-4 @xl/tool:hidden" />
+          <span className="@max-xl/tool:hidden">Validate</span>
+        </IconAction>
       )}
       {file.canWrite && file.dirty ? (
-        <Button
+        <IconAction
+          label="Save"
+          tooltip="Save (Ctrl+S)"
+          variant="default"
+          className="@max-xl/tool:w-8"
           size="xs"
           onClick={() => void file.save()}
           disabled={file.working}
-          pending={file.working}
+          pending={file.pending === "save"}
         >
-          Save
-        </Button>
+          <FloppyDisk className="size-4 @xl/tool:hidden" />
+          <span className="@max-xl/tool:hidden">Save</span>
+        </IconAction>
       ) : file.saved && onDeploy ? (
-        <Button size="xs" onClick={onDeploy} pending={busy}>
+        <Button size="xs" variant="outline" onClick={onDeploy} pending={busy}>
           <Play className="size-3" />
           Deploy
         </Button>
@@ -298,20 +359,22 @@ function PreviewTools({
   preview,
   onDeploy,
   busy,
+  unsaved,
 }: {
   preview: StackPreviewState
   onDeploy?: () => void
   busy: boolean
+  unsaved: boolean
 }) {
   return (
     <>
       <IconAction label="Check again" disabled={preview.loading} onClick={() => preview.refresh()}>
         <RefreshClockwise />
       </IconAction>
-      {onDeploy && previewChanges(preview.data) && (
-        <Button size="xs" onClick={onDeploy} pending={busy}>
-          <Play className="size-3" />
-          Deploy
+      {onDeploy && !preview.error && previewChanges(preview.data) && (
+        <Button size="xs" variant="outline" onClick={onDeploy} pending={busy}>
+          <Play className="size-3 @max-xl/tool:hidden" />
+          {unsaved ? "Deploy saved file" : "Deploy"}
         </Button>
       )}
     </>

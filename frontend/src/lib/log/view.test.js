@@ -14,6 +14,15 @@ test("a time mode wins over the old switch, and an unknown one falls back", () =
   expect(readLogView({ time: "sundial" }).time).toBe("clock")
 })
 
+test("a pane can wrap by default until the operator picks a setting", () => {
+  for (const saved of [null, {}, { time: "utc" }, { wrap: "yes" }]) {
+    expect(readLogView(saved).wrap).toBe(false)
+    expect(readLogView(saved, true).wrap).toBe(true)
+  }
+  expect(readLogView({ wrap: false }, true).wrap).toBe(false)
+  expect(readLogView({ wrap: true }, false).wrap).toBe(true)
+})
+
 test("flags of the wrong type and unreadable values fall back to the defaults", () => {
   expect(readLogView({ wrap: "yes", dedupe: false })).toEqual({
     wrap: false,

@@ -4,6 +4,7 @@ import { diffCounts } from "@/lib/line-diff"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CodeBracket, ListUnordered } from "@/components/icons"
 import { ApiError, get, post, put } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { bytes, plural } from "@/lib/format"
 import { usePanelSize } from "@/lib/panel-size"
 import { notify } from "@/lib/toast"
@@ -11,10 +12,11 @@ import { cn } from "@/lib/utils"
 import { useMemoryState } from "@/lib/view-state"
 import type { ComposeValidation, StackDetail } from "@/lib/types"
 import { CodeEditor, type EditorCommands } from "@/components/code-editor"
+import { Explain } from "@/components/explain"
 import { Pane, PaneFooter } from "@/components/panel"
 import { PaneBar, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
-import { EmptyState, ErrorState } from "@/components/state"
+import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
@@ -27,14 +29,13 @@ import {
   outlineAt,
   type OutlineSection,
 } from "@/components/docker/stack-views"
-import type { ConfirmFn } from "./shared"
 
 /**
  * An edit that has not been saved: kept for as long as the page's JavaScript
  * lives, so looking at Preview or at another stack and coming back does not
  * throw it away — and only in memory, never in the browser's storage, because
  * a compose file holds whatever passwords were written into it. A reload loses
- * it, and the File view asks before one while it holds an edit.
+ * it, and the stack page asks before one while it holds an edit.
  */
 export type ComposeDraft = { content: string; from?: string; original?: string; revision?: string }
 
@@ -76,11 +77,15 @@ export function useComposeFile({
     draftRef.current = draft
   }, [draft])
   const [validation, setValidation] = useState<ComposeValidation>()
-  const [working, setWorking] = useState(false)
+  const [pending, setPending] = useState<"check" | "save" | "refresh">()
+  const working = pending !== undefined
   const [saved, setSaved] = useState(false)
+  // A strip action can need the editor even while a phone shows the outline.
+  const [shown, setShown] = useState<Stop>("file")
   // A version handed over from History opens on its differences.
   const [review, setReview] = useState(() => Boolean(draft?.from))
-  const [wrap, setWrap] = useState(false)
+  const phone = useBelow("sm")
+  const [wrap, setWrap] = useState<boolean>()
   const [commands, setCommands] = useState<EditorCommands>()
   const [cursor, setCursor] = useState({ line: 1, column: 1, selected: 0 })
   const [reveal, setReveal] = useState<{ line: number; again: number }>()
@@ -112,26 +117,31 @@ export function useComposeFile({
     [dirty, original, content],
   )
 
-  // Leaving the page keeps the draft; closing or reloading the window does not.
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [dirty])
-
   const edit = (next: string) => {
     setSaved(false)
     setValidation(undefined)
     setDraft(next === original ? null : { content: next, from: draft?.from, original, revision })
   }
+  // The old draft's validation (including Save anyway) never describes a
+  // replacement from History or the file we come back to after discarding.
+  const replaceDraft = (next: ComposeDraft | null) => {
+    setSaved(false)
+    setValidation(undefined)
+    setReview(Boolean(next))
+    setShown("file")
+    setReveal(undefined)
+    setDraft(next)
+  }
   const jump = (line: number) => {
+    setShown("file")
     setReview(false)
     setReveal((prev) => ({ line, again: (prev?.again ?? 0) + 1 }))
   }
 
   const check = async () => {
-    setWorking(true)
+    if (working || content === undefined) return
+    setShown("file")
+    setPending("check")
     try {
       const res = await post<ComposeValidation>(
         `/docker/stacks/${encodeURIComponent(stack.name)}/validate`,
@@ -143,13 +153,14 @@ export function useComposeFile({
     } catch (err) {
       notify.error("Could not validate the file", err)
     } finally {
-      setWorking(false)
+      setPending(undefined)
     }
   }
 
   const save = async (force = false) => {
-    if (!dirty || content === undefined || !canWrite) return
-    setWorking(true)
+    if (working || !dirty || content === undefined || !canWrite) return
+    setShown("file")
+    setPending("save")
     try {
       const res = await put<{ validation: ComposeValidation; revision?: string }>(url, {
         content,
@@ -175,28 +186,30 @@ export function useComposeFile({
         notify.error("Could not save", err)
       }
     } finally {
-      setWorking(false)
+      setPending(undefined)
     }
   }
 
   /** Reads the file on disk again: under the draft to review it, or in its place. */
   const refresh = async (discard = false) => {
+    if (working) return
+    setPending("refresh")
     try {
       const current = await get<Config>(url)
       setDisk(current.content)
       setOriginal(current.content)
       setRevision(current.revision)
-      setDraft(
-        discard || content === undefined
+      replaceDraft(
+        discard || content === undefined || content === current.content
           ? null
           : { content, from: draft?.from, original: current.content, revision: current.revision },
       )
       setConflict(false)
-      setValidation(undefined)
-      setReview(!discard)
     } catch (err) {
       if (discard) throw err
       notify.error("Could not read the current file", err)
+    } finally {
+      setPending(undefined)
     }
   }
 
@@ -209,16 +222,19 @@ export function useComposeFile({
     content,
     dirty,
     draft,
-    setDraft,
+    replaceDraft,
     conflict,
     loadError: stack.configPath ? fetchError : undefined,
     retry: () => setAttempt((n) => n + 1),
     validation,
     working,
+    pending,
     saved,
-    review,
+    shown,
+    setShown,
+    review: dirty && review,
     setReview,
-    wrap,
+    wrap: wrap ?? phone,
     setWrap,
     commands,
     setCommands,
@@ -246,10 +262,13 @@ export type ComposeFileState = ReturnType<typeof useComposeFile>
  * screen's. Review and the view strip's dot still say the draft is unsaved.
  */
 export function ComposeFileStatus({ file }: { file: ComposeFileState }) {
-  const { validation, dirty, working } = file
+  const { validation, dirty, pending } = file
+  if (pending) {
+    const label = { check: "Validating…", save: "Saving…", refresh: "Reading…" }[pending]
+    return <Status tone="unknown" label={label} className="shrink-0" />
+  }
   if (validation && !validation.valid)
     return <Status tone="danger" label="Compose rejects this" className="shrink-0" />
-  if (working) return <Status tone="unknown" label="Validating…" className="shrink-0" />
   if (validation?.valid)
     return (
       <Status
@@ -280,19 +299,18 @@ export function ComposeFileView({
   file,
   readings,
   productOf,
-  confirm,
+  onDiscard,
   onDeploy,
 }: {
   file: ComposeFileState
   readings: ServiceReading[]
   productOf: (service: string) => string | undefined
-  confirm: ConfirmFn
+  onDiscard: () => void
   onDeploy?: () => void
 }) {
-  const [shown, setShown] = useState<Stop>("file")
   const [width, setWidth, resetWidth] = usePanelSize("docker.stack.compose.outline", SIDE.base)
   const side = Math.min(Math.max(width, SIDE.min), SIDE.max)
-  const { stack, content } = file
+  const { stack, content, shown, setShown } = file
 
   if (!stack.configPath) {
     return (
@@ -300,7 +318,7 @@ export function ComposeFileView({
         <EmptyState
           icon={CodeBracket}
           title="No compose file here"
-          description="Compose records where it read the file on each container; this stack's is not on this server's disk."
+          description="The file Compose used is unavailable on this server."
         />
       </div>
     )
@@ -308,17 +326,12 @@ export function ComposeFileView({
   if (file.loadError)
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-        <ErrorState error={file.loadError} onRetry={file.retry} />
+        <ErrorState what="the compose file" error={file.loadError} onRetry={file.retry} />
       </div>
     )
 
   const path = stack.configPath
   const lines = content === undefined ? 0 : content.split("\n").length
-  const jump = (line: number) => {
-    setShown("file")
-    file.jump(line)
-  }
-
   return (
     <>
       <div className="flex min-h-0 flex-1">
@@ -326,7 +339,7 @@ export function ComposeFileView({
           flush
           aria-label="Outline"
           className={cn(
-            "relative shrink-0 @max-split/tool:flex-1 @split/tool:w-(--outline) @split/tool:border-r @split/tool:border-hairline",
+            "relative shrink-0 @max-split/tool:flex-1 @split/tool:w-[min(var(--outline),45cqw)] @split/tool:border-r @split/tool:border-hairline",
             paneShown(shown === "outline", "tool"),
           )}
           style={{ "--outline": `${side}px` } as React.CSSProperties}
@@ -341,7 +354,7 @@ export function ComposeFileView({
               at={file.at}
               readings={readings}
               productOf={productOf}
-              onJump={jump}
+              onJump={file.jump}
             />
           )}
           <ResizeHandle
@@ -356,7 +369,7 @@ export function ComposeFileView({
           />
         </Pane>
         <Pane flush className={cn("min-w-0 flex-1", paneShown(shown === "file", "tool"))}>
-          <FileLine file={file} confirm={confirm} onDeploy={onDeploy} />
+          <FileLine file={file} onDiscard={onDiscard} onDeploy={onDeploy} />
           <div className="relative min-h-0 flex-1" role="group" aria-label={path}>
             {content === undefined ? (
               <div className="p-4">
@@ -427,20 +440,21 @@ export function ComposeFileView({
  */
 function FileLine({
   file,
-  confirm,
+  onDiscard,
   onDeploy,
 }: {
   file: ComposeFileState
-  confirm: ConfirmFn
+  onDiscard: () => void
   onDeploy?: () => void
 }) {
-  const line = "flex min-h-9 shrink-0 items-center gap-2 border-b border-hairline px-3 text-hint"
+  const line =
+    "flex min-h-9 shrink-0 items-center gap-2 border-b border-hairline px-3 text-hint pointer-coarse:min-h-11"
   if (file.conflict) {
     return (
       <div role="alert" className={cn(line, "bg-wash-warning")}>
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 flex-1 py-1">
           <span className="font-medium text-warning">Changed on disk.</span>{" "}
-          <span className="text-muted-foreground">Your draft is kept.</span>
+          <span className="text-muted-foreground @max-md/tool:sr-only">Your draft is kept.</span>
         </span>
         <Button
           size="xs"
@@ -450,19 +464,7 @@ function FileLine({
         >
           Review current file
         </Button>
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={file.working}
-          onClick={() =>
-            confirm({
-              title: "Discard your draft",
-              description: <p>The compose file is read from disk again.</p>,
-              confirmLabel: "Discard",
-              action: async () => file.refresh(true),
-            })
-          }
-        >
+        <Button size="xs" variant="ghost" disabled={file.working} onClick={onDiscard}>
           Discard
         </Button>
       </div>
@@ -473,42 +475,51 @@ function FileLine({
     const bad = errorLine(validation.error)
     return (
       <div role="alert" className={cn(line, "bg-wash-danger")}>
-        <span
-          className="min-w-0 flex-1 truncate font-mono text-destructive"
-          title={validation.error}
+        <Explain
+          face="term"
+          side="bottom"
+          label="Validation error"
+          tip={validation.error}
+          contentClassName="max-h-64 overflow-y-auto font-mono whitespace-pre-wrap wrap-anywhere"
+          className="min-w-0 flex-1 truncate text-left font-mono text-destructive"
         >
-          {validation.error}
-        </span>
+          {validation.error ?? "Compose rejects this file"}
+        </Explain>
         {bad && (
           <Button size="xs" variant="outline" onClick={() => file.jump(bad)}>
             Line {bad}
           </Button>
         )}
         {file.canWrite && file.dirty && (
-          <Button size="xs" variant="ghost" onClick={() => void file.save(true)}>
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={file.working}
+            onClick={() => void file.save(true)}
+          >
             Save anyway
           </Button>
         )}
       </div>
     )
   }
-  if (file.draft?.from && file.dirty) {
+  if (file.draft?.from && file.dirty && !validation) {
     return (
       <div className={line}>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
           The file from <span className="text-foreground">{file.draft.from}</span> · not saved
         </span>
-        <Button size="xs" variant="ghost" onClick={() => file.setDraft(null)}>
-          Back to the file on disk
+        <Button size="xs" variant="ghost" disabled={file.working} onClick={onDiscard}>
+          Discard
         </Button>
       </div>
     )
   }
-  // The strip's status says this from `sm`; on a phone the strip has no room
+  // The strip's status says this beside the outline; on a phone it has no room
   // for it, so Validate's answer is this line there, and read out everywhere.
   if (validation?.valid && !file.saved) {
     return (
-      <div role="status" className={cn(line, "sm:sr-only")}>
+      <div role="status" className={cn(line, "@split/tool:sr-only")}>
         <span className="min-w-0 flex-1 truncate">
           <span className="font-medium text-success">Valid.</span>{" "}
           <span className="text-muted-foreground">
@@ -552,7 +563,8 @@ function Outline({
   onJump: (line: number) => void
 }) {
   const row =
-    "flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+    "flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11"
+  if (!outline.length) return <EmptyNote dense>No sections in this file.</EmptyNote>
   return (
     <nav aria-label="Outline" className="min-h-0 flex-1 overflow-y-auto p-1.5">
       {outline.map((section) => (
@@ -560,6 +572,8 @@ function Outline({
           <button
             type="button"
             onClick={() => onJump(section.line)}
+            aria-current={(at.section === section.key && !at.child) || undefined}
+            title={section.key}
             className={cn(
               row,
               "font-mono text-hint text-muted-foreground",
@@ -580,6 +594,7 @@ function Outline({
                     <button
                       type="button"
                       onClick={() => onJump(child.line)}
+                      title={child.key}
                       aria-current={here || undefined}
                       className={cn(row, "pl-4", here && "bg-accent")}
                     >

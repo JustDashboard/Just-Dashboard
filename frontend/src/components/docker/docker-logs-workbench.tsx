@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Lightning, Terminal } from "@/components/icons"
 import { get } from "@/lib/api"
 import { clock, dayAt, minuteSpan, plural } from "@/lib/format"
@@ -103,6 +103,7 @@ export function DockerLogsWorkbench({
   // "Output around this" to keep where the page says it may.
   const [picked] = useSessionState(`${storageKey}.source`, "")
   const phone = useBelow("md")
+  const output = useRef<HTMLDivElement>(null)
 
   const window = useMemo<LogWindow | undefined>(() => {
     const at = around ? Date.parse(around.at) : NaN
@@ -178,47 +179,65 @@ export function DockerLogsWorkbench({
         />
       )}
 
-      <TabsContent value={shown} className="flex min-h-0 flex-col">
-        {shown === "output" ? (
-          <ServiceLogs
-            sources={sources}
-            source={around && aroundHanded ? around.source : null}
-            onSourceChange={() => setAroundHanded(false)}
-            // Kept for the tab: another view and back is not a reason to
-            // lose the question on screen.
-            storageKey={storageKey}
-            modes={["live", "search"]}
-            window={window}
-            onLeaveWindow={() => setAround(undefined)}
-            pickerLabel="Source"
-            // The header above already says what this is and how; the row
-            // says only the moment History was opened on.
-            facts={
-              window ? (
-                <span className="numeric min-w-0 truncate text-hint text-muted-foreground max-sm:hidden">
-                  {window.label} · {minuteSpan(window.since, window.until)}
-                </span>
-              ) : (
-                <></>
-              )
-            }
-            flush
-            className="min-h-0 flex-1"
-          />
-        ) : (
-          <ContainerEvents
-            {...("container" in scope
-              ? { containerId: scope.container, healthcheck: scope.healthcheck }
-              : { stack: scope.stack, productOf: scope.productOf })}
-            product={"container" in scope ? scope.product : undefined}
-            onOutput={(event) => {
-              const source = sourceAround(event, picked)
-              setAround({ at: event.time, source })
-              setAroundHanded(true)
-              setShown("output")
-            }}
-          />
-        )}
+      {/* The phone bar is navigation. Its panels name themselves since the
+          desktop tab triggers Radix points to are absent. */}
+      <TabsContent
+        ref={output}
+        value="output"
+        className="flex min-h-0 flex-col focus-ring-inset"
+        {...(phone && {
+          role: "region",
+          "aria-label": "Output",
+          "aria-labelledby": undefined,
+          tabIndex: -1,
+        })}
+      >
+        <ServiceLogs
+          sources={sources}
+          source={around && aroundHanded ? around.source : null}
+          onSourceChange={() => setAroundHanded(false)}
+          // Kept for the tab: another view and back is not a reason to
+          // lose the question on screen.
+          storageKey={storageKey}
+          modes={["live", "search"]}
+          window={window}
+          onLeaveWindow={() => setAround(undefined)}
+          pickerLabel="Source"
+          // The header above already says what this is and how; the row
+          // says only the moment History was opened on.
+          facts={
+            window ? (
+              <span className="numeric min-w-0 truncate text-hint text-muted-foreground max-sm:hidden">
+                {window.label} · {minuteSpan(window.since, window.until)}
+              </span>
+            ) : (
+              <></>
+            )
+          }
+          flush
+          className="min-h-0 flex-1"
+        />
+      </TabsContent>
+      <TabsContent
+        value="events"
+        className="flex min-h-0 flex-col"
+        {...(phone && { role: undefined, "aria-labelledby": undefined, tabIndex: undefined })}
+      >
+        <ContainerEvents
+          {...("container" in scope
+            ? { containerId: scope.container, healthcheck: scope.healthcheck }
+            : { stack: scope.stack, productOf: scope.productOf })}
+          product={"container" in scope ? scope.product : undefined}
+          onOutput={(event) => {
+            const source = sourceAround(event, picked)
+            setAround({ at: event.time, source })
+            setAroundHanded(true)
+            setShown("output")
+            // The exit button disappears. Wait for Radix to unhide Output
+            // before moving focus there, and leave normal tab switches alone.
+            requestAnimationFrame(() => output.current?.focus({ preventScroll: true }))
+          }}
+        />
       </TabsContent>
 
       <PaneBar label="Log view" until="md" stops={stops} active={shown} onPick={choose} />

@@ -566,16 +566,20 @@ export function ServiceLogs(props: ServiceLogsProps) {
         </SelectTrigger>
         <SelectContent>
           {sources.map((s) => (
-            <SelectItem key={s.id} value={s.id}>
+            <SelectItem
+              key={s.id}
+              value={s.id}
+              className={s.errors ? "[&_[data-slot=select-item-text]]:flex-1" : undefined}
+              aria-description={s.errors ? "In the last hour" : undefined}
+            >
               <SourceName source={s} />
               {s.errors ? (
                 <span
                   title={`${s.errors.toLocaleString()} ${s.errors === 1 ? "error" : "errors"} in the last hour`}
-                  className="numeric ml-auto text-hint font-medium text-destructive"
+                  className="numeric ml-auto shrink-0 text-hint font-medium text-destructive"
                 >
                   <span className="sr-only">, </span>
-                  {s.errors.toLocaleString()}
-                  <span className="sr-only"> {s.errors === 1 ? "error" : "errors"}</span>
+                  {s.errors.toLocaleString()} {s.errors === 1 ? "error" : "errors"}
                 </span>
               ) : null}
             </SelectItem>

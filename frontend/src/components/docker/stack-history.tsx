@@ -28,11 +28,13 @@ import { Pane, PaneHeader } from "@/components/panel"
 import { PaneBack, PaneBar, paneShown } from "@/components/phone-panes"
 import { ResizeHandle } from "@/components/resize-handle"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
 import { StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { VerbMenu } from "@/components/verbs"
 import { ComposeDiff, ServiceLabel } from "@/components/docker/stack-diff"
+import type { ComposeFileState } from "@/components/docker/stack-compose"
 import { DiffCount } from "@/components/diff-count"
 import { doneWord, lineDiff, sameFile, shortDigest } from "@/components/docker/stack-views"
 
@@ -49,21 +51,7 @@ const MARK: Record<string, { icon: React.ComponentType<{ className?: string }>; 
 
 const markOf = (action?: string) => MARK[action ?? "up"] ?? MARK.up
 
-/** The deployments this dashboard recorded, newest first: one read the tab shares. */
-export function useStackHistory(stack: string, epoch: number) {
-  return usePoll<StackDeployment[]>(
-    (signal) =>
-      get<StackDeployment[]>(
-        `/docker/stacks/${encodeURIComponent(stack)}/deployments`,
-        undefined,
-        signal,
-      ),
-    60_000,
-    [stack, epoch],
-  )
-}
-
-export type StackHistoryState = ReturnType<typeof useStackHistory>
+type CurrentFile = Pick<ComposeFileState, "stack" | "disk" | "loadError" | "retry">
 
 type Stop = "list" | "record"
 const SIDE = { base: 320, min: 240, max: 480 }
@@ -87,15 +75,15 @@ const SIDE = { base: 320, min: 240, max: 480 }
  */
 export function StackHistoryView({
   stack,
-  history,
-  current,
+  epoch,
+  file,
   productOf,
   onRestore,
 }: {
   stack: string
-  history: StackHistoryState
-  /** The compose file on disk now, which each record is read against. */
-  current?: string
+  epoch: number
+  /** A comparison needs both the record and a successful read of the current file. */
+  file: CurrentFile
   productOf: (service: string) => string | undefined
   /** Puts a record's file in the File view, unsaved; absent where the reader may not write it. */
   onRestore?: (content: string, from: string) => void
@@ -105,13 +93,22 @@ export function StackHistoryView({
   const [shown, setShown] = useState<Stop>("list")
   const [width, setWidth, resetWidth] = usePanelSize("docker.stack.history.rail", SIDE.base)
   const side = Math.min(Math.max(width, SIDE.min), SIDE.max)
-  const { data, error, loading, refresh } = history
+  const { data, error, loading, refresh } = usePoll<StackDeployment[]>(
+    (signal) =>
+      get<StackDeployment[]>(
+        `/docker/stacks/${encodeURIComponent(stack)}/deployments`,
+        undefined,
+        signal,
+      ),
+    60_000,
+    [stack, epoch],
+  )
   const records = useMemo(() => data ?? [], [data])
 
   if (error && !data)
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-        <ErrorState error={error} onRetry={refresh} />
+        <ErrorState what="deployment history" error={error} onRetry={refresh} />
       </div>
     )
   if (data && records.length === 0) {
@@ -120,7 +117,7 @@ export function StackHistoryView({
         <EmptyState
           icon={ClockRewind}
           title="No deployments recorded"
-          description="The dashboard records the stack each time it changes it from here."
+          description="Deployments run from this dashboard appear here."
         />
       </div>
     )
@@ -134,15 +131,16 @@ export function StackHistoryView({
 
   return (
     <>
+      <Stale form="strip" subject="deployment history" error={error} onRetry={refresh} />
       <div className="flex min-h-0 flex-1">
         <Pane
           flush
           aria-label="Deployments"
           className={cn(
-            "relative shrink-0 max-lg:flex-1 lg:border-r lg:border-hairline",
-            paneShown(shown === "list"),
+            "relative shrink-0 @max-split/tool:flex-1 @split/tool:w-[min(var(--rail),45cqw)] @split/tool:border-r @split/tool:border-hairline",
+            paneShown(shown === "list", "tool"),
           )}
-          style={{ width: shown === "list" ? undefined : side }}
+          style={{ "--rail": `${side}px` } as React.CSSProperties}
         >
           {loading && !data ? (
             <div className="p-2">
@@ -159,16 +157,16 @@ export function StackHistoryView({
             max={SIDE.max}
             onChange={(px, commit) => setWidth(Math.min(Math.max(px, SIDE.min), SIDE.max), commit)}
             onReset={resetWidth}
-            className="absolute inset-y-0 -right-1 z-sticky"
+            className="absolute inset-y-0 -right-1 z-sticky lg:hidden @split/tool:block"
           />
         </Pane>
-        <Pane flush className={cn("min-w-0 flex-1", paneShown(shown === "record"))}>
+        <Pane flush className={cn("min-w-0 flex-1", paneShown(shown === "record", "tool"))}>
           {selected ? (
             <Detail
               key={selected.id}
               stack={stack}
               record={selected}
-              current={current}
+              file={file}
               now={now}
               productOf={productOf}
               onRestore={onRestore}
@@ -182,6 +180,7 @@ export function StackHistoryView({
         </Pane>
       </div>
       <PaneBar
+        until="tool"
         label="History"
         stops={[
           { key: "list", label: "Deployments", icon: <ClockRewind /> },
@@ -273,7 +272,7 @@ function Rail({
 function Detail({
   stack,
   record,
-  current,
+  file,
   now,
   productOf,
   onRestore,
@@ -281,8 +280,7 @@ function Detail({
 }: {
   stack: string
   record: StackDeployment
-  /** The compose file on disk now. */
-  current?: string
+  file: CurrentFile
   now: number
   productOf: (service: string) => string | undefined
   onRestore?: (content: string, from: string) => void
@@ -299,6 +297,7 @@ function Detail({
     [stack, record.id],
   )
   const full = detail.data
+  const current = file.disk
   const since = useMemo(
     () => (full?.config && current !== undefined ? lineDiff(full.config, current) : undefined),
     [full, current],
@@ -310,7 +309,7 @@ function Detail({
   return (
     <>
       <PaneHeader className="min-h-11 gap-2 px-3">
-        <PaneBack label="Back to the deployments" onClick={onBack} />
+        <PaneBack until="tool" label="Back to the deployments" onClick={onBack} />
         <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
           {doneWord(record.action)} {when}
         </h2>
@@ -339,7 +338,7 @@ function Detail({
       </PaneHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" aria-label="The deployment" role="region">
         <div className="flex min-w-0 flex-col gap-6 px-4 py-4 md:px-5">
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-hint text-muted-foreground">
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-hint wrap-anywhere text-muted-foreground">
             <span className="numeric">
               {calendarDate(record.createdAt)} {clockMinute(record.createdAt)}
             </span>
@@ -364,7 +363,7 @@ function Detail({
               <span className="text-faint">·</span>
               <span className="font-mono">file {record.configHash.slice(0, 7)}</span>
             </span>
-            {full && (
+            {full && full.restorable !== undefined && (
               <span className="flex items-center gap-1.5">
                 <span className="text-faint">·</span>
                 {full.restorable ? (
@@ -376,14 +375,18 @@ function Detail({
                   >
                     {full.missing?.length === 1
                       ? `${full.missing[0].split(" ")[0]} is no longer on this server`
-                      : `${full.missing?.length} images are no longer on this server`}
+                      : full.missing?.length
+                        ? `${full.missing.length} images are no longer on this server`
+                        : "Some images are unavailable"}
                   </span>
                 )}
               </span>
             )}
           </p>
 
-          {detail.error && <ErrorState error={detail.error} onRetry={detail.refresh} />}
+          {detail.error && (
+            <ErrorState what="the deployment" error={detail.error} onRetry={detail.refresh} />
+          )}
           {!full && !detail.error && <LoadingRows rows={3} />}
           {full && (
             <>
@@ -398,6 +401,14 @@ function Detail({
                   <EmptyNote className="px-0 py-1 text-left">
                     Recorded from outside the paths this dashboard reads.
                   </EmptyNote>
+                ) : !config || !file.stack.configPath ? (
+                  <EmptyNote dense className="px-0 text-left">
+                    {!config
+                      ? "This deployment has no recorded file."
+                      : "No compose file on disk to compare."}
+                  </EmptyNote>
+                ) : file.loadError ? (
+                  <ErrorState what="the compose file" error={file.loadError} onRetry={file.retry} />
                 ) : !since ? (
                   <LoadingRows rows={2} />
                 ) : since.length === 0 || sameFile(full.config, current) ? (
@@ -422,7 +433,7 @@ function Detail({
                           <ServiceLabel
                             name={service}
                             product={productOf(service)}
-                            className="w-36 shrink-0"
+                            className="w-1/3 max-w-36 shrink-0"
                           />
                           <span
                             className="min-w-0 flex-1 truncate font-mono text-hint"

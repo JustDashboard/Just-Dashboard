@@ -20,8 +20,8 @@ import { showcaseFleet } from "./deploy-fixture"
  * never created, in a checkout with uncommitted changes.
  *
  * The Overview's tests read the services, the readings, the ways in and
- * Recent; the views after it have their own. The services need 1024px of
- * content width for a table, after both navigation columns have taken their space.
+ * Recent; the views after it have their own. At 768px of content width
+ * the services are a table. Bindings join the row when it has 1024px.
  */
 
 test("opens on the stack's identity line and says what is failing", async ({ page }) => {
@@ -111,6 +111,35 @@ test("the stack's share of the server is said in words, not drawn as a band", as
   await expect(page.locator("[data-slot=bar-reading]")).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+})
+
+test("memory arrives before CPU warms up and the readings recover after a disconnect", async ({
+  page,
+}) => {
+  await mockStackDetail(page)
+  let close: (() => Promise<void>) | undefined
+  let resume!: () => void
+  const held = new Promise<void>((resolve) => (resume = resolve))
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, async (socket) => {
+    const first = !close
+    if (first) close = () => socket.close()
+    else await held
+    socket.send(JSON.stringify({ type: "containers", data: CONTAINERS }))
+    const frame = statsFrame(0).map((stat) => ({ ...stat, cpuReady: !first }))
+    socket.send(JSON.stringify({ type: "stats", data: frame }))
+  })
+  await page.goto("/docker/stacks/shop")
+  const readings = page.getByTestId("stack-readings")
+  await expect(readings).toContainText("% of the server")
+  await expect(readings).toContainText("Waiting for Docker")
+  await expect(readings).not.toContainText("of 4 cores")
+  await close!()
+  await expect(page.getByText("Reconnecting…", { exact: true })).toBeVisible()
+  await expect(readings).not.toContainText("% of the server")
+  resume()
+  await expect(readings).toContainText("of 4 cores")
+  await expect(readings).toContainText("% of the server")
+  await expect(page.getByText("Reconnecting…", { exact: true })).toHaveCount(0)
 })
 
 test("how the stack is reached is two tables, not a picture", async ({ page }) => {
@@ -312,9 +341,10 @@ test("the Overview reads top down: the services, the readings, the ways in, then
   expect([...order].sort((a, b) => a - b)).toEqual(order)
 
   // The verdict narrows the table and brings it to the reader.
+  await page.getByRole("region", { name: "Recent" }).scrollIntoViewIfNeeded()
   await page.getByRole("button", { name: "1 service failing" }).click()
   await expect(table.locator("tr[data-workspace-item]")).toHaveCount(1)
-  await expect(table).toBeInViewport()
+  await expect(table).toBeInViewport({ ratio: 0.99 })
 })
 
 test("a service's compose verbs run for that service", async ({ page }) => {
@@ -455,11 +485,28 @@ test("service names fit as the list becomes a table beside the view menu", async
 
   const services = page.getByRole("region", { name: "Services" })
   for (const [width, tag] of [
-    [1440, "li"],
+    [820, "li"],
+    [1280, "tr"],
+    [1366, "tr"],
+    [1440, "tr"],
     [1680, "tr"],
   ] as const) {
     await page.setViewportSize({ width, height: 900 })
     await expect(services.locator(`${tag}[data-workspace-item]`)).toHaveCount(6)
+    if (tag === "tr") {
+      await expect(page.getByTestId("stack-readings")).toBeInViewport({ ratio: 0.99 })
+      const db = services.locator("tr[data-workspace-item='db']")
+      await expect(db.getByText("/ 512 MB")).toBeVisible()
+      const cpu = db.getByText(/^[0-9.]+%$/)
+      const mem = db.locator("td").nth(3)
+      const space = await mem.evaluate((cell) => {
+        const right = cell.previousElementSibling!.getBoundingClientRect().right
+        const left = cell.firstElementChild!.lastElementChild!.getBoundingClientRect().left
+        return left - right
+      })
+      await expect(cpu).toBeVisible()
+      expect(space).toBeGreaterThanOrEqual(4)
+    }
     for (const name of ["api", "cache", "db", "web", "worker"]) {
       const button = services
         .locator(`${tag}[data-workspace-item='${name}']`)
@@ -770,8 +817,8 @@ test("a stack whose compose file does not parse says so, and opens the file", as
   })
   await page.goto("/docker/stacks/shop")
   const empty = page.locator("[data-slot=empty-state]")
-  await expect(empty.getByText("The compose file does not parse.")).toBeVisible()
-  await empty.getByRole("button", { name: "Open" }).click()
+  await expect(page.getByText("The compose file does not parse", { exact: true })).toHaveCount(1)
+  await empty.getByRole("button", { name: "Open Compose" }).click()
   await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Compose")
   // Compose's own words are the page's one notice over the views.
   await expect(page.getByText("services.web.ports must be a list")).toBeVisible()
@@ -789,8 +836,8 @@ test("a filter that leaves nothing says so, and lets go", async ({ page }) => {
   await page.setViewportSize({ width: 1680, height: 1000 })
   await page.goto("/docker/stacks/shop")
   const services = page.getByRole("region", { name: "Services" })
-  await expect(services.getByText("None is in that state.")).toBeVisible()
-  await services.getByRole("button", { name: "Show services in every state" }).click()
+  await expect(services.getByText("No services match this filter.")).toBeVisible()
+  await services.getByRole("button", { name: "Show all", exact: true }).click()
   await expect(services.locator("tr[data-workspace-item]")).toHaveCount(6)
 })
 
@@ -926,6 +973,12 @@ test("a path the disk never answers for holds what compose reads only so long", 
   await expect(env).not.toContainText(
     /Compose (cannot|refuses)|Not on this server|creates it empty/,
   )
+  await expect(env).toContainText("Unknown")
+  // The slow path must not keep a folder that answered from opening.
+  await reads.locator('[data-stack-read="nginx"]').click()
+  await expect(
+    page.locator('[data-file-listing] [data-entry-path="/srv/shop/nginx/default.conf"]'),
+  ).toBeVisible()
 })
 
 test("the compose file opens in the Compose view, not the plain editor", async ({ page }) => {

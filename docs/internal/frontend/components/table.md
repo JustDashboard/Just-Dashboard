@@ -312,6 +312,7 @@ for state, CPU (the last hour beside this second's share), memory (against the l
 85%) and ports, the service taking what is left, and the compose verbs in a `DimActions` column
 (the network column went with the Overview in 0.9.22). The row still opens its container through
 `onActivate` and the name's `RowLink`; what it gave up is the lit edge, because a table of readings
-answers the pointer with the row wash (§16). In a column narrower than `TABLE_WIDTH` (64rem: the fixed columns and room
-for a name) the same row is drawn down instead of across with nothing dropped, chosen once by
-`useColumnWidth`, because beside the stacks rail a 1440 window leaves the page about 800 pixels.
+answers the pointer with the row wash (§16). `useColumnWidth` measures what is left after navigation.
+At `TABLE_WIDTH` (48rem) the readings fit across with room for the service name. At 64rem the
+table gains the ports column. The Ports table below always gives each binding in full. Below
+48rem the state and figures run under the name and the row's verbs.
