@@ -145,9 +145,17 @@ test.describe("on a phone", () => {
     const file = page.locator(`[data-entry-path="${VOLUME}/config"]`)
     const download = file.getByRole("link", { name: "Download" })
     await expect(download).toBeInViewport({ ratio: 1 })
-    expect(await download.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(
-      370,
-    )
+    const downloadRight = await download.evaluate((el) => el.getBoundingClientRect().right)
+    expect(downloadRight).toBeLessThanOrEqual(370)
+
+    // The parent row spans even the hidden columns. The visible columns
+    // must still fill the table after stepping into a folder.
+    await page.getByRole("button", { name: "nodes", exact: true }).dblclick()
+    const nested = page.locator(`[data-entry-path="${VOLUME}/nodes/package.json"]`)
+    const action = nested.getByRole("link", { name: "Download" })
+    await expect(action).toBeInViewport({ ratio: 1 })
+    const end = await action.evaluate((el) => el.getBoundingClientRect().right)
+    expect(end).toBeCloseTo(downloadRight, 0)
   })
 
   test("the full source name is available without covering Live", async ({ page }) => {

@@ -278,11 +278,7 @@ export function FileManagerListing(props: ListingProps) {
                         }
                       />
                     </TableHead>
-                    <SortHead
-                      label="Name"
-                      {...sortBy("name")}
-                      className="@max-xl:px-2 @xl:w-full"
-                    />
+                    <SortHead label="Name" {...sortBy("name")} className="w-full @max-xl:px-2" />
                     <SortHead
                       label="Size"
                       {...sortBy("size")}
