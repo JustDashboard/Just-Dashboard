@@ -21,6 +21,7 @@ import { Page, PageContext } from "@/components/page"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tag } from "@/components/tag"
@@ -255,6 +256,22 @@ function NetworkBody({
         ) : failed ? null : (
           <NetworkHeadWaiting address={address} />
         )}
+        {network &&
+          (inspect.error && !detail ? (
+            <div role="status" className="flex items-center justify-between gap-2">
+              <Status verdict="warning" label="Network details unavailable" />
+              <Button size="xs" variant="ghost" onClick={changed}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <Stale
+              form="strip"
+              subject={inspect.error ? "network details" : "network membership"}
+              error={inspect.error ?? list.error}
+              onRetry={changed}
+            />
+          ))}
       </div>
 
       {failed ? (
@@ -308,6 +325,7 @@ function NetworkBody({
                 network={network}
                 detail={detail}
                 members={members}
+                inspectFailed={Boolean(inspect.error)}
                 traffic={live.traffic}
                 containers={live.byId}
                 canDetach={canDetach}
@@ -324,7 +342,8 @@ function NetworkBody({
               <NetworkConfigurationTab
                 network={network}
                 detail={detail}
-                initialView={asked === "inspect" ? "inspect" : "settings"}
+                view={asked === "inspect" ? "inspect" : "settings"}
+                onViewChange={(view) => setTab(view === "inspect" ? "inspect" : "configuration")}
               />
             )}
           </TabsContent>

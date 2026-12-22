@@ -60,6 +60,9 @@ test("Settings says only what is not Docker's default, in words", async ({ page 
   await openConfiguration(page, "old-staging")
   await expect(section(page, "Addresses").getByText("172.23.0.0/16")).toBeVisible()
   await expect(section(page, "Addresses").getByText("172.23.0.1")).toBeVisible()
+  await expect(section(page, "Addresses").getByRole("button", { name: "Copy Subnet" })).toHaveCount(
+    1,
+  )
   const options = section(page, "Driver options")
   await expect(options.locator("dt")).toHaveText([
     "Device",
@@ -141,6 +144,7 @@ test("Inspect is the document by section, filtered, masked until Reveal", async 
   await expect(settings(page)).not.toContainText("s3cret-netlabel")
 
   await pane(page).getByRole("radio", { name: "Inspect" }).click()
+  await expect(page).toHaveURL(/\?tab=inspect$/)
   await expect(pane(page).getByRole("combobox", { name: "Section" })).toBeVisible()
   await page.getByRole("button", { name: "Focus", exact: true }).click()
   const rail = pane(page).getByRole("navigation", { name: "Sections of the inspect document" })
@@ -178,6 +182,13 @@ test("Inspect is the document by section, filtered, masked until Reveal", async 
   await reveal.click()
   await expect(pane(page)).toContainText("s3cret-netlabel")
   await pane(page).getByRole("button", { name: "Hide" }).click()
+  await expect(pane(page)).not.toContainText("s3cret-netlabel")
+
+  await reveal.click()
+  await pane(page).getByRole("radio", { name: "Settings" }).click()
+  await expect(page).toHaveURL(/\?tab=configuration$/)
+  await expect(settings(page)).toBeVisible()
+  await expect(reveal).toHaveText("Reveal 2")
   await expect(pane(page)).not.toContainText("s3cret-netlabel")
 })
 
@@ -221,13 +232,16 @@ test("a reader below admin sees the server's mask and no Reveal or Edit", async 
 
 test("on a phone it is one pane and nothing scrolls sideways", async ({ page }) => {
   await mockNetworkPage(page, {
-    stackConfig: { shop: { path: "/srv/shop/docker-compose.yml", content: SHOP_COMPOSE } },
+    stackConfig: { shop: { path: `/srv/shop/${"long".repeat(20)}.yml`, content: SHOP_COMPOSE } },
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await openConfiguration(page, "shop_backend")
   const sideways = () =>
     page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   await expect(section(page, "Compose")).toBeVisible()
+  expect(
+    await settings(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1)
   expect(await sideways()).toBeLessThanOrEqual(0)
 
   await pane(page).getByRole("radio", { name: "Inspect" }).click()

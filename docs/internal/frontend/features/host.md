@@ -541,7 +541,8 @@ would refuse, as is the reason the dashboard's own network or a swarm network wi
 takes no container. Removing goes back to the list.
 
 The address keeps the selected view in `?tab=`, remembered between networks. Overview has
-no parameter and `?tab=inspect` opens Configuration on Inspect. Overview, Members and
+no parameter. Selecting Settings writes `?tab=configuration` and Inspect writes `?tab=inspect`,
+so a copied link reopens the same view. Switching between them masks credentials again. Overview, Members and
 Configuration share the same panel position. Members and Configuration fill the remaining height.
 
 - **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
@@ -549,7 +550,9 @@ Configuration share the same panel position. Members and Configuration fill the 
   something to say (0.9.22; the wiring picture and the four glyph-marked reading lines went with the
   operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
   and out on it now, each a reading line led by its key dot and its word (no glyph mark) with its
-  last two minutes at the end (`StatTile`s until 14 Dec 2026, #724; Live / Connecting… in the head),
+  peak and trend over the last two minutes. A failed first read offers a retry. Missing samples
+  show Unavailable, and a failed refresh or stale sample keeps the readings with Not updating.
+  The header shows the connection state
   and the subnet's addresses as a count at the head's far end beside Live (*12 of 253 addresses
   taken*, amber with its mark once four-fifths are), only where the count is worth reading — a /24
   or smaller, or four-fifths taken; a compose default's /16 leaves it to Configuration. It was a
@@ -566,7 +569,8 @@ Configuration share the same panel position. Members and Configuration fill the 
   are a row each, every row where its newest event is so the times read down in order, and **this
   dashboard** where the audit log matches the attach, detach, create or
   removal pressed here; nothing recorded is one note with where the record starts, a failed read is
-  an error with Try again, and a stream the dashboard is not following says so rather than
+  an error with Try again, a failed refresh keeps the events with a retry, and a stream
+  the dashboard is not following says so rather than
   "nothing has happened". **Where
   it leads**: the way out in one line where it is not a bridge's NAT through this server (no way out
   for an internal network, straight onto the macvlan or ipvlan's card with a link to it on
@@ -578,11 +582,12 @@ Configuration share the same panel position. Members and Configuration fill the 
   (name, address, any name it answers to, its other networks), the count only where it says more than
   the count beside Members ("1 stopped", "1 unread", "2 of 4" while filtered), and
   "n on other nodes" for a swarm overlay's tasks elsewhere (the list behind the words); Attach is the
-  head's, so the strip does not repeat it. Then the members as a table that
+  head's, so the strip does not repeat it. With no matches, Clear filter restores the list and
+  returns focus to the search field. Then the members as a table that
   is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
-  one line a row, 48px in every state — stopped, unread, its names still on their way). From `lg` the
+  one line a row, 48px in every state — stopped, unread, its names still on their way). With at least 696px in the pane the
   columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
-  ingress** only where true), Address (IPv4 in mono, the IPv6 in its title), Answers to (Docker 25's
+  ingress** only where true), Address (open the address for the full IPv6 and IPv4 values), Answers to (Docker 25's
   `dnsNames` without the short id, else the aliases; the first beyond its own name as a tag and a
   `+n` listing them all, nothing where its own name is the only one;
   **unread** where its inspect failed; not drawn on the default bridge, host or none, which resolve no
@@ -591,7 +596,7 @@ Configuration share the same panel position. Members and Configuration fill the 
   itself is 64rem wide: the columns follow the pane, not the window) and Detach, quiet until the row is
   hovered or focused. A press on a row opens its container in the same tab. Detach reads what it
   disturbs first; the dashboard's own containers and the shared ingress show a focusable lock with the
-  reason where the verb would be (the server refuses both with 409 too). Below `lg` a row is two
+  reason where the verb would be (the server refuses both with 409 too). In a narrower pane a row is two
   lines, 64px: name and state, then address and names, nothing sideways. Members unread and the
   members' details unread are one warning line each under the strip, the reason behind the mark
   beside it. Nothing attached is an empty state with Attach, with no box round it (the sheet is the
@@ -603,12 +608,13 @@ Configuration share the same panel position. Members and Configuration fill the 
   driver's options; a value the server already withheld is not counted), and **Edit** at its end
   for an administrator on a network a compose project made, which opens the stack's compose file
   (`/docker/stacks/<project>?tab=compose`, same tab). Docker has no network update, so there is no
-  other Edit. *Settings* (logic in `network-settings.ts`, unit-tested) reads the document as a
+  other Edit. Failed refreshes keep the last configuration visible with Try again.
+  *Settings* (logic in `network-settings.ts`, unit-tested) reads the document as a
   settings page centred within the panel, saying only what is not Docker's own
   answer: a compose network's block from the file's top-level `networks:` at the file's line
   numbers, masked (`networkExcerpt`, found by its compose key or by a `name:` inside a block;
   compose's implicit `default`, not in the file, has none); **Addresses**, each pool by family
-  (subnet, gateway, range, reserved addresses), the IPAM driver and its options when not Docker's,
+  (subnet, gateway, range, reserved addresses, with copy controls), the IPAM driver and its options when not Docker's,
   IPv6 when on without a pool to say so, IPv4 when off; **Behaviour**, the driver when not a bridge,
   no internet, the scope when not local, attachable and ingress on a swarm, config-only and
   config-from; **Driver options** in words where known (a device that is not `docker0` or
@@ -624,7 +630,9 @@ On a phone the header and view picker sit above one pane. Inspect has its own se
 The list is read every ten seconds, for who is on the network now and where it stands; the inspect
 once, and again when the list says its members changed (it inspects every member for its names,
 eight at a time). So the page draws from the list before the inspect lands, and when the inspect
-fails. It has its shape while both are on their way (the identity line with the name from the
+fails. An unavailable first inspect gives a retry above the views and marks missing names
+unread. A failed refresh keeps the last reading with **Not updating** and **Try again**.
+It has its shape while both are on their way (the identity line with the name from the
 address, the three views, the Overview's Traffic and Recent waiting, a workbench's strip and rows); a
 name that is no network is an empty state with the way back; a network removed while its page is
 open goes back to the list.

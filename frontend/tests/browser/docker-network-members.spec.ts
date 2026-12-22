@@ -15,7 +15,7 @@ import { NETWORKS } from "./docker-networks-fixture"
 /**
  * A network's Members view: the members as a table that is the pane (D7,
  * drawn as the Containers list is), a strip with a filter and the count where
- * it says something over it, and below `lg` two-line rows. Against
+ * it says something over it, and two-line rows in narrow panes. Against
  * `docker-network-page-fixture`'s host: the shop's database network
  * (`shop_backend`, four members, one also on `shop_default`), monitoring with
  * Alertmanager stopped, the default bridge and a network nothing is on.
@@ -168,10 +168,14 @@ test("the filter finds a member by name, address, a name it answers to or anothe
   await expect(rows(page)).toHaveText([/shop-redis-1/])
   await filter.fill("shop_default")
   await expect(rows(page)).toHaveCount(2)
-  await filter.fill("nothing-by-this-name")
+  await filter.fill("x".repeat(300))
   await expect(rows(page)).toHaveCount(0)
   await expect(pane(page).getByText("Nothing matches")).toBeVisible()
-  await filter.fill("")
+  const scroller = pane(page).locator("[data-slot=member-scroller]")
+  expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await pane(page).getByRole("button", { name: "Clear filter", exact: true }).click()
+  await expect(filter).toBeFocused()
+  await expect(filter).toHaveValue("")
   await expect(rows(page)).toHaveCount(4)
   await expect(count).toHaveCount(0)
 })
@@ -353,6 +357,24 @@ test("a swarm overlay says how many of its tasks run on other nodes", async ({ p
   await expect(rows(page)).toHaveCount(3)
   await term.getByText("2 on other nodes").hover()
   await expect(page.getByRole("tooltip")).toContainText("web.3.p9q 10.0.1.5 on 192.0.2.12")
+})
+
+test("a touch reader can open both addresses without leaving the network", async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  const ipv6 = "2001:db8:1111:2222:3333:4444:5555:6666"
+  const network = inspectWith("shop_backend", (member) =>
+    member.name === "shop-db-1" ? { ipv6: ipv6 + "/64" } : undefined,
+  )
+  await mockNetworkPage(page, { inspect: { shop_backend: network } })
+  await page.goto("/docker/networks/shop_backend?tab=members")
+  await row(page, "shop-db-1").getByRole("button", { name: "172.19.0.2" }).tap()
+  const addresses = page.getByRole("dialog", { name: "Addresses for shop-db-1" })
+  await expect(addresses).toContainText(ipv6)
+  await expect(addresses).toContainText("172.19.0.2")
+  await page.keyboard.press("Escape")
+  await expect(addresses).toBeHidden()
+  await expect(page).toHaveURL(/shop_backend\?tab=members$/)
+  await page.close()
 })
 
 test("on a phone it is one pane of two-line rows, the strip at the top, nothing sideways", async ({
