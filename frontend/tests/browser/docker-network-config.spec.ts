@@ -190,6 +190,16 @@ test("Inspect is the document by section, filtered, masked until Reveal", async 
   await expect(settings(page)).toBeVisible()
   await expect(reveal).toHaveText("Reveal 2")
   await expect(pane(page)).not.toContainText("s3cret-netlabel")
+
+  await reveal.click()
+  await expect(settings(page)).toContainText("s3cret-netlabel")
+  await page.evaluate(() => window.history.pushState(null, "", "?tab=inspect"))
+  await expect(filter).toBeVisible()
+  await expect(reveal).toHaveText("Reveal 2")
+  await expect(pane(page)).not.toContainText("s3cret-netlabel")
+  await page.goBack()
+  await expect(settings(page)).toBeVisible()
+  await expect(settings(page)).not.toContainText("s3cret-netlabel")
 })
 
 test("Edit opens the compose file, for an administrator on a compose network only", async ({

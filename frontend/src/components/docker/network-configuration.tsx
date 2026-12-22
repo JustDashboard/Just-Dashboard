@@ -76,7 +76,10 @@ export function NetworkConfigurationTab({
   const project = owner.kind === "compose" ? owner.project : undefined
   const composeName =
     network.owner?.composeNetwork ?? network.labels?.["com.docker.compose.network"]
-  const [revealed, setRevealed] = useState(false)
+  // History navigation can change the view without pressing a segment.
+  const [revealedIn, setRevealedIn] = useState<NetworkConfigurationView>()
+  const revealed = revealedIn === view
+  if (revealedIn && !revealed) setRevealedIn(undefined)
   const [query, setQuery] = useState("")
   const [section, setSection] = useState<string>()
 
@@ -139,11 +142,7 @@ export function NetworkConfigurationTab({
             { value: "settings", label: "Settings" },
             { value: "inspect", label: "Inspect" },
           ]}
-          onChange={(next) => {
-            // Settings and Inspect can expose different credentials.
-            setRevealed(false)
-            onViewChange(next)
-          }}
+          onChange={onViewChange}
         />
         {view === "inspect" && (
           <SearchInput
@@ -165,7 +164,7 @@ export function NetworkConfigurationTab({
                   ? "Hide the values that look like credentials"
                   : `${hidden} ${hidden === 1 ? "value looks" : "values look"} like a credential`
               }
-              onClick={() => setRevealed((on) => !on)}
+              onClick={() => setRevealedIn(revealed ? undefined : view)}
             >
               {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
               {revealed ? "Hide" : `Reveal ${hidden}`}
