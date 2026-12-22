@@ -187,26 +187,35 @@ function usePaletteItems({ recent, currentHref }: PaletteProps) {
   const pages: PaletteItem[] = [
     ...NAV.flatMap((group) =>
       group.items.flatMap((entry) =>
-        pagesUnder(entry, can).map(({ page, trail, aliases, parent }) => ({
-          id: `page:${page.href}`,
-          kind: "page" as const,
-          title: page.title,
-          detail: trail.join(" · ") || group.label,
-          keywords: [group.label, ...trail, ...aliases, page.href],
-          href: page.href,
-          icon: page.icon,
-          product: PAGE_PRODUCTS[page.href],
-          // A hub-only page stays out of the empty list until there is a hub,
-          // and is found by name: the way to connect one from this side.
-          // So does a page that reads nginx on a server known to have none.
-          explicit:
-            isHidden(page.href) ||
-            (Boolean(page.hubLink) && !hub) ||
-            (page.needs === "nginx" && noNginx),
-          neighbours: parent
-            ? { label: parent.title, pages: shown(parent.children ?? [], page.href) }
-            : { label: group.label, pages: shown(group.items, page.href) },
-        })),
+        pagesUnder(entry, can)
+          // Before linking, the only reason to open Hub is to connect this server.
+          .filter(({ page }) => !page.hubLink || hub || can("system.admin"))
+          .map(({ page, trail, aliases, parent }) => ({
+            id: `page:${page.href}`,
+            kind: "page" as const,
+            title: page.title,
+            detail: trail.join(" · ") || group.label,
+            keywords: [
+              group.label,
+              ...trail,
+              ...aliases,
+              page.href,
+              ...(page.hubLink && hub ? ["My sign-in"] : []),
+            ],
+            href: page.href,
+            icon: page.icon,
+            product: PAGE_PRODUCTS[page.href],
+            // A hub-only page stays out of the empty list until there is a hub,
+            // and is found by name: the way to connect one from this side.
+            // So does a page that reads nginx on a server known to have none.
+            explicit:
+              isHidden(page.href) ||
+              (Boolean(page.hubLink) && !hub) ||
+              (page.needs === "nginx" && noNginx),
+            neighbours: parent
+              ? { label: parent.title, pages: shown(parent.children ?? [], page.href) }
+              : { label: group.label, pages: shown(group.items, page.href) },
+          })),
       ),
     ),
     ...PERSONAL_NAV.filter((item) => !item.capability || can(item.capability)).map((page) => ({

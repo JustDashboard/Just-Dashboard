@@ -304,7 +304,10 @@ are dated evidence, not proof of current attachment ownership.
   answer drawn at once, and a `409` or `hub_link_disabled` refusal (`outdated`) followed by a read —
   which takes Connect's form away, so Connect says that refusal in a toast rather than in the form. Because the session is read
   once per load, the page refreshes it (and the provider) whenever the link starts or stops, which
-  is what turns the shell hub-aware without a reload.
+  is what turns the shell hub-aware without a reload. A failed status poll preserves that reader’s
+  last answer. The page marks it *Not updating* and withdraws the live report indicator. The shell
+  uses unknown reachability for the fleet until a fresh read, distinct from a successful read that
+  says the hub is unreachable. **Try again** refreshes both readers.
 - `useSocket` — reconnect with backoff (these sockets ride a tunnel that drops routinely), handlers in a
   ref so a fresh closure does not rebuild the socket. The delay doubles from 1 s to a 15 s ceiling with
   half of each step random (`retryDelay`), and resets only after a connection has stayed open for 10 s:

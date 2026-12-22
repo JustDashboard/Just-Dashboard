@@ -344,9 +344,9 @@ wording is the contract's table, the command kinds' words are `commandWords`); c
 ## `/dashboard/hub`
 
 Dashboard settings → Hub: this server's link to a Just Hub ([protocol](../../backend/hub-link-protocol.md) §8).
-In the rail beside Connect, under the `Hub` rack, only while this server is linked to a hub or while
-you are on the page (`hubLink` in `nav.ts`), so an unlinked rail is what it was; the palette finds
-it by name either way, and the hub's Connect button opens it as `/dashboard/hub?connect=<hub host>`.
+On a linked server every account can reach Hub in the rail’s Connections group or find it in the
+palette by Hub or My sign-in. Before linking, administrators can find it in search, and the hub's
+Connect button opens it as `/dashboard/hub?connect=<hub host>`.
 Connect's page pointed at the hub, in the same reading register: an identity line (the hub's address
 as a link, as text while the link is idle, its name said as the hub's, *Just Hub (<name>)*, the
 scope, how many servers it holds once the hub has answered a report, when and by whom it was
@@ -365,12 +365,13 @@ while the check refuses the address — a look-alike name off this tailnet — C
 and the terminal's command is not offered), the three scope cards with `maintain` chosen when the
 address is typed and none chosen after a `?connect=` link (Connect stays disabled until one is, and
 **What this server will send** appears once it is, with what only a hub is sent after Connect's own items:
-package updates and sign-in counts at every scope, certificate names and fixable image-scan findings from
-`operate` up, `sharedItems(scope, "hub")`, [protocol](../../backend/hub-link-protocol.md) §5.4), **Connect** and `sudo ./scripts/manage.sh hub
+package updates, sign-in counts and opt-in sign-in grants at every scope, certificate names, fixable
+image-scan findings and optional backup partner and app inventories from `operate` up, optional SSH
+usernames and key fingerprints at `maintain`, `sharedItems(scope, "hub")`, [protocol](../../backend/hub-link-protocol.md) §5.4), **Connect** and `sudo ./scripts/manage.sh hub
 connect <url>` beside it, and one line on turning key expiry off with its link to the Tailscale
 admin console; nothing is sent to the hub until Connect is pressed. No sentence stands under the
-field or the cards: what the address has to be, that no scope gives the hub a shell, files or
-accounts, and why key expiry matters are each behind the ⓘ beside what they explain. Connect's own refusal is *Could not connect* with the
+field or the cards. The ⓘ controls explain address requirements, separate permissions for SSH key
+management and Hub sign-in, and key expiry. Connect's own refusal is *Could not connect* with the
 backend's reason as a sentence; a hub that gave it no answer (`502 hub_unreachable`) is said as the
 Activity section says a failed exchange, *Could not reach <host>: the connection was refused.*, with
 Go's words behind *What this server said* (`exchangeFailure`). Waiting: the code inside a
@@ -394,8 +395,10 @@ headed *Just Hub (<name>) says*, its link naming its host). For administrators,
 **Permissions** (`?tab=permissions`) holds the scope, individual permissions and local script
 approvals where allowed. Changing views preserves the draft scope and pending permission updates
 for the current link. The script panel opens only on the authorized Permissions view.
-**Shared data** (`?tab=shared`) shows the last report exactly as sent and the
-automatic-update policy beside this server's key and the pinned hub keys, with the line to compare
+**Shared data** (`?tab=shared`) shows the last report. Sign-in grants name the Dashboard user ID,
+username and chosen Hub user. SSH entries show Linux usernames and public key fingerprints, with
+wrapping so touch readers can inspect them. The view also shows the automatic-update policy beside
+this server's key and the pinned hub keys, with the line to compare
 the hub key's fingerprint with the hub's Settings page and the pinned machine
 (`admin.link.hubMachine`). Disconnect asks first and says the key is kept; afterwards it says
 whether the hub was told (`DELETE /dashboard/hub`'s `hubNotified`): *Disconnected from <host>*, or

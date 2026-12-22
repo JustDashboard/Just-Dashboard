@@ -250,7 +250,8 @@ export type ShellHub = {
   name: string
   /** The hub's address to open, or "" while the link is idle: then nothing links to it. */
   url: string
-  reachable: boolean
+  /** Unknown when Dashboard could not refresh the last report. */
+  reachable: boolean | undefined
   /**
    * Linked, and the first report not sent yet (`firstReportDue`): not reachable, and not trouble
    * either, so nothing says the hub cannot be reached.
@@ -276,6 +277,7 @@ export type ShellHub = {
 export function shellHub(
   session: HubLinkSession | undefined,
   status: HubLinkStatus | undefined,
+  stale = false,
 ): ShellHub | undefined {
   if (!session?.linked) return undefined
   if (status && (!status.enabled || status.state !== "linked")) return undefined
@@ -284,8 +286,8 @@ export function shellHub(
   return {
     name: status?.hubName ?? session.name,
     url: idle ? "" : (status?.hubUrl ?? session.url),
-    reachable: !idle && (status?.reachable ?? session.reachable),
-    due: status ? firstReportDue(status) : false,
+    reachable: idle ? false : stale ? undefined : (status?.reachable ?? session.reachable),
+    due: !stale && !!status && firstReportDue(status),
     idle,
     fleet: status?.fleet ?? [],
     notices: idle ? notices.map((notice) => ({ ...notice, href: undefined })) : notices,
@@ -310,7 +312,12 @@ const SERVER_READING: Record<HubLinkServer["state"], Reading> = {
  * that may be minutes old, and this server — which is plainly up, since it drew the page — says
  * it is not reaching the hub, or, before its first report (`due`), that the report is due.
  */
-export function serverReading(server: HubLinkServer, reachable: boolean, due = false): Reading {
+export function serverReading(
+  server: HubLinkServer,
+  reachable: boolean | undefined,
+  due = false,
+): Reading {
+  if (reachable === undefined) return { tone: "unknown", label: "Unknown" }
   if (!reachable) {
     if (!server.self) return { tone: "unknown", label: "Unknown" }
     return due
@@ -403,11 +410,13 @@ export function serverEntries(hub: ShellHub): ServerEntry[] {
       hub: true,
       reading: hub.idle
         ? { tone: "danger", label: "Idle" }
-        : hub.reachable
-          ? { tone: "running", label: "Reachable" }
-          : hub.due
-            ? { tone: "notice", label: "First report due" }
-            : { tone: "warning", label: "Unreachable" },
+        : hub.reachable === undefined
+          ? { tone: "unknown", label: "Not updating" }
+          : hub.reachable
+            ? { tone: "running", label: "Reachable" }
+            : hub.due
+              ? { tone: "notice", label: "First report due" }
+              : { tone: "warning", label: "Unreachable" },
       facts: [
         ...(host ? [{ label: "Address", value: host, mono: true }] : []),
         { label: "Servers", value: String(hub.fleet.length) },
