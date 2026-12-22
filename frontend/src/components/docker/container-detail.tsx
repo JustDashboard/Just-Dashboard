@@ -352,7 +352,7 @@ function ContainerBody({
                 confirm={confirm}
                 onChanged={changed}
                 onReplacing={onReplacing}
-                initialView={asked === "inspect" ? "inspect" : "settings"}
+                initialInspectOpen={asked === "inspect"}
               />
             )}
           </TabsContent>

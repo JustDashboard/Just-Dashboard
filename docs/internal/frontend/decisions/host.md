@@ -891,13 +891,18 @@ lives said as words (`mountWords`: "NFS share 192.0.2.10:/exports/media", "bind 
 only when it is `global`, the whole name only for an anonymous volume the identity line shortens;
 and its own labels, with Docker's and Compose's bookkeeping (`com.docker.compose.*`, the anonymous
 marker) folded into one line under them. Inspect is the Engine's document by section in the
-container's `InspectView` (`VOLUME_INSPECT`: the volume's own fields first, then Options and
+container's `InspectView` (removed) (`VOLUME_INSPECT`: the volume's own fields first, then Options and
 Labels), masked until Reveal (`maskVolumeInspect`), so its filter never finds a masked value.
 Edit opens the stack's compose file and is offered only where a file declares the volume: Docker
 cannot change a volume's driver, options or labels once it is made. Options and labels are masked by
 the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`), so a CIFS `o`
 shows its address and user and hides only the password. Switching between Settings and Inspect
 masks values again. A failed Compose read offers a retry alongside Storage and Labels.
+
+On 22 Dec 2026 the operator retired the top `Settings | Inspect` segmented switcher across all four
+Docker resource Configuration pages (containers, images, volumes and networks). Each now opens
+directly on its centred D8 settings column with contextual Reveal and Edit actions on the opening
+section's head and `DockerInspectSection` integrated as an expandable framed inspector at the foot.
 
 ## System users (§15 pass 2)
 

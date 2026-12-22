@@ -279,14 +279,17 @@ test("inspect reads the document a section at a time, coloured and still masked"
   page,
 }) => {
   await mockContainerPage(page)
-  // The old address opens Inspect as a view of Configuration.
+  // The old address opens Configuration with Docker inspect expanded.
   await page.goto(`/docker/containers/${N8N}?tab=inspect`)
-  await expect(page.getByRole("button", { name: "Reveal 4" })).toBeVisible()
-  await expect(page.getByText("correct-horse-battery")).toHaveCount(0)
-  await expect(page.getByText(/N8N_HOST=automations\.example\.test/)).toBeVisible()
-  await page.getByRole("combobox", { name: "Section" }).click()
-  await page.getByRole("option", { name: "State", exact: true }).click()
-  await expect(page.getByText('"running"').first()).toBeVisible()
+  const inspect = page.locator("[data-slot=docker-inspect]")
+  await expect(inspect.getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await expect(inspect.getByText("correct-horse-battery")).toHaveCount(0)
+  await expect(inspect.getByText(/N8N_HOST=automations\.example\.test/)).toBeVisible()
+  await inspect
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^State/ })
+    .click()
+  await expect(inspect.getByText('"running"').first()).toBeVisible()
 })
 
 test("a standalone container's configuration keeps the manual specification", async ({ page }) => {

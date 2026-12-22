@@ -1,28 +1,27 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
-import { Eye, EyeOff } from "@/components/icons"
 import { get } from "@/lib/api"
 import type { DockerNetwork, NetworkDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { PaneHeader, Well } from "@/components/panel"
-import { CONFIGURATION_HEADER } from "./detail-views"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { Stale } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
-import { SearchInput } from "@/components/search-input"
-import { Segments } from "@/components/segments"
 import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
 import { CopyAction } from "@/components/copy"
 import { CODE } from "@/components/code"
-import { Button } from "@/components/ui/button"
 import { NETWORK_INSPECT, maskNetworkInspect, type Json } from "@/components/docker/inspect"
 import { maskComposeLines } from "@/components/docker/container-settings"
-import { YamlLines } from "@/components/docker/container-config-settings"
-import { InspectView } from "@/components/docker/container-inspect-tab"
+import { DockerInspectSection } from "@/components/docker/container-inspect-tab"
+import {
+  CONFIGURATION_COLUMN,
+  CONFIGURATION_SCROLL,
+  ComposeEditLink,
+  ComposeExcerptSection,
+  RevealCredentialsButton,
+} from "@/components/docker/docker-configuration"
 import { networkOwner } from "@/components/docker/networks"
 import {
   networkExcerpt,
@@ -30,42 +29,34 @@ import {
   type NetworkFact,
 } from "@/components/docker/network-settings"
 
-export type NetworkConfigurationView = "settings" | "inspect"
-
 /** The compose network's lines as Settings shows them: cut, and masked unless revealed. */
 type ComposeBlock = { path: string; start: number; lines: string[] }
 
 /**
- * A network's configuration, one tab: what it was made with read as
- * settings, and the Engine's whole inspect document, both from one read of
- * `GET /docker/networks/{id}/raw`.
+ * A network's configuration: what it was made with read as a D8 settings page
+ * saying only what is not Docker's default, and the Engine's whole inspect
+ * document integrated at the foot as an expandable section — both from one
+ * read of `GET /docker/networks/{id}/raw`.
  *
- * It replaced four framed lists that restated Docker's defaults (a gateway,
- * "reaches the internet: yes", MTU 1500) beside raw option keys. It is built
- * as a container's Configuration is: a strip with the view, the filter on
- * Inspect, Reveal where something looks like a credential, and the tab's one
- * verb at its end — Edit, the stack's compose file, for a network a compose
- * project made, to an administrator. Docker has no network update, so there
- * is no other Edit: a network is changed by making it again.
- *
- * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
- * gives it the space left by the resource header and view controls, and
- * each view owns its scrolling.
+ * No top Settings / Inspect segmented switcher: Edit sits directly on the
+ * opening section for Compose-owned networks, and `?tab=inspect` expands and
+ * scrolls straight to Docker inspect while keeping credentials masked across
+ * history navigation.
  */
 export function NetworkConfigurationTab({
   network,
   detail,
-  view,
-  onViewChange,
+  inspectOpen,
+  onInspectChange,
 }: {
   network: DockerNetwork
   /**
    * The page's inspect. Its re-read, after a member joins or leaves, reads
-   * the raw document again so Inspect's Containers follows.
+   * the raw document again so Docker inspect's Containers follows.
    */
   detail?: NetworkDetail
-  view: NetworkConfigurationView
-  onViewChange: (view: NetworkConfigurationView) => void
+  inspectOpen: boolean
+  onInspectChange: (open: boolean) => void
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -76,12 +67,16 @@ export function NetworkConfigurationTab({
   const project = owner.kind === "compose" ? owner.project : undefined
   const composeName =
     network.owner?.composeNetwork ?? network.labels?.["com.docker.compose.network"]
-  // History navigation can change the view without pressing a segment.
-  const [revealedIn, setRevealedIn] = useState<NetworkConfigurationView>()
-  const revealed = revealedIn === view
-  if (revealedIn && !revealed) setRevealedIn(undefined)
-  const [query, setQuery] = useState("")
-  const [section, setSection] = useState<string>()
+  // History navigation can toggle inspect without clicking a button; mask
+  // revealed credentials again whenever the URL state changes.
+  const [settingsRevealed, setSettingsRevealed] = useState(false)
+  const [inspectRevealed, setInspectRevealed] = useState(false)
+  const [seenInspect, setSeenInspect] = useState(inspectOpen)
+  if (seenInspect !== inspectOpen) {
+    setSeenInspect(inspectOpen)
+    setSettingsRevealed(false)
+    setInspectRevealed(false)
+  }
 
   const raw = usePoll(
     (signal) =>
@@ -115,7 +110,8 @@ export function NetworkConfigurationTab({
   )
 
   const masked = useMemo(() => (raw.data ? maskNetworkInspect(raw.data) : undefined), [raw.data])
-  const doc = revealed ? raw.data : masked?.doc
+  const settingsDoc = settingsRevealed ? raw.data : masked?.doc
+  const inspectDoc = inspectRevealed ? raw.data : masked?.doc
   const excerpt = useMemo(() => {
     if (!file.data || !composeName) return undefined
     const cut = networkExcerpt(file.data.content, composeName, network.name)
@@ -124,65 +120,25 @@ export function NetworkConfigurationTab({
   const compose: ComposeBlock | undefined = excerpt && {
     path: excerpt.path,
     start: excerpt.start,
-    lines: revealed
+    lines: settingsRevealed
       ? networkExcerpt(file.data!.content, composeName!, network.name)!.lines
       : excerpt.lines,
   }
-  const hidden =
-    view === "inspect" ? (masked?.masked ?? 0) : (excerpt?.masked ?? 0) + (masked?.settings ?? 0)
+  const settingsHidden = (excerpt?.masked ?? 0) + (masked?.settings ?? 0)
+
+  const actions = (
+    <>
+      <RevealCredentialsButton
+        hidden={settingsHidden}
+        revealed={settingsRevealed}
+        onToggle={() => setSettingsRevealed((on) => !on)}
+      />
+      {project && admin && <ComposeEditLink stack={project} />}
+    </>
+  )
 
   return (
     <div data-slot="network-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className={CONFIGURATION_HEADER}>
-        <Segments<NetworkConfigurationView>
-          size="inline"
-          label="Configuration view"
-          value={view}
-          options={[
-            { value: "settings", label: "Settings" },
-            { value: "inspect", label: "Inspect" },
-          ]}
-          onChange={onViewChange}
-        />
-        {view === "inspect" && (
-          <SearchInput
-            dense
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter fields and values"
-            aria-label="Filter the inspect document"
-            containerClassName="max-sm:order-last max-sm:basis-full sm:w-60"
-          />
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {hidden > 0 && (
-            <Button
-              size="xs"
-              variant="ghost"
-              title={
-                revealed
-                  ? "Hide the values that look like credentials"
-                  : `${hidden} ${hidden === 1 ? "value looks" : "values look"} like a credential`
-              }
-              onClick={() => setRevealedIn(revealed ? undefined : view)}
-            >
-              {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-              {revealed ? "Hide" : `Reveal ${hidden}`}
-            </Button>
-          )}
-          {project && admin && (
-            <Button size="xs" variant="outline" asChild>
-              <Link
-                href={`/docker/stacks/${encodeURIComponent(project)}?tab=compose`}
-                aria-label={`Edit ${project}'s compose file`}
-              >
-                Edit
-              </Link>
-            </Button>
-          )}
-        </span>
-      </PaneHeader>
-
       <Stale
         form="strip"
         error={raw.data ? raw.error : undefined}
@@ -190,26 +146,41 @@ export function NetworkConfigurationTab({
         onRetry={raw.refresh}
       />
       {raw.error && !raw.data ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
-          <ErrorState error={raw.error} onRetry={raw.refresh} />
+        <div className={CONFIGURATION_SCROLL}>
+          <div className={CONFIGURATION_COLUMN}>
+            <ErrorState error={raw.error} onRetry={raw.refresh} />
+          </div>
         </div>
-      ) : !doc ? (
-        <div aria-busy className="min-h-0 flex-1 overflow-hidden px-(--focus-inset) pt-6">
-          <div className="settings-column">
+      ) : !settingsDoc ? (
+        <div aria-busy className={CONFIGURATION_SCROLL}>
+          <div className={CONFIGURATION_COLUMN}>
             <LoadingRows />
           </div>
         </div>
-      ) : view === "inspect" ? (
-        <InspectView
-          scheme={NETWORK_INSPECT}
-          doc={doc as Record<string, Json>}
-          query={query}
-          current={section}
-          onPick={setSection}
-          masked={!revealed && (masked?.masked ?? 0) > 0}
-        />
       ) : (
-        <NetworkSettings doc={doc} compose={compose} project={project} />
+        <div className={CONFIGURATION_SCROLL}>
+          <div data-slot="settings-column" className={CONFIGURATION_COLUMN}>
+            <NetworkSettings
+              doc={settingsDoc}
+              compose={compose}
+              project={project}
+              actions={actions}
+            />
+            <DockerInspectSection
+              scheme={NETWORK_INSPECT}
+              open={inspectOpen}
+              onOpenChange={(next) => {
+                if (!next) setInspectRevealed(false)
+                onInspectChange(next)
+              }}
+              scrollOnOpen={inspectOpen}
+              doc={inspectDoc as Record<string, Json>}
+              hidden={masked?.masked ?? 0}
+              revealed={inspectRevealed}
+              onToggleReveal={() => setInspectRevealed((on) => !on)}
+            />
+          </div>
+        </div>
       )}
     </div>
   )
@@ -220,48 +191,73 @@ export function NetworkConfigurationTab({
  * form): one narrow column with one label column down it, a section per
  * concern, and in each only what is not Docker's own answer. A compose
  * network's block comes first, since that file is where it is changed.
- * Created and the id are Inspect's; the head's `⋯` copies the id.
+ * Created and the id are Docker inspect's; the head's `⋯` copies the id.
  */
 function NetworkSettings({
   doc,
   compose,
   project,
+  actions,
 }: {
   /** The inspect document, already masked as the reader chose. */
   doc: Record<string, unknown>
   compose?: ComposeBlock
   project?: string
+  /** Reveal and Edit actions placed on the first rendered section's header. */
+  actions?: React.ReactNode
 }) {
   const read = useMemo(() => readNetworkSettings(doc), [doc])
-  const said =
-    compose ||
-    read.addresses.length + read.behaviour.length + read.options.length + read.labels.length > 0
+  const first = compose
+    ? "compose"
+    : read.addresses.length > 0
+      ? "addresses"
+      : read.behaviour.length > 0
+        ? "behaviour"
+        : read.options.length > 0
+          ? "options"
+          : read.labels.length > 0
+            ? "labels"
+            : "empty"
+  const headActions = (name: typeof first) => (first === name ? actions : undefined)
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset)">
-      <div data-slot="settings-column" className="settings-column flex flex-col gap-8 pt-6 pb-16">
-        {compose && <ComposeNetwork block={compose} project={project} />}
-        <Facts title="Addresses" facts={read.addresses} copyLiterals />
-        <Facts title="Behaviour" facts={read.behaviour} />
-        <Facts title="Driver options" facts={read.options} />
-        {read.labels.length > 0 && (
-          <Section title="Labels" count={read.labels.length}>
-            <ul
-              aria-label="Labels"
-              className="flex flex-col gap-1 font-mono text-xs leading-relaxed"
-            >
-              {read.labels.map(([name, value]) => (
-                <li key={name} className="break-all">
-                  <span className={CODE.key}>{name}</span>
-                  <span className={CODE.punct}>=</span>
-                  <span className={CODE.string}>{value}</span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-        {!said && <EmptyNote>Docker&rsquo;s defaults throughout.</EmptyNote>}
-      </div>
-    </div>
+    <>
+      {compose && (
+        <ComposeExcerptSection
+          path={compose.path}
+          start={compose.start}
+          lines={compose.lines}
+          ariaLabel={`The network in ${project ?? "the project"}'s ${compose.path.split("/").at(-1) ?? compose.path}`}
+          actions={headActions("compose")}
+        />
+      )}
+      <Facts
+        title="Addresses"
+        facts={read.addresses}
+        copyLiterals
+        actions={headActions("addresses")}
+      />
+      <Facts title="Behaviour" facts={read.behaviour} actions={headActions("behaviour")} />
+      <Facts title="Driver options" facts={read.options} actions={headActions("options")} />
+      {read.labels.length > 0 && (
+        <Section title="Labels" count={read.labels.length} actions={headActions("labels")}>
+          <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
+            {read.labels.map(([name, value]) => (
+              <li key={name} className="break-all">
+                <span className={CODE.key}>{name}</span>
+                <span className={CODE.punct}>=</span>
+                <span className={CODE.string}>{value}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {first === "empty" && (
+        <Section title="Settings" actions={actions}>
+          <EmptyNote>Docker&rsquo;s defaults throughout.</EmptyNote>
+        </Section>
+      )}
+    </>
   )
 }
 
@@ -269,14 +265,16 @@ function Facts({
   title,
   facts,
   copyLiterals,
+  actions,
 }: {
   title: string
   facts: NetworkFact[]
   copyLiterals?: boolean
+  actions?: React.ReactNode
 }) {
   if (facts.length === 0) return null
   return (
-    <Section title={title} className="gap-1">
+    <Section title={title} actions={actions} className="gap-1">
       <DetailList ruled labelWidth="fixed" size="body">
         {facts.map((fact) => (
           <Detail
@@ -307,33 +305,6 @@ function Facts({
           </Detail>
         ))}
       </DetailList>
-    </Section>
-  )
-}
-
-/** The network's own block, at the file's line numbers, coloured as the code palette colours YAML. */
-function ComposeNetwork({ block, project }: { block: ComposeBlock; project?: string }) {
-  const name = block.path.split("/").at(-1) ?? block.path
-  const end = block.start + block.lines.length - 1
-  return (
-    <Section
-      title="Compose"
-      count={
-        <span className="font-mono wrap-anywhere" title={block.path}>
-          {name}:{block.start}–{end}
-        </span>
-      }
-    >
-      <Well
-        aria-label={`The network in ${project ?? "the project"}'s ${name}`}
-        className="max-h-[28rem] p-0 py-3 pr-3"
-      >
-        <YamlLines
-          lines={block.lines}
-          start={block.start}
-          className="[&_[data-slot=code-gutter]]:pl-3"
-        />
-      </Well>
     </Section>
   )
 }

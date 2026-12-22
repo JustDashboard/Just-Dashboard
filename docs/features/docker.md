@@ -15,9 +15,9 @@ Every container, stack, image, volume and network on the server, with what each 
 - Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
 - **Ports** pairs each host address and port with its container port. Administrators can **Trace** a unique TCP or UDP binding to inspect Docker, firewall and proxy evidence. The trace sends no packets. A proxy can still forward requests to a port bound to this server alone.
 - **Networks** links to each network and shows the container’s addresses, gateway and aliases when available.
-- Open a network to compare current and peak bridge traffic, check recent events and filter **Members** by container, address, alias or network. Tap a dual-stack address to see both IPs. In **Configuration**, copy a subnet or gateway, or switch to **Inspect** to share a link to the raw document. Switching views hides revealed values again.
+- Open a network to compare current and peak bridge traffic, check recent events and filter **Members** by container, address, alias or network. Tap a dual-stack address to see both IPs. In **Configuration**, copy a subnet or gateway, or expand **Docker inspect** to browse and share a link (`?tab=inspect`) to the raw document. Closing inspect or navigating hides revealed values again.
 - **Environment** shows the variables you set first. Expand the count to see defaults inherited from the image. Filtering opens matching defaults and skips masked values.
-- Settings and Inspect each start with credentials masked. For a standalone container, you can leave an edit, check another tab and use **Resume edit** to continue. The draft stays in memory in this browser tab. Reloading the page clears it.
+- Structured settings and **Docker inspect** each start with credentials masked and reveal independently. For a standalone container, you can leave an edit, check another tab and use **Resume edit** to continue. The draft stays in memory in this browser tab. Reloading the page clears it.
 - **Not kept** shows which files a replacement would lose. If Docker cannot check, open **Not kept** and choose **Try again**.
 - **Open new shell** starts a fresh session after a disconnect.
 - Every container in one list: named by the deployment or compose project it belongs to, filtered by state or project, grouped by project, and started, stopped, restarted or removed several at a time
@@ -30,7 +30,7 @@ Every container, stack, image, volume and network on the server, with what each 
 - Read a stack's logs together or by service, including replicas and replaced containers. The picker counts each service's errors in the last hour. Open output around an event to read a minute on either side.
 - A stack is deployed the way it was started: the same project name, compose files and env files, never a second copy beside it, and an edit to its compose file is checked against those same files before it is saved
 - Browse a stack's directory and allowed mounts in Files. See which services use each path, which paths Compose resolves at runtime and why a file is missing, restricted or still unchecked.
-- Open a volume to see which containers mount it, check its backups and select its largest files and folders in Files. Configuration shows its Compose entry and Docker details
+- Open a volume to see which containers mount it, check its backups and select its largest files and folders in Files. **Configuration** shows its Compose entry, storage path (with one-click copy), labels, and an expandable **Docker inspect** section.
 - Work on a volume's files and a container's mounts with everything Files does, the container's beside what it keeps only in itself and the plan to move that onto a volume
 - A port published on `127.0.0.1` shared on your tailnet in one press, so it opens from your other devices and stays off the internet; the share follows the container across restarts and redeploys
 - Where Docker does not answer, the page says which fault it is and fixes it in place: Start Docker for a stopped daemon, Install Docker where there is none
