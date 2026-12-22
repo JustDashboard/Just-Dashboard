@@ -1237,7 +1237,7 @@ capabilities change.
 
 Protocol 1 promised that a hub never touches Linux users, keys, backup destinations or the host's packages.
 Protocol 2 lets a hub ask for exactly those things, so each is **off on every dashboard until a person turns it on
-there**. The switches are on Settings → Hub, changed only by an administrator in a session of the dashboard's own
+there**. The switches are on Dashboard settings → Hub, changed only by an administrator in a session of the dashboard's own
 (`PUT /dashboard/hub/capabilities/{name}`, 8.2): never an API key, never a hub sign-in session, and never the
 assistant. Each switch carries an honest sentence: what someone who took over the hub could do with it on.
 
@@ -3517,7 +3517,7 @@ default and needs both the operator and the account holder, and why the opt-in s
 | --- | --- | --- |
 | Operator | `JD_HUB_SIGNIN` on each server | `false` |
 | Hub | The hub's own setting; when on, its heartbeat replies carry `signIn.users` | off |
-| Account | "Let Just Hub sign me in", per dashboard account, on Settings → Hub | off |
+| Account | "Let Just Hub sign me in", per dashboard account, on Dashboard settings → Hub | off |
 
 All three must be on, and the server must be linked to that hub.
 

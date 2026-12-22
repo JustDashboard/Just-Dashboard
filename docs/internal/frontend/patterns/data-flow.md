@@ -299,7 +299,7 @@ are dated evidence, not proof of current attachment ownership.
   `linked` takes the hub away from the shell, and an idle one takes away the hub's address and every
   notice's link (`shellHub` in `lib/hub-link.ts`). The name the tab and the switcher give the server
   is not the hub's: it is the host name the shell's metrics stream already reads (`useHostName`,
-  `/system/host`). Settings → Hub's own `useHubLink` is the account link's hook pointed at the hub's
+  `/system/host`). Dashboard settings → Hub's own `useHubLink` is the account link's hook pointed at the hub's
   routes: every 3 seconds while a request waits for approval and every 15 otherwise, each mutation's
   answer drawn at once, and a `409` or `hub_link_disabled` refusal (`outdated`) followed by a read —
   which takes Connect's form away, so Connect says that refusal in a toast rather than in the form. Because the session is read

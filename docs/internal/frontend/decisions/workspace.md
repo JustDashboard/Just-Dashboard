@@ -186,7 +186,7 @@ factor's state in its own section's facts.
 
 ## Connect and Hub (§15 pass 2)
 
-Settings → Connect (`/dashboard/link`, named after the site's domain until 0.8.2) took the exit
+Dashboard settings → Connect (`/dashboard/link`, named after the site's domain until 0.8.2) took the exit
 on 2026-10-26, at the operator's request, because it read as a form with no life: three grey
 tiles over three cards each holding two paragraphs. When the link was made and by whom is the
 identity line's; the heartbeat and the last command are an Activity block of two rows, each with
@@ -212,7 +212,7 @@ text in tabular figures, mono kept for the fingerprints compared character by ch
 the sections stand at the deploy settings pages' `py-8`. At 1440 the linked page went from
 3,387px to 2,112px.
 
-Settings → Hub (`/dashboard/hub`, 0.8.5) is Connect pointed at a Just Hub and takes the same
+Dashboard settings → Hub (`/dashboard/hub`, 0.8.5) is Connect pointed at a Just Hub and takes the same
 exit for the same reason, with Connect as its reference rather than a new design. Its register
 was the one real question: the hub's Connect button lands on it with `?connect=<hub host>`, which
 is a sequence with an outcome, and the §16 test asks what the reader came to do. It stays in the

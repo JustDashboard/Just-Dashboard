@@ -1341,7 +1341,7 @@ test("a process keeps its own address and Files view until the reader leaves", a
   await page.locator("body").click({ position: { x: 900, y: 10 } })
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL("/processes/812?tab=files")
-  await page.getByRole("link", { name: "Processes", exact: true }).click()
+  await page.getByRole("main").getByRole("link", { name: "Processes", exact: true }).click()
   await expect(page).toHaveURL(/\/processes$/)
 })
 

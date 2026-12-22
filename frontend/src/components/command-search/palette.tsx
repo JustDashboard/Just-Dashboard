@@ -100,7 +100,7 @@ const COMMAND_HINTS: Record<string, (page: string) => string> = {
  *
  * A section's landing page is listed once, under the section's name — but the
  * rail calls the same page something else inside the section (Deployments'
- * "Projects", Processes' "Live"), and a search for the word on screen found
+ * "Projects", Settings’ "Version"), and a search for the word on screen found
  * nothing. Those names are the page's aliases.
  */
 function pagesUnder(
@@ -112,6 +112,7 @@ function pagesUnder(
   if (entry.capability && !can(entry.capability)) return []
   const children: NavEntry[] = entry.children ?? []
   const aliases = children.filter((child) => child.href === entry.href).map((child) => child.title)
+  if (entry.href === "/processes") aliases.push("Live")
   return [
     ...(entry.href === undefined ? [] : [{ page: entry, trail, aliases, parent }]),
     ...children

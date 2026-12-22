@@ -8,7 +8,7 @@ import { deployment, mockProject, project } from "./deploy-fixture"
  * strip of route tabs across the top of every page in that section, so the six
  * multi-page sections each said where you were twice and the rail could be
  * thirty rows deep. The rail drills into a section now: one list at a time,
- * always the list for where you are. A group — Monitoring, Administration
+ * always the list for where you are. A group — Monitoring, Host admin
  * — is a row with no page of its own that opens a panel of the pages it holds.
  *
  * These are the claims that makes, plus the one it removes. They are
@@ -77,10 +77,10 @@ test("the account menu supports keyboard navigation and returns focus on Escape"
   await expect(profile).toBeFocused()
   await expect(profile).toHaveAttribute("aria-current", "page")
   await expect(menu.getByText("@operator", { exact: true })).toBeVisible()
-  await expect(menu.getByRole("menuitem", { name: "Security 2FA on" })).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: "Account security 2FA on" })).toBeVisible()
 
   await profile.press("ArrowDown")
-  const security = menu.getByRole("menuitem", { name: "Security 2FA on" })
+  const security = menu.getByRole("menuitem", { name: "Account security 2FA on" })
   await expect(security).toBeFocused()
   await security.press("Enter")
   await expect(page).toHaveURL(/\/account\/security$/)
@@ -107,8 +107,8 @@ test("the account menu keeps role visibility, two-factor state and sign out", as
   await page.goto("/account")
   await page.getByRole("button", { name: "Operator, readonly, account menu" }).click()
   const menu = page.getByRole("menu", { name: "Account", exact: true })
-  await expect(menu.getByRole("menuitem", { name: "Users", exact: true })).toHaveCount(0)
-  await expect(menu.getByRole("menuitem", { name: "Security 2FA off" })).toBeVisible()
+  await expect(menu.getByRole("menuitem", { name: "Dashboard users", exact: true })).toHaveCount(0)
+  await expect(menu.getByRole("menuitem", { name: "Account security 2FA off" })).toBeVisible()
   await menu.getByRole("menuitem", { name: "Sign out", exact: true }).click()
   await expect(page).toHaveURL(/\/login$/)
   expect(signedOut).toBe(true)
@@ -270,14 +270,14 @@ test("opening a section replaces the rail with that section's pages", async ({ p
   await expectNoStrip(page)
 })
 
-// Network's eighteen pages are read under three headings rather than as one
+// Network's eighteen pages are read under five headings rather than as one
 // flat list, with the overview above them, and every row of the panel is one
 // height at the rail's left edge whichever heading it is under.
 test("the Network panel groups its pages under headings", async ({ page }) => {
   await mockShell(page)
   await page.goto("/network/traffic")
   const nav = rail(page)
-  await expect(nav.getByText("Setup", { exact: true })).toBeVisible()
+  await expect(nav.getByText("Connectivity", { exact: true })).toBeVisible()
   await expect(nav.getByText("Activity", { exact: true })).toBeVisible()
   await expect(nav.getByText("Diagnostics", { exact: true })).toBeVisible()
   const links = nav.getByRole("link")
@@ -425,7 +425,7 @@ test("stepping back out shows everything without leaving the page", async ({ pag
   await expect(rail(page).getByRole("link", { name: "Containers" })).toHaveCount(0)
 
   // And navigating drops the step, so the rail follows where you went.
-  await rail(page).getByRole("link", { name: "Security", exact: true }).click()
+  await rail(page).getByRole("link", { name: "Server security", exact: true }).click()
   await expect(page).toHaveURL(/\/security$/)
   await expect(rail(page).getByRole("link", { name: "Intrusion", exact: true })).toBeVisible()
 })
@@ -439,14 +439,22 @@ test("a group opens its panel without leaving the page", async ({ page }) => {
   await expect(rail(page).getByRole("link", { name: "Metrics" })).toHaveCount(0)
   await rail(page).getByRole("button", { name: "Monitoring", exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
-  for (const name of ["Metrics", "Alerts", "Processes", "Logs"])
+  for (const name of [
+    "Metrics",
+    "Alerts",
+    "Processes",
+    "Services",
+    "PM2",
+    "Scheduled tasks",
+    "Logs",
+  ])
     await expect(rail(page).getByRole("link", { name, exact: true })).toBeVisible()
 
-  // A section inside a group is a third level, and back from it is the group.
+  // Switching workloads keeps every sibling in reach.
   await rail(page).getByRole("link", { name: "Processes", exact: true }).click()
   await expect(page).toHaveURL(/\/processes$/)
   await expect(rail(page).getByRole("link", { name: "PM2", exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Back to Monitoring" }).click()
+  await expect(rail(page).getByRole("button", { name: "Back to Monitoring" })).toHaveCount(0)
   await expect(rail(page).getByRole("link", { name: "Logs", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Back to All pages" }).click()
   await expect(rail(page).getByRole("button", { name: "Monitoring", exact: true })).toBeVisible()
@@ -621,4 +629,62 @@ test("the tablet drawer keeps the working area available on both sides of md", a
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect(rail(page)).toBeVisible()
   await expect(button).toBeHidden()
+})
+
+test("folds survive reload and yield to a deep link without losing the preference", async ({
+  page,
+}) => {
+  await mockShell(page)
+  await page.goto("/")
+  const group = rail(page).getByRole("button", { name: "Apps & code", exact: true })
+  await group.press("Enter")
+  await expect(group).toHaveAttribute("aria-expanded", "false")
+  await page.reload()
+  await expect(rail(page).getByRole("link", { name: "Docker", exact: true })).toHaveCount(0)
+  await page.goto("/docker/images")
+  await rail(page).getByRole("button", { name: "Back to All pages" }).click()
+  await expect(group).toHaveAttribute("aria-expanded", "true")
+  await page.goto("/")
+  await expect(group).toHaveAttribute("aria-expanded", "false")
+})
+
+test("pin a nested page, follow its shortcut and unpin it from the root", async ({ page }) => {
+  await mockShell(page)
+  await page.goto("/docker/containers?filter=test")
+  await page.getByRole("button", { name: "Pin current page", exact: true }).click()
+  await page.goto("/")
+  const shortcut = rail(page).getByRole("link", { name: "Containers", exact: true })
+  await expect(shortcut).toHaveAttribute("href", "/docker/containers")
+  await shortcut.click()
+  await expect(page).toHaveURL(/\/docker\/containers$/)
+  await rail(page).getByRole("button", { name: "Back to All pages" }).click()
+  await rail(page).getByRole("button", { name: "Unpin Containers" }).click()
+  await expect(shortcut).toHaveCount(0)
+})
+
+test("a project shortcut keeps its identity and opens its own panel", async ({ page }) => {
+  await mockProject(page)
+  await page.goto("/deploy/7")
+  await expect(rail(page).getByText("api-production")).toBeVisible()
+  await page.getByRole("button", { name: "Pin current page", exact: true }).click()
+  await rail(page).getByRole("button", { name: "Back to Deployments" }).click()
+  await rail(page).getByRole("button", { name: "Back to All pages" }).click()
+  await expect(
+    rail(page).getByRole("link", { name: "api-production", exact: true }),
+  ).toHaveAttribute("href", "/deploy/7")
+})
+
+test("another account in this browser gets its own pins and groups", async ({ page }) => {
+  await mockShell(page)
+  await page.goto("/")
+  await rail(page).getByRole("button", { name: "Workspace", exact: true }).click()
+  await page.getByRole("button", { name: "Pin current page", exact: true }).click()
+  await expect(rail(page).getByRole("button", { name: "Pinned", exact: true })).toBeVisible()
+  await mockShell(page, { ...user, user: { ...user.user, id: 2, username: "other" } })
+  await page.reload()
+  await expect(rail(page).getByRole("button", { name: "Workspace", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  )
+  await expect(rail(page).getByRole("button", { name: "Pinned", exact: true })).toHaveCount(0)
 })

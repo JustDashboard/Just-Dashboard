@@ -1161,7 +1161,7 @@ skip any folder named `.jd-trash`, and so does a backup run of a parent
 mode, links, containment, expiry and the refusals; `handlers_files_trash_test.go` the routes.
 
 **Find answers from a name index** (`files/index.go`, wired in `handlers_files_index.go`) when
-Settings → Features enables it and `JD_FILES_INDEX` allows it. Full and existing installs start
+Dashboard settings → Features enables it and `JD_FILES_INDEX` allows it. Full and existing installs start
 with indexing on. Essentials and Custom start with it off and use the live walk for each search.
 A failed settings read also uses the walk. Turning indexing off skips scheduled and search-triggered
 refreshes, and a build already underway can finish. The index is `<JD_DATA_DIR>/files-index/names.idx` (0600 in a 0700 folder, with

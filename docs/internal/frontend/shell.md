@@ -120,7 +120,7 @@ the Back menu's entries could not be told apart. The page knows the item, so the
   first; it outranks a heading and is used on any address. The run page uses it.
 
 Two rail rows that share a word carry their section: "Alerts · Monitoring" and "Alerts · Proxy & TLS",
-and likewise Traffic, Map, Security and Configuration. `nav.test.js` fails when two rows of the rail
+and likewise Traffic and Configuration. `nav.test.js` fails when two rows of the rail
 would give their tabs one title. A word said twice is said once. `/login` is "Sign in · Just Dashboard"
 and `/welcome` "Welcome · Just Dashboard".
 
@@ -164,11 +164,9 @@ them. **Those strips are gone. There is no route-level tab anywhere in the produ
 remains switches between views of one page, never between pages (see `components/tabs.tsx` below).
 
 Which panel is showing is derived from the route, not remembered, so a pasted link opens with the rail
-already inside the right section. The single piece of state is a look elsewhere without leaving the
-page you are on — the step back out, or a group opened from the list — and it is dropped on the next
-navigation. Three levels exist: the top-level list, a section, and one deployment inside Deployments
-or one database inside Databases — or, inside a group, the group, a section in it, and that section's
-pages (Monitoring → Processes → PM2; Administration → Proxy & TLS → Sites).
+already inside the right section. A step back or a panel opened without leaving the page lasts until the next
+navigation. A deployment or database has one more level below its section. Monitoring opens all
+workloads directly, including Services, PM2 and Scheduled tasks.
 
 `components/shell/nav.ts` is the nav registry — `NAV`, `PERSONAL_NAV`, `ACCOUNT_SECTION`, `PROJECT_NAV`,
 `PROJECT_SETTINGS_NAV`, `navMatches`, `navOwns`, `navCurrent`, `sectionsFor`, `navLocation`, and for the sections an
@@ -178,7 +176,7 @@ may carry a `capability`, and every reader hides what the role cannot use. ⌘K 
 the one surface that still sees them all at once.
 
 A section's `children` are its pages **including its own landing page, first and named for what it
-shows** — "Browse", "Live", "Version", otherwise "Overview" — so every destination in a panel is a leaf
+shows** — "Projects", "Version", otherwise "Overview" — so every destination in a panel is a leaf
 and "where am I" points at exactly one row. The palette skips the child whose href is the section's own,
 which is how one array serves both.
 
@@ -188,7 +186,7 @@ Volumes, a jail under Intrusion, a statement under a database's Performance), so
 levels down still lights one row. The exception keeps a parent and its child from both being lit: a row
 other rows of the panel hang under (Docker's Overview at `/docker`, a database's Home, Metrics above its
 Alerts) is the landing page and is current on its own address alone, unless it is the list its items
-open under (`LIST_LANDINGS`: Live for `/processes/<pid>`, Projects for a project and `/deploy/new`,
+open under (`LIST_LANDINGS`: Processes for `/processes/<pid>`, Projects for a project and `/deploy/new`,
 Databases for a database), which keeps the addresses no other row owns. A run is one of its
 project's Deployments. An address under a section that no row owns lights nothing. The lit row is
 drawn two ways: the selection fill (`bg-accent`) and the medium label, with no bar on its edge
@@ -197,38 +195,26 @@ the row under the pointer never look alike. It is said, too: a page's row carrie
 `aria-current="page"`, and a section or group you are inside, seen from a level above, carries
 `aria-current="true"`.
 
-A section with more pages than a reader scans as one list puts them under **headings**, as a project's
-rail does with *Settings*: a `NavChild` names its `group`, `groupedChildren` (`nav.ts`) turns the list
-into the panel's groups, and a section that names none is the single list it always was. Network is the
-one that does, since 0.8.6: Overview above every heading, then *Setup* (Interfaces, Routing, Egress
-groups, Firewall, Gateway, Protection, VPN, DNS, Address planning), *Activity* (Traffic, Socket history,
-Connections, Drift) and *Diagnostics* (Tools, Packet captures, External checks, Saved
-runs; Connection path left the rail in 0.8.7, when it became a tool of the Tools workbench). It was
-nineteen siblings with four glyphs each used twice. No two pages of one section share a
-glyph, which `nav.test.js` holds for every section: the glyph is what a row is found by before it is
-read.
+The rail groups related pages with `groupedChildren`. Monitoring has Performance, Workloads
+and Diagnostics. Deployments has Projects, Configuration and Integrations. Dashboard settings has
+Maintenance, Configuration and Connections. Network opens with Overview, followed by Connectivity,
+Security, Addressing, Activity and Diagnostics. Monitoring and Host admin are buttons that open
+panels without navigating. A group owns its children’s paths through `navOwns`.
 
-The group that holds Packages, System users and the Audit log is **Administration**. Until 0.8.6 it was
-"Server configuration", a synonym of Settings → Configuration two rows under it for a group whose audit
-log configures nothing. A button that opens a section says the rail's name for it in sentence case
-(*Open Deployments*, *Open Proxy & TLS*, *Open the database's Home*), never a shorter word the rail
-does not use. Excalidraw stays the page's name, the tool's own, and a document made there is a
-*drawing* everywhere; "board" is only the API's path. Pages of different sections that share a name
-(Traffic, Alerts, Map, Configuration, Security) are told apart by the panel they stand in and by the
-trail the palette prints beside each.
-
-A **group** (`NavGroup`) is a row with a chevron and no page: Monitoring holds Metrics, its Alerts
-(administrators only), Processes and Logs, and Administration holds Proxy & TLS, Packages, System users and Audit log. There is nothing
-that is "Monitoring" as such, so pressing the row opens its panel over the page you are on rather than
-navigating, and a group owns a path only through its entries (`navOwns`) — Metrics, Processes and Logs
-share no prefix. `sectionsFor` returns the chain of groups and sections a path sits inside, and the rail
-draws one panel per link of it; the breadcrumb names every link (`navLocation().parents`).
+**Personal shortcuts and folds.** Each labelled group is a button with an expanded state.
+The current destination opens its group on arrival without overwriting the saved choice.
+The bookmark beside Search toggles the current supported page. Pinned links are above Server
+on All pages and can be removed there. Each account’s browser preferences use `useViewState`.
+Only registered destinations, numeric project and database roots and known project pages can be
+reconstructed by `sidebarPin`. Filters and queries never enter pins. Object names stay in
+`useSessionState` and fall back to IDs after sign-out. Shortcuts respect hidden sections,
+capabilities and the same Hub and nginx conditions as regular links.
 
 ### Sections an account keeps out of its sidebar
 
 **The sidebar is personal.** The session carries the signed-in user's saved list in
-`user.hiddenSections`. The eighteen optional section roots include Map and Assistant.
-Overview, Monitoring, Settings and the account always stay accessible. Administration groups
+`user.hiddenSections`. The eighteen optional section roots include Server map and Assistant.
+Overview, Monitoring, Dashboard settings and the account always stay accessible. Host admin groups
 Packages, System users and Audit log, subject to role. The Essentials layout shows eight primary
 rows for an administrator and a link to Add features. Full shows every permitted section.
 
@@ -240,7 +226,7 @@ its full lists of views. The compact picker always offers every permitted choice
 What a hidden section loses is exactly three things, each read through `useHiddenSections()`:
 
 - **Its row in the rail.** `shownFor` in `nav.ts` decides every row (and asks the role, so a group
-  whose remaining entries the role cannot open goes with them — Administration with Packages
+  whose remaining entries the role cannot open goes with them — Host admin with Packages
   hidden, to an account without `system.admin`). A section's root is hidden, never a page inside it.
   **While you are inside a hidden section it is drawn anyway**: a deployment's domain links to
   `/proxy/sites/<name>`, about 150 such links cross sections, and the rail must still say where you
@@ -289,7 +275,7 @@ service action. The Server migration choice opens the same
 `GET /proxy/vhosts` through the hook. Migration uses the fresh mode of `useProxyStatusRead`,
 so a recheck waits for its own response even when the rail has a recent reading.
 
-The choice changes no packages or permissions. Settings → Features keeps the personal
+The choice changes no packages or permissions. Dashboard settings → Features keeps the personal
 workspace and the server defaults in separate drafts. A local administrator session alone can
 save server defaults and the file indexing choice with `PUT /dashboard/features`.
 [Runtime boundaries](../architecture/runtime-boundaries.md) describes how that setting is read.
@@ -348,7 +334,7 @@ product to draw a list the page beneath it already holds. A project's run page k
 panel, with Deployments marked as where you are, because a run is opened from there.
 
 **Which database is the path, and only the path.** The section's static children in `nav.ts` are the
-three pages about every database at once — Databases (`/databases`), Map (`/databases/map`) and
+three pages about every database at once — Databases (`/databases`), Database map (`/databases/map`) and
 Add a database (`/databases/new`, `system.admin`) — and one database's pages are
 `/databases/<id>` and `/databases/<id>/<section>`, built by `sectionHref` in the engine registry and
 never by hand. `database/shell/routes.ts` holds the one spelling of an id (`DATABASE_ID`, digits with
@@ -373,20 +359,21 @@ Before the name stands the thing's own picture on the rows' glyph line: a sectio
 in the muted ink (`icon` on the panel, from its `NavEntry`), or a scope's `mark`, the thing drawn as
 itself at the rows' icon size, a project's favicon or product (`ProjectMark size="xs"`), a
 connection's engine (`ProductGlyph`). Until 0.9.1 a section's name was an eyebrow, the voice of the
-group labels under it, so Network's head and its Setup, Activity and Diagnostics shelves said the same
+group labels under it, so Network's head and its Connectivity, Activity and Diagnostics shelves said the same
 thing at the same 11px; the 16px semibold name is also what keeps the head from reading as one more
 row to press. A project or a connection is a name somebody typed and is printed as written (small
 caps turned `api-production` into API-PRODUCTION). The mark rides along with the rest of the scope but
 is not what decides a republish, so it is derived from the same data as the title.
 
-The groups run in the order a day on the server runs, and the rail names each group:
-**Server** (Overview, and Monitoring: Metrics, Processes, Logs), **Apps** (Deployments first,
-then Databases, Docker), **Workspace** (Excalidraw, Terminal, Files, Git, Remote Desktop), **Protection** (Security, Backups),
-**Advanced** (Administration: Proxy & TLS, Packages, System users, Audit log) and **System**
-(Settings). The top-level list is twelve rows rather than seventeen: the three monitoring pages answer
-one question, and the four configuration pages are opened to change the server rather than to use it.
-Deployments open the second group because shipping something is the reason most visits happen; until
-0.6.7 it sat fourth in a group called Operations, between Packages and Backups.
+Full has 19 primary rows for an administrator, grouped in this order.
+
+- **Server** — Overview, Monitoring, Server map
+- **Apps & code** — Deployments, Docker, Databases, Local Git, GitHub
+- **Workspace** — Terminal, Files, Remote Desktop, Assistant, Excalidraw
+- **Networking** — Network, Proxy & TLS
+- **Management** — Server security, Backups, Host admin, Dashboard settings
+
+Account security and Dashboard users stay in the footer menu. System users lives under Host admin.
 
 Above the account card sits the update notice (`components/update/update-notice.tsx`), and only when
 there is something to say: a newer version, an update running, or one that finished and has not been
@@ -475,7 +462,7 @@ offers *Open in Just Hub*.
   lost. Dismissals are kept in `localStorage` per browser and forgotten once the hub stops
   carrying the notice.
 
-Settings → Hub (`/dashboard/hub`) is a `hubLink` entry in `nav.ts`: `shownFor` draws it only while the
+Dashboard settings → Hub (`/dashboard/hub`) is a `hubLink` entry in `nav.ts`: `shownFor` draws it only while the
 server is linked, or while you are on it, and the palette lists it once a word is typed either way. A page's
 preview in the palette lists its neighbours as the rail does, so an unlinked server's Settings pages do not name
 Hub beside Connect, except in Hub's own preview.

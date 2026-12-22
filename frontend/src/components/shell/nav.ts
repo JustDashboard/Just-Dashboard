@@ -124,6 +124,7 @@ export function groupedChildren<T extends { group?: string }>(
 }
 
 export type NavItem = {
+  group?: string
   title: string
   href: string
   icon: React.ComponentType<{ className?: string }>
@@ -160,101 +161,75 @@ export type NavGroup = {
 /** Anything the rail can go into, and what its lists are made of. */
 export type NavEntry = NavItem | NavGroup
 
-/**
- * The rail, top to bottom, in the order a day on the server runs: is the
- * machine well, what is running on it, the tools to work on it, what keeps it
- * safe, the machinery under all of it, and the housekeeping. Deployments open
- * the second group because shipping something is the reason most visits
- * happen; it used to sit fourth in a group called "Operations" between Packages
- * and Backups, where nobody who did not already know looked for it.
- *
- * The Essentials profile keeps eight top-level entries. Map and Assistant
- * are optional alongside the specialized sections.
- */
+/** Keep the same order in the rail, workspace editor and command search. */
 export const NAV: { label: string; items: NavEntry[] }[] = [
   {
     label: "Server",
     items: [
       { title: "Overview", href: "/", icon: Home },
-      // Everything on the server as one canvas, the server in the middle.
-      { title: "Map", href: "/map", icon: ServerMap },
-      { title: "Assistant", href: "/assistant", icon: Sparkles },
       {
         title: "Monitoring",
         icon: Monitoring,
         children: [
-          { title: "Metrics", href: "/metrics", icon: LineChart },
-          // Beside the readings it watches. An administrator's, as the
-          // proxy's Alerts are: its rules decide who is told about what.
-          { title: "Alerts", href: "/metrics/alerts", icon: Bell, capability: "system.admin" },
+          { title: "Metrics", href: "/metrics", icon: LineChart, group: "Performance" },
           {
-            title: "Processes",
-            href: "/processes",
-            icon: ListOrdered,
-            children: [
-              { title: "Live", href: "/processes", icon: ListOrdered },
-              { title: "PM2", href: "/processes/pm2", icon: ChartActivity },
-              { title: "Services", href: "/processes/services", icon: Servers },
-              { title: "Scheduled", href: "/processes/scheduled", icon: Clock },
-            ],
+            title: "Alerts",
+            href: "/metrics/alerts",
+            icon: Bell,
+            capability: "system.admin",
+            group: "Performance",
           },
-          { title: "Logs", href: "/logs", icon: Logs },
+          { title: "Processes", href: "/processes", icon: ListOrdered, group: "Workloads" },
+          { title: "Services", href: "/processes/services", icon: Servers, group: "Workloads" },
+          { title: "PM2", href: "/processes/pm2", icon: ChartActivity, group: "Workloads" },
+          {
+            title: "Scheduled tasks",
+            href: "/processes/scheduled",
+            icon: Clock,
+            group: "Workloads",
+          },
+          { title: "Logs", href: "/logs", icon: Logs, group: "Diagnostics" },
         ],
       },
+      { title: "Server map", href: "/map", icon: ServerMap },
     ],
   },
   {
-    label: "Apps",
+    label: "Apps & code",
     items: [
       {
         title: "Deployments",
         href: "/deploy",
         icon: Rocket,
         children: [
-          { title: "Projects", href: "/deploy", icon: GridMasonry },
-          // The catalogue's own templates: read by anyone who may read the
-          // catalogue, added and removed by an administrator.
-          { title: "Templates", href: "/deploy/templates", icon: Layers },
-          // Reading the credential list needs system.admin — the backend seals
-          // every credential route alike — so the row is drawn only where the
-          // destination would not simply refuse it.
+          { title: "Projects", href: "/deploy", icon: GridMasonry, group: "Projects" },
+          { title: "Templates", href: "/deploy/templates", icon: Layers, group: "Projects" },
           {
             title: "Credentials",
             href: "/deploy/credentials",
             icon: Key,
             capability: "system.admin",
+            group: "Configuration",
           },
-          // Read masked by anyone who may read a project's variables; written
-          // by an administrator, which the page itself says.
-          { title: "Shared variables", href: "/deploy/variables", icon: Linked },
-          // Read by anyone who may read a project's variables — names,
-          // addresses and who reads each, never a credential; written by an
-          // administrator.
-          { title: "Secret stores", href: "/deploy/secret-stores", icon: LockClosed },
-          { title: "Notifications", href: "/deploy/notifications", icon: Bell },
-          { title: "Log drains", href: "/deploy/drains", icon: Logs },
-        ],
-      },
-      {
-        title: "Databases",
-        href: "/databases",
-        icon: Database,
-        // The pages about every database at once. One database's own pages
-        // are not here: which of them it has depends on its engine, so its
-        // layout hands the rail that panel, a level below this one
-        // (`components/database/shell/nav-scope.tsx`).
-        children: [
-          // Named as the page, its tab and its title are: it was "Control
-          // center" here and "Databases" everywhere else, as Projects is
-          // Projects in its row and on its page.
-          { title: "Databases", href: "/databases", icon: Layers },
-          { title: "Map", href: "/databases/map", icon: Route },
           {
-            title: "Add a database",
-            href: "/databases/new",
-            icon: Plus,
-            capability: "system.admin",
+            title: "Shared variables",
+            href: "/deploy/variables",
+            icon: Linked,
+            group: "Configuration",
           },
+          {
+            title: "Secret stores",
+            href: "/deploy/secret-stores",
+            icon: LockClosed,
+            group: "Configuration",
+          },
+          {
+            title: "Notifications",
+            href: "/deploy/notifications",
+            icon: Bell,
+            group: "Integrations",
+          },
+          { title: "Log drains", href: "/deploy/drains", icon: Logs, group: "Integrations" },
         ],
       },
       {
@@ -271,75 +246,96 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           { title: "Events", href: "/docker/events", icon: Rss },
         ],
       },
+      {
+        title: "Databases",
+        href: "/databases",
+        icon: Database,
+        children: [
+          { title: "Databases", href: "/databases", icon: Layers },
+          { title: "Database map", href: "/databases/map", icon: Route },
+          {
+            title: "Add a database",
+            href: "/databases/new",
+            icon: Plus,
+            capability: "system.admin",
+          },
+        ],
+      },
+      { title: "Local Git", href: "/git", icon: GitBranch },
+      { title: "GitHub", href: "/github", icon: GitHubMark },
     ],
   },
   {
     label: "Workspace",
     items: [
-      { title: "Excalidraw", href: "/excalidraw", icon: ExcalidrawGlyph },
       { title: "Terminal", href: "/terminal", icon: Terminal, capability: "terminal" },
       { title: "Files", href: "/files", icon: FolderOpen },
-      // Two pages, because they are two different things: the checkouts on
-      // this server and the git that works them (Local Git), and the
-      // repositories on GitHub that a person's own connected account reaches
-      // through the dashboard's repository App (GitHub). Neither needs the
-      // other; a clone from GitHub lands in Local Git.
-      { title: "Local Git", href: "/git", icon: GitBranch },
-      { title: "GitHub", href: "/github", icon: GitHubMark },
       {
         title: "Remote Desktop",
         href: "/remote-desktop",
         icon: TerminalWindow,
         capability: "system.admin",
       },
+      { title: "Assistant", href: "/assistant", icon: Sparkles },
+      { title: "Excalidraw", href: "/excalidraw", icon: ExcalidrawGlyph },
     ],
   },
   {
-    label: "Network",
+    label: "Networking",
     items: [
       {
-        // The server as a router: its devices, routes, firewall, gateway,
-        // tunnels, resolver and traffic. These were four pages of Security
-        // until 0.7.1; Security kept what is about who may get in, and the
-        // network became a section that can change the network as well as
-        // read it.
         title: "Network",
         href: "/network",
         icon: Topology,
-        // Nineteen pages in one flat list was past what a reader scans, and
-        // four glyphs each stood for two of them. They fall into what the
-        // machine is set up as, what is happening on it and the tools that
-        // look into it, under headings as a project's rail has; within a
-        // heading the order is the one a packet meets them in.
         children: [
           { title: "Overview", href: "/network", icon: GridSquare },
-          { title: "Interfaces", href: "/network/interfaces", icon: NetworkDevice, group: "Setup" },
-          { title: "Routing", href: "/network/routing", icon: Route, group: "Setup" },
-          { title: "Egress groups", href: "/network/egress", icon: Lifebuoy, group: "Setup" },
-          { title: "Firewall", href: "/network/firewall", icon: FirewallCheck, group: "Setup" },
-          { title: "Gateway", href: "/network/gateway", icon: ArrowLeftRight, group: "Setup" },
-          { title: "Protection", href: "/network/protection", icon: ShieldCheck, group: "Setup" },
-          { title: "VPN", href: "/network/vpn", icon: LockClosed, group: "Setup" },
-          { title: "DNS", href: "/network/dns", icon: Globe, group: "Setup" },
+          {
+            title: "Interfaces",
+            href: "/network/interfaces",
+            icon: NetworkDevice,
+            group: "Connectivity",
+          },
+          { title: "Routing", href: "/network/routing", icon: Route, group: "Connectivity" },
+          {
+            title: "Gateway",
+            href: "/network/gateway",
+            icon: ArrowLeftRight,
+            group: "Connectivity",
+          },
+          {
+            title: "Egress groups",
+            href: "/network/egress",
+            icon: Lifebuoy,
+            group: "Connectivity",
+          },
+          { title: "Firewall", href: "/network/firewall", icon: FirewallCheck, group: "Security" },
+          {
+            title: "Protection",
+            href: "/network/protection",
+            icon: ShieldCheck,
+            group: "Security",
+          },
+          { title: "VPN", href: "/network/vpn", icon: LockClosed, group: "Security" },
+          { title: "DNS", href: "/network/dns", icon: Globe, group: "Addressing" },
           {
             title: "Address planning",
             href: "/network/ipam",
             icon: Hash,
             capability: "system.admin",
-            group: "Setup",
+            group: "Addressing",
           },
           { title: "Traffic", href: "/network/traffic", icon: ChartActivity, group: "Activity" },
+          {
+            title: "Connections",
+            href: "/network/connections",
+            icon: Connection,
+            group: "Activity",
+          },
           {
             title: "Socket history",
             href: "/network/flows",
             icon: ClockRewind,
             capability: "system.admin",
-            group: "Activity",
-          },
-          {
-            title: "Connections",
-            href: "/network/connections",
-            icon: Connection,
             group: "Activity",
           },
           { title: "Drift", href: "/network/drift", icon: Monitoring, group: "Activity" },
@@ -367,9 +363,6 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
           },
         ],
       },
-      // The reverse proxy, its certificates, the TCP/UDP streams and the load
-      // balancing in a site's upstreams are the gateway's other half, so the
-      // section sits beside Network rather than under Administration.
       {
         title: "Proxy & TLS",
         href: "/proxy",
@@ -390,10 +383,10 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
     ],
   },
   {
-    label: "Protection",
+    label: "Management",
     items: [
       {
-        title: "Security",
+        title: "Server security",
         href: "/security",
         icon: Shield,
         children: [
@@ -404,74 +397,68 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
         ],
       },
       { title: "Backups", href: "/backups", icon: Archive },
-    ],
-  },
-  {
-    label: "Advanced",
-    items: [
       {
-        title: "Administration",
+        title: "Host admin",
         icon: SettingsSliders,
         children: [
           { title: "Packages", href: "/packages", icon: Puzzle },
-          {
-            title: "System users",
-            href: "/system-users",
-            icon: Users,
-            capability: "system.admin",
-          },
+          { title: "System users", href: "/system-users", icon: Users, capability: "system.admin" },
           { title: "Audit log", href: "/audit", icon: Notes, capability: "system.admin" },
         ],
       },
-    ],
-  },
-  {
-    label: "System",
-    items: [
-      // "Settings", not "Dashboard": inside a product called Dashboard, an
-      // entry called Dashboard said nothing about where it went.
       {
-        title: "Settings",
+        title: "Dashboard settings",
         href: "/dashboard",
         icon: SettingsGear,
         children: [
-          { title: "Version", href: "/dashboard", icon: CloudUpload },
-          { title: "Operations", href: "/dashboard/operations", icon: ChartActivity },
+          {
+            title: "Version",
+            href: "/dashboard",
+            icon: CloudUpload,
+            group: "Maintenance",
+          },
+          {
+            title: "Operations",
+            href: "/dashboard/operations",
+            icon: ChartActivity,
+            group: "Maintenance",
+          },
           {
             title: "Recovery",
             href: "/dashboard/recovery",
             icon: Lifebuoy,
             capability: "system.admin",
+            group: "Maintenance",
           },
-          { title: "Features", href: "/dashboard/features", icon: Puzzle },
-          {
-            title: "Server migration",
-            href: "/dashboard/migration",
-            icon: ArrowLeftRight,
-            capability: "service.control",
-          },
+          { title: "Features", href: "/dashboard/features", icon: Puzzle, group: "Configuration" },
           {
             title: "Configuration",
             href: "/dashboard/configuration",
             icon: SettingsSliders,
             capability: "system.admin",
+            group: "Configuration",
           },
-          // "Connect", not the site's domain: the domain said where the link goes but not
-          // what the page does, and it wore Version's cloud beside it.
+          {
+            title: "Server migration",
+            href: "/dashboard/migration",
+            icon: ArrowLeftRight,
+            capability: "service.control",
+            group: "Configuration",
+          },
           {
             title: "Connect",
             href: "/dashboard/link",
             icon: Link,
             capability: "system.admin",
+            group: "Connections",
           },
-          // Beside Connect: the other place this server can report to. The
-          // name is the product's, since the page is about one hub.
           {
             title: "Hub",
             href: "/dashboard/hub",
             icon: Hub,
             capability: "system.admin",
             hubLink: true,
+            group: "Connections",
           },
         ],
       },
@@ -488,11 +475,11 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
  */
 export const PERSONAL_NAV: NavChild[] = [
   { title: "Profile", href: "/account", icon: UserSettings },
-  { title: "Security", href: "/account/security", icon: Shield },
+  { title: "Account security", href: "/account/security", icon: Shield },
   { title: "Sessions", href: "/account/sessions", icon: DesktopDevice },
   { title: "API keys", href: "/account/keys", icon: Key },
   { title: "Workspace", href: "/account/workspace", icon: GridSquare },
-  { title: "Users", href: "/account/users", icon: Users, capability: "system.admin" },
+  { title: "Dashboard users", href: "/account/users", icon: Users, capability: "system.admin" },
 ]
 
 /**
@@ -712,7 +699,7 @@ function chainIn(entries: NavEntry[], pathname: string): NavEntry[] {
 
 /**
  * The sections whose panels the rail shows for this path, outermost first —
- * Docker alone for anything under `/docker`, Monitoring then Processes for
+ * Docker alone for anything under `/docker`, Monitoring for
  * `/processes/pm2`, the account for anything under `/account`. Empty is a page
  * that stands on its own, and the rail stays on its top-level list.
  */
@@ -846,8 +833,7 @@ function tabPlace(pathname: string): { names: string[]; own: boolean } {
  * Logs · Deployments", "nginx · Containers", "Page not found". A page's
  * heading names it only where the nav has no row for the address, so a list
  * page keeps its rail entry's word; what a page says with `useTabTitle` is
- * always used. Two rows that share a word ("Alerts", "Traffic", "Security",
- * "Map", "Configuration") carry their section. A word said twice is said once.
+ * always used. Two rows that share a word ("Alerts", "Traffic", "Configuration") carry their section. A word said twice is said once.
  *
  * A server linked to a Just Hub is one of several, and five tabs that all say
  * "Docker · Just Dashboard" cannot be told apart — so `host`, this server's

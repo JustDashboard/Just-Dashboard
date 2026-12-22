@@ -5,7 +5,7 @@ import { readTip } from "./read-tip"
 test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
- * The hub-aware dashboard against a mocked API: Settings → Hub not connected, waiting for
+ * The hub-aware dashboard against a mocked API: Dashboard settings → Hub not connected, waiting for
  * approval and connected, and the shell a connected server grows — the server switcher in the
  * rail and the phone's strip, the palette's Servers, the server's name in the tab's title and the
  * hub's notice card. The JSON is hub-link-protocol.md §8.2 and §8.3, field for field.
@@ -529,16 +529,16 @@ test("unlinked: the rail, the palette and the tab are what they were, and nothin
     "aria-pressed",
     "true",
   )
-  // A Settings page's neighbours are the rail's: no Hub beside Connect.
+  // A Dashboard settings page's neighbours are the rail's: no Hub beside Connect.
   await palette(page).getByRole("combobox").fill("connect")
   const preview = palette(page).locator("aside[aria-label='Selected result']")
-  await expect(preview).toContainText("In Settings")
+  await expect(preview).toContainText("In Dashboard settings")
   await expect(preview.getByText("Configuration", { exact: true })).toBeVisible()
   await expect(preview.getByText("Hub", { exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await page.keyboard.press("Escape")
 
-  // Settings keeps its three pages; Hub is drawn only on a linked server.
+  // Under Dashboard settings, Hub is drawn only on a linked server.
   await page.goto("/dashboard/configuration")
   await expect(rail(page).locator("a[href='/dashboard/link']")).toHaveText("Connect")
   await expect(rail(page).locator("a[href='/dashboard/hub']")).toHaveCount(0)
@@ -1145,10 +1145,10 @@ test("linked: the palette's Servers open another server in a new tab", async ({ 
   expect(await tab.evaluate(() => window.opener)).toBeNull()
   await expect(page).toHaveURL(/\/account$/)
 
-  // Linked, Hub is a Settings page like the others, beside Connect.
+  // Linked, Hub is a Dashboard settings page like the others, beside Connect.
   await page.keyboard.press("Control+k")
   await dialog.getByRole("combobox").fill("connect")
-  await expect(selected).toContainText("In Settings")
+  await expect(selected).toContainText("In Dashboard settings")
   await expect(selected.getByText("Hub", { exact: true })).toBeVisible()
 })
 
@@ -1239,7 +1239,7 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
   await card.getByRole("button", { name: "Dismiss atlas is offline" }).click()
   await expect(card).toHaveCount(0)
 
-  // Settings → Hub lists them all, whatever this browser dismissed.
+  // Dashboard settings → Hub lists them all, whatever this browser dismissed.
   await page.goto("/dashboard/hub#notices")
   const listed = page.locator("#notices")
   await expect(listed.getByText("Update ready on 1 server")).toBeVisible()
