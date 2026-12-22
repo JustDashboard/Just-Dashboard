@@ -299,6 +299,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `NumberTicker` | [Motion](../foundations/motion.md) | `components/ui/number-ticker.tsx` | A figure that counts up to its value when it arrives. | keep |
 | `SpotlightBorder` | [Motion](../foundations/motion.md) | `components/ui/spotlight-border.tsx` | A border that lights while the pointer is on the card. | keep |
 | `TextShimmer` | [Motion](../foundations/motion.md) | `components/ui/text-shimmer.tsx` | Words with a light passing over them while something waits. | keep |
+| `sidebarPin` | [Shell](../shell.md) | `components/shell/sidebar-pins.ts` | Resolves saved shortcuts against the navigation registry and numeric project or database paths. | keep |
 | `AppSidebar` | [Shell](../shell.md) | `components/shell/app-sidebar.tsx` | The rail: groups, sections drilled into, and the account at its foot. | keep |
 | `CommandPaletteProvider`, `useCommandPalette` | [Shell](../shell.md) | `components/shell/command-palette.tsx` | The command palette and the way to open it. | keep |
 | `NavScopeProvider`, `useNavScope`, `useNavScopeValue`, `NavScopeEntry` (type), `NavScope` (type) | [Shell](../shell.md) | `components/shell/nav-scope.tsx` | A section handing the rail its own panel while it is mounted. | keep |

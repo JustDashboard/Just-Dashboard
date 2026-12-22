@@ -38,7 +38,7 @@ root, and `readonly` reads every file as root, the dashboard's own key and datab
 
 Passwords are entered twice with hidden input and must meet the dashboard's strength rules. The
 password a script sets is the one the account signs in with — the dashboard does not ask for another
-at sign-in. An account an admin creates from Account → Users, and a bootstrap password the backend
+at sign-in. An account an admin creates from Account → Dashboard users, and a bootstrap password the backend
 generated, are the ones replaced on first sign-in, after any required two-factor step. A reset
 clears failed-login and failed-code lockouts and revokes that account's sessions, API tokens and passkeys, while keeping
 two-factor enrolment, recovery codes, role and disabled state. A reset and `revoke-sessions` also end the
@@ -368,7 +368,7 @@ and none of this is reachable without signing in.
 
 ## Uninstalling
 
-**Settings → Configuration → Danger zone → Uninstall** takes the dashboard off the server and asks one
+**Dashboard settings → Configuration → Danger zone → Uninstall** takes the dashboard off the server and asks one
 question first:
 
 - **Keep for a reinstall** removes the dashboard's containers and images, with the build cache nothing
@@ -402,7 +402,7 @@ pause has ended. Run the backup again to get a complete archive.
 
 ## Check recovery readiness
 
-Open **Settings → Recovery** as an administrator. Follow the urgent items first. Check the archive
+Open **Dashboard settings → Recovery** as an administrator. Follow the urgent items first. Check the archive
 for the dashboard itself and use the link to a specific run to review its restore test. Review the
 server alerts and check any resources missing from discovery before relying on the list. If a rule
 loses its readings, Recovery shows its last known alerts under **Unknown** until it can check again.

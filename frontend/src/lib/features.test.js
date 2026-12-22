@@ -39,12 +39,12 @@ test("Essentials leaves eight admin destinations and Full preserves the original
     "Docker",
     "Terminal",
     "Files",
-    "Security",
-    "Administration",
-    "Settings",
+    "Server security",
+    "Host admin",
+    "Dashboard settings",
   ])
   expect(visible(profileHidden("full"))).toHaveLength(19)
-  expect(visible(hidden, "/map")).toContain("Map")
+  expect(visible(hidden, "/map")).toContain("Server map")
   expect(visible(hidden, "/", () => false)).not.toContain("Terminal")
   const next = toggleFeature(hidden, "git")
   expect(visible(next)).toContain("Local Git")

@@ -17,7 +17,7 @@ See what the server is doing right now, what it did this week, and what is about
 
 ## Operations
 
-Open **Settings → Operations** to follow running jobs and deployments, check the latest local run of
+Open **Dashboard settings → Operations** to follow running jobs and deployments, check the latest local run of
 each backup job and review dashboard maintenance. Filter by status or search for a name. Open a job
 to reconnect to its output, or follow a run to its own page. Each source keeps its own history.
 

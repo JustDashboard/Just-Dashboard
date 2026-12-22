@@ -168,7 +168,7 @@ brand-faced *Update*
 
 ## `/dashboard/operations`
 
-Settings → Operations collects the jobs this account can read, active and recent deployment runs,
+Dashboard settings → Operations collects the jobs this account can read, active and recent deployment runs,
 the last local run of each backup job and the dashboard's last update. Administrators also see the
 last configuration run. Opening a job reads its bounded transcript by id and follows it while active.
 Deployment and backup links name the specific run. Maintenance links open Version or Configuration.
@@ -187,7 +187,7 @@ job by id for the final transcript. A missing list item alone cannot dismiss it,
 
 ## `/dashboard/recovery`
 
-Settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
+Dashboard settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
 It combines `/backups/resources`, the public status at `/backups/key`, the shared update
 report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
 urgency, keeping muted firing subjects visible and ignoring disabled, pending and quiet ones.
@@ -216,7 +216,7 @@ The [installer guide](../../../guides/install.md#choose-a-setup) describes the c
 
 ## `/dashboard/migration`
 
-**Settings → Server migration** is also a first-run destination. The rail requires
+**Dashboard settings → Server migration** is also a first-run destination. The rail requires
 `service.control`, and the guide checks that and `read` before mounting discovery. It makes no
 writes. Docker and Compose, Databases and Proxy & TLS still own changes and their capability
 checks. It never creates a deployment from a running service.
@@ -260,7 +260,7 @@ duration is flagged. An edit raises the settings pages' floating bar, which name
 edits are in and whose command is *Apply and restart*: it opens the same confirmation, listing every
 change old to new, and sends the same request. Then the [usage count](../../backend/usage-ping.md) as a
 section of its own that says it applies at once, with no Apply or restart: its switch, the report as
-exact bytes, any failure, a link to the totals and the pointer to Settings → Connect. Last, a Danger
+exact bytes, any failure, a link to the totals and the pointer to Dashboard settings → Connect. Last, a Danger
 zone in the danger rule with Uninstall, whose dialog asks whether the deployments and data are kept
 for a reinstall or wiped — what each removes and leaves is read off the server, a wipe asks for the
 host name and whether the backups go too — and whose run takes the top of the page, hiding the stack
@@ -277,7 +277,7 @@ session_required`
 
 ## `/dashboard/link`
 
-Settings → Connect: linking this server to a site account. The sidebar names what the page does
+Dashboard settings → Connect: linking this server to a site account. The sidebar names what the page does
 rather than the site's domain, under the `Link` glyph (it wore Version's cloud). An identity line
 first, laid out as the Hub's — the site's J on a 40px tile, the site as its name and a link to it,
 the link's state beside the name (said once, not again among the facts), who the server is linked
@@ -343,7 +343,7 @@ wording is the contract's table, the command kinds' words are `commandWords`); c
 
 ## `/dashboard/hub`
 
-Settings → Hub: this server's link to a Just Hub ([protocol](../../backend/hub-link-protocol.md) §8).
+Dashboard settings → Hub: this server's link to a Just Hub ([protocol](../../backend/hub-link-protocol.md) §8).
 In the rail beside Connect, under the `Hub` rack, only while this server is linked to a hub or while
 you are on the page (`hubLink` in `nav.ts`), so an unlinked rail is what it was; the palette finds
 it by name either way, and the hub's Connect button opens it as `/dashboard/hub?connect=<hub host>`.

@@ -90,14 +90,14 @@ test.describe("on a phone", () => {
     await page.goto("/account")
     await openDrawer(page)
 
-    await rail(page).getByRole("link", { name: "Security", exact: true }).tap()
+    await rail(page).getByRole("link", { name: "Account security", exact: true }).tap()
     await expect(page).toHaveURL(/\/account\/security$/)
     await expect(drawer(page)).toHaveCount(0)
 
     // The row of the page you are already on changes no address, and still
     // means "show me the page".
     await openDrawer(page)
-    await rail(page).getByRole("link", { name: "Security", exact: true }).tap()
+    await rail(page).getByRole("link", { name: "Account security", exact: true }).tap()
     await expect(drawer(page)).toHaveCount(0)
     await expect(page).toHaveURL(/\/account\/security$/)
   })

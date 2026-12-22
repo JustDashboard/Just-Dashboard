@@ -46,7 +46,7 @@ cd Just-Dashboard && sudo ./install.sh
 
 New installs start with **Essentials** for monitoring, Docker, files, terminal, security and
 administration. Choose **Full** for all pages and extra host tools, or **Custom** for individual
-features. You can change your workspace at any time in **Settings → Features**.
+features. You can change your workspace at any time in **Dashboard settings → Features**.
 [Compare the setups](docs/guides/install.md#choose-a-setup).
 
 Choose how you will reach the dashboard. Setup prints the address and sign-in instructions.
@@ -57,7 +57,7 @@ Choose how you will reach the dashboard. Setup prints the address and sign-in in
 
 Already running Compose projects or Nginx Proxy Manager? [Install alongside them](docs/guides/install.md#installing-alongside-existing-services)
 and review **Found on this server** at first sign-in. Open
-[Settings → Server migration](docs/guides/install.md#review-one-service-at-a-time) at any time
+[Dashboard settings → Server migration](docs/guides/install.md#review-one-service-at-a-time) at any time
 to plan recovery, manage an existing service and check it again.
 
 Upgrade with **Update now** in the dashboard. [Everything about installing →](docs/guides/install.md)

@@ -11,7 +11,9 @@
 </div>
 
 [Essentials, Full and Custom](docs/guides/install.md#choose-a-setup) give you different starting
-workspaces. Open **Settings → Features** to add individual pages and choose how many tabs to show.
+workspaces. Open **Dashboard settings → Features** to add individual pages and choose how many tabs to show.
+Use the bookmark beside Search to pin a page or project above the main sidebar groups. Select a
+group heading to collapse it. Your browser remembers both choices separately for each account.
 On an existing host, [Server migration](docs/guides/install.md#review-one-service-at-a-time) guides
 you through managing containers, Compose projects, databases and proxy sites in place.
 

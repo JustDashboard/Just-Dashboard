@@ -51,9 +51,9 @@ test("a fresh Essentials account can accept without selecting anything", async (
     "Overview",
     "Terminal",
     "Files",
-    "Security",
+    "Server security",
     "Docker",
-    "Settings",
+    "Dashboard settings",
     "Add features",
   ]) {
     await expect(rail(page).getByRole("link", { name, exact: true })).toBeVisible()
@@ -62,7 +62,7 @@ test("a fresh Essentials account can accept without selecting anything", async (
     "GitHub",
     "Deployments",
     "Databases",
-    "Map",
+    "Server map",
     "Assistant",
     "Excalidraw",
     "Remote Desktop",
@@ -267,7 +267,7 @@ test("Full and the explicit Show everything choice expose all permitted sections
   await page.getByRole("button", { name: "Continue" }).click()
   await expect(page).toHaveURL(/\/$/)
   expect(saved).toEqual([[]])
-  for (const name of ["Network", "Proxy & TLS", "Map", "Assistant", "Terminal"]) {
+  for (const name of ["Network", "Proxy & TLS", "Server map", "Assistant", "Terminal"]) {
     await expect(rail(page).getByRole("link", { name, exact: true })).toBeVisible()
   }
 })

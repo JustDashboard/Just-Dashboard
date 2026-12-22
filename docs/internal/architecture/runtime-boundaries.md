@@ -456,7 +456,7 @@ password the operator chose in the installer is theirs and is not demanded again
 `auth.ValidatePasswordStrength`, and on a fresh install removes it from `.env` and recreates the backend
 after the first health check; nothing reads it again once an account exists, and a kept `.env` is not touched.
 The same holds for `scripts/create-user.sh` and `scripts/reset-password.sh`: a password root typed on
-the host is already chosen. Only an account an admin creates from Account → Users owes a change.
+the host is already chosen. Only an account an admin creates from Account → Dashboard users owes a change.
 
 Passwords are Argon2id hashes (`auth/crypto.go`, 64 MiB, three passes, four lanes; test binaries use a
 token cost). Each hash allocates its whole memory parameter at once, so at most two run at a time and a

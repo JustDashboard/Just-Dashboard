@@ -29,7 +29,7 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 
 ## Backups
 
-Administrators can open **Settings → Recovery** to check the dashboard's own backup, scheduled
+Administrators can open **Dashboard settings → Recovery** to check the dashboard's own backup, scheduled
 coverage, restore tests, remote destinations and key export. A current archive must match the job's
 remote destination for that check to pass. Check rclone accounts and missing or changed SFTP keys
 manually. The suggested dashboard backup can count with its required exclusions when the archive

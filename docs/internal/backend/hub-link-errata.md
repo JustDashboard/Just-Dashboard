@@ -539,7 +539,7 @@ The check, `hubMachine`, field table), 8.4 (prints), 10. Architecture 7.2 (`link
 **JD must (JD-LINK; page with the JD hub UI branch).**
 - `GET /dashboard/hub/check?url=` (`system.admin`, session only): URL rule steps 1 to 8, answer
   `{"hubUrl", "machine"?, "testOrigin"}`; errors as Connect's.
-- Settings → Hub calls it as the address is typed or filled and shows "<name>, a machine of <owner>" (or
+- Dashboard settings → Hub calls it as the address is typed or filled and shows "<name>, a machine of <owner>" (or
   "tagged <tags>", or "not checked") before Connect.
 - `?connect=`: a notice that the address came from a link; no scope preselected; Connect disabled until one is
   chosen.
