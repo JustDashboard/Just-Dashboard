@@ -11,6 +11,7 @@ import {
   freshness,
   imageBulkPlan,
   imageFreshness,
+  registryAnswer,
   imageHref,
   imageKey,
   imageNames,
@@ -85,6 +86,13 @@ test("every image gets one answer, and one nothing runs is not called unchecked"
 
 test("secondary tags and digest references participate in image freshness", () => {
   const tagged = image({ repoTags: ["nginx:alpine", "nginx:stable"] })
+  const stale = { state: "outdated", checkedAt: "2026-12-21T08:30:00Z" }
+  expect(
+    registryAnswer(tagged, {
+      "nginx:alpine": { state: "current", checkedAt: "2026-12-21T08:00:00Z" },
+      "nginx:stable": stale,
+    }),
+  ).toBe(stale)
   expect(imageFreshness(tagged, { "nginx:stable": { state: "outdated" } })).toBe("outdated")
   expect(
     imageFreshness(tagged, {

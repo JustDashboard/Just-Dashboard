@@ -701,13 +701,16 @@ landed.
   nothing runs gets an answer at all. *Containers* is a framed table (§12) of the containers
   made from it, each a way to its page with its project and service and its state; an image
   nothing uses says so in one line, with what removing it frees and Remove beside it.
-  *Largest layers* is a `RankList` of the three steps that hold most of it, each opening that
-  step in Layers.
+  Source and Containers sit side by side from 56rem of reading space. A phone keeps the project
+  link alongside the container name and state. *Largest layers* ranks the three largest steps
+  by size, with their build numbers. Each opens that step in Layers.
 - **Layers** is what were Layers and History, the same steps twice. It is a workbench: a table
   of the steps (the layers that hold bytes, or every step, a filter) with the picked one read
   whole beside it (its instruction with a RUN's command coloured by `ShellWords`, its build
   arguments, what it adds and its share, when it was built, the name it finishes), opening on
-  the largest. On a phone the step is a page of its own with the way back. A step's
+  the largest. Filtering keeps a selected step only while it matches, otherwise showing the
+  largest match or the last metadata step. No matches clears the detail. On a phone the step
+  opens on its own with the way back, and changing the filter returns to the list. A step's
   credentials (a build argument by its name, an ENV, ARG or LABEL value whole, a password in
   its command) are masked until the Reveal beside the count, as Configuration's are, and the
   Overview's Largest layers never shows them. A RUN under a SHELL step is read under that
@@ -720,6 +723,8 @@ landed.
   a container's is), so it and Inspect cannot disagree: how it runs, its health check, its
   names with each kind of reference a word with its meaning on hover, the publisher's labels
   with the rest behind their count, and its environment as every environment is drawn.
+  The ID, tags and digests each have a copy action. Changing between Settings and Inspect
+  masks values again because the two views show different sets of credentials.
 
 `?tab=history` opens Layers with every step listed, and `?tab=containers` the Overview, so an
 old link lands on the view that holds what it named. The rows of Layers and of the containers

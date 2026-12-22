@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Eye, EyeOff, Layers } from "@/components/icons"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
@@ -24,6 +24,7 @@ import {
   TableRow,
   stickyTableHeader,
 } from "@/components/ui/table"
+import { CONFIGURATION_HEADER } from "./detail-views"
 import { MASK } from "@/components/docker/inspect"
 import {
   maskSteps,
@@ -74,15 +75,19 @@ export function ImageLayersView({
   const [revealed, setRevealed] = useState(false)
   const steps = revealed ? read.steps : masking.steps
   // An image whose steps hold no bytes at all has nothing for Layers to list.
-  const [view, setView] = useState<StepsView>(read.sized === 0 ? "steps" : initialView)
+  const [mode, setMode] = useState<StepsView>(initialView)
+  const view = read.sized === 0 ? "steps" : mode
+  const list = useRef<HTMLDivElement>(null)
+  const inspector = useRef<HTMLElement>(null)
   const [query, setQuery] = useState("")
   const [picked, setPicked] = useState<number | undefined>(initialStep)
   // On a phone the picked step is a page of its own over the list.
   const [opened, setOpened] = useState(initialStep !== undefined)
   const rows = useMemo(() => shownSteps(steps, view, query), [steps, view, query])
-  const current =
-    steps.find((step) => step.step === picked) ??
-    steps.find((step) => step.step === openingStep(rows))
+  const selected = rows.find((step) => step.step === picked)
+  const opening = openingStep(rows)
+  const current = selected ?? rows.find((step) => step.step === opening)
+  const showingDetail = opened && !!selected
 
   if (steps.length === 0) {
     return (
@@ -112,11 +117,20 @@ export function ImageLayersView({
   const pick = (step: number) => {
     setPicked(step)
     setOpened(true)
+    // Only the single-pane layout has a visible back button.
+    requestAnimationFrame(() => inspector.current?.querySelector("button")?.focus())
+  }
+
+  const back = () => {
+    setOpened(false)
+    requestAnimationFrame(() =>
+      list.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus(),
+    )
   }
 
   return (
     <div data-slot="image-layers" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
+      <PaneHeader className={CONFIGURATION_HEADER}>
         <Segments
           size="inline"
           label="Steps listed"
@@ -125,20 +139,31 @@ export function ImageLayersView({
             ...(read.sized > 0 ? [{ value: "layers" as const, label: "Layers" }] : []),
             { value: "steps", label: "Every step" },
           ]}
-          onChange={setView}
+          onChange={(next) => {
+            setOpened(false)
+            setMode(next)
+          }}
         />
         <SearchInput
           dense
+          clearable
+          stopEscape
+          clearLabel="Clear the step filter"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setOpened(false)
+            setQuery(event.target.value)
+          }}
           placeholder="Filter instructions"
           aria-label="Filter the steps"
           containerClassName="max-sm:order-last max-sm:basis-full sm:w-60"
         />
-        <span className="numeric ml-auto shrink-0 text-hint text-muted-foreground">
-          {view === "layers"
-            ? `${plural(read.sized, "layer")} · ${bytes(read.total)}`
-            : plural(steps.length, "step")}
+        <span role="status" className="numeric ml-auto shrink-0 text-hint text-muted-foreground">
+          {query.trim()
+            ? `${rows.length} of ${view === "layers" ? plural(read.sized, "layer") : plural(steps.length, "step")}`
+            : view === "layers"
+              ? `${plural(read.sized, "layer")} · ${bytes(read.total)}`
+              : plural(steps.length, "step")}
         </span>
         {(masking.masked > 0 || revealed) && (
           <Button
@@ -161,12 +186,13 @@ export function ImageLayersView({
         <div
           className={cn(
             "@container/steps min-h-0 min-w-0 flex-1 overflow-auto",
-            paneShown(!opened, "tool"),
+            paneShown(!showingDetail, "tool"),
           )}
+          ref={list}
           data-slot="image-steps"
         >
           {rows.length === 0 ? (
-            <EmptyNote className="px-4 py-6">
+            <EmptyNote className="px-4 py-6 wrap-anywhere">
               No step matches &ldquo;{query.trim()}&rdquo;.
             </EmptyNote>
           ) : (
@@ -176,18 +202,18 @@ export function ImageLayersView({
         {current && (
           <aside
             aria-label={`Step ${current.step}`}
+            ref={inspector}
             data-slot="image-step"
             className={cn(
               "flex min-h-0 w-full shrink-0 flex-col border-hairline @split/tool:w-[min(32rem,45cqw)] @split/tool:border-l",
-              paneShown(opened, "tool"),
+              paneShown(showingDetail, "tool"),
             )}
           >
             <StepDetail
+              key={current.step}
               step={current}
               of={steps.length}
-              back={
-                <PaneBack until="tool" label="Back to the steps" onClick={() => setOpened(false)} />
-              }
+              back={<PaneBack until="tool" label="Back to the steps" onClick={back} />}
             />
           </aside>
         )}
@@ -216,22 +242,25 @@ function StepTable({
     <Table className="table-fixed">
       <TableHeader className={stickyTableHeader}>
         <TableRow>
-          <TableHead className="w-14 pl-4">Step</TableHead>
-          <TableHead>Instruction</TableHead>
-          <TableHead className="w-28 @max-lg/steps:hidden">Built</TableHead>
-          <TableHead className="w-24 text-right">Adds</TableHead>
-          <TableHead className="w-16 pr-4 text-right @max-sm/steps:hidden">Share</TableHead>
+          <TableHead className="w-14 pr-1 pl-3">Step</TableHead>
+          <TableHead className="px-2">Instruction</TableHead>
+          <TableHead className="w-24 px-2 @max-xl/steps:hidden">Built</TableHead>
+          <TableHead className="w-20 px-2 text-right">Adds</TableHead>
+          <TableHead className="w-16 pr-3 pl-1 text-right @max-md/steps:hidden">Share</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((step) => (
           <TableRow
             key={step.step}
+            className="pointer-coarse:h-11"
             data-state={step.step === current ? "selected" : undefined}
             onActivate={() => onPick(step.step)}
           >
-            <TableCell className="numeric py-2 pl-4 text-muted-foreground">{step.step}</TableCell>
-            <TableCell className="py-2">
+            <TableCell className="numeric py-2 pr-1 pl-3 text-muted-foreground">
+              {step.step}
+            </TableCell>
+            <TableCell className="px-2 py-2">
               <button
                 type="button"
                 {...ROW_NAME}
@@ -244,17 +273,20 @@ function StepTable({
               </button>
             </TableCell>
             <TableCell
-              className="py-2 text-muted-foreground @max-lg/steps:hidden"
+              className="px-2 py-2 text-muted-foreground @max-xl/steps:hidden"
               title={stamp(step.created)}
             >
               {Date.parse(step.created) > 0 ? relativeTime(step.created) : "—"}
             </TableCell>
             <TableCell
-              className={cn("numeric py-2 text-right", step.size <= 0 && "text-muted-foreground")}
+              className={cn(
+                "numeric px-2 py-2 text-right",
+                step.size <= 0 && "text-muted-foreground",
+              )}
             >
               {step.size > 0 ? size(step.size) : "—"}
             </TableCell>
-            <TableCell className="numeric py-2 pr-4 text-right text-muted-foreground @max-sm/steps:hidden">
+            <TableCell className="numeric py-2 pr-3 pl-1 text-right text-muted-foreground @max-md/steps:hidden">
               {step.share === undefined ? "" : sharePercent(step.share)}
             </TableCell>
           </TableRow>
@@ -300,7 +332,7 @@ function StepDetail({
 }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex min-w-0 flex-col gap-4 px-4 py-4 md:px-5">
+      <div className="flex min-w-0 flex-col gap-4 px-(--focus-inset) py-4 @split/tool:px-5">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-1">
             {back}
@@ -325,7 +357,7 @@ function StepDetail({
         </div>
         <Well
           aria-label="Instruction"
-          className="max-h-none font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
+          className="max-h-none font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap"
         >
           {step.verb && (
             <>
@@ -343,12 +375,12 @@ function StepDetail({
         {step.args && step.args.length > 0 && (
           <section aria-label="Build arguments" className="flex min-w-0 flex-col gap-2">
             <h3 className="text-body font-medium">Build arguments</h3>
-            <DetailList ruled size="body">
+            <DetailList ruled size="body" className="wrap-anywhere">
               {step.args.map((arg) => {
                 const eq = arg.indexOf("=")
                 return (
                   <Detail key={arg} label={eq > 0 ? arg.slice(0, eq) : arg} mono>
-                    <span className="break-all">{eq > 0 ? arg.slice(eq + 1) : ""}</span>
+                    <span className="wrap-anywhere">{eq > 0 ? arg.slice(eq + 1) : ""}</span>
                   </Detail>
                 )
               })}
@@ -356,13 +388,13 @@ function StepDetail({
           </section>
         )}
         {step.comment && step.comment !== step.rest && (
-          <p className="font-mono text-hint break-all text-muted-foreground">{step.comment}</p>
+          <p className="font-mono text-hint wrap-anywhere text-muted-foreground">{step.comment}</p>
         )}
         {step.tags && step.tags.length > 0 && (
           <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-body text-muted-foreground">
             Ends
             {step.tags.map((tag) => (
-              <Tag key={tag} mono>
+              <Tag key={tag} mono className="max-w-full wrap-anywhere whitespace-normal">
                 {tag}
               </Tag>
             ))}
