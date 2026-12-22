@@ -184,7 +184,7 @@ export function EventsPage() {
   const back = useMemo(() => comebacks(inWindow), [inWindow])
 
   const tally = useMemo(() => {
-    const failed = activity.filter((row) => row.failures > 0)
+    const failed = activity.filter((row) => row.failures + row.unhealthy > 0)
     return {
       // The reading's count is what its filter shows, unhealthy checks with it.
       failures: failureCount(activity),
@@ -206,7 +206,7 @@ export function EventsPage() {
   const rows = useMemo(
     () =>
       activity.filter((row) => {
-        if (reading === "failures") return row.failures > 0 || row.events.some(isFailure)
+        if (reading === "failures") return row.failures + row.unhealthy > 0
         if (reading === "restarts") return row.restarts > 0
         if (reading === "changes") return row.events.some((e) => outcomeOf(e) === "changed")
         if (reading === "external") return row.outside > 0
@@ -259,6 +259,13 @@ export function EventsPage() {
     buffer.refresh()
     recent.refresh()
     listing.refresh()
+  }
+
+  const clearFilters = () => {
+    setSearch("")
+    setContainer("")
+    setReading("")
+    setKinds([])
   }
 
   const header = <PageContext eyebrow="Docker" title="Events" />
@@ -337,8 +344,12 @@ export function EventsPage() {
               <Verdict
                 listening={listening}
                 looping={tally.looping.map((row) => row.name)}
-                failed={tally.failed.filter((row) => !row.removed).length}
-                pressed={reading === "failures"}
+                failed={tally.failed.length}
+                pressed={
+                  tally.looping.length === 1
+                    ? container === tally.looping[0].key
+                    : reading === "failures"
+                }
                 onPress={() => {
                   if (tally.looping.length === 1) selectContainer(tally.looping[0].key)
                   else toggleReading("failures")
@@ -364,6 +375,14 @@ export function EventsPage() {
           }
         />
 
+        {(recent.error || listing.error || buffer.error) && (
+          <Notice tone="warning" icon={Warning} title="Some Docker data may be out of date">
+            <Button size="xs" variant="outline" onClick={refresh}>
+              Retry
+            </Button>
+          </Notice>
+        )}
+
         {!listening && (
           <Notice tone="warning" icon={Warning} title="The Docker event stream is not connected">
             What is here was recorded before the connection dropped, and nothing new is being kept
@@ -384,36 +403,28 @@ export function EventsPage() {
             >
               <PanelHeader
                 title="Containers"
-                // In words, as the Events head under it counts: a bare figure
-                // before the key read as part of it, "8 ● Failed".
-                count={plural(rows.length, "container")}
+                count={rows.length}
                 actions={
-                  <span className="flex items-center gap-4">
-                    <OutcomeKey className="max-md:hidden" />
-                    {/* The window the whole page reads over, on the first
-                        head under the line, as Runtime's is on its first
-                        reading (PGH-27); the line keeps its verdict. */}
-                    <WindowPicker
-                      label="Window"
-                      windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
-                      value={win.value}
-                      onChange={setRange}
-                    />
-                  </span>
+                  <WindowPicker
+                    label="Window"
+                    windows={WINDOWS.map((w) => ({ value: w.value, label: w.label }))}
+                    value={win.value}
+                    onChange={setRange}
+                  />
                 }
-              >
+              />
+              <PanelToolbar className="gap-x-4 px-5 max-md:has-[ul:only-child]:hidden">
                 <ReadingChips counts={readingCounts} reading={reading} onReading={toggleReading} />
-              </PanelHeader>
+                <OutcomeKey className="max-md:hidden" />
+              </PanelToolbar>
               <PanelBody flush>
                 {rows.length === 0 ? (
                   <EmptyState
                     icon={CheckCircle}
                     title={
-                      reading
-                        ? `No container has ${READING_LABEL[reading].toLowerCase()} in ${win.words}`
-                        : `Nothing happened to a container in ${win.words}`
+                      reading ? "No matching containers" : `No container events in ${win.words}`
                     }
-                    className="my-4"
+                    className="border-0 py-6"
                   />
                 ) : (
                   <ActivityTable
@@ -427,11 +438,6 @@ export function EventsPage() {
                   />
                 )}
               </PanelBody>
-              <PanelFooter className="text-hint text-muted-foreground">
-                <span>a loop still going first, then what failed, then the newest</span>
-                <span className="text-faint">·</span>
-                <span>a row shows only its events below</span>
-              </PanelFooter>
             </Panel>
 
             {/* Plain: the feed is sentences, not a table, so it is a title
@@ -441,7 +447,12 @@ export function EventsPage() {
               {/* The count is of events, as the All chip's is: a folded loop
                   is one row and all its events. */}
               <PanelHeader title="Events" count={plural(eventCount, "event")}>
-                <ChipStrip aria-label="Kind" className="mr-auto">
+                <ChipStrip
+                  role="group"
+                  aria-label="Kind"
+                  bleed={false}
+                  className="mr-auto max-sm:order-last max-sm:w-full max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+                >
                   <FilterChip selected={kinds.length === 0} onClick={() => setKinds([])}>
                     All
                     <ChipCount>{inWindow.length}</ChipCount>
@@ -464,6 +475,9 @@ export function EventsPage() {
               </PanelHeader>
               <PanelToolbar>
                 <SearchInput
+                  role="searchbox"
+                  aria-label="Search events"
+                  clearable
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Container, image, stack or person"
@@ -491,7 +505,9 @@ export function EventsPage() {
                         aria-label="Show every container's events"
                         onClick={() => setContainer("")}
                       >
-                        {chosen?.name ?? container.slice(0, 12)}
+                        <span className="max-w-40 truncate">
+                          {chosen?.name ?? container.slice(0, 12)}
+                        </span>
                         <Cross aria-hidden className="size-3" />
                       </FilterChip>
                     )}
@@ -502,8 +518,22 @@ export function EventsPage() {
                 {entries.length === 0 ? (
                   <EmptyState
                     icon={ChartActivity}
-                    title="Nothing matches"
-                    description={`Nothing in ${win.words} matches these filters. Clear one, or widen the window.`}
+                    title={
+                      inWindow.length
+                        ? "Nothing matches these filters"
+                        : `No events in ${win.words}`
+                    }
+                    action={
+                      inWindow.length ? (
+                        <Button size="sm" variant="outline" onClick={clearFilters}>
+                          Clear filters
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => setRange("all")}>
+                          Show all time
+                        </Button>
+                      )
+                    }
                     className="my-4"
                   />
                 ) : (
@@ -525,7 +555,9 @@ export function EventsPage() {
               <PanelFooter className="gap-x-2 gap-y-1 text-hint text-muted-foreground">
                 <Status {...socketReading(socket.state)} className="text-hint" />
                 <span className="text-faint">·</span>
-                <span className="numeric">{plural(all.length, "event")} on this page</span>
+                <span className="numeric">
+                  {plural(eventCount, "event")} in {win.words}
+                </span>
                 {meta?.since && (
                   <>
                     <span className="text-faint">·</span>
@@ -590,16 +622,27 @@ function Verdict({
     )
   }
   return (
-    <VerdictButton pressed={pressed} onPress={onPress}>
+    <VerdictButton
+      pressed={pressed}
+      onPress={onPress}
+      label={looping.length === 1 ? `${looping[0]} is in a restart loop` : undefined}
+    >
       <Status
         tone="danger"
         live={looping.length > 0}
         label={
-          looping.length === 1
-            ? `${looping[0]} is in a restart loop`
-            : looping.length > 1
-              ? `${plural(looping.length, "container")} in a restart loop`
-              : `${plural(failed, "container")} failed`
+          looping.length === 1 ? (
+            <span className="inline-flex max-w-full items-baseline gap-1">
+              <span className="max-w-24 truncate sm:max-w-64" title={looping[0]}>
+                {looping[0]}
+              </span>{" "}
+              is in a restart loop
+            </span>
+          ) : looping.length > 1 ? (
+            `${plural(looping.length, "container")} in a restart loop`
+          ) : (
+            `${plural(failed, "container")} failed`
+          )
         }
       />
     </VerdictButton>
