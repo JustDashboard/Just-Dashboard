@@ -1602,21 +1602,27 @@ test("the inspect view does not undo the masking the environment tab applies", a
   await expect(page.getByRole("button", { name: "Reveal JD_MASTER_KEY" })).toBeVisible()
   await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
 
-  // And in Configuration's Inspect view, the same values are still not on screen.
+  // And in Configuration's Docker inspect section, the same values are still not on screen.
   await page.getByRole("tab", { name: "Configuration" }).click()
-  await page.getByRole("radio", { name: "Inspect" }).click()
-  await page.getByRole("combobox", { name: "Section" }).click()
-  await page.getByRole("option", { name: "Config", exact: true }).click()
-  await expect(page.getByText(/JD_MASTER_KEY/).first()).toBeVisible()
-  await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
-  await expect(page.getByText("hunter2")).toHaveCount(0)
+  await page
+    .locator("[data-slot=docker-inspect-section]")
+    .getByRole("button", { name: "Inspect" })
+    .click()
+  const inspect = page.locator("[data-slot=docker-inspect]")
+  await inspect
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^Config/ })
+    .click()
+  await expect(inspect.getByText(/JD_MASTER_KEY/).first()).toBeVisible()
+  await expect(inspect.getByText("s3cr3t-master")).toHaveCount(0)
+  await expect(inspect.getByText("hunter2")).toHaveCount(0)
 
   // A deliberate reveal still shows them — an admin may read their own keys.
-  await page.getByRole("button", { name: /^Reveal \d/ }).click()
-  await expect(page.getByText(/s3cr3t-master/)).toBeVisible()
+  await inspect.getByRole("button", { name: /^Reveal \d/ }).click()
+  await expect(inspect.getByText(/s3cr3t-master/)).toBeVisible()
 
   // Values that are not credential-shaped were never touched.
-  await expect(page.getByText(/\/usr\/bin/).first()).toBeVisible()
+  await expect(inspect.getByText(/\/usr\/bin/).first()).toBeVisible()
 })
 
 /**
