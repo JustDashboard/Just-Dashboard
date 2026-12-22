@@ -841,22 +841,23 @@ attention too.
 A job that takes only the empty mountpoint (`emptyBy`, made by Back up… before it read the folder)
 is named on the backup word's hover, so a volume that reads not backed up beside a job made for it
 says why rather than dropping the job without a word.
-Remove, Open in
-Files and the two copies are behind ⋯. When it was made and its path are Configuration's. Its
-views are the underlined strip with `?tab=` in the address. The **Overview** (`volume-overview.tsx`,
-read in the page's gutter) is one warning line where nothing mounts it — whose it was and whether a
-prune deletes it, the reason on hover — then **Mounted by**, a table of the containers that mount
-it (the name the way to the container, the path inside, read-only where it is, the state), then
-**Backups**, a table of the jobs that cover it (destination, schedule, last run), and **Contents**,
-the volume's directory walked now (`/files/usage`): its bytes and files and the largest entries
-at its top, a press opening Files. A part with nothing to say is not drawn. **Files** and
-**Configuration** (Settings and Inspect, below) are workbenches held to the window. Files
-(`volume-files-tab.tsx`) is the Files manager held inside the volume's data, as a container's
-Storage is since 0.9.22: where its files always are (`volumeFilesRoot`), a share only while a
-container uses it, and the containers that mount it in the side column, each the way to its
-Storage; a volume whose files are never on this server has no Files view. The old `?tab=mounts`
-and `?tab=backups` open the Overview. On a phone it is one pane, the tables' second columns the
-rows' second lines.
+The menu holds Remove and Copy name. Open in Files needs a data path or mountpoint, and Copy path
+needs a mountpoint. Configuration shows the creation time and path. The page view list becomes a
+picker on narrow screens. Links use `?tab=`, with `?tabs=` accepted and normalised on arrival.
+The old `?tab=mounts` and `?tab=backups` open Overview.
+
+**Overview** (`volume-overview.tsx`) explains what a prune would do when nothing mounts the volume.
+Mounted by and Backups use linked rows (`ChoiceRow`). Each container's path and read-only flag sit
+under its name, with its state in words even on a phone. A job shows its destination and last result,
+plus the schedule where space permits. Contents measures the local folder with `/files/usage` and
+lists the largest entries. Choosing one selects it in Files if it still exists in the root listing.
+An empty folder says so. Failed reads offer another attempt and a failed refresh marks the previous
+volume or coverage reading as stale. Backup warnings come first on the identity line.
+
+**Files** and **Configuration** are workbenches held to the window. Files (`volume-files-tab.tsx`)
+uses the Files manager scoped to the volume's data (`volumeFilesRoot`). The volume button returns
+to the root, and each mounting container links to its Storage. A share is available only while a
+container uses it. A volume whose files are never on this server has no Files view.
 
 The pass corrected what the page said about prunes. The cards called a volume whose only
 container was stopped one "prune would delete", and the prune dialog said a stopped stack's data
@@ -890,7 +891,8 @@ Labels), masked until Reveal (`maskVolumeInspect`), so its filter never finds a 
 Edit opens the stack's compose file and is offered only where a file declares the volume: Docker
 cannot change a volume's driver, options or labels once it is made. Options and labels are masked by
 the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`), so a CIFS `o`
-shows its address and user and hides only the password.
+shows its address and user and hides only the password. Switching between Settings and Inspect
+masks values again. A failed Compose read offers a retry alongside Storage and Labels.
 
 ## System users (§15 pass 2)
 

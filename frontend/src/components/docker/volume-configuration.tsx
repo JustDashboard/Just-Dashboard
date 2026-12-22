@@ -106,13 +106,14 @@ export function VolumeConfiguration({
       path: file.data.path,
       start: entry.start,
       external: entry.external,
-      lines: revealed ? entry.lines : composeMask!.lines,
+      lines: admin && revealed ? entry.lines : composeMask!.lines,
     }
 
   const options = useMemo(() => maskPairs(volume.options), [volume.options])
   const labels = useMemo(() => maskPairs(volume.labels), [volume.labels])
   const masked = useMemo(() => (raw.data ? maskVolumeInspect(raw.data) : undefined), [raw.data])
-  const doc = revealed ? raw.data : masked?.doc
+  const visible = admin && revealed
+  const doc = visible ? raw.data : masked?.doc
 
   // The compose file it is edited in: its project's, or the stack whose file
   // declares it external. A volume no file declares has nothing to edit.
@@ -122,11 +123,12 @@ export function VolumeConfiguration({
       ? (masked?.masked ?? 0)
       : (composeMask?.masked ?? 0) + options.masked + labels.masked
   const shown = (read: { pairs: [string, string][] }, from: Record<string, string> | undefined) =>
-    revealed ? Object.entries(from ?? {}) : read.pairs
+    visible ? Object.entries(from ?? {}) : read.pairs
   const allLabels = shown(labels, volume.labels).sort(([a], [b]) => a.localeCompare(b))
 
   const open = (next: View) => {
     if (next === "inspect") setInspected(true)
+    if (next !== view) setRevealed(false)
     setView(next)
   }
 
@@ -164,6 +166,7 @@ export function VolumeConfiguration({
                   ? "Hide the values that look like credentials"
                   : `${hidden} ${hidden === 1 ? "value looks" : "values look"} like a credential`
               }
+              aria-pressed={revealed}
               onClick={() => setRevealed((on) => !on)}
             >
               {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
@@ -194,13 +197,18 @@ export function VolumeConfiguration({
         <VolumeSettings
           volume={volume}
           compose={compose}
+          composeFailure={
+            file.error && (
+              <ErrorState what="the Compose file" error={file.error} onRetry={file.refresh} />
+            )
+          }
           options={shown(options, volume.options)}
           own={allLabels.filter(([name]) => !BOOKKEEPING.test(name))}
           bookkeeping={allLabels.filter(([name]) => BOOKKEEPING.test(name))}
         />
       ) : raw.error ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
-          <ErrorState error={raw.error} onRetry={raw.refresh} />
+          <ErrorState retryable error={raw.error} onRetry={raw.refresh} />
         </div>
       ) : !doc ? (
         <div className="settings-column flex-1 px-(--focus-inset) pt-6">
@@ -212,7 +220,7 @@ export function VolumeConfiguration({
           query={query}
           current={section}
           onPick={setSection}
-          masked={!revealed && (masked?.masked ?? 0) > 0}
+          masked={!visible && (masked?.masked ?? 0) > 0}
           scheme={VOLUME_INSPECT}
         />
       )}

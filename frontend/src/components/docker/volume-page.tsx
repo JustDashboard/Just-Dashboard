@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Database } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import type {
@@ -36,6 +36,8 @@ import { Page, PageContext } from "@/components/page"
 import { PageViewsWaiting } from "@/components/page-views"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
+import { ChoiceListSkeleton } from "@/components/choice-row"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -99,6 +101,17 @@ function VolumeBody({
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
+  const [entry, setEntry] = useState<string>()
+  const search = useSearchParams()
+  // Accept shared links using the plural spelling, then keep the usual tab address.
+  useEffect(() => {
+    const alias = search.get("tabs")
+    if (!alias || !VIEWS.some((view) => view === alias)) return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has("tab")) url.searchParams.set("tab", alias)
+    url.searchParams.delete("tabs")
+    window.history.replaceState(null, "", url)
+  }, [search])
   const [asked, setTab] = useDetailTab(VIEWS, { remember: "docker.volume.tab" })
 
   const detail = usePoll(
@@ -122,11 +135,6 @@ function VolumeBody({
     )
     return kept ? { state: "elsewhere", jobs: [], kept, emptyBy: read?.emptyBy } : read
   }, [report.data, name, kept])
-  const coverage: "reading" | "unreadable" | "read" = report.data
-    ? "read"
-    : report.error
-      ? "unreadable"
-      : "reading"
   // Where each covering job writes and when it last finished. The coverage
   // names the jobs; without this read they are drawn by name alone.
   const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 60_000, [], {
@@ -218,6 +226,17 @@ function VolumeBody({
         ) : detail.error ? null : (
           <VolumeIdentityWaiting />
         )}
+        {volume && !gone && detail.error && (
+          <Stale form="strip" subject="this volume" error={detail.error} onRetry={detail.refresh} />
+        )}
+        {volume && report.data && report.error && (
+          <Stale
+            form="strip"
+            subject="backup coverage"
+            error={report.error}
+            onRetry={report.refresh}
+          />
+        )}
       </div>
 
       {detail.error && !volume && (
@@ -234,7 +253,7 @@ function VolumeBody({
               }
             />
           ) : (
-            <ErrorState error={detail.error} />
+            <ErrorState what="this volume" onRetry={detail.refresh} error={detail.error} />
           )}
         </div>
       )}
@@ -247,8 +266,10 @@ function VolumeBody({
               <div className={DOCKER_TOOL}>
                 <VolumeFilesTab volume={undefined} productOf={live.productOf} />
               </div>
+            ) : tab === "overview" ? (
+              <ChoiceListSkeleton rows={3} lines={2} />
             ) : (
-              <div className="flex flex-col gap-3">
+              <div className="settings-column flex flex-col gap-3">
                 <LoadingRows rows={6} />
               </div>
             )}
@@ -274,16 +295,37 @@ function VolumeBody({
                 volume={volume}
                 productOf={live.productOf}
                 stacks={stacks}
-                coverage={coverage}
+                coverageFailure={
+                  !report.data &&
+                  !kept &&
+                  report.error &&
+                  !(report.error instanceof ApiError && report.error.status === 403) && (
+                    <ErrorState
+                      what="backup coverage"
+                      error={report.error}
+                      onRetry={report.refresh}
+                    />
+                  )
+                }
                 backup={backup}
                 jobs={jobs.data}
-                onFiles={() => setTab("files")}
+                onFiles={(path) => {
+                  setEntry(path)
+                  setTab("files")
+                }}
               />
             </div>
           </TabsContent>
 
           <TabsContent value="files" className={DOCKER_TOOL}>
-            {tab === "files" && <VolumeFilesTab volume={volume} productOf={live.productOf} />}
+            {tab === "files" && (
+              <VolumeFilesTab
+                entry={entry}
+                onShown={() => setEntry(undefined)}
+                volume={volume}
+                productOf={live.productOf}
+              />
+            )}
           </TabsContent>
 
           <TabsContent value="configuration" className={DOCKER_TOOL}>

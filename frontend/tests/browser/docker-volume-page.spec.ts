@@ -31,9 +31,8 @@ import { rowHeights } from "./row-heights"
 const identity = (page: Page, name: string) => page.getByRole("region", { name: `About ${name}` })
 const tab = (page: Page, name: string) => page.getByRole("tab", { name })
 const mountedBy = (page: Page) =>
-  page.getByRole("table", { name: "Containers mounting this volume" })
-const backups = (page: Page) =>
-  page.getByRole("table", { name: "Backup jobs covering this volume" })
+  page.getByRole("list", { name: "Containers mounting this volume" })
+const backups = (page: Page) => page.getByRole("list", { name: "Backup jobs covering this volume" })
 const attention = (page: Page) => page.locator("[data-slot=volume-attention]")
 
 async function open(page: Page, path: string) {
@@ -86,7 +85,7 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
 
   // Who mounts it, one row each, the name the way to the container.
-  const rows = mountedBy(page).locator("[data-slot=volume-user]")
+  const rows = mountedBy(page).getByRole("listitem")
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0).getByRole("link", { name: "shop-web-1" })).toHaveAttribute(
     "href",
@@ -100,7 +99,7 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   ).toBeVisible()
 
   // What backs it up, the job's name the way to it.
-  const job = backups(page).locator("[data-slot=volume-backup]")
+  const job = backups(page).getByRole("listitem")
   await expect(job).toHaveCount(1)
   await expect(job.getByRole("link", { name: "Shop data" })).toHaveAttribute("href", "/backups/3")
   await expect(job).toContainText("Backblaze B2 · acme-backups")
@@ -129,11 +128,11 @@ test("Contents says what fills it, and a press opens Files", async ({ page }) =>
   await expect(tab(page, "Files")).toHaveAttribute("aria-selected", "true")
   await expect(page).toHaveURL(/\?tab=files$/)
 
-  // A volume nothing has written to has no Contents, and another driver's
+  // A volume nothing has written to says so, and another driver's
   // volume cannot be walked from here.
   await page.goto("/docker/volumes/scratch?tab=overview")
   await expect(attention(page)).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
+  await expect(page.getByText("Empty volume")).toBeVisible()
   await page.goto("/docker/volumes/jellyfin-media?tab=overview")
   await expect(mountedBy(page)).toBeVisible()
   await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
@@ -190,7 +189,7 @@ test("a paused job the job list does not name still has its row, and says so", a
     "data-variant",
     "default",
   )
-  const job = backups(page).locator("[data-slot=volume-backup]")
+  const job = backups(page).getByRole("listitem")
   await expect(job).toHaveCount(1)
   await expect(job).toContainText("Backup job")
   await expect(job.getByText("paused", { exact: true })).toBeVisible()
@@ -386,7 +385,7 @@ test("a container stopping is seen without waiting for the volume to be read aga
   await expect(line.getByRole("status", { name: "Volume state: in use" })).toBeVisible()
   mocks.frame(CONTAINERS.map((c) => (c.name === "shop-db-1" ? { ...c, state: "exited" } : c)))
   await expect(line.getByRole("status", { name: "Volume state: stopped" })).toBeVisible()
-  await expect(mountedBy(page).locator("[data-slot=volume-user]")).toContainText("exited")
+  await expect(mountedBy(page).getByRole("listitem")).toContainText("exited")
 })
 
 /**
@@ -549,7 +548,7 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
     )
     expect(overflow, `${name} overflows`).toBeLessThanOrEqual(1)
   }
-  const rows = mountedBy(page).locator("[data-slot=volume-user]")
+  const rows = mountedBy(page).getByRole("listitem")
   await expect(rows).toHaveCount(2)
   const heights = await rowHeights(rows)
   expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
@@ -927,8 +926,8 @@ test("beside the files: the volume, then each container that mounts it, a link t
   )
   await expect(links.first()).toContainText("shop-web-1")
   await expect(links.first()).toContainText("/app/uploads")
-  await expect(links.first().getByText("· ro")).toHaveCount(0)
-  await expect(links.nth(1).getByText("· ro")).toBeVisible()
+  await expect(links.first().getByText("· read-only")).toHaveCount(0)
+  await expect(links.nth(1).getByText("· read-only")).toBeVisible()
   const heights = await places(page)
     .locator("li > *")
     .evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)))
@@ -1082,5 +1081,113 @@ for (const [width, height] of [
     await page.goto("/docker/volumes/scratch")
     await page.getByText("This folder is empty").waitFor()
     await shot("files-empty")
+  })
+}
+
+async function failOnce(page: Page, path: string) {
+  await page.route(
+    `**/api/v1/${path}`,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Read interrupted" } },
+      }),
+    { times: 1 },
+  )
+}
+
+test("a stale volume stays visible and can be refreshed", async ({ page }) => {
+  await open(page, "/docker/volumes/shop_uploads")
+  await expect(mountedBy(page)).toBeVisible()
+  await failOnce(page, "docker/volumes/shop_uploads")
+  await page.keyboard.press("F5")
+  await expect(page.getByText("Not updating")).toBeVisible()
+  await expect(mountedBy(page)).toBeVisible()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByText("Not updating")).toHaveCount(0)
+})
+
+test("a failed Compose read keeps Storage and can be retried", async ({ page }) => {
+  await mockVolumes(page)
+  await mockJobs(page)
+  await failOnce(page, "docker/stacks/shop/config")
+  await page.goto("/docker/volumes/shop_uploads?tabs=configuration")
+  await expect(page).toHaveURL(/\?tab=configuration$/)
+  await expect(section(page, "Storage")).toBeVisible()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(section(page, "Compose")).toBeVisible()
+})
+
+test("a reveal applies only to the current configuration view", async ({ page }) => {
+  await configuration(page, "nas-backups")
+  const reveal = strip(page).getByRole("button", { name: /Reveal/ })
+  await reveal.click()
+  await expect(workbench(page).getByText(/hunter2/)).toBeVisible()
+  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await expect(reveal).toBeVisible()
+  await page.getByRole("button", { name: "Focus", exact: true }).click()
+  await workbench(page)
+    .getByRole("button", { name: /^Options/ })
+    .click()
+  await expect(workbench(page).getByText(/hunter2/)).toHaveCount(0)
+  await reveal.click()
+  await expect(workbench(page).getByText(/hunter2/)).toBeVisible()
+  await strip(page).getByRole("radio", { name: "Settings" }).click()
+  await expect(reveal).toBeVisible()
+  await expect(workbench(page).getByText(/hunter2/)).toHaveCount(0)
+})
+
+test("Files retries a failed listing and the volume button returns to its root", async ({
+  page,
+}) => {
+  await mockVolumes(page)
+  await mockJobs(page)
+  await mockVolumeFiles(page)
+  await failOnce(page, "files/list?*")
+  await page.goto("/docker/volumes/shop_uploads?tabs=files")
+  await expect(page).toHaveURL(/\?tab=files$/)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await row(page, `${UPLOADS}/products`).dblclick()
+  await expect(row(page, `${UPLOADS}/products/list.csv`)).toBeVisible()
+  await places(page)
+    .getByRole("button", { name: /shop_uploads/ })
+    .press("Enter")
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+})
+
+test("a ranked file opens selected inside the volume", async ({ page }) => {
+  await page.setViewportSize({ width: 1720, height: 1000 })
+  await open(page, "/docker/volumes/shop_uploads")
+  await page.getByRole("button", { name: "Show config.json in Files" }).click()
+  await expect(
+    page.locator("[data-files-inspector]").getByRole("heading", { level: 2 }),
+  ).toHaveText("config.json")
+  await expect(page).toHaveURL(/\?tab=files$/)
+})
+
+test("a driver with no local path offers no file or path actions", async ({ page }) => {
+  await mockVolumes(page, {
+    volumes: VOLUMES.map((v) => (v.name === "jellyfin-media" ? { ...v, mountpoint: "" } : v)),
+  })
+  await page.goto("/docker/volumes/jellyfin-media?tab=files")
+  await expect(mountedBy(page)).toBeVisible()
+  await expect(tab(page, "Files")).toHaveCount(0)
+  await page.getByRole("button", { name: "More actions for jellyfin-media" }).click()
+  await expect(page.getByRole("menuitem", { name: "Copy name" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /Copy path|Open in Files/ })).toHaveCount(0)
+})
+
+for (const path of ["backups/resources", "files/usage?*"]) {
+  test(`Overview retries ${path} without losing the mount list`, async ({ page }) => {
+    await mockVolumes(page)
+    await mockJobs(page)
+    await failOnce(page, path)
+    await page.goto("/docker/volumes/shop_uploads")
+    await expect(mountedBy(page)).toBeVisible()
+    const retry = page.getByRole("button", { name: "Try again" })
+    await retry.click()
+    await expect(retry).toHaveCount(0)
+    await expect(backups(page)).toBeVisible()
+    await expect(page.locator("[data-slot=volume-contents-total]")).toBeVisible()
   })
 }

@@ -34,11 +34,13 @@ export type VolumeCompose = {
 export function VolumeSettings({
   volume,
   compose,
+  composeFailure,
   options,
   own,
   bookkeeping,
 }: {
   volume: VolumeDetail
+  composeFailure?: React.ReactNode
   compose?: VolumeCompose
   options: [string, string][]
   own: [string, string][]
@@ -51,10 +53,11 @@ export function VolumeSettings({
         data-slot="settings-column"
         className="settings-column flex flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
       >
+        {composeFailure}
         {compose && <ComposeVolume block={compose} />}
 
         <Section title="Storage">
-          <DetailList ruled labelWidth="fixed" size="body">
+          <DetailList ruled size="body" className="sm:grid-cols-[8rem_minmax(0,1fr)]">
             {/* The identity line shortens a hash nobody chose; here it is whole. */}
             {isAnonymous(volume) && (
               <Detail label="Name" mono className="break-all">
@@ -62,7 +65,7 @@ export function VolumeSettings({
               </Detail>
             )}
             {volume.driver !== "local" && (
-              <Detail label="Driver" mono>
+              <Detail label="Driver" mono className="break-all">
                 {volume.driver}
               </Detail>
             )}
@@ -132,13 +135,13 @@ function Bookkeeping({ pairs }: { pairs: [string, string][] }) {
         type="button"
         aria-expanded={opened}
         onClick={() => setOpened((on) => !on)}
-        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground"
+        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground pointer-coarse:h-11"
       >
         <Chevron aria-hidden className="size-3.5 shrink-0" />
         <span className="shrink-0 font-medium">
           {pairs.length} from {compose ? "Compose" : "Docker"}
         </span>
-        <span className="min-w-0 truncate font-mono text-faint">
+        <span className="hidden min-w-0 truncate font-mono text-faint sm:inline">
           {pairs.map(([name]) => name).join(" ")}
         </span>
       </button>
@@ -158,7 +161,7 @@ function ComposeVolume({ block }: { block: VolumeCompose }) {
         <span className="flex items-center gap-2">
           {/* Compose only mounts it: it was made some other way, and outlives `down -v`. */}
           {block.external && <Tag>external</Tag>}
-          <span className="font-mono" title={block.path}>
+          <span className="max-w-44 truncate font-mono sm:max-w-96" title={block.path}>
             {name}:{block.start === end ? block.start : `${block.start}–${end}`}
           </span>
         </span>

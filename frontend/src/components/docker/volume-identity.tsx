@@ -53,6 +53,7 @@ export function VolumeIdentity({
   menu?: React.ReactNode
 }) {
   const { prefix, rest } = splitName(volume)
+  const warning = backup && ["none", "paused", "configured"].includes(backup.state)
   const size = sizeReading(volume)
   const holder = holderOf(volume)
   return (
@@ -84,6 +85,7 @@ export function VolumeIdentity({
       menu={menu}
       facts={
         <>
+          {warning && backupFact(backup)}
           <Fact className="numeric font-medium text-foreground">
             {size.bytes !== undefined ? bytes(size.bytes) : size.word}
           </Fact>
@@ -115,7 +117,7 @@ export function VolumeIdentity({
               )}
             </Fact>
           )}
-          {backup && backupFact(backup)}
+          {backup && !warning && backupFact(backup)}
         </>
       }
     />
@@ -186,7 +188,7 @@ function backupFact(backup: Backup) {
       }
       className={cn(
         backup.state === "protected" && "text-success",
-        (backup.state === "configured" || backup.state === "paused") && "text-warning",
+        backup.state !== "protected" && "text-warning",
       )}
     >
       {backup.state === "protected" ? (
