@@ -14,6 +14,35 @@ its own views and actions, including the warning before leaving an account with 
 Previous, Next and Alt+↑/↓ no longer change the item. The database's section navigation and
 the object pickers in its workbenches still serve different tasks and stay in place.
 
+## The control center UX pass (0.10.2)
+
+- **Backups story aligned**: the Backups banner uses *No backup schedule for N databases* / *X of Y
+  without a backup schedule*, and `ControlCenter` shares its `GET /backups/` poll with
+  `FleetProtection` so each card knows whether it is in a scheduled job. A database with a manual
+  dump and no schedule says *last dump … · no schedule* in amber instead of a calm grey *backed up*
+  that contradicted the banner. The protection block's *Schedule backups* and *Turn on alerts*
+  buttons right-align in a single column.
+- **Connect from the list**: every non-broken card's `⋯` menu leads with its work pages, *Copy
+  connection URL* (or *Copy file path* for SQLite) and *Connect…* (`fleet/connect-dialog.tsx`,
+  reusing the masked-first `ConnectionString` hub).
+- **Holds still while loading (D11)**: while `!fleet.data`, the page renders the two-line
+  `FleetProtectionLoading` block, a disabled search bar and full-height saved connection cards so
+  the sections below do not jump when the first fleet read lands. On initial error, the retryable
+  `ErrorState` renders above compact saved links so *Try again* stays in view on a phone.
+- **Discovery-aware empty state**: when no database is connected yet and discovery already found
+  servers or files on the machine, the empty state leads with *N databases found on this server*
+  and *Connect N ready* (with *Add a database* secondary) and renders the offered engine logos side
+  by side without clipping. *Scan again* moves from the header `⋯` menu into *Found on this server*,
+  and *Found on this server* folds to three rows per shelf when the fleet above is populated.
+- **Header, toolbar and cards**: the identity verdict reads *All N online* / *N of M offline* and
+  uses `Fact` separators with an underlined *used by* link to `/databases/map`. The toolbar adds a
+  persisted *Sort* select (*Problems first*, *Name*, *Largest*, *Most active*, *Oldest backup*),
+  pairs it with a labelled *Group* select (*Where it runs*, *Engine*, *Environment* when present,
+  *None*), hides engine chips when every engine has a single database in a small fleet, and renames
+  the *Elsewhere* shelf to *Remote*. File cards omit *0 sessions*, running server cards show quiet
+  latency when no separate host/container is printed, and *used by* names the first consumer beside
+  its product glyph.
+
 ## The control center (§15 pass 2)
 
 A saved connection already identifies a page the reader can open while the fleet checks the

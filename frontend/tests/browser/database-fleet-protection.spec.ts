@@ -33,21 +33,19 @@ test.describe("what protects the databases", () => {
     await page.goto("/databases")
 
     const backups = line(page, "Backups")
-    await expect(backups).toContainText("None of the 5 is backed up on a schedule")
+    await expect(backups).toContainText("No backup schedule for 5 databases")
     await expect(backups).toContainText(/and 2 more/)
-    // The press says what it does, straight after the words it answers.
+    // The press says what it does, right-aligned at the end of each line.
     await expect(backups.getByRole("button", { name: "Schedule backups" })).toBeVisible()
 
     const alerts = line(page, "Alerts")
     await expect(alerts).toContainText("Nothing tells you when one goes down")
     await expect(alerts.getByRole("button", { name: "Turn on alerts" })).toBeVisible()
-    const after = async (name: "Backups" | "Alerts") => {
-      const words = (await line(page, name).locator("[data-slot=check-words]").boundingBox())!
+    const rightEdge = async (name: "Backups" | "Alerts") => {
       const press = (await line(page, name).getByRole("button").boundingBox())!
-      return press.x - (words.x + words.width)
+      return Math.round(press.x + press.width)
     }
-    expect(await after("Backups")).toBeLessThan(24)
-    expect(await after("Alerts")).toBeLessThan(24)
+    expect(await rightEdge("Backups")).toBe(await rightEdge("Alerts"))
     // Words, not a tinted archive and bell.
     await expect(lines(page).locator("svg")).toHaveCount(0)
 
@@ -102,7 +100,7 @@ test.describe("what protects the databases", () => {
     })
     await page.goto("/databases")
     const backups = line(page, "Backups")
-    await expect(backups).toContainText("3 of 5 not backed up on a schedule")
+    await expect(backups).toContainText("3 of 5 without a backup schedule")
     await backups.getByRole("button", { name: "Schedule" }).click()
     await expect(dialog(page)).toContainText("Add 3 databases to Nightly dumps")
     await expect(dialog(page)).toContainText("every day at 03:00")
@@ -129,7 +127,7 @@ test.describe("what protects the databases", () => {
       ],
     })
     await page.goto("/databases")
-    await expect(line(page, "Backups")).toContainText("3 of 5 not backed up on a schedule")
+    await expect(line(page, "Backups")).toContainText("3 of 5 without a backup schedule")
     await expect(line(page, "Backups")).toContainText(/shop|blog|cache/)
   })
 
@@ -337,7 +335,7 @@ test.describe("what protects the databases", () => {
   }) => {
     await mockFleet(page, { viewer: true })
     await page.goto("/databases")
-    await expect(line(page, "Backups")).toContainText("None of the 5 is backed up on a schedule")
+    await expect(line(page, "Backups")).toContainText("No backup schedule for 5 databases")
     await expect(line(page, "Alerts")).toContainText("Nothing tells you when one goes down")
     await expect(lines(page).getByRole("button")).toHaveCount(0)
     await expect(lines(page).getByRole("link", { name: "Backup jobs" })).toHaveAttribute(

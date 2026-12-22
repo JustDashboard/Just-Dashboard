@@ -112,6 +112,7 @@ export function FleetCard({
   engine,
   concerns,
   backup,
+  scheduled,
   feeds,
   stored,
   control,
@@ -121,7 +122,9 @@ export function FleetCard({
   engine: Engine
   concerns: Concern[]
   backup: BackupReading | undefined
-  feeds: { products: string[]; count: number } | undefined
+  /** Whether a scheduled backup job dumps this database; undefined while jobs load. */
+  scheduled?: boolean
+  feeds: { products: string[]; names: string[]; count: number } | undefined
   /** What it holds in bytes, where anybody knows: the page's one answer. */
   stored: number | undefined
   control: FleetControl
@@ -141,12 +144,26 @@ export function FleetCard({
   const has = (kind: Concern["kind"]) => concerns.some((concern) => concern.kind === kind)
   const pages = workPages(engine)
   const product = `${engine.label}${entry.versionNumber ? ` ${entry.versionNumber}` : ""}`
+  const unscheduledDump = Boolean(backup?.newest) && scheduled === false && engine.can("dump")
   const backedUp = backup?.newest
-    ? { words: `backed up ${relativeTime(backup.newest)}`, kind: "stale-backup" as const }
+    ? unscheduledDump
+      ? {
+          words: `last dump ${relativeTime(backup.newest)} · no schedule`,
+          tone: "text-warning" as const,
+        }
+      : {
+          words: `backed up ${relativeTime(backup.newest)}`,
+          tone: factTone(concernLevel(concerns, "stale-backup")),
+        }
     : has("never-backed-up")
-      ? { words: "never backed up", kind: "never-backed-up" as const }
+      ? {
+          words: "never backed up",
+          tone: factTone(concernLevel(concerns, "never-backed-up")),
+        }
       : undefined
   const size = stored !== undefined ? byteParts(stored) : undefined
+  const latency =
+    entry.ok && entry.source !== "file" && entry.latencyMs > 0 ? `${entry.latencyMs} ms` : undefined
 
   return (
     // The slot is the one every lit row in the section carries: a card is a
@@ -210,6 +227,11 @@ export function FleetCard({
                     {truncateMiddle(place.text, 28)}
                   </span>
                 )}
+                {latency && !place && (
+                  <span className="numeric shrink-0 text-faint" title="Response latency">
+                    {latency}
+                  </span>
+                )}
                 <EnvironmentTag
                   environment={entry.environment}
                   className={cn("max-w-28", !place && "ml-auto")}
@@ -261,7 +283,9 @@ export function FleetCard({
                     />
                   )}
                   {!down && <Count n={entry.objects} nouns={objectNouns(entry.objectWord)} />}
-                  {!down && <Count n={entry.sessions} nouns={sessionNouns(engine.kind)} />}
+                  {!down && entry.source !== "file" && (
+                    <Count n={entry.sessions} nouns={sessionNouns(engine.kind)} />
+                  )}
                   {down && !size && (
                     <span className="text-body text-muted-foreground">No reading</span>
                   )}
@@ -269,14 +293,21 @@ export function FleetCard({
                 {feeds && feeds.count > 0 && (
                   <span
                     data-slot="fleet-feeds"
-                    title={`Used by ${plural(feeds.count, "app")}`}
-                    className="flex shrink-0 items-center gap-1.5 text-hint text-muted-foreground"
+                    title={
+                      feeds.names.length > 0
+                        ? `Used by ${feeds.names.join(", ")}`
+                        : `Used by ${plural(feeds.count, "app")}`
+                    }
+                    className="flex min-w-0 shrink items-center gap-1.5 text-hint text-muted-foreground"
                   >
-                    used by
-                    {feeds.products.length > 0 ? (
-                      <ProductGlyphs ids={feeds.products} max={3} />
+                    {feeds.products.length > 0 && <ProductGlyphs ids={feeds.products} max={2} />}
+                    {feeds.names.length > 0 ? (
+                      <span className="truncate">
+                        {feeds.names[0]}
+                        {feeds.count > 1 ? ` +${feeds.count - 1}` : ""}
+                      </span>
                     ) : (
-                      <span className="numeric">{feeds.count}</span>
+                      <span className="numeric">used by {feeds.count}</span>
                     )}
                   </span>
                 )}
@@ -297,11 +328,7 @@ export function FleetCard({
                     open to the internet
                   </span>
                 )}
-                {backedUp && (
-                  <span className={factTone(concernLevel(concerns, backedUp.kind))}>
-                    {backedUp.words}
-                  </span>
-                )}
+                {backedUp && <span className={backedUp.tone}>{backedUp.words}</span>}
               </p>
               <span className="-my-1 -mr-1.5 flex shrink-0 items-center gap-0.5">
                 {fix && !busy ? (
@@ -330,13 +357,14 @@ export function FleetCard({
                     Start
                   </Button>
                 ) : entry.ok ? (
-                  // The ways in are offered on a server that answers.
+                  // The ways in are offered on a server that answers; muted at
+                  // rest so the status fact on the left leads visually.
                   pages.map((page) => (
                     <Button
                       key={page.id}
                       size="xs"
                       variant="ghost"
-                      className="text-foreground"
+                      className="text-muted-foreground hover:text-foreground"
                       asChild
                     >
                       <Link

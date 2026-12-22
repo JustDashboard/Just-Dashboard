@@ -46,13 +46,15 @@ export function Shelves({
             className="flex min-w-0 flex-col gap-3"
             style={{ gridColumn: `span ${span}` }}
           >
-            <GroupRule
-              label={group.label}
-              count={group.entries.length}
-              leading={leading?.(group)}
-            />
+            {group.label && (
+              <GroupRule
+                label={group.label}
+                count={group.entries.length}
+                leading={leading?.(group)}
+              />
+            )}
             <ul
-              aria-label={group.label}
+              aria-label={group.label || "All databases"}
               className="grid min-w-0 gap-3"
               style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}
             >

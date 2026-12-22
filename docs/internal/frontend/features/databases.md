@@ -38,14 +38,23 @@ when the desktop has room for both. A View picker replaces it on narrower pages.
 needs neither control. The address keeps the same `?view=` or `?tab=` and account edits in another
 view remain staged. Settings forms are centred in the available space.
 
-While the fleet is first being read, the unfiltered control center shows saved connections as
-links marked *Checking…*. If the first check fails, the links stay available with *Health
-unavailable* and a retry. When the cards arrive, keyboard focus follows the same connection by ID.
-A return visit can reuse the last fleet reading for up to five minutes
-while it refreshes (`fleet/read.ts`). The control center draws each saved database as a card,
-shelved by where it runs, its engine or its
-environment (the table it could be laid across as, and its picture of what the databases feed, went
-in 0.8.6). The map (`/databases/map`) is the server map's canvas with one diagram for each database
+While the fleet is first being read, the unfiltered control center holds its final vertical shape
+with the protection block's loading lines, a disabled filter bar and full-height saved connection
+cards marked *Checking…* (D11). If the first check fails, the retry notice sits above the saved
+links with *Health unavailable*. When the cards arrive, keyboard focus follows the same connection
+by ID. A return visit can reuse the last fleet reading for up to five minutes while it refreshes
+(`fleet/read.ts`). The control center draws each saved database as a card with search, Sort
+(*Problems first*, *Name*, *Largest*, *Most active*, *Oldest backup*), Group (*Where it runs*,
+*Engine*, *Environment* when labelled, or *None*) and engine filter chips when the fleet has
+enough databases or repeated engines to warrant them (the table it could be laid across as, and
+its picture of what the databases feed, went in 0.8.6). Each card's `⋯` menu opens its work pages,
+copies the connection URL (or file path) directly, or opens the Connect dialog
+(`fleet/connect-dialog.tsx`) alongside server power and database actions. Cards share the
+backup-job poll with the protection block so a database with a manual dump and no scheduled job
+says *last dump … · no schedule* in amber rather than contradicting the banner above. When no
+database is connected yet but discovery found servers on this machine, the empty state leads with
+connecting the ready ones; *Scan again* and *Connect N ready* live in *Found on this server*,
+which folds to three rows per shelf when the fleet above is populated. The map (`/databases/map`) is the server map's canvas with one diagram for each database
 — what reads it, the database, the container it runs in, the volume that keeps it and the backups
 that take it — its rail by engine, its arrangement kept per account under its own name,
 `?database=<id>` opening on one ([server map](../../server-map.md#the-databases-map);

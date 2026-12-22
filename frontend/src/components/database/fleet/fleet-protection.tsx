@@ -97,15 +97,26 @@ export function FleetProtection({
   entries,
   dumps,
   admin,
+  jobs: externalJobs,
   onScheduled,
 }: {
   entries: DbFleetEntry[]
   dumps: (entry: DbFleetEntry) => boolean
   admin: boolean
+  /** Shared backup jobs poll when the parent also reads which databases are scheduled. */
+  jobs?: { data?: BackupJob[]; error?: Error; refresh: () => void }
   /** A first run has started: the fleet's own reading of each dump is behind. */
   onScheduled: () => void
 }) {
-  const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 60_000)
+  const localJobs = usePoll(
+    (signal) => get<BackupJob[]>("/backups/", undefined, signal),
+    60_000,
+    [],
+    {
+      enabled: !externalJobs,
+    },
+  )
+  const jobs = externalJobs ?? localJobs
   const alerts = usePoll((signal) => get<DbAlerts>("/databases/alerts", undefined, signal), 60_000)
   const channels = usePoll(
     (signal) => get<NotificationChannel[]>("/deploy/notifications", undefined, signal),
@@ -330,7 +341,7 @@ function CheckLine({
   const body = (
     <>
       <StatusDot tone={DOT[tone]} />
-      <span className="w-16 shrink-0 text-body font-medium max-sm:hidden">{name}</span>
+      <span className="w-20 shrink-0 text-body font-medium max-sm:hidden">{name}</span>
       <span data-slot="check-words" className="flex min-w-0 shrink items-baseline gap-2.5">
         <span
           className={cn(
@@ -347,7 +358,7 @@ function CheckLine({
           </span>
         )}
       </span>
-      {action && <span className="flex shrink-0 items-center">{action}</span>}
+      {action && <span className="ml-auto flex shrink-0 items-center">{action}</span>}
     </>
   )
   const shape = "flex h-12 min-w-0 items-center gap-3 px-4"
@@ -375,6 +386,26 @@ function CheckLine({
  * The press that answers a line, in words that say what it does. The noun
  * gives way on a phone, where the line's words already name it.
  */
+/**
+ * The protection block's exact two-line footprint while the fleet is still
+ * being read, so the sections below never jump when the first answer lands.
+ */
+export function FleetProtectionLoading() {
+  return (
+    <div
+      data-slot="fleet-protection"
+      className="min-w-0 divide-y divide-hairline overflow-hidden rounded-xl border"
+    >
+      <CheckLine name="Backups" tone="unknown">
+        Reading the backup jobs…
+      </CheckLine>
+      <CheckLine name="Alerts" tone="unknown">
+        Reading the alert rules…
+      </CheckLine>
+    </div>
+  )
+}
+
 function Press({ onClick, verb, rest }: { onClick: () => void; verb: string; rest: string }) {
   return (
     <Button size="xs" variant="outline" className="text-foreground" onClick={onClick}>
@@ -426,10 +457,10 @@ function BackupsLine({
         detail={namesLine(cover.uncovered.map((entry) => entry.name))}
       >
         {left < total
-          ? `${left} of ${total} not backed up on a schedule`
+          ? `${left} of ${total} without a backup schedule`
           : total === 1
-            ? "Not backed up on a schedule"
-            : `None of the ${total} is backed up on a schedule`}
+            ? "No backup schedule"
+            : `No backup schedule for ${total} databases`}
       </CheckLine>
     )
   }

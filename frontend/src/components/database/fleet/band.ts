@@ -25,9 +25,9 @@ export function fleetVerdict(
   // where the count is said.
   const of = (n: number, word: string) =>
     total === 1 ? word[0].toUpperCase() + word.slice(1) : `${n} of ${total} ${word}`
-  if (failing > 0) return { tone: "danger", label: of(failing, "not answering") }
+  if (failing > 0) return { tone: "danger", label: of(failing, "offline") }
   if (stopped > 0) return { tone: "warning", label: of(stopped, "stopped") }
-  return { tone: "running", label: total === 1 ? "Answering" : `All ${total} answering` }
+  return { tone: "running", label: total === 1 ? "Online" : `All ${total} online` }
 }
 
 /**

@@ -4,6 +4,9 @@ import { useCallback, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   Archive,
+  Copy,
+  Database,
+  Linked,
   LockClosed,
   Play,
   RotateClockwise,
@@ -13,6 +16,7 @@ import {
   Wrench,
 } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { copyPending, copyText } from "@/lib/clipboard"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DbAccessChange, DbFleetEntry, DbKernelProblem, Job } from "@/lib/types"
@@ -69,15 +73,18 @@ export function useFleetControl({
   data,
   confirm,
   onForgotten,
+  onConnect,
 }: {
   data: FleetData
   confirm: FleetConfirm
   /** The saved connections changed: discovery has something new to say. */
   onForgotten?: () => void
+  /** Opens the full Connect hub dialog for one database from the list. */
+  onConnect?: (entry: DbFleetEntry) => void
 }) {
   const { can } = useAuth()
   const router = useRouter()
-  const { engineFor, refresh: refreshConnections } = useDatabases()
+  const { admin, engineFor, refresh: refreshConnections } = useDatabases()
   const [pending, setPending] = useState<Record<number, string>>({})
   const [settling, setSettling] = useState<Record<number, string>>({})
   const refreshFleet = data.fleet.refresh
@@ -370,11 +377,66 @@ export function useFleetControl({
   const mitigation = (entry: DbFleetEntry) =>
     allowed.mitigate && entry.kernelProblem?.fixable ? entry.kernelProblem : undefined
 
-  /** The card's menu: the server's power, then what is done with the database as a thing kept. */
+  /**
+   * Copy a connection's host URL (or file path for file engines) directly from
+   * the card menu. Uses `copyPending` so the browser's user-gesture window
+   * stays valid while the audited URL route answers.
+   */
+  const copyUrl = async (entry: DbFleetEntry) => {
+    const engine = engineFor(entry)
+    if (!engine.can("server")) {
+      await copyText(entry.database, `Path copied for ${entry.name}`)
+      return
+    }
+    try {
+      await copyPending(
+        get<{ url: string }>(`/databases/${entry.id}/url`, { target: "host" }).then(
+          ({ url }) => url,
+        ),
+      )
+      notify.success("Connection URL copied", { description: entry.name })
+    } catch (err) {
+      notify.error(`Could not copy connection URL for ${entry.name}`, err)
+    }
+  }
+
+  /** The card's menu: open/connect first, then server power, then database administration. */
   const verbsFor = (entry: DbFleetEntry): Verb[] => {
     const busy = Boolean(busyWord(entry))
     const offers = powerOffers(entry)
+    const engine = engineFor(entry)
     const verbs: Verb[] = []
+    if (entry.ok) {
+      for (const page of engine.sections.filter((s) => s.group === "work").slice(0, 2)) {
+        verbs.push({
+          key: `open-${page.id}`,
+          label: page.title,
+          icon: Database,
+          group: "Open",
+          run: () => router.push(sectionHref(entry.id, page.id)),
+        })
+      }
+    }
+    if (!entry.broken) {
+      if (admin || !engine.can("server")) {
+        verbs.push({
+          key: "copy-url",
+          label: engine.can("server") ? "Copy connection URL" : "Copy file path",
+          icon: Copy,
+          group: "Open",
+          run: () => void copyUrl(entry),
+        })
+      }
+      if (onConnect) {
+        verbs.push({
+          key: "connect",
+          label: "Connect…",
+          icon: Linked,
+          group: "Open",
+          run: () => onConnect(entry),
+        })
+      }
+    }
     const problem = mitigation(entry)
     if (problem) {
       verbs.push({
