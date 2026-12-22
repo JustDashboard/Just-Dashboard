@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { NetworkDevice, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
-import { clock, relativeTime, timestamp } from "@/lib/format"
+import { clock, rate, relativeTime, timestamp } from "@/lib/format"
 import type {
   Container,
   DockerEvent,
@@ -21,6 +21,7 @@ import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { TileTrend } from "@/components/sparkline"
 import { LiveBytes, SeriesKey } from "@/components/live-figure"
@@ -36,6 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { RX, TX } from "@/components/in-out"
+import { observationAge } from "@/lib/network/traffic"
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
 import { deviceHref } from "@/components/network/interfaces/device-facts"
 import { EventWho, HAPPENED } from "@/components/docker/event-marks"
@@ -140,67 +142,72 @@ function Traffic({
 }) {
   const traffic = useLiveTraffic(active)
   const points = traffic.series[device]?.slice(-TREND_POINTS)
+  const now = useNow(2000, active)
   const newest = points?.at(-1)
+  const stale = observationAge(newest?.t, now / 1000, traffic.stepSeconds).stale
+  const waiting = !traffic.lastSuccess && !traffic.error
   return (
     <Section
       title="Traffic"
       actions={
         <span className="flex min-w-0 items-center gap-4">
           {addresses && <AddressCount addresses={addresses} />}
-          {newest && !traffic.error ? (
-            <Status live tone="running" label="Live" />
-          ) : traffic.error && traffic.lastSuccess ? (
-            <Status tone="warning" label="Reconnecting…" />
-          ) : (
+          {waiting ? (
             <Status tone="notice" label="Connecting…" />
+          ) : !newest ? (
+            <Status tone="warning" label="Unavailable" />
+          ) : stale || traffic.error ? (
+            <Status tone="warning" label="Not updating" />
+          ) : (
+            <Status live tone="running" label="Live" />
           )}
         </span>
       }
     >
-      <ReadingLines data-testid="network-traffic">
-        <ReadingLine
-          mark={null}
-          name={<TrafficKey way="in" />}
-          trend={
-            points && (
-              <TileTrend
-                values={points.map((point) => point.rx)}
-                color={RX}
-                label="In over the last two minutes"
-              />
+      {traffic.error && !newest ? (
+        <ErrorState what="bridge traffic" error={traffic.error} onRetry={traffic.refresh} />
+      ) : (
+        <ReadingLines data-testid="network-traffic">
+          {(["rx", "tx"] as const).map((direction) => {
+            const incoming = direction === "rx"
+            const values = points?.map((point) => point[direction])
+            return (
+              <ReadingLine
+                key={direction}
+                mark={null}
+                name={<TrafficKey way={incoming ? "in" : "out"} />}
+                hint={
+                  values && values.length > 1 ? (
+                    <span className="numeric">
+                      Peak {rate(Math.max(...values))} in the last 2 min
+                    </span>
+                  ) : undefined
+                }
+                trend={
+                  values &&
+                  values.length > 1 && (
+                    <TileTrend
+                      values={values}
+                      color={incoming ? RX : TX}
+                      label={
+                        incoming ? "In over the last two minutes" : "Out over the last two minutes"
+                      }
+                    />
+                  )
+                }
+              >
+                {newest ? (
+                  <span className="numeric">
+                    <LiveBytes value={newest[direction]} suffix="/s" />
+                  </span>
+                ) : (
+                  <NoReading>{waiting ? "Reading the bridge" : "No bridge samples"}</NoReading>
+                )}
+              </ReadingLine>
             )
-          }
-        >
-          {newest ? (
-            <span className="numeric">
-              <LiveBytes value={newest.rx} suffix="/s" />
-            </span>
-          ) : (
-            <NoReading>Reading the bridge</NoReading>
-          )}
-        </ReadingLine>
-        <ReadingLine
-          mark={null}
-          name={<TrafficKey way="out" />}
-          trend={
-            points && (
-              <TileTrend
-                values={points.map((point) => point.tx)}
-                color={TX}
-                label="Out over the last two minutes"
-              />
-            )
-          }
-        >
-          {newest ? (
-            <span className="numeric">
-              <LiveBytes value={newest.tx} suffix="/s" />
-            </span>
-          ) : (
-            <NoReading>Reading the bridge</NoReading>
-          )}
-        </ReadingLine>
-      </ReadingLines>
+          })}
+        </ReadingLines>
+      )}
     </Section>
   )
 }
@@ -330,6 +337,13 @@ function Recent({
 
   return (
     <Section title="Recent">
+      {feed.error && (feed.data || entries.length > 0) ? (
+        <Stale form="strip" subject="events" error={feed.error} onRetry={feed.refresh} />
+      ) : feed.data && !feed.data.listening && entries.length > 0 ? (
+        <p role="status" className="text-hint text-warning">
+          The Docker event stream is not connected.
+        </p>
+      ) : null}
       {feed.error && !feed.data && entries.length === 0 ? (
         <ErrorState error={feed.error} onRetry={feed.refresh} what="its recent events" />
       ) : !feed.data && entries.length === 0 ? (
@@ -380,19 +394,20 @@ function RecentRow({
         action={entry.kind === "cycle" ? "connect" : entry.event.action}
       />
       <div className="min-w-0 flex-1">
-        <p className="h-5 truncate text-body leading-5 font-medium">
+        <p className="flex h-5 min-w-0 items-baseline gap-1 text-body leading-5 font-medium">
           {entry.kind === "cycle" ? (
             <>
-              <MoverName mover={entry.mover} containers={containers} /> left and rejoined ×
-              {entry.times}
-              <span className="font-normal text-muted-foreground">
+              <MoverName mover={entry.mover} containers={containers} />
+              <span className="shrink-0"> left and rejoined ×{entry.times}</span>
+              <span className="truncate font-normal text-muted-foreground">
                 {" "}
                 in {spanWords(Date.parse(entry.until) - Date.parse(entry.since))}
               </span>
             </>
           ) : entry.mover ? (
             <>
-              <MoverName mover={entry.mover} containers={containers} /> {entry.words}
+              <MoverName mover={entry.mover} containers={containers} />
+              <span className="shrink-0"> {entry.words}</span>
             </>
           ) : (
             entry.words
@@ -422,12 +437,18 @@ function RecentRow({
  * while it is still there; a container gone since is its short id.
  */
 function MoverName({ mover, containers }: { mover: Mover; containers: Map<string, Container> }) {
-  if (!mover.name) return <span className="font-mono">{shortId(mover.id)}</span>
-  if (!containers.has(mover.id)) return <span>{mover.name}</span>
+  if (!mover.name) return <span className="truncate font-mono">{shortId(mover.id)}</span>
+  if (!containers.has(mover.id))
+    return (
+      <span className="truncate" title={mover.name}>
+        {mover.name}
+      </span>
+    )
   return (
     <Link
       href={`/docker/containers/${encodeURIComponent(mover.id)}`}
-      className="rounded-sm focus-ring hover:underline"
+      title={mover.name}
+      className="truncate rounded-sm focus-ring-inset hover:underline"
     >
       {mover.name}
     </Link>
@@ -509,10 +530,10 @@ function Leads({
           // Framed: a table: the frame is the edge of its scroll (§2).
           framed
         >
-          <Table aria-label="Joined to">
+          <Table aria-label="Joined to" className="max-sm:table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-5">Joined to</TableHead>
+                <TableHead className="pl-5 max-sm:w-2/5">Joined to</TableHead>
                 <TableHead className="pr-5">Through</TableHead>
               </TableRow>
             </TableHeader>
@@ -522,14 +543,17 @@ function Leads({
                   <TableCell className="max-w-48 py-2.5 pl-5 font-medium sm:max-w-72">
                     <Link
                       href={networkHref(row.name)}
-                      className="block truncate rounded-sm focus-ring hover:underline"
+                      className="block truncate rounded-sm focus-ring hover:underline max-sm:wrap-anywhere max-sm:whitespace-normal"
                       title={row.name}
                     >
                       {row.name}
                     </Link>
                   </TableCell>
-                  <TableCell className="w-full max-w-0 py-2.5 pr-5 text-muted-foreground">
-                    <span className="block truncate">
+                  <TableCell className="py-2.5 pr-5 text-muted-foreground sm:w-full sm:max-w-0">
+                    <span
+                      className="block truncate max-sm:wrap-anywhere max-sm:whitespace-normal"
+                      title={row.through.join(", ")}
+                    >
                       {row.through.join(", ")}
                       {row.more > 0 && <span className="numeric"> +{row.more}</span>}
                     </span>

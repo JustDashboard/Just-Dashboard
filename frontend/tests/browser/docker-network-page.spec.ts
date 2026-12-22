@@ -331,8 +331,9 @@ test("a network the inspect cannot read is drawn from the list, and with neither
       error: { code: "docker_unavailable", message: "Docker is unreachable" },
     }),
   }
+  let offline = true
   await page.route(/\/api\/v1\/docker\/networks\/[^/?]+$/, (route) =>
-    route.request().method() === "GET" ? route.fulfill(unreachable) : route.fallback(),
+    offline && route.request().method() === "GET" ? route.fulfill(unreachable) : route.fallback(),
   )
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend")
@@ -340,6 +341,16 @@ test("a network the inspect cannot read is drawn from the list, and with neither
   // Who its members join it to is read from the list and the live containers.
   await expect(joinedTo(page).getByRole("link", { name: "shop_default" })).toBeVisible()
 
+  await expect(page.getByText("Network details unavailable")).toBeVisible()
+  await page.getByRole("tab", { name: /^Members/ }).click()
+  const db = page.locator("[data-slot=member-row]").filter({ hasText: "shop-db-1" })
+  await expect(db.getByText("unread", { exact: true })).toBeVisible()
+  offline = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(db.getByText("db", { exact: true })).toBeVisible()
+  await expect(page.getByText("Network details unavailable")).toHaveCount(0)
+
+  offline = true
   await page.route("**/api/v1/docker/networks/", (route) => route.fulfill(unreachable))
   await page.reload()
   // A daemon that does not answer is the Docker screen, not a red box.

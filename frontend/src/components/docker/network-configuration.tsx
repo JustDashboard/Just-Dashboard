@@ -10,11 +10,13 @@ import { usePoll } from "@/hooks/use-poll"
 import { PaneHeader, Well } from "@/components/panel"
 import { CONFIGURATION_HEADER } from "./detail-views"
 import { EmptyNote, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
 import { SearchInput } from "@/components/search-input"
 import { Segments } from "@/components/segments"
 import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
+import { CopyAction } from "@/components/copy"
 import { CODE } from "@/components/code"
 import { Button } from "@/components/ui/button"
 import { NETWORK_INSPECT, maskNetworkInspect, type Json } from "@/components/docker/inspect"
@@ -53,7 +55,8 @@ type ComposeBlock = { path: string; start: number; lines: string[] }
 export function NetworkConfigurationTab({
   network,
   detail,
-  initialView = "settings",
+  view,
+  onViewChange,
 }: {
   network: DockerNetwork
   /**
@@ -61,8 +64,8 @@ export function NetworkConfigurationTab({
    * the raw document again so Inspect's Containers follows.
    */
   detail?: NetworkDetail
-  /** Where it opens: `inspect` for the `?tab=inspect` address. */
-  initialView?: NetworkConfigurationView
+  view: NetworkConfigurationView
+  onViewChange: (view: NetworkConfigurationView) => void
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
@@ -73,8 +76,10 @@ export function NetworkConfigurationTab({
   const project = owner.kind === "compose" ? owner.project : undefined
   const composeName =
     network.owner?.composeNetwork ?? network.labels?.["com.docker.compose.network"]
-  const [view, setView] = useState<NetworkConfigurationView>(initialView)
-  const [revealed, setRevealed] = useState(false)
+  // History navigation can change the view without pressing a segment.
+  const [revealedIn, setRevealedIn] = useState<NetworkConfigurationView>()
+  const revealed = revealedIn === view
+  if (revealedIn && !revealed) setRevealedIn(undefined)
   const [query, setQuery] = useState("")
   const [section, setSection] = useState<string>()
 
@@ -129,7 +134,7 @@ export function NetworkConfigurationTab({
   return (
     <div data-slot="network-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PaneHeader className={CONFIGURATION_HEADER}>
-        <Segments
+        <Segments<NetworkConfigurationView>
           size="inline"
           label="Configuration view"
           value={view}
@@ -137,7 +142,7 @@ export function NetworkConfigurationTab({
             { value: "settings", label: "Settings" },
             { value: "inspect", label: "Inspect" },
           ]}
-          onChange={setView}
+          onChange={onViewChange}
         />
         {view === "inspect" && (
           <SearchInput
@@ -159,7 +164,7 @@ export function NetworkConfigurationTab({
                   ? "Hide the values that look like credentials"
                   : `${hidden} ${hidden === 1 ? "value looks" : "values look"} like a credential`
               }
-              onClick={() => setRevealed((on) => !on)}
+              onClick={() => setRevealedIn(revealed ? undefined : view)}
             >
               {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
               {revealed ? "Hide" : `Reveal ${hidden}`}
@@ -178,13 +183,21 @@ export function NetworkConfigurationTab({
         </span>
       </PaneHeader>
 
+      <Stale
+        form="strip"
+        error={raw.data ? raw.error : undefined}
+        subject="the network configuration"
+        onRetry={raw.refresh}
+      />
       {raw.error && !raw.data ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
           <ErrorState error={raw.error} onRetry={raw.refresh} />
         </div>
       ) : !doc ? (
-        <div className="settings-column flex-1 px-(--focus-inset) pt-6">
-          <LoadingRows />
+        <div aria-busy className="min-h-0 flex-1 overflow-hidden px-(--focus-inset) pt-6">
+          <div className="settings-column">
+            <LoadingRows />
+          </div>
         </div>
       ) : view === "inspect" ? (
         <InspectView
@@ -224,13 +237,10 @@ function NetworkSettings({
     compose ||
     read.addresses.length + read.behaviour.length + read.options.length + read.labels.length > 0
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div
-        data-slot="settings-column"
-        className="settings-column flex flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
-      >
+    <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset)">
+      <div data-slot="settings-column" className="settings-column flex flex-col gap-8 pt-6 pb-16">
         {compose && <ComposeNetwork block={compose} project={project} />}
-        <Facts title="Addresses" facts={read.addresses} />
+        <Facts title="Addresses" facts={read.addresses} copyLiterals />
         <Facts title="Behaviour" facts={read.behaviour} />
         <Facts title="Driver options" facts={read.options} />
         {read.labels.length > 0 && (
@@ -255,10 +265,18 @@ function NetworkSettings({
   )
 }
 
-function Facts({ title, facts }: { title: string; facts: NetworkFact[] }) {
+function Facts({
+  title,
+  facts,
+  copyLiterals,
+}: {
+  title: string
+  facts: NetworkFact[]
+  copyLiterals?: boolean
+}) {
   if (facts.length === 0) return null
   return (
-    <Section title={title}>
+    <Section title={title} className="gap-1">
       <DetailList ruled labelWidth="fixed" size="body">
         {facts.map((fact) => (
           <Detail
@@ -273,7 +291,17 @@ function Facts({ title, facts }: { title: string; facts: NetworkFact[] }) {
               )
             }
             mono={fact.mono}
-            className="break-all"
+            className="group wrap-anywhere"
+            after={
+              copyLiterals && fact.mono ? (
+                <CopyAction
+                  text={fact.value}
+                  label={`Copy ${fact.label}`}
+                  className="-my-1.5 shrink-0"
+                  reveal
+                />
+              ) : undefined
+            }
           >
             <span title={fact.hint}>{fact.value}</span>
           </Detail>
@@ -291,7 +319,7 @@ function ComposeNetwork({ block, project }: { block: ComposeBlock; project?: str
     <Section
       title="Compose"
       count={
-        <span className="font-mono" title={block.path}>
+        <span className="font-mono wrap-anywhere" title={block.path}>
           {name}:{block.start}–{end}
         </span>
       }
