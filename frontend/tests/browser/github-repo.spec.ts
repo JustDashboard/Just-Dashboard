@@ -1518,6 +1518,8 @@ test.describe("the views", () => {
 
     await page.getByRole("button", { name: "All workflows" }).click()
     const runs = page.locator("[data-slot=github-runs]")
+    // Run 102 is also in Deploy. Wait for a CI run before opening the menu on the new list.
+    await expect(runs.getByRole("button", { name: "Cancel run 103" })).toBeVisible()
     await runs.getByRole("button", { name: "Re-run run 102" }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Re-run all jobs", "Re-run failed jobs"])
     await page.getByRole("menuitem", { name: "Re-run failed jobs" }).click()
