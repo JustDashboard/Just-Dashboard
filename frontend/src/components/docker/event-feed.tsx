@@ -69,7 +69,7 @@ export function EventFeed({
 
 /** One column template for every row, so a group's times, subjects and sources line up. */
 const ROW =
-  "grid grid-cols-main-end items-center gap-x-4 gap-y-1 md:grid-cols-[4.75rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,9.5rem)]"
+  "grid grid-cols-1 items-center gap-x-4 gap-y-1 md:grid-cols-[4.75rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,9.5rem)]"
 
 function FeedRow({
   entry,
@@ -106,14 +106,20 @@ function FeedRow({
           <EventMark event={event} loop={Boolean(loop)} />
           <div className="min-w-0">
             <p className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-body font-medium">{title}</span>
+              <span title={title} className="truncate text-body font-medium">
+                {title}
+              </span>
               {exitCode && exitCode !== "0" && (
                 // Red only for an exit nobody asked for: a stop's 143 is its answer.
                 <Tag tone={loop || event.level === "error" ? "danger" : "default"} mono>
                   exit {exitCode}
                 </Tag>
               )}
-              {(oom || loop?.oom) && <Tag tone="danger">out of memory</Tag>}
+              {(oom || loop?.oom) && (
+                <Tag tone="danger" className={oom ? "max-md:hidden" : undefined}>
+                  out of memory
+                </Tag>
+              )}
             </p>
             <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
               {loop ? (
@@ -133,7 +139,7 @@ function FeedRow({
           </div>
         </div>
         <Subject event={event} onContainer={onContainer} />
-        <div className="col-span-2 flex min-w-0 pl-11 md:col-span-1 md:pl-0">
+        <div className="flex min-w-0 pl-11 md:pl-0">
           <EventSource event={event} />
         </div>
       </div>
@@ -165,7 +171,7 @@ function FoldedEvents({ events }: { events: DockerEvent[] }) {
               <span className="numeric shrink-0 font-mono" title={timestamp(member.time)}>
                 {clock(member.time)}
               </span>
-              <span className="min-w-0 truncate text-foreground">{member.message}</span>
+              <span className="min-w-0 wrap-anywhere text-foreground">{member.message}</span>
             </li>
           ))}
         </ul>

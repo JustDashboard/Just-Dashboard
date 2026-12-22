@@ -11,7 +11,7 @@ Every container, stack, image, volume and network on the server, with what each 
 - Overview of the containers that matter, the failing ones first, with what each is using, beside what just happened to them, the Compose projects and the cleanup
 - Containers, stacks, images, volumes, networks and events, each a page
 - Create from a template, a pasted `docker run` or a form
-- Docker state, health checks and recorded lifecycle events
+- **Events** shows restart loops, failed exits, out-of-memory kills and unhealthy checks. Select a container to filter the feed, or use **Clear filters** when nothing matches.
 - Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
 - **Ports** pairs each host address and port with its container port. Administrators can **Trace** a unique TCP or UDP binding to inspect Docker, firewall and proxy evidence. The trace sends no packets. A proxy can still forward requests to a port bound to this server alone.
 - **Networks** links to each network and shows the container’s addresses, gateway and aliases when available.

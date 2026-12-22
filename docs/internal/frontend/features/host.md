@@ -444,25 +444,27 @@ this field leaves the panel out. See [outage alerts](../../../guides/administrat
 
 ## `/docker/events`
 
-What the Docker daemon did and who did it, over a 1h / 6h / 24h / All window: Docker's identity line
-(the one every Docker section page opens on) with the verdict beside its name (a restart loop named,
-the containers that failed, or nothing) and the socket's state; then the containers the record
-names as a table, under a head carrying the 1h / 6h / 24h / All window and what happened as up to
-four counted chips (failures, restarts, created or removed, external; a kind with nothing in the
-window has no chip), each narrowing the page (Failures counts what its filter shows: failed exits,
-OOM kills and health checks that turned unhealthy, an OOM kill and its exit once, `isFailure` and
-`failureCount` in `lib/docker-events.ts`). On a phone the chips wrap rather than scroll, their lines
-16px apart so a finger's 44px press boxes meet rather than overlap, and with no gutter to bleed into
-(`bleed={false}`) no press box reaches past the strip into the head. The chips and the window were a band of two bar readings
-(Outcomes, Recent; `event-band.tsx` (removed)) until `BarReading` was retired (#722). The table is worst first, each with its state now from Docker's listing, its window as a lane
-of outcome-coloured marks (a loop a red band), its failures, comebacks and who last acted on it, a
-row narrowing the feed and its name opening the container; and the feed, a plain section (a title,
-a hairline, rows on hairlines, scrolling with the page; framed with a scroll of its own until 0.8.7),
-restart loops and a container's events moments apart folded into one row each, whose events open in
-a popover off its button (the row keeps one height), every row saying who did it. The title counts
-events, as the All chip does. The buffer
-is read whole once and its newest hundred every fifteen seconds, so the polled copy's audit-log
-match replaces the socket's; an exit right after a kill is read as the stop it was
+The identity line names an active restart loop or counts the containers that failed in the
+selected window, including those since removed. The socket state sits beside the verdict.
+Pressing a single loop selects that container. Pressing a failure count filters by outcome.
+
+The Containers heading holds the window (1h, 6h, 24h or All). Its toolbar counts failures,
+restarts, objects created or removed, and external actions. Selecting an outcome narrows both
+the table and the feed. Empty outcomes disappear unless selected. The verdict, Failures chip
+and each row include failed exits, out-of-memory kills and unhealthy checks. An out-of-memory
+kill and its exit count once (`isFailure` and `failureCount` in `lib/docker-events.ts`).
+On phones, outcome and event kind chips wrap with 16px between lines so their 44px touch
+targets meet without overlapping. Both strips use `bleed={false}` to stay inside the gutter.
+
+The table puts active loops first. Each row shows the current state from Docker, a timeline of
+outcomes, failure and restart counts, and who last acted. Select a row to narrow the feed or its
+name to open the container. The feed scrolls with the page. Restart loops and bursts open in a
+popover so the row keeps its height. The heading and footer count individual events after
+filtering. Empty results offer **Clear filters** or, for a quiet window, **Show all time**.
+
+The page reads the full buffer once and the newest hundred events every fifteen seconds, so
+the audit log can identify an actor after a live event arrives. An exit right after a kill is
+read as a stop. A failed refresh keeps the last reading visible with **Retry**.
 
 **Implementation:** `components/docker/events-page.tsx`, `event-activity.tsx`,
 `event-feed.tsx`, `event-marks.tsx`, `words.ts` (what an exit code and a change read as); `lib/docker-events.ts` (unit-tested)

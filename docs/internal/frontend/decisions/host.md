@@ -1098,8 +1098,8 @@ line's colour, and each narrowing the table and the feed to what it counts. Sinc
 the band every Docker page opens on (`event-band.tsx` (removed)): what happened as one bar of four kinds,
 each a press that narrows the page, and Recent, the newest of those on the window's axis, with the
 window on the band's line. Since December 2026, when `BarReading` was retired (#722), the four kinds are
-counted chips in the containers table's head, shown only for a kind the window has, with the window
-beside them; Recent went, since the feed's first rows are the newest of the same events. The containers the
+counted chips in the toolbar below the containers heading. The window stays beside the heading
+so it does not move when chips appear. The feed starts with the newest events. The containers the
 record names are a framed table, one row each and worst first (`event-activity.tsx`): the
 container as its product with its last outcome in the corner, its state now from Docker's own
 listing (a loop shimmering, *out of memory · 25m ago*, *Removed*), its window as a lane of marks —
