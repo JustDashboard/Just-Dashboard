@@ -159,7 +159,7 @@ test("an address that names no database says so and opens no other", async ({ pa
     )
     await expect(strip(page)).toHaveCount(0)
     // The rail stays on the section: no pages of a database that is not there.
-    expect(await railPages(page), path).toEqual(["Databases", "Map", "Add a database"])
+    expect(await railPages(page), path).toEqual(["Databases", "Database map", "Add a database"])
     expect(where(page)).toBe(path)
   }
 })
