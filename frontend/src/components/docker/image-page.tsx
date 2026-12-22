@@ -20,7 +20,8 @@ import { ImageLogo, ReferenceWords, RegistryState } from "@/components/docker/im
 import { ImageOverview } from "@/components/docker/image-overview"
 import { checkRefs, readSteps } from "@/components/docker/image-page-model"
 import {
-  imageFreshness,
+  freshness,
+  registryAnswer,
   imageHref,
   imageRequest,
   primaryTag,
@@ -31,6 +32,7 @@ import { LoadingRows } from "@/components/loading"
 import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
+import { Stale } from "@/components/stale"
 import { EmptyState, ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -196,12 +198,8 @@ function ImageBody({
   })
 
   const known = detail && { ...detail, containers: detail.usedBy.length }
-  const state = known ? imageFreshness(known, answers) : undefined
-  const update = detail
-    ? [...detail.repoTags, ...detail.repoDigests]
-        .map((reference) => answers[reference])
-        .find(Boolean)
-    : undefined
+  const update = detail && registryAnswer(detail, answers)
+  const state = known ? freshness(known, update) : undefined
   const pulling = tag !== undefined && actions.pulling === tag
 
   const verbs = known ? actions.verbsFor({ ...known, inUse: known.containers > 0 }) : []
@@ -299,6 +297,14 @@ function ImageBody({
               )
             }
             menu={rest.length > 0 && <VerbMenu verbs={rest} label={`More actions for ${name}`} />}
+          />
+        )}
+        {detail && !missing && (
+          <Stale
+            form="strip"
+            subject="image details"
+            error={reading.error}
+            onRetry={reading.refresh}
           />
         )}
       </div>

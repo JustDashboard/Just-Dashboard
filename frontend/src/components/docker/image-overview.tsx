@@ -35,7 +35,6 @@ import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import {
   ROW_NAME,
-  SECONDARY_COLUMN,
   Table,
   TableBody,
   TableCell,
@@ -82,15 +81,17 @@ export function ImageOverview({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-10">
-      <Source
-        detail={detail}
-        state={state}
-        update={update}
-        pulling={pulling}
-        checking={checking}
-        onCheck={onCheck}
-      />
-      <Containers detail={detail} onRemove={onRemove} />
+      <div className="grid min-w-0 items-start gap-8 @4xl/reading:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Source
+          detail={detail}
+          state={state}
+          update={update}
+          pulling={pulling}
+          checking={checking}
+          onCheck={onCheck}
+        />
+        <Containers detail={detail} onRemove={onRemove} />
+      </div>
       <Largest detail={detail} onStep={onStep} />
     </div>
   )
@@ -137,7 +138,12 @@ function Source({
         )
       }
     >
-      <DetailList ruled labelWidth="fixed" size="body">
+      <DetailList
+        ruled
+        labelWidth="fixed"
+        size="body"
+        className="grid-cols-[6rem_minmax(0,1fr)] wrap-anywhere"
+      >
         <Detail label="Registry">
           <Origin detail={detail} tag={tag} origin={reading.origin} />
         </Detail>
@@ -221,12 +227,12 @@ function Origin({
   const { registry, repository } = splitReference(tag ?? detail.ref)
   const host = registry ? hostProduct(registry) : "docker"
   return (
-    <span className="inline-flex min-w-0 items-center gap-2">
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <span aria-hidden className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4">
         {host && hasProductLogo(host) ? <ProductGlyph id={host} /> : <Globe />}
       </span>
-      <span className="truncate">{registryName(tag ?? detail.ref)}</span>
-      <span className="truncate font-mono text-muted-foreground">{repository}</span>
+      <span>{registryName(tag ?? detail.ref)}</span>
+      <span className="font-mono text-muted-foreground">{repository}</span>
     </span>
   )
 }
@@ -261,6 +267,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
       // Framed: a table: the frame is the edge of its scroll (§2).
       framed
       data-slot="image-containers"
+      className="in-data-[slot=page]:max-sm:mx-0"
       aria-label="Containers made from it"
     >
       <PanelHeader
@@ -270,42 +277,46 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
       <Table className="table-fixed">
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-5">Container</TableHead>
-            <TableHead className={cn("w-[38%]", SECONDARY_COLUMN)}>Project</TableHead>
-            <TableHead className="w-32 pr-5">State</TableHead>
+            <TableHead className="pl-2 sm:pl-5">Container</TableHead>
+            <TableHead className="w-[34%] px-1 sm:px-3">Project</TableHead>
+            <TableHead className="w-24 px-2 sm:w-28 sm:pr-4">State</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {users.map((user) => (
             <TableRow key={user.id}>
-              <TableCell className="py-2.5 pl-5">
+              <TableCell className="py-0 pr-2 pl-2 sm:pl-5">
                 <Link
                   {...ROW_NAME}
                   href={`/docker/containers/${encodeURIComponent(user.id)}`}
                   aria-label={`Open ${user.name}`}
-                  className="block truncate rounded-sm font-mono font-medium focus-ring hover:underline"
+                  title={user.name}
+                  className="block truncate rounded-sm font-mono leading-10 font-medium focus-ring hover:underline pointer-coarse:leading-11"
                 >
                   {user.name}
                 </Link>
               </TableCell>
-              <TableCell className={cn("py-2.5", SECONDARY_COLUMN)}>
+              <TableCell className="px-1 py-0 sm:px-3">
                 {user.stack ? (
                   <span className="flex min-w-0 items-baseline gap-1.5 font-mono">
                     <Link
                       href={`/docker/stacks/${encodeURIComponent(user.stack)}`}
-                      className="truncate rounded-sm focus-ring hover:underline"
+                      title={user.stack}
+                      className="truncate rounded-sm leading-10 focus-ring hover:underline pointer-coarse:leading-11"
                     >
                       {user.stack}
                     </Link>
                     {user.service && user.service !== user.name && (
-                      <span className="truncate text-muted-foreground">· {user.service}</span>
+                      <span className="truncate text-muted-foreground max-sm:hidden">
+                        · {user.service}
+                      </span>
                     )}
                   </span>
                 ) : (
                   <span className="text-muted-foreground">—</span>
                 )}
               </TableCell>
-              <TableCell className="py-2.5 pr-5">
+              <TableCell className="px-2 py-0 sm:pr-4">
                 <Status state={user.state} label={user.state} truncate />
               </TableCell>
             </TableRow>
@@ -338,12 +349,13 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
       }
     >
       <RankList
-        className="mx-0"
+        className="mx-0 [&>li]:px-0 pointer-coarse:[&>li]:h-11"
         items={largest.map((step) => ({
           key: String(step.step),
           title: `Step ${step.step}: ${[step.verb, step.rest].filter(Boolean).join(" ")}`,
           label: (
             <>
+              <span className="numeric text-faint">{step.step} </span>
               {step.verb && (
                 <>
                   <span className="font-medium" style={{ color: verbHue(step.verb) }}>

@@ -166,8 +166,16 @@ test("Layers lists the steps that hold bytes, opens on the largest, and reads th
   // The filter reads the instructions.
   await page.getByLabel("Filter the steps").fill("apk add")
   await expect(steps(page)).toHaveCount(2)
+  await expect(view).toContainText("2 of 9 steps")
+  await expect(steps(page).locator('[aria-current="true"]')).toHaveCount(1)
+  await expect(stepPane(page)).toContainText("apk add")
   await page.getByLabel("Filter the steps").fill("no such step")
   await expect(view).toContainText("No step matches “no such step”.")
+  await expect(stepPane(page)).toHaveCount(0)
+  await page.getByLabel("Filter the steps").press("Escape")
+  await expect(stepPane(page)).toContainText("Step 2")
+  await listed(page).getByRole("radio", { name: "Layers" }).click()
+  await expect(stepPane(page)).toContainText("Step 4")
 })
 
 test("a step's build arguments are read beside it, not in its instruction", async ({ page }) => {
@@ -307,6 +315,7 @@ test("the containers are rows of one height, each a way to its page and its proj
       "/docker/containers/1111111111111111",
     )
     await expect(rows.nth(1)).toContainText("exited")
+    await expect(rows.first().getByRole("link", { name: "site", exact: true })).toBeVisible()
     if (width > 640) {
       await expect(rows.first()).toContainText("site· web")
       await expect(rows.nth(3)).toContainText("—")
@@ -337,6 +346,8 @@ test("configuration reads how it runs and how it is named from the inspect docum
   await expect(names).toContainText(`sha256:${hex("b2")}`)
   await expect(names).toContainText("postgres:16")
   await expect(names).toContainText(`postgres@sha256:${hex("e2")}`)
+  await expect(names.getByRole("button", { name: "Copy tag postgres:16" })).toBeVisible()
+  await expect(names.getByRole("button", { name: /^Copy digest postgres@/ })).toBeVisible()
   await expect(names).toContainText("moving tag")
   await names.getByRole("button", { name: "What a moving tag means" }).hover()
   await expect(page.getByRole("tooltip")).toContainText("may resolve to another image")
@@ -382,6 +393,7 @@ test("a credential in an image's command or labels is masked until revealed", as
   await expect(runs).toContainText("flag-pass")
   await page.getByRole("button", { name: "Hide", exact: true }).click()
   await expect(runs).not.toContainText("flag-pass")
+  await page.getByRole("button", { name: "Reveal 2" }).click()
 
   await configView(page).getByRole("radio", { name: "Inspect" }).click()
   await page.getByRole("button", { name: "Focus", exact: true }).click()
@@ -397,6 +409,9 @@ test("a credential in an image's command or labels is masked until revealed", as
   await page.getByLabel("Filter the inspect document").fill("")
   await page.getByRole("button", { name: "Reveal 3" }).click()
   await expect(page.getByText(/url-pass/).first()).toBeVisible()
+  await configView(page).getByRole("radio", { name: "Settings" }).click()
+  await expect(runs).not.toContainText("flag-pass")
+  await expect(page.getByRole("button", { name: "Reveal 2" })).toBeVisible()
 })
 
 test("a credential in a build step is masked in Layers and the Overview until revealed", async ({
@@ -801,14 +816,53 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
   // The list alone, its rows one line.
   await expect(steps(page)).toHaveCount(5)
   await expect(stepPane(page)).toBeHidden()
-  await steps(page).first().getByRole("button").click()
+  const first = steps(page).first().getByRole("button")
+  await first.press("Enter")
+  await expect(page.getByRole("button", { name: "Back to the steps" })).toBeFocused()
   await expect(stepPane(page)).toBeVisible()
   await expect(stepPane(page)).toContainText("Step 1")
   await expect(page.locator("[data-slot=image-steps]")).toBeHidden()
   expect(await sideways(page)).toBeLessThanOrEqual(1)
   await page.getByRole("button", { name: "Back to the steps" }).click()
+  await expect(first).toBeFocused()
+  await first.click()
+  await page.getByLabel("Filter the steps").fill("nothing matches")
+  await expect(page.getByText(/No step matches/)).toBeVisible()
+  await page.getByRole("button", { name: "Clear the step filter" }).click()
   await expect(page.locator("[data-slot=image-steps]")).toBeVisible()
   await expect(stepPane(page)).toBeHidden()
+})
+
+test.describe("on a touch phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("long repositories and volume paths fit their reading panes", async ({ page }) => {
+    await mockImages(page)
+    const repository = "team/" + "service".repeat(15)
+    const tag = `registry.intranet.example.test/${repository}:stable`
+    const volume = "/" + "directory".repeat(17)
+    const detail = { ...imageDetail(IMAGES[0].id), repoTags: [tag] }
+    await mockOne(page, detail)
+    const raw = imageRaw(IMAGES[0].id)
+    await page.route("**/api/v1/docker/images/*/raw", (route) =>
+      json(route, {
+        ...raw,
+        Config: { ...raw.Config, Volumes: { [volume]: {} } },
+      }),
+    )
+    await page.goto(`/docker/images/${NGINX}`)
+    const repo = section(page, "Source").getByText(repository, { exact: true })
+    const overview = page.getByRole("tabpanel")
+    await expect(repo).toBeVisible()
+    expect(await overview.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    expect(await repo.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await page.goto(`/docker/images/${NGINX}?tab=configuration`)
+    await expect(section(page, "Runs")).toContainText(volume)
+    const column = page.locator("[data-slot=image-configuration] [data-slot=settings-column]")
+    expect(
+      await column.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth),
+    ).toBeLessThanOrEqual(1)
+  })
 })
 
 for (const width of [768, 1024, 1280, 1720]) {

@@ -1334,6 +1334,9 @@ that does something.
   reference escaped into one segment is resolved by the API and replaced. The list, the registry
   answers and the containers are keyed polls (`/docker/images/`, `/docker/images/updates`,
   `/docker/containers/`), so an image's page reads the registry's answers the list last read.
+  The status, timestamp and reason use the same registry answer across all the image's names
+  (`registryAnswer` in `images.ts`). A failed image refresh leaves the last reading visible
+  with a retry strip unless Docker reports that the image is gone.
   The pull socket is enabled only while a pull is in flight: the server closes it when the pull
   ends, and `useSocket` reconnects whatever is still enabled, so a finished pull used to open a new
   one about once a second until the page was left. Tag names the same image again, so the copy a

@@ -80,11 +80,18 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
             { value: "settings", label: "Settings" },
             { value: "inspect", label: "Inspect" },
           ]}
-          onChange={setView}
+          onChange={(next) => {
+            // Inspect includes values outside the scope of a Settings reveal.
+            setRevealed(false)
+            setView(next)
+          }}
         />
         {view === "inspect" && (
           <SearchInput
             dense
+            clearable
+            clearLabel="Clear the inspect filter"
+            stopEscape
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Filter fields and values"
@@ -147,11 +154,11 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div
         data-slot="settings-column"
-        className="settings-column flex flex-col gap-8 px-(--focus-inset) pt-6 pb-16"
+        className="settings-column flex flex-col gap-8 px-(--focus-inset) pt-6 pb-16 wrap-anywhere max-sm:[&_dl]:grid-cols-[6.5rem_minmax(0,1fr)]"
       >
         <Section title="Runs">
           {read.command && (
-            <Well aria-label="Command" className="max-h-40 break-all whitespace-pre-wrap">
+            <Well aria-label="Command" className="max-h-40 wrap-anywhere whitespace-pre-wrap">
               <ShellWords command={read.command} />
             </Well>
           )}
@@ -161,7 +168,7 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
             </Detail>
             {read.workingDir && (
               <Detail label={<Definition name="workingDir">Working dir</Definition>} mono>
-                <span className="break-all">{read.workingDir}</span>
+                <span className="wrap-anywhere">{read.workingDir}</span>
               </Detail>
             )}
             {read.ports.length > 0 && (
@@ -198,7 +205,7 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
               <Detail label="On build" mono>
                 <ul className="flex flex-col gap-1">
                   {read.onBuild.map((line) => (
-                    <li key={line} className="break-all">
+                    <li key={line} className="wrap-anywhere">
                       {line}
                     </li>
                   ))}
@@ -220,7 +227,7 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
               <p className="text-body text-muted-foreground">Turned off</p>
             ) : (
               <>
-                <Well className="max-h-28 break-all whitespace-pre-wrap">
+                <Well className="max-h-28 wrap-anywhere whitespace-pre-wrap">
                   <ShellWords command={read.health.command} />
                 </Well>
                 <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
@@ -247,11 +254,11 @@ function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<s
                   <Detail key={fact.key} label={fact.label}>
                     {fact.link ? (
                       // Links open where the reader is; Ctrl-click opens a tab.
-                      <a href={fact.value} className="break-all hover:underline">
+                      <a href={fact.value} className="wrap-anywhere hover:underline">
                         {fact.value}
                       </a>
                     ) : (
-                      <span className="break-all">{fact.value}</span>
+                      <span className="wrap-anywhere">{fact.value}</span>
                     )}
                   </Detail>
                 ))}
@@ -286,17 +293,25 @@ function Names({ detail }: { detail: ImageDetail }) {
       className="[&>[data-slot=panel-header]]:gap-y-1.5"
     >
       <DetailList ruled labelWidth="fixed" size="body">
-        <Detail label="Id">
-          <CopyValue value={detail.id} label="Copy the image's id" className="text-body" />
+        <Detail label="ID">
+          <CopyValue
+            value={detail.id}
+            label="Copy the image's id"
+            className="pointer-coarse:pr-1 [&_code]:text-body"
+          />
         </Detail>
         <Detail label={<Definition name="tag">Tags</Definition>}>
           {names.length === 0 ? (
             <span className="text-muted-foreground">none</span>
           ) : (
-            <ul className="flex flex-col gap-1 font-mono">
+            <ul className="flex flex-col gap-2">
               {names.map((name) => (
-                <li key={name} className="break-all">
-                  {name}
+                <li key={name}>
+                  <CopyValue
+                    value={name}
+                    label={`Copy tag ${name}`}
+                    className="pointer-coarse:pr-1 [&_code]:text-body"
+                  />
                 </li>
               ))}
             </ul>
@@ -314,10 +329,14 @@ function Names({ detail }: { detail: ImageDetail }) {
               </span>
             }
           >
-            <ul className="flex flex-col gap-1 font-mono text-muted-foreground">
+            <ul className="flex flex-col gap-2">
               {detail.repoDigests.map((digest) => (
-                <li key={digest} className="break-all">
-                  {digest}
+                <li key={digest}>
+                  <CopyValue
+                    value={digest}
+                    label={`Copy digest ${digest}`}
+                    className="pointer-coarse:pr-1 [&_code]:text-body"
+                  />
                 </li>
               ))}
             </ul>
@@ -377,7 +396,7 @@ function Kinds({ detail }: { detail: ImageDetail }) {
   }
   if (kinds.length === 0) return null
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:pr-4">
       {kinds.map((kind) => (
         <span key={kind.key} className="inline-flex items-center gap-1.5">
           {kind.word}
@@ -393,7 +412,7 @@ function TagRun({ values }: { values: string[] }) {
   return (
     <span className="flex flex-wrap gap-1.5">
       {values.map((value) => (
-        <Tag key={value} mono>
+        <Tag key={value} mono className="max-w-full text-xs wrap-anywhere whitespace-normal">
           {value}
         </Tag>
       ))}
@@ -431,7 +450,7 @@ function LabelsButton({ labels, more }: { labels: [string, string][]; more: bool
       >
         <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
           {labels.map(([name, value]) => (
-            <li key={name} className="break-all">
+            <li key={name} className="wrap-anywhere">
               <span className={CODE.key}>{name}</span>
               <span className={CODE.punct}>=</span>
               <span className={CODE.string}>{value}</span>
