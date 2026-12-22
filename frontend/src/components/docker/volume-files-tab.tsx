@@ -1,11 +1,12 @@
 "use client"
 
+import { useEffect } from "react"
 import Link from "next/link"
 import { Box, Database } from "@/components/icons"
 import { bytes } from "@/lib/format"
 import type { VolumeDetail, VolumeUser } from "@/lib/types"
 import { Explain } from "@/components/explain"
-import { FileManager, type FileManagerScope } from "@/components/files/file-manager"
+import { FileManager, type FileManagerScope, type ScopeAt } from "@/components/files/file-manager"
 import { StateMark } from "@/components/product-logo"
 import { toneFor } from "@/components/status-dot"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -43,7 +44,11 @@ const UP = new Set(["running", "restarting", "paused"])
 export function VolumeFilesTab({
   volume,
   productOf,
+  entry,
+  onShown,
 }: {
+  entry?: string
+  onShown?: () => void
   volume: VolumeDetail | undefined
   productOf: Map<string, string>
 }) {
@@ -72,8 +77,17 @@ export function VolumeFilesTab({
     side: {
       label: "Volume",
       icon: <Database />,
-      content: (shown) => (
-        <VolumePlaces volume={volume} root={root} productOf={productOf} onPick={shown} />
+      pending: Boolean(entry),
+      content: (shown, at) => (
+        <VolumePlaces
+          volume={volume}
+          root={root}
+          productOf={productOf}
+          at={at}
+          entry={entry}
+          onShown={onShown}
+          onPick={() => (open && at.path !== open ? at.reveal(open) : shown())}
+        />
       ),
     },
     body: volume && !open ? <Closed volume={volume} root={root} /> : undefined,
@@ -85,7 +99,9 @@ export function VolumeFilesTab({
           {readOnly && <ReadOnlyLine />}
         </>
       ) : undefined,
-    explainError: (error) => <Unreachable error={error} place="this volume's folder" />,
+    explainError: (error, retry) => (
+      <Unreachable retry={retry} error={error} place="this volume's folder" />
+    ),
   }
 
   return (
@@ -125,12 +141,24 @@ function VolumePlaces({
   root,
   productOf,
   onPick,
+  at,
+  entry,
+  onShown,
 }: {
+  at: ScopeAt
+  entry?: string
+  onShown?: () => void
   volume: VolumeDetail | undefined
   root: VolumeFilesRoot | undefined
   productOf: Map<string, string>
   onPick: () => void
 }) {
+  // Select only a listed child of this root. Never navigate to a path from the usage report.
+  useEffect(() => {
+    if (!entry) return
+    if (root?.path && at.path === root.path) at.reveal(root.path, entry)
+    onShown?.()
+  }, [at, entry, root, onShown])
   const reading = volume ? sizeReading(volume) : undefined
   // Unknown is the expected answer for a volume Docker cannot measure.
   const size =
@@ -155,6 +183,8 @@ function VolumePlaces({
             <button
               type="button"
               aria-current="location"
+              disabled={!volume}
+              title={volume?.name}
               onClick={onPick}
               className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md bg-accent px-2 text-left text-accent-foreground focus-ring-inset"
             >
@@ -212,12 +242,14 @@ function MountedBy({ user, product }: { user: VolumeUser; product?: string }) {
           label={user.state}
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-body">{user.name}</span>
+          <span className="block truncate text-body" title={user.name}>
+            {user.name}
+          </span>
           <span className="flex min-w-0 gap-1 text-hint text-faint">
             <span className="truncate font-mono" title={user.destination}>
               {user.destination}
             </span>
-            {user.readOnly && <span className="shrink-0">· ro</span>}
+            {user.readOnly && <span className="shrink-0">· read-only</span>}
           </span>
         </span>
       </Link>

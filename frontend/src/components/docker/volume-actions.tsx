@@ -114,28 +114,30 @@ export function useVolumeVerbs({
         run: () => router.push(`/backups/new?source=${encodeURIComponent(folder)}`),
       })
     }
-    verbs.push({
-      key: "files",
-      label: "Open in Files",
-      icon: FolderOpen,
-      // Where its files always are: a bind volume's mountpoint is an empty
-      // folder until a container starts (`dataPath`, which the list and the
-      // volume's own read both send).
-      run: () =>
-        router.push(`/files?path=${encodeURIComponent(volume.dataPath || volume.mountpoint)}`),
-    })
+    if (volume.dataPath || volume.mountpoint)
+      verbs.push({
+        key: "files",
+        label: "Open in Files",
+        icon: FolderOpen,
+        // Where its files always are: a bind volume's mountpoint is an empty
+        // folder until a container starts (`dataPath`, which the list and the
+        // volume's own read both send).
+        run: () =>
+          router.push(`/files?path=${encodeURIComponent(volume.dataPath || volume.mountpoint)}`),
+      })
     verbs.push({
       key: "copy-name",
       label: "Copy name",
       icon: Copy,
       run: () => void copyText(volume.name, "Name copied"),
     })
-    verbs.push({
-      key: "copy-path",
-      label: "Copy path",
-      icon: Copy,
-      run: () => void copyText(volume.mountpoint, "Path copied"),
-    })
+    if (volume.mountpoint)
+      verbs.push({
+        key: "copy-path",
+        label: "Copy path",
+        icon: Copy,
+        run: () => void copyText(volume.mountpoint, "Path copied"),
+      })
     return verbs
   }
 
