@@ -39,6 +39,7 @@ type Sibling struct {
 	State       string
 	Project     string
 	Service     string
+	Role        string
 	WorkDir     string
 	ConfigFiles []string
 	Mounts      []Mount
@@ -259,6 +260,12 @@ func selfCandidates(dataDir string, all []Sibling) []*Sibling {
 	want := filepath.Clean(dataDir)
 	for i := range all {
 		c := &all[i]
+		// Lifecycle helpers share the data mount and can inherit the
+		// backend's Compose labels from the image during a rebuild.
+		switch c.Role {
+		case "reconfigure", "updater", "uninstall":
+			continue
+		}
 		if c.Service == "backend" && strings.Contains(c.Image, "just-dashboard") {
 			named = append(named, c)
 		}

@@ -134,13 +134,13 @@ func (s *Service) Report(ctx context.Context) Report {
 		rep.EnvPath = filepath.Join(loc.Dir, ".env")
 		if env, err := LoadEnv(s.visibleEnv(loc)); err == nil {
 			rep.Settings = ReadSettings(env)
+			rep.Drift = s.drift(rep.Settings)
 		} else {
 			rep.Supported = false
 			rep.Reason = fmt.Sprintf("%s could not be read: %v", rep.EnvPath, err)
 		}
 	}
 	rep.Endpoint = rep.Settings.Endpoint()
-	rep.Drift = s.drift(rep.Settings)
 	rep.Tailscale = s.Tailnet(ctx)
 	rep.Certificate = Certificate(s.dataDir, rep.Settings.Site)
 
