@@ -46,7 +46,7 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
  * `containers` are not drawn: they were views of their own until 0.9.22 and
  * are now Layers on every step and the Overview, so an old link lands there.
  */
-const VIEWS = ["overview", "layers", "configuration", "history", "containers"] as const
+const VIEWS = ["overview", "layers", "configuration", "inspect", "history", "containers"] as const
 type View = (typeof VIEWS)[number]
 
 /**
@@ -102,7 +102,14 @@ function ImageBody({
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
   const [asked, setAsked] = useDetailTab(VIEWS, { remember: "docker.image.view" })
-  const tab: View = asked === "history" ? "layers" : asked === "containers" ? "overview" : asked
+  const tab: View =
+    asked === "history"
+      ? "layers"
+      : asked === "containers"
+        ? "overview"
+        : asked === "inspect"
+          ? "configuration"
+          : asked
   // The step the Overview opened Layers on, handed to the pane once.
   const [step, setStep] = useState<number>()
   const setTab = useCallback(
@@ -379,9 +386,13 @@ function ImageBody({
           <TabsContent value="configuration" className={DOCKER_TOOL}>
             {tab === "configuration" &&
               (detail ? (
-                <ImageConfiguration key={detail.id} detail={detail} />
+                <ImageConfiguration
+                  key={`${detail.id}:${asked}`}
+                  detail={detail}
+                  initialInspectOpen={asked === "inspect"}
+                />
               ) : (
-                <div className="settings-column px-(--focus-inset) pt-6">
+                <div className="settings-column px-(--focus-inset) pt-0">
                   <LoadingRows rows={6} />
                 </div>
               ))}

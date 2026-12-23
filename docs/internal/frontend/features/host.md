@@ -251,7 +251,12 @@ above it. **Focus** switches to the picker and expands the tool across the sheet
 same view mounted. **Exit focus** restores the available layout. Every panel starts at the
 same left edge. Settings columns are centred within their panels. Each tool owns its scrolling.
 `DOCKER_TOOL` in `docker/detail-views.ts` keeps the panes and toolbars on the page background.
-The Settings and Inspect switch stays at the start of the full-width toolbar.
+Configuration views on containers, images, volumes and networks open directly on the centred
+settings column with contextual Reveal and Edit actions on the opening section's head and an
+expandable **Docker inspect** section at the foot (`docker-configuration.tsx`,
+`container-inspect-tab.tsx`). Following `?tab=inspect` on the same resource opens the inspector
+even if Configuration is already on screen. History changes between these addresses reset both
+reveals. A volume reads its raw document only when the inspector opens.
 
 The overview starts its reads and streams alongside the layout's `/docker/ping` check.
 A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
@@ -543,8 +548,9 @@ would refuse, as is the reason the dashboard's own network or a swarm network wi
 takes no container. Removing goes back to the list.
 
 The address keeps the selected view in `?tab=`, remembered between networks. Overview has
-no parameter. Selecting Settings writes `?tab=configuration` and Inspect writes `?tab=inspect`,
-so a copied link reopens the same view. Switching between them masks credentials again. Overview, Members and
+no parameter. Opening **Docker inspect** in Configuration writes `?tab=inspect` and closing
+it restores `?tab=configuration`, so a copied link reopens the same view. Both actions mask
+credentials again. Overview, Members and
 Configuration share the same panel position. Members and Configuration fill the remaining height.
 
 - **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
@@ -603,29 +609,31 @@ Configuration share the same panel position. Members and Configuration fill the 
   members' details unread are one warning line each under the strip, the reason behind the mark
   beside it. Nothing attached is an empty state with Attach, with no box round it (the sheet is the
   frame) and no strip over it, which would have nothing to filter or count.
-- **Configuration** (`network-configuration.tsx`, `NetworkConfigurationTab`): a workbench drawn as
-  a container's Configuration, one read of `GET /docker/networks/{id}/raw` for both its views. A
-  strip with **Settings · Inspect**, the filter on Inspect, **Reveal n** / **Hide** where values
-  look like credentials (`maskNetworkInspect`: the labels, the driver's options and the address
-  driver's options; a value the server already withheld is not counted), and **Edit** at its end
-  for an administrator on a network a compose project made, which opens the stack's compose file
-  (`/docker/stacks/<project>?tab=compose`, same tab). Docker has no network update, so there is no
-  other Edit. Failed refreshes keep the last configuration visible with Try again.
-  *Settings* (logic in `network-settings.ts`, unit-tested) reads the document as a
-  settings page centred within the panel, saying only what is not Docker's own
-  answer: a compose network's block from the file's top-level `networks:` at the file's line
-  numbers, masked (`networkExcerpt`, found by its compose key or by a `name:` inside a block;
-  compose's implicit `default`, not in the file, has none); **Addresses**, each pool by family
-  (subnet, gateway, range, reserved addresses, with copy controls), the IPAM driver and its options when not Docker's,
-  IPv6 when on without a pool to say so, IPv4 when off; **Behaviour**, the driver when not a bridge,
-  no internet, the scope when not local, attachable and ingress on a swarm, config-only and
-  config-from; **Driver options** in words where known (a device that is not `docker0` or
-  `br-<id>`, an MTU that is not 1500, members that cannot reach each other, NAT off, ports
-  published on one address, a gateway mode, no bridge address, an interface prefix, a macvlan's or
-  ipvlan's parent and mode), unknown ones as written; **Labels**, the operator's own (Compose's and
-  this dashboard's are Inspect's). Created and the id are Inspect's. *Inspect* is the container's
-  `InspectView` given `scheme={NETWORK_INSPECT}`: the network's own fields first (and opened on), then IPAM,
-  Containers, Options, Labels and Status, an empty nest left in the summary, the whole document last.
+- **Configuration** (`network-configuration.tsx`, `NetworkConfigurationTab`): one read of
+  `GET /docker/networks/{id}/raw` laid out directly as a centred D8 settings column with an
+  expandable **Docker inspect** section at the foot (`DockerInspectSection` with
+  `scheme={NETWORK_INSPECT}`). Contextual **Reveal n** / **Hide** (`maskNetworkInspect`: the
+  labels, the driver's options and the address driver's options; a value the server already
+  withheld is not counted) and **Edit** (for an administrator on a Compose-owned network, opening
+  `/docker/stacks/<project>?tab=compose` in the same tab) sit on the opening section's title line.
+  Docker has no network update, so there is no other Edit. Failed refreshes keep the last
+  configuration visible with Try again. The structured settings (logic in `network-settings.ts`,
+  unit-tested) say only what is not Docker's own answer: a compose network's block from the file's
+  top-level `networks:` at the file's line numbers, masked (`networkExcerpt`, found by its compose
+  key or by a `name:` inside a block; compose's implicit `default`, not in the file, has none);
+  **Addresses**, each pool by family (subnet, gateway, range, reserved addresses, with copy
+  controls), the IPAM driver and its options when not Docker's, IPv6 when on without a pool to say
+  so, IPv4 when off; **Behaviour**, the driver when not a bridge, no internet, the scope when not
+  local, attachable and ingress on a swarm, config-only and config-from; **Driver options** in
+  words where known (a device that is not `docker0` or `br-<id>`, an MTU that is not 1500, members
+  that cannot reach each other, NAT off, ports published on one address, a gateway mode, no bridge
+  address, an interface prefix, a macvlan's or ipvlan's parent and mode), unknown ones as written;
+  **Labels**, the operator's own (Compose's and this dashboard's are Docker inspect's). Created
+  and the id are Docker inspect's. Expanding **Docker inspect** (or opening `?tab=inspect`, which
+  syncs the URL and re-masks credentials on navigation) opens a framed JSON inspector with its
+  section list beside the document from `@2xl/inspect` and a section picker on narrower screens,
+  opening on the network's own fields, then IPAM, Containers, Options, Labels and Status, with an
+  empty nest left in the summary and the whole document last.
 
 On a phone the header and view picker sit above one pane. Inspect has its own section picker.
 
@@ -1333,7 +1341,7 @@ that does something.
   An image's own page is `app/(dashboard)/docker/images/[id]/page.tsx` over `image-page.tsx`
   (the identity line, the tabs, the address, Check), `image-overview.tsx` (Source, Containers,
   Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and
-  `image-configuration.tsx` (Settings and Inspect, a workbench, over
+  `image-configuration.tsx` (centred settings with an expandable Docker inspect section over
   `GET /docker/images/<id>/raw`), with what they decide apart from how they draw it — the steps'
   shares and order, the filter, the step it opens on, a step's credentials masked (`maskSteps`),
   the source's answer, the labels' split and the settings read from the inspect document — in
@@ -1674,25 +1682,28 @@ that does something.
   *Output around this* opens History on the minute either side of the exit on this container until
   another source is picked. Its label includes the date for earlier days. An empty record says where it starts rather than
   "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
-  (`container-configuration.tsx`, since 0.9.22 also what was the Inspect tab; `?tab=inspect` opens its
-  Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
-  masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose
-  container, the specification for a standalone one (administrators only). *Settings*
-  (`container-config-settings.tsx`, readings in `container-settings.ts`) reads the inspect document as
-  one centred column up to 48rem wide. A compose container's service block keeps the
-  line numbers of the file on disk, with credentials masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
+  (`container-configuration.tsx`, since 0.9.22 also what was the Inspect tab; `?tab=inspect` opens
+  Configuration with **Docker inspect** expanded) opens directly on the centred settings column
+  (`container-config-settings.tsx`, readings in `container-settings.ts`), with contextual
+  **Reveal n** / **Hide** and **Edit** on the opening section's title line — the stack's Compose
+  tab for a compose container, or the replacement specification workbench (`SpecEditor`, with a
+  **Configuration** back control beside Preview and Replace) for a standalone one (administrators
+  only). A compose container's service block (`ComposeExcerptSection` in `docker-configuration.tsx`)
+  keeps the line numbers of the file on disk, with credentials masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
   `--password-file` path), a named client's password (`redis-cli -a`, `mysql -px`), a credential
   header (`Authorization: Bearer` keeps its scheme), a JSON or YAML field named for one, a block
   scalar under a secret key, never a `${VAR}` reference; a value the server already withheld
   below `system.admin` is printed as sent and not counted for Reveal; then Runs (the command as `ShellWords`, working dir, user,
   restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
   where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
-  *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) uses a section picker while the
-  page's list of views is visible or the tool has less than 696px. Otherwise the sections sit
-  beside the document. The selected section shows colour-coded JSON that the reader can fold
-  and filter. Copy takes what is shown and is disabled when the filter has no matches.
-  A matching JSON null is still a value. Switching views resets Reveal. The Compose excerpt
-  reserves space while it loads and offers its own retry alongside the other settings.
+  **Docker inspect** (`DockerInspectSection` in `container-inspect-tab.tsx`, logic in `inspect.ts`)
+  sits at the foot of the column and expands into a framed inspector with its own section rail
+  beside the document from `@2xl/inspect` and a section picker on narrower screens. The selected
+  section shows colour-coded JSON that the reader can fold and filter. Copy takes what is shown
+  and is disabled when the filter has no matches. A matching JSON null is still a value. Settings
+  and Docker inspect keep independent Reveal toggles, and closing Docker inspect resets its Reveal.
+  The Compose excerpt reserves space while it loads and offers its own retry alongside the other
+  settings.
   Masked credentials never match the filter (`maskInspect`: the environment, by a
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health

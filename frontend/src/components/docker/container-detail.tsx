@@ -348,11 +348,12 @@ function ContainerBody({
           <TabsContent value="configure" className={DOCKER_TOOL}>
             {tab === "configure" && (
               <ContainerConfiguration
+                key={asked}
                 detail={detail}
                 confirm={confirm}
                 onChanged={changed}
                 onReplacing={onReplacing}
-                initialView={asked === "inspect" ? "inspect" : "settings"}
+                initialInspectOpen={asked === "inspect"}
               />
             )}
           </TabsContent>

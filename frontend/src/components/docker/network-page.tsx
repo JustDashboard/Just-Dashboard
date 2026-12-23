@@ -337,13 +337,17 @@ function NetworkBody({
           </TabsContent>
 
           <TabsContent value="configuration" className={DOCKER_TOOL}>
-            {tab === "configuration" && !network && <PaneWaiting />}
+            {tab === "configuration" && !network && (
+              <div aria-busy className="settings-column px-(--focus-inset) pt-0">
+                <LoadingRows rows={4} />
+              </div>
+            )}
             {tab === "configuration" && network && (
               <NetworkConfigurationTab
                 network={network}
                 detail={detail}
-                view={asked === "inspect" ? "inspect" : "settings"}
-                onViewChange={(view) => setTab(view === "inspect" ? "inspect" : "configuration")}
+                inspectOpen={asked === "inspect"}
+                onInspectChange={(open) => setTab(open ? "inspect" : "configuration")}
               />
             )}
           </TabsContent>

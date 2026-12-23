@@ -2391,7 +2391,7 @@ const HELD_TO_THE_WINDOW: HeldToTheWindow[] = [
   [
     "/docker/networks/shop_backend?tab=inspect",
     (page) => mockNetworkPage(page),
-    (page) => page.getByRole("combobox", { name: "Section", exact: true }),
+    (page) => page.locator("[data-slot=docker-inspect]"),
   ],
   // And a volume's, as a container's do.
   [

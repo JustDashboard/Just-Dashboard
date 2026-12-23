@@ -9,6 +9,8 @@ import { mockNetworkPage, rawOf, readOnly } from "./docker-network-page-fixture"
 
 const pane = (page: Page) => page.locator("[data-slot=network-configuration]")
 const settings = (page: Page) => pane(page).locator("[data-slot=settings-column]")
+const inspectSection = (page: Page) => pane(page).locator("[data-slot=docker-inspect-section]")
+const inspectPanel = (page: Page) => pane(page).locator("[data-slot=docker-inspect]")
 const section = (page: Page, title: string) =>
   settings(page)
     .locator("section")
@@ -82,10 +84,10 @@ test("Settings says only what is not Docker's default, in words", async ({ page 
   await expect(section(page, "Behaviour")).toHaveCount(0)
   await expect(settings(page).getByText("Created")).toHaveCount(0)
 
-  // The default bridge: only its pool.
+  // The default bridge: only its pool (plus the collapsed Docker inspect section).
   await openConfiguration(page, "bridge")
   await expect(section(page, "Addresses").getByText("172.17.0.0/16")).toBeVisible()
-  await expect(settings(page).locator("section")).toHaveCount(1)
+  await expect(settings(page).locator("section")).toHaveCount(2)
   await expect(settings(page).getByText("docker0")).toHaveCount(0)
 
   // A macvlan: its driver and the interface it rides on.
@@ -138,16 +140,17 @@ test("Inspect is the document by section, filtered, masked until Reveal", async 
   await openConfiguration(page, "shop_backend")
 
   // Settings draws the option and the operator's label, and hides both.
-  const reveal = pane(page).getByRole("button", { name: /^Reveal \d+$/ })
-  await expect(reveal).toHaveText("Reveal 2")
+  await expect(pane(page).getByRole("radiogroup", { name: "Configuration view" })).toHaveCount(0)
+  const settingsReveal = section(page, "Addresses").getByRole("button", { name: /^Reveal \d+$/ })
+  await expect(settingsReveal).toHaveText("Reveal 2")
   await expect(settings(page)).not.toContainText("s3cret-netopt")
   await expect(settings(page)).not.toContainText("s3cret-netlabel")
 
-  await pane(page).getByRole("radio", { name: "Inspect" }).click()
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
   await expect(page).toHaveURL(/\?tab=inspect$/)
-  await expect(pane(page).getByRole("combobox", { name: "Section" })).toBeVisible()
-  await page.getByRole("button", { name: "Focus", exact: true }).click()
-  const rail = pane(page).getByRole("navigation", { name: "Sections of the inspect document" })
+  const rail = inspectPanel(page).getByRole("navigation", {
+    name: "Sections of the inspect document",
+  })
   await expect(rail.getByRole("button")).toHaveText([
     /^Network\d+$/,
     /^IPAM\d+$/,
@@ -162,43 +165,44 @@ test("Inspect is the document by section, filtered, masked until Reveal", async 
     "aria-pressed",
     "true",
   )
-  await expect(reveal).toHaveText("Reveal 2")
+  const inspectReveal = inspectPanel(page).getByRole("button", { name: /^Reveal \d+$/ })
+  await expect(inspectReveal).toHaveText("Reveal 2")
 
   await rail.getByRole("button", { name: /^Labels/ }).click()
-  await expect(pane(page)).not.toContainText("s3cret-netlabel")
-  await expect(pane(page)).toContainText("com.docker.compose.project")
+  await expect(inspectPanel(page)).not.toContainText("s3cret-netlabel")
+  await expect(inspectPanel(page)).toContainText("com.docker.compose.project")
 
   // The filter narrows every section, and never finds a masked value.
-  const filter = pane(page).getByLabel("Filter the inspect document")
+  const filter = inspectPanel(page).getByLabel("Filter the inspect document")
   await filter.fill("s3cret")
   await expect(rail.getByRole("button", { name: /^Labels/ })).toHaveText(/^Labels0$/)
   await filter.fill("172.19.0.2")
   await rail.getByRole("button", { name: /^Containers/ }).click()
-  await expect(pane(page).getByText("1 found")).toBeVisible()
-  await expect(pane(page)).toContainText('"172.19.0.2/16"')
+  await expect(inspectPanel(page).getByText("1 found")).toBeVisible()
+  await expect(inspectPanel(page)).toContainText('"172.19.0.2/16"')
 
   await filter.fill("")
   await rail.getByRole("button", { name: /^Labels/ }).click()
-  await reveal.click()
-  await expect(pane(page)).toContainText("s3cret-netlabel")
-  await pane(page).getByRole("button", { name: "Hide" }).click()
-  await expect(pane(page)).not.toContainText("s3cret-netlabel")
+  await inspectReveal.click()
+  await expect(inspectPanel(page)).toContainText("s3cret-netlabel")
+  await inspectPanel(page).getByRole("button", { name: "Hide" }).click()
+  await expect(inspectPanel(page)).not.toContainText("s3cret-netlabel")
 
-  await reveal.click()
-  await pane(page).getByRole("radio", { name: "Settings" }).click()
+  await inspectReveal.click()
+  await inspectSection(page).getByRole("button", { name: "Close" }).click()
   await expect(page).toHaveURL(/\?tab=configuration$/)
-  await expect(settings(page)).toBeVisible()
-  await expect(reveal).toHaveText("Reveal 2")
-  await expect(pane(page)).not.toContainText("s3cret-netlabel")
+  await expect(inspectPanel(page)).toHaveCount(0)
+  await expect(settingsReveal).toHaveText("Reveal 2")
+  await expect(settings(page)).not.toContainText("s3cret-netlabel")
 
-  await reveal.click()
+  await settingsReveal.click()
   await expect(settings(page)).toContainText("s3cret-netlabel")
   await page.evaluate(() => window.history.pushState(null, "", "?tab=inspect"))
   await expect(filter).toBeVisible()
-  await expect(reveal).toHaveText("Reveal 2")
-  await expect(pane(page)).not.toContainText("s3cret-netlabel")
+  await expect(inspectReveal).toHaveText("Reveal 2")
+  await expect(inspectPanel(page)).not.toContainText("s3cret-netlabel")
   await page.goBack()
-  await expect(settings(page)).toBeVisible()
+  await expect(inspectPanel(page)).toHaveCount(0)
   await expect(settings(page)).not.toContainText("s3cret-netlabel")
 })
 
@@ -236,8 +240,8 @@ test("a reader below admin sees the server's mask and no Reveal or Edit", async 
   await expect(section(page, "Driver options").getByText("••• hidden")).toBeVisible()
   await expect(pane(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
   await expect(pane(page).getByRole("link", { name: /Edit/ })).toHaveCount(0)
-  await pane(page).getByRole("radio", { name: "Inspect" }).click()
-  await expect(pane(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await expect(inspectPanel(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
 })
 
 test("on a phone it is one pane and nothing scrolls sideways", async ({ page }) => {
@@ -254,12 +258,12 @@ test("on a phone it is one pane and nothing scrolls sideways", async ({ page }) 
   ).toBeLessThanOrEqual(1)
   expect(await sideways()).toBeLessThanOrEqual(0)
 
-  await pane(page).getByRole("radio", { name: "Inspect" }).click()
-  // The rail of sections is a picker in the section's head.
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  // The rail of sections is a picker in the inspector's head.
   await expect(
-    pane(page).getByRole("navigation", { name: "Sections of the inspect document" }),
+    inspectPanel(page).getByRole("navigation", { name: "Sections of the inspect document" }),
   ).toBeHidden()
-  await expect(pane(page).getByRole("combobox", { name: "Section" })).toBeVisible()
-  await expect(pane(page).getByLabel("Filter the inspect document")).toBeVisible()
+  await expect(inspectPanel(page).getByRole("combobox", { name: "Section" })).toBeVisible()
+  await expect(inspectPanel(page).getByLabel("Filter the inspect document")).toBeVisible()
   expect(await sideways()).toBeLessThanOrEqual(0)
 })

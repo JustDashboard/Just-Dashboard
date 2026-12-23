@@ -48,11 +48,11 @@ so refresh does not repeat an action.
 its folder. The inspector shows the selection inline when enabled and space permits. In a narrow
 workspace, open Details from the strip or the bar at the foot.
 
-A container's Configuration tab (`docker/container-configuration.tsx`)
-is Settings, Inspect and, for an administrator on a standalone container, Edit: the manual
-specification, which preserves reviewed credentials and mounts, previews the compose equivalent and
-confirms replacement. `?tab=inspect` opens Inspect there. Compose containers show their service's block
-of the owning stack's Compose file and edit it on the stack's page.
+A container's Configuration tab (`docker/container-configuration.tsx`) shows its settings
+above **Docker inspect**. The address `?tab=inspect` expands the inspector. On a standalone
+container, an administrator can edit the specification, preserve reviewed credentials and mounts,
+preview the Compose equivalent and confirm replacement. Compose containers show their service's
+block of the owning stack's Compose file and edit it on the stack's page.
 Services links honor `?state=failed`. Failed or stale readings retain the existing operation controls.
 
 Page-owned keyboard commands, history, restoration and polling interactions are specified in

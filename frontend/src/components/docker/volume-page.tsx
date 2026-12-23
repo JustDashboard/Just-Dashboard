@@ -50,7 +50,7 @@ import { decodeSegment } from "@/lib/route-params"
  * `backups` are not drawn: they were views of their own until 0.9.22 and are
  * now sections of the Overview, so an old link to either lands there.
  */
-const VIEWS = ["overview", "files", "configuration", "mounts", "backups"] as const
+const VIEWS = ["overview", "files", "configuration", "inspect", "mounts", "backups"] as const
 type View = (typeof VIEWS)[number]
 
 /**
@@ -186,7 +186,9 @@ function VolumeBody({
   const tab: View =
     asked === "mounts" || asked === "backups" || (asked === "files" && !hasFiles)
       ? "overview"
-      : asked
+      : asked === "inspect"
+        ? "configuration"
+        : asked
   const views = volume
     ? [
         { key: "overview", label: "Overview" },
@@ -331,9 +333,11 @@ function VolumeBody({
           <TabsContent value="configuration" className={DOCKER_TOOL}>
             {tab === "configuration" && (
               <VolumeConfiguration
+                key={asked}
                 volume={volume}
                 stacks={stacks}
                 stacksRead={stackList.data !== undefined || stackList.error !== undefined}
+                initialInspectOpen={asked === "inspect"}
               />
             )}
           </TabsContent>

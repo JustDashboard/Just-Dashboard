@@ -320,19 +320,31 @@ test("the containers lead with what is failing, then the busiest by memory, and 
 })
 
 test("the cards keep their order while the readings move", async ({ page }) => {
-  // shop-db within about 1% of Prometheus: the fixture's memory wobble of 2%
-  // puts it above on the second frame, so a plain sort would swap the two.
-  await mockDockerEngine(page, { tick: 200, readings: { "shop-db": [9.2, 880 * MB] } })
+  // Hold the first reading until it is drawn. On a busy worker the next
+  // frame can otherwise overtake it before the cards have an order to keep.
+  await mockDockerEngine(page)
+  let read!: (mb: number) => void
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/stream/, (ws) => {
+    ws.send(JSON.stringify({ type: "containers", data: DOCKER_CONTAINERS, ts: 0 }))
+    read = (mb) => {
+      const data = dockerStats(0, { "shop-db": [9.2, mb * MB] })
+      ws.send(JSON.stringify({ type: "stats", data, ts: 0 }))
+    }
+    read(880)
+  })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker")
   await expect(cards(page)).toHaveCount(5)
 
-  // A dozen frames that each wobble a figure: nobody swaps places over a wobble.
+  const shop = card(page, "shop-db")
+  await expect(shop).toContainText("880.0 MB")
   const first = await settledNames(page)
   expect(first.slice(2, 4)).toEqual(["Open monitoring-prometheus", "Open shop-db"])
-  for (let at = 0; at < 24; at++) {
-    // Fixed wait for a non-event: no card swaps places over a dozen frames.
-    await page.waitForTimeout(100)
+  // Cross Prometheus's 890 MB on every frame. A plain sort would swap the two.
+  for (let at = 0; at < 12; at++) {
+    const mb = at % 2 === 0 ? 896 : 880
+    read(mb)
+    await expect(shop).toContainText(`${mb}.0 MB`)
     expect(await names(page)).toEqual(first)
   }
 })

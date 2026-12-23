@@ -26,7 +26,8 @@ const tabs = (page: Page) => page.getByRole("tablist")
 const steps = (page: Page) => page.locator("[data-slot=image-steps] [data-slot=table-body] tr")
 const stepPane = (page: Page) => page.locator("[data-slot=image-step]")
 const listed = (page: Page) => page.getByRole("radiogroup", { name: "Steps listed" })
-const configView = (page: Page) => page.getByRole("radiogroup", { name: "Configuration view" })
+const inspectSection = (page: Page) => page.locator("[data-slot=docker-inspect-section]")
+const inspectPanel = (page: Page) => page.locator("[data-slot=docker-inspect]")
 const section = (page: Page, name: string) =>
   page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) })
 
@@ -241,6 +242,10 @@ test("the old addresses land on the views that hold them now", async ({ page }) 
   // A link that names a view opens on it; the page's own view is not said.
   await page.goto(`/docker/images/${MONGO}?tab=configuration`)
   await expect(page.locator("[data-slot=image-configuration]")).toBeVisible()
+  await page.evaluate(() => history.pushState(null, "", "?tab=inspect"))
+  await expect(inspectPanel(page)).toBeInViewport()
+  await page.goBack()
+  await expect(inspectPanel(page)).toHaveCount(0)
   await page.getByRole("tab", { name: "Overview" }).click()
   await expect(page).toHaveURL(new RegExp(`/docker/images/${MONGO}$`))
 })
@@ -333,7 +338,7 @@ test("configuration reads how it runs and how it is named from the inspect docum
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto(`/docker/images/${hex("b2")}?tab=configuration`)
 
-  await expect(configView(page).getByRole("radio", { name: "Settings" })).toBeChecked()
+  await expect(page.getByRole("radiogroup", { name: "Configuration view" })).toHaveCount(0)
   const runs = section(page, "Runs")
   await expect(runs.getByLabel("Command")).toContainText("/docker-entrypoint.sh nginx -g")
   await expect(runs).toContainText("root")
@@ -355,16 +360,28 @@ test("configuration reads how it runs and how it is named from the inspect docum
   await expect(page.getByRole("heading", { name: "Environment" })).toBeVisible()
   await expect(page.getByText("NGINX_VERSION").first()).toBeVisible()
 
-  // The document they are read from, a press away.
-  await configView(page).getByRole("radio", { name: "Inspect" }).click()
-  await page.getByRole("button", { name: "Focus", exact: true }).click()
-  await page.getByRole("button", { name: /^Everything/ }).click()
-  await expect(page.getByText(/overlay2/).first()).toBeVisible()
-  await page.getByRole("button", { name: /^RootFS/ }).click()
-  await expect(page.getByText(/"layers"/).first()).toBeVisible()
-  await page.getByLabel("Filter the inspect document").fill("no-such-field")
-  await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
-  await configView(page).getByRole("radio", { name: "Settings" }).click()
+  // The document they are read from, integrated at the foot.
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await inspectPanel(page)
+    .getByRole("button", { name: /^Everything/ })
+    .click()
+  await expect(
+    inspectPanel(page)
+      .getByText(/overlay2/)
+      .first(),
+  ).toBeVisible()
+  await inspectPanel(page)
+    .getByRole("button", { name: /^RootFS/ })
+    .click()
+  await expect(
+    inspectPanel(page)
+      .getByText(/"layers"/)
+      .first(),
+  ).toBeVisible()
+  await inspectPanel(page).getByLabel("Filter the inspect document").fill("no-such-field")
+  await expect(inspectPanel(page).getByText(/Nothing in .* matches/)).toBeVisible()
+  await inspectSection(page).getByRole("button", { name: "Close" }).click()
+  await expect(inspectPanel(page)).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
 })
 
@@ -395,23 +412,33 @@ test("a credential in an image's command or labels is masked until revealed", as
   await expect(runs).not.toContainText("flag-pass")
   await page.getByRole("button", { name: "Reveal 2" }).click()
 
-  await configView(page).getByRole("radio", { name: "Inspect" }).click()
-  await page.getByRole("button", { name: "Focus", exact: true }).click()
-  await page.getByRole("button", { name: /^Config/ }).click()
-  await expect(page.getByText(/DATABASE_URL/).first()).toBeVisible()
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await inspectPanel(page)
+    .getByRole("button", { name: /^Config/ })
+    .click()
+  await expect(
+    inspectPanel(page)
+      .getByText(/DATABASE_URL/)
+      .first(),
+  ).toBeVisible()
   for (const secret of ["flag-pass", "url-pass", "label-hash"])
-    await expect(page.getByText(new RegExp(secret))).toHaveCount(0)
+    await expect(inspectPanel(page).getByText(new RegExp(secret))).toHaveCount(0)
   // The environment, the command and the label.
-  await expect(page.getByRole("button", { name: "Reveal 3" })).toBeVisible()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 3" })).toBeVisible()
   // The filter reads what is drawn, so a masked value is not found by searching for it.
-  await page.getByLabel("Filter the inspect document").fill("url-pass")
-  await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
-  await page.getByLabel("Filter the inspect document").fill("")
-  await page.getByRole("button", { name: "Reveal 3" }).click()
-  await expect(page.getByText(/url-pass/).first()).toBeVisible()
-  await configView(page).getByRole("radio", { name: "Settings" }).click()
-  await expect(runs).not.toContainText("flag-pass")
-  await expect(page.getByRole("button", { name: "Reveal 2" })).toBeVisible()
+  await inspectPanel(page).getByLabel("Filter the inspect document").fill("url-pass")
+  await expect(inspectPanel(page).getByText(/Nothing in .* matches/)).toBeVisible()
+  await inspectPanel(page).getByLabel("Filter the inspect document").fill("")
+  await inspectPanel(page).getByRole("button", { name: "Reveal 3" }).click()
+  await expect(
+    inspectPanel(page)
+      .getByText(/url-pass/)
+      .first(),
+  ).toBeVisible()
+  await inspectSection(page).getByRole("button", { name: "Close" }).click()
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 3" })).toBeVisible()
+  await expect(inspectPanel(page).getByText(/url-pass/)).toHaveCount(0)
 })
 
 test("a credential in a build step is masked in Layers and the Overview until revealed", async ({
