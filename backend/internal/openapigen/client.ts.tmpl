@@ -72,6 +72,21 @@ export function pathParam(value: string | number): string {
 /** How many times a rate-limited request is sent again. */
 const rateLimitRetries = 2
 
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
+    function abort() {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", abort, { once: true })
+  })
+}
+
 /**
  * The milliseconds a rate limit asked for: a 429 with a Retry-After of ten
  * seconds or less. Anything longer, and every other refusal, is the caller's
@@ -147,9 +162,10 @@ export class Client {
     // is sent again when the wait it was told is over.
     for (let retries = 0; retries < rateLimitRetries; retries++) {
       const wait = rateLimitWait(response)
-      if (wait === undefined || options?.signal?.aborted) break
+      if (wait === undefined) break
       await response.text().catch(() => undefined)
-      await new Promise((resolve) => setTimeout(resolve, wait))
+      await pause(wait, options?.signal)
+      options?.signal?.throwIfAborted()
       response = await send()
     }
     if (response.status >= 300) {

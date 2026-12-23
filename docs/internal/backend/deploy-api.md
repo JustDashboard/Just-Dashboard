@@ -151,13 +151,14 @@ not require a regeneration by itself.
   `json.RawMessage`, one that is not JSON is `[]byte`, and a WebSocket route is `…URL`, its `ws://` or
   `wss://` address. `client.go` is the runtime: the base URL (`/api/v1` added unless given), the key as
   a bearer token, an `*http.Client`, the context, and `*Error` carrying the status and every field of
-  the error envelope (`IsCode(err, "key_scope")`).
+  the error envelope (`IsCode(err, "key_scope")`). A raw, non-JSON response over 64 MiB returns an error.
 - **TypeScript**, `sdk/typescript`: `types.ts` has an interface per object (every property optional,
   `| null` where the description admits it) and a constant object with its union type per vocabulary;
   `client.ts` has the runtime — a `Client` with the base URL, the key, an optional `fetch` and headers,
   and `ApiError` carrying the status and the envelope — then one function per operationId,
   `fn(client, ...pathParameters, body, query?, options?)`, over `fetch` with no runtime dependency, so
-  it runs in a browser, Node, Deno or Bun. It is outside `frontend/`, so nothing of it reaches the
+  it runs in a browser, Node, Deno or Bun. Aborting the request also cancels a rate-limit wait.
+  It is outside `frontend/`, so nothing of it reaches the
   dashboard's bundle; its own `tsconfig.json` type-checks it.
 
 Names come from the component's own name less its package (`deploy.EngineRun` is `EngineRun`), with

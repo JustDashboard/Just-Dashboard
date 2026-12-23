@@ -21,6 +21,9 @@ The tests beside them (`go/client_test.go`, `typescript/client.test.ts`), `go/go
 `typescript/tsconfig.json` are written by hand. How the clients are generated, and why, is in
 [`docs/internal/backend/deploy-api.md`](../docs/internal/backend/deploy-api.md#the-clients-generated-from-it).
 
+The TypeScript client honours an abort signal during a rate limit wait. The Go client limits
+non-JSON responses such as CSV exports to 64 MiB and returns an error for larger responses.
+
 ## Go
 
 `sdk/go` is its own module with no dependencies outside the standard library (Go 1.24 or newer):

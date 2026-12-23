@@ -68,3 +68,23 @@ func TestOnlyAShortRateLimitIsWaitedOut(t *testing.T) {
 		}
 	}
 }
+
+func TestClientRefusesRedirects(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/elsewhere" {
+			t.Error("followed a redirect")
+			return
+		}
+		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	c, err := (&app{env: func(string) string { return "" }}).newClient(srv.URL, "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.do(http.MethodGet, "/deploy", nil, nil)
+	var refused *apiError
+	if !errors.As(err, &refused) || refused.Status != http.StatusTemporaryRedirect {
+		t.Fatalf("redirect: %v", err)
+	}
+}

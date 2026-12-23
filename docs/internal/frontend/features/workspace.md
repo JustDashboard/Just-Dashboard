@@ -14,7 +14,7 @@ account, and the same without a name when it cannot tell who is (the session rea
 `200` nor `401`), sending `replace` only after **Continue**; on a refusal says *Could not sign you
 in* with a sentence of its own for the refusal's code (`HUB_ENTER_REFUSALS`, naming **Sign in on
 this server** rather than the API's "sign in here") and **Sign in on this server** (`/login`); it
-never retries
+never retries. The script accepts a local destination with one leading slash and no backslashes.
 
 **Implementation:** `app/hub/enter/route.ts`, `lib/hub-enter.ts` (unit-tested); checked by
 `tests/browser/hub-signin.spec.ts`

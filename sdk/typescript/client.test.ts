@@ -210,3 +210,18 @@ describe("the request builder", () => {
     }
   })
 })
+
+test("aborting a rate limit wait cancels the retry", async () => {
+  const controller = new AbortController()
+  let calls = 0
+  const fetcher = (async () => {
+    calls++
+    setTimeout(() => controller.abort(new Error("cancelled")), 10)
+    return new Response(null, { status: 429, headers: { "Retry-After": "10" } })
+  }) as typeof fetch
+  const request = deployGet(new Client({ baseUrl: "https://d", fetch: fetcher }), 9, {
+    signal: controller.signal,
+  })
+  await expect(request).rejects.toThrow("cancelled")
+  expect(calls).toBe(1)
+})
