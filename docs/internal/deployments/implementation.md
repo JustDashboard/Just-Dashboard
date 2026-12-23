@@ -2197,7 +2197,8 @@ only renderer/executor/validation authority for their feature.
   the source/deploy-link query parameters so a reload returns to Configure. Git branch typing stays local
   until blur or Enter, and reinspection preserves explicit configuration overrides. Session snapshots
   omit raw Compose documents, detection previews and the serialized exact-plan preview.
-  `scripts/e2e-deployments.py` deploys the PostgreSQL blueprint against a real backend and Docker daemon
+  `scripts/e2e-deployments.py` checks that the API offers Redis, PostgreSQL, Prometheus and both
+  Minecraft editions. It deploys the PostgreSQL blueprint against a real backend and Docker daemon
   and checks the digest, rendered plan, container limit and volume, generated-password authentication
   over TCP (including rejection of an incorrect password), and paused backup automation without a policy.
 - A definition's `image.command` (an argument vector, never a shell string, never templated) replaces the

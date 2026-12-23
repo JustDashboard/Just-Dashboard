@@ -691,7 +691,9 @@ never into `docs/audits/`.
 - `python3 scripts/e2e-deployments.py` is the real-backend acceptance lane for deployments: it builds the
   backend, starts it on loopback with a fresh data directory, and drives the public API through a signed
   webhook channel, an nginx image deployment with resource limits, a busybox image that exits before it
-  listens, and a restart. It needs Docker and Go and touches only the containers it creates; run it after
+  listens, and a restart. It checks catalogue support for Redis, PostgreSQL, Prometheus and both
+  Minecraft editions, then deploys PostgreSQL. It needs Docker and Go and touches only the containers
+  it creates. Run it after
   changes to the engine, run observers, notifications, runtime limits or health-gate diagnostics.
 - Notification channels (Discord, Slack, Microsoft Teams, Mattermost, Telegram, ntfy, Gotify, Pushover,
   e-mail, signed webhook) and commit statuses are covered by component tests with fake providers.
