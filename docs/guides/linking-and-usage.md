@@ -126,9 +126,11 @@ default is `maintain`: a hub is yours and on your own network, and keeping serve
 Change it any time in Settings. The hub also sees a few things just-dashboard.com never does, so it can say what
 each server needs. At every scope it sees how many package updates are waiting (and how many are security
 updates), whether the host wants a reboot, and how many sign-ins to this dashboard succeeded and failed in the
-last day, with the time of the latest failure: counts only, never who or from where. From `operate` up it also
-sees each certificate's name, days left and issuer, and for each deployment the critical and high findings of
-its latest image scan that you can fix. Every command from the hub, run or refused, is written to the audit log as
+last day, with the time of the latest failure. These counts carry no names or addresses. Separately,
+at every scope, the heartbeat includes the grants of accounts that [opt in to Hub sign-in](#signing-in-from-just-hub).
+From `operate` up the hub also sees each certificate's name, days left and issuer, and the fixable critical
+and high findings from each deployment's latest image scan. Every command from the hub, run or refused,
+is written to the audit log as
 `hub:<hub name>` (actions `hub.command.*`), and its destructive actions draw on their own budget. The hub never
 opens a connection to the dashboard, with one exception before you connect: it may ask
 `GET /api/v1/hub/hello` to find dashboards on the tailnet, which is behind your network allowlist and answers
@@ -147,11 +149,16 @@ Once connected, the dashboard knows it is one of several:
 
 All of it comes from this server's own copy of the hub's last reply, so the browser never contacts the hub,
 and when the hub is down every dashboard feature keeps working and the list says *Hub unreachable*.
-On a connected server, **Dashboard settings → Hub** shows the current scope. Administrators also see how
-many permissions are enabled. **Activity** shows reports, commands and notices where available.
-Use **My sign-in** for your own account. Administrators can change the scope and individual
-grants under **Permissions**, and inspect the last report, update policy and keys under
-**Shared data**. **Sync now** and **Disconnect** stay at the top.
+If the browser cannot refresh Dashboard’s copy, the server list says *Not updating* and shows
+unknown server states. On **Dashboard settings → Hub**, the last reading stays visible.
+Use **Try again** to refresh the page and the server list.
+
+Every account on a linked server can open **Dashboard settings → Hub** or search for **Hub**
+with **Ctrl K**. **Activity** shows notices and, for administrators, reports and commands.
+Use **My sign-in** to review your own grant or choose **Stop letting Just Hub sign me in**.
+Administrators can change the scope and individual permissions under **Permissions**, and inspect
+the last report, update policy and keys under **Shared data**. Only administrators see **Sync now**
+and **Disconnect**.
 
 **What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
 rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
@@ -351,7 +358,8 @@ disconnected, when the connection goes quiet (another machine took the hub's nam
 passes), and when `JD_HUB_SIGNIN` is found off at a start. While the connection is quiet nobody can be signed
 in from the hub, after a restart too, until it is disconnected and connected again. Ending it does not undo
 what was done in it.
-The only account detail the hub is told is your username and the hub user you chose.
+For each opt-in grant, the heartbeat sends your Dashboard user ID, username and the Hub user you chose.
+Your password and authenticator code stay on this server.
 
 ## The usage count
 

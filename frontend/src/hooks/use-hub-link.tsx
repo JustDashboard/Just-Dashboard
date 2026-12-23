@@ -42,7 +42,7 @@ export function HubLinkProvider({ children }: { children: React.ReactNode }) {
   const session = auth?.authenticated ? auth.hub : undefined
   const linked = Boolean(session?.linked)
   const [due, setDue] = useState(false)
-  const { data, refresh } = usePoll(
+  const { data, error, refresh } = usePoll(
     async (signal) => {
       const next = await get<HubLinkStatus>("/dashboard/hub", undefined, signal)
       setDue(firstReportDue(next))
@@ -55,9 +55,9 @@ export function HubLinkProvider({ children }: { children: React.ReactNode }) {
   const answered = linked && data !== undefined
 
   const value = useMemo<ShellHubValue | null>(() => {
-    const hub = shellHub(session, answered ? data : undefined)
+    const hub = shellHub(session, answered ? data : undefined, Boolean(error))
     return hub ? { ...hub, answered, refresh } : null
-  }, [session, answered, data, refresh])
+  }, [session, answered, data, error, refresh])
 
   return <ShellHubContext.Provider value={value}>{children}</ShellHubContext.Provider>
 }
@@ -226,6 +226,7 @@ export function useHubLink() {
     () => ({
       status,
       error: poll.error,
+      refresh: poll.refresh,
       begin,
       cancel,
       changeScope,
@@ -240,6 +241,7 @@ export function useHubLink() {
     [
       status,
       poll.error,
+      poll.refresh,
       begin,
       cancel,
       changeScope,

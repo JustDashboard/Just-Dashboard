@@ -52,6 +52,7 @@ export function HubActivity({
   link,
   host,
   idle,
+  stale,
   className,
 }: {
   status: HubLinkStatus
@@ -59,6 +60,7 @@ export function HubActivity({
   host: string
   /** This server has stopped using the link (`idleReason`). */
   idle?: boolean
+  stale: boolean
   className?: string
 }) {
   const command = link.lastCommand
@@ -95,6 +97,8 @@ export function HubActivity({
           trailing={
             idle ? (
               <Status tone="danger" label="Not sent" />
+            ) : stale ? (
+              <Status tone="unknown" label="Unknown" />
             ) : unreachable ? (
               <Status tone="warning" label="Not reaching the hub" />
             ) : status.lastHeartbeatAt ? (

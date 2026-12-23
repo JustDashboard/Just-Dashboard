@@ -462,8 +462,9 @@ offers *Open in Just Hub*.
   lost. Dismissals are kept in `localStorage` per browser and forgotten once the hub stops
   carrying the notice.
 
-Dashboard settings → Hub (`/dashboard/hub`) is a `hubLink` entry in `nav.ts`: `shownFor` draws it only while the
-server is linked, or while you are on it, and the palette lists it once a word is typed either way. A page's
+Dashboard settings → Hub (`/dashboard/hub`) is a `hubLink` entry in `nav.ts`. `shownFor` draws it for
+readers while the server is linked or the page is open. Every linked account can find it in search
+by Hub or My sign-in. Only administrators can search for it before linking. A page's
 preview in the palette lists its neighbours as the rail does, so an unlinked server's Settings pages do not name
 Hub beside Connect, except in Hub's own preview.
 

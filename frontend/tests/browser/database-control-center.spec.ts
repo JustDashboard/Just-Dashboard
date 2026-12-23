@@ -718,7 +718,7 @@ test.describe("the control center", () => {
     const server = await mockFleet(page)
     await page.goto("/databases")
     await expect(card(page, "shop")).toBeVisible()
-    await page.getByRole("link", { name: "Map", exact: true }).click()
+    await page.getByRole("link", { name: "Database map", exact: true }).click()
     await expect(page.locator(".react-flow__node").first()).toBeVisible()
 
     const held = hold()
