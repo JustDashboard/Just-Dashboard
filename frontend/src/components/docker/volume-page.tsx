@@ -333,6 +333,7 @@ function VolumeBody({
           <TabsContent value="configuration" className={DOCKER_TOOL}>
             {tab === "configuration" && (
               <VolumeConfiguration
+                key={asked}
                 volume={volume}
                 stacks={stacks}
                 stacksRead={stackList.data !== undefined || stackList.error !== undefined}

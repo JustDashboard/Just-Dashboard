@@ -6,7 +6,8 @@ import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import { YamlLines } from "@/components/docker/container-config-settings"
+import { CODE, CodeLines } from "@/components/code"
+import { yamlPieces } from "@/components/docker/container-settings"
 
 /**
  * Scroll container for a Docker resource's Configuration view: keeps the
@@ -111,5 +112,39 @@ export function ComposeExcerptSection({
         <YamlLines lines={lines} start={start} className="[&_[data-slot=code-gutter]]:pl-3" />
       </Well>
     </Section>
+  )
+}
+
+const PIECE = {
+  key: CODE.key,
+  punct: CODE.punct,
+  value: CODE.string,
+  comment: CODE.comment,
+  plain: undefined,
+} as const
+
+/** Compose lines in the code palette, numbered from `start`. */
+export function YamlLines({
+  lines,
+  start,
+  className,
+}: {
+  lines: string[]
+  start?: number
+  className?: string
+}) {
+  return (
+    <CodeLines
+      lines={lines}
+      start={start}
+      render={(line) =>
+        yamlPieces(line).map((piece, index) => (
+          <span key={index} className={PIECE[piece.kind]}>
+            {piece.text}
+          </span>
+        ))
+      }
+      className={className}
+    />
   )
 }

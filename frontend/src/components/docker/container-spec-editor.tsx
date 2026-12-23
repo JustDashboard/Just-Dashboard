@@ -21,7 +21,7 @@ import { PaneBar, paneShown } from "@/components/phone-panes"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { readDraft, stopWaitLine } from "@/components/docker/container-settings"
-import { YamlLines } from "@/components/docker/container-config-settings"
+import { YamlLines } from "@/components/docker/docker-configuration"
 import type { ConfirmFn } from "./shared"
 
 // A specification can contain cleartext credentials. This store lives in the tab,

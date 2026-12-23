@@ -348,6 +348,7 @@ function ContainerBody({
           <TabsContent value="configure" className={DOCKER_TOOL}>
             {tab === "configure" && (
               <ContainerConfiguration
+                key={asked}
                 detail={detail}
                 confirm={confirm}
                 onChanged={changed}

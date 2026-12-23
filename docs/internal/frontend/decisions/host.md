@@ -717,14 +717,14 @@ landed.
   shell; an exec-form RUN's last build argument is one word, since history cannot tell its
   spaces from the command's. A history Docker could not read says so with Docker's words and a retry
   (`historyError`), where it said the image had none.
-- **Configuration** is the container's (`image-configuration.tsx`): Settings and Inspect over the
-  view, and the reveal at the strip's end. Settings is read from the image's inspect document
+- **Configuration** (`image-configuration.tsx`) puts **Reveal** beside **Runs** and
+  **Docker inspect** below the settings. Both read the image's inspect document
   (`GET /docker/images/<id>/raw`, masked by `maskInspect` and withheld below `system.admin` as
-  a container's is), so it and Inspect cannot disagree: how it runs, its health check, its
+  a container's is). The settings show how it runs, its health check, its
   names with each kind of reference a word with its meaning on hover, the publisher's labels
   with the rest behind their count, and its environment as every environment is drawn.
-  The ID, tags and digests each have a copy action. Changing between Settings and Inspect
-  masks values again because the two views show different sets of credentials.
+  The ID, tags and digests each have a copy action. Settings and the inspector have
+  separate Reveal controls. Closing the inspector masks its values again.
 
 `?tab=history` opens Layers with every step listed, and `?tab=containers` the Overview, so an
 old link lands on the view that holds what it named. The rows of Layers and of the containers
@@ -878,31 +878,28 @@ them, since a CIFS `o=` holds the share's password; the volume's page reads them
 with such values masked. The prune confirmation reads the list again before it opens, and afterwards says
 any volume Docker deleted that it did not name, or kept that it did.
 
-A volume's Configuration is one workbench since 0.9.22 (`volume-configuration.tsx`), as a
-container's is after #696: a strip with Settings and Inspect, Inspect's filter, Reveal where
-something is masked (an administrator's; below one the server already withheld it) and Edit at its
-end, over the view. It was "What Docker was told", a key/value list of the name, driver, scope,
-creation, path and every option, over every label. Settings (`volume-config-settings.tsx`) is one
-centred column: the volume's entry from its compose file at the file's line numbers, masked as a
+A volume's Configuration (`volume-configuration.tsx`) puts **Reveal** and **Edit** on the
+first section where available. Only administrators can reveal values. The server already
+withholds credentials from other roles. The settings (`volume-config-settings.tsx`) share one
+centred column with the inspector. They include the volume's entry from its compose file at the file's line numbers, masked as a
 service's block is, with `external` beside its place when the file declares it so (a volume compose
 did not make is found in the file of a stack whose containers mount it); Storage, where its data
 lives said as words (`mountWords`: "NFS share 192.0.2.10:/exports/media", "bind of /srv/data",
 "tmpfs, 64 MB") with the raw options under them, the driver only when it is not `local`, the scope
 only when it is `global`, the whole name only for an anonymous volume the identity line shortens;
 and its own labels, with Docker's and Compose's bookkeeping (`com.docker.compose.*`, the anonymous
-marker) folded into one line under them. Inspect is the Engine's document by section in the
-container's `InspectView` (removed) (`VOLUME_INSPECT`: the volume's own fields first, then Options and
-Labels), masked until Reveal (`maskVolumeInspect`), so its filter never finds a masked value.
+marker) folded into one line under them. Opening **Docker inspect** fetches the raw document.
+`DockerInspectSection` uses `VOLUME_INSPECT` to show the volume's own fields first, then Options
+and Labels. The filter searches only visible values (`maskVolumeInspect`).
 Edit opens the stack's compose file and is offered only where a file declares the volume: Docker
 cannot change a volume's driver, options or labels once it is made. Options and labels are masked by
 the server's rules on screen too (`maskPairs`, `redactOption`: `maskLabelValue`), so a CIFS `o`
-shows its address and user and hides only the password. Switching between Settings and Inspect
-masks values again. A failed Compose read offers a retry alongside Storage and Labels.
+shows its address and user and hides only the password. A failed Compose read offers a retry
+alongside Storage and Labels.
 
-On 22 Dec 2026 the operator retired the top `Settings | Inspect` segmented switcher across all four
-Docker resource Configuration pages (containers, images, volumes and networks). Each now opens
-directly on its centred D8 settings column with contextual Reveal and Edit actions on the opening
-section's head and `DockerInspectSection` integrated as an expandable framed inspector at the foot.
+For containers, images, volumes and networks, `?tab=inspect` opens **Docker inspect** below
+the centred D8 settings column. Following a link or going back between Configuration and
+Inspect resets both reveals. Closing the inspector always resets its own reveal.
 
 ## System users (§15 pass 2)
 

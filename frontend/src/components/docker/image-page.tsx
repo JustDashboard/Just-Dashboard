@@ -387,7 +387,7 @@ function ImageBody({
             {tab === "configuration" &&
               (detail ? (
                 <ImageConfiguration
-                  key={detail.id}
+                  key={`${detail.id}:${asked}`}
                   detail={detail}
                   initialInspectOpen={asked === "inspect"}
                 />

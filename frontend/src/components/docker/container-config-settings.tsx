@@ -8,7 +8,7 @@ import { Bone } from "@/components/bone"
 import { ErrorState } from "@/components/state"
 import { Section } from "@/components/section"
 import { Detail, DetailList } from "@/components/detail-list"
-import { CODE, CodeLines, ShellWords } from "@/components/code"
+import { CODE, ShellWords } from "@/components/code"
 import { Well } from "@/components/panel"
 import { Definition } from "@/components/docker/explain"
 import { restartWords } from "@/components/docker/container"
@@ -16,7 +16,6 @@ import { exitWords } from "@/components/docker/words"
 import { ComposeExcerptSection } from "@/components/docker/docker-configuration"
 import {
   readSettings,
-  yamlPieces,
   type SettingFact,
   type ServiceExcerpt,
 } from "@/components/docker/container-settings"
@@ -27,13 +26,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 export type ComposeBlock = ServiceExcerpt & { path: string }
 
 const TONE = { warning: "text-warning", danger: "text-destructive" } as const
-const PIECE = {
-  key: CODE.key,
-  punct: CODE.punct,
-  value: CODE.string,
-  comment: CODE.comment,
-  plain: undefined,
-} as const
 
 /**
  * What the container runs with, read as a settings page (D8's reading form):
@@ -228,31 +220,5 @@ function LabelsButton({ labels }: { labels: [string, string][] }) {
         </ul>
       </PopoverContent>
     </Popover>
-  )
-}
-
-/** Compose lines in the code palette, numbered from `start`. */
-export function YamlLines({
-  lines,
-  start,
-  className,
-}: {
-  lines: string[]
-  start?: number
-  className?: string
-}) {
-  return (
-    <CodeLines
-      lines={lines}
-      start={start}
-      render={(line) =>
-        yamlPieces(line).map((piece, index) => (
-          <span key={index} className={PIECE[piece.kind]}>
-            {piece.text}
-          </span>
-        ))
-      }
-      className={className}
-    />
   )
 }

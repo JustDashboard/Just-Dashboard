@@ -345,6 +345,19 @@ test("inspect is integrated at the foot, masked until revealed, and its old addr
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
 })
 
+test("leaving inspect through history masks the container on return", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.goto(`/docker/containers/${N8N}?tab=inspect`)
+  await inspectPanel(page).getByRole("button", { name: "Reveal 4" }).click()
+  await expect(inspectPanel(page)).toContainText("correct-horse-battery")
+  await page.evaluate(() => history.pushState(null, "", "?tab=configure"))
+  await expect(inspectPanel(page)).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+  await page.goBack()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await expect(inspectPanel(page)).not.toContainText("correct-horse-battery")
+})
+
 test("Configuration centres settings cleanly without a top switcher bar", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })

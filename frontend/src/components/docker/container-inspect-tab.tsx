@@ -135,14 +135,13 @@ export function DockerInspectSection({
   const [query, setQuery] = useState("")
   const [section, setSection] = useState<string>()
   const containerRef = useRef<HTMLDivElement>(null)
-  const scrolled = useRef(false)
 
   useEffect(() => {
-    if (!open || !scrollOnOpen || scrolled.current) return
-    scrolled.current = true
-    requestAnimationFrame(() =>
+    if (!open || !scrollOnOpen) return
+    const frame = requestAnimationFrame(() =>
       scrollIntoViewRespectingMotion(containerRef.current, { block: "start" }),
     )
+    return () => cancelAnimationFrame(frame)
   }, [open, scrollOnOpen])
 
   const sections = useMemo(() => (doc ? inspectSections(doc, scheme) : []), [doc, scheme])

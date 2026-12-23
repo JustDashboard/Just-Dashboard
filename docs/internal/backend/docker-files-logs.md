@@ -1974,14 +1974,14 @@ creation); before 0.9.22 it was the first pool's of either family, and the inspe
 ## Container configuration
 
 The Configuration tab (`components/docker/container-configuration.tsx`) reads `/{id}/raw` for its
-Settings and Inspect views and `/docker/stacks/{name}/config` for a compose container's service block;
-its Edit view reads `/{id}/spec`. Compose containers are edited in their owning Compose file.
+settings and **Docker inspect** section and `/docker/stacks/{name}/config` for a Compose
+container's service block. Its Edit view reads `/{id}/spec`. Compose containers are edited in their owning Compose file.
 Standalone specifications are edited only by an administrator, include the supported credentials and
 host settings, and are previewed (`POST /preview`) before a confirmed replacement (`POST
 /{id}/recreate`).
 
 A volume's Configuration view (`components/docker/volume-configuration.tsx`) reads
-`/docker/volumes/{name}/raw` for Inspect — the Engine's `docker volume inspect` document, unmodified
+`/docker/volumes/{name}/raw` when **Docker inspect** first opens — the Engine's `docker volume inspect` document, unmodified
 for an administrator and masked below one as `/docker/volumes/{name}` is (`handleVolumeRaw`,
 `dockerx.VolumeInspectRaw`) — and `/docker/stacks/{name}/config` for the volume's entry under the
 compose file's top-level `volumes:`: its own project's file, or for a volume compose did not make

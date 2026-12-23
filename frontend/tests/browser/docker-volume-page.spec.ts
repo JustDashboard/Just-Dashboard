@@ -1122,6 +1122,26 @@ test("a failed Compose read keeps Storage and can be retried", async ({ page }) 
   await expect(section(page, "Compose")).toBeVisible()
 })
 
+test("a volume reads the raw document only once its inspect address opens", async ({ page }) => {
+  const reads: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/volumes/nas-backups/raw")) {
+      reads.push(request.url())
+    }
+  })
+  await configuration(page, "nas-backups")
+  await expect(section(page, "Storage")).toBeVisible()
+  expect(reads).toHaveLength(0)
+  await page.evaluate(() => history.pushState(null, "", "?tab=inspect"))
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 1" })).toBeVisible()
+  expect(reads).toHaveLength(1)
+  await inspectPanel(page).getByRole("button", { name: "Reveal 1" }).click()
+  await page.goBack()
+  await expect(inspectPanel(page)).toHaveCount(0)
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 1" })).toBeVisible()
+})
+
 test("a reveal applies only to the section where it was asked", async ({ page }) => {
   await configuration(page, "nas-backups")
   const storage = section(page, "Storage")

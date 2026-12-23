@@ -254,7 +254,9 @@ same left edge. Settings columns are centred within their panels. Each tool owns
 Configuration views on containers, images, volumes and networks open directly on the centred
 settings column with contextual Reveal and Edit actions on the opening section's head and an
 expandable **Docker inspect** section at the foot (`docker-configuration.tsx`,
-`container-inspect-tab.tsx`), rather than a top Settings / Inspect segmented switcher.
+`container-inspect-tab.tsx`). Following `?tab=inspect` on the same resource opens the inspector
+even if Configuration is already on screen. History changes between these addresses reset both
+reveals. A volume reads its raw document only when the inspector opens.
 
 The overview starts its reads and streams alongside the layout's `/docker/ping` check.
 A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
