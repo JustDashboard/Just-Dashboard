@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"sort"
@@ -820,6 +821,10 @@ func stringify(v any) string {
 // and limit choose which and how many; both are closed, because the sort
 // becomes a column name.
 func (s *Server) handleDBStatements(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	httpx.SkipAudit(r)
 	id, err := parseID(r)
 	if err != nil {
@@ -833,7 +838,7 @@ func (s *Server) handleDBStatements(w http.ResponseWriter, r *http.Request) erro
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	report, err := dbx.TopStatements(ctx, pool, conn.Driver,
-		dbx.StatementsOptions{Sort: strings.TrimSpace(q.Get("sort")), Limit: atoiDefault(q.Get("limit"), 0)})
+		dbx.StatementsOptions{Sort: strings.TrimSpace(q.Get("sort")), Limit: limitParam})
 	var bad dbx.ErrBadStatementsOption
 	if errors.As(err, &bad) {
 		return httpx.Refused(err)

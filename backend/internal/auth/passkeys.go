@@ -81,6 +81,8 @@ func PasskeyParty(origin, requestHost string, allowed []string) (RelyingParty, e
 	if !ok || strings.ContainsAny(host, "/?#@") || host == "" {
 		return RelyingParty{}, fmt.Errorf("%w: %q is not an origin", ErrPasskeyOrigin, origin)
 	}
+	scheme = strings.ToLower(scheme)
+	host = passkeyHost(scheme, host)
 	hostname := host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		hostname = h
@@ -93,9 +95,10 @@ func PasskeyParty(origin, requestHost string, allowed []string) (RelyingParty, e
 	if scheme != "https" && !(scheme == "http" && local) {
 		return RelyingParty{}, fmt.Errorf("%w: passkeys need https (or http on localhost)", ErrPasskeyOrigin)
 	}
-	served := strings.EqualFold(host, requestHost)
+	served := host == passkeyHost(scheme, requestHost)
 	for _, candidate := range allowed {
-		if strings.EqualFold(strings.TrimRight(strings.TrimSpace(candidate), "/"), origin) {
+		protocol, address, ok := strings.Cut(strings.TrimRight(strings.TrimSpace(candidate), "/"), "://")
+		if ok && strings.EqualFold(protocol, scheme) && passkeyHost(scheme, address) == host {
 			served = true
 		}
 	}
@@ -103,6 +106,14 @@ func PasskeyParty(origin, requestHost string, allowed []string) (RelyingParty, e
 		return RelyingParty{}, fmt.Errorf("%w: %s is not where this dashboard is served", ErrPasskeyOrigin, origin)
 	}
 	return RelyingParty{ID: hostname, Origin: scheme + "://" + strings.ToLower(host)}, nil
+}
+
+func passkeyHost(scheme, host string) string {
+	host = strings.ToLower(host)
+	if name, port, err := net.SplitHostPort(host); err == nil && ((scheme == "https" && port == "443") || (scheme == "http" && port == "80")) {
+		return name
+	}
+	return host
 }
 
 func (rp RelyingParty) webAuthn() (*webauthn.WebAuthn, error) {

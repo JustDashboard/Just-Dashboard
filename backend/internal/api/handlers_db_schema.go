@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -69,6 +70,10 @@ func (s *Server) mountDatabaseSchemaRoutes(r chi.Router) {
 // unqualified name to, which is the schema the operator is in. `all=1` asks
 // for every schema at once instead.
 func (s *Server) handleDBCatalog(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	httpx.SkipAudit(r)
 	id, err := parseID(r)
 	if err != nil {
@@ -86,7 +91,7 @@ func (s *Server) handleDBCatalog(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 60*time.Second)
 	defer cancel()
 	catalog, err := dbx.ReadCatalog(ctx, pool, conn.Driver, dbx.CatalogOptions{
-		Schema: q.Get("schema"), All: all, Limit: atoiDefault(q.Get("limit"), 0),
+		Schema: q.Get("schema"), All: all, Limit: limitParam,
 	})
 	if err != nil {
 		return queryFailed(err)
@@ -338,7 +343,7 @@ func (s *Server) runDDL(w http.ResponseWriter, r *http.Request, conn *dbConnecti
 		return nil
 	}
 	if destructive != "" {
-		if err := s.destrLim.Spend(principal.Username()+"|dbddl", "too many destructive schema changes, slow down"); err != nil {
+		if err := s.destrLim.SpendPrincipal(r); err != nil {
 			return err
 		}
 	}

@@ -228,6 +228,7 @@ func (s *Server) Start(ctx context.Context) error {
 	// First, and whatever else fails below: a store that cannot be written is
 	// the reason most of the rest would fail, and the one thing to say.
 	s.keep(background, "store health", s.modules.storeHealth.Run)
+	s.keep(background, "terminal clipboard cleanup", s.modules.term.CleanupClipboard)
 	s.keep(background, "file transfers", s.modules.fileTransfer.run)
 	// Backup partners' writes stop before they fill the disk the store is
 	// on (backuppeers/space.go).

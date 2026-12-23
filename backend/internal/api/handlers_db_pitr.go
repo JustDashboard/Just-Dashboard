@@ -344,7 +344,7 @@ func (s *Server) handleDBPITREnable(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	if !req.Preview {
-		if err := s.requireDestructive(r, "pitr", "setting point-in-time recovery up restarts the server, which"); err != nil {
+		if err := s.requireDestructive(r, "setting point-in-time recovery up restarts the server, which"); err != nil {
 			return err
 		}
 	}

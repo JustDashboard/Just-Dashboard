@@ -186,7 +186,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) error {
 			httpx.SkipAudit(r)
 			return mcpRefusal(w, req.ID, &mcp.Error{Code: mcp.CodeInvalidParams, Message: "Unknown tool: " + req.Name})
 		}
-		return writeMCP(w, http.StatusOK, mcp.Response(req.ID, call.Complete(s.callMCPTool(r, p, req))))
+		return writeMCP(w, http.StatusOK, mcp.Response(req.ID, call.Complete(s.callMCPTool(w, r, p, req))))
 	}
 	httpx.SkipAudit(r)
 	return mcpRefusal(w, req.ID, call.MethodNotFound())

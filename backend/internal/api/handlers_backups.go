@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"os"
@@ -642,11 +643,15 @@ func (s *Server) handleRecentBackupRuns(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleBackupRuns(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 50, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
 	}
-	runs, err := s.modules.backupStore.Runs(r.Context(), id, atoiDefault(r.URL.Query().Get("limit"), 50))
+	runs, err := s.modules.backupStore.Runs(r.Context(), id, limitParam)
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -658,12 +663,16 @@ func (s *Server) handleBackupRuns(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (s *Server) handleBackupContents(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 2000, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	runID, err := strconv.ParseInt(chi.URLParam(r, "runID"), 10, 64)
 	if err != nil {
 		return httpx.BadRequest("invalid run id")
 	}
 	entries, err := s.modules.backupRunner.ListArchive(r.Context(), runID,
-		atoiDefault(r.URL.Query().Get("limit"), 2000))
+		limitParam)
 	if err != nil {
 		return mapBackupError(err)
 	}

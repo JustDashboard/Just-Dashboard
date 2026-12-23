@@ -651,10 +651,8 @@ func (s *Server) handleTerminalWindowCreate(w http.ResponseWriter, r *http.Reque
 		SourceWindowID string `json:"sourceWindowId"`
 		Agent          string `json:"agent"`
 	}
-	if r.ContentLength > 0 {
-		if err := httpx.DecodeJSON(r, &req); err != nil {
-			return err
-		}
+	if err := httpx.DecodeOptionalJSON(r, &req); err != nil {
+		return err
 	}
 	id := chi.URLParam(r, "id")
 	sess, err := s.modules.term.NewDirectWindowWithOptions(r.Context(), id, term.DirectWindowOptions{

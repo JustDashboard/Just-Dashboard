@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
-	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 	"github.com/creack/pty"
 )
 
@@ -85,7 +84,6 @@ func NewManager(enabled bool, shell, username string) *Manager {
 	// the wrong machine — and offer persistence backed by a tmux server that
 	// can never see them.
 	m.useTmux = hostexec.AvailableOnHost("tmux")
-	safego.Go(context.Background(), nil, "terminal clipboard cleanup", func(context.Context) { m.cleanupClipboard() })
 	return m
 }
 
@@ -1111,10 +1109,17 @@ func terminalEnv(base []string, sessionID string) []string {
 
 // Clipboard expiry must never end a terminal. An agent can be silent or waiting
 // for input for days with nobody attached and still be work the operator keeps.
-func (m *Manager) cleanupClipboard() {
+// CleanupClipboard expires uploads for the lifetime of the server.
+func (m *Manager) CleanupClipboard(ctx context.Context) {
 	t := time.NewTicker(5 * time.Minute)
-	for now := range t.C {
-		m.cleanupClipboardAt(now)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			m.cleanupClipboardAt(now)
+		}
 	}
 }
 

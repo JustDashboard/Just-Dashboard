@@ -1242,7 +1242,7 @@ func TestLiveAPIRedisMonitorIsBoundedAndClosesCleanly(t *testing.T) {
 	}
 	// Out-of-range bounds are clamped rather than obeyed.
 	req := httptest.NewRequest(http.MethodGet, "/x?seconds=999999&max=99999999", nil)
-	if d, n := redisFeedBounds(req, redisMonitorDefaultSeconds, redisMonitorMaxSeconds, redisMonitorDefaultEvents, redisMonitorMaxEvents); d != redisMonitorMaxSeconds*time.Second || n != redisMonitorMaxEvents {
+	if d, n, err := redisFeedBounds(req, redisMonitorDefaultSeconds, redisMonitorMaxSeconds, redisMonitorDefaultEvents, redisMonitorMaxEvents); err != nil || d != redisMonitorMaxSeconds*time.Second || n != redisMonitorMaxEvents {
 		t.Errorf("bounds = %v, %d", d, n)
 	}
 }

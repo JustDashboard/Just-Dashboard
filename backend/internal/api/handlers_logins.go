@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"math"
 	"net"
 	"net/http"
 	"time"
@@ -31,7 +32,11 @@ func loginUnavailable(err error, what string) error {
 // of records. Kept for the callers that read it this way; the page reads
 // /logins/history, which says where the record came from.
 func (s *Server) handleLoginHistory(w http.ResponseWriter, r *http.Request) error {
-	records, err := s.modules.netsec.LoginHistory(r.Context(), loginLimit(r))
+	limit, err := loginLimit(r)
+	if err != nil {
+		return err
+	}
+	records, err := s.modules.netsec.LoginHistory(r.Context(), limit)
 	if err != nil {
 		return loginUnavailable(err, "login record")
 	}
@@ -45,7 +50,10 @@ func (s *Server) handleLoginHistory(w http.ResponseWriter, r *http.Request) erro
 // longer read rather than a cut at a time, which would lose the end of every
 // session that spans it.
 func (s *Server) handleLoginRecord(w http.ResponseWriter, r *http.Request) error {
-	limit := atoiDefault(r.URL.Query().Get("limit"), 200)
+	limit, err := httpx.QueryInt(r, "limit", 200, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	if limit < 1 || limit > netsec.MaxHistory {
 		limit = 200
 	}
@@ -58,7 +66,11 @@ func (s *Server) handleLoginRecord(w http.ResponseWriter, r *http.Request) error
 }
 
 func (s *Server) handleFailedLogins(w http.ResponseWriter, r *http.Request) error {
-	records, err := s.modules.netsec.FailedLogins(r.Context(), loginLimit(r))
+	limit, err := loginLimit(r)
+	if err != nil {
+		return err
+	}
+	records, err := s.modules.netsec.FailedLogins(r.Context(), limit)
 	if err != nil {
 		return loginUnavailable(err, "failed-login record")
 	}
@@ -78,11 +90,16 @@ const failedLoginWindow = 7 * 24 * time.Hour
 // is a real account on this host: a wordlist of root, admin and oracle is
 // noise, the name of somebody's account in it is not.
 func (s *Server) handleFailedLoginSummary(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	hoursParam := params.Int("hours", 0, 0, math.MaxInt)
+	top := params.Int("top", 25, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	window := failedLoginWindow
-	if hours := atoiDefault(r.URL.Query().Get("hours"), 0); hours > 0 && hours <= 24*90 {
+	if hours := hoursParam; hours > 0 && hours <= 24*90 {
 		window = time.Duration(hours) * time.Hour
 	}
-	top := atoiDefault(r.URL.Query().Get("top"), 25)
 	if top < 1 || top > 100 {
 		top = 25
 	}

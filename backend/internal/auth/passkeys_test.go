@@ -327,6 +327,9 @@ func TestPasskeyPartyIsTheNameTheDashboardIsServedAt(t *testing.T) {
 		refused      string
 	}{
 		{origin: "https://dash.example.test", host: "dash.example.test", want: RelyingParty{ID: "dash.example.test", Origin: "https://dash.example.test"}},
+		{origin: "HTTPS://Dash.Example.test:443", host: "dash.example.test", want: RelyingParty{ID: "dash.example.test", Origin: "https://dash.example.test"}},
+		{origin: "http://localhost", host: "localhost:80", want: RelyingParty{ID: "localhost", Origin: "http://localhost"}},
+		{origin: "https://dash.example.test", host: "dash.example.test:8443", refused: "not where"},
 		{origin: "https://Dash.Example.test:8443", host: "dash.example.test:8443", want: RelyingParty{ID: "dash.example.test", Origin: "https://dash.example.test:8443"}},
 		{origin: "http://localhost:43252", host: "localhost:43252", want: RelyingParty{ID: "localhost", Origin: "http://localhost:43252"}},
 		{origin: "https://vps.tail0000.ts.net", host: "127.0.0.1:8080", allowed: []string{"https://vps.tail0000.ts.net"}, want: RelyingParty{ID: "vps.tail0000.ts.net", Origin: "https://vps.tail0000.ts.net"}},

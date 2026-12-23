@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -249,13 +250,24 @@ func (s *Server) rewriteFileColours(ctx context.Context, root string, to func(st
 }
 
 func (s *Server) handleFileComplete(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	entries := s.modules.hostFiles.Complete(r.URL.Query().Get("prefix"),
-		atoiDefault(r.URL.Query().Get("limit"), 0))
+		limitParam)
 	httpx.JSON(w, http.StatusOK, entries)
 	return nil
 }
 
 func (s *Server) handleFileFind(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	limitParam := params.Int("limit", 0, 0, math.MaxInt)
+	depthParam := params.Int("depth", 0, 0, math.MaxInt)
+	budgetMsParam := params.Int("budgetMs", 0, 0, math.MaxInt32)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	if q.Get("q") == "" {
 		return httpx.BadRequest("q query parameter is required")
@@ -272,10 +284,10 @@ func (s *Server) handleFileFind(w http.ResponseWriter, r *http.Request) error {
 	result, err := s.findNames(ctx, files.FindOptions{
 		Root:     q.Get("path"),
 		Query:    q.Get("q"),
-		Limit:    atoiDefault(q.Get("limit"), 0),
+		Limit:    limitParam,
 		Hidden:   hidden,
-		MaxDepth: atoiDefault(q.Get("depth"), 0),
-		Budget:   time.Duration(atoiDefault(q.Get("budgetMs"), 0)) * time.Millisecond,
+		MaxDepth: depthParam,
+		Budget:   time.Duration(budgetMsParam) * time.Millisecond,
 	}, q.Get("here"))
 	if err != nil {
 		return mapFileError(err)
@@ -294,10 +306,14 @@ func (s *Server) handleFilePreview(w http.ResponseWriter, r *http.Request) error
 }
 
 func (s *Server) handleFileUsage(w http.ResponseWriter, r *http.Request) error {
+	budgetMsParam, err := httpx.QueryInt(r, "budgetMs", 0, 0, math.MaxInt32)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := timeoutCtx(r, 45*time.Second)
 	defer cancel()
 	usage, err := s.modules.hostFiles.Usage(ctx, r.URL.Query().Get("path"),
-		time.Duration(atoiDefault(r.URL.Query().Get("budgetMs"), 0))*time.Millisecond)
+		time.Duration(budgetMsParam)*time.Millisecond)
 	if err != nil {
 		return mapFileError(err)
 	}

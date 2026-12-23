@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -88,7 +89,7 @@ func (s *Server) spendDestructive(r *http.Request) error {
 	if !p.Can(auth.CapDestructive) {
 		return httpx.Err(http.StatusForbidden, "forbidden", "your role does not permit this")
 	}
-	if err := s.destrLim.Spend(p.Username()+"|systemuser", "too many destructive actions; try again shortly"); err != nil {
+	if err := s.destrLim.SpendPrincipal(r); err != nil {
 		return err
 	}
 	return nil
@@ -613,12 +614,15 @@ func (s *Server) handleSysUserDisk(w http.ResponseWriter, r *http.Request) error
 const accountHistorySample = netsec.MaxHistory
 
 func (s *Server) handleSysUserHistory(w http.ResponseWriter, r *http.Request) error {
+	limit, err := httpx.QueryInt(r, "limit", 50, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	name := chi.URLParam(r, "name")
 	ctx := r.Context()
 	if _, err := s.modules.linuxUsers.Lookup(name); err != nil {
 		return mapLinuxUserError(err)
 	}
-	limit := atoiDefault(r.URL.Query().Get("limit"), 50)
 	if limit < 1 || limit > 500 {
 		limit = 50
 	}

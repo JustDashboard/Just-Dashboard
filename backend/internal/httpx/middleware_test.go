@@ -99,14 +99,22 @@ func TestAllowlistHandlesIPv6AndMalformedAddresses(t *testing.T) {
 	if res := do(h, "[2001:db8::1]:4000", nil); res.Code != http.StatusForbidden {
 		t.Fatalf("an IPv6 address outside the allowlist must be refused: %d", res.Code)
 	}
-	// An unparseable header from a trusted proxy falls back to the peer, which
-	// is that proxy — not to "allow anything".
-	res := do(h, "[::1]:4000", map[string]string{"X-Forwarded-For": "not-an-address"})
-	if res.Code != http.StatusOK || res.Body.String() != "::1" {
-		t.Fatalf("expected a fallback to the peer address, got %d %q", res.Code, res.Body.String())
-	}
 	if res := do(h, "garbage", nil); res.Code != http.StatusForbidden {
 		t.Fatalf("an unparseable peer address must fail closed: %d", res.Code)
+	}
+	// A malformed last hop cannot borrow a trusted peer's address.
+	for _, name := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
+		for _, last := range []string{"", "invalid", "203.0.113.1"} {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.RemoteAddr = "[::1]:4000"
+			req.Header.Add(name, "::1")
+			req.Header.Add(name, last)
+			res := httptest.NewRecorder()
+			h.ServeHTTP(res, req)
+			if res.Code != http.StatusForbidden {
+				t.Errorf("%s ending in %q: %d", name, last, res.Code)
+			}
+		}
 	}
 }
 

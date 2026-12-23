@@ -87,7 +87,7 @@ func (s *Server) handleDBChanges(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Err(http.StatusForbidden, "forbidden",
 				"this change set deletes rows and your role does not permit it")
 		}
-		if err := s.destrLim.Spend(p.Username()+"|dbchanges", "too many destructive changes, slow down"); err != nil {
+		if err := s.destrLim.SpendPrincipal(r); err != nil {
 			return err
 		}
 	}

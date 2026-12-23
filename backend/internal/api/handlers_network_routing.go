@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -219,8 +220,12 @@ func (s *Server) setForwarding(w http.ResponseWriter, r *http.Request, on bool) 
 }
 
 func (s *Server) handleNetworkRouteHistory(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 200, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	q := r.URL.Query()
-	query := netx.RouteHistoryQuery{Limit: atoiDefault(q.Get("limit"), 200), Target: q.Get("target")}
+	query := netx.RouteHistoryQuery{Limit: limitParam, Target: q.Get("target")}
 	switch family := q.Get("family"); family {
 	case "", "inet", "inet6":
 		query.Family = family

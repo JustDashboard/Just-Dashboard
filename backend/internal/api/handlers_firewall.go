@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
@@ -198,11 +199,15 @@ func (s *Server) handleFirewallAccess(w http.ResponseWriter, r *http.Request) er
 }
 
 func (s *Server) handleFirewallHistory(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 100, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	rule := r.URL.Query().Get("rule")
 	if rule != "" && !strings.HasPrefix(rule, "fw-") {
 		return httpx.BadRequest("rule is a rule identity such as fw-0123456789ab")
 	}
-	history, err := s.modules.netsec.History(r.Context(), rule, atoiDefault(r.URL.Query().Get("limit"), 100))
+	history, err := s.modules.netsec.History(r.Context(), rule, limitParam)
 	if err != nil {
 		return httpx.Err(http.StatusServiceUnavailable, "history_unavailable", err.Error())
 	}

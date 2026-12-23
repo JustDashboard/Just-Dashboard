@@ -1890,7 +1890,8 @@ only renderer/executor/validation authority for their feature.
   Automation's `TryAChange` (`settings/automation/webhooks.tsx`) asks it.
   `GET …/triggers/{trigger}/deliveries` (`system.admin`, session or deploy key) reads the last 50 `deploy_webhook_deliveries`
   rows for a trigger — delivery id, event, ref, decision, reason, run id, received at — or `?limit=` of
-  them, 1 to 200 (anything else reads 50), and
+  them, 1 to 200 (zero or a larger integer reads 50, a negative, malformed or repeated limit
+  returns 400), and
   `POST …/triggers/{trigger}/rotate-secret` (same tier, audited `deploy.trigger.rotate_secret`) issues a new
   HMAC secret shown once, mirroring the legacy project's own secret rotation. The trigger list carries a
   summary of that log — each trigger's `lastDelivery` and `recent`, its last fourteen decisions oldest

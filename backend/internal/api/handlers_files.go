@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -498,6 +499,12 @@ func (s *Server) handleFileExtract(w http.ResponseWriter, r *http.Request) error
 }
 
 func (s *Server) handleFileSearch(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	depthParam := params.Int("depth", 12, 0, math.MaxInt)
+	limitParam := params.Int("limit", 500, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	if q.Get("q") == "" {
 		return httpx.BadRequest("q query parameter is required")
@@ -510,8 +517,8 @@ func (s *Server) handleFileSearch(w http.ResponseWriter, r *http.Request) error 
 		Content:    flags.Bool("content"),
 		Regex:      flags.Bool("regex"),
 		IgnoreCase: flags.BoolOr("ignoreCase", true),
-		MaxDepth:   atoiDefault(q.Get("depth"), 12),
-		Limit:      atoiDefault(q.Get("limit"), 500),
+		MaxDepth:   depthParam,
+		Limit:      limitParam,
 		SkipHidden: !flags.BoolOr("hidden", true),
 		AllLines:   detailed,
 	}

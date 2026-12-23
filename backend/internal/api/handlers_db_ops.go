@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -181,13 +182,17 @@ func (s *Server) handleDBReplication(w http.ResponseWriter, r *http.Request) err
 
 // statsOptions reads the bounds a statistics read takes. The limit is clamped
 // inside dbx; a caller cannot raise it past what is safe to ask of a server.
-func statsOptions(r *http.Request) dbx.StatsOptions {
+func statsOptions(r *http.Request) (dbx.StatsOptions, error) {
+	limitParam, err := httpx.QueryInt(r, "limit", 0, 0, math.MaxInt)
+	if err != nil {
+		return dbx.StatsOptions{}, err
+	}
 	q := r.URL.Query()
 	return dbx.StatsOptions{
 		Schema: strings.TrimSpace(q.Get("schema")),
 		Table:  strings.TrimSpace(q.Get("table")),
-		Limit:  atoiDefault(q.Get("limit"), 0),
-	}
+		Limit:  limitParam,
+	}, nil
 }
 
 func (s *Server) handleDBTableStats(w http.ResponseWriter, r *http.Request) error {
@@ -202,7 +207,11 @@ func (s *Server) handleDBTableStats(w http.ResponseWriter, r *http.Request) erro
 	}
 	ctx, cancel := timeoutCtx(r, 60*time.Second)
 	defer cancel()
-	report, err := dbx.ReadTableStats(ctx, pool, conn.Driver, statsOptions(r))
+	opts, err := statsOptions(r)
+	if err != nil {
+		return err
+	}
+	report, err := dbx.ReadTableStats(ctx, pool, conn.Driver, opts)
 	if err != nil {
 		return queryFailed(err)
 	}
@@ -222,7 +231,11 @@ func (s *Server) handleDBIndexStats(w http.ResponseWriter, r *http.Request) erro
 	}
 	ctx, cancel := timeoutCtx(r, 60*time.Second)
 	defer cancel()
-	report, err := dbx.ReadIndexStats(ctx, pool, conn.Driver, statsOptions(r))
+	opts, err := statsOptions(r)
+	if err != nil {
+		return err
+	}
+	report, err := dbx.ReadIndexStats(ctx, pool, conn.Driver, opts)
 	if err != nil {
 		return queryFailed(err)
 	}
@@ -308,7 +321,7 @@ func (s *Server) handleDBMaintenance(w http.ResponseWriter, r *http.Request) err
 			return httpx.Err(http.StatusForbidden, "forbidden",
 				action.ID+" "+why+" and your role does not permit it")
 		}
-		if err := s.destrLim.Spend(p.Username()+"|dbmaintenance", "too many blocking maintenance actions, slow down"); err != nil {
+		if err := s.destrLim.SpendPrincipal(r); err != nil {
 			return err
 		}
 	}

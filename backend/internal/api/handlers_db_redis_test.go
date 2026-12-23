@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -328,16 +329,20 @@ func TestRedisRoutesDoNotAskForAPhrase(t *testing.T) {
 }
 
 func TestRedisRoutesRefuseOtherEngines(t *testing.T) {
-	_, h := dbTestRouter(t)
 	all := append([]redisRoute{}, redisReads...)
 	all = append(all, redisRoute{http.MethodPost, "/redis/classify", `{"command":"NOTACOMMAND"}`})
 	for _, routes := range redisMutations {
 		all = append(all, routes...)
 	}
-	for _, rt := range all {
-		rec := redisDo(t, h, 1, rt)
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Redis connections") {
-			t.Errorf("%s %s against a SQLite connection answered %d %s", rt.method, rt.path, rec.Code, strings.TrimSpace(rec.Body.String()))
+	// A single client can spend only ten destructive requests in a burst,
+	// including the ones classified by their body. Give each batch its own.
+	for batch := range slices.Chunk(all, 10) {
+		_, h := dbTestRouter(t)
+		for _, rt := range batch {
+			rec := redisDo(t, h, 1, rt)
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Redis connections") {
+				t.Errorf("%s %s against a SQLite connection answered %d %s", rt.method, rt.path, rec.Code, strings.TrimSpace(rec.Body.String()))
+			}
 		}
 	}
 }

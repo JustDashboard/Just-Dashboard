@@ -203,3 +203,19 @@ func TestABudgetSpentByHandCarriesItsWait(t *testing.T) {
 		t.Errorf("a different bucket: %v", err)
 	}
 }
+
+func TestManualAndRoutedDestructiveActionsShareTheBudget(t *testing.T) {
+	session, _, key, _, _ := credentialsOfOnePerson()
+	l := NewLimiter(1, 1)
+	if w := limited(l, session); w.Code != http.StatusNoContent {
+		t.Fatal(w.Code)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	r.RemoteAddr = "127.0.0.1:4000"
+	err := l.SpendPrincipal(r.WithContext(WithPrincipal(r.Context(), key)))
+	w := httptest.NewRecorder()
+	SetRateLimitHeaders(w, err)
+	if err == nil || w.Header().Get("Retry-After") == "" {
+		t.Fatal("manual action escaped the session budget")
+	}
+}

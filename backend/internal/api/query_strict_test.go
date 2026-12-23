@@ -216,3 +216,14 @@ func apiSourceFiles(t *testing.T) []string {
 	}
 	return files
 }
+
+func TestIntegerQueriesRefuseMalformedOrRepeatedValues(t *testing.T) {
+	s := testServer(t)
+	admin := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	for _, query := range []string{"limit=abc", "limit=1&limit=2", "limit=-1"} {
+		rec := admin.do(http.MethodGet, "/api/v1/backups/1/runs?"+query, "", nil)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"field":"limit"`) {
+			t.Errorf("%s: %d %s", query, rec.Code, rec.Body.String())
+		}
+	}
+}
