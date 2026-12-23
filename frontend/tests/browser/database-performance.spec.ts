@@ -3099,7 +3099,7 @@ test("the server's log is drawn from each message, and Insights draws no cards",
   await expect(pane).toContainText('DETAIL:  Role "app" does not exist.')
   await expect(pane).not.toContainText("stderr")
 
-  await page.getByRole("button", { name: "Insights", exact: true }).click()
+  await page.getByRole("main").getByRole("button", { name: "Insights", exact: true }).click()
   await expect(page.getByText("Events over time")).toBeVisible()
   for (const tile of ["Lines", "Busiest", "Warnings"]) {
     await expect(page.getByText(tile, { exact: true })).toHaveCount(0)

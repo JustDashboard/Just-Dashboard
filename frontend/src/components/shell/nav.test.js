@@ -125,9 +125,13 @@ test("Settings → Hub is in the rail only on a linked server, or while you are 
   expect(shownFor(hub, none, "/dashboard", admin)).toBe(false)
   expect(shownFor(hub, none, "/dashboard", admin, true)).toBe(true)
   expect(shownFor(hub, none, "/dashboard/hub", admin)).toBe(true)
-  // Connect beside it is drawn either way, and the role still decides both.
+  const reader = (capability) => capability === "read"
+  expect(shownFor(hub, none, "/dashboard", reader, true)).toBe(true)
+  expect(shownFor(hub, none, "/dashboard", reader, false)).toBe(false)
+  // The site connection beside it is still an administrator's.
   const connect = settings.children.find((child) => child.href === "/dashboard/link")
   expect(shownFor(connect, none, "/dashboard", admin)).toBe(true)
+  expect(shownFor(connect, none, "/dashboard", reader, true)).toBe(false)
   expect(shownFor(hub, none, "/dashboard", () => false, true)).toBe(false)
   expect(navLocation("/dashboard/hub")?.title).toBe("Hub")
   expect(tabTitle("/dashboard/hub")).toBe("Hub · Just Dashboard")

@@ -41,6 +41,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext, PageState } from "@/components/page"
 import { Notice } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -124,6 +125,11 @@ export default function HubLinkPage() {
     }
   }, [state, name, refreshAuth, shell])
 
+  function retry() {
+    hub.refresh()
+    shell?.refresh()
+  }
+
   if (!status) {
     // A linked server's line ends in its verbs for an administrator, and the session already says
     // whether it is linked, so the loading line keeps their row on a phone and the page does not
@@ -133,6 +139,7 @@ export default function HubLinkPage() {
       <PageState
         title="Hub"
         error={hub.error}
+        onRetry={retry}
         skeleton={
           <>
             <IdentityHeader
@@ -202,10 +209,14 @@ export default function HubLinkPage() {
         // The link's state stands beside the hub's name, as a project's does, and the two
         // things done to a link that exists are the line's far end.
         state={
-          <Status
-            tone={reading.tone}
-            label={pending ? <TextShimmer>{reading.label}</TextShimmer> : reading.label}
-          />
+          hub.error && !stopped ? (
+            <Status tone="unknown" label="Status unknown" />
+          ) : (
+            <Status
+              tone={reading.tone}
+              label={pending ? <TextShimmer>{reading.label}</TextShimmer> : reading.label}
+            />
+          )
         }
         facts={hubFacts(status)}
         command={
@@ -220,6 +231,8 @@ export default function HubLinkPage() {
           ) : undefined
         }
       />
+
+      <Stale form="strip" error={hub.error} subject="Hub status" onRetry={retry} />
 
       {!status.enabled ? (
         <Notice icon={Slash} title="Connecting to a hub is turned off">
@@ -281,6 +294,7 @@ export default function HubLinkPage() {
                       link={link}
                       host={host}
                       idle={stopped}
+                      stale={Boolean(hub.error)}
                       className={BLOCK}
                     />
                   )}

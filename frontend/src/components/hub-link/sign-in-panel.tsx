@@ -135,9 +135,9 @@ function Costs({ hubName, me }: { hubName: string; me: string }) {
         Just Hub.
       </p>
       <p>
-        This server tells the hub your username and the hub user you choose, and nothing else about
-        your account. Turning it off ends every session the hub opened for you at once; it does not
-        undo what was done in them.
+        If you opt in, this server sends the hub your Dashboard user ID, your username and the hub
+        user you choose. Turning it off ends every session the hub opened for you at once; it does
+        not undo what was done in them.
       </p>
     </div>
   )

@@ -87,7 +87,7 @@ export type NavChild = {
   /**
    * Drawn only while this server is linked to a Just Hub, or while you are on
    * it. An unlinked server's rail is exactly what it was before hubs existed;
-   * the page is still one word away in search, and the hub's Connect button
+   * administrators can still find it by name, and the hub's Connect button
    * opens it directly.
    */
   hubLink?: boolean
@@ -456,7 +456,8 @@ export const NAV: { label: string; items: NavEntry[] }[] = [
             title: "Hub",
             href: "/dashboard/hub",
             icon: Hub,
-            capability: "system.admin",
+            // Every linked account manages its own sign-in. The server withholds admin controls.
+            capability: "read",
             hubLink: true,
             group: "Connections",
           },
