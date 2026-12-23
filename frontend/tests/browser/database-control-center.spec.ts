@@ -582,7 +582,10 @@ test.describe("the control center", () => {
     await page.goto("/databases")
     await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
     await page.getByRole("menuitem", { name: "Copy connection URL" }).click()
-    await expect(page.getByText("Clipboard unavailable")).toBeVisible()
+    await expect(page.getByText("Could not copy connection URL for shop")).toBeVisible()
+    await expect(
+      page.getByText(/The browser would not give the page clipboard access/),
+    ).toBeVisible()
     expect(server.asked).not.toContain("GET /databases/1/url")
   })
 
