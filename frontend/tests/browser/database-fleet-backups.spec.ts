@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { APP, BLOG, CACHE, NOTES, SHOP } from "./database-fixture"
-import { mockFleet, refusal, type FleetMock } from "./database-fleet-fixture"
+import { backupJob, mockFleet, refusal, type FleetMock } from "./database-fleet-fixture"
 
 /**
  * When the control center says a database was last backed up.
@@ -32,6 +32,7 @@ const backedUp = (hours: number) => new RegExp(`backed up ${hours}h(?: \\d+[ms])
  */
 const JOBS: FleetMock = {
   dumps: { [SHOP.id]: 240.6, [CACHE.id]: null, [BLOG.id]: 1.2, [APP.id]: null, [NOTES.id]: 3.4 },
+  jobs: [backupJob(1, { name: "Nightly", databaseDumps: [SHOP.id, CACHE.id, BLOG.id, NOTES.id] })],
   fleet: {
     [SHOP.id]: { lastBackup: hoursAgo(5.2) },
     [CACHE.id]: { lastBackup: hoursAgo(2.7) },
@@ -93,7 +94,18 @@ test.describe("the last backup the control center reads", () => {
     await expect(card(page, "shop")).toContainText(backedUp(5))
     await expect(card(page, "cache")).toContainText(backedUp(2))
     await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
-    await expect(page.getByRole("menuitem")).toHaveText(["Settings"])
+    await expect(page.getByRole("menuitem")).toHaveText(["Data", "Query", "Connect…", "Settings"])
+  })
+
+  test("a manual dump with no backup schedule says so in amber rather than contradicting the banner", async ({
+    page,
+  }) => {
+    await mockFleet(page, { dumps: { [SHOP.id]: 3.1 } })
+    await page.goto("/databases")
+    await expect(card(page, "shop")).toContainText(/last dump 3h(?: \d+[ms])? ago · no schedule/)
+    await expect(
+      card(page, "shop").getByText(/last dump 3h(?: \d+[ms])? ago · no schedule/),
+    ).toHaveClass(/text-warning/)
   })
 
   test("at a phone's width the cards say it without scrolling sideways", async ({ page }) => {

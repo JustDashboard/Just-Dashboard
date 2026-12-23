@@ -167,6 +167,11 @@ or a set of recovery codes a toast would sit on. That is `useCopy` and the three
 A toast says *what* was copied, after a bulk copy ("340 rows as SQL"): that is `copyText`
 (`lib/clipboard.ts`), called directly.
 
+Use `copyPending` for text that a request will supply. It starts the clipboard write
+within the user gesture. Pass a function that returns the promise when fetching a secret
+so a browser without clipboard support skips the read. Pass an existing promise when the
+page also needs the result if the write fails, as when showing SQL for manual copying.
+
 - `CopyButton({ text, label, size })`: an outline button, the word Copy turning into Copied with a
   tick. For a command, a code or a URL a dialog hands the reader, where the button is the next
   thing to press.

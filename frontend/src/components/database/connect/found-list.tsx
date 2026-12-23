@@ -42,6 +42,7 @@ import { useDatabases } from "@/components/database/shell/databases-context"
 /** How many of a shelf are drawn before the rest fold behind a count. */
 const SERVER_ROWS = 8
 const FILE_ROWS = 6
+const COMPACT_ROWS = 3
 
 /**
  * Everything discovery found on this machine that no saved connection points
@@ -72,6 +73,7 @@ export function FoundList({
   inventory,
   found,
   fresh,
+  compact,
   first,
   waiting,
   refusals,
@@ -80,6 +82,8 @@ export function FoundList({
   found: Found
   /** The rows arrive staggered: for a list drawn once, not one re-read under a poll. */
   fresh?: boolean
+  /** Show fewer rows before folding when the fleet above already holds databases. */
+  compact?: boolean
   /** The instance the page was opened for, which stands first. */
   first?: string
   /** What the fleet says is waiting for a password, for when this reading has failed. */
@@ -118,8 +122,10 @@ export function FoundList({
     (a, b) => Number(b.key === first) - Number(a.key === first),
   )
   const files = [...shelves.files].sort((a, b) => Number(b.key === first) - Number(a.key === first))
-  const shownServers = allServers ? servers : servers.slice(0, SERVER_ROWS)
-  const shownFiles = allFiles ? files : files.slice(0, FILE_ROWS)
+  const serverLimit = compact ? COMPACT_ROWS : SERVER_ROWS
+  const fileLimit = compact ? COMPACT_ROWS : FILE_ROWS
+  const shownServers = allServers ? servers : servers.slice(0, serverLimit)
+  const shownFiles = allFiles ? files : files.slice(0, fileLimit)
   const nothing = servers.length === 0 && files.length === 0
   const row = (instance: DbInstance, index: number) => (
     <FoundRow
@@ -167,10 +173,10 @@ export function FoundList({
         <div className="space-y-2.5">
           <GroupRule label="Servers" count={servers.length} />
           <ChoiceList>{shownServers.map(row)}</ChoiceList>
-          {servers.length > SERVER_ROWS && (
+          {servers.length > serverLimit && (
             <More
               all={allServers}
-              rest={servers.length - SERVER_ROWS}
+              rest={servers.length - serverLimit}
               onToggle={() => setAllServers((all) => !all)}
             />
           )}
@@ -181,10 +187,10 @@ export function FoundList({
         <div className="space-y-2.5">
           <GroupRule label="Files" count={files.length} />
           <ChoiceList>{shownFiles.map(row)}</ChoiceList>
-          {files.length > FILE_ROWS && (
+          {files.length > fileLimit && (
             <More
               all={allFiles}
-              rest={files.length - FILE_ROWS}
+              rest={files.length - fileLimit}
               onToggle={() => setAllFiles((all) => !all)}
             />
           )}

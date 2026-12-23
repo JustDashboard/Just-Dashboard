@@ -119,7 +119,10 @@ export function fleetConcerns(
 
 const LEVEL_RANK = { critical: 0, warning: 1, notice: 2 } as const
 
-/** Worst first, then by name — the order every list in the product takes. */
+/** How the fleet cards are ordered within each shelf (or across the list). */
+export type FleetSort = "attention" | "name" | "size" | "sessions" | "backup"
+
+/** Worst first, then by name — the default order every list in the product takes. */
 export function sortFleet(
   entries: DbFleetEntry[],
   concernsOf: (entry: DbFleetEntry) => Concern[] = (entry) => fleetConcerns(entry),
@@ -129,6 +132,46 @@ export function sortFleet(
     return worst ? LEVEL_RANK[worst.level] : 3
   }
   return [...entries].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+}
+
+/**
+ * Order the fleet by the reader's chosen criterion, breaking ties by name.
+ * Problems first is the default; size and sessions put unknown/stopped last;
+ * oldest backup puts never-backed-up first so gaps surface at the top.
+ */
+export function orderFleet(
+  entries: DbFleetEntry[],
+  by: FleetSort,
+  options: {
+    concernsOf: (entry: DbFleetEntry) => Concern[]
+    storedOf: (entry: DbFleetEntry) => number | undefined
+    backups: ReadonlyMap<number, BackupReading>
+    dumps: (entry: DbFleetEntry) => boolean
+  },
+): DbFleetEntry[] {
+  if (by === "attention") return sortFleet(entries, options.concernsOf)
+  if (by === "name") return [...entries].sort((a, b) => a.name.localeCompare(b.name))
+  if (by === "size") {
+    return [...entries].sort((a, b) => {
+      const sa = options.storedOf(a) ?? -1
+      const sb = options.storedOf(b) ?? -1
+      return sb - sa || a.name.localeCompare(b.name)
+    })
+  }
+  if (by === "sessions") {
+    return [...entries].sort((a, b) => {
+      const sa = a.ok && a.source !== "file" ? a.sessions : -1
+      const sb = b.ok && b.source !== "file" ? b.sessions : -1
+      return sb - sa || a.name.localeCompare(b.name)
+    })
+  }
+  // Oldest backup: dumpable databases with no dump first, then oldest timestamp, then non-dumpable.
+  const age = (entry: DbFleetEntry) => {
+    if (entry.broken || !options.dumps(entry)) return Infinity
+    const newest = options.backups.get(entry.id)?.newest ?? entry.lastBackup
+    return newest ? Date.parse(newest) : -Infinity
+  }
+  return [...entries].sort((a, b) => age(a) - age(b) || a.name.localeCompare(b.name))
 }
 
 /**
@@ -180,7 +223,7 @@ export function matchesQuery(entry: DbFleetEntry, query: string, engineLabel = "
 }
 
 /** How the cards are shelved. */
-export type FleetGrouping = "place" | "engine" | "environment"
+export type FleetGrouping = "none" | "place" | "engine" | "environment"
 
 export type FleetGroup = {
   key: string
@@ -192,14 +235,14 @@ const PLACES: { key: DbFleetEntry["source"]; label: string }[] = [
   { key: "docker", label: "Containers" },
   { key: "host", label: "On this server" },
   { key: "file", label: "Files" },
-  { key: "remote", label: "Elsewhere" },
+  { key: "remote", label: "Remote" },
   { key: "unknown", label: "Cannot be opened" },
 ]
 
 /**
  * The cards in their shelves, each shelf in the order the cards arrived in.
  * By place the shelves keep a fixed order (containers, this server, files,
- * elsewhere); by engine and by environment they are in name order, with the
+ * remote); by engine and by environment they are in name order, with the
  * databases nobody labelled last.
  */
 export function groupFleet(
@@ -207,6 +250,9 @@ export function groupFleet(
   by: FleetGrouping,
   engineLabel: (entry: DbFleetEntry) => string,
 ): FleetGroup[] {
+  if (by === "none") {
+    return entries.length > 0 ? [{ key: "all", label: "", entries }] : []
+  }
   if (by === "place") {
     return PLACES.map((place) => ({
       key: place.key,
@@ -339,21 +385,25 @@ export function fleetReadings(
 
 /**
  * What each database feeds, read off the map: the things with a link from
- * it, their products for the marks, and how many there are.
+ * it, their names and products for the card's reading, and how many there are.
  */
 export function feedsByConnection(
   topology: DbTopology | undefined,
-): Map<number, { products: string[]; count: number; sessions: number }> {
-  const out = new Map<number, { products: string[]; count: number; sessions: number }>()
+): Map<number, { products: string[]; names: string[]; count: number; sessions: number }> {
+  const out = new Map<
+    number,
+    { products: string[]; names: string[]; count: number; sessions: number }
+  >()
   if (!topology) return out
   const byId = new Map(topology.nodes.map((node) => [node.id, node]))
   for (const edge of topology.edges) {
     const from = byId.get(edge.from)
     const to = byId.get(edge.to)
     if (!from || !to || from.connId === undefined) continue
-    const held = out.get(from.connId) ?? { products: [], count: 0, sessions: 0 }
+    const held = out.get(from.connId) ?? { products: [], names: [], count: 0, sessions: 0 }
     held.count += 1
     held.sessions += edge.sessions
+    if (to.name && !held.names.includes(to.name)) held.names.push(to.name)
     if (to.product && !held.products.includes(to.product)) held.products.push(to.product)
     out.set(from.connId, held)
   }

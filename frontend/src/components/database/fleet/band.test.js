@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { fleetVerdict, readers } from "./band"
 
 describe("the identity line's verdict", () => {
-  test("not answering outranks stopped, which outranks all clear", () => {
+  test("offline outranks stopped, which outranks all clear", () => {
     expect(fleetVerdict({ total: 4, failing: 1, stopped: 1 })).toEqual({
       tone: "danger",
-      label: "1 of 4 not answering",
+      label: "1 of 4 offline",
     })
     expect(fleetVerdict({ total: 4, failing: 0, stopped: 2 })).toEqual({
       tone: "warning",
@@ -13,13 +13,13 @@ describe("the identity line's verdict", () => {
     })
     expect(fleetVerdict({ total: 4, failing: 0, stopped: 0 })).toEqual({
       tone: "running",
-      label: "All 4 answering",
+      label: "All 4 online",
     })
   })
 
   test("one database is not all of one, and none is no verdict", () => {
-    expect(fleetVerdict({ total: 1, failing: 0, stopped: 0 })?.label).toBe("Answering")
-    expect(fleetVerdict({ total: 1, failing: 1, stopped: 0 })?.label).toBe("Not answering")
+    expect(fleetVerdict({ total: 1, failing: 0, stopped: 0 })?.label).toBe("Online")
+    expect(fleetVerdict({ total: 1, failing: 1, stopped: 0 })?.label).toBe("Offline")
     expect(fleetVerdict({ total: 1, failing: 0, stopped: 1 })?.label).toBe("Stopped")
     expect(fleetVerdict({ total: 0, failing: 0, stopped: 0 })).toBeUndefined()
   })

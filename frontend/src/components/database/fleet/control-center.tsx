@@ -9,16 +9,23 @@ import {
 import { useFound } from "@/components/database/connect/use-found"
 import { sectionHref, type Engine } from "@/components/database/engine"
 import { fleetVerdict, readers } from "@/components/database/fleet/band"
+import { ConnectDialog } from "@/components/database/fleet/connect-dialog"
 import {
   fleetReadings,
   groupFleet,
   matchesQuery,
+  orderFleet,
   type FleetGrouping,
+  type FleetSort,
 } from "@/components/database/fleet/fleet"
 import { FleetCard } from "@/components/database/fleet/fleet-card"
-import { FleetProtection } from "@/components/database/fleet/fleet-protection"
+import {
+  FleetProtection,
+  FleetProtectionLoading,
+} from "@/components/database/fleet/fleet-protection"
 import { McpServer } from "@/components/database/fleet/mcp-server-dialog"
 import { MetricsExport } from "@/components/database/fleet/metrics-export-dialog"
+import { runsByItself } from "@/components/database/fleet/protection"
 import { Shelves } from "@/components/database/fleet/shelves"
 import { useAddress, useTypedParam } from "@/components/database/fleet/use-address"
 import { useFleet, useInventory } from "@/components/database/fleet/use-fleet"
@@ -27,7 +34,8 @@ import { useFleetControl } from "@/components/database/fleet/use-fleet-control"
 import { EngineGlyph, EngineMark } from "@/components/database/kit"
 import { useDatabases } from "@/components/database/shell/databases-context"
 import { DATABASES_MAP_HREF } from "@/components/database/shell/routes"
-import { Segments } from "@/components/segments"
+import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { Fact } from "@/components/fact-line"
 import { IconAction } from "@/components/icon-action"
 import {
   Database,
@@ -39,17 +47,25 @@ import {
 } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
+import { ProductLogo } from "@/components/product-logo"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
-import { ProductLogos } from "@/components/product-logo"
-import { Status } from "@/components/status-dot"
 import { EmptyState, ErrorState } from "@/components/state"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
+import { usePoll } from "@/hooks/use-poll"
+import { get } from "@/lib/api"
 import { bytes, plural, relativeTime } from "@/lib/format"
-import type { DbFleetEntry } from "@/lib/types"
+import type { BackupJob, DbConnection, DbFleetEntry } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import Link from "next/link"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -58,6 +74,15 @@ const GROUPINGS: { value: FleetGrouping; label: string }[] = [
   { value: "place", label: "Where it runs" },
   { value: "engine", label: "Engine" },
   { value: "environment", label: "Environment" },
+  { value: "none", label: "None" },
+]
+
+const SORTS: { value: FleetSort; label: string }[] = [
+  { value: "attention", label: "Problems first" },
+  { value: "name", label: "Name" },
+  { value: "size", label: "Largest" },
+  { value: "sessions", label: "Most active" },
+  { value: "backup", label: "Oldest backup" },
 ]
 
 /** The engines an empty server is told it could have, as the empty state's mark. */
@@ -68,54 +93,22 @@ const OFFERED = ["postgres", "redis", "mongodb"]
  *
  * A reading page (§15) that opens on the databases as one line, laid out as
  * a project's header is: a database's glyph, "Databases" with the verdict
- * after it ("All 5 answering", "1 of 5 not answering"), then what they store,
- * how many sessions are open and what uses them. At its end stands the one
- * command, Add a database, and a menu of words with the rest: where the
- * recorded activity is exported, the MCP server's keys, and scanning the
- * server again. The line is drawn in every state of the page — loading,
- * failed and with no database yet — so it is where it will be from the first
- * paint.
- *
- * Until 24 Nov 2026 the line was the server's name on the engines' marks,
- * with how many were dumped in the last day and how many never were among
- * its facts. The operator found it did not make sense: the marks read as the
- * server being a PostgreSQL, the name is the server's and not the page's,
- * and the backups were said again by the line under it.
+ * after it ("All 5 online", "1 of 5 offline"), then what they store, how many
+ * sessions are open and what uses them. At its end stands the one command,
+ * Add a database, and a menu of words with Metrics export and MCP server.
  *
  * Under it one framed block (`fleet-protection.tsx`) says whether every
  * database is backed up on a schedule and whether anything would tell you
- * when one goes down, each line ending on the press that makes it so when it
- * is not. Then the fleet itself: every saved connection as a card you open,
- * drawn as its engine with its own readings on it, shelved by where it runs.
- * Under it, what discovery found on this machine that is not connected yet.
+ * when one goes down, each line ending on the right-aligned press that makes
+ * it so when it is not. The cards below share the same backup-job poll so a
+ * database with a manual dump and no schedule says so rather than
+ * contradicting the banner above.
  *
- * A band of storage, sessions and backups stood where the two lines are until
- * 0.9.1, when the operator asked what would be more use: it split totals the
- * line above already gave across the databases, which led nowhere, and showed
- * the one problem it found — databases never backed up — as an amber span
- * with nothing to press.
- *
- * Two things it drew are gone at the operator's word. The table the cards
- * could be laid out as: the cards are the one way the fleet is drawn. And the
- * picture of what the databases feed, with the line of the ones nothing reads
- * under it: what feeds what is the map's (`map.tsx`), reached from the
- * "read by" figure in the line at the top and from the section's own tabs.
- *
- * It opened on a "Needs attention" list until the operator asked for it to
- * go. Nothing it said was lost: every concern is still said, in its weight,
- * where the thing is — the verdict and the first card on a shelf for a server
- * that does not answer, the Backups block and the card's foot for a dump that
- * is old or missing, the card's foot for a port open to the internet, and *Found on
- * this server* for a server that waits for a password. The cards are still
- * ordered worst first, so what needed a hand is still what is met first.
- *
- * The saved connections are already available to the section. Their links
- * work while the fleet dials the servers. Health, counts and server actions
- * wait for the fleet, whose last good answer stays through a failed refresh.
- *
- * Search and engine filters are in the address; how the cards are shelved is
- * the reader's own and kept in view state. Legacy metric-card `show`
- * parameters, and the table a reader once chose, are ignored.
+ * While loading, the page keeps the protection block's footprint, the toolbar
+ * (disabled) and full-height connection cards so nothing jumps when the first
+ * fleet read lands (D11). When no database is connected yet but discovery
+ * already found servers on this machine, the empty state leads with connecting
+ * them instead of hiding them below a generic prompt.
  */
 export function ControlCenter() {
   const { admin, connections, engineFor, newHref } = useDatabases()
@@ -131,12 +124,25 @@ export function ControlCenter() {
     return sizes
   }, [inventory.data])
   const data = useFleet(measured)
+  const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 60_000)
+  const scheduledIds = useMemo(() => {
+    if (!jobs.data) return undefined
+    return new Set(jobs.data.filter(runsByItself).flatMap((job) => job.databaseDumps ?? []))
+  }, [jobs.data])
+
   const { confirm, dialog } = useFleetConfirm()
-  const control = useFleetControl({ data, confirm, onForgotten: inventory.refresh })
+  const [connecting, setConnecting] = useState<DbFleetEntry | null>(null)
+  const control = useFleetControl({
+    data,
+    confirm,
+    onForgotten: inventory.refresh,
+    onConnect: setConnecting,
+  })
   const refreshFleet = data.fleet.refresh
   const found = useFound({ inventory, onConnected: refreshFleet, onSynced: refreshFleet })
   const address = useAddress()
   const [grouping, setGrouping] = useViewState<FleetGrouping>("databases.fleet.group", "place")
+  const [sort, setSort] = useViewState<FleetSort>("databases.fleet.sort", "attention")
 
   const engineFilter = address.read("engine")
   const [query, setQuery] = useTypedParam("q")
@@ -174,19 +180,23 @@ export function ControlCenter() {
     return [...seen.values()].sort((a, b) => a.engine.label.localeCompare(b.engine.label))
   }, [entries, engineFor])
 
+  const hasEnvironments = useMemo(
+    () => entries.some((entry) => Boolean(entry.environment?.trim())),
+    [entries],
+  )
+
   const shown = useMemo(() => {
-    return entries.filter(
+    const filtered = entries.filter(
       (entry) =>
         (!engineFilter || engineFor(entry).id === engineFilter) &&
         matchesQuery(entry, query, engineFor(entry).label),
     )
-  }, [entries, engineFilter, query, engineFor])
+    return orderFleet(filtered, sort, { concernsOf, storedOf, backups, dumps })
+  }, [entries, engineFilter, query, engineFor, sort, concernsOf, storedOf, backups, dumps])
 
   const shelves = useMemo(() => foundShelves(inventory.data), [inventory.data])
   const ready = shelves.servers.filter(connectsItself).length
-  // The servers found running here that only a password keeps from being
-  // connected: the inventory's reading, and — until it has answered, or when
-  // it could not — the two lists the fleet itself carries.
+  const foundCount = shelves.servers.length + shelves.files.length
   const waiting = useMemo(
     () => (admin ? waitingServers(fleet.data, inventory.data) : []),
     [admin, fleet.data, inventory.data],
@@ -204,24 +214,19 @@ export function ControlCenter() {
       </Link>
     </Button>
   )
-  // The dialogs are opened by state from a menu that closes on a choice, so
-  // the keyboard goes back to the menu's own button when one is closed.
+  const addSecondary = admin && (
+    <Button size="sm" variant="outline" asChild>
+      <Link href={newHref()}>
+        <Plus className="size-4" />
+        Add a database
+      </Link>
+    </Button>
+  )
   const [opened, setOpened] = useState<"metrics" | "mcp" | null>(null)
   const more = useRef<HTMLButtonElement>(null)
   const verbs: Verb[] = [
     { key: "metrics", label: "Metrics export", icon: LineChart, run: () => setOpened("metrics") },
     { key: "mcp", label: "MCP server", icon: Sparkles, run: () => setOpened("mcp") },
-    ...(admin
-      ? [
-          {
-            key: "scan",
-            label: "Scan this server again",
-            icon: RefreshClockwise,
-            disabled: inventory.scanning,
-            run: () => void inventory.scan(),
-          },
-        ]
-      : []),
   ]
   const menu = (
     <VerbMenu
@@ -246,11 +251,16 @@ export function ControlCenter() {
         <MetricsExport admin={admin} opener={more} onClose={() => setOpened(null)} />
       )}
       {opened === "mcp" && <McpServer opener={more} onClose={() => setOpened(null)} />}
+      {connecting && (
+        <ConnectDialog
+          entry={connecting}
+          engine={engineFor(connecting)}
+          admin={admin}
+          onClose={() => setConnecting(null)}
+        />
+      )}
     </>
   )
-  // The line the page opens on, before the fleet has answered and when it
-  // holds nothing: the server by its name, in the place and at the height the
-  // full line takes, with the command and the menu already where they will be.
   const opening = (facts: React.ReactNode, command: React.ReactNode = add) => (
     <IdentityHeader
       label="About the databases on this server"
@@ -265,57 +275,20 @@ export function ControlCenter() {
   )
 
   if (!fleet.data) {
-    // A filter can depend on the live engine or container. Avoid briefly
-    // showing unrelated connections until we can apply it in full.
     const saved = engineFilter || query ? [] : connections
     return (
       <Page rise>
-        {/* The page's commands stay through a failed read: adding a database
-            does not need the fleet to have answered. */}
         <PageContext title="Databases" />
         {opening(fleet.error ? "Database health unavailable" : "Reading the databases…")}
-        {(!fleet.error || saved.length > 0) && (
-          <div
-            role={fleet.error ? "group" : "status"}
-            aria-label={fleet.error ? "Saved databases" : "Loading databases"}
-            className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-3"
-          >
-            {saved.length > 0
-              ? saved.map((conn) => {
-                  const engine = engineFor(conn)
-                  return (
-                    <Link
-                      key={conn.id}
-                      href={sectionHref(conn.id)}
-                      onFocus={() => {
-                        focused.current = conn.id
-                      }}
-                      onBlur={() => {
-                        focused.current = null
-                      }}
-                      aria-label={`Open ${conn.name}`}
-                      className="flex min-w-0 items-center gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
-                    >
-                      <EngineMark engine={engine} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-title font-semibold tracking-tight">
-                          {conn.name}
-                        </span>
-                        <span className="block truncate text-hint text-muted-foreground">
-                          {engine.label} · {fleet.error ? "Health unavailable" : "Checking…"}
-                        </span>
-                      </span>
-                    </Link>
-                  )
-                })
-              : [0, 1, 2, 3, 4, 5].map((card) => (
-                  <Skeleton key={card} className="h-44 rounded-xl" />
-                ))}
-          </div>
-        )}
-        {fleet.error && (
-          <ErrorState error={fleet.error} onRetry={fleet.refresh} retryable every="30 seconds" />
-        )}
+        <LoadingFleet
+          saved={saved}
+          error={fleet.error}
+          onRetry={fleet.refresh}
+          engineFor={engineFor}
+          onFocus={(id) => {
+            focused.current = id
+          }}
+        />
         {dialogs}
       </Page>
     )
@@ -326,11 +299,19 @@ export function ControlCenter() {
       title="Found on this server"
       className="animate-rise"
       actions={
-        <span className="flex items-center gap-3">
-          <ScanNotes inventory={inventory} />
+        <span className="flex flex-wrap items-center gap-2">
+          <ScanNotes inventory={inventory} scanning={false} />
           {inventory.scanError && (
             <span className="text-hint text-destructive">{inventory.scanError.message}</span>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            pending={inventory.scanning}
+            onClick={() => void inventory.scan()}
+          >
+            Scan again
+          </Button>
           {ready > 1 && (
             <Button
               size="sm"
@@ -338,13 +319,19 @@ export function ControlCenter() {
               pending={found.syncing}
               onClick={() => void found.connectAll()}
             >
-              Connect all {ready}
+              Connect {ready} ready
             </Button>
           )}
         </span>
       }
     >
-      <FoundList inventory={inventory} found={found} waiting={waiting} refusals={refusals} />
+      <FoundList
+        inventory={inventory}
+        found={found}
+        compact={entries.length > 0}
+        waiting={waiting}
+        refusals={refusals}
+      />
     </Section>
   )
 
@@ -352,17 +339,15 @@ export function ControlCenter() {
     return (
       <Page rise>
         <PageContext title="Databases" />
-        {/* The empty state under it holds the page's one command. */}
         {opening("No database is connected yet", null)}
-        <EmptyState
-          mark={<ProductLogos ids={OFFERED} size="md" />}
-          title="No databases yet"
-          description={
-            admin
-              ? "Start one in a container on this server, connect one that already runs here, or point the dashboard at one somewhere else."
-              : "Nothing is connected to this dashboard. An administrator can add a database."
-          }
-          action={add}
+        <EmptyFleet
+          admin={admin}
+          foundCount={foundCount}
+          ready={ready}
+          syncing={found.syncing}
+          onConnectAll={() => void found.connectAll()}
+          add={add}
+          addSecondary={addSecondary}
         />
         {foundSection}
         {found.dialog}
@@ -373,52 +358,53 @@ export function ControlCenter() {
 
   const narrowed = engineFilter !== "" || query !== ""
   const clear = () => address.set({ show: null, engine: null, q: null })
-  const groups = groupFleet(shown, grouping, (entry) => engineFor(entry).label)
+  const effectiveGrouping = grouping === "environment" && !hasEnvironments ? "place" : grouping
+  const groups = groupFleet(shown, effectiveGrouping, (entry) => engineFor(entry).label)
   const position = new Map(shown.map((entry, index) => [entry.id, index]))
 
-  // The server's databases as one line: how many and whether they answer,
-  // then what they hold, who is connected and what uses them. Whether they
-  // are backed up is the Backups line's under it, said once.
   const readings = fleetReadings(fleet.data, { backups, dumps, storedOf })
   const verdict = fleetVerdict(readings)
   const reading = readers(topology.data)
-  const facts = [
-    readings.sized > 0 && (
-      <span
-        key="stored"
-        className="numeric"
-        title={
-          readings.sized < readings.total
-            ? `${readings.sized} of ${readings.total} report their size`
-            : undefined
-        }
-      >
-        {bytes(readings.bytes)} stored
-      </span>
-    ),
-    readings.answering > 0 && (
-      <span key="sessions" className="numeric">
-        {plural(readings.sessions, "session")} open
-      </span>
-    ),
-    reading.count > 0 && (
-      <Link
-        key="readers"
-        href={DATABASES_MAP_HREF}
-        title="What uses them, on the map"
-        className="numeric rounded-sm focus-ring transition-colors hover:text-foreground hover:underline"
-      >
-        used by {plural(reading.count, reading.nouns.one, reading.nouns.many)}
-      </Link>
-    ),
-  ]
-    // The line's own gap separates them: a dot between two was left hanging
-    // at the end of a line wherever the facts wrapped.
-    .filter(Boolean)
+  const facts = (
+    <>
+      {readings.sized > 0 && (
+        <Fact
+          className="numeric"
+          title={
+            readings.sized < readings.total
+              ? `${readings.sized} of ${readings.total} report their size`
+              : undefined
+          }
+        >
+          {bytes(readings.bytes)} stored
+        </Fact>
+      )}
+      {readings.answering > 0 && (
+        <Fact className="numeric">{plural(readings.sessions, "session")} open</Fact>
+      )}
+      {reading.count > 0 && (
+        <Fact className="numeric">
+          <Link
+            href={DATABASES_MAP_HREF}
+            title="View what uses these databases on the map"
+            className="rounded-sm underline decoration-border underline-offset-2 focus-ring transition-colors hover:text-foreground hover:decoration-foreground"
+          >
+            used by {plural(reading.count, reading.nouns.one, reading.nouns.many)}
+          </Link>
+        </Fact>
+      )}
+    </>
+  )
+
+  const showEngineChips =
+    engines.length > 1 &&
+    (entries.length >= 6 || engineFilter !== "" || engines.some((e) => e.count > 1))
+  const groupingOptions = GROUPINGS.filter(
+    (option) => option.value !== "environment" || hasEnvironments || grouping === "environment",
+  )
 
   return (
     <Page rise ref={page}>
-      {/* The commands are at the identity line's end, beside the verdict. */}
       <PageContext title="Databases" />
 
       <IdentityHeader
@@ -429,70 +415,93 @@ export function ControlCenter() {
         facts={facts}
         command={add || undefined}
         menu={menu}
-        // Beside a rail the command and the menu stand under the facts,
-        // where they would leave the name and its facts a column a word wide.
         foot
       />
 
-      <FleetProtection entries={entries} dumps={dumps} admin={admin} onScheduled={refreshDumps} />
+      <FleetProtection
+        entries={entries}
+        dumps={dumps}
+        admin={admin}
+        jobs={jobs}
+        onScheduled={refreshDumps}
+      />
 
       <Section
         title="All databases"
         actions={
-          <span className="flex items-center gap-2 text-hint text-muted-foreground">
+          <span className="flex items-center gap-1.5 text-hint text-muted-foreground">
             {fleet.error ? (
-              <>
-                <span className="text-warning">the last check did not finish</span>
-                <IconAction label="Check again" onClick={fleet.refresh}>
-                  <RefreshClockwise />
-                </IconAction>
-              </>
+              <span className="text-warning">the last check did not finish</span>
             ) : (
               <span>checked {relativeTime(fleet.data.checkedAt)}</span>
             )}
+            <IconAction label="Check again" onClick={fleet.refresh}>
+              <RefreshClockwise />
+            </IconAction>
           </span>
         }
       >
         <div className="flex min-w-0 flex-col gap-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <SearchInput
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Filter databases"
               aria-label="Filter databases"
+              className="min-w-0 flex-1 sm:max-w-sm"
             />
-            <Segments
-              label="Group by"
-              value={grouping}
-              options={GROUPINGS}
-              onChange={setGrouping}
-              className="ml-auto shrink-0"
-            />
-          </div>
-          {engines.length > 1 && (
-            <ChipStrip role="group" aria-label="Narrow the databases">
-              {engines.length > 1 && (
-                <>
-                  <FilterChip
-                    selected={engineFilter === ""}
-                    onClick={() => address.set({ engine: null })}
-                  >
-                    All engines <ChipCount>{entries.length}</ChipCount>
-                  </FilterChip>
-                  {engines.map(({ engine, count }) => (
-                    <FilterChip
-                      key={engine.id}
-                      selected={engineFilter === engine.id}
-                      onClick={() =>
-                        address.set({ engine: engineFilter === engine.id ? null : engine.id })
-                      }
-                    >
-                      <EngineGlyph engine={engine} />
-                      {engine.label} <ChipCount>{count}</ChipCount>
-                    </FilterChip>
+            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+              <Select value={sort} onValueChange={(value) => setSort(value as FleetSort)}>
+                <SelectTrigger size="sm" aria-label="Sort databases" className="min-w-36">
+                  <span className="text-muted-foreground">Sort:</span>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {SORTS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
                   ))}
-                </>
-              )}
+                </SelectContent>
+              </Select>
+              <Select
+                value={effectiveGrouping}
+                onValueChange={(value) => setGrouping(value as FleetGrouping)}
+              >
+                <SelectTrigger size="sm" aria-label="Group databases" className="min-w-36">
+                  <span className="text-muted-foreground">Group:</span>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {groupingOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {showEngineChips && (
+            <ChipStrip role="group" aria-label="Narrow the databases">
+              <FilterChip
+                selected={engineFilter === ""}
+                onClick={() => address.set({ engine: null })}
+              >
+                All engines <ChipCount>{entries.length}</ChipCount>
+              </FilterChip>
+              {engines.map(({ engine, count }) => (
+                <FilterChip
+                  key={engine.id}
+                  selected={engineFilter === engine.id}
+                  onClick={() =>
+                    address.set({ engine: engineFilter === engine.id ? null : engine.id })
+                  }
+                >
+                  <EngineGlyph engine={engine} />
+                  {engine.label} <ChipCount>{count}</ChipCount>
+                </FilterChip>
+              ))}
             </ChipStrip>
           )}
         </div>
@@ -513,7 +522,7 @@ export function ControlCenter() {
           <Shelves
             groups={groups}
             leading={
-              grouping === "engine"
+              effectiveGrouping === "engine"
                 ? (group) => <EngineGlyph engine={engineFor(group.entries[0])} />
                 : undefined
             }
@@ -524,6 +533,7 @@ export function ControlCenter() {
                 engine={engineFor(entry)}
                 concerns={concernsOf(entry)}
                 backup={backups.get(entry.id)}
+                scheduled={scheduledIds ? scheduledIds.has(entry.id) : undefined}
                 feeds={feeds.get(entry.id)}
                 stored={storedOf(entry)}
                 control={control}
@@ -540,5 +550,185 @@ export function ControlCenter() {
       {found.dialog}
       {dialogs}
     </Page>
+  )
+}
+
+/**
+ * The fleet's loading and initial-failure body: holds the protection block's
+ * footprint, the disabled toolbar and full-height cards so the page stays
+ * still when the first fleet answer lands (D11).
+ */
+function LoadingFleet({
+  saved,
+  error,
+  onRetry,
+  engineFor,
+  onFocus,
+}: {
+  saved: DbConnection[]
+  error?: Error
+  onRetry: () => void
+  engineFor: (conn: DbConnection) => Engine
+  onFocus: (id: number | null) => void
+}) {
+  return (
+    <>
+      {error ? (
+        <ErrorState error={error} onRetry={onRetry} retryable every="30 seconds" />
+      ) : (
+        <FleetProtectionLoading />
+      )}
+      {(!error || saved.length > 0) && (
+        <Section title="All databases">
+          {!error && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <SearchInput
+                value=""
+                onChange={() => {}}
+                placeholder="Filter databases"
+                aria-label="Filter databases"
+                disabled
+                className="min-w-0 flex-1 sm:max-w-sm"
+              />
+            </div>
+          )}
+          <div
+            role={error ? "group" : "status"}
+            aria-label={error ? "Saved databases" : "Loading databases"}
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(19rem,100%),1fr))] gap-3"
+          >
+            {saved.length > 0
+              ? saved.map((conn) => {
+                  const engine = engineFor(conn)
+                  if (error) {
+                    return (
+                      <Link
+                        key={conn.id}
+                        href={sectionHref(conn.id)}
+                        onFocus={() => onFocus(conn.id)}
+                        onBlur={() => onFocus(null)}
+                        aria-label={`Open ${conn.name}`}
+                        className="flex min-w-0 items-center gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                      >
+                        <EngineMark engine={engine} />
+                        <span className="min-w-0">
+                          <span className="block truncate text-title font-semibold tracking-tight">
+                            {conn.name}
+                          </span>
+                          <span className="block truncate text-hint text-muted-foreground">
+                            {engine.label} · Health unavailable
+                          </span>
+                        </span>
+                      </Link>
+                    )
+                  }
+                  return (
+                    <Link
+                      key={conn.id}
+                      href={sectionHref(conn.id)}
+                      onFocus={() => onFocus(conn.id)}
+                      onBlur={() => onFocus(null)}
+                      aria-label={`Open ${conn.name}`}
+                      className="flex min-w-0 flex-col gap-3 rounded-xl border p-4 focus-ring hover:bg-accent"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <EngineMark engine={engine} />
+                        <span className="min-w-0">
+                          <span className="block truncate text-title font-semibold tracking-tight">
+                            {conn.name}
+                          </span>
+                          <span className="block truncate text-hint text-muted-foreground">
+                            {engine.label} · Checking…
+                          </span>
+                        </span>
+                      </span>
+                      <span className="flex min-h-8 items-center gap-3">
+                        <Skeleton className="h-5 w-16 rounded-md" />
+                        <Skeleton className="h-5 w-20 rounded-md" />
+                      </span>
+                      <span className="mt-auto flex h-8 items-center justify-between border-t border-hairline pt-3">
+                        <Skeleton className="h-3.5 w-24 rounded-md" />
+                        <Skeleton className="h-3.5 w-16 rounded-md" />
+                      </span>
+                    </Link>
+                  )
+                })
+              : [0, 1, 2, 3, 4, 5].map((card) => (
+                  <Skeleton key={card} className="h-44 rounded-xl" />
+                ))}
+          </div>
+        </Section>
+      )}
+    </>
+  )
+}
+
+/**
+ * Empty state when no database is connected yet. When discovery already found
+ * servers or files on this machine, lead with connecting them instead of
+ * saying "No databases yet" above a list of running servers.
+ */
+function EmptyFleet({
+  admin,
+  foundCount,
+  ready,
+  syncing,
+  onConnectAll,
+  add,
+  addSecondary,
+}: {
+  admin: boolean
+  foundCount: number
+  ready: number
+  syncing: boolean
+  onConnectAll: () => void
+  add: React.ReactNode
+  addSecondary: React.ReactNode
+}) {
+  const mark = (
+    <span aria-hidden="true" className="flex items-center gap-2">
+      {OFFERED.map((id) => (
+        <ProductLogo key={id} id={id} size="md" />
+      ))}
+    </span>
+  )
+  if (admin && foundCount > 0) {
+    return (
+      <EmptyState
+        mark={mark}
+        title={`${plural(foundCount, "database")} found on this server`}
+        description={
+          ready > 0
+            ? `${plural(ready, "server")} can connect right away, or start a new database from scratch.`
+            : "Review what was found below to connect one, or start a new database from scratch."
+        }
+        action={
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {ready > 0 ? (
+              <>
+                <Button size="sm" pending={syncing} onClick={onConnectAll}>
+                  Connect {ready} ready
+                </Button>
+                {addSecondary}
+              </>
+            ) : (
+              add
+            )}
+          </div>
+        }
+      />
+    )
+  }
+  return (
+    <EmptyState
+      mark={mark}
+      title="No databases yet"
+      description={
+        admin
+          ? "Start one in a container on this server, connect one that already runs here, or point the dashboard at one somewhere else."
+          : "Nothing is connected to this dashboard. An administrator can add a database."
+      }
+      action={add}
+    />
   )
 }
