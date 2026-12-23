@@ -242,7 +242,9 @@ answers at (scheme, host and port each in their hue) with Running or the restart
 the checkout with Compose's mark, its compose and `.env` files and the last restart as the facts,
 and Restart and Rebuild behind its `⋯`, each with the `docker compose` command it runs and what it
 costs. Under that full-width line, the Stack, restart record and settings share one centred
-column up to 48rem wide. The Stack follows the path a request takes, one row each in order — this browser, the tailnet (or
+column up to 48rem wide. On a manually configured install, the Stack ends with *Configured by hand*,
+which explains why the dashboard cannot manage the project and how to edit `.env` over SSH.
+The Stack follows the path a request takes, one row each in order — this browser, the tailnet (or
 loopback, or the network), Caddy on its port with the certificate's issuer, and Next.js and Go on
 their loopback ports with a state dot, amber during a restart — and the
 run record under it with its stages and whole transcript, followed across the restart it describes.

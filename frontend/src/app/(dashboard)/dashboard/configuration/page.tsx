@@ -438,21 +438,6 @@ function Configuration() {
         }
       />
 
-      {!report.supported && !removing && (
-        <NoticeLines>
-          <NoticeLine
-            tone="warning"
-            title="Configured by hand"
-            detail={
-              <>
-                {report.reason ?? "No compose project was found for this install."} The settings are
-                read from disk; change them in <code className="font-mono">.env</code> over ssh.
-              </>
-            }
-          />
-        </NoticeLines>
-      )}
-
       {uninstallRun && (
         <Panel plain className="settings-column animate-rise">
           <PanelHeader title={removing ? "Uninstalling" : "Last uninstall"} />
@@ -475,6 +460,20 @@ function Configuration() {
         <PanelHeader title="Stack" />
         <PanelBody>
           <StackFacts report={report} restarting={running} />
+          {!report.supported && !removing && (
+            <NoticeLines className="mt-2 md:mt-2">
+              <NoticeLine
+                tone="warning"
+                title="Configured by hand"
+                detail={
+                  <>
+                    {report.reason ?? "No compose project was found for this install."} Edit{" "}
+                    <code className="font-mono">.env</code> over SSH to change these settings.
+                  </>
+                }
+              />
+            </NoticeLines>
+          )}
         </PanelBody>
       </Panel>
 

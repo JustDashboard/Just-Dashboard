@@ -826,10 +826,16 @@ test("the configuration page opens where it will stand, and an install nobody ca
 
   // Read-only, said once in the line; one line says why, and nothing can be pressed.
   await expect(line.getByText("Read-only")).toBeVisible()
-  await expect(page.locator("[data-slot=notice-lines]")).toContainText("Configured by hand")
-  await expect(page.locator("[data-slot=notice-lines]")).toContainText(
-    "The dashboard is not running under Docker Compose.",
-  )
+  const notice = page
+    .locator("[data-slot=panel-body]")
+    .filter({
+      has: page.locator("[data-slot=stack-facts]"),
+    })
+    .locator("[data-slot=notice-lines]")
+  await expectSettingsColumn(notice, frame)
+  await expect(notice).toContainText("Configured by hand")
+  await expect(notice).toContainText("The dashboard is not running under Docker Compose.")
+  await expect(notice).toContainText("Edit .env over SSH")
   await expect(page.getByRole("button", { name: "Restart or rebuild" })).toHaveCount(0)
   await expect(page.getByLabel("Port", { exact: true })).toBeDisabled()
   await expect(page.getByRole("switch", { name: "Web terminal" })).toBeDisabled()
