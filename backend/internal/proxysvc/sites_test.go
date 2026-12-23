@@ -661,3 +661,19 @@ func TestDuplicateLocationsAreRefused(t *testing.T) {
 		t.Error("two locations for /api were accepted")
 	}
 }
+
+func TestSiteScalarsStayInOneArgument(t *testing.T) {
+	for _, realm := range []string{"prompt\\", "one\rtwo"} {
+		spec := proxySpec()
+		spec.BasicAuthRealm = realm
+		if ValidateSpec(spec) == nil {
+			t.Errorf("accepted realm %q", realm)
+		}
+	}
+	for _, c := range []string{"\r", "#", "\\", "'", "\""} {
+		raw := "https://example.org/a" + c + "b"
+		if validUpstream(raw) == nil || validRedirect(raw) == nil || validUpstream("unix:"+raw) == nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+}

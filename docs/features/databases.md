@@ -14,6 +14,8 @@ A control center for every database on the server, even the ones nothing has con
 - Use a card’s **⋯ → Connect…** to see connection examples with the password hidden. An administrator signed in directly can copy the connection URL from the menu. Dashboard records that read in the audit log. For SQLite the menu copies the file path.
 - Under **Found on this server**, scan again or connect the servers that are ready.
 - Key browser and console for Redis, documents and pipelines for MongoDB
+  (server-side JavaScript is blocked, and reading server parameters, logs, operations or sessions
+  through the console requires an administrator)
 - Protected connections, dump backups, PostgreSQL major-version upgrades with a way back, accounts, grants and a live map
 - A PgBouncer connection pooler in front of PostgreSQL, started, stopped and removed with its database
 - A new database answers on this server only. Publishing one says when what crosses the network is not encrypted, the string for another machine asks for TLS once the server speaks it, and new PostgreSQL servers log who connects. A published container port is not filtered by the host firewall: limit it to listed addresses instead

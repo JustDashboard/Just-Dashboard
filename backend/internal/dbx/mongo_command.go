@@ -88,10 +88,12 @@ func init() {
 	read := mongoCommandRule{class: MongoClassRead}
 	write := mongoCommandRule{class: MongoClassWrite}
 
+	add(mongoCommandRule{class: MongoClassRead, admin: true},
+		"getParameter", "getCmdLineOpts", "getLog", "currentOp")
 	add(read, "find", "count", "distinct", "listCollections", "listIndexes", "listDatabases",
 		"collStats", "collstats", "dbStats", "dbstats", "serverStatus", "buildInfo", "buildinfo",
-		"hello", "isMaster", "ismaster", "getParameter", "connectionStatus", "rolesInfo", "top",
-		"ping", "hostInfo", "getCmdLineOpts", "getLog", "whatsmyuri", "currentOp", "dataSize",
+		"hello", "isMaster", "ismaster", "connectionStatus", "rolesInfo", "top",
+		"ping", "hostInfo", "whatsmyuri", "dataSize",
 		"dbHash", "listCommands", "connPoolStats", "replSetGetStatus",
 		"replSetGetConfig", "getDefaultRWConcern", "lockInfo", "getMore", "planCacheListFilters",
 		"listShards", "balancerStatus", "getClusterParameter", "filemd5")
@@ -222,7 +224,41 @@ func MongoClassifyCommand(text string) (bson.Raw, MongoVerdict, error) {
 		v.Class = MongoClassDestructive
 		v.Reason = "this dashboard does not know the command, so it is treated as one that cannot be undone"
 	}
+	script, admin := mongoOperators(cmd, 0)
+	if script {
+		v.Class, v.Reason = MongoClassBlocked, mongoWhyScript
+	}
+	v.Admin = v.Admin || admin
 	return cmd, v, nil
+}
+
+// Inspect parsed keys, including inside arrays, so text in a string cannot
+// trigger a verdict and an escaped key cannot evade one.
+func mongoOperators(doc bson.Raw, depth int) (script, admin bool) {
+	if depth > mongoMaxDepth {
+		return true, false
+	}
+	fields, err := doc.Elements()
+	if err != nil {
+		return true, false
+	}
+	for _, field := range fields {
+		switch field.Key() {
+		case "$where", "$function", "$accumulator":
+			return true, admin
+		case "$currentOp", "$listSessions", "$listLocalSessions":
+			admin = true
+		}
+		v := field.Value()
+		if v.Type == bsontype.EmbeddedDocument || v.Type == bsontype.Array {
+			js, privileged := mongoOperators(bson.Raw(v.Value), depth+1)
+			if js {
+				return true, admin
+			}
+			admin = admin || privileged
+		}
+	}
+	return false, admin
 }
 
 // MongoGuardCommand applies the one rule that depends on where a command

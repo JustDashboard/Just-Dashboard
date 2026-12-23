@@ -3,9 +3,12 @@ package proxysvc
 import (
 	"context"
 	"net"
+	"net/netip"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Wayy01/Just-Dashboard/backend/internal/publicnet"
 )
 
 // Does this domain point at this server?
@@ -158,13 +161,10 @@ func describeDomainCheck(c *DomainCheck) string {
 // a generated hostname has to resolve to one of these or it is decoration.
 func PublicAddresses() []string { return hostAddresses() }
 
-var sharedAddressSpace = mustParseCIDR("100.64.0.0/10")
-
-// IsPublicAddress excludes CGNAT explicitly: Go's IsPrivate covers RFC1918
-// and IPv6 ULA, but treats Tailscale's shared address space as global unicast.
+// IsPublicAddress applies the public probe policy to DNS answers.
 func IsPublicAddress(ip net.IP) bool {
-	return ip != nil && ip.IsGlobalUnicast() && !ip.IsPrivate() &&
-		!ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !sharedAddressSpace.Contains(ip)
+	addr, ok := netip.AddrFromSlice(ip)
+	return ok && publicnet.IsPublic(addr)
 }
 
 // hostAddresses lists this machine's globally routable addresses. Private and

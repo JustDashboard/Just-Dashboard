@@ -2218,6 +2218,9 @@ the detail of each classifier is below, with the surface it guards.
     set unless it is absent, null, `false` or a numeric zero (`mongoFlagSet`): servers differ in what
     they read as true, and 7.0 takes a Decimal128 for `showCredentials` and a string for `repair`. A
     command that sets a field twice is refused, since which one a server reads depends on the server.
+    Nested JavaScript operators ($where, $function and $accumulator) are refused in filters,
+    pipelines and commands. Server parameters, startup options, logs, current operations and session
+    listings require system.admin, including aggregation previews and execution plans.
     A command not in the table is destructive; `shutdown`, the `replSet*`
     reconfiguration commands, `eval`/`mapReduce`, `applyOps`, sessions and transactions, and
     `usersInfo` with `showCredentials` are never run. The audit entry is the command's name and the
