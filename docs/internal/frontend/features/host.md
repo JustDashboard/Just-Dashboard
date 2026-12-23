@@ -548,8 +548,9 @@ would refuse, as is the reason the dashboard's own network or a swarm network wi
 takes no container. Removing goes back to the list.
 
 The address keeps the selected view in `?tab=`, remembered between networks. Overview has
-no parameter. Selecting Settings writes `?tab=configuration` and Inspect writes `?tab=inspect`,
-so a copied link reopens the same view. Switching between them masks credentials again. Overview, Members and
+no parameter. Opening **Docker inspect** in Configuration writes `?tab=inspect` and closing
+it restores `?tab=configuration`, so a copied link reopens the same view. Both actions mask
+credentials again. Overview, Members and
 Configuration share the same panel position. Members and Configuration fill the remaining height.
 
 - **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
