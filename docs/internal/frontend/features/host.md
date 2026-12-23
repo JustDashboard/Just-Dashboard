@@ -287,8 +287,8 @@ memory, from `2xl` network and ports, and the row's verbs and menu; nothing expa
 stack found by a service's name or image says which matched. The overview's compose projects keep
 the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does.
 Since 0.9.22 the stack page omits the list of other stacks and its Alt+↑/↓ shortcuts.
-Overview is a reading view. Logs, Files and Compose fill the active panel in
-`stack-detail.tsx`. The old links
+Overview is a reading view. Logs and Files fill the active panel in
+`stack-detail.tsx`. Compose centres its sections in the same column as Docker Configuration. The old links
 `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
 History. Shared links with `?tabs=` redirect to the same view under `?tab=`, keeping the other
 parameters. An explicit `tab` takes precedence. An old address that names the stack's folder
@@ -1276,17 +1276,16 @@ tester run on the page and draw no working bar.
   and a table of every container until 0.8.7; that table is `/docker/containers` only.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
   removable object costs, and what a compose deploy is expected to change — including the sentence about
-  volumes, stated whether or not any are affected. The preview (the Compose tab's Preview view since
-  0.9.22) opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
+  volumes, stated whether or not any are affected. The expandable preview on Compose opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
   what it is read against and the volumes on one line under it and what it cannot know behind a `?`,
   and lists the services as a framed table of one row height, most consequential first: the change,
   why (the keys that changed as tags, the server's reason where there are none), the image and the
   tag it moves to, and what the service is doing now; a phone reads them as a list of one item height.
   The bar of the services in the colour of what happens to each is gone (it drew the table's first
   column again). The file's diff is grouped by the service each hunk changes (`stack-diff.tsx`, the
-  same view the compose editor's review and the history use), beside the volumes, each kept or
+  same view the compose editor's review and the history use), above the volumes, each kept or
   destroyed; a stack started from several files shows each file that changed under its name, the
-  count over the panel every file's. Deploy and a fresh read sit in the view's strip, and Deploy only where deploying would
+  count over the panel every file's. Deploy and a fresh read sit on the Deploy preview heading, and Deploy only where deploying would
   change something. A cleanup category is one line — name, size, count, in
   fixed columns — with the cost sentence and the example names behind its `?`. It used to be a block
   whose height depended on how far the cost sentence wrapped and whether that category had examples, so
@@ -1459,12 +1458,11 @@ that does something.
   the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
   `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
-  - the Compose tab (`stack-compose-tab.tsx`, 0.9.22), one workbench in place of the three tabs it
-    was — Compose file, Deploy preview and History — modelled on a container's Configuration tab: a
-    strip of *File · Preview · History* with the view's verbs at its end, each view taking the
-    remaining height. `?tab=preview` and `?tab=history` still land on their views. Its views:
+  - the Compose tab (`stack-compose-tab.tsx`) opens on the filename, its status and actions above
+    the editor. Deploy preview and Deployment history expand below it, one at a time. The editor
+    stays mounted. `?tab=preview` and `?tab=history` open and scroll to the corresponding section.
   - the deploy preview (`stack-preview.tsx`, above), which reads the file on disk and says so on its
-    second line while the File view holds an unsaved edit. Preview reads again on opening and
+    second line while the editor holds an unsaved edit. Preview reads again on opening and
     when a pending save finishes. With a draft, Deploy from any view asks before running the saved
     file. On narrow screens the service's change opens its explanation on a press.
   - the compose file (`stack-compose.tsx`), editable in place with an outline beside it that can be
@@ -1478,7 +1476,7 @@ that does something.
     Validation jumps to the line Compose names in the draft, ignoring line numbers in other
     files. The answer takes priority over *Unsaved changes* and appears above the file on phones.
     A file changed on disk keeps the draft with *Review current file*. Saving says
-    *Saved. Not deployed yet.* and puts Deploy in the strip. A stack with no compose file here
+    *Saved. Not deployed yet.* and puts Deploy beside the filename. A stack with no compose file here
     says so.
   - the stack's directory (`stack-files.tsx`, `StackFilesTab`), a workbench: the Files manager
     itself held inside the directory (`FileManager` with a `scope`, as a container's Storage tab), so
