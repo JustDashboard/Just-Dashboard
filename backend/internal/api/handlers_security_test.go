@@ -689,7 +689,7 @@ func TestAccessBoundaryAndItsCheckAreReads(t *testing.T) {
 	if w := c.do(http.MethodGet, "/api/v1/security/boundary/check?kind=reboot", "", nil); w.Code != http.StatusBadRequest {
 		t.Fatalf("unknown kind=%d", w.Code)
 	}
-	w = c.do(http.MethodGet, "/api/v1/security/boundary/check?kind=ssh&setting=allowtcpforwarding=no", "", nil)
+	w = c.do(http.MethodGet, "/api/v1/security/boundary/check?kind=ssh&setting=AllowTcpForwarding=%20NO%20", "", nil)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"level":"cuts"`) {
 		t.Fatalf("a tunnel session turning forwarding off=%d %s", w.Code, w.Body.String())
 	}

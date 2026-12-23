@@ -414,7 +414,7 @@ All under `/api/v1/remote-desktop`, inside the authenticated group.
 | `GET` | `/computers/{id}/stream` | `system.admin` | The bridge, Sunshine's port, the pairing (and its PIN while it waits) and Sunshine's apps | — |
 | `POST` | `/computers/{id}/stream/pair` | `system.admin` | Adds the computer to the bridge and starts pairing; answers with the PIN | `remote_desktop.stream.pair` |
 | `DELETE` | `/computers/{id}/stream` | `system.admin` | Forgets the computer on the bridge, to pair it again | `remote_desktop.stream.unpair` |
-| any | `/bridge/*` | `system.admin`, browser session, same-site `Origin` for writes and sockets | The bridge itself, proxied | mutations; `remote_desktop.stream.open`, `.close` |
+| GET, HEAD, POST | `/bridge/*` | `system.admin`, browser session, same-site `Origin` for writes and sockets | Player assets, authentication, role lookup and the stream socket. Only a local session can POST a cancellation. Pairing and host administration stay on the dashboard routes. | mutations; `remote_desktop.stream.open`, `.close` |
 
 A session is a keyboard and a mouse on another machine, the same trust as a terminal, so it takes
 the terminal's capability; an API token has no screen to draw it on and is refused. The session is

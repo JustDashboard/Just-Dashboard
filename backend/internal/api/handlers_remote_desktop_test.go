@@ -157,6 +157,12 @@ func TestRemoteDesktopBridgeIsProxiedAsTheDashboardsAccount(t *testing.T) {
 	if w.Code != http.StatusForbidden || seen != nil {
 		t.Fatalf("a post from another site: %d", w.Code)
 	}
+	for _, path := range []string{"host", "pair", "user", "role"} {
+		w = c.do(http.MethodPost, remotedesk.BridgePrefix+"/api/"+path, "{}", map[string]string{"Origin": "https://example.com"})
+		if w.Code != http.StatusForbidden || seen != nil {
+			t.Fatalf("%s: %d", path, w.Code)
+		}
+	}
 	// The bridge's own page cannot know the CSRF header; its Origin stands in.
 	w = c.do(http.MethodPost, "/api/v1/remote-desktop/bridge/api/host/cancel", `{}`,
 		map[string]string{"Origin": "https://example.com", httpx.CSRFHeader: ""})

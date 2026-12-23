@@ -67,7 +67,7 @@ func (s *Server) mountDatabaseAssistantRoutes(r chi.Router) {
 		r.Use(httpx.RequireCapability(auth.CapSystemAdmin))
 		// Who answers is a person's to choose: a key pointing it at a server of its
 		// own would be handed what everybody asks, and could answer with what to do.
-		r.Use(httpx.RequireSession)
+		r.Use(httpx.RequireSession, httpx.RefuseHubSession)
 		r.Method(http.MethodPut, "/assistant", s.handle(s.handleAssistantConfigure))
 		r.Method(http.MethodDelete, "/assistant", s.handle(s.handleAssistantRemove))
 	})
@@ -171,7 +171,7 @@ func assistantFailure(request, turn context.Context, err error) (string, string)
 	case request.Err() != nil:
 		return "the answer was stopped", "cancelled"
 	case errors.Is(turn.Err(), context.DeadlineExceeded):
-		return "the answer took longer than five minutes and was stopped", "failed"
+		return "the answer reached its time limit and was stopped", "failed"
 	case errors.Is(err, assistant.ErrMalformedCall), errors.Is(err, assistant.ErrUnreadableAnswer):
 		return err.Error() + "; ask again", "failed"
 	}

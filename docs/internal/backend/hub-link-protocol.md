@@ -3812,9 +3812,9 @@ route that carries it and fails when one in the table does not.
 | Network peers and check machines | `POST /network/vpn/wireguard/{iface}/peers`, `PATCH /network/vpn/wireguard/{iface}/peers/{id}`, `GET /network/vpn/wireguard/{iface}/peers/{id}/config`, `POST /network/vpn/archive/{file}/restore`, `POST /network/external/enrollments` |
 | Remote Desktop | `POST /remote-desktop/computers`, `PUT /remote-desktop/computers/{id}`, `POST /remote-desktop/computers/{id}/stream/pair` |
 | Backups | `POST /backups/key/import`, `POST /backups/key/export`, `POST /backups/`, `PUT /backups/{id}`, `POST /backups/import` |
-| The assistant's provider keys | `PUT /assistant/providers/{preset}` |
+| Assistant settings and provider keys | `PUT /assistant/providers/{preset}`, `DELETE /assistant/providers/{preset}`, `POST /assistant/providers/{preset}/activate`, `PUT /assistant/preferences`, `PUT /databases/assistant`, `DELETE /databases/assistant` |
 | The account link | `POST /dashboard/link/`, `DELETE /dashboard/link/request`, `PUT /dashboard/link/scope` |
-| The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/` |
+| The just-dashboard.com address (JD 0.9.1) | `PUT /dashboard/link/domain/`, `DELETE /dashboard/link/domain/`, `PUT /dashboard/link/domain/settings`, `POST /dashboard/link/domain/certificate` |
 | The hub link | `POST /dashboard/hub`, `DELETE /dashboard/hub/request`, `PUT /dashboard/hub/scope`, `PUT /dashboard/hub/capabilities/{name}`, `GET /dashboard/hub/scripts`, `PUT /dashboard/hub/scripts/{id}`, `DELETE /dashboard/hub/scripts/{id}` |
 | Hub sign-in | `PUT /account/hub-signin` |
 | The dashboard's own settings | `PUT /dashboard/config`, `PUT /dashboard/features` |

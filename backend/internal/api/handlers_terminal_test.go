@@ -1075,3 +1075,17 @@ func TestUnnamedSessionsAndWindowsAreCalledTerminal(t *testing.T) {
 		t.Error("a typed title does not count as chosen")
 	}
 }
+
+func TestChosenTerminalAccountRequiresAdminSession(t *testing.T) {
+	for _, p := range []*httpx.Principal{
+		{Role: auth.RoleLimited},
+		{Role: auth.RoleAdmin, Token: &auth.APIToken{ID: 1}},
+	} {
+		if requireChosenAccount(p) == nil {
+			t.Error("accepted a non-admin or key")
+		}
+	}
+	if err := requireChosenAccount(&httpx.Principal{Role: auth.RoleAdmin, Kind: "session"}); err != nil {
+		t.Fatal(err)
+	}
+}

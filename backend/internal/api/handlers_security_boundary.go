@@ -74,7 +74,17 @@ func boundaryProposalFrom(r *http.Request) (netsec.BoundaryProposal, error) {
 		if p.Settings == nil {
 			p.Settings = map[string]string{}
 		}
-		p.Settings[strings.ToLower(strings.TrimSpace(key))] = strings.TrimSpace(value)
+		if _, duplicate := p.Settings[key]; duplicate {
+			return p, httpx.BadRequest("a setting was specified twice")
+		}
+		p.Settings[key] = value
+	}
+	if p.Kind == "ssh" && len(p.Settings) != 0 {
+		settings, err := netsec.CleanSSHChanges(p.Settings)
+		if err != nil {
+			return p, httpx.Refused(err)
+		}
+		p.Settings = settings
 	}
 	return p, nil
 }

@@ -141,6 +141,13 @@ var hubSessionRefused = []string{
 	"POST /api/v1/backups/", // a backup destination holds credentials of its own
 	"PUT /api/v1/backups/{id}",
 	"POST /api/v1/backups/import",
+	"DELETE /api/v1/assistant/providers/{preset}",
+	"POST /api/v1/assistant/providers/{preset}/activate",
+	"PUT /api/v1/assistant/preferences",
+	"PUT /api/v1/databases/assistant",
+	"DELETE /api/v1/databases/assistant",
+	"PUT /api/v1/dashboard/link/domain/settings",
+	"POST /api/v1/dashboard/link/domain/certificate",
 	"PUT /api/v1/assistant/providers/{preset}", // an AI provider's saved API key
 
 	// Found by the review of the walk (errata HL-3, second walk): routes that

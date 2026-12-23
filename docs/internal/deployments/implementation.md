@@ -1881,7 +1881,9 @@ only renderer/executor/validation authority for their feature.
   (`sdk/typescript`), a method or function per operation and a type per schema, held to the
   description by `TestTheCommittedSDKsAreCurrent` (`JD_UPDATE_SDK=1` rewrites them).
 - Additional automation provider hooks verify each provider's exact raw-body signature before parsing and then fence
-  event, repository, ref and delivery identity. The delivery row is reserved before preview or queue side
+  event, repository, ref and delivery identity. Generic and provider hooks verify the request before
+  revealing whether the hook is enabled. An invalid signature leaves an audit entry without reserving
+  a delivery ID or changing the trigger status. The delivery row is reserved before preview or queue side
   effects, while legacy HMAC and scoped generic hooks retain their existing contracts. Environment branch/
   path policy applies to polling and provider/generic hooks; manual and rollback runs are not path-filtered.
   `POST …/watch-paths/simulate` (`system.admin`, session or deploy key; `{changedPaths, include,

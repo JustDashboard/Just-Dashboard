@@ -420,7 +420,7 @@ func TestAuthLogsNeedAnAdministrator(t *testing.T) {
 	gated := []string{
 		authLog, filepath.Join(root, "auth.log.1"), filepath.Join(root, "innocent.log"), filepath.Join(root, "rotated.log"),
 		"journal:ssh.service", "journal:sshd.service", "journal:sshd@0-10.0.0.1:22-203.0.113.7:4040.service",
-		"journal-id:sshd", "journal-id:CRON,sshd-session", "journal-id:sudo", "journal-id:systemd-logind",
+		"journal-id:sshd", "journal-id:CRON,sshd-session", "journal-id:sudo", "journal-id:systemd-logind", "journal:systemd-logind.service", "journal:ssh.socket", "journal:sshd.socket",
 	}
 	for _, source := range gated {
 		for _, route := range []string{"search", "stream", "download", "retention", "source"} {

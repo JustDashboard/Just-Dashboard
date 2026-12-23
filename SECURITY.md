@@ -117,7 +117,9 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   everyone else, because the top of a mount may belong to another account that could otherwise swap
   the folder for one of its own and choose where root moves a restored file.
 - The assistant, when you set one up, sends your question and what it reads to the model you chose, with
-  every secret value masked first: the model's provider never sees one. An image you paste into its chat is
+  the master key, saved provider and connection credentials, deployment secrets and recognisable
+  credential patterns masked in tool results. Treat other sensitive output as potentially visible to
+  the provider. An image you paste into its chat is
   the exception: it is sent as it is, because masking reads text, so a secret in a screenshot reaches the
   model, as the box says while one waits to be sent. It acts through the dashboard's own
   routes as you, with your whole role — whatever you could do in the dashboard, including what runs commands
@@ -333,7 +335,9 @@ someone you would not trust with the server:
   it has every account's password hash to guess at. The pages mask secrets; the Files page reads the
   files they are kept in. Give `readonly` only to someone you would let read the whole disk as root.
 
-An API key made with one of these roles reaches what the role reaches.
+An API key carries its role's permissions subject to session checks. For example, opening or
+attaching to a shell as another host account requires an administrator session. Assistant settings
+and changes to the dashboard's app domain require a local administrator session.
 
 This is how the dashboard is built, not something it overlooked, and it is the owner's decision to keep:
 it is one panel for the people who run one server. `JD_FILE_ROOTS` narrows the Files page, for every

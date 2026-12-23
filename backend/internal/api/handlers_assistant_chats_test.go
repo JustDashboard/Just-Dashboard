@@ -638,3 +638,52 @@ func TestTakingAChatOverWithNothingToSayCarriesItOn(t *testing.T) {
 		t.Fatalf("a press with nothing in it and no take-over = %d", bad.Code)
 	}
 }
+
+func TestAssistantMasksServerCredentialsWithoutADeployment(t *testing.T) {
+	s := testServer(t)
+	s.Cfg.MasterKeyHex = strings.Repeat("ab12", 16)
+	seal := func(plain string) string {
+		t.Helper()
+		sealed, err := s.Sealer.Seal(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sealed
+	}
+	insert := func(statement, plain string) {
+		t.Helper()
+		if _, err := s.Store.DB.Exec(statement, seal(plain)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("INSERT INTO db_connections(name,driver,dsn_enc,created_at) VALUES('test','postgres',?,1)", "postgres://me:secret-for-test@localhost/mydb")
+	insert("INSERT INTO backup_jobs(name,sources,target_kind,secrets_enc,created_at) VALUES('test','[]','s3',?,1)", `{"secretAccessKey":"backup-test-value"}`)
+	insert("INSERT INTO proxy_cloudflare_tunnel(id,mode,tunnel_id,token_enc,created_at,updated_at) VALUES(1,'token','test',?,1,1)", "tunnel-test-value")
+	insert(`INSERT INTO remote_desktop_computers(id,name,os,host,protocol,port,password_enc,created_at,updated_at)
+		VALUES('1','test','linux','localhost','rdp',3389,?,1,1)`, "desktop-test-value")
+	if err := s.Store.SetSetting(t.Context(), assistantRingKey, seal(`{"profiles":[{"key":"provider-test-value"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	masker, err := new(agentSecrets).get(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := agentMaskShapes("VALUE=" + strings.Repeat("ab34", 16)); got != "VALUE="+deploy.DiagnosisMasked {
+		t.Error("masking must preserve the assignment name")
+	}
+	for _, text := range []string{
+		s.Cfg.MasterKeyHex, "secret-for-test", "backup-test-value", "tunnel-test-value",
+		"desktop-test-value", "provider-test-value", "JD_MASTER_KEY=something",
+		"SIGNING_KEY=something", "ENCRYPTION_KEY=something",
+	} {
+		if got := agentMaskText(text, masker); !strings.Contains(got, deploy.DiagnosisMasked) {
+			t.Error("missing credential mask")
+		}
+	}
+	if _, err := s.Store.DB.Exec("UPDATE backup_jobs SET secrets_enc='unreadable'"); err != nil {
+		t.Fatal(err)
+	}
+	if partial, err := new(agentSecrets).get(t.Context(), s); err == nil || partial != nil {
+		t.Fatal("an unreadable credential left a partial mask")
+	}
+}

@@ -321,7 +321,7 @@ func authLogFiles(paths ...string) bool {
 // per-connection instances a socket-activated sshd runs as.
 func authJournalUnit(unit string) bool {
 	name := strings.TrimSuffix(unit, ".service")
-	return name == "ssh" || name == "sshd" || strings.HasPrefix(name, "ssh@") || strings.HasPrefix(name, "sshd@")
+	return name == "systemd-logind" || name == "ssh.socket" || name == "sshd.socket" || name == "ssh" || name == "sshd" || strings.HasPrefix(name, "ssh@") || strings.HasPrefix(name, "sshd@")
 }
 
 // authLogFile judges the file and anything it resolves to, and the rotated
