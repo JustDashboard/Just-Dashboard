@@ -175,10 +175,11 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - Connecting to a Just Hub is optional and outbound only, to one machine on the server's own tailnet,
   reached only over the tailnet. It has its own key, pinned hub key, counter and audit name, separate
   from the just-dashboard.com link, and a hub's command runs only under the same checks and the scope
-  you chose. Besides the report just-dashboard.com gets, the hub is told how many package updates are
-  waiting and whether a reboot is, and how many sign-ins succeeded and failed in the last day (counts,
-  never who or from where); from `operate` up, also certificate names with their days left and each
-  deployment's fixable image-scan findings. The hub's key is pinned when you approve and nothing the hub sends later can change it; the
+  you chose. The hub also receives pending package counts, reboot status and counts of successful and
+  failed sign-ins over the last day. These counts contain no names or addresses. At any scope, the
+  heartbeat separately lists opt-in Hub sign-in grants with the Dashboard user ID, username and chosen
+  Hub user. From `operate` up it also reports certificate names with their days left and each deployment's
+  fixable image-scan findings. The hub's key is pinned when you approve and nothing the hub sends later can change it. The
   hub's tailnet machine is pinned too, so if another machine takes the hub's name the server sends it
   nothing and the connection goes quiet until you reconnect. What the hub sends to show (notices, server
   names, its messages) is shown as the hub's, never as the dashboard's own prompt. The one-time token the
@@ -190,9 +191,10 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   that backups restore, check public sites, receive deployment logs, or copy, move and deploy apps. Each has its own
   switch on **Dashboard settings → Hub**, off until an administrator turns it on in a dashboard session (never an
   API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
-  do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
-  accounts people sign in to, never the dashboard's own, writes a key with no options, and refuses to take
-  off a key that is an account's last way in over SSH. Turning one off stops the
+  do with it. The SSH-keys switch amounts to giving the hub a shell. With that switch on at `maintain`,
+  the heartbeat can include Linux usernames and public key fingerprints. SSH key management reaches
+  only `root` and accounts people sign in to, never the dashboard's own. It writes a key with no options
+  and refuses to remove an account's last way in over SSH. Turning a switch off stops the
   next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
   for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
   for any of it. The dashboard leaves credentials out of command results and heartbeat reports.

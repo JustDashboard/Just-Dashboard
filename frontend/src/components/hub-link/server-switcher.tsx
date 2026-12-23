@@ -57,7 +57,11 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
   const name = useHostName()
   const servers = orderFleet(hub.fleet)
   const hubUrl = openable(hub.url)
-  const trouble = hub.idle ? "Link idle" : "Hub unreachable"
+  const trouble = hub.idle
+    ? "Link idle"
+    : hub.reachable === undefined
+      ? "Not updating"
+      : "Hub unreachable"
   // A link whose first report is still due is not in trouble: nothing has failed yet.
   const troubled = !hub.reachable && !hub.due
 
@@ -127,7 +131,9 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
         </div>
         {servers.length === 0 && (
           <p className="px-2 py-1.5 text-hint text-muted-foreground">
-            The hub lists its servers after the first report.
+            {hub.reachable === undefined
+              ? "Could not refresh the server list."
+              : "The hub lists its servers after the first report."}
           </p>
         )}
         {servers.map((server) => {

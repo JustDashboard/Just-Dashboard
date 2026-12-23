@@ -478,7 +478,9 @@ test.describe("DNS", () => {
 
     await page.getByRole("tab", { name: "Services" }).click()
     await expect(page.getByText("AdGuard Home")).toBeVisible()
-    await expect(page.getByRole("button", { name: /Connect|Inspect|Refresh/ })).toHaveCount(0)
+    await expect(
+      page.getByRole("main").getByRole("button", { name: /Connect|Inspect|Refresh/ }),
+    ).toHaveCount(0)
     await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
 
     await page.getByRole("button", { name: "DNS actions" }).click()

@@ -221,6 +221,24 @@ describe("whether the shell is hub-aware", () => {
     expect(hub?.fleet).toHaveLength(2)
   })
 
+  test("a failed Dashboard read keeps the fleet without asserting reachability", () => {
+    const stale = shellHub(session, linked, true)
+    expect(stale.fleet).toEqual(linked.fleet)
+    expect(stale.reachable).toBeUndefined()
+    expect(serverEntries(stale).map((entry) => entry.reading.label)).toEqual([
+      "Unknown",
+      "Unknown",
+      "Not updating",
+    ])
+    expect(shellHub(session, undefined, true).reachable).toBeUndefined()
+    expect(shellHub(session, { ...linked, idle: true }, true)).toMatchObject({
+      idle: true,
+      url: "",
+      reachable: false,
+    })
+    expect(serverEntries(shellHub(session, linked)).at(-1).reading.label).toBe("Reachable")
+  })
+
   test("a link that went away since the page loaded takes the hub away", () => {
     expect(shellHub(session, { enabled: true, state: "unlinked" })).toBeUndefined()
     expect(shellHub(session, { enabled: false, state: "linked" })).toBeUndefined()
