@@ -113,7 +113,7 @@ func TestFirstIPv4SkipsUnusableAddresses(t *testing.T) {
 	if got := firstIPv4([]string{"100.110.34.31", "192.168.1.1"}); got != "" {
 		t.Fatalf("firstIPv4 = %q, want no public hostname for a private-only host", got)
 	}
-	if got := firstIPv4([]string{"2001:db8::1", "203.0.113.7"}); got != "203.0.113.7" {
+	if got := firstIPv4([]string{"2606:4700::1111", "203.0.113.7", "8.8.8.8"}); got != "8.8.8.8" {
 		t.Fatalf("firstIPv4 = %q, want the IPv4 address", got)
 	}
 	if got := firstIPv4([]string{"not-an-address", "2001:db8::1"}); got != "" {

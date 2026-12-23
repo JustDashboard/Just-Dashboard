@@ -334,8 +334,8 @@ only renderer/executor/validation authority for their feature.
   and a lookup the request ran out of time for is no answer, so absent is not false. It stays with
   administrators because resolving a name the caller chose is traffic the caller directs, which the
   proxy page's own check already keeps at `system.admin`.
-  Address selection excludes private, loopback, link-local and CGNAT (`100.64.0.0/10`) addresses,
-  including Tailscale addresses. Go's `IsGlobalUnicast` and `IsPrivate` alone do not exclude CGNAT.
+  Address selection uses the shared public-address check. It excludes private, loopback, link-local,
+  CGNAT (including Tailscale), documentation and other special-use ranges.
   A host without a public interface address gets no generated fallback; hosts behind provider NAT
   need an operator-supplied domain pointing to the provider's public address.
 - `provision_certificate` for [app domain](../backend/app-domains.md#deployments) names: a name under the
