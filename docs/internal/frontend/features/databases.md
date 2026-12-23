@@ -47,14 +47,19 @@ by ID. A return visit can reuse the last fleet reading for up to five minutes wh
 (*Problems first*, *Name*, *Largest*, *Most active*, *Oldest backup*), Group (*Where it runs*,
 *Engine*, *Environment* when labelled, or *None*) and engine filter chips when the fleet has
 enough databases or repeated engines to warrant them (the table it could be laid across as, and
-its picture of what the databases feed, went in 0.8.6). Each card's `⋯` menu opens its work pages,
-copies the connection URL (or file path) directly, or opens the Connect dialog
-(`fleet/connect-dialog.tsx`) alongside server power and database actions. Cards share the
+its picture of what the databases feed, went in 0.8.6). The card menu offers work pages for
+answering databases and **Connect…** for saved connections that can be opened. The dialog
+(`fleet/connect-dialog.tsx`) starts masked. Only administrators can request a password.
+**Copy connection URL** reads the audited host string and applies `engine.url` just as Connect
+does, including conversion from MySQL driver syntax. A browser without clipboard support skips
+the secret read. SQLite offers its file path directly to every reader. Cards share the
 backup-job poll with the protection block so a database with a manual dump and no scheduled job
 says *last dump … · no schedule* in amber rather than contradicting the banner above. When no
 database is connected yet but discovery found servers on this machine, the empty state leads with
-connecting the ready ones; *Scan again* and *Connect N ready* live in *Found on this server*,
-which folds to three rows per shelf when the fleet above is populated. The map (`/databases/map`) is the server map's canvas with one diagram for each database
+connecting the ready ones. *Scan again* and *Connect N ready* live in *Found on this server*,
+which folds to three rows per shelf when the fleet above is populated.
+
+The map (`/databases/map`) is the server map's canvas with one diagram for each database
 — what reads it, the database, the container it runs in, the volume that keeps it and the backups
 that take it — its rail by engine, its arrangement kept per account under its own name,
 `?database=<id>` opening on one ([server map](../../server-map.md#the-databases-map);

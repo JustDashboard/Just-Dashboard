@@ -388,10 +388,18 @@ export function useFleetControl({
       await copyText(entry.database, `Path copied for ${entry.name}`)
       return
     }
+    // Avoid an audited secret read if the browser cannot accept a pending write.
+    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+      notify.error("Clipboard unavailable", undefined, {
+        description: "Open Connect to select the connection URL by hand.",
+      })
+      return
+    }
     try {
+      // MySQL may answer in Go driver syntax. Match the URL shown by Connect.
       await copyPending(
-        get<{ url: string }>(`/databases/${entry.id}/url`, { target: "host" }).then(
-          ({ url }) => url,
+        get<{ url: string }>(`/databases/${entry.id}/url`, { target: "host" }).then(({ url }) =>
+          engine.url(url),
         ),
       )
       notify.success("Connection URL copied", { description: entry.name })

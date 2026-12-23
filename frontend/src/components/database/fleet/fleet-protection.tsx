@@ -97,26 +97,17 @@ export function FleetProtection({
   entries,
   dumps,
   admin,
-  jobs: externalJobs,
+  jobs,
   onScheduled,
 }: {
   entries: DbFleetEntry[]
   dumps: (entry: DbFleetEntry) => boolean
   admin: boolean
-  /** Shared backup jobs poll when the parent also reads which databases are scheduled. */
-  jobs?: { data?: BackupJob[]; error?: Error; refresh: () => void }
+  /** One poll supplies the banner and the cards. */
+  jobs: { data?: BackupJob[]; error?: Error; refresh: () => void }
   /** A first run has started: the fleet's own reading of each dump is behind. */
   onScheduled: () => void
 }) {
-  const localJobs = usePoll(
-    (signal) => get<BackupJob[]>("/backups/", undefined, signal),
-    60_000,
-    [],
-    {
-      enabled: !externalJobs,
-    },
-  )
-  const jobs = externalJobs ?? localJobs
   const alerts = usePoll((signal) => get<DbAlerts>("/databases/alerts", undefined, signal), 60_000)
   const channels = usePoll(
     (signal) => get<NotificationChannel[]>("/deploy/notifications", undefined, signal),
@@ -383,10 +374,6 @@ function CheckLine({
 }
 
 /**
- * The press that answers a line, in words that say what it does. The noun
- * gives way on a phone, where the line's words already name it.
- */
-/**
  * The protection block's exact two-line footprint while the fleet is still
  * being read, so the sections below never jump when the first answer lands.
  */
@@ -406,6 +393,10 @@ export function FleetProtectionLoading() {
   )
 }
 
+/**
+ * The press that answers a line, in words that say what it does. The noun
+ * gives way on a phone, where the line's words already name it.
+ */
 function Press({ onClick, verb, rest }: { onClick: () => void; verb: string; rest: string }) {
   return (
     <Button size="xs" variant="outline" className="text-foreground" onClick={onClick}>

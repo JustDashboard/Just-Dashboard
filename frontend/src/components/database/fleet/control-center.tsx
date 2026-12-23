@@ -164,12 +164,10 @@ export function ControlCenter() {
   }, [fleetReady])
   // A first scheduled run has started: the dumps the cards read are behind it.
   const refreshSummary = data.summary.refresh
-  const refreshJobs = jobs.refresh
   const refreshDumps = useCallback(() => {
     refreshSummary()
-    refreshJobs()
     refreshFleet()
-  }, [refreshSummary, refreshJobs, refreshFleet])
+  }, [refreshSummary, refreshFleet])
 
   const engines = useMemo(() => {
     const seen = new Map<string, { engine: Engine; count: number }>()

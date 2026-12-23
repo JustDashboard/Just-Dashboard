@@ -22,9 +22,9 @@ the object pickers in its workbenches still serve different tasks and stay in pl
   dump and no schedule says *last dump … · no schedule* in amber instead of a calm grey *backed up*
   that contradicted the banner. The protection block's *Schedule backups* and *Turn on alerts*
   buttons right-align in a single column.
-- **Connect from the list**: every non-broken card's `⋯` menu leads with its work pages, *Copy
-  connection URL* (or *Copy file path* for SQLite) and *Connect…* (`fleet/connect-dialog.tsx`,
-  reusing the masked-first `ConnectionString` hub).
+- The card menu offers work pages when the database answers. *Connect…* opens
+  `fleet/connect-dialog.tsx` with the password hidden. An administrator can use *Copy
+  connection URL* directly. SQLite offers *Copy file path* to every reader.
 - **Holds still while loading (D11)**: while `!fleet.data`, the page renders the two-line
   `FleetProtectionLoading` block, a disabled search bar and full-height saved connection cards so
   the sections below do not jump when the first fleet read lands. On initial error, the retryable
@@ -71,7 +71,7 @@ one press is *Apply mitigation* (`foundAction`'s `kernel-mitigation`), asked fir
 Connect is what the row offers. The database's home says the mitigation is on, and why, as a
 *Kernel* row under *Runs as*. The page opens on its identity line: a database's glyph,
 *Databases*, and the verdict beside it — how many do not answer, else how many are stopped (*1 of 9
-not answering*, *2 of 9 stopped*), else *All 9 answering* — then what they store, the sessions open
+offline*, *2 of 9 stopped*), else *All 9 online* — then what they store, the sessions open
 and what uses them (*used by 3 apps*, or *clients* once a machine reads them; a link to the map),
 with *Add a database* and a `⋯` menu of words at its end. Until 24 Nov 2026 it was the server's
 name on a stack of the engines' logos, with how many were dumped in the last day and how many never
@@ -90,7 +90,7 @@ channels told, "Alerts have nowhere to go" (a way to Notification channels) when
 what is firing before anything else, as the database and the kind ("blog: disk filling up"), a way
 to its Alerts page. Each line is a dot in its tone, the subject, the reading in words and the names
 it is about, with no glyph. When a line is not the answer a server wants, the press that answers
-it follows the words straight away, for an administrator, saying what it does (24 Nov 2026: they
+it sits at the right for an administrator, saying what it does (24 Nov 2026: they
 were *Schedule* and *Turn on* at the far end of a `ReadingLine` under a tinted archive and bell,
 and the operator asked for them "incorporated better and more clear"): *Schedule backups* puts the
 databases no job dumps into the database-only scheduled job
@@ -150,13 +150,12 @@ grids) still line up.
 The Databases section omits the top metric-card sections on every page. The control center starts
 with the databases as an identity line laid out as a project's header (0.8.7; its tile and title
 changed on 24 Nov 2026): a database's glyph, *Databases* with the verdict after it, the figures as
-facts with no dot between them, *Add a database* as the one command and a `⋯` menu of words
-holding the rest (Metrics export, MCP server, Scan this server again, which were three grey
-controls beside the command). The line is
+facts with separators, *Add a database* as the one command and a `⋯` menu for Metrics export
+and MCP server. *Scan again* is beside the discoveries it refreshes. The line is
 drawn while the fleet is being read, when the read failed and with no database connected, so it is
 in place from the first paint; an empty server keeps it and leaves the command to its empty state.
 Then one framed block of two lines that say what protects the databases — backed up on a
-schedule, watched by an alert — each with the press that answers it straight after its words (the
+schedule, watched by an alert — with both actions aligned at the right (the
 band of storage, sessions and backups stood there until 0.9.1), then the saved databases as cards with search, engine chips and how they are
 shelved. The attention findings it opened on were removed in 0.7.1; each fix they carried is a
 verb on the database's card. The former metric-card `?show=` filters no longer narrow the inventory.

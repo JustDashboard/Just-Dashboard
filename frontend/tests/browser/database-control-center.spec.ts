@@ -542,6 +542,50 @@ test.describe("the control center", () => {
     await page.keyboard.press("Escape")
   })
 
+  test("the card copies the same MySQL URL as Connect and reads it only on request", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    const server = await mockFleet(page)
+    const call = "GET /databases/2/url"
+    const expected = "mysql://app:p%40ss%3Aw@127.0.0.1:3306/blog_main"
+    server.answer(call, ({ url }) => {
+      expect(url.searchParams.get("target")).toBe("host")
+      return { body: { url: "app:p@ss:w@tcp(127.0.0.1:3306)/blog_main" } }
+    })
+    await page.goto("/databases")
+    const actions = card(page, "blog").getByRole("button", { name: "Actions for blog" })
+    await actions.click()
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Connect to blog" })
+    const text = dialog.locator("[data-slot=connection-string]")
+    await expect(text).toContainText("••••••")
+    expect(server.asked).not.toContain(call)
+    await dialog.getByRole("button", { name: "Show the password" }).click()
+    await expect(text).toHaveText(expected)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await actions.click()
+    await page.getByRole("menuitem", { name: "Copy connection URL" }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected)
+    expect(server.asked.filter((request) => request === call)).toHaveLength(2)
+  })
+
+  test("copying a URL without clipboard access leaves the stored password alone", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", { value: undefined }),
+    )
+    const server = await mockFleet(page)
+    await page.goto("/databases")
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Copy connection URL" }).click()
+    await expect(page.getByText("Clipboard unavailable")).toBeVisible()
+    expect(server.asked).not.toContain("GET /databases/1/url")
+  })
+
   test("forgetting a connection a deployment is linked to says what to undo first", async ({
     page,
   }) => {
@@ -647,6 +691,11 @@ test.describe("the control center", () => {
     await expect(card(page, "notes")).toContainText(/4\s*tables/)
     await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Data", "Query", "Connect…", "Settings"])
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Connect to shop" })
+    await expect(dialog.locator("[data-slot=connection-string]")).toContainText("••••••")
+    await expect(dialog.getByRole("button", { name: /Show the password|Copy/ })).toHaveCount(0)
+    expect(server.asked).not.toContain("GET /databases/1/url")
     expect(server.asked).not.toContain("GET /databases/inventory")
   })
 
