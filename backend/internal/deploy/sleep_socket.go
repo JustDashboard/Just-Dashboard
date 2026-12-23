@@ -63,10 +63,10 @@ func wakeID(info os.FileInfo) wakeIdentity {
 	return wakeIdentity{Device: uint64(stat.Dev), Inode: stat.Ino}
 }
 
-// A previous dashboard left a single-link 0666 socket of its own behind.
+// Accept the previous public mode and the mode this proxy uses now.
 // Only a refused connection establishes that it is stale. A timeout or a
 // permission error can equally well be a live listener.
-func removeStaleWake(dir *os.File, previous *wakeIdentity) error {
+func removeStaleWake(dir *os.File, previous *wakeIdentity, mode os.FileMode) error {
 	address := wakeAddress(dir)
 	info, err := os.Lstat(address)
 	if errors.Is(err, os.ErrNotExist) {
@@ -76,7 +76,8 @@ func removeStaleWake(dir *os.File, previous *wakeIdentity) error {
 		return err
 	}
 	stat := info.Sys().(*syscall.Stat_t)
-	if previous != nil && wakeID(info) != *previous || info.Mode() != os.ModeSocket|0o666 || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
+	ownedMode := info.Mode() == os.ModeSocket|0o666 || info.Mode() == os.ModeSocket|mode
+	if previous != nil && wakeID(info) != *previous || !ownedMode || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
 		return errors.New("another file occupies the wake socket path")
 	}
 	conn, err := net.DialTimeout("unix", address, 250*time.Millisecond)
@@ -113,7 +114,7 @@ func cleanWake(path string, previous *wakeIdentity, legacy bool) {
 	if err != nil || legacy && owned.Mode().Perm() != 0o755 {
 		return
 	}
-	if removeStaleWake(dir, previous) != nil || !legacy {
+	if removeStaleWake(dir, previous, 0o660) != nil || !legacy {
 		return
 	}
 	name := filepath.Dir(path)
@@ -147,13 +148,13 @@ func (l *wakeListener) retire(path string) {
 	}
 }
 
-func listenWake(path string, previous *wakeIdentity) (*wakeListener, error) {
+func listenWakeFor(path string, previous *wakeIdentity, gid *int, mode os.FileMode) (*wakeListener, error) {
 	dir, err := openWakeDir(path, true)
 	if err != nil {
 		return nil, err
 	}
 	defer dir.Close()
-	if err := removeStaleWake(dir, previous); err != nil {
+	if err := removeStaleWake(dir, previous, mode); err != nil {
 		return nil, err
 	}
 	address := wakeAddress(dir)
@@ -177,8 +178,15 @@ func listenWake(path string, previous *wakeIdentity) (*wakeListener, error) {
 		listener.Close()
 		return nil, errors.New("the bound wake socket disappeared")
 	}
-	// Connecting takes write permission and nginx's workers are not root.
-	if err := os.Chmod(fmt.Sprintf("/proc/self/fd/%d", file.Fd()), 0o666); err != nil {
+	pinned := fmt.Sprintf("/proc/self/fd/%d", file.Fd())
+	if gid != nil {
+		if err := os.Chown(pinned, -1, *gid); err != nil {
+			_ = unlinkWake(dir, info)
+			listener.Close()
+			return nil, err
+		}
+	}
+	if err := os.Chmod(pinned, mode); err != nil {
 		_ = unlinkWake(dir, info)
 		listener.Close()
 		return nil, err

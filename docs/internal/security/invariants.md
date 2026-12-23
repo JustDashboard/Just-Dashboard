@@ -392,8 +392,9 @@ A change that weakens any of these has to say so explicitly.
    network address. Only a sleep-enabled live release or an open sleep stretch needs the socket.
    Host nginx reaches it under `JD_WAKE_SOCKET_DIR` (default `/run/just-dashboard`) and Docker Caddy
    in its own `/config` volume. Until nginx has loaded a path change, the previous socket also serves
-   wakes. Local accounts can connect to the socket. The dashboard checks the peer process name
-   (`SO_PEERCRED` and `/proc`) for nginx or Caddy before answering. What it does — start an application
+   wakes. The socket is owner-only for Caddy and group-writable for a known nginx worker group.
+   When the group is unknown other accounts can connect. The dashboard checks kernel credentials
+   (`SO_PEERCRED`) and the peer executable via `/proc/<pid>/exe` before answering. What it does — start an application
    asleep by design — is what any visitor's request to the domain does.
    A Cloudflare Tunnel's connector binds nothing at all: cloudflared runs as the managed container
    `just-dashboard-cloudflared` (never a process on the host) with no published port, dials out to

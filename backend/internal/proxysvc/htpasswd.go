@@ -345,32 +345,47 @@ var nginxUserRe = regexp.MustCompile(`(?m)^\s*user\s+([^;#]+);`)
 // Debian and Ubuntu, nginx on the RPM world and Alpine, http on Arch — tried
 // in turn so a config that leaves the directive commented out still works.
 func (s *Service) nginxWorkerGID() (int, bool) {
-	names := []string{}
-	if b, err := os.ReadFile(filepath.Join(s.nginxDir, "nginx.conf")); err == nil {
-		if m := nginxUserRe.FindSubmatch(b); m != nil {
-			fields := strings.Fields(string(m[1]))
-			if len(fields) > 1 {
-				// An explicit group wins: `user www-data adm;` means adm.
-				if g, err := user.LookupGroup(fields[1]); err == nil {
-					if gid, err := strconv.Atoi(g.Gid); err == nil {
-						return gid, true
-					}
-				}
-			}
-			if len(fields) > 0 {
-				names = append(names, fields[0])
-			}
-		}
+	if gid, ok := s.configuredNginxGID(); ok {
+		return gid, true
 	}
-	names = append(names, "www-data", "nginx", "http")
-	for _, name := range names {
-		u, err := user.Lookup(name)
-		if err != nil {
-			continue
-		}
-		if gid, err := strconv.Atoi(u.Gid); err == nil {
+	for _, name := range []string{"www-data", "nginx", "http"} {
+		if gid, ok := workerGroup(name); ok {
 			return gid, true
 		}
+	}
+	return 0, false
+}
+
+func workerGroup(name string) (int, bool) {
+	u, err := user.Lookup(name)
+	if err != nil {
+		return 0, false
+	}
+	gid, err := strconv.Atoi(u.Gid)
+	return gid, err == nil
+}
+
+// Guessing a distribution default is inappropriate for socket access.
+func (s *Service) configuredNginxGID() (int, bool) {
+	b, err := os.ReadFile(filepath.Join(s.nginxDir, "nginx.conf"))
+	if err != nil {
+		return 0, false
+	}
+	match := nginxUserRe.FindSubmatch(b)
+	if match == nil {
+		return 0, false
+	}
+	fields := strings.Fields(string(match[1]))
+	if len(fields) == 1 {
+		return workerGroup(fields[0])
+	}
+	if len(fields) == 2 {
+		g, err := user.LookupGroup(fields[1])
+		if err != nil {
+			return 0, false
+		}
+		gid, err := strconv.Atoi(g.Gid)
+		return gid, err == nil
 	}
 	return 0, false
 }

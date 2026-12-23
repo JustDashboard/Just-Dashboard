@@ -4,11 +4,12 @@
     scripts/pin-images.py            ask Docker Hub what each tag names today and write it down
     scripts/pin-images.py --check    fail unless every image below carries a digest (no network)
 
-The stack is built from five images and runs a sixth as it is:
+The stack and the managed deployment proxies use these images:
 
     backend/Dockerfile     golang, debian (twice)
     frontend/Dockerfile    oven/bun, node (twice)
-    docker-compose.yml     caddy, the only process that listens on the network
+    docker-compose.yml     caddy, the dashboard proxy
+    backend/internal/proxysvc/managed_image.go    the same Caddy for new managed proxies
 
 Each was named by a tag, which is a name the registry may point somewhere else
 at any time. So what an update built depended on what Docker Hub served that
@@ -28,7 +29,7 @@ is not on the machine is fetched, and one that is there is never asked about.
 
 Run it when a release is cut (scripts/release.sh names the step), then build
 both images before the release is merged: nothing else builds them first.
-`python3 scripts/test_pin_images.py` checks the rewriting and that the three
+`python3 scripts/test_pin_images.py` checks the rewriting and that the four
 files are pinned.
 """
 
@@ -38,13 +39,14 @@ import sys
 import urllib.request
 from pathlib import Path
 
-FILES = ["backend/Dockerfile", "frontend/Dockerfile", "docker-compose.yml"]
+FILES = ["backend/Dockerfile", "frontend/Dockerfile", "docker-compose.yml", "backend/internal/proxysvc/managed_image.go"]
 
 DIGEST = r"sha256:[0-9a-f]{64}"
 # name[:tag][@digest], as far as these files use them: no registry port.
 REFERENCE = re.compile(rf"^(?P<name>[a-z0-9][a-z0-9._/-]*)(?::(?P<tag>[A-Za-z0-9_][A-Za-z0-9_.-]*))?(?:@(?P<digest>{DIGEST}))?$")
 FROM = re.compile(r"^(?P<head>FROM\s+(?:--\S+\s+)*)(?P<reference>\S+)(?P<tail>(?:\s+AS\s+(?P<stage>\S+))?\s*)$", re.I)
 IMAGE = re.compile(r"^(?P<head>\s+image:\s+)(?P<reference>\S+)(?P<tail>\s*)$")
+MANAGED = re.compile(r'^(?P<head>const managedCaddyImage = ")(?P<reference>[^"]+)(?P<tail>")$')
 BUILD = re.compile(r"^\s+build:")
 SERVICE = re.compile(r"^  [A-Za-z0-9_.-]+:\s*$")
 
@@ -62,6 +64,11 @@ def lines_naming_images(name, text):
     """The lines of a file that name an image pulled from a registry, as (line number, match)."""
     lines = text.split("\n")
     found = []
+    if name.endswith("managed_image.go"):
+        found = [(i, match) for i, line in enumerate(lines) if (match := MANAGED.match(line))]
+        if len(found) != 1:
+            raise ValueError(f"{name} must define one managed Caddy image")
+        return lines, found
     if name.endswith("Dockerfile"):
         stages = set()
         for number, line in enumerate(lines):

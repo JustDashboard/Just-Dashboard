@@ -63,6 +63,14 @@ class PinnedImagesTest(unittest.TestCase):
         self.assertEqual([image.split(":")[0] for image in named["backend/Dockerfile"]], ["golang", "debian", "debian"])
         self.assertEqual([image.split(":")[0] for image in named["frontend/Dockerfile"]], ["oven/bun", "node", "node"])
 
+    def test_managed_caddy_follows_the_stack(self):
+        name = "backend/internal/proxysvc/managed_image.go"
+        text = (ROOT / name).read_text()
+        image = pin_images.lines_naming_images(name, text)[1][0][1]["reference"]
+        self.assertIn(f"image: {image}", (ROOT / "docker-compose.yml").read_text())
+        updated, _ = pin_images.pin(name, text, registry)
+        self.assertIn(f'caddy:2-alpine@{NEW}"', updated)
+
     def test_a_dockerfile_is_checked_at_its_registry_images_only(self):
         self.assertEqual(
             pin_images.unpinned("backend/Dockerfile", DOCKERFILE),

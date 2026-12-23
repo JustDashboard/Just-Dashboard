@@ -586,6 +586,8 @@ type WakeSocket struct {
 	Path string `json:"path"`
 	// Proxy is the program that dials it: "nginx" or "caddy".
 	Proxy string `json:"proxy"`
+	// WorkerGID is set only for an explicitly configured nginx worker account.
+	WorkerGID *int `json:"-"`
 	// HostPath differs from Path only for a previous runtime directory
 	// reached through the host root after its Compose mount changed.
 	HostPath string `json:"-"`
@@ -616,7 +618,11 @@ func (s *Service) WakeSockets(ctx context.Context) ([]WakeSocket, error) {
 		}
 		return []WakeSocket{{Path: filepath.Join(root, strings.TrimPrefix(dockerCaddyWakeSocket, "/config/")), Proxy: "caddy"}}, nil
 	}
-	return []WakeSocket{{Path: s.nginxWakeSocket(), Proxy: "nginx"}}, nil
+	socket := WakeSocket{Path: s.nginxWakeSocket(), Proxy: "nginx"}
+	if gid, ok := s.configuredNginxGID(); ok {
+		socket.WorkerGID = &gid
+	}
+	return []WakeSocket{socket}, nil
 }
 
 // WakeSocketReached says whether the proxy sees the socket the dashboard

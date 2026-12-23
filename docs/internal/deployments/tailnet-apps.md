@@ -76,7 +76,8 @@ gate**, and asks the dashboard about every request before forwarding it (`proxys
   `just-dashboard-env-<id>.conf`, marked `# Tailnet gate:`, and its request record is the same
   `/var/log/nginx/<route>.access.log` in the timed format, with `tl=<login>` after it on a gate.
 - **The dashboard's own loopback Caddy** everywhere else, `just-dashboard-tailnet`: `caddy:2-alpine` on
-  the host's network (label `com.just-dashboard.tailnet-gate=true`), its Caddyfile at
+  the host's network, pinned to the stack's digest with only NET_BIND_SERVICE and
+  no-new-privileges on new containers (label `com.just-dashboard.tailnet-gate=true`), its Caddyfile at
   `/etc/just-dashboard/tailnet/Caddyfile` importing `/config/just-dashboard/routes/*.caddy`, its admin
   API a unix socket inside its own volume, automatic HTTPS off, and tailscaled's `X-Forwarded-For`
   trusted from loopback so `{client_ip}` is the tailnet address. Each route is `http://:<port>` with

@@ -14,6 +14,28 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
 
+// Model a socket left by a release before group-scoped access.
+func listenWake(path string, previous *wakeIdentity) (*wakeListener, error) {
+	return listenWakeFor(path, previous, nil, 0o666)
+}
+
+func TestWakeSocketRestrictedModesSurviveRestart(t *testing.T) {
+	group := os.Getegid()
+	for _, mode := range []os.FileMode{0o600, 0o660} {
+		path := filepath.Join(t.TempDir(), "run", "wake.sock")
+		for range 2 {
+			listener, err := listenWakeFor(path, nil, &group, mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listener.Close()
+			if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
+				t.Fatalf("want %o, got %v %v", mode, info, err)
+			}
+		}
+	}
+}
+
 func requireNoWakeFile(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
