@@ -449,6 +449,15 @@ func (c *mcpCall) operation(op mcp.Operation, raw json.RawMessage) map[string]an
 		return c.fail("the route could not be called", nil)
 	}
 	c.detail["status"] = rec.status
+	// The JSON-RPC response has its own status and headers. Carry only the
+	// inner route's throttling advice through to the caller.
+	if rec.status == http.StatusTooManyRequests {
+		for _, name := range []string{"Retry-After", "RateLimit-Remaining"} {
+			if value := rec.Header().Get(name); value != "" {
+				c.w.Header().Set(name, value)
+			}
+		}
+	}
 	if rec.status >= http.StatusBadRequest {
 		var envelope struct {
 			Error *httpx.APIError `json:"error"`

@@ -460,7 +460,8 @@ func (c *mcpCall) runWrite(args mcp.Arguments) map[string]any {
 	if err := c.s.authoriseSQL(c.r, st.Risk); err != nil {
 		var apiErr *httpx.APIError
 		if errors.As(err, &apiErr) && apiErr.Code == "rate_limited" {
-			return c.refuse("rate_limited", "Too many destructive statements in a short time; wait a minute.")
+			httpx.SetRateLimitHeaders(c.w, err)
+			return c.refuse("rate_limited", "Too many destructive statements in a short time. Try again shortly.")
 		}
 		return c.refuse("role", fmt.Sprintf("This statement is destructive (%s), and the key owner's role does not run destructive statements.",
 			strings.Join(st.Risk.Reasons, "; ")))

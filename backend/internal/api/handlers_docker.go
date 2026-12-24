@@ -672,12 +672,13 @@ func (s *Server) containerLifecycle(action dockerx.LifecycleAction) httpx.Handle
 	return func(w http.ResponseWriter, r *http.Request) error {
 		id := httpx.URLParam(r, "id")
 		var timeout *int
-		if v := r.URL.Query().Get("timeout"); v != "" {
-			t, err := httpx.QueryInt(r, "timeout", 10, -1, math.MaxInt32)
-			if err != nil {
-				return err
-			}
-			timeout = &t
+		params := httpx.Query(r)
+		seconds := params.Int("timeout", 10, -1, math.MaxInt32)
+		if err := params.Err(); err != nil {
+			return err
+		}
+		if params.String("timeout") != "" {
+			timeout = &seconds
 		}
 		detail, err := s.runContainerAction(r.Context(), id, action, timeout)
 		if err != nil {

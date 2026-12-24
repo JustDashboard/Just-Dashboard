@@ -30,8 +30,9 @@ instead, and credentials that fail are counted per address (below).
   irreversible actions. A refusal is `429 rate_limited` in the envelope with `Retry-After` set to
   the bucket's real wait in whole seconds (rounded up, never 0) and `RateLimit-Remaining: 0`; an
   admitted request carries `RateLimit-Remaining`. Content-dependent destructive actions use
-  `Limiter.SpendPrincipal` so they share the routed budget. MCP returns the same wait headers with
-  its protocol error. Limiters sweep idle buckets on access at most once a minute. The clients wait a short
+  `Limiter.SpendPrincipal` so they share the routed budget. MCP preserves the wait headers on refused SQL writes,
+  rollbacks and generated tools, even when the JSON-RPC response uses HTTP 200. Limiters sweep idle
+  buckets on access at most once a minute. The clients wait a short
   `Retry-After` out and ask again, because the refusal came before anything ran: `jd` and both
   SDKs twice at most for a wait of ten seconds or less, the page (`fetchResponse`) once, for a
   read, for five seconds or less.

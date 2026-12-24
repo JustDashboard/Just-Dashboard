@@ -227,3 +227,12 @@ func TestIntegerQueriesRefuseMalformedOrRepeatedValues(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerLifecycleChecksRepeatedTimeoutBeforeActing(t *testing.T) {
+	s := testServer(t)
+	admin := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	rec := admin.do(http.MethodPost, "/api/v1/docker/containers/missing/stop?timeout=&timeout=1", "", nil)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"field":"timeout"`) {
+		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+}
