@@ -32,7 +32,7 @@ Use a trusted checkout. This check cannot protect you from a compromised install
 Host verification needs Git with SSH signature support and `ssh-keygen`. On minimal hosts, install
 the OpenSSH client before setup. If it is absent, setup builds locally and terminal updates that
 require a signature stop before changing the checkout.
-If the main branch is ahead of the release, clone with `--branch v0.10.0` in place of `--branch main`
+If the main branch is ahead of the release, clone with `--branch v0.10.2` in place of `--branch main`
 to select that signed version, or substitute a later published release.
 
 If the registry is unavailable or the build inputs have changed, setup compiles the images locally.

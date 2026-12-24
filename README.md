@@ -7,7 +7,7 @@
 Deploy apps, run Docker, manage databases, shape the network, open a real shell and keep it all
 backed up, behind one login that lives on your private network.
 
-**Version 0.10.0** · Free and self-hosted · AGPL-3.0
+**Version 0.10.2** · Free and self-hosted · AGPL-3.0
 
 [![Install](https://img.shields.io/badge/Install-CAE9FF?style=for-the-badge&logoColor=141414)](#install)
 [![Features](https://img.shields.io/badge/Features-1f2328?style=for-the-badge)](FEATURES.md)
@@ -69,17 +69,16 @@ second has not.
 
 ### Tested and working
 
-On 18 December 2026, we tested Essentials on a fresh x86_64 machine for each of the 24 releases
-below. The [distribution test](scripts/verify-distros/run.sh) ran `sudo ./install.sh` with SSH-tunnel
-access and local builds, signed in, ran a command in the web terminal and called all 340 read-only
+On 24 and 25 December 2026, we tested Essentials at
+[`6f41717e1`](https://github.com/JustDashboard/Just-Dashboard/commit/6f41717e1fa023a117a61de0a41990e16f8b8db3)
+on a fresh x86_64 machine for each of the 24 releases below. The
+[distribution test](scripts/verify-distros/run.sh) ran `sudo ./install.sh` with SSH-tunnel
+access and local builds, signed in, ran a command in the web terminal and called all 341 read-only
 API routes that take no ID. It repeated the checks after a restart. All 24 passed. Alpine and Devuan
 stopped before setup because they lack systemd.
 
-The run used [`b7922c28a`](https://github.com/JustDashboard/Just-Dashboard/commit/b7922c28a0080188502f32923d7f67b019db5fd6)
-for 16 results and [`7e7a8cc38`](https://github.com/JustDashboard/Just-Dashboard/commit/7e7a8cc38945c735cec8ec09f0a8000a5bb47235)
-for the other eight and a repeat on Linux Mint. The second revision opened the terminal before
-the API requests to stay within the request limit. Two package requests timed out on the first
-Mint install and succeeded after restart and on the repeat install.
+Bun rejected the first TypeScript download on openSUSE Leap 16.0 because it failed the integrity
+check. A fresh install passed with the same lockfile.
 
 | Distribution | Releases |
 | --- | --- |
@@ -102,7 +101,10 @@ Mint install and succeeded after restart and on the repeat install.
 - **Optional network tools.** On Fedora, CentOS Stream, Rocky Linux, AlmaLinux and Oracle Linux,
   traffic shaping reported that `tc` was missing on both releases tested. Choose Full or include
   Network in Custom to have setup try to install it. On an existing server, look for `iproute-tc`
-  in Packages. The failed sign-in history under Security → Logins was available on all 24 releases.
+  in Packages.
+- **Login history.** On Fedora 45, setup warned that it could not install `last` because the
+  repositories lacked `wtmpdb`. The failed sign-in history under Security → Logins was available
+  on all 24 releases.
 - **Scope.** The run used each release’s image with its own systemd and Docker, a local Docker Hub
   cache and a shared Linux 6.8 kernel. It covered the distributions’ packages, init systems and tools.
   It did not test their individual kernels, Tailscale access, deploying an app or creating a database.
