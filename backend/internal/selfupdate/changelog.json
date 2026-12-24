@@ -1,6 +1,65 @@
 {
-  "latest": "0.10.0",
+  "latest": "0.10.2",
   "releases": [
+    {
+      "version": "0.10.2",
+      "date": "2026-12-24",
+      "title": "Faster pages, Docker tools and tighter access controls",
+      "summary": "Pin the pages you use most, trace a published port and review Compose changes beside the editor. This release also fixes backups of folders containing sockets and tightens checks on sessions, proxies and API requests.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "added",
+          "text": "Pin frequently used pages in the sidebar",
+          "detail": "This browser remembers the pages you pin for your account. A compact view picker keeps more room for Files, Terminal, Git and databases on smaller screens."
+        },
+        {
+          "kind": "changed",
+          "text": "See useful readings sooner",
+          "detail": "Pages can show the first results while slower checks finish. Docker and database views keep the last readings visible when a refresh fails."
+        },
+        {
+          "kind": "added",
+          "text": "Trace published Docker ports and review Compose changes in place",
+          "detail": "Administrators can follow a port through Docker, the firewall and the proxy without sending traffic. In a stack, compare a draft with the saved file and open the deployment preview or history below the editor."
+        },
+        {
+          "kind": "changed",
+          "text": "Review Docker configuration without losing an edit",
+          "detail": "Inspect containers, networks, images and volumes alongside their settings. Credentials start masked. Resume an unfinished container edit after checking another tab."
+        },
+        {
+          "kind": "fixed",
+          "text": "Keep backups running when a source contains Unix sockets",
+          "detail": "The archive skips socket files and identifies the path when a file cannot be archived. Run history and log output now share one page scroll."
+        },
+        {
+          "kind": "fixed",
+          "text": "Avoid false configuration warnings during a dashboard rebuild",
+          "detail": "The dashboard ignores temporary helper containers when it checks the installation and uses the defaults when the settings file is absent."
+        },
+        {
+          "kind": "security",
+          "text": "Tighten session checks and protect saved credentials",
+          "detail": "Opening or attaching to a shell as another host account requires an administrator session. Use a local administrator session to change assistant settings or the dashboard’s app domain. The assistant also masks saved server credentials in tool results when there are no deployments."
+        },
+        {
+          "kind": "security",
+          "text": "Check trusted proxy addresses and reject ambiguous requests",
+          "detail": "If you use a custom trusted proxy, send a valid final address in X-Forwarded-For or use X-Real-IP when that header is absent. Forwarded alone is refused. The bundled Caddy configuration already supplies the address."
+        },
+        {
+          "kind": "security",
+          "text": "Check which process wakes a sleeping app",
+          "detail": "The dashboard checks the proxy’s executable and credentials on each connection. The wake socket follows changes to the nginx worker group. Newly provisioned Caddy proxies use a pinned image."
+        },
+        {
+          "kind": "changed",
+          "text": "Use the final dashboard address with the CLI",
+          "detail": "The CLI refuses redirects. The Go SDK returns an error for non-JSON responses larger than 64 MiB, including CSV exports. The TypeScript SDK honours cancellation while waiting to retry."
+        }
+      ]
+    },
     {
       "version": "0.10.0",
       "date": "2026-12-18",
