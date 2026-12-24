@@ -84,7 +84,10 @@ for (const admin of [false, true]) {
     if (admin) await expect(readOnly).toHaveCount(0)
     else await expect(readOnly).toHaveText("Read-only")
     await choosePageView(page, "Compose", true)
-    await expect(panel.getByText(stack.configPath, { exact: true })).toBeVisible()
+    const compose = panel.locator("[data-slot=stack-compose]")
+    await expect(compose.getByTitle(stack.configPath, { exact: true })).toHaveText("compose.yaml")
+    // Wait for the file read before checking that a reader has no write controls.
+    await expect(compose.getByText("Saved", { exact: true })).toBeVisible()
     await expect(panel.getByRole("button", { name: "Validate", exact: true })).toHaveCount(
       admin ? 1 : 0,
     )

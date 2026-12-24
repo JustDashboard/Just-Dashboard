@@ -49,9 +49,7 @@ type Config = { path: string; content: string; revision?: string }
  * The compose file as the Compose tab works on it: the file on disk, the
  * draft over it, whether compose takes it, and saving it.
  *
- * Kept by the tab rather than its File view, so a look at Preview or History
- * mid-edit comes back to the same cursor and the same answer, and so the tab's
- * strip can carry the view's verbs.
+ * The file heading, preview and history all need the same draft and validation result.
  */
 export function useComposeFile({
   stack,
@@ -80,7 +78,7 @@ export function useComposeFile({
   const [pending, setPending] = useState<"check" | "save" | "refresh">()
   const working = pending !== undefined
   const [saved, setSaved] = useState(false)
-  // A strip action can need the editor even while a phone shows the outline.
+  // A heading action can need the editor even while a phone shows the outline.
   const [shown, setShown] = useState<Stop>("file")
   // A version handed over from History opens on its differences.
   const [review, setReview] = useState(() => Boolean(draft?.from))
@@ -285,7 +283,7 @@ type Stop = "file" | "outline"
 const SIDE = { base: 240, min: 180, max: 420 }
 
 /**
- * The File view: the editor takes the window, with the outline of the file's
+ * The editor shares its frame with the outline of the file's
  * sections as a side column the reader can widen, and a status line that says
  * where the cursor is in the stack's terms ("services · api"), not only in
  * lines. What is said about the file — a draft from History, a file changed
@@ -436,7 +434,7 @@ export function ComposeFileView({
 /**
  * The one line said about the file, worst first: changed on disk under the
  * draft, compose refusing it, a version from History not yet saved, a save
- * that nothing runs yet. One height, under the strip, never a box.
+ * that nothing runs yet. One height, under the heading, never a box.
  */
 function FileLine({
   file,
@@ -515,7 +513,7 @@ function FileLine({
       </div>
     )
   }
-  // The strip's status says this beside the outline; on a phone it has no room
+  // The heading's status says this beside the outline; on a phone it has no room
   // for it, so Validate's answer is this line there, and read out everywhere.
   if (validation?.valid && !file.saved) {
     return (

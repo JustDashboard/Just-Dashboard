@@ -114,7 +114,7 @@ export type StackPreviewState = ReturnType<typeof useStackPreview>
  * The bar of coloured segments that drew the same list a second time is gone:
  * the sentence says the counts, and the rows say which.
  *
- * Deploy and a fresh read are the tab strip's.
+ * Deploy and Check again sit on the section heading.
  */
 export function StackPreviewView({
   preview,
@@ -139,7 +139,7 @@ export function StackPreviewView({
   const { data, error, loading, refresh } = preview
   if (error && !data)
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto px-(--focus-inset) py-6">
+      <div className="py-6">
         <ErrorState what="the deploy preview" error={error} onRetry={refresh} />
       </div>
     )
@@ -152,13 +152,12 @@ export function StackPreviewView({
   const reading = (name: string) => readings.find((r) => r.key === name)
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto" data-slot="stack-preview">
+    <div data-slot="stack-preview">
       <Stale form="strip" subject="the deploy preview" error={error} onRetry={refresh} />
-      <div className="flex w-full min-w-0 flex-col gap-6 px-(--focus-inset) py-5">
+      <div className="flex w-full min-w-0 flex-col gap-6">
         <Headline preview={data} loading={loading && !data} unsaved={unsaved} />
 
-        {/* A framed panel bleeds past the phone's gutters. The embedded
-            scroller ends there, so only the desktop table gets an edge. */}
+        {/* Only the desktop table needs a frame. The compact list shares the column edges. */}
         <Panel plain aria-label="Services">
           <PanelHeader title="Services" count={data ? services.length : undefined} />
           <PanelBody flush>
@@ -171,18 +170,18 @@ export function StackPreviewView({
             ) : (
               <>
                 <Table
-                  className="table-fixed"
-                  containerClassName="rounded-xl border @max-4xl/tool:hidden"
+                  className="table-fixed [&_td]:px-2 [&_th]:px-2"
+                  containerClassName="rounded-xl border @max-split/tool:hidden"
                 >
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
                       {/* Shares, not widths: beside the rail the table is narrow, and
                           fixed widths left Why a few letters. */}
-                      <TableHead className="w-[18%] pl-5">Service</TableHead>
+                      <TableHead className="w-[15%]">Service</TableHead>
                       <TableHead className="w-[13%]">Change</TableHead>
                       <TableHead>Why</TableHead>
-                      <TableHead className="w-[27%]">Image</TableHead>
-                      <TableHead className="w-[14%] pr-5">Now</TableHead>
+                      <TableHead className="w-[32%]">Image</TableHead>
+                      <TableHead className="w-[15%]">Now</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -196,7 +195,7 @@ export function StackPreviewView({
                     ))}
                   </TableBody>
                 </Table>
-                <ul className="divide-y divide-hairline @4xl/tool:hidden">
+                <ul className="divide-y divide-hairline @split/tool:hidden">
                   {services.map((change) => (
                     <ChangeItem
                       key={change.name}
@@ -212,7 +211,7 @@ export function StackPreviewView({
         </Panel>
 
         {data && (
-          <div className="grid min-w-0 gap-6 @4xl/tool:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="grid min-w-0 gap-6">
             <FileChanges
               preview={data}
               productOf={productOf}
@@ -445,7 +444,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
           title={title}
         >
           <span className="min-w-0 shrink-[2] truncate">{afterRepo}</span>
-          <span className="min-w-0 truncate text-muted-foreground line-through decoration-1 @max-4xl/tool:hidden">
+          <span className="min-w-0 truncate text-muted-foreground line-through decoration-1 @max-split/tool:hidden">
             {beforeTag}
           </span>
           <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
@@ -458,7 +457,7 @@ function ImageCell({ change, reading }: { change: ServiceChange; reading?: Servi
         className="flex min-w-0 items-center gap-1.5 overflow-hidden font-mono text-hint"
         title={title}
       >
-        <span className="min-w-0 truncate text-muted-foreground line-through @max-4xl/tool:hidden">
+        <span className="min-w-0 truncate text-muted-foreground line-through @max-split/tool:hidden">
           {change.imageBefore}
         </span>
         <ArrowRight aria-hidden className="size-3 shrink-0 text-faint" />
@@ -500,7 +499,7 @@ function ChangeRow({
   const quiet = change.change === "unchanged"
   return (
     <TableRow data-change={change.change} className="h-11">
-      <TableCell className="py-0 pl-5">
+      <TableCell className="py-0">
         <ServiceLabel name={change.name} product={product} muted={quiet} />
       </TableCell>
       <TableCell className="py-0">
@@ -512,7 +511,7 @@ function ChangeRow({
       <TableCell className="py-0">
         <ImageCell change={change} reading={reading} />
       </TableCell>
-      <TableCell className="py-0 pr-5">
+      <TableCell className="py-0">
         <NowCell change={change} reading={reading} />
       </TableCell>
     </TableRow>

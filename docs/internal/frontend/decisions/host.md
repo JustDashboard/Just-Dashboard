@@ -1293,7 +1293,7 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   container page had been given two days before, and the rail, the walk and its arrows went
   (`stack-rail.tsx` (removed)): the page is `Page fill="workspace"`, the way back, the stack's line,
   the views under a hairline, then the open view the sheet's width. The Overview is read in the
-  page's gutter; Logs, Files and Compose are workbenches held to the window. The two paragraph
+  page's gutter; Logs and Files are workbenches held to the window. Compose follows Docker Configuration. The two paragraph
   notices (no compose file reachable; administrator needed) became one *Read-only* fact on the line
   with the reason on hover, and the line names the compose file only when it is not one compose
   finds by itself and counts what runs only while something does not (services, not replica rows:
@@ -1321,18 +1321,15 @@ strip's figures went, and what took their place (`docker/stack-detail.tsx`):
   every service anywhere on the page is its lane, its product and its name (`ServiceLabel` in
   `docker/stack-diff.tsx`), and every diff of the compose file is one view grouped by the service
   each hunk changes, `+N −M` in the colours its lines are drawn in.
-  - *Compose* (`docker/stack-compose-tab.tsx`, 0.9.22) is one workbench where three tabs were —
-    Compose file, Deploy preview and History — because they are one job: change the file, see what
-    Deploy will do with it, look back at what ran. It is a container's Configuration tab's shape: a
-    strip of *File · Preview · History* with the view's verbs at its end, the view taking the window
-    under it with no frame of its own. The draft lives above the views, so a look at Preview or
-    History keeps it, and Restore in History hands its file to File as a draft opened on its diff.
+  - *Compose* (`docker/stack-compose-tab.tsx`) is the stack's configuration. Its centred column
+    starts with the file and its actions. Preview and History open below it on demand so the
+    editor keeps its cursor and draft. Restore returns to the file with the differences open.
   - *Preview* (`docker/stack-preview.tsx`) opens on Deploy's decision as one sentence, then a framed
     table of the services with why, the tag the image moves to and what the service is doing now,
-    then the diff beside the volumes. Compact rows open their reasons on a press. The bar
+    then the diff followed by the volumes. Compact rows open their reasons on a press. The bar
     removed in 0.9.22 repeated the table's Change column as a picture.
-  - *File* (`docker/stack-compose.tsx`) is the Files editor's shape: the path and the file's state
-    (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*) in the strip, an
+  - *File* (`docker/stack-compose.tsx`) is the Files editor's shape: the filename and the file's state
+    (*Saved*, *Unsaved changes*, *Valid · 6 services*, *Compose rejects this*) on the section heading, an
     outline beside the editor where each service carries its live state, and a status line naming
     where the cursor is in the stack's terms. Feedback has a reserved line. A validation result
     belongs to the draft checked and clears when that draft is discarded or replaced.

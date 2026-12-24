@@ -58,10 +58,11 @@ the back link and identity. The views begin 24px below the header.
   at the same left edge. Centre narrow forms inside that panel, up to 48rem (D8).
 - On Docker details use `DOCKER_TOOL` from `components/docker/detail-views.ts`. It keeps the
   layout of `WORKBENCH_PANE` and gives the tool, its header and sticky rows the page background.
-  Use `CONFIGURATION_HEADER` for the stack's Compose views, image layers, network members and a
+  Use `CONFIGURATION_HEADER` for image layers, network members and a
   standalone container's specification editor.
   The controls use the full toolbar width and leave 12px before the hairline. In Focus they
-  keep the page inset.
+  keep the page inset. Stack Compose shares `CONFIGURATION_SCROLL` and `CONFIGURATION_COLUMN`
+  with Docker Configuration and places actions on section headings.
 - **Focus** keeps the resource header and picker visible and lets the tool use the full
   width of the sheet. **Exit focus** restores the layout that fits. Keep the active panel
   mounted so a stream, draft or editor survives the change. Switching views never turns
