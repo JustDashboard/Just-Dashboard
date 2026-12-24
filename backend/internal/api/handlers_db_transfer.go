@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -395,6 +396,10 @@ func (s *Server) beginExport(r *http.Request, conn *dbConnection, exportID strin
 
 // exportTable streams a table, or the part of one the grid is showing.
 func (s *Server) exportTable(w http.ResponseWriter, r *http.Request) error {
+	limit, err := httpx.QueryInt(r, "limit", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
@@ -439,7 +444,6 @@ func (s *Server) exportTable(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 10*time.Minute)
 	defer cancel()
 
-	limit := atoiDefault(q.Get("limit"), 0)
 	run := exportRun{
 		conn: conn, action: "database.export", key: key,
 		detail: map[string]any{
@@ -759,7 +763,7 @@ func (s *Server) importUploaded(w http.ResponseWriter, r *http.Request, conn *db
 			return httpx.Err(http.StatusForbidden, "forbidden",
 				"replacing a table's contents is destructive and your role does not permit it")
 		}
-		if err := s.destrLim.Spend(p.Username()+"|dbimport", "too many destructive imports, slow down"); err != nil {
+		if err := s.destrLim.SpendPrincipal(r); err != nil {
 			return err
 		}
 	}

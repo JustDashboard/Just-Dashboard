@@ -47,12 +47,17 @@ func inventoryTestClient(t *testing.T) (*Client, *atomic.Int32) {
 }
 
 func TestContainerMembershipSkipsInspectionsAndSamplesUseDeclaredLimits(t *testing.T) {
-	for _, kind := range []string{"volumes", "images", "networks", "image refs", "stats"} {
+	for _, kind := range []string{"volumes", "images", "networks", "image refs", "stats", "summary"} {
 		t.Run(kind, func(t *testing.T) {
 			c, inspections := inventoryTestClient(t)
 			ctx := cacheTestContext(t)
 			wantInspections := int32(0)
 			switch kind {
+			case "summary":
+				list, err := c.ListContainerSummaries(ctx, true)
+				if err != nil || len(list) != 2 || list[0].ComposeStack != "site" || list[0].Image != "example/app:1" {
+					t.Fatalf("summary lost product or project: %+v, %v", list, err)
+				}
 			case "volumes":
 				users, err := c.volumeUsers(ctx)
 				if err != nil || len(users["data"]) != 2 {

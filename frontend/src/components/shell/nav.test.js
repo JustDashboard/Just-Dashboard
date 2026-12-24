@@ -13,11 +13,11 @@ test("two rows that share a word carry their section", () => {
   const pairs = [
     ["/metrics/alerts", "Alerts · Monitoring", "/proxy/alerts", "Alerts · Proxy & TLS"],
     ["/proxy/traffic", "Traffic · Proxy & TLS", "/network/traffic", "Traffic · Network"],
-    ["/map", "Map", "/databases/map", "Map · Databases"],
-    ["/security", "Security", "/account/security", "Security · Account"],
+    ["/map", "Server map", "/databases/map", "Database map"],
+    ["/security", "Server security", "/account/security", "Account security"],
     [
       "/dashboard/configuration",
-      "Configuration · Settings",
+      "Configuration · Dashboard settings",
       "/proxy/config",
       "Configuration · Proxy & TLS",
     ],
@@ -125,31 +125,37 @@ test("Settings → Hub is in the rail only on a linked server, or while you are 
   expect(shownFor(hub, none, "/dashboard", admin)).toBe(false)
   expect(shownFor(hub, none, "/dashboard", admin, true)).toBe(true)
   expect(shownFor(hub, none, "/dashboard/hub", admin)).toBe(true)
-  // Connect beside it is drawn either way, and the role still decides both.
+  const reader = (capability) => capability === "read"
+  expect(shownFor(hub, none, "/dashboard", reader, true)).toBe(true)
+  expect(shownFor(hub, none, "/dashboard", reader, false)).toBe(false)
+  // The site connection beside it is still an administrator's.
   const connect = settings.children.find((child) => child.href === "/dashboard/link")
   expect(shownFor(connect, none, "/dashboard", admin)).toBe(true)
+  expect(shownFor(connect, none, "/dashboard", reader, true)).toBe(false)
   expect(shownFor(hub, none, "/dashboard", () => false, true)).toBe(false)
   expect(navLocation("/dashboard/hub")?.title).toBe("Hub")
   expect(tabTitle("/dashboard/hub")).toBe("Hub · Just Dashboard")
 })
 
-test("the Network rail is the overview and three headed groups, not eighteen siblings", () => {
+test("the Network rail is the overview and five headed groups, not eighteen siblings", () => {
   const network = NAV.flatMap((group) => group.items).find((entry) => entry.href === "/network")
   const groups = groupedChildren(network.children)
   expect(groups.map((group) => group.label)).toEqual([
     undefined,
-    "Setup",
+    "Connectivity",
+    "Security",
+    "Addressing",
     "Activity",
     "Diagnostics",
   ])
   expect(groups[0].items.map((item) => item.title)).toEqual(["Overview"])
-  expect(groups.map((group) => group.items.length)).toEqual([1, 9, 4, 4])
+  expect(groups.map((group) => group.items.length)).toEqual([1, 4, 3, 2, 4, 4])
   // Nothing was dropped or moved out of the section by the grouping.
   expect(network.children).toHaveLength(18)
   expect(groups.find((group) => group.label === "Activity").items.map((i) => i.title)).toEqual([
     "Traffic",
-    "Socket history",
     "Connections",
+    "Socket history",
     "Drift",
   ])
 })
@@ -177,6 +183,7 @@ test("no two pages of one section share a glyph", () => {
 function panelOf(href) {
   const find = (entries) => {
     for (const entry of entries) {
+      if (href === "/processes" && entry.title === "Monitoring") return entry
       if (entry.href === href && entry.children) return entry
       const inner = entry.children ? find(entry.children) : undefined
       if (inner) return inner
@@ -228,19 +235,19 @@ test("a section's landing page is not lit on the pages of its other rows", () =>
 })
 
 test("a landing page that is the list keeps the items it lists", () => {
-  expect(lit(panelOf("/processes"), "/processes")).toEqual(["Live"])
-  expect(lit(panelOf("/processes"), "/processes/4242")).toEqual(["Live"])
+  expect(lit(panelOf("/processes"), "/processes")).toEqual(["Processes"])
+  expect(lit(panelOf("/processes"), "/processes/4242")).toEqual(["Processes"])
   expect(lit(panelOf("/processes"), "/processes/pm2")).toEqual(["PM2"])
   expect(lit(panelOf("/deploy"), "/deploy/new")).toEqual(["Projects"])
   expect(lit(panelOf("/deploy"), "/deploy/12/logs")).toEqual(["Projects"])
   expect(lit(panelOf("/deploy"), "/deploy/templates")).toEqual(["Templates"])
   expect(lit(panelOf("/databases"), "/databases/3/query")).toEqual(["Databases"])
-  expect(lit(panelOf("/databases"), "/databases/map")).toEqual(["Map"])
+  expect(lit(panelOf("/databases"), "/databases/map")).toEqual(["Database map"])
 })
 
 test("a group's panel lights the page an item hangs under", () => {
   const administration = NAV.flatMap((group) => group.items).find(
-    (entry) => entry.title === "Administration",
+    (entry) => entry.title === "Host admin",
   ).children
   expect(lit(administration, "/packages/nginx")).toEqual(["Packages"])
   expect(lit(administration, "/system-users/groups/wheel")).toEqual(["System users"])

@@ -32,10 +32,11 @@ import {
 } from "@/components/security/logins-reading"
 import { SessionsView } from "@/components/security/logins-sessions"
 import { HISTORY_PAGE, noRecord } from "@/components/security/logins-table"
-import { HEAD_LINE, ReadingView, ViewHead, ViewStrip } from "@/components/security/view-frame"
+import { HEAD_LINE, ReadingView, ViewHead, ViewBody } from "@/components/security/view-frame"
 import { Address } from "@/components/security/marks"
 import { useSecurity } from "@/components/security/security-context"
 import { Status } from "@/components/status-dot"
+import { ViewTabList } from "@/components/tabs"
 import { Tabs } from "@/components/ui/tabs"
 import { VerbMenu } from "@/components/verbs"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
@@ -122,10 +123,7 @@ export function LoginsPanels() {
   return (
     <Workspace name="Logins" memory openItems={false} refresh={refresh}>
       <Page fill="workspace">
-        {/* The line, the strip and every view stand on one column
-            (`view-frame.tsx`), as on the section's other pages: each view is
-            a `ReadingView`, which scrolls in its own box, so a table's
-            heading holds to the top of it. */}
+        {/* Each reading scrolls under the fixed header so table headings stay reachable. */}
         <ViewHead>
           <PageContext title="Logins" />
           <LoginsIdentity
@@ -138,70 +136,73 @@ export function LoginsPanels() {
             refresh={refresh}
           />
         </ViewHead>
-        <Tabs
-          value={tab}
-          onValueChange={(next) => setTab(next)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
-        >
-          <ViewStrip
-            label="Views of the login record"
-            views={[
-              { key: "sessions", label: "Sessions", count: sessions.data?.length, countRoom: 2 },
-              { key: "history", label: "History" },
-              ...(admin
-                ? [
-                    {
-                      key: "failed" as const,
-                      label: "Failed attempts",
-                      count: failedCount,
-                      countRoom: 3 as const,
-                    },
-                  ]
-                : []),
-            ]}
+        <ViewBody>
+          <Tabs
+            pageViews
             value={tab}
-          />
-          <ReadingView value="sessions" open={tab === "sessions"}>
-            <SessionsView
-              sessions={sessions}
-              history={history}
-              summary={summary}
-              exposure={exposure}
-              denied={denied}
-              admin={admin}
-              onBlocked={refreshFirewall}
+            onValueChange={(next) => setTab(next)}
+            className="min-h-0 flex-1"
+          >
+            <ViewTabList
+              label="Views of the login record"
+              views={[
+                { key: "sessions", label: "Sessions", count: sessions.data?.length, countRoom: 2 },
+                { key: "history", label: "History" },
+                ...(admin
+                  ? [
+                      {
+                        key: "failed" as const,
+                        label: "Failed attempts",
+                        count: failedCount,
+                        countRoom: 3 as const,
+                      },
+                    ]
+                  : []),
+              ]}
+              value={tab}
             />
-          </ReadingView>
-          <ReadingView value="history" open={tab === "history"}>
-            {visited.has("history") && (
-              <HistoryView
+            <ReadingView value="sessions" open={tab === "sessions"}>
+              <SessionsView
+                sessions={sessions}
                 history={history}
-                limit={limit}
-                onOlder={() => {
-                  setSeed(history.data)
-                  setLimit((n) => Math.min(n + HISTORY_PAGE, 2000))
-                }}
+                summary={summary}
+                exposure={exposure}
+                denied={denied}
+                admin={admin}
+                onBlocked={refreshFirewall}
               />
-            )}
-          </ReadingView>
-          {admin && (
-            <ReadingView value="failed" open={tab === "failed"}>
-              {visited.has("failed") && (
-                <FailedView
-                  summary={summary}
-                  blocks={blocks}
-                  denied={denied}
-                  hours={windowHours}
-                  onHours={setHours}
-                  onBlocked={() => {
-                    refreshFirewall()
-                    blocks.refresh()
+            </ReadingView>
+            <ReadingView value="history" open={tab === "history"}>
+              {visited.has("history") && (
+                <HistoryView
+                  history={history}
+                  limit={limit}
+                  onOlder={() => {
+                    setSeed(history.data)
+                    setLimit((n) => Math.min(n + HISTORY_PAGE, 2000))
                   }}
                 />
               )}
             </ReadingView>
-          )}
-        </Tabs>
+            {admin && (
+              <ReadingView value="failed" open={tab === "failed"}>
+                {visited.has("failed") && (
+                  <FailedView
+                    summary={summary}
+                    blocks={blocks}
+                    denied={denied}
+                    hours={windowHours}
+                    onHours={setHours}
+                    onBlocked={() => {
+                      refreshFirewall()
+                      blocks.refresh()
+                    }}
+                  />
+                )}
+              </ReadingView>
+            )}
+          </Tabs>
+        </ViewBody>
       </Page>
     </Workspace>
   )

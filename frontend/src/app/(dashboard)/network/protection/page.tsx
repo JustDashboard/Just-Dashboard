@@ -31,7 +31,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, ProductLogos, hasProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { ViewTabs } from "@/components/tabs"
+import { ViewTabList } from "@/components/tabs"
 import { ChipCount } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -202,9 +202,7 @@ export default function NetworkProtectionPage() {
   return (
     <Page rise>
       <PageContext title="Protection" />
-      {/* The line and its views are one block, as a process's page has them:
-          the strip's hairline is the rule under the line. */}
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-6">
         <IdentityHeader
           label="About protection"
           className="border-b-0 pb-0"
@@ -278,8 +276,8 @@ export default function NetworkProtectionPage() {
         {failed ? (
           <ErrorState error={protection.error!} onRetry={protection.refresh} retryable />
         ) : (
-          <Tabs value={tab} onValueChange={setTab} className="gap-0">
-            <ViewTabs
+          <Tabs pageViews value={tab} onValueChange={setTab}>
+            <ViewTabList
               label="Views of protection"
               views={views.map((v) => ({
                 ...v,
@@ -295,7 +293,7 @@ export default function NetworkProtectionPage() {
               value={tab}
             />
 
-            <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 pt-2 md:gap-8">
+            <TabsContent value="overview" className="flex min-w-0 flex-col gap-6 md:gap-8">
               <TableReading view={view} />
 
               <Panel plain id="blocklists" className="scroll-mt-6">
@@ -462,7 +460,7 @@ export default function NetworkProtectionPage() {
             </TabsContent>
 
             {admin && (
-              <TabsContent value="table" className="min-w-0 pt-6">
+              <TabsContent value="table" className="min-w-0">
                 {view ? (
                   <ConnectionTable table={view.conntrack} read={pressure} />
                 ) : (
@@ -471,7 +469,7 @@ export default function NetworkProtectionPage() {
               </TabsContent>
             )}
 
-            <TabsContent value="kernel" className="min-w-0 pt-6">
+            <TabsContent value="kernel" className="min-w-0">
               {view ? (
                 <KernelSettings
                   settings={view.settings}

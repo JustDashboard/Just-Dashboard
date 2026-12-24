@@ -1,62 +1,56 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
-import { Eye, EyeOff } from "@/components/icons"
 import { get } from "@/lib/api"
 import type { VolumeDetail } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { PaneHeader } from "@/components/panel"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { SearchInput } from "@/components/search-input"
-import { Segments } from "@/components/segments"
-import { Button } from "@/components/ui/button"
 import { VOLUME_INSPECT, type Json } from "@/components/docker/inspect"
 import { maskComposeLines, volumeEntryFor } from "@/components/docker/container-settings"
-import { InspectView } from "@/components/docker/container-inspect-tab"
+import { DockerInspectSection } from "@/components/docker/container-inspect-tab"
+import {
+  CONFIGURATION_COLUMN,
+  CONFIGURATION_SCROLL,
+  ComposeEditLink,
+  RevealCredentialsButton,
+} from "@/components/docker/docker-configuration"
 import { composeProject } from "@/components/docker/volumes"
 import { BOOKKEEPING, maskPairs, maskVolumeInspect } from "@/components/docker/volume-settings"
 import { VolumeSettings, type VolumeCompose } from "@/components/docker/volume-config-settings"
 
-type View = "settings" | "inspect"
-
 /**
- * A volume's configuration, one workbench where there was a list of what
- * Docker was told: Settings reads it — its compose entry at the file's line
- * numbers, where its data lives in words, its own labels — and Inspect is the
- * Engine's `docker volume inspect` document whole, filterable, by section.
+ * A volume's configuration: its Compose entry at the file's line numbers,
+ * where its data lives in words, its own labels, and the Engine's full
+ * `docker volume inspect` document integrated at the foot as an expandable
+ * section (fetched lazily only when opened).
  *
- * A strip carries the view, Inspect's filter, Reveal where something is
- * masked, and the one verb at its end: Edit, for a volume a compose file
- * declares, opens that file on its stack's page. Docker cannot change a
- * volume's driver, options or labels once it is made, so a volume made any
- * other way has no Edit.
- *
- * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
- * gives it the sheet's width and the height left under the view strip, and
- * each view owns its scrolling.
+ * No top Settings / Inspect segmented switcher: Edit sits directly on the
+ * Compose section's title line for volumes declared in a Compose file, and
+ * Settings and Docker inspect keep independent credential reveals.
  */
 export function VolumeConfiguration({
   volume,
   stacks,
   stacksRead = true,
+  initialInspectOpen = false,
 }: {
   volume: VolumeDetail
   /** The stacks this dashboard can open, whose compose files it can read. */
   stacks: Set<string>
   /** Whether the stack list has answered, so a file that may declare it is known. */
   stacksRead?: boolean
+  /** Expand and scroll to Docker inspect when opened via `?tab=inspect`. */
+  initialInspectOpen?: boolean
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const [view, setView] = useState<View>("settings")
-  const [revealed, setRevealed] = useState(false)
-  const [query, setQuery] = useState("")
-  const [section, setSection] = useState<string>()
-  // The document is read the first time Inspect is opened, and kept after.
-  const [inspected, setInspected] = useState(false)
+  const [settingsRevealed, setSettingsRevealed] = useState(false)
+  const [inspectOpen, setInspectOpen] = useState(initialInspectOpen)
+  const [inspectRevealed, setInspectRevealed] = useState(false)
+  // The document is read the first time Docker inspect is opened, and kept after.
+  const [inspected, setInspected] = useState(initialInspectOpen)
 
   const raw = usePoll(
     (signal) =>
@@ -100,120 +94,87 @@ export function VolumeConfiguration({
     [file.data, volume.name, key, owner],
   )
   const composeMask = useMemo(() => (entry ? maskComposeLines(entry.lines) : undefined), [entry])
+  const settingsVisible = admin && settingsRevealed
+  const inspectVisible = admin && inspectRevealed
   const compose: VolumeCompose | undefined = entry &&
     file.data && {
       path: file.data.path,
       start: entry.start,
       external: entry.external,
-      lines: revealed ? entry.lines : composeMask!.lines,
+      lines: settingsVisible ? entry.lines : composeMask!.lines,
     }
 
   const options = useMemo(() => maskPairs(volume.options), [volume.options])
   const labels = useMemo(() => maskPairs(volume.labels), [volume.labels])
   const masked = useMemo(() => (raw.data ? maskVolumeInspect(raw.data) : undefined), [raw.data])
-  const doc = revealed ? raw.data : masked?.doc
+  const inspectDoc = inspectVisible ? raw.data : masked?.doc
 
   // The compose file it is edited in: its project's, or the stack whose file
   // declares it external. A volume no file declares has nothing to edit.
   const editIn = project ?? (entry ? owner : undefined)
-  const hidden =
-    view === "inspect"
-      ? (masked?.masked ?? 0)
-      : (composeMask?.masked ?? 0) + options.masked + labels.masked
+  const settingsHidden = (composeMask?.masked ?? 0) + options.masked + labels.masked
   const shown = (read: { pairs: [string, string][] }, from: Record<string, string> | undefined) =>
-    revealed ? Object.entries(from ?? {}) : read.pairs
+    settingsVisible ? Object.entries(from ?? {}) : read.pairs
   const allLabels = shown(labels, volume.labels).sort(([a], [b]) => a.localeCompare(b))
 
-  const open = (next: View) => {
-    if (next === "inspect") setInspected(true)
-    setView(next)
-  }
+  const actions = (
+    <>
+      {/* Below an administrator the server has already withheld them: nothing to reveal. */}
+      {admin && (
+        <RevealCredentialsButton
+          hidden={settingsHidden}
+          revealed={settingsRevealed}
+          onToggle={() => setSettingsRevealed((on) => !on)}
+        />
+      )}
+      {admin && editIn && stacks.has(editIn) && <ComposeEditLink stack={editIn} />}
+    </>
+  )
 
   return (
     <div data-slot="volume-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
-        <Segments
-          size="inline"
-          label="Configuration view"
-          value={view}
-          options={[
-            { value: "settings", label: "Settings" },
-            { value: "inspect", label: "Inspect" },
-          ]}
-          onChange={open}
-        />
-        {view === "inspect" && (
-          <SearchInput
-            dense
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter fields and values"
-            aria-label="Filter the inspect document"
-            containerClassName="max-sm:order-last max-sm:basis-full sm:w-60"
-          />
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {/* Below an administrator the server has already withheld them: nothing to reveal. */}
-          {admin && hidden > 0 && (
-            <Button
-              size="xs"
-              variant="ghost"
-              title={
-                revealed
-                  ? "Hide the values that look like credentials"
-                  : `${hidden} ${hidden === 1 ? "value looks" : "values look"} like a credential`
-              }
-              onClick={() => setRevealed((on) => !on)}
-            >
-              {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-              {revealed ? "Hide" : `Reveal ${hidden}`}
-            </Button>
-          )}
-          {admin && editIn && stacks.has(editIn) && (
-            <Button size="xs" variant="outline" asChild>
-              <Link
-                href={`/docker/stacks/${encodeURIComponent(editIn)}?tab=compose`}
-                aria-label={`Edit ${editIn}'s compose file`}
-              >
-                Edit
-              </Link>
-            </Button>
-          )}
-        </span>
-      </PaneHeader>
-
-      {view === "settings" && composeUnknown ? (
-        <div
-          data-slot="settings-waiting"
-          className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6"
-        >
-          <LoadingRows />
-        </div>
-      ) : view === "settings" ? (
-        <VolumeSettings
-          volume={volume}
-          compose={compose}
-          options={shown(options, volume.options)}
-          own={allLabels.filter(([name]) => !BOOKKEEPING.test(name))}
-          bookkeeping={allLabels.filter(([name]) => BOOKKEEPING.test(name))}
-        />
-      ) : raw.error ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-          <ErrorState error={raw.error} onRetry={raw.refresh} />
-        </div>
-      ) : !doc ? (
-        <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6">
-          <LoadingRows />
+      {composeUnknown ? (
+        <div className={CONFIGURATION_SCROLL}>
+          <div data-slot="settings-waiting" className={CONFIGURATION_COLUMN}>
+            <LoadingRows />
+          </div>
         </div>
       ) : (
-        <InspectView
-          doc={doc as Record<string, Json>}
-          query={query}
-          current={section}
-          onPick={setSection}
-          masked={!revealed && (masked?.masked ?? 0) > 0}
-          scheme={VOLUME_INSPECT}
-        />
+        <div className={CONFIGURATION_SCROLL}>
+          <div data-slot="settings-column" className={CONFIGURATION_COLUMN}>
+            <VolumeSettings
+              volume={volume}
+              compose={compose}
+              composeFailure={
+                file.error && (
+                  <ErrorState what="the Compose file" error={file.error} onRetry={file.refresh} />
+                )
+              }
+              options={shown(options, volume.options)}
+              own={allLabels.filter(([name]) => !BOOKKEEPING.test(name))}
+              bookkeeping={allLabels.filter(([name]) => BOOKKEEPING.test(name))}
+              actions={actions}
+            />
+            <DockerInspectSection
+              scheme={VOLUME_INSPECT}
+              open={inspectOpen}
+              onOpenChange={(next) => {
+                if (next) setInspected(true)
+                else setInspectRevealed(false)
+                setInspectOpen(next)
+              }}
+              scrollOnOpen={initialInspectOpen}
+              doc={inspectDoc as Record<string, Json> | undefined}
+              loading={inspected && !raw.data && !raw.error}
+              error={raw.error}
+              onRetry={raw.refresh}
+              hidden={masked?.masked ?? 0}
+              canReveal={admin}
+              revealed={inspectVisible}
+              onToggleReveal={() => setInspectRevealed((on) => !on)}
+            />
+          </div>
+        </div>
       )}
     </div>
   )

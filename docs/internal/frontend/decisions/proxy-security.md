@@ -27,8 +27,7 @@ facts are its Overview's findings and the table of how a login gets in, which sa
 open the directive that changes it. Firewall's defaults are a settings section under its rule table,
 saved by the page's save bar (0.8.7, below); SSH
 sets its directives in a column of `SettingSection`s behind the product's save bar (its Settings
-view since 0.9.22; centred until 13 Dec 2026, at the column's left edge beside an index of its
-sections since, below), and
+view since 0.9.22, now centred together with the Jump to menu, below), and
 Intrusion's jail choices carry their watched service's mark, state and comparable readings (both
 are described in the next paragraph). Firewall and
 Intrusion each end on their own log (SSH did until 0.9.22, when its auth log became the Log view, a
@@ -88,7 +87,7 @@ answering) with the fix that answers it — **Start**, or point the jail at the 
 client's words under a fold; an absent one hands off to its package, EPEL first on the RHEL family.
 SSH's four readings were lines on a hue each (`--tag-green` for a login, amber for a failure, red
 for an unknown account, violet for the addresses behind them; tiles in the same hues since 13 Dec
-2026), and its directives are a column of `SettingSection`s (centred until 13 Dec 2026): a switch
+2026), and its directives are a column of `SettingSection`s: a switch
 for a yes or no, `Segments` for three short words, a list
 otherwise, each row one height with *sshd runs …* under a staged value. While the draft changes
 something an *Edited N* chip stands at the end of the first section's title line and narrows the
@@ -117,8 +116,8 @@ the same kind of picture until 0.9.22 (next paragraph).
 got in (and was it me), and who is trying, and the picture answered none of them better than a
 table. The identity line says this server and how many are signed in, with an amber second state
 only when somebody is in that nobody expects (root from the internet, an address the record has never
-seen); its facts are the last login and the failed attempts in the window. Then a view strip in the
-address: **Sessions** (default) holds the findings (`FindingList`, each one sentence and one button:
+seen); its facts are the last login and the failed attempts in the window. The selected view is in the
+address. **Sessions** (default) holds the findings (`FindingList`, each one sentence and one button:
 a login after failures from the same address, root in with a password, a session from the internet
 while the panel is tailnet-only, an account's first login, the record read from a fallback or not at
 all) and Signed in now as a table (account, from, terminal, how, since, idle, running, End);
@@ -130,8 +129,8 @@ marking a real account ("no shell" for one whose shell refuses a login: a right 
 shell, though sshd still takes the password and a tunnel can still be opened, so it is not "cannot
 log in"). It opens on 7 days: a day hides a slow scanner, a month is a long read on a busy host. History and Failed attempts are long searched tables that each want the
 window's height, so they are views rather than sections, and every table holds its heading to the top
-of its view (D7). The line, the strip and every view stand on one `max-w-[1440px]` column, so the page
-has one left edge at every width. Each table keeps its rows' height while its read is out, and says
+of its view (D7). All three views share the same content column under the identity line.
+Each table keeps its rows' height while its read is out, and says
 nothing, unread and no record in that place; End's confirmation names the account and address, and
 says so when the session comes from the reader's address or is one of the dashboard's terminals. The
 mark is "your address", not "you": the server knows only the address, which two people behind one NAT
@@ -144,10 +143,11 @@ line's colour and its facts were small words on a node, which a reader had to tr
 read. The page is now the identity line, *Needs attention*, the **Protection** table and the access
 boundary. The findings come back in a narrower form than the posture strip 0.7.5 removed: no score,
 no count of passed checks and nothing about what the reader cannot change. A finding is shown only
-when the page's own reads prove it, names one control that fixes it, and the list waits until every
-read has landed, so a slow read never shows a partial verdict. They are computed in the browser from
-reads the page makes anyway rather than by a revived `/security/posture`, which keeps that route
-retired. The grade is said twice on purpose — as the line's title and as the Dashboard access row's
+when the page's own reads prove it and names one control that fixes it. The Protection rows and
+the boundary can already be read while the overall verdict waits for evidence. Late findings
+open from a single line showing their count and how many are critical. That keeps the control
+under the reader's pointer in place. The browser computes findings from the page's existing
+reads. The `/security/posture` route remains retired. The grade is said twice on purpose — as the line's title and as the Dashboard access row's
 state — because the line answers "how is this reached" and the row sits among the other layers to
 compare. A "Recent" list of the last bans and sign-ins was considered and left out: Logins and
 Intrusion each open on it, and on the overview it was a second record of the same events.
@@ -170,40 +170,37 @@ keyboard-interactive counts when the server's own `facts.usePam` is yes), so the
 different words about one server.
 
 **One left edge down each page (0.9.22).** The identity line and the view strip of sshd, Intrusion
-and a jail stand on the reading views' own 1440px column (`HEAD` in each page's shell then,
-`view-frame.tsx` since 13 Dec 2026), as the
-overview's and Logins' do. They stood at the sheet's edge, as the Docker pages' do, and on a 2000px
-window that put the head 150px to the left of everything under it. A workbench view (a Log) still
-took the sheet to its edges under the head, and the Settings view kept D8's centred column, until
-the next change.
+and a jail moved to the same 1440px column as the reading views (`HEAD` in each page's shell
+then, `view-frame.tsx` since 13 Dec 2026). The overview and Logins already used this measure.
+On a 2000px window the previous layout put the head 150px to the left of everything under it.
+A Log still filled the sheet to its edges under the head, and Settings kept D8's centred column
+until the next change.
 
 **One frame for every view, and the important things first (13 Dec 2026).** One left edge for the
 head was not enough. Opened tab after tab, sshd's Overview stood on the 1440px column, its Settings
 on a 768px column centred inside it, and its Log on the sheet's edges, with the identity line's
 rule and the strip's rule two different widths; Intrusion's head had no rule at all where sshd's
 had one. The operator: "the tabs its 3 totaly diff layouts sizes margins like whyyyyyyyy". Every
-view now stands on `view-frame.tsx`: `ViewHead` and `ViewStrip` for the head, `ReadingView` and
-`WorkbenchView` for what is under it, one column, one gutter, one top margin, and the strip's rule
-the only rule under the head. A log is a framed `Pane` in that column, held to the window, the
-screen edge to edge on a phone; it gave up the sheet's edges so a tab does not jump 32px sideways.
-The head and the strip are full-width bands that keep a scrollbar's room from `md`
+view moved to `view-frame.tsx`, with a common header and strip above `ReadingView` and
+`WorkbenchView`, one content column, one gutter and the same top margin. A log is a framed `Pane`
+in that column, held to the window. On a phone the log fills the screen edge to edge.
+The head and the strip were full-width bands that kept a scrollbar's room from `md`
 (`scrollbar-gutter: stable`), as every view's scroller does (`VIEW_SCROLL`): where a desktop draws
 scrollbars that take room (Windows, or a Linux or macOS set to always show them), the views that
 scrolled centred on 15px less than the head did, and a tab moved the column half a scrollbar. It
 holds only from `md`, because Chromium keeps the gutter even for a scrollbar it hides, and a phone's
 log would stop 15px short of the screen; a desktop window narrower than `md` with such scrollbars
 keeps the half-scrollbar shift, which was accepted, since a width is all there is to tell it from
-a phone by. sshd's Settings keep D8's measure for the form but stand at the column's left edge,
-with an index of their sections in the space the centring wasted (`settings-index.tsx`), which says
-which section holds a staged change, and the save bar holds to the form's own foot (`inline`):
-centred on the content area, it stood to the right of a form at the left edge. The same note said
+a phone by. At that point sshd's Settings moved to the left edge beside a section index
+(`settings-index.tsx`). The save bar moved to the form's own foot (`inline`) so it stayed
+under the fields. The same note said
 the pages read as "just text same sizing spanning on all the page": the day's counts were a table
 whose figures were body text, and the engines a table of three rows. The counts are `DayCounts`
 tiles now, the figure large in its hue over the day's shape and each tile still the press into the
 log, and they come straight after the findings, ahead of the tables. A quiet day keeps four tiles
 reading 0 with no trend and no hue: they are the figures the page is opened for, and a day with
 nothing in it is one of their answers, not D4's row of bare tiles standing in for a reading. On sshd
-the table of how a login gets in stands beside who is signed in, and on a jail Banned now beside
+the table of how a login gets in stood beside who was signed in, and on a jail Banned now beside
 its Policy, from `2xl`; from `xl`, as first built, the pair's 7fr side was too narrow from 1280 to
 about 1510px for the ways and 1520px for the bans, where the ways lost their Detail column and the
 bans' table took its phone form,
@@ -216,6 +213,22 @@ under a head with no count, each saying what it holds as one large figure
 (`EngineStanding.figure`), or why it holds nothing in a phrase where it has no figure; they go
 three across once the section holds each card's name beside its state word (`@4xl`) and stand one
 above the other below that.
+
+**The space left after navigation (20 Dec 2026).** SSH, Intrusion, individual jails and Logins now
+use the same [page views](../components/tabs-chips-segments.md#page-views) as other resources.
+`ViewHead` spans the 1640px frame and `ViewBody` holds both the controls and the scrolling view.
+The header and view reserve the same scrollbar gutter. A jail's Overview and Log use the same
+176px list or compact picker even though there are only two choices.
+
+At 1536px, the sidebar and the view list together can leave too little room for two tables.
+The SSH and jail overviews now place sections side by side when the content column has 72rem
+(`@6xl`). With a 24px gap and a 3:2 split, the first table keeps 42rem for its details, even
+inside a border. Below that width the sections stack.
+
+**Centred settings (21 Dec 2026).** The Jump to menu now sits above the SSH fields, leaving
+the full panel width for the form. On a wide display, starting at the left edge put all the
+spare space on the right. The menu, 48rem form and inline save bar now share the centre of
+the panel. The view list, Overview and Log keep their positions.
 
 ## No wiring pictures in the proxy (0.9.22, #721)
 
@@ -690,12 +703,13 @@ host). What the page says now, in order:
   (`siteHour`), a dash where the site keeps no record, never a zero. The cards are worst first
   (`worstFirst`: what fails, what wants a look, what serves, what is off; the Sites page's order
   within each), eight at the most, with "8 of 9" and *All sites* in the head and Check upstreams
-  as the section's verb for an administrator. The cards wait as their ghosts, as many as they will
-  be, for the upstream check's first answer (5 s at the most, what a cold check of a slow upstream
-  takes), so they land in their order rather than change places under the pointer when it comes;
-  only where its answer can move a card (`checkCanMove`), so a stopped engine, a single site or a
-  host of switched-off, broken, leftover or maintenance sites is drawn as soon as it is read. A
-  card is one height in every state and while the hour lands; the columns leave from the right as the section narrows (a
+  as the section's verb for an administrator. Where a check could change the order
+  (`checkCanMove`), the first sort allows a cached answer up to 150 ms from mount. After that,
+  sites with an upstream still being checked say *Checking*. A failed read says *Unknown*.
+  Background results update the cards in place. Check upstreams and Refresh sort again when the
+  new answer arrives. The count of routes down or partly down opens Sites on *Upstream down*,
+  including failures outside the first eight. A card keeps one height while the hour lands, and
+  the columns leave from the right as the section narrows (a
   container query), and on a phone the state is a toned word on the line under the name. The card
   is the thing a thumb presses: `touch-targets-pages.spec.ts` measures it (44px at the least) and
   hands off the 20px name inside it, which is the link a keyboard and a reader land on.

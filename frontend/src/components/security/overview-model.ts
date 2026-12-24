@@ -127,8 +127,7 @@ export function settled(reads: OverviewReads): boolean {
 }
 
 /**
- * How long the overview waits for every read before it draws what has
- * answered. The slowest, the day's failed sign-ins, reads sshd's journal, which
+ * How long the findings wait for the last unanswered check. The slowest, the day's failed sign-ins, reads sshd's journal, which
  * takes a second or two on a busy host and up to its 25-second bound
  * (`journalTimeout`) on one under a flood; nothing waits as bones for that.
  */
@@ -669,19 +668,6 @@ export function connectionsLayer(read: Read<Connections>): LayerState {
       open: internet.slice(0, 3).map((peer) => ({ text: peer.address, mono: true })),
     }
   })
-}
-
-/**
- * The rows as they stand until every read has answered: each layer that
- * would read, or say it is unreadable, waits with its bones. The findings
- * above the table are not known until then, and a table drawn early was
- * pushed down by them the moment they landed (D11); only "administrators
- * only", which is known before anything is asked, is said at once.
- */
-export function waitingLayers(layers: Layer[]): Layer[] {
-  return layers.map((layer) =>
-    layer.state.kind === "closed" ? layer : { ...layer, state: { kind: "reading" } },
-  )
 }
 
 /** The Protection table's rows, in the order a connection meets them. */

@@ -52,6 +52,8 @@ var mongoGroupingStages = map[string]bool{"$group": true, "$bucket": true, "$buc
 
 // MongoPipelineInfo is what a pipeline's stages say about it.
 type MongoPipelineInfo struct {
+	// Admin marks stages that disclose server operations or sessions.
+	Admin bool `json:"admin,omitempty"`
 	// Stages are the top-level stage operators in order.
 	Stages []string `json:"stages"`
 	// Writes is true when the pipeline holds a stage that writes a
@@ -80,6 +82,8 @@ func mongoClassifyStages(stages []bson.Raw) MongoPipelineInfo {
 	info := MongoPipelineInfo{Stages: []string{}, Unknown: []string{}}
 	unknown := map[string]bool{}
 	for _, stage := range stages {
+		_, admin := mongoOperators(stage, 0)
+		info.Admin = info.Admin || admin
 		info.Stages = append(info.Stages, mongoStageName(stage))
 		mongoClassifyStage(stage, &info, unknown, 0)
 	}

@@ -88,8 +88,49 @@ func CheckLinkTarget(dest, name, linkname string) error {
 		// The whole class the old lexical test silently accepted.
 		return fmt.Errorf("entry %q points at the absolute path %q", name, linkname)
 	}
-	if _, err := Join(dest, filepath.Join(filepath.Dir(name), linkname)); err != nil {
+	// The kernel follows a link before processing a later "..". Cleaning
+	// that pair first can therefore validate a different path, including
+	// when the intermediate link will be installed later in the archive.
+	descending := false
+	for _, part := range strings.Split(linkname, string(os.PathSeparator)) {
+		switch part {
+		case "", ".":
+		case "..":
+			if descending {
+				return fmt.Errorf("entry %q has an ambiguous symlink target", name)
+			}
+		default:
+			descending = true
+		}
+	}
+	path, err := Join(dest, name)
+	if err != nil {
+		return err
+	}
+	if path == filepath.Clean(dest) {
+		return fmt.Errorf("a link cannot replace the destination directory")
+	}
+	target, err := Join(dest, filepath.Join(filepath.Dir(name), linkname))
+	if err != nil {
 		return fmt.Errorf("entry %q points outside the destination directory: %w", name, err)
+	}
+	// Join permits a final link because writers replace it. Here the
+	// kernel would follow it, so check it relative to the extraction root.
+	if info, err := os.Lstat(target); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		root, err := os.OpenRoot(dest)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		rel, err := filepath.Rel(dest, target)
+		if err != nil {
+			return err
+		}
+		if _, err = root.Stat(rel); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
 	}
 	return nil
 }
@@ -121,6 +162,13 @@ func Create(path string, perm os.FileMode) (*os.File, error) {
 
 // Symlink creates an entry's symlink, replacing whatever is in its place.
 func Symlink(linkname, path string) error {
+	// Never unlink a directory, including the extraction root.
+	if info, err := os.Lstat(path); err == nil && info.IsDir() {
+		return fmt.Errorf("a link cannot replace directory %q", path)
+	}
+	if err := MkdirParents(path); err != nil {
+		return err
+	}
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}

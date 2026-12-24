@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -104,6 +105,10 @@ func (s *Server) handleDeploymentTriggerDelete(w http.ResponseWriter, r *http.Re
 // handleDeploymentTriggerDeliveries answers a trigger's recent webhook
 // delivery log: what arrived, and what this host decided to do with it.
 func (s *Server) handleDeploymentTriggerDeliveries(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 50, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	projectID, environmentID, err := deploymentEnvironmentIDs(r)
 	if err != nil {
 		return err
@@ -112,7 +117,7 @@ func (s *Server) handleDeploymentTriggerDeliveries(w http.ResponseWriter, r *htt
 	if err != nil {
 		return err
 	}
-	items, err := s.modules.deployAutomation.TriggerDeliveries(r.Context(), projectID, environmentID, triggerID, atoiDefault(r.URL.Query().Get("limit"), 50))
+	items, err := s.modules.deployAutomation.TriggerDeliveries(r.Context(), projectID, environmentID, triggerID, limitParam)
 	if err != nil {
 		return mapAutomationError(err)
 	}
@@ -324,11 +329,15 @@ func (s *Server) handleDeploymentNotifications(w http.ResponseWriter, r *http.Re
 	return nil
 }
 func (s *Server) handleDeploymentNotificationDeliveries(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 50, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id, err := automationParam(r, "channel")
 	if err != nil {
 		return err
 	}
-	items, err := s.modules.deployAutomation.NotificationDeliveries(r.Context(), id, atoiDefault(r.URL.Query().Get("limit"), 50))
+	items, err := s.modules.deployAutomation.NotificationDeliveries(r.Context(), id, limitParam)
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -443,33 +452,31 @@ func (s *Server) handleAutomationWebhook(w http.ResponseWriter, r *http.Request,
 	httpx.SetAuditActor(r, "webhook")
 	var trigger *deploy.Trigger
 	var secret string
-	var err error
+	// Refuse oversized requests consistently, even when the hook is unknown.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, deploy.MaxAutomationBody))
+	if err != nil {
+		return httpx.Err(http.StatusRequestEntityTooLarge, "payload_too_large", "webhook payload exceeds 4 MiB")
+	}
+	unauthorised := httpx.Err(http.StatusUnauthorized, "bad_signature", "unknown or unauthorised deploy hook")
 	if rawTriggerID := chi.URLParam(r, "triggerID"); rawTriggerID != "" {
 		projectID, parseErr := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		triggerID, triggerErr := strconv.ParseInt(rawTriggerID, 10, 64)
 		if parseErr != nil || triggerErr != nil || projectID <= 0 || triggerID <= 0 {
-			return httpx.Err(http.StatusUnauthorized, "bad_signature", "unknown or unauthorised deploy hook")
+			return unauthorised
 		}
 		trigger, secret, err = s.modules.deployAutomation.TriggerByID(r.Context(), projectID, triggerID)
 	} else {
 		trigger, secret, err = s.modules.deployAutomation.TriggerByHook(r.Context(), hookID)
 	}
 	if err != nil {
-		return httpx.Err(http.StatusUnauthorized, "bad_signature", "unknown or unauthorised deploy hook")
-	}
-	if !trigger.Enabled {
-		return httpx.Err(http.StatusForbidden, "hook_disabled", "deployment hook is disabled")
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, deploy.MaxAutomationBody))
-	if err != nil {
-		return httpx.Err(http.StatusRequestEntityTooLarge, "payload_too_large", "webhook payload exceeds 4 MiB")
+		return unauthorised
 	}
 
 	var event deploy.ProviderEvent
 	if providerSpecific {
 		provider := strings.ToLower(chi.URLParam(r, "provider"))
 		if provider != trigger.Provider {
-			err = deploy.ErrWrongEvent
+			err = deploy.ErrBadHookSignature
 		} else {
 			event, err = deploy.VerifyProvider(provider, r.Header, body, secret)
 		}
@@ -483,8 +490,14 @@ func (s *Server) handleAutomationWebhook(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	if err != nil {
-		_ = s.modules.deployAutomation.RecordDelivery(r.Context(), trigger, event, body, "rejected", automationReason(err), 0)
+		httpx.SetAudit(r, "deploy.hook.rejected", "", map[string]any{"reason": automationReason(err)})
+		if errors.Is(err, deploy.ErrBadHookSignature) {
+			return unauthorised
+		}
 		return mapAutomationError(err)
+	}
+	if !trigger.Enabled {
+		return httpx.Err(http.StatusForbidden, "hook_disabled", "deployment hook is disabled")
 	}
 	outcome, err := s.dispatchAutomationEvent(r.Context(), trigger, event, body)
 	if err != nil {

@@ -1,12 +1,12 @@
 "use client"
 
 import { RX, TX } from "@/components/in-out"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { LockClosed, NetworkDevice, Slash, Warning } from "@/components/icons"
 import { membersKnown } from "@/lib/docker-networks"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { rate } from "@/lib/format"
 import type { Container, DockerNetwork, NetworkDetail, RemoteTask } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -16,7 +16,7 @@ import { DashboardMark } from "@/components/logo"
 import { PaneHeader } from "@/components/panel"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { SearchInput } from "@/components/search-input"
-import { EmptyState } from "@/components/state"
+import { EmptyNote, EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton"
 import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
 
+import { CONFIGURATION_HEADER } from "./detail-views"
 import type { ContainerTraffic } from "@/components/docker/network-members"
 import {
   bareAddress,
@@ -40,11 +41,11 @@ import {
  * the count where it says something (Attach is the head's, one press away on
  * every view, so the strip does not say it again), over a table whose
  * heading holds to the top as it scrolls (D7, drawn as the Containers list
- * is). From `lg` a row is one line across, read down its columns in the
+ * is). With 696px of pane width a row is one line across, read down its columns in the
  * order a reader asks about a member: which container, at what address, by
  * which names, what else it joins this network to, how it is, and where the
  * pane has the room, what it moves.
- * Below `lg` it is two lines (name and state, then address and names) and
+ * In less space it is two lines (name and state, then address and names) and
  * nothing scrolls sideways.
  *
  * Every row is one height in every state: stopped, unread, its names still
@@ -58,6 +59,7 @@ import {
 export function NetworkMembersTab({
   network,
   detail,
+  inspectFailed,
   members,
   traffic,
   containers,
@@ -70,6 +72,7 @@ export function NetworkMembersTab({
   network: DockerNetwork
   /** The network's inspect: until it lands the names are not known, and it alone says what failed. */
   detail?: NetworkDetail
+  inspectFailed: boolean
   members: MemberReading[]
   traffic: Map<string, ContainerTraffic>
   containers: Map<string, Container>
@@ -81,15 +84,16 @@ export function NetworkMembersTab({
 }) {
   const [query, setQuery] = useState("")
   const named = resolvesNames(network)
-  const detailed = detail !== undefined
+  const namesState = detail ? "ready" : inspectFailed ? "failed" : "loading"
   const known = membersKnown(network)
   const shown = useMemo(() => filterMembers(members, query, named), [members, query, named])
   const count = known && members.length > 0 ? memberCount(members, shown.length) : ""
-  const wide = useBreakpoint("lg")
+  const filter = useRef<HTMLInputElement>(null)
+  const [scroller, width] = useColumnWidth()
   const remote = detail?.remote ?? []
-  const row = {
+  const row: RowProps = {
     named,
-    detailed,
+    namesState,
     traffic,
     containers,
     canDetach,
@@ -103,22 +107,23 @@ export function NetworkMembersTab({
     >
       {/* Over nothing the strip would be an empty band: nothing to filter or count. */}
       {(members.length > 0 || remote.length > 0) && (
-        <PaneHeader className="min-h-11 gap-2 px-3">
+        <PaneHeader className={CONFIGURATION_HEADER}>
           {members.length > 0 && (
             <SearchInput
-              dense
+              ref={filter}
               clearable
               stopEscape
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter"
+              placeholder="Filter members"
               aria-label="Filter the members by name, address or network"
-              containerClassName="min-w-0 flex-1 sm:w-60 sm:flex-none"
+              containerClassName="min-w-0 flex-1 basis-40 max-sm:basis-40 sm:max-w-72"
             />
           )}
           {count && (
             <span
               data-slot="member-count"
+              role="status"
               className="numeric shrink-0 text-hint text-muted-foreground"
             >
               {count}
@@ -141,7 +146,11 @@ export function NetworkMembersTab({
         />
       )}
 
-      <div data-slot="member-scroller" className="@container min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={scroller}
+        data-slot="member-scroller"
+        className="@container min-h-0 flex-1 overflow-y-auto px-(--focus-inset)"
+      >
         {members.length === 0 ? (
           known && (
             <EmptyState
@@ -161,10 +170,18 @@ export function NetworkMembersTab({
             />
           )
         ) : shown.length === 0 ? (
-          <p className="px-4 py-6 text-hint text-muted-foreground">
-            Nothing matches <span className="font-mono text-foreground">{query.trim()}</span>
-          </p>
-        ) : wide ? (
+          <EmptyNote
+            action={{
+              label: "Clear filter",
+              onClick: () => {
+                setQuery("")
+                filter.current?.focus()
+              },
+            }}
+          >
+            Nothing matches this filter
+          </EmptyNote>
+        ) : width >= 696 ? (
           <WideTable members={shown} {...row} />
         ) : (
           <NarrowList members={shown} {...row} />
@@ -174,9 +191,11 @@ export function NetworkMembersTab({
   )
 }
 
+type NamesState = "loading" | "ready" | "failed"
+
 type RowProps = {
   named: boolean
-  detailed: boolean
+  namesState: NamesState
   traffic: Map<string, ContainerTraffic>
   containers: Map<string, Container>
   canDetach: boolean
@@ -198,7 +217,7 @@ const COLUMNS = {
 }
 
 /** 48px: one line, its padding and the hairline under it, in every state. */
-const ROW = "grid h-12 items-center gap-x-3 border-b border-hairline px-4"
+const ROW = "grid h-12 items-center gap-x-3 border-b border-hairline"
 
 function WideTable({ members, ...row }: RowProps & { members: MemberReading[] }) {
   const router = useRouter()
@@ -240,7 +259,7 @@ function WideRow({
   member,
   columns,
   named,
-  detailed,
+  namesState,
   traffic,
   containers,
   canDetach,
@@ -269,7 +288,7 @@ function WideRow({
       </div>
       {named && (
         <div role="cell" className="min-w-0">
-          <Names member={member} detailed={detailed} />
+          <Names member={member} namesState={namesState} />
         </div>
       )}
       <div role="cell" className="min-w-0">
@@ -289,7 +308,7 @@ function WideRow({
 }
 
 /**
- * Below `lg`, a row drawn down: the name with its state, then its address and
+ * In less space, a row drawn down: the name with its state, then its address and
  * the names it answers to. Two lines on every row and every width, so a
  * member is as tall stopped as running and before its names are read.
  */
@@ -304,7 +323,7 @@ function NarrowList({ members, ...row }: RowProps & { members: MemberReading[] }
           data-workspace-item={member.id}
           data-workspace-name={member.name}
           data-slot="member-row"
-          className="group flex h-16 min-w-0 cursor-pointer items-center gap-3 border-b border-hairline px-4 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover"
+          className="group flex h-16 min-w-0 cursor-pointer items-center gap-3 border-b border-hairline transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover"
           onClick={(event) => pressRow(event, (id) => router.push(containerHref({ id })))}
         >
           <Mark member={member} container={row.containers.get(member.id)} />
@@ -318,12 +337,12 @@ function NarrowList({ members, ...row }: RowProps & { members: MemberReading[] }
               />
             </div>
             <div className="flex h-5 min-w-0 items-center gap-2 text-hint">
-              <span className="shrink-0">
+              <span className="max-w-[60%] min-w-0 shrink-0">
                 <Address member={member} />
               </span>
               {row.named && (
                 <span className="min-w-0 flex-1">
-                  <Names member={member} detailed={row.detailed} />
+                  <Names member={member} namesState={row.namesState} />
                 </span>
               )}
             </div>
@@ -373,8 +392,8 @@ function Name({ member }: { member: MemberReading }) {
       >
         {member.name}
       </Link>
-      {member.dashboard && <Tag className="shrink-0">This dashboard</Tag>}
-      {member.ingress && <Tag className="shrink-0">Shared ingress</Tag>}
+      {member.dashboard && <Tag className="max-w-1/2 truncate">This dashboard</Tag>}
+      {member.ingress && <Tag className="max-w-1/2 truncate">Shared ingress</Tag>}
     </span>
   )
 }
@@ -388,9 +407,9 @@ function Identity({ member, container }: { member: MemberReading; container?: Co
   )
 }
 
-/** The IPv4 it is reached at, a second (IPv6) address in its title rather than a second line. */
+/** Keep the full IPv6 address reachable on touch, even when only IPv4 fits. */
 function Address({ member }: { member: MemberReading }) {
-  const first = bareAddress(member.ipv4 ?? member.ipv6)
+  const first = bareAddress(member.ipv4 || member.ipv6)
   const second = member.ipv4 && member.ipv6 ? bareAddress(member.ipv6) : undefined
   if (!first) {
     return (
@@ -402,13 +421,22 @@ function Address({ member }: { member: MemberReading }) {
       </span>
     )
   }
+  const style = "block truncate font-mono text-hint text-foreground"
+  if (!member.ipv6) return <span className={style}>{first}</span>
   return (
-    <span
-      className="block truncate font-mono text-hint text-foreground"
-      title={second ? `${first} · ${second}` : first}
+    <Explain
+      face="term"
+      label={`Addresses for ${member.name}`}
+      className={cn(style, "max-w-full")}
+      tip={
+        <span className="block font-mono break-all">
+          {first}
+          {second && <span className="block">{second}</span>}
+        </span>
+      }
     >
       {first}
-    </span>
+    </Explain>
   )
 }
 
@@ -418,7 +446,8 @@ function Address({ member }: { member: MemberReading }) {
  * squeezed each other to a few letters). Nothing when its own is the only one.
  * A skeleton of one line until read.
  */
-function Names({ member, detailed }: { member: MemberReading; detailed: boolean }) {
+function Names({ member, namesState }: { member: MemberReading; namesState: NamesState }) {
+  if (namesState === "failed") return <Tag tone="warning">unread</Tag>
   if (member.unread) {
     return (
       <Tag tone="warning" title="Its own inspect failed, so the names it answers to are unknown">
@@ -426,7 +455,7 @@ function Names({ member, detailed }: { member: MemberReading; detailed: boolean 
       </Tag>
     )
   }
-  if (!detailed) {
+  if (namesState === "loading") {
     return (
       <span data-slot="member-names" aria-hidden className="flex h-5 items-center">
         <Skeleton className="h-3 w-20 rounded-sm" />
@@ -449,7 +478,7 @@ function Names({ member, detailed }: { member: MemberReading; detailed: boolean 
         <More label={`Every name ${member.name} answers to`} count={extra.length - 1}>
           <ul className="flex flex-col gap-0.5 px-2 py-1.5 font-mono text-hint">
             {names.map((name) => (
-              <li key={name} className="truncate">
+              <li key={name} className="wrap-anywhere">
                 {name}
               </li>
             ))}
@@ -477,7 +506,7 @@ function AlsoOn({ member }: { member: MemberReading }) {
               <li key={name}>
                 <Link
                   href={networkHref(name)}
-                  className="block truncate rounded-md px-2 py-1.5 font-mono text-hint focus-ring hover:bg-row-hover"
+                  className="block rounded-md px-2 py-1.5 font-mono text-hint wrap-anywhere focus-ring hover:bg-row-hover"
                 >
                   {name}
                 </Link>
@@ -506,7 +535,7 @@ function More({
         <button
           type="button"
           aria-label={`+${count} more: ${label}`}
-          className="numeric shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+          className="numeric flex h-6 min-w-6 shrink-0 items-center justify-center rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
         >
           +{count}
         </button>
@@ -514,7 +543,7 @@ function More({
       <PopoverContent
         align="start"
         aria-label={label}
-        className="w-[min(18rem,calc(100vw-2rem))] p-1"
+        className="max-h-64 w-[min(18rem,calc(100vw-2rem))] overflow-y-auto p-1"
       >
         {children}
       </PopoverContent>
@@ -580,7 +609,7 @@ function NoticeLine({ words, reason }: { words: string; reason: string }) {
   return (
     <p
       data-slot="member-notice"
-      className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-4 text-hint text-warning"
+      className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-(--focus-inset) text-hint text-warning"
     >
       <Warning aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{words}</span>

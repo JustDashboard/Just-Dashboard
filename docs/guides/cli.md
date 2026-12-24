@@ -51,7 +51,8 @@ the repository too: a Go package with no dependencies (`sdk/go`, module
 `github.com/Wayy01/Just-Dashboard/sdk/go`) and a TypeScript module over `fetch` (`sdk/typescript`),
 a call per route and a type per schema, regenerated with the description (see [`sdk/README.md`](../../sdk/README.md)).
 `--env` picks an environment other than production, `--ca-file` (or `JD_CA_FILE`) trusts the internal Caddy certificate
-authority, and plain `http://` is refused except to loopback (an SSH tunnel). Exit codes: 0 done (the
+authority, and plain `http://` is refused except to loopback (an SSH tunnel). The CLI rejects redirects.
+Use the final dashboard address when you sign in. Exit codes: 0 done (the
 run succeeded), 1 refused or the run failed, 2 usage, 3 not logged in or the key is no longer valid.
 
 **What a deploy key can do.** Everything an ordinary key could on the deployments — list, read, deploy,

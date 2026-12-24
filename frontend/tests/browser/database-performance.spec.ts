@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
+import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
 import { risen, stillFrame } from "./risen"
 
@@ -1213,8 +1214,8 @@ async function visit(page: Page, path: string) {
   await listed
 }
 
-const views = (page: Page) => page.getByRole("group", { name: "Performance views" })
-const view = (page: Page, name: string | RegExp) => views(page).getByRole("button", { name })
+const views = (page: Page) => page.getByRole("tablist", { name: "Performance views" })
+const view = (page: Page, name: string | RegExp) => views(page).getByRole("tab", { name })
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
 const sessionRow = (page: Page, pid: string) =>
   page.getByRole("row", { name: `Session ${pid}`, exact: true })
@@ -1222,9 +1223,11 @@ const dialog = (page: Page) => page.getByRole("dialog")
 /** The identity line a page of one thing opens on: "About session 52". */
 const about = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
 const aboutStatement = (page: Page) => about(page, "About this statement")
-/** The open view of such a page, and the strip that picks it. */
+/** The open view of a statement, table or session. */
 const detailView = (page: Page) => page.locator("[data-slot=detail-view]")
-const tab = (page: Page, name: string | RegExp) => page.getByRole("tab", { name })
+const controls = (page: Page) => page.locator("[data-slot=page-view-controls]")
+const selectedView = (page: Page) =>
+  controls(page).locator("[aria-selected=true], [data-slot=page-view-picker]")
 /** Regression check for a second copy of the list beside a detail. */
 const rail = (page: Page, name: string) => page.getByRole("navigation", { name, exact: true })
 /** The way back to the list, over the identity line. */
@@ -1243,16 +1246,18 @@ async function explained(page: Page, scope: ReturnType<typeof region>, label: st
 test("the page opens on recorded activity and offers the views its engine has", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await holdTime(page)
   const ops = await mockOps(page)
   await visit(page, "/databases/1/performance")
+  await expect(views(page)).toHaveAttribute("aria-orientation", "vertical")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(view(page, /^Locks/)).toHaveText(/Locks\s*1/)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await tick(page)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
-  await expect(views(page).getByRole("button")).toHaveText([
+  await expect(views(page).getByRole("tab")).toHaveText([
     /^Overview$/,
     /^Sessions/,
     /^Locks/,
@@ -1262,7 +1267,7 @@ test("the page opens on recorded activity and offers the views its engine has", 
     /^Indexes$/,
     /^Replication$/,
   ])
-  await expect(view(page, /^Overview$/)).toHaveAttribute("aria-pressed", "true")
+  await expect(view(page, /^Overview$/)).toHaveAttribute("aria-selected", "true")
   // The charts show saved activity as soon as the page opens.
   await expect(region(page, "Activity")).toContainText(/recorded, kept for 7 days/)
   await expect(page.getByRole("heading", { name: "Sessions", level: 2 })).toBeVisible()
@@ -1327,7 +1332,7 @@ test("the Overview lists who is connected right now as their programs, and a sta
     /1\s*session\s*Connected, idle/,
   ])
   await now.getByRole("link", { name: "1 session Waiting on a lock" }).click()
-  await expect(view(page, /^Sessions/)).toHaveAttribute("aria-pressed", "true")
+  await expect(selectedView(page)).toContainText("Sessions")
   await expect(page).toHaveURL(/state=blocked/)
   await expect(sessionRow(page, "40,77")).toBeVisible()
   await expect(sessionRow(page, "52")).toHaveCount(0)
@@ -1337,11 +1342,12 @@ test("a file-based engine is read as its file, and is asked nothing a server wou
   page,
 }) => {
   const ops = await mockOps(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
   // A view the engine lacks is not opened by an address that names it.
   await visit(page, "/databases/7/performance?view=sessions")
 
-  await expect(views(page).getByRole("button")).toHaveText(["File", "Tables", "Indexes"])
-  await expect(view(page, "File")).toHaveAttribute("aria-pressed", "true")
+  await expect(views(page).getByRole("tab")).toHaveText(["File", "Tables", "Indexes"])
+  await expect(view(page, "File")).toHaveAttribute("aria-selected", "true")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(region(page, "The file")).toContainText("/srv/notes/notes.db")
 
@@ -1362,7 +1368,7 @@ test("a file-based engine is read as its file, and is asked nothing a server wou
   await expect(dialog(page)).toContainText("Nothing else can use the database while it runs")
   await dialog(page).getByRole("button", { name: "Cancel" }).click()
 
-  await view(page, "Indexes").click()
+  await choosePageView(page, "Indexes")
   await expect(page.getByText("SQLite keeps no index use counts")).toBeVisible()
   // No use counts: no Scans column, and no index accused of being unused.
   await expect(region(page, "Indexes").getByRole("columnheader", { name: "Scans" })).toHaveCount(0)
@@ -1437,12 +1443,12 @@ test("a blocked session names the one it is behind, whole, and each opens the ot
   await expect(blocker.getByRole("button", { name: "More for session 12,3301" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Cancel statement" })).toHaveCount(0)
   // And from the blocker to the one it holds, on the view that says who waits on whom.
-  await tab(page, /^Waits/).click()
+  await choosePageView(page, /^Waits/)
   await expect(page).toHaveURL(/tab=waits/)
   await detailView(page).getByRole("link", { name: "Open session 40,77" }).click()
   await expect(about(page, "About session 40,77")).toContainText("Session 40,77")
   await expect(detailView(page).getByRole("link", { name: "Open session 12,3301" })).toBeVisible()
-  await tab(page, "Activity").click()
+  await choosePageView(page, "Activity")
   await expect(detailView(page).getByText("Waiting for")).toBeVisible()
 })
 
@@ -1489,12 +1495,12 @@ test("a role that may not remove things is offered no way to stop, reset or lock
     0,
   )
 
-  await view(page, /^Statements$/).click()
+  await choosePageView(page, /^Statements$/)
   await expect(region(page, "Statements").getByRole("row")).toHaveCount(4)
   await expect(page.getByRole("button", { name: "Reset statistics" })).toHaveCount(0)
 
   // Maintenance that runs alongside the application is service control; what locks is not.
-  await view(page, /^Tables$/).click()
+  await choosePageView(page, /^Tables$/)
   await page.getByRole("button", { name: "Maintain public.orders" }).click()
   await expect(page.getByRole("menuitem")).toHaveText(["Vacuum", "Vacuum and analyze", "Analyze"])
 })
@@ -1505,12 +1511,12 @@ test("a viewer reads everything and is offered nothing that changes anything", a
   await expect(region(page, "Tables").getByRole("row")).toHaveCount(5)
   await expect(page.getByRole("button", { name: /^Maintain/ })).toHaveCount(0)
 
-  await view(page, /^Statements$/).click()
+  await choosePageView(page, /^Statements$/)
   await region(page, "Statements")
     .getByRole("row", { name: /UPDATE carts/ })
     .click()
   await expect(aboutStatement(page)).toContainText("30% of runtime")
-  await tab(page, "Text").click()
+  await choosePageView(page, "Text")
   await expect(detailView(page).locator("[data-slot=code-view]")).toBeVisible()
   await expect(page.getByRole("button", { name: "Open in Query" })).toHaveCount(0)
 })
@@ -1619,7 +1625,7 @@ test("statements are ranked by their share, ordered by the server, and one opens
 
   // A shape is planned with values put where its placeholders stand: one
   // field for each, named by the words before it.
-  await tab(page, "Plan").click()
+  await choosePageView(page, "Plan")
   await expect(page).toHaveURL(/tab=plan/)
   const plan = detailView(page)
   await expect(plan).toContainText("an engine plans values")
@@ -1639,7 +1645,7 @@ test("statements are ranked by their share, ordered by the server, and one opens
 
   // One with no values in it is planned as it stands. Nothing is executed.
   await rows.nth(3).click()
-  await tab(page, "Plan").click()
+  await choosePageView(page, "Plan")
   await detailView(page).getByRole("button", { name: "Explain", exact: true }).click()
   await expect(detailView(page)).toContainText("Seq Scan on order_items")
   expect(ops.sent.find((sent) => sent.request === "POST 1/explain")?.body).toEqual({
@@ -1780,7 +1786,7 @@ const ORDERS_PLAN = {
 /** A statement's page on its Text view, once its editor holds the text. */
 async function openedStatement(page: Page, text: string) {
   await expect(aboutStatement(page)).toBeVisible()
-  await tab(page, "Text").click()
+  await choosePageView(page, "Text")
   const view = detailView(page)
   await expect(view.locator("[data-slot=code-view]")).toContainText(text, { timeout: 15_000 })
   return view
@@ -1805,7 +1811,7 @@ test("a PostgreSQL statement is listed as its shape, with a ? where a password o
   await shapeRow(page, /CREATE ROLE app_reader/).click()
   const text = await openedStatement(page, "NOCREATEROLE PASSWORD ?")
   await expect(text).toContainText("The statement, as a shape")
-  await tab(page, "Plan").click()
+  await choosePageView(page, "Plan")
   const plan = detailView(page)
   await expect(plan).toContainText("Only a statement that reads or changes rows has a plan")
   await expect(plan.getByRole("textbox")).toHaveCount(0)
@@ -1816,7 +1822,7 @@ test("a PostgreSQL statement is listed as its shape, with a ? where a password o
   // One that was planned asks for the extension's $1 and for the ? beside it.
   await shapeRow(page, /SELECT id, total/).click()
   await openedStatement(page, "customer_id = $1")
-  await tab(page, "Plan").click()
+  await choosePageView(page, "Plan")
   await plan.getByRole("textbox", { name: "The value for $1, after customer_id =" }).fill("42")
   await plan.getByRole("textbox", { name: "The value for ?, after ORDER BY" }).fill("2")
   await plan.getByRole("button", { name: "Explain with these values" }).click()
@@ -1909,7 +1915,7 @@ test("a view that could not be read says so and is tried again; one that stops u
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(region(page, "Statements").getByRole("row")).toHaveCount(4)
 
-  await view(page, /^Sessions/).click()
+  await choosePageView(page, /^Sessions/)
   await expect(sessionRow(page, "52")).toBeVisible()
   down.activity = true
   await tick(page)
@@ -2058,7 +2064,7 @@ test("tables show what the engine keeps, flag what is overdue, and run its maint
   )
   // The choice inside an action is one control on its row, and the answer
   // already chosen is the one that does not stop the table.
-  await tab(page, "Maintenance").click()
+  await choosePageView(page, "Maintenance")
   await expect(page).toHaveURL(/tab=maintenance/)
   await expect(detailView(page).getByRole("radio", { name: "concurrently" })).toHaveAttribute(
     "aria-checked",
@@ -2101,11 +2107,11 @@ test("a protected connection keeps the ways to stop work and draws nothing that 
     page.getByRole("button", { name: "Cancel the statement of session 52" }),
   ).toBeVisible()
 
-  await view(page, /^Tables$/).click()
+  await choosePageView(page, /^Tables$/)
   await expect(region(page, "Tables").getByRole("row")).toHaveCount(5)
   await expect(page.getByRole("button", { name: /^Maintain/ })).toHaveCount(0)
 
-  await view(page, /^Statements$/).click()
+  await choosePageView(page, /^Statements$/)
   await expect(region(page, "Statements").getByRole("row")).toHaveCount(4)
   await expect(page.getByRole("button", { name: "Reset statistics" })).toHaveCount(0)
 
@@ -2147,7 +2153,7 @@ test("indexes are read by what is wrong with them, and a reason narrows the list
   await expect(page).toHaveURL(/\/performance\/tables\/analytics\.events$/)
   await expect(about(page, "About analytics.events")).toContainText("analytics.events")
   await back(page, "Tables").click()
-  await expect(view(page, /^Tables$/)).toHaveAttribute("aria-pressed", "true")
+  await expect(selectedView(page)).toContainText("Tables")
 })
 
 test("replication says what the server is, and calls out a slot nothing reads", async ({
@@ -2176,7 +2182,8 @@ test("replication says what the server is, and calls out a slot nothing reads", 
 test("an analytic engine is read by its queries, parts and merges", async ({ page }) => {
   const ops = await mockOps(page, AS_CLICKHOUSE)
   await visit(page, "/databases/2/performance")
-  await expect(views(page).getByRole("button")).toHaveText([
+  await openPageViews(page)
+  await expect(views(page).getByRole("tab")).toHaveText([
     /^Overview$/,
     /^Running queries/,
     /^Statements$/,
@@ -2188,7 +2195,7 @@ test("an analytic engine is read by its queries, parts and merges", async ({ pag
   ])
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
-  await view(page, /^Running queries/).click()
+  await choosePageView(page, /^Running queries/)
   const queries = region(page, "Running queries")
   // The page's own read of the list is not a query to watch.
   await expect(queries.getByRole("row")).toHaveCount(2)
@@ -2206,10 +2213,10 @@ test("an analytic engine is read by its queries, parts and merges", async ({ pag
       body: { pid: "ea49d737-ec04-4d1b-b280-0f8baa22366e" },
     })
 
-  await view(page, /^Parts$/).click()
+  await choosePageView(page, /^Parts$/)
   await expect(region(page, "Parts").getByRole("row", { name: /202609/ })).toContainText("7")
 
-  await view(page, /^Merges/).click()
+  await choosePageView(page, /^Merges/)
   await expect(region(page, "Merges").getByRole("meter")).toHaveAttribute("aria-valuenow", "25")
   await expect(region(page, "Mutations")).toContainText("Failing")
   await expect(region(page, "Mutations")).toContainText("Code: 341. Unfinished")
@@ -2246,11 +2253,12 @@ test("session filters use the live list while charts use recorded statistics", a
   await expect(chips.getByRole("button", { name: /Blocked/ })).toHaveText(/Blocked\s*1/)
   await expect(chips.getByRole("button", { name: /Active/ })).toHaveText(/Active\s*2/)
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
+  await openPageViews(page)
   await expect(view(page, /^Locks/)).toHaveText(/Locks\s*1/)
 
   // A historical chart uses saved engine counts rather than today's session list.
   await tick(page)
-  await view(page, /^Overview$/).click()
+  await choosePageView(page, /^Overview$/)
   const sessions = page
     .locator("[data-slot=panel]")
     .filter({ has: page.getByRole("heading", { name: "Sessions", level: 2 }) })
@@ -2274,7 +2282,7 @@ test("the session controls and rows stay in place while statistics update", asyn
     await expect
       .poll(() => page.locator("[data-slot=page]").evaluate((el) => getComputedStyle(el).transform))
       .toMatch(/none|matrix\(1, 0, 0, 1, 0, 0\)/)
-    return views(page).evaluate((el) => Math.round(el.getBoundingClientRect().top))
+    return controls(page).evaluate((el) => Math.round(el.getBoundingClientRect().top))
   }
   // Before any figure has been read.
   const bones = await strip()
@@ -2522,14 +2530,14 @@ test("a recorded statement keeps its history while its live figures load, fail a
   await expect(aboutStatement(page)).not.toContainText("No longer among the top statements")
   await expect(figures).not.toContainText("Not among the statements")
 
-  await tab(page, "History").click()
+  await choosePageView(page, "History")
   await expect(detailView(page).getByRole("heading", { name: "Time spent" })).toBeVisible()
   await openedStatement(page, "UPDATE inventory")
-  await tab(page, "Plan").click()
+  await choosePageView(page, "Plan")
   await expect(
     detailView(page).getByRole("button", { name: "Explain with these values" }),
   ).toBeVisible()
-  await tab(page, "Figures").click()
+  await choosePageView(page, "Figures")
   down = false
   await failure.getByRole("button", { name: "Try again" }).click()
   await expect(figures).toContainText("60% of all statement time")
@@ -2555,7 +2563,7 @@ test("statement history is read over the Overview's window, and a range pressed 
   await history.getByRole("radio", { name: "24 hours" }).click()
   await asked
   await expect(history).toContainText("recorded over the last 24 hours")
-  await view(page, /^Overview$/).click()
+  await choosePageView(page, /^Overview$/)
   await expect(page.getByRole("radio", { name: "24 hours" })).toBeChecked()
 })
 
@@ -2647,6 +2655,7 @@ test("an engine that keeps run times gives the history its percentiles and the r
 test("a file has no statement history to offer", async ({ page }) => {
   const ops = await mockOps(page)
   await visit(page, "/databases/7/performance")
+  await openPageViews(page)
   await expect(view(page, /^File$/)).toBeVisible()
   await expect(view(page, /^Statement history$/)).toHaveCount(0)
   expect(ops.seen.filter((request) => request.includes("/statements/history"))).toEqual([])
@@ -2737,12 +2746,12 @@ test("a row opens its page from the keyboard, and the keyboard goes back to wher
   await expect(cancel).toBeFocused()
 
   // A table's page, a run from the list on it, and a question from a row's menu.
-  await view(page, /^Tables$/).click()
+  await choosePageView(page, /^Tables$/)
   const open = region(page, "Tables").getByRole("button", { name: "Open public.orders" })
   await open.focus()
   await page.keyboard.press("Enter")
   await expect(detailView(page)).toContainText("Sequential scans")
-  await tab(page, "Maintenance").click()
+  await choosePageView(page, "Maintenance")
   const analyze = detailView(page).getByRole("button", {
     name: "Analyze: public.orders",
     exact: true,
@@ -2827,30 +2836,66 @@ test("the idle sessions stand in the same columns as the ones above them", async
   await expect(sessions.locator("thead").nth(1)).toHaveClass(/sr-only/)
 })
 
+test("Performance shares the header edges as its list becomes a picker", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await mockOps(page)
+  await visit(page, "/databases/1/performance?view=sessions")
+  await expect(sessionRow(page, "52")).toBeVisible()
+  const header = page.locator("[data-slot=database-strip][data-head=page]")
+  const frame = page.locator("[data-slot=page]")
+  const panel = page.getByRole("tabpanel", { name: /Sessions/ })
+  await expect(header).toHaveCSS("padding-top", "24px")
+  await expect(header).toHaveCSS("width", "1640px")
+  await expect(frame).toHaveCSS("width", "1640px")
+  await expect(views(page)).toHaveAttribute("aria-orientation", "vertical")
+  await risen(page)
+  const head = (await header.boundingBox())!
+  const list = (await controls(page).boundingBox())!
+  const content = (await panel.boundingBox())!
+  expect(list.x).toBe(head.x + 32)
+  expect(list.width).toBe(176)
+  expect(content.x).toBe(list.x + list.width + 24)
+  expect(content.x + content.width).toBe(head.x + head.width - 32)
+  expect(content.y).toBeCloseTo(list.y, 0)
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(controls(page).locator("[data-slot=page-view-picker]")).toContainText("Sessions")
+    const compact = (await header.boundingBox())!
+    const box = (await panel.boundingBox())!
+    const inset = width < 768 ? 20 : 32
+    expect(box.x).toBe(compact.x + inset)
+    expect(box.width).toBe(compact.width - inset * 2)
+  }
+  await choosePageView(page, /^Locks/)
+  await expect(region(page, "Locks")).toBeVisible()
+  await expect(page).toHaveURL(/view=locks/)
+})
+
 test("a view is a place: Back from one is the one before", async ({ page }) => {
   await mockOps(page)
   await visit(page, "/databases/1/performance")
-  await expect(view(page, /^Overview$/)).toHaveAttribute("aria-pressed", "true")
-  await view(page, /^Sessions/).click()
+  await expect(selectedView(page)).toContainText("Overview")
+  await choosePageView(page, /^Sessions/)
   await expect(page).toHaveURL(/view=sessions/)
-  await view(page, /^Locks/).click()
+  await choosePageView(page, /^Locks/)
   await expect(page).toHaveURL(/view=locks/)
   await expect(region(page, "Locks")).toBeVisible()
 
   await page.goBack()
-  await expect(view(page, /^Sessions/)).toHaveAttribute("aria-pressed", "true")
+  await expect(selectedView(page)).toContainText("Sessions")
   await expect(region(page, "Sessions")).toBeVisible()
   await page.goBack()
-  await expect(view(page, /^Overview$/)).toHaveAttribute("aria-pressed", "true")
+  await expect(selectedView(page)).toContainText("Overview")
   await page.goForward()
-  await expect(view(page, /^Sessions/)).toHaveAttribute("aria-pressed", "true")
+  await expect(selectedView(page)).toContainText("Sessions")
   // What a view was narrowed to comes back with it.
   await region(page, "Sessions")
     .getByRole("group", { name: "Sessions by state" })
     .getByRole("button", { name: /Blocked/ })
     .click()
   await expect(page).toHaveURL(/state=blocked/)
-  await view(page, /^Statements$/).click()
+  await choosePageView(page, /^Statements$/)
   await expect(page).not.toHaveURL(/state=/)
   await page.goBack()
   await expect(page).toHaveURL(/view=sessions&state=blocked|state=blocked&view=sessions/)
@@ -2911,33 +2956,35 @@ test("a table gives up its columns one at a time as the view narrows, and is row
   await page.setViewportSize({ width: 1720, height: 900 })
   await visit(page, "/databases/1/performance?view=tables")
   await expect(tables.getByRole("row")).toHaveCount(5)
-  expect(await heads()).toEqual([
-    "Table",
-    "Rows",
-    "Size",
-    "Share",
-    "Dead rows",
-    "Unused space",
-    "Sequential scans",
-    "Vacuumed",
-    "Analysed",
-    "Actions",
-  ])
-  // A laptop, with the rail beside the page: what qualifies a figure goes before the figure.
-  await page.setViewportSize({ width: 1152, height: 900 })
-  await expect
-    .poll(heads)
-    .toEqual(["Table", "Rows", "Size", "Share", "Dead rows", "Vacuumed", "Analysed", "Actions"])
-  await page.setViewportSize({ width: 1024, height: 900 })
-  await expect
-    .poll(heads)
-    .toEqual(["Table", "Rows", "Size", "Share", "Dead rows", "Vacuumed", "Actions"])
-  // What its own column said is said on the row.
-  await expect(tables.getByRole("row", { name: /import_staging/ })).toContainText("never analysed")
-  // The menu is on screen at every one of them.
   const menu = page.getByRole("button", { name: "Maintain public.orders" })
-  const box = await menu.boundingBox()
-  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024)
+  const core = ["Table", "Rows", "Size", "Share", "Dead rows"]
+  const all = ["Unused space", "Sequential scans", "Vacuumed", "Analysed"]
+  // Below 1280 the sidebar moves into a drawer, so the table at 1152
+  // has room for a column it could not fit at 1280.
+  const sizes: [number, string[]][] = [
+    [1720, all],
+    [1280, ["Unused space", "Vacuumed", "Analysed"]],
+    [1152, all],
+    [1024, ["Unused space", "Vacuumed", "Analysed"]],
+    [900, ["Vacuumed", "Analysed"]],
+    [820, ["Vacuumed"]],
+    [680, []],
+  ]
+  for (const [width, extra] of sizes) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect
+      .poll(heads, { message: `columns at ${width}px` })
+      .toEqual([...core, ...extra, "Actions"])
+    if (!extra.includes("Analysed")) {
+      // What its own column said is said on the row.
+      await expect(tables.getByRole("row", { name: /import_staging/ })).toContainText(
+        "never analysed",
+      )
+    }
+    await expect(menu).toBeVisible()
+    const box = (await menu.boundingBox())!
+    expect(box.x + box.width, `action at ${width}px`).toBeLessThanOrEqual(width)
+  }
 
   // No room for a table: every table as rows, and nothing dropped.
   await page.setViewportSize({ width: 390, height: 844 })
@@ -3052,7 +3099,7 @@ test("the server's log is drawn from each message, and Insights draws no cards",
   await expect(pane).toContainText('DETAIL:  Role "app" does not exist.')
   await expect(pane).not.toContainText("stderr")
 
-  await page.getByRole("button", { name: "Insights", exact: true }).click()
+  await page.getByRole("main").getByRole("button", { name: "Insights", exact: true }).click()
   await expect(page.getByText("Events over time")).toBeVisible()
   for (const tile of ["Lines", "Busiest", "Warnings"]) {
     await expect(page.getByText(tile, { exact: true })).toHaveCount(0)
@@ -3342,7 +3389,7 @@ test("the addresses that opened the sheets land on the pages they named", async 
   // A recorded statement, on its history.
   await visit(page, "/databases/1/performance?view=history&statement=7731904")
   await expect(page).toHaveURL(/\/performance\/statements\/7731904\?tab=history$/)
-  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true")
+  await expect(selectedView(page)).toContainText("History")
   // A table, by the key that held its schema and name escaped.
   await visit(
     page,
@@ -3478,7 +3525,7 @@ test("a statement owns its view and returns to the same filtered list", async ({
     .click()
   await expect(aboutStatement(page)).toContainText("SELECT * FROM orders")
   await expect(rail(page, "Statements")).toHaveCount(0)
-  await tab(page, "Text").click()
+  await choosePageView(page, "Text")
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page.getByRole("button", { name: /^(Next|Previous) statement$/ })).toHaveCount(0)
   await expect(page).toHaveURL(/\/statements\/s1\?tab=text$/)
@@ -3570,7 +3617,7 @@ test("an account that may only read sees no control it cannot use on the three p
   await visit(page, "/databases/1/performance/statements/s1")
   await expect(aboutStatement(page)).toContainText("60% of runtime")
   await expect(page.getByRole("button", { name: "Open in Query" })).toHaveCount(0)
-  await tab(page, "Plan").click()
+  await choosePageView(page, "Plan")
   await expect(
     detailView(page).getByRole("button", { name: "Explain with these values" }),
   ).toBeVisible()
@@ -3590,7 +3637,7 @@ test("an account that may only read sees no control it cannot use on the three p
     about(page, "About public.orders").getByRole("link", { name: "Open in Data" }),
   ).toBeVisible()
   // What it may read of the table's keeping is there; nothing that runs is.
-  await tab(page, "Maintenance").click()
+  await choosePageView(page, "Maintenance")
   await expect(detailView(page)).toContainText("Vacuumed by the engine")
   await expect(detailView(page).getByRole("button")).toHaveCount(0)
   await page.getByRole("button", { name: "More for public.orders" }).click()
@@ -3667,7 +3714,7 @@ for (const width of [1280, 390]) {
       },
     })
     const line = "[data-slot=host-identity]"
-    const strip = "[role=tablist]"
+    const strip = "[data-slot=page-view-controls]"
 
     await visit(page, "/databases/1/performance/statements/s2")
     await expect(page.getByText("Reading the statement…")).toBeVisible()
@@ -3685,7 +3732,7 @@ for (const width of [1280, 390]) {
     const tableLine = await topOf(page, line)
     // The loading line holds a place for the verbs, so at 390 too the views
     // under it stay where they are when the line is read.
-    const tableStrip = await topOf(page, strip)
+    const tableStrip = await topOf(page, "[data-slot=page-views-waiting]")
     tables.release(null)
     await expect(about(page, "About public.sessions_log")).toContainText("a vacuum is due")
     expect(await topOf(page, line)).toBe(tableLine)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"strconv"
@@ -401,6 +402,12 @@ func (s *Server) handleMongoCloneDocument(w http.ResponseWriter, r *http.Request
 // connection that fails here is a 502, not an empty file with a name that
 // says it is the collection.
 func (s *Server) handleMongoExport(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	skipParam := params.Int("skip", 0, 0, math.MaxInt)
+	limitParam := params.Int("limit", 0, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	client, conn, err := s.mongoClient(r)
 	if err != nil {
 		return err
@@ -419,7 +426,7 @@ func (s *Server) handleMongoExport(w http.ResponseWriter, r *http.Request) error
 		MongoFindSpec: dbx.MongoFindSpec{
 			Filter: q.Get("filter"), Projection: q.Get("projection"), Sort: q.Get("sort"),
 			Collation: q.Get("collation"), Hint: q.Get("hint"),
-			Skip: int64(atoiDefault(q.Get("skip"), 0)), Limit: int64(atoiDefault(q.Get("limit"), 0)),
+			Skip: int64(skipParam), Limit: int64(limitParam),
 		},
 		Format: q.Get("format"), Relaxed: relaxed,
 	}

@@ -135,7 +135,7 @@ with the reason and `sessionsRevoked`. An idle link stays idle across restarts, 
 later: nothing is sent on it, the status says `idle: true` to every reader and gives an administrator the reason as
 the last error (`refused`: "this server no longer accepts the hub's address: <reason>; disconnect, then connect
 again") with `reachable: false`, the session's `hub` field says `idle: true` too, a manual sync answers
-`409 hub_url_refused`, and only a disconnect clears it (without telling anyone). Settings → Hub reads the reason back
+`409 hub_url_refused`, and only a disconnect clears it (without telling anyone). Dashboard settings → Hub reads the reason back
 out of that shape (`idleReason` in `lib/hub-link.ts`) and draws the link as **Idle**, with the reason at the top for
 an administrator, no Sync now, and a Disconnect that says the hub is not told. While it is idle nothing in the
 dashboard links to the stored hub URL, which after "the hub's machine changed" answers on a machine this server
@@ -237,7 +237,7 @@ cut to 300 characters with its control, format (bidirectional), line and paragra
 spaces (`plainText`), so it cannot reorder the sentence around it. So `admin.link.lastError` and the Connect
 errors never carry the hub's words unattributed; the account link's messages are unchanged. Notices, fleet names
 and `owner.label` are structured fields and stay raw in the API; the pages render them as text under the hub's
-name: every notice, in the rail's card and on Settings → Hub, is headed "Just Hub (<name>) says" before its words,
+name: every notice, in the rail's card and on Dashboard settings → Hub, is headed "Just Hub (<name>) says" before its words,
 and its link names the host it opens (`hubSays`, `hub-notice.tsx`, `HubNotices`); the hub's name is said as
 "Just Hub (<name>)" (`hubLabel`) on the Settings page, in the palette and in the toast that
 announces a link; the switcher's menu is headed "Servers" over the hub's list, with Just Hub as its last row (its
@@ -280,7 +280,7 @@ Rows written before the columns existed have no `result` and are never sent.
 checks a link is stored, so a switch is never turned on for a link that has just ended. The value names the link
 the switches were turned on for (`serverId`), and they count only while that link is the one stored: whatever
 path a link ended or changed by, a switch never carries over to another hub. A capability is offered only
-when a registered kind names it. Settings → Hub draws one switch per offered capability (`CapabilitiesPanel`, the
+when a registered kind names it. Dashboard settings → Hub draws one switch per offered capability (`CapabilitiesPanel`, the
 design system's `OptionRow`) with its words and its honest sentence, and says once that turning one off never
 undoes what was done. The route is in `agentExcludedRoutes`, so the assistant never turns one on.
 
@@ -583,7 +583,7 @@ RFC 3339 in UTC. With `JD_HUB_LINK=false` it is exactly `{"enabled":false,"state
   offers as `{name, words, honest, on, by?, since?}`, left out when it offers none), `lastOutcome` (unlinked after a request that ended
   without a link — `denied`, `expired`, `failed` — or after the hub removed the link: `removed`, with "the server
   was removed in the hub", written in the transaction that clears it because the profile sets `RemovalOutcome`;
-  the account link does not, so Settings → Connect never reads one), and `grants` (linked with `JD_HUB_SIGNIN` on:
+  the account link does not, so Dashboard settings → Connect never reads one), and `grants` (linked with `JD_HUB_SIGNIN` on:
   every account's grant, `{userId, username, hubUser, since}`).
 
 `GET /auth/session` carries `hub: {linked: true, name, url, reachable}`, and `idle: true` while the link is idle,
@@ -628,7 +628,7 @@ The account link's table applies, with these for the hub:
 | A reply with an unknown top-level field, or without `ok`, `heartbeatSeconds`, `pendingCommands`, `fleet` or `notices` | A failed heartbeat; the cached view is left as it was and nothing in the reply is used |
 | A bad element in `fleet`, `notices` or `signIn.users` | That element is dropped; the heartbeat succeeds with the rest |
 | A reply that arrives after a disconnect | Nothing is written: no view, no interval, no status |
-| `410` on any signed request | The hub removed this server: link, policy, status and cached view cleared in one transaction, which also keeps the outcome `removed` for Settings → Hub to say once (and `hub status` to say "It was removed in the hub."), identity and sequence kept, `hub.unlink` by `system` with the reason "the server was removed in the hub" |
+| `410` on any signed request | The hub removed this server: link, policy, status and cached view cleared in one transaction, which also keeps the outcome `removed` for Dashboard settings → Hub to say once (and `hub status` to say "It was removed in the hub."), identity and sequence kept, `hub.unlink` by `system` with the reason "the server was removed in the hub" |
 | A disconnect while requests are in flight on the link (the terminal's, with the dashboard running) | The link is cleared before the hub is told, and `clearLink` re-reads it inside its transaction, so the `410` those requests then get clears nothing: one `hub.unlink`, by whoever disconnected |
 | The hub restarts while the dashboard runs | Heartbeat and poll fail and back off; the poll error clears two seconds after the hub holds a poll again, not when that 25 s poll returns |
 | A Docker command (`container.*`, `stack.restart`) while Docker cannot be reached | `failed` with "The Docker daemon is not reachable from this dashboard. Docker said: …"; a daemon that does not answer a ping within 10 s fails it at once with that, rather than holding the command for its 10 minutes |
@@ -716,7 +716,7 @@ final review added the dashboard's own settings (`PUT /dashboard/config`, which 
 assistant is offered none of the grant routes (`agentExcludedAreas`, `agentExcludedRoutes`): letting the hub
 sign an account in is the person's own choice.
 
-**On the page.** Settings → Hub's "Sign in from Just Hub" (`components/hub-link/sign-in-panel.tsx`) names the hub
+**On the page.** Dashboard settings → Hub's "Sign in from Just Hub" (`components/hub-link/sign-in-panel.tsx`) names the hub
 as `hubLabel` does everywhere else ("Just Hub (hub)"), offers the opt-in with the password and, where the account
 has one, an authenticator code, and lists every account's grant as rows with Remove for an administrator. The
 opt-in and its undoing are outline buttons: Connect stays the page's one brand command. While the link is idle
@@ -910,5 +910,5 @@ while `Allow` waited, and, through the real local API client, a tailscaled answe
 refused at step 10 while an error status skips it. `hub-signin.spec.ts` holds `/hub/enter` to section 9.5 in a browser
 (asking without a name when the session read fails, and `replace` only after Continue; `hub-enter.test.js` runs
 the page's script against each answer, and holds every refusal code in `hublink/ticket.go` to a sentence of the
-page's own) and covers Settings → Hub's opt-in, the hub's name, an administrator
+page's own) and covers Dashboard settings → Hub's opt-in, the hub's name, an administrator
 removing another account's grant, and the panel paused on an idle link for an administrator and for a reader.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -787,6 +788,13 @@ func (s *Server) handleDBColumns(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) handleDBBrowse(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	limit := params.Int("limit", 100, 0, math.MaxInt)
+	offset := params.Int("offset", 0, 0, math.MaxInt)
+	cellLimitParam := params.Int("cellLimit", defaultCellLimit, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
@@ -796,8 +804,6 @@ func (s *Server) handleDBBrowse(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	q := r.URL.Query()
-	limit := atoiDefault(q.Get("limit"), 100)
-	offset := atoiDefault(q.Get("offset"), 0)
 
 	if conn.Driver == dbx.DriverMongo {
 		client, err := dbx.MongoClient(r.Context(), dsn)
@@ -824,7 +830,7 @@ func (s *Server) handleDBBrowse(w http.ResponseWriter, r *http.Request) error {
 	// How much of a long text cell a page carries. The rest of a cell that was
 	// cut is one GET /cell away, and a page of a thousand rows cannot afford a
 	// megabyte in each.
-	opts.ClipText = clampInt(atoiDefault(q.Get("cellLimit"), defaultCellLimit), minCellLimit, maxCellLimit)
+	opts.ClipText = clampInt(cellLimitParam, minCellLimit, maxCellLimit)
 	ctx, cancel := timeoutCtx(r, 60*time.Second)
 	defer cancel()
 	page, err := dbx.BrowseTablePage(ctx, pool, conn.Driver, opts)
@@ -1048,7 +1054,7 @@ func (s *Server) authoriseSQL(r *http.Request, risk dbx.Risk) error {
 		return httpx.Err(http.StatusForbidden, "forbidden",
 			"this statement is destructive and your role does not permit it")
 	}
-	if err := s.destrLim.Spend(p.Username()+"|dbquery", "too many destructive statements, slow down"); err != nil {
+	if err := s.destrLim.SpendPrincipal(r); err != nil {
 		return err
 	}
 	return nil
@@ -1617,11 +1623,14 @@ type historyEntry struct {
 }
 
 func (s *Server) handleDBHistory(w http.ResponseWriter, r *http.Request) error {
+	limit, err := httpx.QueryInt(r, "limit", 50, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
 	}
-	limit := atoiDefault(r.URL.Query().Get("limit"), 50)
 	if limit <= 0 {
 		limit = 50
 	}
@@ -1808,6 +1817,10 @@ func (s *Server) handleDBCount(w http.ResponseWriter, r *http.Request) error {
 
 // handleDBOutline feeds the SQL editor's completion.
 func (s *Server) handleDBOutline(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
@@ -1820,7 +1833,7 @@ func (s *Server) handleDBOutline(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 60*time.Second)
 	defer cancel()
 	q := r.URL.Query()
-	outline, err := dbx.OutlineWithLimit(ctx, pool, conn.Driver, q.Get("schema"), atoiDefault(q.Get("limit"), 0))
+	outline, err := dbx.OutlineWithLimit(ctx, pool, conn.Driver, q.Get("schema"), limitParam)
 	if err != nil {
 		return queryFailed(err)
 	}
@@ -2153,6 +2166,10 @@ func driverNames() string {
 // slow, that was not atomic: what it drew was forty answers from forty moments,
 // and a table created halfway through appeared with no columns.
 func (s *Server) handleDBGraph(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	httpx.SkipAudit(r)
 	id, err := parseID(r)
 	if err != nil {
@@ -2167,7 +2184,7 @@ func (s *Server) handleDBGraph(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 90*time.Second)
 	defer cancel()
 	q := r.URL.Query()
-	graph, err := dbx.BuildSchemaGraphWithLimit(ctx, pool, conn.Driver, q.Get("schema"), atoiDefault(q.Get("limit"), 0))
+	graph, err := dbx.BuildSchemaGraphWithLimit(ctx, pool, conn.Driver, q.Get("schema"), limitParam)
 	if err != nil {
 		// A catalogue the engine would not read is the engine failing, not the
 		// request being wrong, and is reported the way its sibling reads are.

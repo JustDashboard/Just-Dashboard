@@ -1,6 +1,5 @@
 "use client"
 
-import { cn } from "@/lib/utils"
 import { FormNote, FormSection, FormSections } from "@/components/form"
 import { Status } from "@/components/status-dot"
 import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save-bar"
@@ -28,12 +27,6 @@ import { useSaveBarEntry, type SettingApplies } from "@/components/settings/save
  *   saves every dirty form on the page in order.
  *   `SettingSection` — one head and its fields.
  */
-
-/**
- * The sections' centred column, for the page around them and for what sits
- * under a form rather than in one of its sections.
- */
-const FIELDS_COLUMN = "mx-auto w-full max-w-3xl"
 
 /**
  * One form of a settings page: its sections, and the refusal when the server
@@ -100,11 +93,11 @@ export function SettingForm({
     >
       <FormSections>{children}</FormSections>
       {error && (
-        <FormNote tone="danger" role="alert" className={cn("mt-6 animate-rise", FIELDS_COLUMN)}>
+        <FormNote tone="danger" role="alert" className="settings-column mt-6 animate-rise">
           {error}
         </FormNote>
       )}
-      {note && <FormNote className={cn("mt-6", FIELDS_COLUMN)}>{note}</FormNote>}
+      {note && <FormNote className="settings-column mt-6">{note}</FormNote>}
     </form>
   )
 }

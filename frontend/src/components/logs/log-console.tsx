@@ -51,7 +51,7 @@ import { FieldValue } from "@/components/logs/field-value"
 import { buildRows, columnWidthFor, eventColumnFor, type Row } from "@/components/logs/logs-model"
 import { LOG_TIMES, TIME_WIDTH, formatLogTime, setLogView, useLogView } from "@/lib/log/view"
 import type { LogTime } from "@/lib/log/view"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost } from "@/hooks/use-metrics"
 import type { LogFilterState } from "@/components/logs/types"
 import { PaneFooter } from "@/components/panel"
 import { Tag } from "@/components/tag"
@@ -145,6 +145,8 @@ export function LogConsole({
   footer,
   showLineNumbers,
   showSource,
+  stack,
+  wrapByDefault,
   showFile,
   paused,
   onPausedChange,
@@ -174,6 +176,9 @@ export function LogConsole({
    * is which unit spoke, which is the whole reason to read the journal.
    */
   showSource?: boolean
+  /** Compose services share a column, even as their messages alternate. */
+  stack?: boolean
+  wrapByDefault?: boolean
   /** Which file of a rotated set a search result came from. */
   showFile?: boolean
   paused?: boolean
@@ -211,8 +216,8 @@ export function LogConsole({
     null,
   )
   const [folds, setFolds] = useState<ReadonlySet<number>>(() => new Set())
-  const { wrap, time, highlight, dedupe } = useLogView()
-  const hostname = useMetrics().host?.hostname
+  const { wrap, time, highlight, dedupe } = useLogView(wrapByDefault)
+  const hostname = useHost()?.hostname
   const showTime = time !== "off"
 
   const toBottom = useCallback(() => {
@@ -272,6 +277,10 @@ export function LogConsole({
     [lines, collapseRepeats, dedupe, dividers, lens, folds, clientFilter],
   )
   const eventColumn = useMemo(() => eventColumnFor(lines, lens), [lines, lens])
+  const serviceWidth = useMemo(
+    () => (stack && showSource ? columnWidthFor(lines, "service") : 0),
+    [stack, showSource, lines],
+  )
   // A lens column no line on screen has a value for is not drawn either. Keyed
   // on the names, so the array a row receives changes only when the set does.
   const shownKey = useMemo(
@@ -412,7 +421,13 @@ export function LogConsole({
   }
 
   return (
-    <div className={cn("@container flex min-h-0 min-w-0 flex-1 flex-col", className)}>
+    <div
+      className={cn(
+        "@container flex min-h-0 min-w-0 flex-1 flex-col",
+        stack && "min-h-48",
+        className,
+      )}
+    >
       {/* One row that scrolls sideways rather than wrapping: on a phone the
           chips are the thing to reach, and two more rows of chrome above the
           lines were two more rows of lines lost. The chips scroll and the
@@ -515,6 +530,11 @@ export function LogConsole({
         onKeyDown={onKeyDown}
         tabIndex={0}
         aria-label="Log lines"
+        style={
+          serviceWidth
+            ? ({ "--log-service-width": `${serviceWidth}ch` } as React.CSSProperties)
+            : undefined
+        }
         className="@container min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed focus-ring-inset"
       >
         {lines.length === 0 ? (
@@ -841,7 +861,10 @@ export const LogRow = memo(function LogRow({
       )}
       {showSource && line.source && (
         <span
-          className={cn("max-w-40 shrink-0 truncate font-medium text-muted-foreground", beside)}
+          className={cn(
+            "max-w-40 shrink-0 truncate font-medium text-muted-foreground @md:w-(--log-service-width)",
+            beside,
+          )}
           style={highlight ? laneStyle(line.source) : undefined}
           title={line.source}
         >

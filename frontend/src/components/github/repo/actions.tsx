@@ -86,8 +86,8 @@ export function RepoActionsWorkbench() {
           flush
           aria-label="Workflows"
           className={cn(
-            "relative max-lg:flex-1 lg:w-(--actions-side) lg:shrink-0 lg:border-r lg:border-hairline",
-            paneShown(shown === "workflows"),
+            "relative @max-split/tool:flex-1 @split/tool:w-(--actions-side) @split/tool:shrink-0 @split/tool:border-r @split/tool:border-hairline",
+            paneShown(shown === "workflows", "tool"),
           )}
           style={{ "--actions-side": `${side}px` } as React.CSSProperties}
         >
@@ -114,10 +114,14 @@ export function RepoActionsWorkbench() {
             max={most}
             onChange={resize}
             onReset={resetWidth}
-            className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
+            className="absolute inset-y-0 -right-1 z-sticky lg:hidden @split/tool:block"
           />
         </Pane>
-        <Pane flush aria-label="Runs" className={cn("min-w-0 flex-1", paneShown(shown === "runs"))}>
+        <Pane
+          flush
+          aria-label="Runs"
+          className={cn("min-w-0 flex-1", paneShown(shown === "runs", "tool"))}
+        >
           <PaneHeader className="min-h-11 gap-2 px-3">
             <h2 className="min-w-0 flex-1 truncate text-body font-semibold">
               {!param ? (
@@ -160,6 +164,7 @@ export function RepoActionsWorkbench() {
         </Pane>
       </div>
       <PaneBar
+        until="tool"
         label="Actions"
         stops={[
           { key: "workflows", label: "Workflows", icon: <Lightning /> },

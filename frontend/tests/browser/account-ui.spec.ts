@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
@@ -262,6 +263,7 @@ test("the profile opens on the account's identity line and what is signed in as 
   )
   expect(boxes[1]).toEqual(boxes[0])
   expect(boxes[0].width).toBeLessThanOrEqual(768)
+  await expectSettingsColumn(column, page.locator("[data-slot=page]"))
   // No sentence under a section or a field.
   await expect(column.locator("p.text-hint")).toHaveCount(0)
   await expect(page.getByText(/cropped to a square/)).toHaveCount(0)
@@ -456,6 +458,7 @@ test("security is a form with its state under each head", async ({ page }) => {
     if (index > 0) expect(box.y).toBeGreaterThanOrEqual(boxes[index - 1].bottom)
   }
   expect(boxes[0].width).toBeLessThanOrEqual(768)
+  await expectSettingsColumn(column, page.locator("[data-slot=page]"))
   await expect(page.getByRole("link", { name: "Review where you are signed in" })).toHaveAttribute(
     "href",
     "/account/sessions",

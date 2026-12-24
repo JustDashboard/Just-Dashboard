@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { expectSettingsColumn, expectToolFrame } from "./detail-frame"
 import { apiError, json, localRepos, repositories, repositoryDetail } from "./github-fixture-data"
 import {
   HEAD_SHA,
@@ -11,6 +12,8 @@ import {
   runs as fixtureRuns,
 } from "./github-repo-fixture"
 import { risen, stillFrame } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * One GitHub repository's page (`/github/[owner]/[repo]`), against the
@@ -83,6 +86,30 @@ async function oneHeight(rows: Locator) {
 }
 
 test.describe("the frame", () => {
+  test("Focus keeps repository drafts and restores the reading column", async ({ page }) => {
+    await mockGitHubRepo(page)
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.goto(API + "&tab=settings")
+    const settings = page.locator("[data-slot=settings-column]")
+    const description = settings.getByLabel("Description")
+    await description.fill("Keep this draft")
+    await risen(page)
+    const view = page.getByRole("tabpanel", { name: /^Settings/ })
+    await expectSettingsColumn(settings, view)
+    const column = (await settings.boundingBox())!
+    const before = await view.boundingBox()
+    expect((await page.locator("[data-slot=page]").boundingBox())!.width).toBe(1640)
+    await page.getByRole("tab", { name: "Commits" }).click()
+    const panel = page.getByRole("tabpanel", { name: "Commits", exact: true })
+    await expect(panel).toBeVisible()
+    expect(await panel.boundingBox()).toEqual(before)
+    await expectToolFrame(page, panel)
+    await page.getByRole("tab", { name: /^Settings/ }).click()
+    await expect(description).toHaveValue("Keep this draft")
+    await risen(page)
+    expect((await settings.boundingBox())!.x).toBe(column.x)
+  })
+
   test("the page is the repository alone: no rail, no walk, its line and its views", async ({
     page,
   }) => {
@@ -123,7 +150,7 @@ test.describe("the frame", () => {
       "Access",
       "Settings",
     ])
-    // The views run the sheet's width: the strip starts where the line does.
+    // The list starts at the left edge of the repository header.
     const strip = (await views.boundingBox())!
     const line = (await identity.boundingBox())!
     expect(Math.abs(strip.x - line.x)).toBeLessThan(2)
@@ -694,7 +721,7 @@ test.describe("the views", () => {
         await page.goto(API)
         const overview = page.locator("[data-slot=github-repo-overview]")
         await expect(overview.getByRole("heading", { name: "Recent commits" })).toBeVisible()
-        if (width === 820) await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+        if (width === 820) await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
         await risen(page)
         let seen = await headTops(page)
         for (const read of each.order) {
@@ -1350,14 +1377,14 @@ test.describe("the views", () => {
       localStorage.setItem("jd.panel.sizes", JSON.stringify({ "github.repo.branches": 480 })),
     )
     await mockGitHubRepo(page)
-    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.setViewportSize({ width: 820, height: 900 })
     await page.goto(`${API}&tab=commits`)
     const side = page.locator("[data-slot=pane][aria-label=Branches]")
     const history = page.locator("[data-slot=pane][aria-label=Commits]")
     await expect(history.locator("[data-slot=github-commits] > li")).toHaveCount(2)
-    await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+    await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
     await risen(page)
-    // A kept 480 left the history 286px beside the sidebar.
+    // The picker leaves room for both panes with the saved width reduced.
     expect((await history.boundingBox())!.width).toBeGreaterThanOrEqual(359)
     expect((await side.boundingBox())!.width).toBeLessThan(480)
     await expect(history.getByRole("button", { name: "More for main's history" })).toBeInViewport({
@@ -1491,6 +1518,8 @@ test.describe("the views", () => {
 
     await page.getByRole("button", { name: "All workflows" }).click()
     const runs = page.locator("[data-slot=github-runs]")
+    // Run 102 is also in Deploy. Wait for a CI run before opening the menu on the new list.
+    await expect(runs.getByRole("button", { name: "Cancel run 103" })).toBeVisible()
     await runs.getByRole("button", { name: "Re-run run 102" }).click()
     await expect(page.getByRole("menuitem")).toHaveText(["Re-run all jobs", "Re-run failed jobs"])
     await page.getByRole("menuitem", { name: "Re-run failed jobs" }).click()
@@ -1561,14 +1590,14 @@ test.describe("the views", () => {
       ),
     )
     await mockGitHubRepo(page)
-    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.setViewportSize({ width: 820, height: 900 })
     await page.goto(`${API}&tab=actions&workflow=701`)
     const side = page.locator("[data-slot=pane][aria-label=Workflows]")
     const runs = page.locator("[data-slot=pane][aria-label=Runs]")
     await expect(runs.locator("[data-slot=github-runs] > li")).toHaveCount(2)
-    await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
+    await expect(page.locator("[data-slot=sidebar-container]")).toBeHidden()
     await risen(page)
-    // A kept 440 left the runs 326px beside the sidebar.
+    // The runs keep their minimum while the list gives up its saved width.
     expect((await runs.boundingBox())!.width).toBeGreaterThanOrEqual(359)
     expect((await side.boundingBox())!.width).toBeLessThan(440)
     await expect(runs.getByRole("button", { name: "Run Deploy" })).toBeInViewport({ ratio: 1 })
@@ -2808,7 +2837,7 @@ test.describe("Pull requests and Issues", () => {
       localStorage.setItem("jd.panel.sizes", JSON.stringify({ "github.repo.pulls.list": 560 })),
     )
     await mockGitHubRepo(page)
-    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.setViewportSize({ width: 820, height: 900 })
     await page.goto(`${API}&tab=pulls`)
     const list = page.getByRole("region", { name: "Pull requests", exact: true })
     const pane = page.locator("[data-slot=github-detail-pane]")
@@ -2816,8 +2845,10 @@ test.describe("Pull requests and Issues", () => {
     await risen(page)
     expect((await pane.boundingBox())!.width).toBeGreaterThanOrEqual(359)
     await expect(pane.getByRole("button", { name: "More for #42" })).toBeInViewport({ ratio: 1 })
-    // On a wide screen again, the width asked for comes back.
+    // At 1440px the list still has to give the detail its 360px.
     await page.setViewportSize({ width: 1440, height: 900 })
+    await expect.poll(async () => (await pane.boundingBox())!.width).toBeGreaterThanOrEqual(359)
+    await page.setViewportSize({ width: 1680, height: 900 })
     await expect.poll(async () => Math.round((await list.boundingBox())!.width)).toBe(560)
   })
 
@@ -2959,7 +2990,7 @@ test.describe("Pull requests and Issues", () => {
     await expect(page).toHaveURL(/pull=42$/)
     // The window narrows to one pane (a tablet turned upright): the arrow
     // goes to the list, not back to #41.
-    await page.setViewportSize({ width: 820, height: 1180 })
+    await page.setViewportSize({ width: 720, height: 1180 })
     const pane = page.locator("[data-slot=github-detail-pane]")
     await pane.getByRole("button", { name: "Back to the pull requests" }).click()
     await expect(page).toHaveURL(/tab=pulls$/)

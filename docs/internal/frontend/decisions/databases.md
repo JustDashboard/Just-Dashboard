@@ -14,7 +14,42 @@ its own views and actions, including the warning before leaving an account with 
 Previous, Next and Alt+↑/↓ no longer change the item. The database's section navigation and
 the object pickers in its workbenches still serve different tasks and stay in place.
 
+## The control center UX pass (0.10.2)
+
+- **Backups story aligned**: the Backups banner uses *No backup schedule for N databases* / *X of Y
+  without a backup schedule*, and `ControlCenter` shares its `GET /backups/` poll with
+  `FleetProtection` so each card knows whether it is in a scheduled job. A database with a manual
+  dump and no schedule says *last dump … · no schedule* in amber instead of a calm grey *backed up*
+  that contradicted the banner. The protection block's *Schedule backups* and *Turn on alerts*
+  buttons right-align in a single column.
+- The card menu offers work pages when the database answers. *Connect…* opens
+  `fleet/connect-dialog.tsx` with the password hidden. An administrator can use *Copy
+  connection URL* directly. SQLite offers *Copy file path* to every reader.
+- **Holds still while loading (D11)**: while `!fleet.data`, the page renders the two-line
+  `FleetProtectionLoading` block, a disabled search bar and full-height saved connection cards so
+  the sections below do not jump when the first fleet read lands. On initial error, the retryable
+  `ErrorState` renders above compact saved links so *Try again* stays in view on a phone.
+- **Discovery-aware empty state**: when no database is connected yet and discovery already found
+  servers or files on the machine, the empty state leads with *N databases found on this server*
+  and *Connect N ready* (with *Add a database* secondary) and renders the offered engine logos side
+  by side without clipping. *Scan again* moves from the header `⋯` menu into *Found on this server*,
+  and *Found on this server* folds to three rows per shelf when the fleet above is populated.
+- **Header, toolbar and cards**: the identity verdict reads *All N online* / *N of M offline* and
+  uses `Fact` separators with an underlined *used by* link to `/databases/map`. The toolbar adds a
+  persisted *Sort* select (*Problems first*, *Name*, *Largest*, *Most active*, *Oldest backup*),
+  pairs it with a labelled *Group* select (*Where it runs*, *Engine*, *Environment* when present,
+  *None*), hides engine chips when every engine has a single database in a small fleet, and renames
+  the *Elsewhere* shelf to *Remote*. File cards omit *0 sessions*, running server cards show quiet
+  latency when no separate host/container is printed, and *used by* names the first consumer beside
+  its product glyph.
+
 ## The control center (§15 pass 2)
+
+A saved connection already identifies a page the reader can open while the fleet checks the
+servers. The unfiltered control center shows these links with *Checking…* until the first fleet
+answer. A failed check leaves those links usable alongside the retry. Counts, health, grouping
+and management actions need a successful answer. Filtered views wait
+for it too, since only the live reading can identify the container or the engine behind a driver.
 
 The Databases control center took it in 0.7.1, at the operator's request, because it had no
 life: a list of what needed attention over shelves of grey cards, every one the same weight, and
@@ -36,7 +71,7 @@ one press is *Apply mitigation* (`foundAction`'s `kernel-mitigation`), asked fir
 Connect is what the row offers. The database's home says the mitigation is on, and why, as a
 *Kernel* row under *Runs as*. The page opens on its identity line: a database's glyph,
 *Databases*, and the verdict beside it — how many do not answer, else how many are stopped (*1 of 9
-not answering*, *2 of 9 stopped*), else *All 9 answering* — then what they store, the sessions open
+offline*, *2 of 9 stopped*), else *All 9 online* — then what they store, the sessions open
 and what uses them (*used by 3 apps*, or *clients* once a machine reads them; a link to the map),
 with *Add a database* and a `⋯` menu of words at its end. Until 24 Nov 2026 it was the server's
 name on a stack of the engines' logos, with how many were dumped in the last day and how many never
@@ -55,7 +90,7 @@ channels told, "Alerts have nowhere to go" (a way to Notification channels) when
 what is firing before anything else, as the database and the kind ("blog: disk filling up"), a way
 to its Alerts page. Each line is a dot in its tone, the subject, the reading in words and the names
 it is about, with no glyph. When a line is not the answer a server wants, the press that answers
-it follows the words straight away, for an administrator, saying what it does (24 Nov 2026: they
+it sits at the right for an administrator, saying what it does (24 Nov 2026: they
 were *Schedule* and *Turn on* at the far end of a `ReadingLine` under a tinted archive and bell,
 and the operator asked for them "incorporated better and more clear"): *Schedule backups* puts the
 databases no job dumps into the database-only scheduled job
@@ -115,13 +150,12 @@ grids) still line up.
 The Databases section omits the top metric-card sections on every page. The control center starts
 with the databases as an identity line laid out as a project's header (0.8.7; its tile and title
 changed on 24 Nov 2026): a database's glyph, *Databases* with the verdict after it, the figures as
-facts with no dot between them, *Add a database* as the one command and a `⋯` menu of words
-holding the rest (Metrics export, MCP server, Scan this server again, which were three grey
-controls beside the command). The line is
+facts with separators, *Add a database* as the one command and a `⋯` menu for Metrics export
+and MCP server. *Scan again* is beside the discoveries it refreshes. The line is
 drawn while the fleet is being read, when the read failed and with no database connected, so it is
 in place from the first paint; an empty server keeps it and leaves the command to its empty state.
 Then one framed block of two lines that say what protects the databases — backed up on a
-schedule, watched by an alert — each with the press that answers it straight after its words (the
+schedule, watched by an alert — with both actions aligned at the right (the
 band of storage, sessions and backups stood there until 0.9.1), then the saved databases as cards with search, engine chips and how they are
 shelved. The attention findings it opened on were removed in 0.7.1; each fix they carried is a
 verb on the database's card. The former metric-card `?show=` filters no longer narrow the inventory.

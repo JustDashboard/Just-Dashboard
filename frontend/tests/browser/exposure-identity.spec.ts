@@ -83,6 +83,8 @@ for (const width of [390, 1280]) {
     await page.goto("/")
     const rows = page.getByRole("list", { name: "Services" }).locator(":scope > li")
     const row = rows.filter({ has: page.getByRole("link", { name: "Open Security" }) })
+    // Git starts reading when the Services list approaches the viewport.
+    await row.scrollIntoViewIfNeeded()
     await expect(row.locator("[data-slot=skeleton]")).toBeVisible()
     await expect(rows.filter({ hasText: "Git" })).toContainText("4 repositories")
     await risen(page)

@@ -214,10 +214,12 @@ const versionList = (page: Page) => page.getByRole("list", { name: "Earlier vers
 test("the details pane says how many versions a file has and leads to its history", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
   await mockVersions(page)
   await page.goto("/files")
   await page.locator(`tr[data-entry-path="${file}"]`).click()
-  const line = page.locator("[data-versions-line]")
+  await page.getByRole("button", { name: "Show the details" }).click()
+  const line = page.getByRole("dialog", { name: "Details" }).locator("[data-versions-line]")
   await expect(line).toHaveText(/^4, last changed 5m ago$/)
   await line.click()
   await expect(page).toHaveURL(/\/files\/editor\?.*view=history/)

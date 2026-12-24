@@ -248,10 +248,8 @@ func (s *Server) handleSelfUpdateInstall(w http.ResponseWriter, r *http.Request)
 		// quietly given something else.
 		Version string `json:"version"`
 	}
-	if r.ContentLength > 0 {
-		if err := httpx.DecodeJSON(r, &body); err != nil {
-			return err
-		}
+	if err := httpx.DecodeOptionalJSON(r, &body); err != nil {
+		return err
 	}
 
 	rep := s.modules.selfUpdate.Report(r.Context(), selfupdate.Cached)

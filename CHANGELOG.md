@@ -4,6 +4,44 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.10.2 — 24 December 2026
+
+**Faster pages, Docker tools and tighter access controls**
+
+Pin the pages you use most, trace a published port and review Compose changes beside the editor. This release also fixes backups of folders containing sockets and tightens checks on sessions, proxies and API requests.
+
+### Security
+
+- Tighten session checks and protect saved credentials
+  - Opening or attaching to a shell as another host account requires an administrator session. Use a local administrator session to change assistant settings or the dashboard’s app domain. The assistant also masks saved server credentials in tool results when there are no deployments.
+- Check trusted proxy addresses and reject ambiguous requests
+  - If you use a custom trusted proxy, send a valid final address in X-Forwarded-For or use X-Real-IP when that header is absent. Forwarded alone is refused. The bundled Caddy configuration already supplies the address.
+- Check which process wakes a sleeping app
+  - The dashboard checks the proxy’s executable and credentials on each connection. The wake socket follows changes to the nginx worker group. Newly provisioned Caddy proxies use a pinned image.
+
+### Added
+
+- Pin frequently used pages in the sidebar
+  - This browser remembers the pages you pin for your account. A compact view picker keeps more room for Files, Terminal, Git and databases on smaller screens.
+- Trace published Docker ports and review Compose changes in place
+  - Administrators can follow a port through Docker, the firewall and the proxy without sending traffic. In a stack, compare a draft with the saved file and open the deployment preview or history below the editor.
+
+### Changed
+
+- See useful readings sooner
+  - Pages can show the first results while slower checks finish. Docker and database views keep the last readings visible when a refresh fails.
+- Review Docker configuration without losing an edit
+  - Inspect containers, networks, images and volumes alongside their settings. Credentials start masked. Resume an unfinished container edit after checking another tab.
+- Use the final dashboard address with the CLI
+  - The CLI refuses redirects. The Go SDK returns an error for non-JSON responses larger than 64 MiB, including CSV exports. The TypeScript SDK honours cancellation while waiting to retry.
+
+### Fixed
+
+- Keep backups running when a source contains Unix sockets
+  - The archive skips socket files and identifies the path when a file cannot be archived. Run history and log output now share one page scroll.
+- Avoid false configuration warnings during a dashboard rebuild
+  - The dashboard ignores temporary helper containers when it checks the installation and uses the defaults when the settings file is absent.
+
 ## 0.10.0 — 18 December 2026
 
 **Signed releases and a lighter installation**

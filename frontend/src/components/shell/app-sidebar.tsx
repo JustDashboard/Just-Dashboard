@@ -3,10 +3,19 @@
 import { useEffect, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronLeft, ChevronRight, EyeOff, MagnifyingGlass, Plus } from "@/components/icons"
+import {
+  Pin,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  MagnifyingGlass,
+  Plus,
+} from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { notify } from "@/lib/toast"
-import { useSessionState } from "@/lib/view-state"
+import { sidebarPin } from "./sidebar-pins"
+import { useViewState, useSessionState } from "@/lib/view-state"
 import { useProxyStatusRead } from "@/components/proxy/proxy-context"
 import { EXTRA_VIEWS } from "@/lib/features"
 import { sectionOf, type SectionKey } from "@/lib/sidebar-sections"
@@ -94,7 +103,7 @@ import { REMOTE_DESKTOP_HREF } from "@/lib/remote-desktop"
  *
  * Which panel is showing is read off the route, not remembered, so a link
  * pasted into a browser opens with the rail already inside the right section.
- * The one piece of state is a look elsewhere without leaving the page you are
+ * A temporary choice is a look elsewhere without leaving the page you are
  * on — the step back out, or a group opened from the list — and it is dropped
  * the moment you navigate.
  */
@@ -256,7 +265,7 @@ function levelsFor(
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { can } = useAuth()
+  const { can, status } = useAuth()
   const palette = useCommandPalette()
   const { state, setOpenMobile } = useSidebar()
   const collapsed = state === "collapsed"
@@ -268,6 +277,20 @@ export function AppSidebar() {
 
   const [knownDatabases] = useSessionState<Record<string, KnownDatabase>>(KNOWN_DATABASES_KEY, {})
 
+  const prefs = `shell.sidebar.${status?.user?.id}`
+  const [folded, setFolded] = useViewState<string[]>(prefs + ".folded", [])
+  const [pins, setPins] = useViewState<string[]>(prefs + ".pins", [])
+  // Object names belong to the session. Across sign-ins only numeric IDs survive.
+  const [names, setNames] = useSessionState<Record<string, string>>(prefs + ".names", {})
+  const shortcuts = [...new Set(pins)].flatMap((path) => sidebarPin(path, names) ?? [])
+  const current = sidebarPin(pathname, names)
+  const pinned = pins.includes(pathname)
+  function togglePin(path: string) {
+    if (scope && navMatches(scope.path, path))
+      setNames((prev) => ({ ...prev, [scope.path]: scope.title }))
+    setPins((prev) => (prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]))
+  }
+
   const levels = levelsFor(pathname, scope, knownDatabases)
   const chain = sectionsFor(pathname)
 
@@ -276,9 +299,11 @@ export function AppSidebar() {
   // navigation: you go looking for something, and finding it puts the rail
   // wherever that something lives.
   const [view, setView] = useState<Panel[] | null>(null)
+  const [closedHere, setClosedHere] = useState<string[]>([])
   const [seenPath, setSeenPath] = useState(pathname)
   if (pathname !== seenPath) {
     setSeenPath(pathname)
+    setClosedHere([])
     setView(null)
   }
 
@@ -296,9 +321,11 @@ export function AppSidebar() {
   // answer is the one the section's layout and the palette share. The last
   // answer is kept for the tab, so a reload inside the section draws the list
   // it will settle on rather than two rows that leave a moment later.
-  const asksNginx = panel.groups.some((group) =>
-    group.items.some((item) => "needs" in item && item.needs === "nginx"),
-  )
+  const asksNginx =
+    (panel.root && shortcuts.some((item) => item.needs === "nginx")) ||
+    panel.groups.some((group) =>
+      group.items.some((item) => "needs" in item && item.needs === "nginx"),
+    )
   const nginx = useProxyStatusRead(0, asksNginx && can("read")).data?.value.nginx
   const [lastNginx, setLastNginx] = useSessionState<boolean | null>("shell.proxy.nginx", null)
   useEffect(() => {
@@ -306,6 +333,21 @@ export function AppSidebar() {
   }, [nginx, lastNginx, setLastNginx])
   const noNginx = asksNginx && (nginx ?? lastNginx) === false
 
+  const visiblePins = shortcuts.filter((item) => {
+    const key = sectionOf(item.href)
+    return (
+      (!key || !hidden.has(key)) && shownFor(item, hidden, pathname, can, Boolean(hub), !noNginx)
+    )
+  })
+  const groups =
+    panel.root && visiblePins.length
+      ? [{ label: "Pinned", items: visiblePins, pending: false }, ...panel.groups]
+      : panel.groups
+  const canPin =
+    current &&
+    (pinned ||
+      ((!here || !hidden.has(here)) &&
+        shownFor(current, hidden, pathname, can, Boolean(hub), !noNginx)))
   // Pressing the section you stepped out of means "put it back", not "throw
   // away the page I was on and open the section's front door". Any other
   // section's row is a link and goes to its landing page; a group has none,
@@ -377,10 +419,26 @@ export function AppSidebar() {
           )}
           {/* A finger's box in the drawer, pulled back by its own margin so
               the glyph and the row keep the place a 32px control gave them. */}
-          <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground md:hidden" />
+          <SidebarTrigger className="-my-1.5 -mr-1.5 size-11 shrink-0 rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground xl:hidden" />
         </div>
 
-        <SearchButton onOpen={palette.open} />
+        <div className="flex items-center gap-1">
+          <SearchButton onOpen={palette.open} />
+          {canPin && (
+            <button
+              type="button"
+              aria-label={pinned ? "Unpin current page" : "Pin current page"}
+              title={pinned ? "Unpin current page" : "Pin current page"}
+              onClick={() => togglePin(pathname)}
+              className={cn(
+                "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring group-data-[collapsible=icon]:hidden hover:bg-control pointer-coarse:size-11",
+                pinned && "text-brand",
+              )}
+            >
+              <Pin className={cn("size-4", pinned && "fill-current")} />
+            </button>
+          )}
+        </div>
       </SidebarHeader>
 
       {/* `overflow-x-hidden` is what makes the slide a slide: the panel arrives
@@ -400,8 +458,8 @@ export function AppSidebar() {
             <PanelHead panel={panel} parent={parent} onBack={() => setView(stack.slice(0, -1))} />
           )}
           {onRoute && here && hidden.has(here) && <HiddenHere section={here} />}
-          {panel.groups.map((group, index) => {
-            const items = group.items.filter((item) =>
+          {groups.map((group, index) => {
+            const items: Row[] = group.items.filter((item) =>
               shownFor(
                 "section" in item ? item.section : item,
                 hidden,
@@ -412,7 +470,23 @@ export function AppSidebar() {
               ),
             )
             if (items.length === 0) return null
-            const groupKey = `${panel.key}:${index}`
+            const isPinned = group.label === "Pinned"
+            const groupKey = `${panel.key}:${group.label ?? index}`
+            const active =
+              !isPinned &&
+              items.some((item) =>
+                "section" in item
+                  ? navOwns(item.section, pathname)
+                  : navCurrent(item.href, hrefs, pathname),
+              )
+            // A deep link reveals its row without changing the saved layout.
+            const open = !folded.includes(groupKey) || (active && !closedHere.includes(groupKey))
+            function toggleGroup() {
+              const next = (list: string[]) =>
+                open ? [...new Set([...list, groupKey])] : list.filter((key) => key !== groupKey)
+              setFolded(next)
+              setClosedHere(next)
+            }
             const expanded = expandedPanel === groupKey
             const compact = !panel.root && hidden.has(EXTRA_VIEWS) && items.length > 5
             const main = compact
@@ -433,21 +507,31 @@ export function AppSidebar() {
               // section's landing page) sits closer under the panel's name.
               <SidebarGroup
                 key={group.label ?? index}
-                className={cn("p-0", group.label ? "pt-5" : "pt-3")}
+                className={cn("p-0", group.label ? "pt-5 pointer-coarse:pt-1" : "pt-3")}
               >
                 {group.label && (
-                  <SidebarGroupLabel className="gap-1.5">
-                    {group.label}
-                    {group.pending && (
-                      <span
-                        role="img"
-                        aria-label="Changes pending"
-                        className="mt-1 size-1.5 shrink-0 rounded-full bg-warning"
-                      />
-                    )}
+                  <SidebarGroupLabel
+                    asChild
+                    className="h-6 w-full gap-1.5 rounded-md text-left focus-ring hover:text-secondary-foreground pointer-coarse:h-11 pointer-coarse:items-center"
+                  >
+                    <button type="button" aria-expanded={open} onClick={toggleGroup}>
+                      {group.label}
+                      {group.pending && (
+                        <span
+                          role="img"
+                          aria-label="Changes pending"
+                          className="mt-1 size-1.5 shrink-0 rounded-full bg-warning"
+                        />
+                      )}
+                      {open ? (
+                        <ChevronDown className="ml-auto size-3.5" />
+                      ) : (
+                        <ChevronRight className="ml-auto size-3.5" />
+                      )}
+                    </button>
                   </SidebarGroupLabel>
                 )}
-                <SidebarGroupContent>
+                <SidebarGroupContent hidden={!open}>
                   <SidebarMenu className="gap-px">
                     {visible.map((item) =>
                       "section" in item ? (
@@ -462,15 +546,18 @@ export function AppSidebar() {
                           key={item.href}
                           item={item}
 
+                          unpin={isPinned ? () => togglePin(item.href) : undefined}
                           // A section's own landing page is the first row in
                           // its panel and shares the section's href, so a
                           // plain prefix match would light it up on every page
                           // of the section: `navCurrent` is the rule that
                           // lights one row and only one.
                           active={
-                            panel.root
-                              ? navMatches(item.href, pathname)
-                              : navCurrent(item.href, hrefs, pathname)
+                            isPinned
+                              ? false
+                              : panel.root
+                                ? navMatches(item.href, pathname)
+                                : navCurrent(item.href, hrefs, pathname)
                           }
                         />
                       ),
@@ -714,7 +801,9 @@ function NavRow({
   item,
   active,
   enter,
+  unpin,
 }: {
+  unpin?: () => void
   item: Row
   active: boolean
   /** Opens the row's panel instead of following its link; see `enter`. */
@@ -749,7 +838,7 @@ function NavRow({
     </>
   )
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className={unpin ? "flex items-center" : undefined}>
       {item.href === undefined ? (
         <SidebarMenuButton
           type="button"
@@ -777,6 +866,17 @@ function NavRow({
             {content}
           </Link>
         </SidebarMenuButton>
+      )}
+      {unpin && (
+        <button
+          type="button"
+          aria-label={`Unpin ${item.title}`}
+          title="Unpin"
+          onClick={unpin}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-control pointer-coarse:size-11"
+        >
+          <Pin className="size-3.5 fill-current" />
+        </button>
       )}
     </SidebarMenuItem>
   )

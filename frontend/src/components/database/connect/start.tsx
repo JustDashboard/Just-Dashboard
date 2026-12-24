@@ -39,6 +39,7 @@ import {
 import { reveal } from "@/components/database/connect/reveal"
 import { readCapacity, readInventory, readTemplates } from "@/components/database/fleet/read"
 import type {
+  DbHostCapacity,
   DbProvisionRelease,
   DbProvisionResponse,
   DbProvisionTemplate,
@@ -104,6 +105,7 @@ export function DatabaseCreation({
   onStarted,
   onReady,
   showAddress = false,
+  focusCatalogue = false,
 }: {
   engine: string
   onChoose: (engine: string | null) => void
@@ -114,6 +116,7 @@ export function DatabaseCreation({
   onStarted?: (started: { container: string; engine: string }) => void
   onReady: (connection: DbConnection) => Promise<void>
   showAddress?: boolean
+  focusCatalogue?: boolean
 }) {
   const id = useId()
   const templates = usePoll(readTemplates, 0)
@@ -131,7 +134,8 @@ export function DatabaseCreation({
   const [work, setWork] = useState<Work | null>(null)
   const [failure, setFailure] = useState<Failure>()
   const [elapsed, setElapsed] = useState(0)
-  const [container, setContainer] = useState(resume?.container)
+  const [startedHere, setContainer] = useState<string>()
+  const container = startedHere ?? resume?.container
   // The image build this start is watching, and the images built since the
   // page read the catalogue — which still says they are not.
   const [building, setBuilding] = useState<Watched>()
@@ -155,6 +159,22 @@ export function DatabaseCreation({
   }, [since])
 
   const template = templates.data?.find((one) => one.engine === chosen)
+  const step = work ? 2 : template ? 1 : 0
+  useEffect(() => {
+    onStep?.(step)
+  }, [step, onStep])
+
+  useEffect(() => {
+    if (focusCatalogue) document.getElementById(`${id}-catalogue`)?.focus()
+  }, [id, focusCatalogue])
+
+  useEffect(() => {
+    // A start or a retry removes the button under the keyboard. Leave focus
+    // on the panel through startup so Tab reaches the result or its retry.
+    if (step === 2 && document.activeElement === document.body) {
+      document.getElementById(`${id}-settings`)?.focus()
+    }
+  }, [id, step])
   const shelves = useMemo(() => {
     const catalogued = drivers !== undefined
     return SHELVES.map((shelf) => ({
@@ -173,8 +193,7 @@ export function DatabaseCreation({
       setFailure(undefined)
     }
     onChoose(engine)
-    onStep?.(1)
-    reveal(`${id}-settings`)
+    reveal(`${id}-settings`, true)
   }
 
   /** Adoption proves credentials; a fresh ping rules out temporary first-boot servers. */
@@ -201,7 +220,6 @@ export function DatabaseCreation({
         if (Date.now() > deadline) {
           setFailure({ message: errorMessage(err), phase, build })
           setWork(null)
-          onStep?.(1)
           return
         }
         await pause(2000)
@@ -273,7 +291,6 @@ export function DatabaseCreation({
     setFailure(undefined)
     setBuilding(undefined)
     setWork({ phase, since: started, build })
-    onStep?.(2)
     try {
       if (build && release) {
         if (!(await buildImage(template.engine, release))) return
@@ -299,7 +316,6 @@ export function DatabaseCreation({
       if (!alive.current) return
       setFailure({ message: errorMessage(err), phase: startedContainer ? "connect" : phase, build })
       setWork(null)
-      onStep?.(1)
     } finally {
       provisioning.current = false
     }
@@ -308,48 +324,54 @@ export function DatabaseCreation({
   const problems = template ? provisionProblems(template, draft, host) : {}
   const image = template ? provisionImage(template, draft) : ""
   const release = template ? chosenRelease(template, draft) : undefined
-  const version = release?.version ?? ""
-  const releases = template ? releaseShelves(template) : { current: [], older: [] }
-  const olderChosen = releases.older.some((one) => one.version === version)
   // Made on this server from the dashboard's recipe, never pulled.
   const recipe = Boolean(release?.build)
   const blocked = Object.keys(problems).length > 0 || Boolean(noDocker)
+
+  // A resumed container only brings back its identity. Never present the
+  // defaults as the credentials, limits or exposure it was started with.
+  const fields = template && (
+    <ProvisionFields
+      id={id}
+      template={template}
+      release={release}
+      draft={draft}
+      set={set}
+      host={host}
+      problems={problems}
+      disabled={Boolean(container)}
+    />
+  )
 
   return (
     // The catalogue and the chosen engine's settings side by side, each the
     // height of the window with its own scroll: choosing an engine never
     // scrolls the catalogue away.
     <div className="grid min-w-0 items-start gap-x-6 gap-y-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-fill xl:items-stretch">
-      <Panel plain id={`${id}-catalogue`} tabIndex={-1} className="min-w-0 scroll-mt-4 xl:min-h-0">
-        <PanelHeader
-          title="Engines"
-          actions={
-            templates.data && (
-              <span className="numeric text-hint text-muted-foreground">
-                {templates.data.length} to start from
-              </span>
-            )
-          }
-        />
-        <PanelBody className="flex min-h-0 flex-1 flex-col gap-3">
-          {templates.error && !templates.data && <ErrorState error={templates.error} />}
-          {templates.error && !templates.data && (
-            <Button variant="outline" onClick={templates.refresh}>
-              Retry loading database engines
-            </Button>
-          )}
-          {(!templates.data && !templates.error) || !driversSettled ? (
+      <Panel
+        plain
+        id={`${id}-catalogue`}
+        aria-label="Engines"
+        tabIndex={-1}
+        className="min-w-0 scroll-mt-4 focus-ring max-xl:[overflow-anchor:none] xl:min-h-0"
+      >
+        <PanelHeader title="Engines" count={templates.data?.length} />
+        {/* Leave room outside the cards for their focus rings. */}
+        <PanelBody className="-mx-3 flex min-h-0 flex-1 flex-col gap-3 group-data-[plain]/panel:px-3 xl:overflow-y-auto">
+          {templates.error && !templates.data ? (
+            <>
+              <ErrorState error={templates.error} />
+              <Button className="w-full sm:w-auto sm:self-start" onClick={templates.refresh}>
+                Retry loading database engines
+              </Button>
+            </>
+          ) : !templates.data || !driversSettled ? (
             <div role="status" aria-label="Loading the engines">
               <LoadingRows rows={4} />
             </div>
           ) : (
-            // Padded by the cards' own lit edge, which would otherwise run
-            // under the scrollbar, and pulled back out so they still start
-            // where the title does.
-            <div className="-mx-3 space-y-5 px-3 pt-1 pb-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
-              {/* Only once the catalogue has answered: under an error that
-                  says it could not be read, "no engine" contradicted it. */}
-              {templates.data && shelves.length === 0 && (
+            <div className="space-y-5">
+              {shelves.length === 0 && (
                 <EmptyNote className="px-0 text-left">
                   This server offers no engine to start from here.
                 </EmptyNote>
@@ -357,7 +379,12 @@ export function DatabaseCreation({
               {shelves.map((group) => (
                 <div key={group.shelf} className="space-y-2">
                   <p className="eyebrow">{group.shelf}</p>
-                  <ChoiceGrid columns={2} role="group" aria-label={group.shelf}>
+                  <ChoiceGrid
+                    columns={2}
+                    className="2xl:grid-cols-3"
+                    role="group"
+                    aria-label={group.shelf}
+                  >
                     {group.entries.map((one) => (
                       <EngineCard
                         key={one.engine}
@@ -367,11 +394,10 @@ export function DatabaseCreation({
                         // rather than its driver's logo.
                         engine={engineOf(one.flavor, drivers).logo ?? ""}
                         label={one.label}
-                        kind={engineOf(one.flavor, drivers).kind}
                         detail={one.image}
                         selected={chosen === one.engine}
                         working={Boolean(work) && chosen === one.engine}
-                        disabled={(Boolean(work) || Boolean(container)) && chosen !== one.engine}
+                        disabled={Boolean(work || container)}
                         onClick={() => choose(one.engine)}
                       />
                     ))}
@@ -388,27 +414,42 @@ export function DatabaseCreation({
         // decided is this engine's answers and the command that leaves.
         <FlowPanel
           id={`${id}-settings`}
-          aria-label={`${template.label} settings`}
-          aria-busy={Boolean(work)}
+          aria-label={`${template.label} ${work ? "startup" : "settings"}`}
           tabIndex={-1}
-          className="relative order-first min-w-0 scroll-mt-4 xl:order-last xl:max-h-full xl:min-h-0 xl:self-start"
+          className="relative order-first min-w-0 scroll-mt-4 focus-ring-inset xl:order-last xl:max-h-full xl:min-h-0 xl:self-start"
         >
           {work && <BorderBeam size={80} duration={6} />}
           <FlowPanelHeader
+            className="shrink-0 gap-x-2 [&>div]:max-w-full max-xl:[&>div]:grow"
             title={
-              <span className="flex min-w-0 items-center gap-2.5">
+              <span className="flex min-w-0 items-center gap-2">
                 <EngineMark engine={engineOf(template.flavor, drivers)} size="sm" />
-                <span className="truncate">{template.label}</span>
+                <span className="wrap-anywhere whitespace-normal">{template.label}</span>
               </span>
             }
             actions={
-              <Tag mono className="max-w-40 min-w-0 shrink">
-                <span className="truncate">{image}</span>
-              </Tag>
+              <>
+                {(!container || startedHere) && (
+                  <Tag mono className="min-w-0 shrink wrap-anywhere whitespace-normal">
+                    {image}
+                  </Tag>
+                )}
+                {!work && !container && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    aria-label="Change engine"
+                    className="ml-auto xl:hidden"
+                    onClick={() => reveal(`${id}-catalogue`)}
+                  >
+                    Change
+                  </Button>
+                )}
+              </>
             }
           />
           {work ? (
-            <FlowPanelBody className="space-y-4 py-6">
+            <FlowPanelBody className="space-y-4 py-6 xl:min-h-0 xl:overflow-y-auto">
               <DatabaseProgress
                 phase={work.phase}
                 elapsed={elapsed}
@@ -425,22 +466,25 @@ export function DatabaseCreation({
               <p className="text-hint leading-relaxed text-muted-foreground">
                 {/* The console under the stages says what leaving does. */}
                 {work.phase === "build" ? (
-                  "The image is built once, on this server, and that takes a few minutes."
+                  "The first build on this server can take a few minutes."
                 ) : (
                   <>
-                    {recipe
-                      ? "It opens "
-                      : "The first start of an engine pulls its image, which can take a few minutes. It opens "}
+                    {!recipe &&
+                      work.phase === "start" &&
+                      "The first image pull can take a few minutes. "}
                     {showAddress
-                      ? "with a verified connection string when it answers"
-                      : "on the database's own page when it answers"}
-                    ; leave and it is listed under Found on this server.
+                      ? "The connection string appears here once verified."
+                      : "The database opens once it accepts connections."}{" "}
+                    If you leave, look under Found on this server.
                   </>
                 )}
               </p>
             </FlowPanelBody>
           ) : (
-            <FlowPanelBody className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+            <FlowPanelBody
+              key={template.engine}
+              className="space-y-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
+            >
               {noDocker && (
                 <Notice tone="warning" title="There is no Docker to start it in">
                   <span className="break-words">{noDocker}</span>
@@ -448,7 +492,8 @@ export function DatabaseCreation({
               )}
               {container && !failure && (
                 <Notice title="Database container already created">
-                  Continue connection setup for {container}; it will use the same container.
+                  Retry connects to <span className="font-mono wrap-anywhere">{container}</span>{" "}
+                  without starting another container.
                 </Notice>
               )}
               {failure && (
@@ -462,11 +507,14 @@ export function DatabaseCreation({
                   />
                   <Notice
                     tone="danger"
+                    live="alert"
                     title={container ? "Database container already created" : "It was not started"}
                   >
                     <span className="break-words whitespace-pre-wrap">{failure.message}</span>
                     {container && (
-                      <span className="mt-2 block">Retry continues setup for {container}.</span>
+                      <span className="mt-2 block wrap-anywhere">
+                        Retry continues setup for {container}.
+                      </span>
                     )}
                   </Notice>
                   {/* What the build printed is the answer to why it stopped. */}
@@ -475,7 +523,7 @@ export function DatabaseCreation({
                   )}
                 </>
               )}
-              {recipe && release && !failure && (
+              {recipe && release && !failure && !container && (
                 <BuiltHere
                   template={template}
                   release={release}
@@ -483,233 +531,255 @@ export function DatabaseCreation({
                   ready={!needsBuild(release, built)}
                 />
               )}
-              <fieldset disabled={Boolean(container)} className="min-w-0 space-y-4">
-                <Field
-                  label="Name"
-                  htmlFor={`${id}-name`}
-                  hint="The container's name, and how the database is listed here."
-                  error={problems.name}
-                >
-                  <Input
-                    id={`${id}-name`}
-                    value={draft.name}
-                    onChange={(event) => set({ name: event.target.value })}
-                    placeholder={`jd-${template.engine}`}
-                    className="font-mono"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </Field>
-                {(releases.current.length > 1 || releases.older.length > 0) && (
-                  <Field
-                    label="Version"
-                    // The chosen release's support status, as a plain fact —
-                    // under the releases it is about. An older one chosen is
-                    // dated in the fold, and its date under these would read
-                    // as theirs.
-                    hint={
-                      release?.endOfLife && !olderChosen
-                        ? supportWords(release.endOfLife)
-                        : undefined
-                    }
-                  >
-                    {releases.current.length > 0 && (
-                      <Segments
-                        label={`${template.label} version`}
-                        value={olderChosen ? "" : version}
-                        onChange={(next) => set({ version: next })}
-                        options={releases.current.map((one) => ({
-                          value: one.version,
-                          label: one.version,
-                          mono: true,
-                        }))}
-                      />
-                    )}
-                  </Field>
-                )}
-                {releases.older.length > 0 && (
-                  <Disclosure
-                    quiet
-                    summary="Older versions"
-                    facts={releases.older.map((one) => one.version).join(", ")}
-                    open={olderChosen}
-                  >
-                    <div className="space-y-2">
-                      <Segments
-                        label={`Older ${template.label} versions`}
-                        value={olderChosen ? version : ""}
-                        onChange={(next) => set({ version: next })}
-                        options={releases.older.map((one) => ({
-                          value: one.version,
-                          label: one.version,
-                          mono: true,
-                        }))}
-                      />
-                      <ul className="space-y-0.5 text-hint leading-relaxed text-muted-foreground">
-                        {releases.older.map((one) => (
-                          <li key={one.version}>
-                            <span className="font-mono text-foreground">{one.version}</span>
-                            {one.endOfLife && ` — ${supportWords(one.endOfLife)}`}
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="text-hint leading-relaxed text-muted-foreground">
-                        A release past its end of life gets no more fixes, security fixes included.
-                      </p>
-                    </div>
-                  </Disclosure>
-                )}
-                {template.database && (
-                  <Field
-                    label="Database"
-                    htmlFor={`${id}-database`}
-                    hint="Created empty at the first start."
-                    error={problems.database}
-                  >
-                    <Input
-                      id={`${id}-database`}
-                      value={draft.database}
-                      onChange={(event) => set({ database: event.target.value })}
-                      placeholder="app"
-                      className="font-mono"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </Field>
-                )}
-                <Disclosure quiet summary="Account">
-                  <FieldRow columns={template.defaultUser ? 2 : undefined}>
-                    {template.defaultUser && (
-                      <Field label="User" htmlFor={`${id}-user`} error={problems.user}>
-                        <Input
-                          id={`${id}-user`}
-                          value={draft.user}
-                          onChange={(event) => set({ user: event.target.value })}
-                          placeholder={template.defaultUser}
-                          className="font-mono"
-                          autoComplete="off"
-                          spellCheck={false}
-                        />
-                      </Field>
-                    )}
-                    <Field
-                      label="Password"
-                      htmlFor={`${id}-password`}
-                      error={problems.password}
-                      hint="Empty generates one, kept sealed with the connection."
-                    >
-                      <Input
-                        id={`${id}-password`}
-                        type="password"
-                        value={draft.password}
-                        onChange={(event) => set({ password: event.target.value })}
-                        placeholder="generated"
-                        className="font-mono"
-                        autoComplete="new-password"
-                      />
-                    </Field>
-                  </FieldRow>
+              {startedHere ? (
+                <Disclosure quiet summary="Creation settings">
+                  {fields}
                 </Disclosure>
-                <OptionList>
-                  {template.autoExplain && (
-                    <OptionRow
-                      title="Log the plan of every statement that takes longer than a second"
-                      hint="auto_explain · each step's actual rows, without per-step timing"
-                      checked={draft.autoExplain}
-                      onCheckedChange={(autoExplain) => set({ autoExplain })}
-                    />
-                  )}
-                  <OptionRow
-                    title="Limit the memory and processors it may use"
-                    checked={draft.limited}
-                    onCheckedChange={(limited) =>
-                      set(
-                        limited
-                          ? { limited, ...defaultLimitsFor(template.defaultLimits, host) }
-                          : { limited },
-                      )
-                    }
-                  >
-                    <FieldRow>
-                      <LimitField
-                        id={`${id}-memory`}
-                        label="Memory limit"
-                        unit="MiB"
-                        step={64}
-                        value={draft.memoryMb}
-                        max={host?.memoryBytes ? Math.floor(host.memoryBytes / MIB) : undefined}
-                        peakLabel={(value) => `${Math.round(value)} MiB`}
-                        info="Zero means no limit. The kernel stops the container when it goes past its limit, so leave room for the engine's own buffers."
-                        facts={
-                          host?.memoryBytes ? (
-                            <span className="block">
-                              this server has {sizeOf(host.memoryBytes)}
-                            </span>
-                          ) : undefined
-                        }
-                        error={problems.memory}
-                        disabled={false}
-                        onChange={(memoryMb) => set({ memoryMb })}
-                      />
-                      <LimitField
-                        id={`${id}-cpus`}
-                        label="CPU limit"
-                        unit="cores"
-                        step={0.25}
-                        value={draft.cpus}
-                        max={host?.cpus || undefined}
-                        peakLabel={(value) => `${value.toFixed(2)} cores`}
-                        info="Whole or fractional processors, for example 0.5 or 2. Zero means no limit."
-                        facts={
-                          host?.cpus ? (
-                            <span className="block">this server has {coresWord(host.cpus)}</span>
-                          ) : undefined
-                        }
-                        error={problems.cpus}
-                        disabled={false}
-                        onChange={(cpus) => set({ cpus })}
-                      />
-                    </FieldRow>
-                  </OptionRow>
-                  <PublishOption shared={draft.shared} onChange={(shared) => set({ shared })} />
-                </OptionList>
-                {template.statements && (
-                  <FormNote>
-                    It counts its statements from the first start: pg_stat_statements is loaded and
-                    created in the new database, so Performance ranks them at once.
-                  </FormNote>
-                )}
-              </fieldset>
+              ) : !container ? (
+                fields
+              ) : null}
             </FlowPanelBody>
           )}
           {!work && (
             <FlowActions
+              className="shrink-0 max-sm:[&>div]:w-full"
               note={
-                draft.shared
-                  ? "It will answer on every address this server has."
-                  : "It will answer on this server only."
-              }
-              secondary={
-                <Button
-                  variant="ghost"
-                  className="h-11 xl:hidden"
-                  onClick={() => reveal(`${id}-catalogue`)}
-                >
-                  Choose another engine
-                </Button>
+                container
+                  ? undefined
+                  : draft.shared
+                    ? "It will answer on every address this server has."
+                    : "It will answer on this server only."
               }
             >
-              <Button disabled={blocked} onClick={() => void create()}>
+              <Button className="max-sm:w-full" disabled={blocked} onClick={() => void create()}>
                 <Play />
                 {container ? "Retry connection setup" : "Create"}
               </Button>
             </FlowActions>
           )}
         </FlowPanel>
-      ) : (
-        <EngineSteps way="start" />
-      )}
+      ) : shelves.length > 0 && driversSettled ? (
+        <EngineSteps way="start" showAddress={showAddress} />
+      ) : null}
     </div>
+  )
+}
+
+function ProvisionFields({
+  id,
+  template,
+  release,
+  draft,
+  set,
+  host,
+  problems,
+  disabled,
+}: {
+  id: string
+  template: DbProvisionTemplate
+  release?: DbProvisionRelease
+  draft: ProvisionDraft
+  set: (patch: Partial<ProvisionDraft>) => void
+  host?: DbHostCapacity
+  problems: ReturnType<typeof provisionProblems>
+  disabled: boolean
+}) {
+  const version = release?.version ?? ""
+  const releases = releaseShelves(template)
+  const olderChosen = releases.older.some((one) => one.version === version)
+  return (
+    <fieldset disabled={disabled} className="min-w-0 space-y-3">
+      <FieldRow className={template.database ? undefined : "sm:grid-cols-1"}>
+        <Field
+          label="Name"
+          htmlFor={`${id}-name`}
+          info="The container name is also the saved connection name."
+          error={problems.name}
+        >
+          <Input
+            id={`${id}-name`}
+            value={draft.name}
+            onChange={(event) => set({ name: event.target.value })}
+            placeholder={`jd-${template.engine}`}
+            className="font-mono"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </Field>
+        {template.database && (
+          <Field
+            label="Database"
+            htmlFor={`${id}-database`}
+            info="The engine creates this empty database on first start."
+            error={problems.database}
+          >
+            <Input
+              id={`${id}-database`}
+              value={draft.database}
+              onChange={(event) => set({ database: event.target.value })}
+              placeholder="app"
+              className="font-mono"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </Field>
+        )}
+      </FieldRow>
+      {(releases.current.length > 1 || releases.older.length > 0) && (
+        <Field
+          label="Version"
+          // The chosen release's support status, as a plain fact —
+          // under the releases it is about. An older one chosen is
+          // dated in the fold, and its date under these would read
+          // as theirs.
+          hint={release?.endOfLife && !olderChosen ? supportWords(release.endOfLife) : undefined}
+        >
+          {releases.current.length > 0 && (
+            <Segments
+              label={`${template.label} version`}
+              size="field"
+              value={olderChosen ? "" : version}
+              onChange={(next) => set({ version: next })}
+              options={releases.current.map((one) => ({
+                value: one.version,
+                label: one.version,
+                mono: true,
+              }))}
+            />
+          )}
+        </Field>
+      )}
+      {releases.older.length > 0 && (
+        <Disclosure
+          quiet
+          summary="Older versions"
+          facts={releases.older.map((one) => one.version).join(", ")}
+          open={olderChosen}
+        >
+          <div className="space-y-2">
+            <Segments
+              label={`Older ${template.label} versions`}
+              value={olderChosen ? version : ""}
+              onChange={(next) => set({ version: next })}
+              options={releases.older.map((one) => ({
+                value: one.version,
+                label: one.version,
+                mono: true,
+              }))}
+            />
+            <ul className="space-y-0.5 text-hint leading-relaxed text-muted-foreground">
+              {releases.older.map((one) => (
+                <li key={one.version}>
+                  <span className="font-mono text-foreground">{one.version}</span>
+                  {one.endOfLife && ` — ${supportWords(one.endOfLife)}`}
+                </li>
+              ))}
+            </ul>
+            <p className="text-hint leading-relaxed text-muted-foreground">
+              A release past its end of life gets no more fixes, security fixes included.
+            </p>
+          </div>
+        </Disclosure>
+      )}
+      <Disclosure quiet summary="Account">
+        <FieldRow className={template.defaultUser ? undefined : "sm:grid-cols-1"}>
+          {template.defaultUser && (
+            <Field label="User" htmlFor={`${id}-user`} error={problems.user}>
+              <Input
+                id={`${id}-user`}
+                value={draft.user}
+                onChange={(event) => set({ user: event.target.value })}
+                placeholder={template.defaultUser}
+                className="font-mono"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+          )}
+          <Field
+            label="Password"
+            htmlFor={`${id}-password`}
+            error={problems.password}
+            hint="Leave blank to generate a password and store it with the connection."
+          >
+            <Input
+              id={`${id}-password`}
+              type="password"
+              value={draft.password}
+              onChange={(event) => set({ password: event.target.value })}
+              placeholder="generated"
+              className="font-mono"
+              autoComplete="new-password"
+            />
+          </Field>
+        </FieldRow>
+      </Disclosure>
+      <OptionList>
+        {template.autoExplain && (
+          <OptionRow
+            title="Log the plan of every statement over one second"
+            checked={draft.autoExplain}
+            onCheckedChange={(autoExplain) => set({ autoExplain })}
+          >
+            <FormNote>auto_explain logs actual row counts without per-step timing.</FormNote>
+          </OptionRow>
+        )}
+        <OptionRow
+          title="Limit the memory and processors it may use"
+          checked={draft.limited}
+          onCheckedChange={(limited) =>
+            set(
+              limited
+                ? { limited, ...defaultLimitsFor(template.defaultLimits, host) }
+                : { limited },
+            )
+          }
+        >
+          <FieldRow>
+            <LimitField
+              id={`${id}-memory`}
+              label="Memory limit"
+              unit="MiB"
+              step={64}
+              value={draft.memoryMb}
+              max={host?.memoryBytes ? Math.floor(host.memoryBytes / MIB) : undefined}
+              peakLabel={(value) => `${Math.round(value)} MiB`}
+              info="Zero means no limit. The kernel stops the container when it goes past its limit, so leave room for the engine's own buffers."
+              facts={
+                host?.memoryBytes ? (
+                  <span className="block">this server has {sizeOf(host.memoryBytes)}</span>
+                ) : undefined
+              }
+              error={problems.memory}
+              disabled={false}
+              onChange={(memoryMb) => set({ memoryMb })}
+            />
+            <LimitField
+              id={`${id}-cpus`}
+              label="CPU limit"
+              unit="cores"
+              step={0.25}
+              value={draft.cpus}
+              max={host?.cpus || undefined}
+              peakLabel={(value) => `${value.toFixed(2)} cores`}
+              info="Whole or fractional processors, for example 0.5 or 2. Zero means no limit."
+              facts={
+                host?.cpus ? (
+                  <span className="block">this server has {coresWord(host.cpus)}</span>
+                ) : undefined
+              }
+              error={problems.cpus}
+              disabled={false}
+              onChange={(cpus) => set({ cpus })}
+            />
+          </FieldRow>
+        </OptionRow>
+        <PublishOption shared={draft.shared} onChange={(shared) => set({ shared })} />
+      </OptionList>
+      {template.statements && (
+        <FormNote>It counts its statements from the first start with pg_stat_statements.</FormNote>
+      )}
+    </fieldset>
   )
 }
 

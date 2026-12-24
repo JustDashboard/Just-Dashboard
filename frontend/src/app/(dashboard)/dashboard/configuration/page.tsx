@@ -258,8 +258,8 @@ function Configuration() {
         skeleton={
           <>
             <ChoiceListSkeleton rows={1} mark={false} aside={false} />
-            <Skeleton className="h-64 rounded-xl" />
-            <Skeleton className="mx-auto h-96 w-full max-w-3xl rounded-xl" />
+            <Skeleton className="settings-column h-64 rounded-xl" />
+            <Skeleton className="settings-column h-96 rounded-xl" />
           </>
         }
       />
@@ -438,23 +438,8 @@ function Configuration() {
         }
       />
 
-      {!report.supported && !removing && (
-        <NoticeLines>
-          <NoticeLine
-            tone="warning"
-            title="Configured by hand"
-            detail={
-              <>
-                {report.reason ?? "No compose project was found for this install."} The settings are
-                read from disk; change them in <code className="font-mono">.env</code> over ssh.
-              </>
-            }
-          />
-        </NoticeLines>
-      )}
-
       {uninstallRun && (
-        <Panel plain className="animate-rise">
+        <Panel plain className="settings-column animate-rise">
           <PanelHeader title={removing ? "Uninstalling" : "Last uninstall"} />
           <PanelBody>
             <UninstallProgress
@@ -471,10 +456,24 @@ function Configuration() {
         </Panel>
       )}
 
-      <Panel plain hidden={removing}>
+      <Panel plain hidden={removing} className="settings-column">
         <PanelHeader title="Stack" />
         <PanelBody>
           <StackFacts report={report} restarting={running} />
+          {!report.supported && !removing && (
+            <NoticeLines className="mt-2 md:mt-2">
+              <NoticeLine
+                tone="warning"
+                title="Configured by hand"
+                detail={
+                  <>
+                    {report.reason ?? "No compose project was found for this install."} Edit{" "}
+                    <code className="font-mono">.env</code> over SSH to change these settings.
+                  </>
+                }
+              />
+            </NoticeLines>
+          )}
         </PanelBody>
       </Panel>
 
@@ -527,10 +526,8 @@ function Configuration() {
             )
           }
         >
-          {/* The restart is the column's first section, as a deploy's pending
-              strip is: it ran at the page inset above a centred column, so
-              the page had two left edges. The Stack stays the one
-              full-width block. */}
+          {/* Keep the restart on the same edges as the Stack and the fields
+              it put into effect. */}
           {run && (
             <SettingSection title={running ? "Restarting" : "Last restart"}>
               <RestartProgress

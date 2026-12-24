@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -153,8 +154,7 @@ export function GitHubListPage() {
   const admin = can("system.admin")
   const control = can("service.control")
 
-  // The address the browser reached the dashboard at, read after mount so
-  // the server's render and the first client render agree.
+  // Read the browser origin after mount so the first render matches the server.
   const origin = useSyncExternalStore(noSubscription, browserOrigin, serverOrigin)
 
   const setup = usePoll((signal) => get<GitHubSetup>("/github/app", undefined, signal), 0)
@@ -495,6 +495,7 @@ export function GitHubListPage() {
 
   const identity = (
     <IdentityHeader
+      className={loading || active ? "border-b-0 pb-0" : undefined}
       label="About GitHub"
       slot="github-identity"
       loading={loading}
@@ -750,6 +751,7 @@ export function GitHubListSkeleton() {
     <Page>
       <PageContext title="GitHub" />
       <IdentityHeader
+        className="border-b-0 pb-0"
         label="About GitHub"
         slot="github-identity"
         loading
@@ -1088,7 +1090,7 @@ function RepositoryList({
   )
 }
 
-/** The views' strip and the one view on screen; the strip holds the page's place while it is read. */
+/** The connected account's views and the one currently open. */
 function HomeViews({
   tab,
   setTab,
@@ -1125,20 +1127,16 @@ function HomeViews({
     setTab(next)
   }
   return (
-    <Tabs value={tab} onValueChange={choose} className="gap-0">
-      <ViewTabList label={`Views of @${connection.login}`} views={views} value={tab} sticky />
-      <TabsContent value="overview" className="pt-6">
+    <Tabs pageViews value={tab} onValueChange={choose}>
+      <ViewTabList label={`Views of @${connection.login}`} views={views} value={tab} />
+      <TabsContent value="overview" className="@container/github">
         {tab === "overview" && overview}
       </TabsContent>
-      <TabsContent value="repositories" className="flex flex-col gap-4 pt-6">
+      <TabsContent value="repositories" className="flex flex-col gap-4">
         {tab === "repositories" && repositories}
       </TabsContent>
-      <TabsContent value="pulls" className="pt-6">
-        {tab === "pulls" && pulls}
-      </TabsContent>
-      <TabsContent value="issues" className="pt-6">
-        {tab === "issues" && issues}
-      </TabsContent>
+      <TabsContent value="pulls">{tab === "pulls" && pulls}</TabsContent>
+      <TabsContent value="issues">{tab === "issues" && issues}</TabsContent>
     </Tabs>
   )
 }
@@ -1155,20 +1153,13 @@ function viewHref(connection: number, tab: HomeTab, filter?: GitHubInboxFilter) 
 }
 
 /**
- * The profile column and the main column, at their widths, from a laptop up:
- * the profile and what the App reaches stand one over the other in the left
- * column, and the main column runs down beside both. On a phone it is one
- * column, the profile first and what the App reaches last.
+ * The year needs 767px for 53 weeks. Only put the profile beside it when
+ * the view still has that room after the profile (16.5rem) and gap (3rem).
+ * Otherwise the profile leads the page and access follows the activity.
  */
 const HOME_GRID =
-  "grid min-w-0 gap-8 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-12"
+  "grid min-w-0 gap-8 @6xl/github:grid-cols-[16.5rem_minmax(0,1fr)] @6xl/github:grid-rows-[auto_1fr] @6xl/github:gap-x-12"
 
-/**
- * The account's home: its profile in the left column, and in the main one
- * its year, the repositories it pushed to last, the pull requests and issues
- * that are its to look at, and what it did lately. On a phone the columns
- * become one, the profile a compact block at the top.
- */
 function Overview({
   connection,
   profile,
@@ -1208,17 +1199,21 @@ function Overview({
   const recent = recentRepositories(repos)
   return (
     <div className={HOME_GRID} data-slot="github-overview">
-      <ProfileColumn connection={connection} profile={profile} className="lg:col-start-1" />
+      <ProfileColumn
+        connection={connection}
+        profile={profile}
+        className="@6xl/github:col-start-1"
+      />
       <AccessList
         connection={connection}
         installUrl={installUrl}
         refreshing={refreshingAccess}
         onRefresh={onRefreshAccess}
-        className="order-last self-start lg:order-none lg:col-start-1 lg:row-start-2"
+        className="order-last self-start @6xl/github:order-none @6xl/github:col-start-1 @6xl/github:row-start-2"
       />
       <div
         data-slot="github-overview-main"
-        className="flex min-w-0 flex-col gap-10 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+        className="flex min-w-0 flex-col gap-10 @6xl/github:col-start-2 @6xl/github:row-span-2 @6xl/github:row-start-1"
       >
         <ContributionCalendar
           contributions={profile?.contributions}
@@ -1297,26 +1292,33 @@ function Overview({
 
 /**
  * The connected page before its reads land, in the Overview's shape: the
- * views' strip, the profile column and the calendar's height, so the page
+ * view controls, the profile column and the calendar's height, so the page
  * does not jump when they arrive (§11).
  */
 function HomeSkeleton() {
   return (
-    <div aria-hidden className="flex min-w-0 flex-col gap-6">
-      <Skeleton className="h-10 w-full max-w-md rounded-md" />
-      <div className={HOME_GRID}>
-        <div className="flex items-center gap-4 lg:flex-col lg:items-start">
-          <Skeleton className="size-16 rounded-full sm:size-20 lg:size-28" />
-          <div className="space-y-2">
-            <Skeleton className="h-6 w-36" />
-            <Skeleton className="h-5 w-24" />
+    <PageViewsWaiting>
+      <div aria-hidden className="@container/github">
+        <div className={HOME_GRID}>
+          <div className="flex min-w-0 flex-col gap-4 @6xl/github:gap-5">
+            <div className="flex items-center gap-4 @6xl/github:flex-col @6xl/github:items-start">
+              <Skeleton className="size-16 rounded-full sm:size-20 @6xl/github:size-28" />
+              <div className="space-y-2">
+                <Skeleton className="h-6 w-36" />
+                <Skeleton className="h-5 w-24" />
+              </div>
+            </div>
+            <div className="h-17 space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-5 w-28" />
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col gap-10">
+            <ContributionCalendar loading />
+            <RepoCardSkeleton count={4} />
           </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-10">
-          <Skeleton className="h-36 w-full rounded-lg" />
-          <RepoCardSkeleton count={4} />
-        </div>
       </div>
-    </div>
+    </PageViewsWaiting>
   )
 }

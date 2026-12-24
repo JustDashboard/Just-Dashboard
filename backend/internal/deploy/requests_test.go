@@ -268,3 +268,34 @@ func TestObserveRequestsCarriesTheHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestTrafficTargetsMatchFleetWithOneStatement(t *testing.T) {
+	store, driver := countingFleet(t, 5)
+	for _, query := range []string{
+		`UPDATE deploy_projects SET archived_at=1 WHERE name='scale-000'`,
+		`UPDATE deploy_environments SET archived_at=1 WHERE project_id=(SELECT id FROM deploy_projects WHERE name='scale-001')`,
+		`UPDATE deploy_environments SET slug='staging', kind='staging' WHERE project_id=(SELECT id FROM deploy_projects WHERE name='scale-002')`,
+		`UPDATE deploy_environments SET live_release_id=0 WHERE project_id=(SELECT id FROM deploy_projects WHERE name='scale-003')`,
+	} {
+		if _, err := store.db.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fleet, err := store.Fleet(t.Context(), QueueBudget{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	driver.reset()
+	targets, err := store.TrafficTargets(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 2 || len(targets) != len(fleet.Deployments) || driver.count.Load() != 1 {
+		t.Fatalf("got %v in %d statements for %d cards", targets, driver.count.Load(), len(fleet.Deployments))
+	}
+	for i, summary := range fleet.Deployments {
+		if targets[i].ProjectID != summary.ID || targets[i].EnvironmentID != summary.EnvironmentID {
+			t.Fatalf("pulse for %s targets %v", summary.Name, targets[i])
+		}
+	}
+}

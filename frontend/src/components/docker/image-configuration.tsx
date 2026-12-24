@@ -2,7 +2,6 @@
 
 import { Explain } from "@/components/explain"
 import { useMemo, useState } from "react"
-import { Eye, EyeOff } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type { ImageDetail } from "@/lib/types"
@@ -10,46 +9,46 @@ import { usePoll } from "@/hooks/use-poll"
 import { CODE, ShellWords } from "@/components/code"
 import { CopyValue } from "@/components/copy"
 import { Detail, DetailList } from "@/components/detail-list"
-
 import { LoadingRows } from "@/components/loading"
-import { PaneHeader, Well } from "@/components/panel"
-import { SearchInput } from "@/components/search-input"
+import { Well } from "@/components/panel"
 import { Section } from "@/components/section"
-import { Segments } from "@/components/segments"
 import { ErrorState } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { EnvironmentSection } from "@/components/docker/container-env-tab"
-import { InspectView } from "@/components/docker/container-inspect-tab"
+import { DockerInspectSection } from "@/components/docker/container-inspect-tab"
+import {
+  CONFIGURATION_COLUMN,
+  CONFIGURATION_SCROLL,
+  RevealCredentialsButton,
+} from "@/components/docker/docker-configuration"
 import { Definition } from "@/components/docker/explain"
 import { imageNames } from "@/components/docker/images"
 import { imageLabels, readImageSettings } from "@/components/docker/image-page-model"
 import { IMAGE_INSPECT, maskInspect, type Json } from "@/components/docker/inspect"
 
-type View = "settings" | "inspect"
-
 /**
  * An image's configuration: what a container made from it starts with, read
- * as settings, and the Engine's whole inspect document.
+ * as a D8 settings page in one centred column, with the Engine's whole inspect
+ * document integrated at the foot as an expandable section.
  *
- * It was one long reading view of four sections (how it runs, its names, its
- * labels in a well, its environment in another) with no way to the document
- * they were read from. It is the container's Configuration now
- * (`container-configuration.tsx`): a strip with Settings and Inspect and the
- * credential reveal at its end, over the view. Settings is one centred
- * column read from the inspect document, so it and Inspect cannot disagree;
- * the environment is the rows every other environment is drawn with.
- *
- * It is a workbench box (`flex min-h-0 flex-1 flex-col`, no frame): the page
- * gives it the sheet's width and the height left under the view strip, and
- * each view owns its scrolling. An image is not edited, so there is no Edit.
+ * Settings and Docker inspect share one read of `/raw` so they cannot
+ * disagree, while keeping independent credential reveals so unmasking a
+ * command or label does not unmask the full inspect document. An image is not
+ * edited, so there is no Edit verb.
  */
-export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
-  const [view, setView] = useState<View>("settings")
-  const [revealed, setRevealed] = useState(false)
-  const [query, setQuery] = useState("")
-  const [section, setSection] = useState<string>()
+export function ImageConfiguration({
+  detail,
+  initialInspectOpen = false,
+}: {
+  detail: ImageDetail
+  /** Expand and scroll to Docker inspect when opened via `?tab=inspect`. */
+  initialInspectOpen?: boolean
+}) {
+  const [settingsRevealed, setSettingsRevealed] = useState(false)
+  const [inspectOpen, setInspectOpen] = useState(initialInspectOpen)
+  const [inspectRevealed, setInspectRevealed] = useState(false)
   const raw = usePoll(
     (signal) =>
       get<Record<string, unknown>>(
@@ -61,211 +60,196 @@ export function ImageConfiguration({ detail }: { detail: ImageDetail }) {
     [detail.id],
   )
   const masked = useMemo(() => (raw.data ? maskInspect(raw.data) : undefined), [raw.data])
-  const doc = revealed ? raw.data : masked?.doc
-  // What is hidden on the view on screen: Settings draws the command, the
-  // health check, the ONBUILD triggers and the labels (the environment keeps
-  // its own reveals);
-  // Inspect the whole document.
-  const hidden = view === "inspect" ? (masked?.masked ?? 0) : (masked?.settings ?? 0)
+  const settingsDoc = settingsRevealed ? raw.data : masked?.doc
+  const inspectDoc = inspectRevealed ? raw.data : masked?.doc
 
   return (
     <div data-slot="image-configuration" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PaneHeader className="min-h-11 flex-wrap gap-x-2 gap-y-1.5 px-3">
-        <Segments
-          size="inline"
-          label="Configuration view"
-          value={view}
-          options={[
-            { value: "settings", label: "Settings" },
-            { value: "inspect", label: "Inspect" },
-          ]}
-          onChange={setView}
-        />
-        {view === "inspect" && (
-          <SearchInput
-            dense
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter fields and values"
-            aria-label="Filter the inspect document"
-            containerClassName="max-sm:order-last max-sm:basis-full sm:w-60"
-          />
-        )}
-        {(hidden > 0 || revealed) && (
-          <Button
-            size="xs"
-            variant="ghost"
-            className="ml-auto"
-            title={
-              revealed
-                ? "Hide the values that look like credentials"
-                : `${hidden} ${hidden === 1 ? "value looks" : "values look"} like a credential`
-            }
-            onClick={() => setRevealed((on) => !on)}
-          >
-            {revealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-            {revealed ? "Hide" : `Reveal ${hidden}`}
-          </Button>
-        )}
-      </PaneHeader>
-
       {raw.error ? (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-          <ErrorState error={raw.error} onRetry={raw.refresh} />
+        <div className={CONFIGURATION_SCROLL}>
+          <div className={CONFIGURATION_COLUMN}>
+            <ErrorState error={raw.error} onRetry={raw.refresh} />
+          </div>
         </div>
-      ) : !doc ? (
-        <div className="mx-auto w-full max-w-3xl min-w-0 flex-1 px-4 pt-6 md:px-6">
-          <LoadingRows />
+      ) : !settingsDoc ? (
+        <div className={CONFIGURATION_SCROLL}>
+          <div className={CONFIGURATION_COLUMN}>
+            <LoadingRows />
+          </div>
         </div>
-      ) : view === "inspect" ? (
-        <InspectView
-          scheme={IMAGE_INSPECT}
-          doc={doc as Record<string, Json>}
-          query={query}
-          current={section}
-          onPick={setSection}
-          masked={!revealed && (masked?.masked ?? 0) > 0}
-        />
       ) : (
-        <ImageSettingsView detail={detail} doc={doc} />
+        <div className={CONFIGURATION_SCROLL}>
+          <div
+            data-slot="settings-column"
+            className={`${CONFIGURATION_COLUMN} wrap-anywhere max-sm:[&_dl]:grid-cols-[6.5rem_minmax(0,1fr)]`}
+          >
+            <ImageSettingsView
+              detail={detail}
+              doc={settingsDoc}
+              actions={
+                <RevealCredentialsButton
+                  hidden={masked?.settings ?? 0}
+                  revealed={settingsRevealed}
+                  onToggle={() => setSettingsRevealed((on) => !on)}
+                />
+              }
+            />
+            <DockerInspectSection
+              scheme={IMAGE_INSPECT}
+              open={inspectOpen}
+              onOpenChange={(next) => {
+                if (!next) setInspectRevealed(false)
+                setInspectOpen(next)
+              }}
+              scrollOnOpen={initialInspectOpen}
+              doc={inspectDoc as Record<string, Json>}
+              hidden={masked?.masked ?? 0}
+              revealed={inspectRevealed}
+              onToggleReveal={() => setInspectRevealed((on) => !on)}
+            />
+          </div>
+        </div>
       )}
     </div>
   )
 }
 
 /**
- * The settings a container made from the image starts with, as one centred
+ * The settings a container made from the image starts with, as one narrow
  * column of sections (D8's reading form), each only where it has something
  * to say: how it runs, its health check, its names, what its publisher wrote
  * on it, and its environment.
  */
-function ImageSettingsView({ detail, doc }: { detail: ImageDetail; doc: Record<string, unknown> }) {
+function ImageSettingsView({
+  detail,
+  doc,
+  actions,
+}: {
+  detail: ImageDetail
+  doc: Record<string, unknown>
+  actions?: React.ReactNode
+}) {
   const read = useMemo(() => readImageSettings(doc), [doc])
   const labels = useMemo(() => imageLabels(read.labels), [read.labels])
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div
-        data-slot="settings-column"
-        className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-8 px-4 pt-6 pb-16 md:px-6"
-      >
-        <Section title="Runs">
-          {read.command && (
-            <Well aria-label="Command" className="max-h-40 break-all whitespace-pre-wrap">
-              <ShellWords command={read.command} />
-            </Well>
-          )}
-          <DetailList ruled labelWidth="fixed" size="body">
-            <Detail label={<Definition name="containerUser">User</Definition>} mono>
-              {read.user}
+    <>
+      <Section title="Runs" actions={actions}>
+        {read.command && (
+          <Well aria-label="Command" className="max-h-40 wrap-anywhere whitespace-pre-wrap">
+            <ShellWords command={read.command} />
+          </Well>
+        )}
+        <DetailList ruled labelWidth="fixed" size="body">
+          <Detail label={<Definition name="containerUser">User</Definition>} mono>
+            {read.user}
+          </Detail>
+          {read.workingDir && (
+            <Detail label={<Definition name="workingDir">Working dir</Definition>} mono>
+              <span className="wrap-anywhere">{read.workingDir}</span>
             </Detail>
-            {read.workingDir && (
-              <Detail label={<Definition name="workingDir">Working dir</Definition>} mono>
-                <span className="break-all">{read.workingDir}</span>
-              </Detail>
-            )}
-            {read.ports.length > 0 && (
-              <Detail label={<Definition name="port">Ports</Definition>}>
-                <TagRun values={read.ports} />
-              </Detail>
-            )}
-            {read.volumes.length > 0 && (
-              <Detail
-                label={
-                  <span className="inline-flex items-center gap-1.5">
-                    Volumes
-                    <Explain label="What happens to these paths">
-                      Without a volume mounted there, Docker creates an unnamed one: the data
-                      survives, under a name nobody will recognise later.
-                    </Explain>
-                  </span>
-                }
-              >
-                <TagRun values={read.volumes} />
-              </Detail>
-            )}
-            {read.stopSignal && (
-              <Detail label="Stop signal" mono>
-                {read.stopSignal}
-              </Detail>
-            )}
-            {read.shell && (
-              <Detail label="Shell" mono>
-                {read.shell}
-              </Detail>
-            )}
-            {read.onBuild.length > 0 && (
-              <Detail label="On build" mono>
-                <ul className="flex flex-col gap-1">
-                  {read.onBuild.map((line) => (
-                    <li key={line} className="break-all">
-                      {line}
-                    </li>
-                  ))}
-                </ul>
-              </Detail>
-            )}
-            {read.platform && (
-              <Detail label="Platform" mono>
-                {read.platform}
-              </Detail>
-            )}
-            {detail.author && <Detail label="Author">{detail.author}</Detail>}
-          </DetailList>
-        </Section>
-
-        {read.health && (
-          <Section title={<Definition name="healthCheck">Health check</Definition>}>
-            {read.health.disabled ? (
-              <p className="text-body text-muted-foreground">Turned off</p>
-            ) : (
-              <>
-                <Well className="max-h-28 break-all whitespace-pre-wrap">
-                  <ShellWords command={read.health.command} />
-                </Well>
-                <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
-              </>
-            )}
-          </Section>
-        )}
-
-        <Names detail={detail} />
-
-        {(labels.oci.length > 0 || labels.rest.length > 0) && (
-          <Section
-            title="Labels"
-            count={labels.oci.length + labels.rest.length}
-            actions={
-              labels.rest.length > 0 && (
-                <LabelsButton labels={labels.rest} more={labels.oci.length > 0} />
-              )
-            }
-          >
-            {labels.oci.length > 0 && (
-              <DetailList ruled labelWidth="fixed" size="body">
-                {labels.oci.map((fact) => (
-                  <Detail key={fact.key} label={fact.label}>
-                    {fact.link ? (
-                      // Links open where the reader is; Ctrl-click opens a tab.
-                      <a href={fact.value} className="break-all hover:underline">
-                        {fact.value}
-                      </a>
-                    ) : (
-                      <span className="break-all">{fact.value}</span>
-                    )}
-                  </Detail>
+          )}
+          {read.ports.length > 0 && (
+            <Detail label={<Definition name="port">Ports</Definition>}>
+              <TagRun values={read.ports} />
+            </Detail>
+          )}
+          {read.volumes.length > 0 && (
+            <Detail
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  Volumes
+                  <Explain label="What happens to these paths">
+                    Without a volume mounted there, Docker creates an unnamed one: the data
+                    survives, under a name nobody will recognise later.
+                  </Explain>
+                </span>
+              }
+            >
+              <TagRun values={read.volumes} />
+            </Detail>
+          )}
+          {read.stopSignal && (
+            <Detail label="Stop signal" mono>
+              {read.stopSignal}
+            </Detail>
+          )}
+          {read.shell && (
+            <Detail label="Shell" mono>
+              {read.shell}
+            </Detail>
+          )}
+          {read.onBuild.length > 0 && (
+            <Detail label="On build" mono>
+              <ul className="flex flex-col gap-1">
+                {read.onBuild.map((line) => (
+                  <li key={line} className="wrap-anywhere">
+                    {line}
+                  </li>
                 ))}
-              </DetailList>
-            )}
-          </Section>
-        )}
+              </ul>
+            </Detail>
+          )}
+          {read.platform && (
+            <Detail label="Platform" mono>
+              {read.platform}
+            </Detail>
+          )}
+          {detail.author && <Detail label="Author">{detail.author}</Detail>}
+        </DetailList>
+      </Section>
 
-        <EnvironmentSection
-          env={detail.env}
-          label="Set by the image"
-          empty="The image sets no variables."
-        />
-      </div>
-    </div>
+      {read.health && (
+        <Section title={<Definition name="healthCheck">Health check</Definition>}>
+          {read.health.disabled ? (
+            <p className="text-body text-muted-foreground">Turned off</p>
+          ) : (
+            <>
+              <Well className="max-h-28 wrap-anywhere whitespace-pre-wrap">
+                <ShellWords command={read.health.command} />
+              </Well>
+              <p className="numeric text-body text-muted-foreground">{read.health.rhythm}</p>
+            </>
+          )}
+        </Section>
+      )}
+
+      <Names detail={detail} />
+
+      {(labels.oci.length > 0 || labels.rest.length > 0) && (
+        <Section
+          title="Labels"
+          count={labels.oci.length + labels.rest.length}
+          actions={
+            labels.rest.length > 0 && (
+              <LabelsButton labels={labels.rest} more={labels.oci.length > 0} />
+            )
+          }
+        >
+          {labels.oci.length > 0 && (
+            <DetailList ruled labelWidth="fixed" size="body">
+              {labels.oci.map((fact) => (
+                <Detail key={fact.key} label={fact.label}>
+                  {fact.link ? (
+                    // Links open where the reader is; Ctrl-click opens a tab.
+                    <a href={fact.value} className="wrap-anywhere hover:underline">
+                      {fact.value}
+                    </a>
+                  ) : (
+                    <span className="wrap-anywhere">{fact.value}</span>
+                  )}
+                </Detail>
+              ))}
+            </DetailList>
+          )}
+        </Section>
+      )}
+
+      <EnvironmentSection
+        env={detail.env}
+        label="Set by the image"
+        empty="The image sets no variables."
+      />
+    </>
   )
 }
 
@@ -285,17 +269,25 @@ function Names({ detail }: { detail: ImageDetail }) {
       className="[&>[data-slot=panel-header]]:gap-y-1.5"
     >
       <DetailList ruled labelWidth="fixed" size="body">
-        <Detail label="Id">
-          <CopyValue value={detail.id} label="Copy the image's id" className="text-body" />
+        <Detail label="ID">
+          <CopyValue
+            value={detail.id}
+            label="Copy the image's id"
+            className="pointer-coarse:pr-1 [&_code]:text-body"
+          />
         </Detail>
         <Detail label={<Definition name="tag">Tags</Definition>}>
           {names.length === 0 ? (
             <span className="text-muted-foreground">none</span>
           ) : (
-            <ul className="flex flex-col gap-1 font-mono">
+            <ul className="flex flex-col gap-2">
               {names.map((name) => (
-                <li key={name} className="break-all">
-                  {name}
+                <li key={name}>
+                  <CopyValue
+                    value={name}
+                    label={`Copy tag ${name}`}
+                    className="pointer-coarse:pr-1 [&_code]:text-body"
+                  />
                 </li>
               ))}
             </ul>
@@ -313,10 +305,14 @@ function Names({ detail }: { detail: ImageDetail }) {
               </span>
             }
           >
-            <ul className="flex flex-col gap-1 font-mono text-muted-foreground">
+            <ul className="flex flex-col gap-2">
               {detail.repoDigests.map((digest) => (
-                <li key={digest} className="break-all">
-                  {digest}
+                <li key={digest}>
+                  <CopyValue
+                    value={digest}
+                    label={`Copy digest ${digest}`}
+                    className="pointer-coarse:pr-1 [&_code]:text-body"
+                  />
                 </li>
               ))}
             </ul>
@@ -376,7 +372,7 @@ function Kinds({ detail }: { detail: ImageDetail }) {
   }
   if (kinds.length === 0) return null
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1 pointer-coarse:pr-4">
       {kinds.map((kind) => (
         <span key={kind.key} className="inline-flex items-center gap-1.5">
           {kind.word}
@@ -392,7 +388,7 @@ function TagRun({ values }: { values: string[] }) {
   return (
     <span className="flex flex-wrap gap-1.5">
       {values.map((value) => (
-        <Tag key={value} mono>
+        <Tag key={value} mono className="max-w-full text-xs wrap-anywhere whitespace-normal">
           {value}
         </Tag>
       ))}
@@ -430,7 +426,7 @@ function LabelsButton({ labels, more }: { labels: [string, string][]; more: bool
       >
         <ul aria-label="Labels" className="flex flex-col gap-1 font-mono text-xs leading-relaxed">
           {labels.map(([name, value]) => (
-            <li key={name} className="break-all">
+            <li key={name} className="wrap-anywhere">
               <span className={CODE.key}>{name}</span>
               <span className={CODE.punct}>=</span>
               <span className={CODE.string}>{value}</span>

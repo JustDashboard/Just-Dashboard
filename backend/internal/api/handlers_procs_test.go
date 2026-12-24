@@ -537,3 +537,28 @@ func TestACrontabWithholdsCredentialsBelowAnAdministrator(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitSummarySkipsTheManagerAndLiveReadings(t *testing.T) {
+	s, bin := engineHost(t, map[string]string{"systemctl": `
+case "$1" in
+list-units)
+	echo '[{"unit":"web.service","load":"loaded","active":"active","sub":"running","description":"web"},{"unit":"failed.service","load":"loaded","active":"failed","sub":"dead"}]' ;;
+list-unit-files)
+	echo '[]' ;;
+esac
+`})
+	c := &client{t: t, h: s.Routes(), cookie: signIn(t, s)}
+	rec := c.do(http.MethodGet, "/api/v1/systemd/?view=summary&state=active", "", nil)
+	var summary struct {
+		Available bool
+		Units     []procs.Unit
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &summary) != nil || !summary.Available ||
+		len(summary.Units) != 1 || summary.Units[0].Name != "web.service" || summary.Units[0].ActiveState != "active" ||
+		strings.Contains(rec.Body.String(), "description") || strings.Contains(rec.Body.String(), "manager") {
+		t.Fatalf("summary: %d %s", rec.Code, rec.Body.String())
+	}
+	if log := shimLog(t, bin, "systemctl"); strings.Contains(log, "show") {
+		t.Fatalf("summary asked for live readings: %s", log)
+	}
+}

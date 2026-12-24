@@ -11,17 +11,26 @@ Every container, stack, image, volume and network on the server, with what each 
 - Overview of the containers that matter, the failing ones first, with what each is using, beside what just happened to them, the Compose projects and the cleanup
 - Containers, stacks, images, volumes, networks and events, each a page
 - Create from a template, a pasted `docker run` or a form
-- Docker state, health checks and recorded lifecycle events
-- Reviewed container configuration and live resource limits
+- **Events** shows restart loops, failed exits, out-of-memory kills and unhealthy checks. Select a container to filter the feed, or use **Clear filters** when nothing matches.
+- Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
+- **Ports** pairs each host address and port with its container port. Administrators can **Trace** a unique TCP or UDP binding to inspect Docker, firewall and proxy evidence. The trace sends no packets. A proxy can still forward requests to a port bound to this server alone.
+- **Networks** links to each network and shows the container’s addresses, gateway and aliases when available.
+- Open a network to compare current and peak bridge traffic, check recent events and filter **Members** by container, address, alias or network. Tap a dual-stack address to see both IPs. In **Configuration**, copy a subnet or gateway, or expand **Docker inspect** to browse and share a link (`?tab=inspect`) to the raw document. Closing inspect or navigating hides revealed values again.
+- **Environment** shows the variables you set first. Expand the count to see defaults inherited from the image. Filtering opens matching defaults and skips masked values.
+- Structured settings and **Docker inspect** each start with credentials masked and reveal independently. For a standalone container, you can leave an edit, check another tab and use **Resume edit** to continue. The draft stays in memory in this browser tab. Reloading the page clears it.
+- **Not kept** shows which files a replacement would lose. If Docker cannot check, open **Not kept** and choose **Try again**.
+- **Open new shell** starts a fresh session after a disconnect.
 - Every container in one list: named by the deployment or compose project it belongs to, filtered by state or project, grouped by project, and started, stopped, restarted or removed several at a time
 - Every compose stack in one list: what is wrong with each named on its row, a deployment's stack named by its project, sorted by what it uses, filtered by state or kind, and deployed, restarted or stopped several at a time
 - Every image in one list: the containers made from each, whether its registry has a newer one, sorted by any column, and pulled or removed several at a time, with the space unused images and the build cache hold reclaimed in one decision that names what it gives back
 - Every volume in one list: named by the deployment or compose project it belongs to, filtered by where it stands or who holds it, grouped by holder, with Reclaim showing what a prune would free and which volumes it would take before you press it, and the volumes nothing mounts deleted several at a time
-- A compose stack's own page: its services read live, what each publishes traced through the proxy and the firewall, its compose file edited with a preview of what Deploy will change and every past version to restore
+- On a stack's Overview, filter services by state, compare live processor and memory readings, and trace published ports through the proxy and firewall. Failed refreshes keep the last reading visible with a retry.
+- Edit, validate and compare a draft in a stack’s **Compose** tab. Expand **Deploy preview** below the editor to check the saved file or **Deployment history** to restore a past version for review. With unsaved edits, Deploy asks before using the file on disk and keeps the draft.
 - A Compose command keeps running when you leave the page or lose the connection. Administrators can reopen the stack to follow it, stop it or read recent output. If the dashboard restarts before it learns the result, check the stack before trying again. The dashboard never repeats the command on its own.
-- A stack's logs read as one, every service merged by time, or one service at a time with its replicas and the container a redeploy replaced, beside what Docker did to them; the services writing errors are counted in the source picker
+- Read a stack's logs together or by service, including replicas and replaced containers. The picker counts each service's errors in the last hour. Open output around an event to read a minute on either side.
 - A stack is deployed the way it was started: the same project name, compose files and env files, never a second copy beside it, and an edit to its compose file is checked against those same files before it is saved
-- Work on a compose stack's directory with everything Files does, beside every path the compose file reads, which services read it and whether it is missing
+- Browse a stack's directory and allowed mounts in Files. See which services use each path, which paths Compose resolves at runtime and why a file is missing, restricted or still unchecked.
+- Open a volume to see which containers mount it, check its backups and select its largest files and folders in Files. **Configuration** shows its Compose entry, storage path (with one-click copy), labels, and an expandable **Docker inspect** section.
 - Work on a volume's files and a container's mounts with everything Files does, the container's beside what it keeps only in itself and the plan to move that onto a volume
 - A port published on `127.0.0.1` shared on your tailnet in one press, so it opens from your other devices and stays off the internet; the share follows the container across restarts and redeploys
 - Where Docker does not answer, the page says which fault it is and fixes it in place: Start Docker for a stopped daemon, Install Docker where there is none

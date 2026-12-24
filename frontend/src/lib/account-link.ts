@@ -1,4 +1,4 @@
-import { bytes, duration, percent, rate } from "@/lib/format"
+import { bytes, duration, percent, plural, rate } from "@/lib/format"
 import type { AccountLinkScope, AccountLinkStatus } from "@/lib/types"
 
 /**
@@ -40,7 +40,11 @@ const NAMED: SharedItem = {
  */
 const HUB_OBSERVED: SharedItem[] = [
   { key: "packages", label: "package updates waiting, and whether a reboot is" },
-  { key: "signins", label: "sign-in counts for the last day, never who" },
+  { key: "signins", label: "sign-in counts for the last day" },
+  {
+    key: "signIn",
+    label: "Dashboard user ID, username and chosen Hub user for accounts that opt in",
+  },
   { key: "jobs", label: "which of the hub's requests you turned on, and its long jobs here" },
 ]
 
@@ -50,23 +54,30 @@ const HUB_NAMED: SharedItem[] = [
   { key: "scans", label: "image scan findings you can fix, per deployment" },
   { key: "backupJobs", label: "each backup job's target, encryption, size and last restore test" },
   { key: "logDrain", label: "log drain status when its switch is on" },
+  { key: "backupPeers", label: "backup partners, their storage accounts and usage when enabled" },
+  {
+    key: "apps",
+    label: "projects, environments, domains and backup job IDs when app sharing is enabled",
+  },
 ]
 
 /**
  * Never in the heartbeat at any scope (plan §3.6 and §4.4). Said next to what is shared because
  * the list of what leaves a root-equivalent machine is only half of a trust decision.
  */
-export const NEVER_SENT: readonly string[] = [
-  ".env contents",
-  "API keys",
-  "Accounts",
-  "The network allowlist",
-  "Logs",
-  "File contents",
-  "Connection strings",
-  "Deploy variables",
-  "Backup credentials",
-]
+export function neverSent(peer: "site" | "hub"): string[] {
+  return [
+    ".env contents",
+    "API keys",
+    peer === "hub" ? "Account passwords" : "Accounts",
+    "The network allowlist",
+    "Logs",
+    "File contents",
+    "Connection strings",
+    "Deploy variables",
+    "Backup credentials",
+  ]
+}
 
 const upper = (text: string) => text[0].toUpperCase() + text.slice(1)
 const capital = (item: SharedItem) => ({ ...item, label: upper(item.label) })
@@ -82,6 +93,10 @@ export function sharedItems(scope: AccountLinkScope, peer: "site" | "hub" = "sit
       ? [...OBSERVED, ...(hub ? HUB_OBSERVED : [])]
       : [...OBSERVED, ...(hub ? HUB_OBSERVED : []), NAMED, ...(hub ? HUB_NAMED : [])]
   if (hub && scope === "maintain") {
+    items.push({
+      key: "ssh",
+      label: "Linux usernames and public key fingerprints when SSH key management is enabled",
+    })
     items.push({ key: "approvedScripts", label: "approved script IDs and revisions when enabled" })
   }
   return items.map(capital)
@@ -175,7 +190,7 @@ export function policyWords(policy: Policy | undefined): { auto: string; window?
 }
 
 /** One record of a list: what it is called, and everything else it was sent with. */
-export type SharedRecord = { title: string; detail: string }
+export type SharedRecord = { title: string; detail: string; fingerprints?: string[] }
 
 export type SharedRow = {
   label: string
@@ -265,6 +280,29 @@ function scalar(key: string, value: unknown): { value: string; time?: string } {
  */
 function summary(record: unknown): SharedRecord {
   if (!isRecord(record)) return { title: scalar("", record).value, detail: "" }
+  // The two identities in a grant can have the same name. Label them even if the
+  // heartbeat fields arrive in a different order.
+  if (
+    typeof record.username === "string" &&
+    typeof record.hubUser === "string" &&
+    typeof record.userId === "number"
+  ) {
+    return {
+      title: record.username,
+      detail: `Dashboard user ID ${record.userId} · Hub user ${record.hubUser}`,
+    }
+  }
+  if (
+    typeof record.name === "string" &&
+    Array.isArray(record.keys) &&
+    record.keys.every((key) => typeof key === "string")
+  ) {
+    return {
+      title: record.name,
+      detail: plural(record.keys.length, "public key fingerprint"),
+      fingerprints: record.keys,
+    }
+  }
   // An approved script's ID is its name. Leading with the digest would hide it on a phone.
   if (
     typeof record.id === "string" &&

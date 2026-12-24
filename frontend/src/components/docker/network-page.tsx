@@ -15,10 +15,13 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useDetailTab } from "@/components/detail-page"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tag } from "@/components/tag"
@@ -50,23 +53,12 @@ import {
 import { decodeSegment } from "@/lib/route-params"
 
 /**
- * Every view a network's page has, in the strip's order. `inspect` is not
+ * Every view a network's page has, in navigation order. `inspect` is not
  * drawn: it is a view of Configuration, as a container's is, so an address
  * that names it lands there.
  */
 const VIEWS = ["overview", "members", "configuration", "inspect"] as const
 type View = (typeof VIEWS)[number]
-
-/** The page's gutter, said once for the head, the strip and the reading view. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * A workbench view's box (Members, Configuration): a surface to work in
- * rather than a page to read, so it runs to the sheet's edges with the
- * window's height under the strip's hairline, draws no frame of its own and
- * owns its scrolling (`recipes/workbench.md`).
- */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 /**
  * One network, as a place of its own.
@@ -74,16 +66,14 @@ const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
  * It was a `SidePanel` over the Networks table until 0.8.7, then a page with
  * the table beside it from `xl` as a rail and an Alt+↑/↓ walk. The rail went
  * on 10 Dec 2026 as the container page's had (8 Dec, "no need for it"): the
- * page is the network, its head and its views, the whole width of the sheet,
+ * page is the network, its head and its views,
  * and the list is one press back. The walk went with the rail, since it walked
  * an order nothing on the page showed any more.
  *
  * The head is the way back, then the network's line: the mark of what carries
  * it, its name and where it stands, the facts that are not the expected
- * answer, Attach and `⋯`. Under it the views, in the address as `?tab=`. The
- * Overview is read in the page's gutter; Members and Configuration are
- * workbenches that run to the sheet's edges, so a long list of members or an
- * inspect document gets the window rather than a box in it.
+ * answer, Attach and `⋯`. The selected view lives in the address as `?tab=`.
+ * Members and Configuration each own their scrolling.
  *
  * The address names the network, and an id opens it too (the Engine resolves
  * either): a deployment's removal plan and the old sheet's `?network=` name
@@ -104,7 +94,7 @@ export function NetworkPage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace">
+      <Page fill="workspace" className={DETAIL_FRAME}>
         <NetworkBody key={key} address={key} onRefresh={onRefresh} />
       </Page>
     </Workspace>
@@ -233,7 +223,7 @@ function NetworkBody({
       key: "members",
       label: "Members",
       count: network && membersKnown(network) && members.length > 0 ? members.length : undefined,
-      // The count lands with the network, after the strip is drawn: its room
+      // The count lands with the network, after the views are drawn: its room
       // is held from the first paint so Configuration does not move (D11).
       countRoom: 2,
     },
@@ -244,7 +234,7 @@ function NetworkBody({
 
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={DETAIL_HEAD}>
         {/* The way back and the shortcuts' `?`, as every detail page opens. */}
         <PageContext
           back={{ href: "/docker/networks", label: "Networks" }}
@@ -266,10 +256,26 @@ function NetworkBody({
         ) : failed ? null : (
           <NetworkHeadWaiting address={address} />
         )}
+        {network &&
+          (inspect.error && !detail ? (
+            <div role="status" className="flex items-center justify-between gap-2">
+              <Status verdict="warning" label="Network details unavailable" />
+              <Button size="xs" variant="ghost" onClick={changed}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <Stale
+              form="strip"
+              subject={inspect.error ? "network details" : "network membership"}
+              error={inspect.error ?? list.error}
+              onRetry={changed}
+            />
+          ))}
       </div>
 
       {failed ? (
-        <div className={cn("py-6", GUTTER)}>
+        <div className="min-h-0 overflow-y-auto">
           {gone ? (
             <EmptyState
               icon={NetworkDevice}
@@ -287,19 +293,19 @@ function NetworkBody({
         </div>
       ) : (
         <Tabs
+          pageViews="focus"
           value={tab}
           onValueChange={(next) => setTab(next)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
+          className="min-h-0 flex-1"
         >
           <ViewTabList
             label={`Views of ${network?.name ?? "the network"}`}
             views={views}
             value={tab}
-            className={cn("mt-3", GUTTER)}
           />
 
           <TabsContent value="overview" className={reading("overview")}>
-            <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
+            <div className={READING}>
               <NetworkOverview
                 network={network}
                 detail={detail}
@@ -312,14 +318,14 @@ function NetworkBody({
             </div>
           </TabsContent>
 
-          {/* The workbenches: the window's height, the sheet's edges. */}
-          <TabsContent value="members" className={WORKBENCH_PANE}>
+          <TabsContent value="members" className={DOCKER_TOOL}>
             {tab === "members" && !network && <PaneWaiting />}
             {tab === "members" && network && (
               <NetworkMembersTab
                 network={network}
                 detail={detail}
                 members={members}
+                inspectFailed={Boolean(inspect.error)}
                 traffic={live.traffic}
                 containers={live.byId}
                 canDetach={canDetach}
@@ -330,13 +336,18 @@ function NetworkBody({
             )}
           </TabsContent>
 
-          <TabsContent value="configuration" className={WORKBENCH_PANE}>
-            {tab === "configuration" && !network && <PaneWaiting />}
+          <TabsContent value="configuration" className={DOCKER_TOOL}>
+            {tab === "configuration" && !network && (
+              <div aria-busy className="settings-column px-(--focus-inset) pt-0">
+                <LoadingRows rows={4} />
+              </div>
+            )}
             {tab === "configuration" && network && (
               <NetworkConfigurationTab
                 network={network}
                 detail={detail}
-                initialView={asked === "inspect" ? "inspect" : "settings"}
+                inspectOpen={asked === "inspect"}
+                onInspectChange={(open) => setTab(open ? "inspect" : "configuration")}
               />
             )}
           </TabsContent>
@@ -525,7 +536,6 @@ function NetworkHead({
     <IdentityHeader
       slot="network-identity"
       label={`About ${network.name}`}
-      // The views strip under it draws the rule, so the line draws none of its own.
       className="animate-rise border-b-0 pb-0"
       logo={
         <ProductLogo

@@ -148,8 +148,9 @@ export function ConnectPanel({
           <div className="flex min-w-0 items-center gap-1.5">
             <p className="eyebrow">What the hub can do</p>
             <Explain label="What no scope allows">
-              No scope gives the hub a shell, files or accounts, and this server refuses any command
-              aimed at its own containers. The scope can be lowered at any time.
+              A scope alone gives the hub no shell, file access or account sign-in. SSH key
+              management and Hub sign-in require separate permission. This server refuses commands
+              aimed at its own containers. You can lower the scope at any time.
             </Explain>
             {/* Only while Connect is held for it: a prompt, not a caption. */}
             {!scope && <span className="ml-2 text-xs text-warning">Choose a scope to connect</span>}

@@ -107,7 +107,11 @@ func (a *app) newClient(raw, key string) (*client, error) {
 		tlsConfig.InsecureSkipVerify = true
 	}
 	transport.TLSClientConfig = tlsConfig
-	return &client{base: base, key: key, http: &http.Client{Timeout: 30 * time.Second, Transport: transport}}, nil
+	return &client{base: base, key: key, http: &http.Client{
+		Timeout: 30 * time.Second, Transport: transport,
+		// A key is for the configured origin. Surface a redirect as an API error.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}, nil
 }
 
 // normaliseURL accepts what a person pastes — the dashboard's address, with
@@ -201,7 +205,7 @@ func (c *client) once(method, target string, payload []byte, hasBody bool) (raw 
 	if err != nil {
 		return nil, 0, fmt.Errorf("reading the dashboard's answer: %v", err)
 	}
-	if res.StatusCode >= 400 {
+	if res.StatusCode >= 300 {
 		if res.StatusCode == http.StatusTooManyRequests {
 			if seconds, convErr := strconv.Atoi(res.Header.Get("Retry-After")); convErr == nil && seconds > 0 && seconds <= 10 {
 				wait = time.Duration(seconds) * time.Second

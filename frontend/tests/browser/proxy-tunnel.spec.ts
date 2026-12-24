@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test } from "@playwright/test"
 import { json, mockProxy, user } from "./proxy-fixtures"
 import { mockProject } from "./deploy-fixture"
@@ -348,7 +349,10 @@ test("not connected, the page draws what a tunnel wires before its one form", as
   // One form at a time: the choice swaps it.
   await expect(page.getByRole("form")).toHaveCount(1)
   await page.getByRole("radio", { name: "Paste a token" }).click()
-  await expect(page.getByRole("form", { name: "Connect with a token" })).toBeVisible()
+  const form = page.getByRole("form", { name: "Connect with a token" })
+  await expect(form).toBeVisible()
+  await risen(page)
+  await expectSettingsColumn(form, page.locator("[data-slot=page]"))
   await expect(page.getByLabel("Tunnel name")).toHaveCount(0)
 })
 

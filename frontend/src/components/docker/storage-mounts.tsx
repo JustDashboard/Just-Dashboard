@@ -95,7 +95,7 @@ export function MountList({
   sources: MountSource[] | undefined
   /** The open mount's key, or `NOT_KEPT`. */
   current: string | null
-  notKept: number
+  notKept: number | undefined
   onPick: (key: string) => void
 }) {
   return (
@@ -124,14 +124,18 @@ export function MountList({
           )
         })}
       </ul>
-      {notKept > 0 && (
+      {notKept !== 0 && (
         <ul className="mt-2 border-t border-hairline pt-2">
           <PlaceRow
             glyph={Warning}
             tone="warning"
             name="Not kept"
             mono={false}
-            where={`${plural(notKept, "path")} in the container itself`}
+            where={
+              notKept === undefined
+                ? "Unknown"
+                : `${plural(notKept, "path")} in the container itself`
+            }
             active={current === NOT_KEPT}
             onPick={() => onPick(NOT_KEPT)}
           />

@@ -109,6 +109,23 @@ test("the Overview says what it carries, what happened and where it leads — no
   await expect(overview(page)).toBeVisible()
 })
 
+test("traffic keeps both readings and their peaks when a refresh fails", async ({ page }) => {
+  await mockNetworkPage(page)
+  await page.goto("/docker/networks/shop_backend")
+  const traffic = section(page, "Traffic")
+  await expect(traffic.getByText("Live", { exact: true })).toBeVisible({ timeout: 10000 })
+  await expect(traffic.getByText(/^Peak /)).toHaveCount(2)
+  await page.route("**/api/v1/network/traffic/live**", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "unavailable", message: "Traffic unavailable" } },
+    }),
+  )
+  await expect(traffic.getByText("Not updating")).toBeVisible({ timeout: 10000 })
+  await expect(traffic.getByText(/^Peak /)).toHaveCount(2)
+  await expect(traffic.locator("[data-slot=reading-line]")).toHaveCount(2)
+})
+
 test("a join while the page is open rises into Recent", async ({ page }) => {
   const mocks = await mockNetworkPage(page, { events: SHOP_BACKEND_EVENTS })
   await page.setViewportSize({ width: 1440, height: 900 })

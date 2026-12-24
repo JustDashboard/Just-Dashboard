@@ -48,7 +48,7 @@ collects, and the site's receiver refuses anything else, so it is a change to bo
 
 The loop checks an hour after each check, starting a minute after boot. That spreads reports over the first
 hour of the UTC day without a random delay, because each server's phase depends on when it started. It is also
-the retry: a failed attempt is stored in `settings['usage.ping.last']`, shown under Settings → Configuration, and
+the retry: a failed attempt is stored in `settings['usage.ping.last']`, shown under Dashboard settings → Configuration, and
 tried again at the next check, so a site that is down hears from a server at most hourly.
 
 A yes sends its first report inside the request, waiting at most five seconds, so the page can show the result
@@ -81,7 +81,7 @@ decision.
 
 - **The question** (`components/overview/usage-ping-question.tsx`) is a `Notice` on the Overview for administrators.
   It prints the report, and its two buttons both store an answer, so it is asked once.
-- **The section** (`components/config/usage-ping.tsx`) is under Settings → Configuration. It holds the switch, the
+- **The section** (`components/config/usage-ping.tsx`) is under Dashboard settings → Configuration. It holds the switch, the
   last report or the next one as exact bytes, any failure, and a link to the totals. It is a section of the
   settings column and not one of the column's edits to `.env`: it applies immediately, with no Apply and no
   restart, and its head says so.

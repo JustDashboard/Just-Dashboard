@@ -62,7 +62,11 @@ function answers(targets: UpstreamTarget[]): string | undefined {
 export function siteStanding(
   vhost: VHost,
   targets: UpstreamTarget[],
-  { stopped, backend }: { stopped?: boolean; backend: BackendKind },
+  {
+    stopped,
+    backend,
+    upstreamState,
+  }: { stopped?: boolean; backend: BackendKind; upstreamState?: "Checking" | "Unknown" },
 ): SiteStanding {
   if (vhost.broken === "dangling") {
     return { dot: "danger", word: "Broken link", detail: "nginx refuses to reload", tone: "danger" }
@@ -81,6 +85,9 @@ export function siteStanding(
   }
   if (vhost.maintenance) {
     return { dot: "warning", word: "Maintenance", detail: "visitors see the notice" }
+  }
+  if (upstreamState && vhost.kind === "nginx" && vhost.upstreams.length > 0) {
+    return { dot: "unknown", word: upstreamState }
   }
   const checked = targets.filter((t) => t.state !== "dynamic")
   const down = checked.filter(isDown)

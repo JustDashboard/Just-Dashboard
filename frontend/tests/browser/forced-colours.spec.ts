@@ -80,7 +80,11 @@ test("under forced colours the chosen segment is the system's selection", async 
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockFleet(page)
   await page.goto("/databases")
-  const group = page.locator("[data-slot=toggle-group]", { hasText: "Where it runs" })
+  await page.getByRole("button", { name: "Actions for shop" }).click()
+  await page.getByRole("menuitem", { name: "Connect…" }).click()
+  const group = page.getByRole("dialog", { name: "Connect to shop" }).getByRole("radiogroup", {
+    name: "Shape",
+  })
   const chosen = group.locator("[data-state=on]")
   // Measured, the chosen fill is the face that slides under the segments.
   const face = group.locator("[data-slot=toggle-group-face]")

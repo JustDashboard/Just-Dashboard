@@ -338,7 +338,7 @@ stage 2 "Configure the dashboard"
 
 if [ -f .env ] && grep -q '^VPSD_' .env; then
 	step "Migrating settings from the old VPSD_ prefix"
-	cp .env ".env.backup.$(date +%s)"
+	install -m 600 .env ".env.backup.$(date +%s)"
 	sed -i 's/^VPSD_/JD_/' .env
 	sed -i 's|/var/lib/vps-dashboard|/var/lib/just-dashboard|g; s|/var/backups/vps-dashboard|/var/backups/just-dashboard|g' .env
 	ok ".env now uses JD_* (a backup of the old one is alongside it)"
@@ -402,7 +402,7 @@ elif [ -f .env ]; then
 	else
 		yes_no "${RED}Really overwrite it?${RESET} Existing secrets become unrecoverable" n \
 			|| die "nothing changed."
-		cp .env ".env.backup.$(date +%s)"
+		install -m 600 .env ".env.backup.$(date +%s)"
 		ok "old .env backed up alongside"
 		KEEP_ENV=0
 	fi

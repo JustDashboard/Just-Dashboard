@@ -456,7 +456,7 @@ password the operator chose in the installer is theirs and is not demanded again
 `auth.ValidatePasswordStrength`, and on a fresh install removes it from `.env` and recreates the backend
 after the first health check; nothing reads it again once an account exists, and a kept `.env` is not touched.
 The same holds for `scripts/create-user.sh` and `scripts/reset-password.sh`: a password root typed on
-the host is already chosen. Only an account an admin creates from Account → Users owes a change.
+the host is already chosen. Only an account an admin creates from Account → Dashboard users owes a change.
 
 Passwords are Argon2id hashes (`auth/crypto.go`, 64 MiB, three passes, four lanes; test binaries use a
 token cost). Each hash allocates its whole memory parameter at once, so at most two run at a time and a
@@ -704,7 +704,8 @@ it was registered under and the name its owner gave it; `ON DELETE CASCADE` with
 - **Relying party and origin.** The RP ID is the host name the browser reached the dashboard at, read
   from the request's `Origin` (`auth.PasskeyParty`): it must be the request's own host or one of
   `JD_ALLOWED_ORIGINS`, over https or plain http on `localhost`, and never an IP address, which
-  WebAuthn refuses. A credential is bound by the browser to the name it was made at, so one made at
+  WebAuthn refuses. The comparison ignores case and the scheme’s default port. Other ports must
+  match. A credential is bound by the browser to the name it was made at, so one made at
   `dash.example.com` does not sign in at the tailnet name; each is stored with its RP ID and the
   security page says where a passkey made elsewhere works. At an IP address the sign-in and security
   pages say why no passkey is offered instead of offering one that fails.

@@ -86,6 +86,13 @@ export function imageFreshness(
   image: DockerImage,
   updates: Record<string, ImageUpdateStatus> | undefined,
 ): Freshness {
+  return freshness(image, registryAnswer(image, updates))
+}
+
+export function registryAnswer(
+  image: Pick<DockerImage, "repoTags" | "repoDigests">,
+  updates: Record<string, ImageUpdateStatus> | undefined,
+): ImageUpdateStatus | undefined {
   const readings = [...new Set([...image.repoTags, ...image.repoDigests])]
     .map((ref) => updates?.[ref])
     .filter((reading): reading is ImageUpdateStatus => Boolean(reading))
@@ -93,9 +100,8 @@ export function imageFreshness(
   // outdated or unreadable alias of the same image.
   for (const state of ["outdated", "unknown", "current", "pinned", "local"] as const) {
     const reading = readings.find((item) => item.state === state)
-    if (reading) return freshness(image, reading)
+    if (reading) return reading
   }
-  return freshness(image, undefined)
 }
 
 /** The answers in the order they are asked about: what wants doing first. */

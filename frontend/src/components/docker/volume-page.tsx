@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { Database } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import type {
@@ -30,9 +30,14 @@ import {
   type Backup,
 } from "@/components/docker/volumes"
 import { IdentityVerbs } from "@/components/identity-header"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
+import { PageViewsWaiting } from "@/components/page-views"
 import { containerProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
+import { Stale } from "@/components/stale"
+import { ChoiceListSkeleton } from "@/components/choice-row"
 import { LoadingRows } from "@/components/loading"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -41,23 +46,12 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { decodeSegment } from "@/lib/route-params"
 
 /**
- * Every view a volume's page has, in the strip's order. `mounts` and
+ * Every view a volume's page has, in navigation order. `mounts` and
  * `backups` are not drawn: they were views of their own until 0.9.22 and are
  * now sections of the Overview, so an old link to either lands there.
  */
-const VIEWS = ["overview", "files", "configuration", "mounts", "backups"] as const
+const VIEWS = ["overview", "files", "configuration", "inspect", "mounts", "backups"] as const
 type View = (typeof VIEWS)[number]
-
-/** The page's gutter, said once for the head, the strip and the Overview. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * A workbench view's box (Files, Configuration): a surface to work in rather
- * than a page to read, so it runs to the sheet's edges with the window's
- * height under the strip's hairline, draws no frame of its own and owns its
- * scrolling (`recipes/workbench.md`).
- */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 /**
  * One volume, as a place of its own.
@@ -66,15 +60,14 @@ const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
  * the table beside it from `xl` as a rail, an Alt+↑/↓ walk, and a wiring
  * picture of who mounts it and where it is backed up over a small file
  * browser. On 10 Dec 2026 it was given the container page's shape (PR #696):
- * no rail and no walk, no picture, the volume and its views the whole width
- * of the sheet. The list is one press back.
+ * no rail and no walk, no picture, the volume and its views. The list is one press back.
  *
  * The head is the way back, then the volume's line: the product whose data it
  * holds, its name and standing, the facts that are not the expected answer,
  * Back up when nothing covers it and `⋯`. Under it the views, in the address
  * as `?tab=`: the Overview is read in the page's gutter (who mounts it, what
  * fills it, what backs it up); Files and Configuration are workbenches that
- * run to the sheet's edges, as the container's Storage and Configuration do.
+ * own their scrolling.
  */
 export function VolumePage() {
   const params = useParams<{ name: string }>()
@@ -91,7 +84,7 @@ export function VolumePage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace">
+      <Page fill="workspace" className={DETAIL_FRAME}>
         <VolumeBody key={name} name={name} onRefresh={onRefresh} />
       </Page>
     </Workspace>
@@ -108,6 +101,17 @@ function VolumeBody({
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
+  const [entry, setEntry] = useState<string>()
+  const search = useSearchParams()
+  // Accept shared links using the plural spelling, then keep the usual tab address.
+  useEffect(() => {
+    const alias = search.get("tabs")
+    if (!alias || !VIEWS.some((view) => view === alias)) return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has("tab")) url.searchParams.set("tab", alias)
+    url.searchParams.delete("tabs")
+    window.history.replaceState(null, "", url)
+  }, [search])
   const [asked, setTab] = useDetailTab(VIEWS, { remember: "docker.volume.tab" })
 
   const detail = usePoll(
@@ -131,11 +135,6 @@ function VolumeBody({
     )
     return kept ? { state: "elsewhere", jobs: [], kept, emptyBy: read?.emptyBy } : read
   }, [report.data, name, kept])
-  const coverage: "reading" | "unreadable" | "read" = report.data
-    ? "read"
-    : report.error
-      ? "unreadable"
-      : "reading"
   // Where each covering job writes and when it last finished. The coverage
   // names the jobs; without this read they are drawn by name alone.
   const jobs = usePoll((signal) => get<BackupJob[]>("/backups/", undefined, signal), 60_000, [], {
@@ -182,12 +181,14 @@ function VolumeBody({
   // A volume whose files are never on this server (another driver's, with no
   // mountpoint) has no Files view, and an address that asks for one opens
   // the Overview. Until it is read the view is offered: every local volume
-  // has one, and the strip should not change when the read lands.
+  // has one, and the views should not change when the read lands.
   const hasFiles = !volume || volumeFilesRoot(volume) !== undefined
   const tab: View =
     asked === "mounts" || asked === "backups" || (asked === "files" && !hasFiles)
       ? "overview"
-      : asked
+      : asked === "inspect"
+        ? "configuration"
+        : asked
   const views = volume
     ? [
         { key: "overview", label: "Overview" },
@@ -206,7 +207,7 @@ function VolumeBody({
 
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={DETAIL_HEAD}>
         <PageContext
           back={{ href: "/docker/volumes", label: "Volumes" }}
           title={volume?.name ?? name}
@@ -227,10 +228,21 @@ function VolumeBody({
         ) : detail.error ? null : (
           <VolumeIdentityWaiting />
         )}
+        {volume && !gone && detail.error && (
+          <Stale form="strip" subject="this volume" error={detail.error} onRetry={detail.refresh} />
+        )}
+        {volume && report.data && report.error && (
+          <Stale
+            form="strip"
+            subject="backup coverage"
+            error={report.error}
+            onRetry={report.refresh}
+          />
+        )}
       </div>
 
       {detail.error && !volume && (
-        <div className={cn("py-6", GUTTER)}>
+        <div className="min-h-0 overflow-y-auto">
           {gone ? (
             <EmptyState
               icon={Database}
@@ -243,74 +255,89 @@ function VolumeBody({
               }
             />
           ) : (
-            <ErrorState error={detail.error} />
+            <ErrorState what="this volume" onRetry={detail.refresh} error={detail.error} />
           )}
         </div>
       )}
       {!volume && !detail.error && (
-        // The strip's own box (its margin, its 40px and its hairline across
-        // the sheet) and the Overview's padding, so neither moves when the
-        // volume lands.
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="volume-waiting">
-          <div
-            aria-hidden
-            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
-          />
-          {tab === "files" ? (
-            // Files holds its own shape before the volume is read: the side
-            // column and the manager, nothing open.
-            <div className={WORKBENCH_PANE}>
-              <VolumeFilesTab volume={undefined} productOf={live.productOf} />
-            </div>
-          ) : (
-            <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
-              <LoadingRows rows={6} />
-            </div>
-          )}
+          <PageViewsWaiting className="min-h-0 flex-1">
+            {tab === "files" ? (
+              // Files holds its own shape before the volume is read: the side
+              // column and the manager, nothing open.
+              <div className={DOCKER_TOOL}>
+                <VolumeFilesTab volume={undefined} productOf={live.productOf} />
+              </div>
+            ) : tab === "overview" ? (
+              <ChoiceListSkeleton rows={3} lines={2} />
+            ) : (
+              <div className="settings-column flex flex-col gap-3">
+                <LoadingRows rows={6} />
+              </div>
+            )}
+          </PageViewsWaiting>
         </div>
       )}
 
       {volume && (
         <Tabs
+          pageViews="focus"
           value={tab}
           onValueChange={(next) => setTab(next)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
+          className="min-h-0 flex-1"
         >
-          <ViewTabList
-            label={`Views of ${volume.name}`}
-            views={views}
-            value={tab}
-            className={cn("mt-3", GUTTER)}
-          />
+          <ViewTabList label={`Views of ${volume.name}`} views={views} value={tab} />
 
           <TabsContent
             value="overview"
             className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
           >
-            <div className={cn("mx-auto w-full max-w-[1440px] py-6 md:py-8", GUTTER)}>
+            <div className={READING}>
               <VolumeOverview
                 volume={volume}
                 productOf={live.productOf}
                 stacks={stacks}
-                coverage={coverage}
+                coverageFailure={
+                  !report.data &&
+                  !kept &&
+                  report.error &&
+                  !(report.error instanceof ApiError && report.error.status === 403) && (
+                    <ErrorState
+                      what="backup coverage"
+                      error={report.error}
+                      onRetry={report.refresh}
+                    />
+                  )
+                }
                 backup={backup}
                 jobs={jobs.data}
-                onFiles={() => setTab("files")}
+                onFiles={(path) => {
+                  setEntry(path)
+                  setTab("files")
+                }}
               />
             </div>
           </TabsContent>
 
-          {/* The workbenches: the window's height, the sheet's edges. */}
-          <TabsContent value="files" className={WORKBENCH_PANE}>
-            {tab === "files" && <VolumeFilesTab volume={volume} productOf={live.productOf} />}
+          <TabsContent value="files" className={DOCKER_TOOL}>
+            {tab === "files" && (
+              <VolumeFilesTab
+                entry={entry}
+                onShown={() => setEntry(undefined)}
+                volume={volume}
+                productOf={live.productOf}
+              />
+            )}
           </TabsContent>
 
-          <TabsContent value="configuration" className={WORKBENCH_PANE}>
+          <TabsContent value="configuration" className={DOCKER_TOOL}>
             {tab === "configuration" && (
               <VolumeConfiguration
+                key={asked}
                 volume={volume}
                 stacks={stacks}
                 stacksRead={stackList.data !== undefined || stackList.error !== undefined}
+                initialInspectOpen={asked === "inspect"}
               />
             )}
           </TabsContent>

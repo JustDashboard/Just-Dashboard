@@ -4,7 +4,7 @@ import {
   countdown,
   fieldLabel,
   heartbeatStale,
-  NEVER_SENT,
+  neverSent,
   policyWords,
   scopeAllows,
   scopeName,
@@ -80,7 +80,10 @@ test("names are shared from operate up, and nothing else is added there", () => 
   expect(sharedItems("maintain")).toEqual(sharedItems("operate"))
   // Every entry has a key of its own, which is what the page draws its mark from.
   expect(new Set(sharedItems("operate").map((item) => item.key)).size).toBe(8)
-  expect(NEVER_SENT).toContain("API keys")
+  expect(neverSent("site")).toContain("API keys")
+  expect(neverSent("site")).toContain("Accounts")
+  expect(neverSent("hub")).not.toContain("Accounts")
+  expect(neverSent("hub")).toContain("Account passwords")
 })
 
 test("a hub is also sent the fleet fields, and the site never is", () => {
@@ -90,18 +93,52 @@ test("a hub is also sent the fleet fields, and the site never is", () => {
     ...sharedItems("observe").map((item) => item.key),
     "packages",
     "signins",
+    "signIn",
     "jobs",
   ])
   const operate = sharedItems("operate", "hub").map((item) => item.key)
-  expect(operate.slice(-5)).toEqual(["names", "certificates", "scans", "backupJobs", "logDrain"])
+  expect(operate).toEqual([
+    ...observe,
+    "names",
+    "certificates",
+    "scans",
+    "backupJobs",
+    "logDrain",
+    "backupPeers",
+    "apps",
+  ])
   expect(sharedItems("maintain", "hub").map((item) => item.key)).toEqual([
     ...operate,
+    "ssh",
     "approvedScripts",
   ])
   expect(new Set(operate).size).toBe(operate.length)
-  expect(sharedItems("observe", "hub").at(-2)?.label).toBe(
-    "Sign-in counts for the last day, never who",
+  expect(sharedItems("observe", "hub").find((item) => item.key === "signIn")?.label).toContain(
+    "accounts that opt in",
   )
+})
+
+test("the last heartbeat distinguishes opt-in Dashboard grants and Linux SSH fingerprints", () => {
+  const keys = ["SHA256:first", "SHA256:second"]
+  const [signIn, ssh] = sharedGroups({
+    signIn: { grants: [{ hubUser: "owner", userId: 7, username: "maria" }] },
+    ssh: {
+      users: [
+        { name: "root", keys },
+        { name: "ana", keys: [] },
+      ],
+    },
+  })
+  expect(signIn.rows[0].records).toEqual([
+    { title: "maria", detail: "Dashboard user ID 7 · Hub user owner" },
+  ])
+  expect(ssh.rows[0].records).toEqual([
+    { title: "root", detail: "2 public key fingerprints", fingerprints: keys },
+    { title: "ana", detail: "0 public key fingerprints", fingerprints: [] },
+  ])
+  expect(sharedGroups({ signIn: { grants: [] } })[0].rows).toEqual([
+    { label: "Grants", value: "none" },
+  ])
 })
 
 test("the hub drain reports status separately from its log records", () => {

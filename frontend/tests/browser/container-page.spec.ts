@@ -1,8 +1,19 @@
 import { expect, test } from "@playwright/test"
-import { N8N, POSTGRES, RUNNER, STANDALONE, mockContainerPage } from "./container-page-fixture"
+import { expectToolFrame } from "./detail-frame"
+import {
+  N8N,
+  POSTGRES,
+  RUNNER,
+  STANDALONE,
+  baseDetailOf,
+  containers,
+  mockContainerPage,
+} from "./container-page-fixture"
 import { mockContainerStorage } from "./container-storage-fixture"
 import { rowHeights } from "./row-heights"
-import { stillFrame } from "./risen"
+import { risen, stillFrame } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * One container's page after the 2026-10-08 overhaul, against n8n in a
@@ -67,16 +78,19 @@ test("the overview says how it is reached in words and tables, not a picture", a
 
   // The ports, read down a table with the firewall's answer beside each, and
   // what that answer means as one line rather than a paragraph.
-  const ports = page.getByRole("table").filter({ hasText: "Firewall" })
-  await expect(ports.getByRole("row").filter({ hasText: "9464" })).toContainText(
-    "ufw denies it, and Docker goes around",
-  )
+  const ports = page.getByRole("table", { name: "Published ports" })
+  await expect(ports.getByRole("row").filter({ hasText: "9464" })).toContainText("Bypasses ufw")
+  await expect(ports).toContainText("External access possible")
+  await expect(ports).not.toContainText("from anywhere")
   const proxied = ports.getByRole("row").filter({ hasText: "5678" })
   await expect(proxied).toContainText("through automations.example.test")
   // Two sites forward to 5678: the second is a quiet +1 that opens the list,
   // and the row keeps its height and its one line.
   const height = (await proxied.boundingBox())!.height
-  const more = proxied.getByRole("button", { name: "2 proxy sites forward to port 5678/tcp" })
+  const more = proxied.getByRole("button", {
+    name: "+1 more. 2 proxy sites forward to port 5678/tcp",
+    exact: true,
+  })
   await expect(more).toHaveText("+1")
   await more.click()
   const sites = page.getByRole("list", { name: "Proxy sites for port 5678/tcp" })
@@ -96,17 +110,55 @@ test("the overview says how it is reached in words and tables, not a picture", a
       .filter({ hasText: "9464" })
       .getByRole("button", { name: /proxy sites/ }),
   ).toHaveCount(0)
-  await expect(page.getByText("The firewall cannot close a published port.")).toBeVisible()
+  await expect(page.getByText("Docker can bypass a firewall deny rule.")).toBeVisible()
   await expect(page.getByRole("link", { name: "Trace the path to port 9464/tcp" })).toHaveText(
     "Trace",
   )
-  const networks = page.getByRole("table").filter({ hasText: "Reached as" })
+  const networks = page.getByRole("table", { name: "Networks" })
   await expect(networks.getByRole("row").filter({ hasText: "proxy" })).toContainText("172.18.0.7")
+
+  await expect(networks.getByRole("link", { name: "proxy" })).toHaveAttribute(
+    "href",
+    "/docker/networks/proxy",
+  )
+  await expect(networks.getByRole("columnheader", { name: "Aliases" })).toBeVisible()
 
   // Recent says what happened without the container's name before each line.
   const recent = page.getByRole("list", { name: "Recent events" })
   await expect(recent.getByText("Healthy", { exact: true })).toBeVisible()
   await expect(recent.getByText(/^automations-n8n-1 /)).toHaveCount(0)
+})
+
+test("a phone keeps the bridge gateway and both addresses without an empty alias column", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockContainerPage(page)
+  const detail = baseDetailOf(containers[0])
+  const ipv6Address = "2001:db8:1111:2222:3333:4444:5555:6666"
+  await page.route(`**/api/v1/docker/containers/${N8N}`, (route) =>
+    route.fulfill({
+      json: {
+        ...detail,
+        networkDetails: [
+          { ...detail.networkDetails[0], name: "bridge", ipv6Address, aliases: [N8N.slice(0, 12)] },
+        ],
+      },
+    }),
+  )
+  await page.goto(`/docker/containers/${N8N}`)
+  const networks = page.getByRole("table", { name: "Networks" })
+  await expect(networks.getByRole("columnheader", { name: "Aliases" })).toHaveCount(0)
+  await expect(
+    networks.getByText("172.20.0.1", { exact: true }).filter({ visible: true }),
+  ).toBeVisible()
+  const addresses = networks.getByRole("button", { name: /172\.20\.0\.4/ })
+  await addresses.click()
+  const panel = page.getByRole("dialog", { name: "Addresses on bridge" })
+  await expect(panel.getByText(ipv6Address)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(panel).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`/docker/containers/${N8N}$`))
 })
 
 test("a crash loop remains visible in native state and events", async ({ page }) => {
@@ -227,13 +279,17 @@ test("inspect reads the document a section at a time, coloured and still masked"
   page,
 }) => {
   await mockContainerPage(page)
-  // The old address opens Inspect as a view of Configuration.
+  // The old address opens Configuration with Docker inspect expanded.
   await page.goto(`/docker/containers/${N8N}?tab=inspect`)
-  await expect(page.getByRole("button", { name: "Reveal 4" })).toBeVisible()
-  await expect(page.getByText("correct-horse-battery")).toHaveCount(0)
-  await expect(page.getByText(/N8N_HOST=automations\.example\.test/)).toBeVisible()
-  await page.getByRole("button", { name: /^State/ }).click()
-  await expect(page.getByText('"running"').first()).toBeVisible()
+  const inspect = page.locator("[data-slot=docker-inspect]")
+  await expect(inspect.getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await expect(inspect.getByText("correct-horse-battery")).toHaveCount(0)
+  await expect(inspect.getByText(/N8N_HOST=automations\.example\.test/)).toBeVisible()
+  await inspect
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^State/ })
+    .click()
+  await expect(inspect.getByText('"running"').first()).toBeVisible()
 })
 
 test("a standalone container's configuration keeps the manual specification", async ({ page }) => {
@@ -274,9 +330,9 @@ for (const width of [390, 768, 1024, 1280, 1600]) {
     // Nor do its tables inside their frames: on a phone the ports and the
     // networks scrolled sideways for their own columns, and a wrapped
     // firewall word made a row three lines.
-    await page.getByRole("table").filter({ hasText: "Reached as" }).scrollIntoViewIfNeeded()
-    for (const name of ["Firewall", "Reached as"]) {
-      const table = page.getByRole("table").filter({ hasText: name })
+    await page.getByRole("table", { name: "Networks" }).scrollIntoViewIfNeeded()
+    for (const name of ["Published ports", "Networks"]) {
+      const table = page.getByRole("table", { name })
       const sideways = await table.evaluate((el) => {
         const scroller = el.parentElement!
         return scroller.scrollWidth - scroller.clientWidth
@@ -362,12 +418,12 @@ test("the ports' routes are read when the page opens, so the Overview lands on t
   await page.goto(`/docker/containers/${N8N}?tab=usage`)
   await expect.poll(() => reads).toBe(1)
   await page.getByRole("tab", { name: "Overview" }).click()
-  const ports = page.getByRole("table").filter({ hasText: "Firewall" })
+  const ports = page.getByRole("table", { name: "Published ports" })
   const proxied = ports.getByRole("row").filter({ hasText: "5678" })
   // Never the guess from the binding ("from every interface", amber) first.
   await expect(proxied).toContainText("through automations.example.test")
   await expect(proxied).toContainText("ufw has no rule for it")
-  await expect(page.getByText("The firewall cannot close a published port.")).toBeVisible()
+  await expect(page.getByText("Docker can bypass a firewall deny rule.")).toBeVisible()
 })
 
 /**
@@ -456,14 +512,12 @@ test("a container that goes away sends the page back to the list; a bad address 
     page.getByRole("alert").filter({ hasText: "It may have been removed or renamed" }),
   ).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${missing}$`))
-  await expect(page.locator("[data-slot=view-tabs]")).toHaveCount(0)
+  await expect(page.locator("[data-page-views=focus]")).toHaveCount(0)
 })
 
-// D11: the strip's hairline lands where it waited, across the sheet.
+// D11: the active view lands where its placeholder stood.
 for (const width of [390, 1440]) {
-  test(`the views' strip holds still while the container is read at ${width}px`, async ({
-    page,
-  }) => {
+  test(`the content holds still while the container is read at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockContainerPage(page)
     let release = () => {}
@@ -473,20 +527,25 @@ for (const width of [390, 1440]) {
       await route.fallback()
     })
     await page.goto(`/docker/containers/${N8N}`)
-    const waiting = page.locator("[data-slot=container-waiting] > div").first()
+    const waiting = page.locator("[data-slot=page-views-waiting] > div").last()
     await expect(waiting).toBeVisible()
     const before = (await waiting.boundingBox())!
     release()
-    const strip = page.locator("[data-slot=view-tabs]")
-    await expect(strip).toBeVisible()
-    const after = (await strip.boundingBox())!
-    expect(Math.round(after.y + after.height)).toBe(Math.round(before.y + before.height))
+    const panel = page.locator("[data-page-views=focus] > [data-state=active]")
+    await expect(panel).toBeVisible()
+    // Live readings keep changing long after the panel has reached its final position.
+    await risen(page)
+    // The scrollport includes the row hover gutter. Compare the actual
+    // reading column to the placeholder, including both horizontal edges.
+    const after = (await panel.locator(":scope > div").boundingBox())!
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect(Math.round(after.y)).toBe(Math.round(before.y))
     expect(Math.round(after.x)).toBe(Math.round(before.x))
     expect(Math.round(after.width)).toBe(Math.round(before.width))
   })
 }
 
-test("Logs, Storage and the shell take the window under the views", async ({ page }) => {
+test("Logs, Storage and the shell fill the panel and expand in Focus", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [tab, name] of [
@@ -498,11 +557,7 @@ test("Logs, Storage and the shell take the window under the views", async ({ pag
     // The page's own panel: Logs holds a strip of views of its own.
     const panel = page.getByRole("tabpanel", { name })
     await expect(panel).toBeVisible()
-    const sheet = (await page.locator("[data-slot=page]").boundingBox())!
-    const box = (await panel.boundingBox())!
-    expect(Math.round(box.x)).toBe(Math.round(sheet.x))
-    expect(Math.round(box.width)).toBe(Math.round(sheet.width))
-    expect(Math.round(box.y + box.height)).toBe(Math.round(sheet.y + sheet.height))
+    await expectToolFrame(page, panel)
   }
 })
 

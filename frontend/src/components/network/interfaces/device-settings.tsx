@@ -110,7 +110,7 @@ export function DeviceSettings({
 
   return (
     <SaveBarProvider>
-      <div className="mx-auto w-full max-w-3xl min-w-0 pb-24">
+      <div className="settings-column pb-24">
         {admin && link.guard && (
           <FormNote className="mb-6 flex items-start gap-1.5">
             <LockClosed aria-hidden className="mt-0.5 size-3 shrink-0" />

@@ -252,6 +252,9 @@ incident history in 0.7.5; `store/network_incident_schema.go` keeps its table fo
   destination), the translating device and an effective hop-by-hop path. Bytes appear only when
   `nf_conntrack_acct` is on. It is a moment's reading of this host, not a capture or switch discovery;
   `unavailable` and `failed` (e.g. missing `CAP_NET_ADMIN`) are reported as such.
+- The overview can share a firewall read in progress with the rule list and access checks
+  (`netsec.SharedStatus`). A change or recovery separates subsequent readers from any read that
+  began before it. The route back to the browser and pending changes remain specific to the caller.
 - `observations` records each reading's availability (`ok`, `failed`, or `unavailable`). The overview
   returns identity, topology, flows and these raw readings without attention findings or incident
   history. Failed observations remain explicit read errors, and the topology does not call an unread

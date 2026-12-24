@@ -1,6 +1,6 @@
 "use client"
 
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react"
+import { useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ArrowMove, ArrowUp, Clipboard, Cross, Question } from "@/components/icons"
 import { bytes, plural, truncateMiddle } from "@/lib/format"
@@ -12,7 +12,6 @@ import { DiskRoom } from "@/components/files/disk-room"
 import type { useEntryHandlers } from "@/components/files/entry-handlers"
 import { GridView, type TileSize } from "@/components/files/grid-view"
 import { folderSentence } from "@/components/files/counts"
-import { paneShown } from "@/components/phone-panes"
 import { PlayerLine } from "@/components/files/audio-queue"
 import {
   archiveHref,
@@ -26,6 +25,7 @@ import type { useDropTarget } from "@/components/files/dnd"
 import type { useMarquee } from "@/components/files/use-marquee"
 import type { ActiveEntry } from "@/components/files/use-file-operations"
 import { EmptyFolder, SelectionBar, type ViewMode } from "@/components/files/file-manager-parts"
+import { useStackOccupant } from "@/components/dock"
 import { IconAction } from "@/components/icon-action"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -55,7 +55,12 @@ export type ListingProps = {
   shown: boolean
   reducedMotion: boolean
   path: string | null
-  listing: { data?: FileListing | null; loading: boolean; error?: Error | null }
+  listing: {
+    refresh: () => void
+    data?: FileListing | null
+    loading: boolean
+    error?: Error | null
+  }
   entries: FileEntry[]
   byPath: Map<string, FileEntry>
   selected: Set<string>
@@ -93,7 +98,7 @@ export type ListingProps = {
   /** A line above the rows, for what the embedding page knows about this place. */
   notice?: ReactNode
   /** What the embedding page says in place of a listing the server refused. */
-  explainError?: (error: Error) => ReactNode
+  explainError?: (error: Error, retry: () => void) => ReactNode
 }
 
 /**
@@ -113,6 +118,12 @@ export function FileManagerListing(props: ListingProps) {
   const { caps, clip, setClip, dimmed, dragging, setDragging, navigate, actionsFor } = props
   const { backgroundVerbs, entryHandlers, listingElement, marquee, dropZone, uploads } = props
   const { openFileInput, cutCopy, paste, bulkDelete } = props
+  // A Copy toast must leave both Clear selection and Forget the clipboard reachable.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null)
+  useStackOccupant(bar, "bar", {
+    active: props.shown && (selected.size > 0 || !!clip),
+    nested: true,
+  })
   const parent = props.up
   const folderCount = entries.filter((e) => e.isDir).length
   const fileCount = entries.length - folderCount
@@ -121,9 +132,10 @@ export function FileManagerListing(props: ListingProps) {
     0,
   )
   return (
-    <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", paneShown(props.shown))}>
+    <div className={cn("relative flex min-h-0 min-w-0 flex-1 flex-col", !props.shown && "hidden")}>
       {props.notice}
       <div
+        ref={setBar}
         data-file-actions
         className="pointer-events-none absolute inset-x-2 bottom-12 z-sticky flex justify-center"
       >
@@ -223,8 +235,8 @@ export function FileManagerListing(props: ListingProps) {
           )}
           {(listing.loading || path === null) && <LoadingRows className="p-4" />}
           {listing.error &&
-            (props.explainError?.(listing.error) ?? (
-              <ErrorState error={listing.error} className="m-4" />
+            (props.explainError?.(listing.error, listing.refresh) ?? (
+              <ErrorState error={listing.error} onRetry={listing.refresh} className="m-4" />
             ))}
 
           {listing.data && view === "grid" && (
@@ -248,7 +260,7 @@ export function FileManagerListing(props: ListingProps) {
 
           {listing.data && view === "list" && (
             <div key={path} className="relative min-h-0 flex-1 animate-rise overflow-hidden">
-              <Table className="mb-24" containerClassName="h-full">
+              <Table className="mb-24 @max-xl:table-fixed" containerClassName="h-full">
                 <TableHeader className={stickyTableHeader}>
                   <TableRow>
                     <TableHead className="w-8">
@@ -266,8 +278,13 @@ export function FileManagerListing(props: ListingProps) {
                         }
                       />
                     </TableHead>
-                    <SortHead label="Name" {...sortBy("name")} className="w-full" />
-                    <SortHead label="Size" {...sortBy("size")} align="right" />
+                    <SortHead label="Name" {...sortBy("name")} className="w-full @max-xl:px-2" />
+                    <SortHead
+                      label="Size"
+                      {...sortBy("size")}
+                      align="right"
+                      className="@max-xl:w-18 @max-xl:px-1"
+                    />
                     <SortHead
                       label="Modified"
                       {...sortBy("modified")}
@@ -279,7 +296,7 @@ export function FileManagerListing(props: ListingProps) {
                       {...sortBy("mode")}
                       className={cn("w-20", COLUMN.mode)}
                     />
-                    <TableHead label="Actions" className="w-px" />
+                    <TableHead label="Actions" className="w-px @max-xl:w-24 @max-xl:px-1" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>

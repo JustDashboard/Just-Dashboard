@@ -118,8 +118,10 @@ export default function BackupsPage() {
   )
   // Only for the marks: without Docker the volumes and stacks keep a glyph.
   const docker = usePoll(
-    (signal) => get<Container[]>("/docker/containers/", undefined, signal),
+    (signal) => get<Container[]>("/docker/containers/", { view: "summary" }, signal),
     60000,
+    [],
+    { key: "/docker/containers/?view=summary" },
   )
   const containers = useMemo(() => docker.data ?? [], [docker.data])
   const resources = useMemo(() => coverage.data?.resources ?? [], [coverage.data])
@@ -226,10 +228,9 @@ export default function BackupsPage() {
           menu={<VerbMenu verbs={menu} label="Backup actions" />}
         />
 
-        {/* The jobs land over the coverage, and both are drawn with marks
-            that come from the containers: until all three have answered the
-            page is its skeleton, and then it is all there at once. */}
-        <Hold until={!jobs.loading && !coverage.loading && !docker.loading}>
+        {/* Container marks fill their existing slots. Neither the marks nor
+            coverage need to hold up the jobs or their retry. */}
+        <Hold until={!jobs.loading}>
           <LoadingRows rows={3} />
         </Hold>
 

@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { availability, certs, json, mockProxy, mockShowcase, user } from "./proxy-fixtures"
 import {
@@ -549,7 +550,7 @@ test("the private forms and panels fit a phone", async ({ page }) => {
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
   }
-  await page.getByRole("tab", { name: "Signing requests" }).click()
+  await choosePageView(page, "Signing requests")
   await page.getByRole("button", { name: "Show request" }).first().click()
   const shown = page.getByRole("dialog")
   await expect(shown).toBeInViewport({ ratio: 1 })

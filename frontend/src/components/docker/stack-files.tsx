@@ -8,17 +8,19 @@ import type { FileEntry, GitStatus, StackDetail } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useSettled } from "@/hooks/use-settled"
 import { Explain } from "@/components/explain"
+import { Spinner } from "@/components/loading"
 import { ErrorState } from "@/components/state"
 import { FileIcon } from "@/components/file-icon"
+import { rowReveal } from "@/components/icon-action"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { FileManager, type FileManagerScope, type ScopeAt } from "@/components/files/file-manager"
 import { MountFile } from "@/components/docker/container-storage-tab"
 import { serviceLane } from "@/components/docker/stack-service-readings"
 import { fileRoles, walkPath } from "@/components/docker/stack-file-roles"
 import {
+  closedRead,
   gitMarks,
   listedWhenThere,
-  missingWords,
   readRows,
   readsLine,
   targetsOf,
@@ -52,7 +54,7 @@ const READS_WAIT_MS = 5_000
  * directory, the compose file, its `.env`, then each path the file names —
  * build contexts and Dockerfiles, env files, bind mounts, configs and
  * secrets, included and extended files — with the services that read it,
- * Missing where it is not there (what that costs on hover) and git's mark.
+ * Missing where it is not there (with the consequence) and git's mark.
  * A press opens it here: a folder as the listing, a file chosen in its
  * folder. A bind mount outside the directory is a place of its own, as a
  * container's mounts are on its Storage tab. The compose file goes to the
@@ -72,8 +74,8 @@ export function StackFilesTab({
   const composePath = stack.configPath ? walkPath(stack.configPath) : undefined
   // The place open when it is not the directory: a bind mount out of it.
   const [place, setPlace] = useState<string | null>(null)
-  // A press inside the directory while a place out of it was open: shown
-  // once the manager is back at the directory's top.
+  // A press inside the directory while a place out of it was open: wait
+  // for the manager's navigation to belong to the stack again.
   const [queued, setQueued] = useState<{ dir: string; entry?: string } | null>(null)
   // A file mounted from out of the directory opens over the view.
   const [file, setFile] = useState<FileEntry | null>(null)
@@ -86,7 +88,7 @@ export function StackFilesTab({
         signal,
       ),
     0,
-    [stack.name],
+    [stack.name, composePath],
     { enabled: Boolean(stack.configPath) },
   )
   const rows = useMemo(
@@ -98,7 +100,9 @@ export function StackFilesTab({
       ),
     [config.data?.content, root, composePath],
   )
-  const { found, ready } = useFound(rows)
+  // Ask once for the complete set of paths, unless the file itself stalls.
+  const checkPaths = useSettled(!config.loading, READS_WAIT_MS)
+  const { found, ready } = useFound(rows, checkPaths)
   const git = usePoll<GitStatus>(
     (signal) => get<GitStatus>("/git/status", { path: stack.git?.path }, signal),
     30_000,
@@ -144,12 +148,15 @@ export function StackFilesTab({
     side: {
       label: "Reads",
       icon: <Layers />,
+      pending: queued !== null,
       content: (opened, at) => (
         <ReadsList
           rows={shown}
+          loading={config.loading || !ready}
+          error={config.error}
+          retry={config.refresh}
           found={found}
           marks={marks}
-          root={root}
           place={place}
           at={at}
           queued={queued}
@@ -161,7 +168,7 @@ export function StackFilesTab({
         />
       ),
     },
-    explainError: (error) => <Refused error={error} />,
+    explainError: (error, retry) => <Refused error={error} retry={retry} />,
     onOpenFile: (path) => {
       if (path !== composePath) return false
       onOpenCompose()
@@ -182,23 +189,27 @@ export function StackFilesTab({
  * here shows up. `ready` once the disk has answered for these rows, not for
  * the rows before the compose file was read.
  */
-function useFound(rows: ReadRow[]) {
+function useFound(rows: ReadRow[], enabled: boolean) {
   const paths = rows.flatMap((row) => (row.path ? [row.path] : []))
   const key = paths.join("\n")
   const poll = usePoll<Record<string, Found>>(
     async (signal) => {
       const out: Record<string, Found> = {}
+      // The column appears after five seconds even if a mount is stuck.
+      // Keep the other answers usable and let the next poll try again.
+      const bounded = AbortSignal.any([signal, AbortSignal.timeout(READS_WAIT_MS)])
       await Promise.all(
         paths.map(async (path) => {
-          out[path] = await foundAt(path, signal)
+          out[path] = await foundAt(path, bounded)
         }),
       )
       return out
     },
     15_000,
     [key],
+    { enabled },
   )
-  return { found: poll.data ?? {}, ready: !poll.loading }
+  return { found: poll.data ?? {}, ready: enabled && !poll.loading }
 }
 
 async function foundAt(path: string, signal: AbortSignal): Promise<Found> {
@@ -216,33 +227,21 @@ async function foundAt(path: string, signal: AbortSignal): Promise<Found> {
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return { state: "missing" }
     if (err instanceof ApiError && err.code === "outside_root") return { state: "outside" }
-    if (signal.aborted) throw err
     return { state: "unknown" }
   }
 }
 
-/** Why a row cannot be opened, in words, or nothing when it can. */
-function whyClosed(row: ReadRow, found: Found | undefined) {
-  if (row.place === "compose") return undefined
-  if (row.place === "unresolved") {
-    return row.uses[0]?.unresolved === "home"
-      ? "Compose reads ~ as the home folder of whoever runs it"
-      : "Compose fills this in from a variable as it runs"
-  }
-  if (found?.state === "outside") return "Outside the folders this dashboard may open"
-  if (found?.state === "missing") return missingWords(row)?.words ?? "Not on this server's disk"
-  return undefined
-}
-
 /**
  * The side column: what compose reads, where Files has its places. One
- * height per row in every state, two lines, no controls of its own.
+ * height per row in every state, two lines, with explanations beside the paths.
  */
 function ReadsList({
   rows,
+  loading,
+  error,
+  retry,
   found,
   marks,
-  root,
   place,
   at,
   queued,
@@ -250,24 +249,28 @@ function ReadsList({
   onPick,
 }: {
   rows: ReadRow[]
+  loading: boolean
+  error?: Error
+  retry: () => void
   found: Record<string, Found>
   marks: Map<string, string>
-  root: string
   place: string | null
   at: ScopeAt
   queued: { dir: string; entry?: string } | null
   onQueuedShown: () => void
   onPick: (row: ReadRow) => void
 }) {
-  // Back at the directory's top after a place out of it: now the press can land.
+  // The folder can still be a subdirectory if the mount never finished
+  // listing. Once we're back in the stack, the new choice always wins.
   useEffect(() => {
-    if (!queued || place !== null || at.path !== root) return
+    if (!queued || place !== null) return
     onQueuedShown()
-    if (queued.dir !== root || queued.entry) at.reveal(queued.dir, queued.entry)
-  }, [queued, place, at, root, onQueuedShown])
+    at.reveal(queued.dir, queued.entry)
+  }, [queued, place, at, onQueuedShown])
 
   const inside = rows.filter((row) => row.place !== "outside" && row.place !== "unresolved")
-  const elsewhere = rows.filter((row) => row.place === "outside" || row.place === "unresolved")
+  const outside = rows.filter((row) => row.place === "outside")
+  const unresolved = rows.filter((row) => row.place === "unresolved")
   const current = (row: ReadRow) =>
     row.place === "outside"
       ? place === row.path
@@ -284,18 +287,26 @@ function ReadsList({
     />
   )
   return (
-    <nav
-      aria-label="What compose reads"
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2 py-2"
-    >
+    <nav aria-label="What compose reads" className="min-h-0 min-w-0 flex-1 overflow-auto px-2 pb-2">
+      <div className="flex h-10 items-center justify-between gap-2 px-2">
+        <h3 className="eyebrow">Compose reads</h3>
+        {loading && <Spinner label="Checking paths" className="size-3.5 text-muted-foreground" />}
+      </div>
       <ul className="space-y-px">{inside.map(item)}</ul>
-      {elsewhere.length > 0 && (
-        <ul
-          aria-label="Outside the directory"
-          className="mt-2 space-y-px border-t border-hairline pt-2"
-        >
-          {elsewhere.map(item)}
-        </ul>
+      {error && (
+        <ErrorState what="the Compose file" error={error} onRetry={retry} className="mt-2" />
+      )}
+      {outside.length > 0 && (
+        <section className="mt-2 border-t border-hairline pt-2">
+          <h3 className="eyebrow px-2 pb-1">Outside the directory</h3>
+          <ul className="space-y-px">{outside.map(item)}</ul>
+        </section>
+      )}
+      {unresolved.length > 0 && (
+        <section className="mt-2 border-t border-hairline pt-2">
+          <h3 className="eyebrow px-2 pb-1">Set at runtime</h3>
+          <ul className="space-y-px">{unresolved.map(item)}</ul>
+        </section>
       )}
     </nav>
   )
@@ -314,8 +325,7 @@ function ReadItem({
   active: boolean
   onPick: () => void
 }) {
-  const closed = whyClosed(row, found)
-  const missing = found?.state === "missing" ? missingWords(row) : null
+  const closed = closedRead(row, found?.state)
   const folder = found?.state === "there" ? found.folder : row.folder
   // Unread yet is not closed: the row waits in its final shape.
   const pressable = row.place === "compose" || found?.state === "there"
@@ -332,12 +342,8 @@ function ReadItem({
       onClick={pressable ? onPick : undefined}
       title={closed ? undefined : [row.path, ...targets].filter(Boolean).join("\n") || undefined}
       className={cn(
-        "flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left focus-ring-inset transition-colors",
-        active
-          ? "bg-accent text-accent-foreground"
-          : pressable
-            ? "hover:bg-row-hover"
-            : "cursor-default",
+        "flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left focus-ring-inset",
+        !pressable && "cursor-default",
       )}
     >
       <FileIcon
@@ -355,14 +361,15 @@ function ReadItem({
           >
             {name}
           </span>
-          {missing ? (
+          {closed?.label ? (
             <span
               className={cn(
-                "shrink-0 text-hint font-medium",
-                missing.tone === "danger" ? "text-destructive" : "text-warning",
+                "shrink-0 text-hint text-muted-foreground",
+                closed.tone === "danger" && "font-medium text-destructive",
+                closed.tone === "warning" && "font-medium text-warning",
               )}
             >
-              Missing
+              {closed.label}
             </span>
           ) : mark ? (
             <span
@@ -396,21 +403,45 @@ function ReadItem({
     </button>
   )
   return (
-    <li>
+    <li
+      className={cn(
+        "group/row flex items-center rounded-md transition-colors",
+        active ? "bg-accent text-accent-foreground" : pressable && "hover:bg-row-hover",
+      )}
+    >
       {closed ? (
         <Tooltip>
           <TooltipTrigger asChild>{button}</TooltipTrigger>
-          <TooltipContent>{closed}</TooltipContent>
+          <TooltipContent>{closed.words}</TooltipContent>
         </Tooltip>
       ) : (
         button
       )}
+      <span className="flex w-7 shrink-0 justify-center pointer-coarse:w-11">
+        <Explain
+          label={`Details for ${row.name}`}
+          className={closed ? undefined : rowReveal("row")}
+          contentClassName="max-h-(--radix-popover-content-available-height) overflow-y-auto wrap-anywhere"
+          entry={{
+            title: <span className="font-mono">{row.path ?? row.name}</span>,
+            body: (
+              <div className="space-y-1">
+                {closed && <p>{closed.words}</p>}
+                {line.verb && <p>{[line.verb, line.services.join(", ")].join(" ")}</p>}
+                {targets.length > 0 && (
+                  <p className="font-mono whitespace-pre-wrap">{targets.join("\n")}</p>
+                )}
+              </div>
+            ),
+          }}
+        />
+      </span>
     </li>
   )
 }
 
 /** The directory refused, said as what it means rather than as a 403. */
-function Refused({ error }: { error: Error }) {
+function Refused({ error, retry }: { error: Error; retry: () => void }) {
   if (error instanceof ApiError && error.code === "outside_root") {
     return (
       <Quiet>
@@ -427,7 +458,7 @@ function Refused({ error }: { error: Error }) {
   if (error instanceof ApiError && error.status === 404) {
     return <Quiet>This folder is no longer on this server&apos;s disk.</Quiet>
   }
-  return <ErrorState error={error} className="m-4" />
+  return <ErrorState error={error} what="this folder" onRetry={retry} className="m-4" />
 }
 
 function Quiet({ children }: { children: React.ReactNode }) {

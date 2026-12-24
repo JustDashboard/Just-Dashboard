@@ -5,11 +5,23 @@ the files that own it and the specs that check it.
 
 ## `/network/*`
 
-An individual Network item gets the full width at every breakpoint. All eleven detail routes use
-`DetailPage` with a back link and their own views. The list owns search, order and filtering.
-Previous and next buttons and Alt+↑/↓ no longer switch items. The Tools workbench still has its tool
-picker. `tests/browser/network-detail.ts` checks the space between the gutters, keyboard behavior
-and the parent link from the Network browser specs.
+All eleven detail routes use `DetailPage`. The back link returns to the list, which owns search,
+order and filtering. Previous and next buttons and Alt+↑/↓ no longer switch items. The Tools
+workbench still has its tool picker. `tests/browser/network-detail.ts` checks the space between
+the gutters, keyboard behavior and the parent link.
+
+Connections, DNS, Socket history, Protection, Routing, Traffic and VPN use the shared
+[page views](../components/tabs-chips-segments.md#page-views). So do the detail pages for a DNS
+engine, device, egress group, saved run, live or removed tunnel, peer, packet capture, network
+namespace and remote address. The identity spans the page above the controls and content.
+From `xl`, when at least 1024px remain inside the gutters, a 176px list sits 24px to the left
+of the content. Otherwise the **View** button opens the same choices above the content.
+Traffic keeps the same 24px top inset as the Network overview with either
+control. On a phone, Escape returns focus to **Group actions** on an egress group and
+**Engine actions** on a DNS engine. After a view selection, focus returns to **View**
+(`network-egress.spec.ts`, `network-dns-engine.spec.ts`).
+Settings are centred in the active panel and fill up to 48rem.
+Capture, namespace and tunnel details reserve the space for their list or picker while loading.
 
 Eighteen reporting pages: topology/overview, interfaces/namespaces, IPv4/IPv6 routes and policy
 rules, monitored egress groups, firewall, gateway/NAT, protections/blocklists,
@@ -161,8 +173,8 @@ none has a `StatGrid`:
   is one line and the chosen one is read out under the table; the totals of the rows shown are the
   table's foot, native counters and kernel payload apart; the day's twenty-four hours are a strip
   that reads one hour on a fixed line. Sampling policy is a sheet, Erase is in the menu, and the
-  kernel observer keeps its own reviewed activation. Directly under the line it is three views in the
-  address (`?tab=`, `flows/views.ts`), and the reading lines open each: the day's socket hours with
+  kernel observer keeps its own reviewed activation. The reading lines open the three views
+  named in the address (`?tab=`, `flows/views.ts`), covering the day's socket hours with
   its recorded hours (the default), the kernel observer, and the latest sample with the measurement
   boundaries.
 
@@ -378,8 +390,8 @@ service state. The pages that moved keep their behaviour:
 - **Connections** (`/network/connections`): opens on its identity line — the sockets, the remote
   addresses and how many are from the internet — and two panels of reading lines
   (`connections/readings.tsx`): where the callers are, by network, and the programs they reached,
-  which open the Live view narrowed. "Live" and
-  "A past hour" are a `ViewTabs` strip directly under the line (`?when=recorded`, `?hour=`). The
+  which open the Live view narrowed. Administrators can switch between **Live** and
+  **A past hour** (`?when=recorded`, `?hour=`). Other readers see Live alone. The
   three places are always read, a quiet one saying so;
   "Everything" and "From the internet" are filter chips with counts beside the search, and a
   program narrows the list to its callers. Four
@@ -393,8 +405,9 @@ service state. The pages that moved keep their behaviour:
   history off it offers the page that turns it on.
   **An address is a page of its own** (`/network/connections/[address]`, `connections/address-page.tsx`),
   in place of the peer sheet, on the process page's shape: a way back, the identity line with the block
-  (or lifting it) as its one command and the lookups in the menu, "Live" and "A past hour" as a
-  view strip (`?tab=past`, `?hour=`). The Connections list remembers its search and scope on return.
+  (or lifting it) as its one command and the lookups in the menu. Administrators can switch between
+  **Live** and **A past hour** (`?tab=past`, `?hour=`). The Connections list remembers its search
+  and scope on return.
   `?peer=<address>` on the list lands on it. The live view (`connections/address-views.tsx`) is
   three reading lines, the address, this server's ports and the programs behind them — what the summary folded:
   transports, far-end ports, socket states — then, for an administrator (`GET /connections/{address}`),
@@ -457,7 +470,10 @@ The changed-file gate also runs the design-system checks. `tests/browser/network
 that is not a table, no sideways scroll on a phone — the redirects, the overview's topology and
 findings, a device page's guards, the create forms' bodies, the routing decision and a peer's QR
 code; `JD_NETWORK_SHOTS` writes review screenshots at 390 and 1440. `network-device-page.spec.ts`
-holds the Interfaces list and a device's page to what their overhaul promised, at 1280 and 390: one
-height for every card and row, the opening line in one place loading and loaded, the old `?device=`
-address landing on the page, every verb's request, the return to the filtered list and the limits
-on read-only accounts.
+covers the Interfaces list and device details at 390, 1280 and 1440px. It checks that cards and
+rows keep a consistent height and the opening line stays in place while loading. It also checks the
+old `?device=` links, each verb's request, the return to the filtered list and read-only access.
+`network-dns.spec.ts` also checks that the upstream rows fit a 390px
+screen. `network-dns-engine.spec.ts` checks the panel's position and width before and after the
+first read. `network-dns-filters.spec.ts` follows the link from Services and waits for the
+engine's own view controls before choosing Filters. Both pages have a picker at tablet widths.

@@ -541,7 +541,7 @@ function LogsScreen() {
         setJump((value) => value + 1)
       }}
     >
-      <Page fill className="gap-4 md:gap-5 md:max-lg:h-auto md:max-lg:overflow-visible">
+      <Page fill className="md:max-lg:h-auto md:max-lg:overflow-visible">
         {/* The shortcuts' `?` closes the identity line (its `aside`), never
             a row of its own (16 Nov): with no line drawn — no source read
             yet, or a window that failed — the `?` key still opens them. */}

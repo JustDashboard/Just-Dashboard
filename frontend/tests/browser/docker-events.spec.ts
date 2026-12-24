@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { CONTAINERS, EVENTS, mockEvents } from "./docker-events-fixture"
+import { CONTAINERS, EVENTS, mockEvents, NOW as fixtureTime } from "./docker-events-fixture"
 import { risen } from "./risen"
 
 /**
@@ -10,6 +10,8 @@ import { risen } from "./risen"
  */
 
 test.beforeEach(async ({ page }) => {
+  // A reused worker can load the fixture more than a restart window before these tests run.
+  await page.clock.setFixedTime(fixtureTime)
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 
@@ -93,7 +95,7 @@ test("an unhealthy check alone is a failure the chip counts and narrows to", asy
   const start = EVENTS.find((e) => e.name === "redis" && e.action === "start")!
   const sick = {
     ...start,
-    time: new Date(Date.now() - 5 * 60_000).toISOString(),
+    time: new Date(fixtureTime - 5 * 60_000).toISOString(),
     action: "health_status: unhealthy",
     message: "redis is failing its health check",
     level: "error" as const,
@@ -105,6 +107,8 @@ test("an unhealthy check alone is a failure the chip counts and narrows to", asy
   const containers = page.getByRole("region", { name: "Containers", exact: true })
   const failures = containers.getByRole("button", { name: /^Failures\s*1$/ })
   await expect(failures).toBeVisible()
+  await expect(page.getByRole("button", { name: "1 container failed" })).toBeVisible()
+  await expect(page.getByRole("table").locator("tbody td").nth(3)).toHaveText("1")
   // Only what has data: nothing restarted, was made or came from outside.
   await expect(containers.getByRole("button", { name: /^Restarts/ })).toHaveCount(0)
   await failures.click()
@@ -162,7 +166,7 @@ test("the window narrows everything, and an arriving event is drawn", async ({ p
 
   mock.emit([
     {
-      time: new Date().toISOString(),
+      time: new Date(fixtureTime).toISOString(),
       type: "container",
       action: "start",
       name: "worker",
@@ -331,4 +335,71 @@ test.describe("under a finger at 390", () => {
     })
     expect(outside, "a press left of the strip lands in it").toBe(false)
   })
+})
+
+test("the loop verdict reflects its container and an empty search can be reset", async ({
+  page,
+}) => {
+  await mockEvents(page)
+  await page.goto("/docker/events")
+  const verdict = page.getByRole("button", { name: "shop-db-1 is in a restart loop" })
+  await verdict.press("Enter")
+  await expect(verdict).toHaveAttribute("aria-pressed", "true")
+  const search = page.getByRole("searchbox", { name: "Search events" })
+  await search.fill("no-such-container")
+  await page.getByRole("button", { name: "Clear filters" }).click()
+  await expect(search).toHaveValue("")
+  await expect(verdict).toHaveAttribute("aria-pressed", "false")
+  await expect(page.getByText("redis started")).toBeVisible()
+})
+
+test("a failed listing leaves events readable and can be retried", async ({ page }) => {
+  await mockEvents(page)
+  await page.route(
+    "**/api/v1/docker/containers/",
+    (route) => route.fulfill({ status: 503, json: { error: { message: "Unavailable" } } }),
+    { times: 1 },
+  )
+  await page.goto("/docker/events")
+  await expect(page.getByText("Some Docker data may be out of date")).toBeVisible()
+  await expect(page.getByText("redis started")).toBeVisible()
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+  await expect(page.getByRole("link", { name: "shop-api-1" })).toBeVisible()
+  await expect(page.getByText("Some Docker data may be out of date")).toHaveCount(0)
+})
+
+test("a quiet window offers the rest of the record", async ({ page }) => {
+  await mockEvents(page, { events: EVENTS.filter((e) => e.name === "redis") })
+  await page.goto("/docker/events")
+  await page.getByRole("radio", { name: "1h" }).click()
+  await page.getByRole("button", { name: "Show all time" }).click()
+  await expect(page.getByText("redis started")).toBeVisible()
+})
+
+test("phone filters and long project names stay inside the page", async ({ page }) => {
+  const long = "project-".repeat(16)
+  await mockEvents(page, {
+    events: EVENTS.map((e) => ({
+      ...e,
+      stack: long,
+      service: long,
+      name: e.name === "shop-db-1" ? long : e.name,
+    })),
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/events")
+  const kinds = page.getByRole("group", { name: "Kind" })
+  await expect(kinds).toBeVisible()
+  const bounds = await page
+    .locator(
+      '[aria-label="Kind"] button, [data-slot="identity-state"], [aria-label="Containers"] li p',
+    )
+    .evaluateAll((nodes) =>
+      nodes
+        .map((node) => node.getBoundingClientRect())
+        .filter((box) => box.left < 0 || box.right > 390),
+    )
+  expect(bounds).toEqual([])
+  await kinds.getByRole("button", { name: /Networks/ }).click()
+  await expect(page.getByText("created network monitoring_default")).toBeVisible()
 })

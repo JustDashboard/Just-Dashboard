@@ -42,12 +42,9 @@ type Only = "all" | "edited"
 /** What the reader has staged and not applied: held by the page, so it outlives a look at another view. */
 export type KernelDraft = { pending: Record<string, string>; profile?: string }
 
-/** The settings column every settings page in the product is drawn in. */
-const COLUMN = "mx-auto w-full max-w-3xl min-w-0"
-
 /**
  * The kernel's own defences against floods and spoofed packets, as the closed
- * list the server offers, in the one centred column a project's settings are
+ * list the server offers, in the one column a project's settings are
  * read in: a section for each thing defended, a row for each setting with
  * what it protects against behind its ⓘ, its sysctl key, and its control — a
  * switch for a setting the kernel holds as off or on, segments for another
@@ -187,7 +184,7 @@ export function KernelSettings({
   return (
     <SaveBarProvider>
       {/* The room at the foot is the save bar's, so it never lies over the last row. */}
-      <div className={cn(COLUMN, "space-y-8 pb-20")}>
+      <div className="settings-column space-y-8 pb-20">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <ChipStrip aria-label="Which settings to show">
             <FilterChip selected={only === "all" || !dirty} onClick={() => setOnly("all")}>
@@ -411,7 +408,7 @@ function SettingRow({
  */
 export function KernelSkeleton() {
   return (
-    <div className={cn(COLUMN, "space-y-8 pb-20")} aria-hidden>
+    <div className="settings-column space-y-8 pb-20" aria-hidden>
       <Skeleton className="h-7 w-24 rounded-md" />
       <div className="divide-y divide-hairline">
         {SETTING_GROUPS.map((group) => (

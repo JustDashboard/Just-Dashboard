@@ -23,6 +23,7 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Detail, DetailList } from "@/components/detail-list"
 import { LoadingRows } from "@/components/loading"
+import { PageViewsWaiting } from "@/components/page-views"
 import { imageProduct } from "@/components/product-logo"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -51,9 +52,6 @@ import { useDevices } from "./use-devices"
 const BACK = { href: "/network/interfaces", label: "Interfaces" }
 
 const LABEL: Record<NamespaceTab, string> = { overview: "Overview", routes: "Routes" }
-
-// One inset under the strip on every Network detail page.
-const VIEW = "pt-6"
 
 type Kind = NetworkNamespace["kind"]
 
@@ -290,10 +288,12 @@ function NamespaceViews({
         detail.error ? (
           <ErrorState error={detail.error} onRetry={detail.refresh} retryable />
         ) : (
-          <LoadingRows />
+          <PageViewsWaiting>
+            <LoadingRows />
+          </PageViewsWaiting>
         )
       ) : (
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
+        <Tabs pageViews value={tab} onValueChange={setTab}>
           <ViewTabList
             label={`Views of ${name}`}
             views={NAMESPACE_TABS.map((key) => ({
@@ -302,13 +302,11 @@ function NamespaceViews({
               count: key === "routes" ? d.routes.length : undefined,
             }))}
             value={tab}
-            sticky
-            className="max-xl:static"
           />
-          <TabsContent value="overview" className={VIEW}>
+          <TabsContent value="overview">
             {tab === "overview" && <NamespaceOverview detail={d} hostEnds={hostEnds} />}
           </TabsContent>
-          <TabsContent value="routes" className={VIEW}>
+          <TabsContent value="routes">
             {tab === "routes" && <NamespaceRoutes detail={d} kind={kind} name={name} />}
           </TabsContent>
         </Tabs>

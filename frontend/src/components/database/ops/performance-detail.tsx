@@ -2,8 +2,8 @@
 
 import { DetailPage } from "@/components/detail-page"
 import { Page, PageContext } from "@/components/page"
-import { ViewTabList } from "@/components/tabs"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { ViewTabs } from "@/components/tabs"
+import { TabsContent } from "@/components/ui/tabs"
 import { BlockedState } from "@/components/database/kit"
 import { capitalize } from "@/components/database/kit/figures"
 import { ServerDown, isDown } from "@/components/database/ops/performance-parts"
@@ -12,8 +12,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 /**
  * The shape of a page Performance opens for one thing — a statement, a table,
  * a session — which is the process page's (`procs/process-page`): a way back,
- * the identity line, the views as a view strip with the open one in
- * the address.
+ * the identity line and the open view in the address.
  *
  * Each of the three was a sheet over its list until 0.8.7. A statement's
  * seven figures, its whole text and a form for its plan in a sheet's width,
@@ -67,7 +66,7 @@ export function useDetailTab<T extends string>(views: readonly DetailView<T>[]) 
   return [tab, setTab] as const
 }
 
-/** The view strip and the open view under it, which scrolls by itself where the page is held to the window. */
+/** The open view scrolls by itself where the page is held to the window. */
 export function DetailTabs<T extends string>({
   label,
   views,
@@ -82,16 +81,23 @@ export function DetailTabs<T extends string>({
   children: React.ReactNode
 }) {
   return (
-    <Tabs value={tab} onValueChange={onTab} className="min-h-0 flex-1 gap-0">
-      <ViewTabList label={label} views={[...views]} value={tab} />
+    <ViewTabs
+      pageViews
+      hideWhenSingle
+      label={label}
+      views={[...views]}
+      value={tab}
+      onValueChange={onTab}
+      rootClassName="min-h-0 flex-1"
+    >
       <TabsContent
         value={tab}
         data-slot="detail-view"
-        className="min-h-0 min-w-0 flex-1 pt-6 xl:overflow-y-auto"
+        className="min-h-0 min-w-0 flex-1 xl:overflow-y-auto"
       >
         {children}
       </TabsContent>
-    </Tabs>
+    </ViewTabs>
   )
 }
 

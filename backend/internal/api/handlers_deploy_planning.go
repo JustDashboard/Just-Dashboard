@@ -16,11 +16,9 @@ import (
 func (s *Server) handleDeploymentDraftCreate(w http.ResponseWriter, r *http.Request) error {
 	// Decode an optional empty object so unknown fields are still rejected and
 	// clients cannot assume creation accepts wizard data without validation.
-	if r.ContentLength > 0 {
-		var request struct{}
-		if err := httpx.DecodeJSON(r, &request); err != nil {
-			return err
-		}
+	var request struct{}
+	if err := httpx.DecodeOptionalJSON(r, &request); err != nil {
+		return err
 	}
 	principal := httpx.MustPrincipal(r)
 	draft, err := s.modules.deployPlanning.CreateForKey(r.Context(), principal.UserID(), principal.Username(), draftKeyID(principal))

@@ -78,7 +78,7 @@ func (s *Server) handleWireGuardPeerEdit(w http.ResponseWriter, r *http.Request)
 	// The module decides against the peer under its lock whether the edit
 	// withdraws something, so the budget is spent only when it does.
 	res, err := s.modules.network.EditWireGuardPeer(ctx, iface, id, req, s.networkClient(r), actor(r), func() error {
-		return s.requireDestructive(r, "wgpeeredit", "withdrawing a site's network or changing where it is dialled")
+		return s.requireDestructive(r, "withdrawing a site's network or changing where it is dialled")
 	})
 	if err != nil {
 		return mapNetworkError(err)

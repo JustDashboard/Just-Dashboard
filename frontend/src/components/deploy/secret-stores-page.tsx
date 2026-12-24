@@ -1,7 +1,6 @@
 "use client"
 
-import { useState } from "react"
-import Link from "next/link"
+import { Fragment, useEffect, useRef, useState } from "react"
 import { Lightning, LockClosed, Pencil, Plus, Trash } from "@/components/icons"
 import { ApiError, del, get, post, put } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
@@ -16,14 +15,28 @@ import type {
   SecretStoreTest,
 } from "@/lib/types"
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Fact } from "@/components/fact-line"
+import { IdentityHeader } from "@/components/identity-header"
+import { TextLink } from "@/components/inline-link"
+import { Panel, PanelBody } from "@/components/panel"
+import { Stale } from "@/components/stale"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
-import { Field, FieldRow, FormNote, FormSection, OptionList, OptionRow } from "@/components/form"
+import {
+  Disclosure,
+  Field,
+  FieldRow,
+  FormFact,
+  FormFacts,
+  FormNote,
+  FormSection,
+  OptionList,
+  OptionRow,
+} from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,8 +44,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea"
 import { Segments } from "@/components/segments"
 import { VerbActions, type Verb } from "@/components/verbs"
-import { SecretStoreMark } from "@/components/deploy/secret-store-picker"
 import {
+  storeLatest,
   storeReaders,
   storeStateWord,
   storeUsesByProject,
@@ -140,11 +153,10 @@ function StoreLogo({
 /**
  * Secret stores: the Vault, OpenBao, Infisical, Doppler, AWS Secrets Manager
  * and Azure Key Vault connections that deployment variables read as
- * `${{store.NAME/path#KEY}}`. The page reads as Notifications beside it does:
- * a one-line card per store: where it is and how it signs in, a dot and a
- * word for how it last answered, and how many variables read it. The store's
- * own words, when it refused, are a press on that word away, and under the
- * list are the projects whose next run cannot read a key.
+ * `${{store.NAME/path#KEY}}`. The identity line counts stores, refusals,
+ * projects and variables. Each card says how its store last answered and
+ * how many variables use it. The projects affected by a refusal link to
+ * their variables below the list.
  */
 export function SecretStoresPage() {
   const { can } = useAuth()
@@ -158,9 +170,11 @@ export function SecretStoresPage() {
   const wide = useBreakpoint("sm")
   const [draft, setDraft] = useState<Draft>()
   const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState<number[]>([])
   const [formError, setFormError] = useState<string>()
   const { confirm, dialog } = useConfirm()
   const list = stores.data
+  const problem = draft && saveProblem(draft)
 
   const open = (next: Draft) => {
     setFormError(undefined)
@@ -172,7 +186,7 @@ export function SecretStoresPage() {
   }
 
   const save = async () => {
-    if (!draft) return
+    if (!draft || saving || problem) return
     setSaving(true)
     setFormError(undefined)
     const body = {
@@ -189,15 +203,14 @@ export function SecretStoresPage() {
         ? await put<SecretStore>(`/deploy/secret-stores/${draft.id}`, body)
         : await post<SecretStore>("/deploy/secret-stores", body)
       notify.success(draft.id ? `${body.name} saved` : `${body.name} added`, {
-        description: draft.id ? undefined : "Test it to see the store answer.",
+        description: draft.id ? undefined : "Test the saved connection to check access.",
       })
       stores.refresh()
       // A new store stays open on its edit sheet, where Test is.
       if (draft.id) close()
       else open(draftOf(saved))
     } catch (err) {
-      // A refusal of what was typed is said under the form, where it can be
-      // corrected, rather than in a toast that leaves with the answer.
+      // Keep a refusal beside Save even when the form has scrolled.
       if (err instanceof ApiError && err.status < 500) setFormError(err.message)
       else notify.error("Could not save the store", err)
     } finally {
@@ -206,6 +219,7 @@ export function SecretStoresPage() {
   }
 
   const test = async (store: SecretStore) => {
+    setTesting((ids) => [...ids, store.id])
     try {
       const result = await post<SecretStoreTest>(`/deploy/secret-stores/${store.id}/test`)
       if (result.ok) notify.success(`${store.name} answered`, { description: result.message })
@@ -213,6 +227,7 @@ export function SecretStoresPage() {
     } catch (err) {
       notify.error(`Could not test ${store.name}`, err)
     } finally {
+      setTesting((ids) => ids.filter((id) => id !== store.id))
       stores.refresh()
     }
   }
@@ -223,10 +238,9 @@ export function SecretStoresPage() {
       confirmLabel: "Remove store",
       description: (
         <p>
-          The connection and its sealed credentials are deleted. Nothing in the store itself
-          changes.
+          This deletes the connection and its sealed credentials. Secrets in the store stay intact.
           {store.usedBy.length > 0 &&
-            ` ${plural(store.usedBy.length, "variable")} still read it, so the server will refuse until they point elsewhere.`}
+            ` The server will refuse removal until you change the references in ${plural(store.usedBy.length, "variable")}.`}
         </p>
       ),
       action: async () => {
@@ -240,10 +254,10 @@ export function SecretStoresPage() {
     return [
       {
         key: "test",
-        label: "Test",
+        label: testing.includes(store.id) ? "Testing…" : "Test",
         icon: Lightning,
-        inline: true,
-        progressive: "Testing…",
+        inline: wide,
+        disabled: testing.includes(store.id),
         run: () => void test(store),
       },
       { key: "edit", label: "Edit store", icon: Pencil, run: () => open(draftOf(store)) },
@@ -255,17 +269,35 @@ export function SecretStoresPage() {
   // A first read that failed is settled, not still on its way: the list says
   // so with a way to try again.
   const failed = Boolean(stores.error && !list)
-  const heldBack = list ? storeReaders(list).filter((reader) => reader.refused) : []
+  const readers = list ? storeReaders(list) : []
+  const heldBack = readers.filter((reader) => reader.refused)
+  const variables = readers.reduce((sum, reader) => sum + reader.variables, 0)
 
   return (
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
-      <Panel plain>
-        <PanelHeader
-          title="Stores"
-          count={list && list.length > 0 ? storesCount(list) : undefined}
-          actions={
-            admin && (
+      <Panel plain aria-busy={stores.loading}>
+        <IdentityHeader
+          slot="panel-header"
+          label="About secret stores"
+          title="Secret stores"
+          fallback={LockClosed}
+          loading={stores.loading}
+          oneLine
+          facts={
+            list ? (
+              <>
+                <Fact>{storesCount(list)}</Fact>
+                {list.length > 0 && <Fact>{plural(readers.length, "project")}</Fact>}
+                {variables > 0 && <Fact>{plural(variables, "variable")}</Fact>}
+              </>
+            ) : failed ? (
+              "Unavailable"
+            ) : undefined
+          }
+          command={
+            admin &&
+            list?.length !== 0 && (
               <Button size="sm" onClick={() => open(emptyDraft("vault"))}>
                 <Plus className="size-3.5" />
                 Add store
@@ -274,17 +306,31 @@ export function SecretStoresPage() {
           }
         />
         <PanelBody>
+          {list && (
+            <Stale
+              form="strip"
+              error={stores.error}
+              subject="secret stores"
+              onRetry={stores.refresh}
+              className="mb-3"
+            />
+          )}
           {failed && stores.error ? (
             // Named, so a plain network failure offers Try again too.
             <ErrorState error={stores.error} what="the secret stores" onRetry={stores.refresh} />
           ) : !list ? (
-            // A row's host under its name, and on a phone its state over where
-            // it is and its readers, as `StoreRow` draws them.
+            // On a phone the connection details and the two popovers have
+            // one line each below the host.
             <ChoiceListSkeleton rows={2} lines={2} band={2} />
           ) : list.length === 0 ? (
             admin ? (
               // The empty page is the sheet's first question: which store.
-              <ChoiceGrid columns={3} className="animate-rise">
+              <ChoiceGrid
+                role="group"
+                aria-label="Add a secret store"
+                columns={3}
+                className="animate-rise"
+              >
                 {STORE_KINDS.map((option, index) => (
                   <ChoiceCard
                     key={option.kind}
@@ -298,7 +344,7 @@ export function SecretStoresPage() {
                 ))}
               </ChoiceGrid>
             ) : (
-              <EmptyNote>No secret stores</EmptyNote>
+              <EmptyNote>No secret stores. An administrator can add one.</EmptyNote>
             )
           ) : (
             <>
@@ -308,6 +354,7 @@ export function SecretStoresPage() {
                     key={store.id}
                     store={store}
                     wide={wide}
+                    testing={testing.includes(store.id)}
                     verbs={verbsFor(store)}
                     onEdit={admin ? () => open(draftOf(store)) : undefined}
                   />
@@ -318,10 +365,20 @@ export function SecretStoresPage() {
               {heldBack.length > 0 && (
                 <p
                   data-testid="stores-held-back"
-                  className="mt-3 text-hint break-words text-warning"
+                  className="mt-3 text-body wrap-anywhere text-warning"
                 >
                   Next run cannot read a key:{" "}
-                  {heldBack.map((reader) => reader.projectName).join(", ")}
+                  {heldBack.map((reader, index) => (
+                    <Fragment key={reader.projectId}>
+                      {index > 0 && ", "}
+                      <TextLink
+                        href={`/deploy/${reader.projectId}/settings/variables`}
+                        className="font-medium"
+                      >
+                        {reader.projectName}
+                      </TextLink>
+                    </Fragment>
+                  ))}
                 </p>
               )}
             </>
@@ -332,28 +389,47 @@ export function SecretStoresPage() {
       <SidePanel
         open={Boolean(draft)}
         onOpenChange={(next) => !next && close()}
-        title={draft?.id ? `Edit ${editing?.name ?? draft.name}` : "Add store"}
-        description="A deployment's variables read a key from it as ${{store.NAME/path#KEY}}, fresh for each run. Values are never stored here."
+        title={
+          draft?.id ? (
+            <>
+              <StoreLogo kind={draft.kind} />
+              <span className="min-w-0 flex-1 wrap-anywhere">Edit {draft.name}</span>
+            </>
+          ) : (
+            "Add store"
+          )
+        }
+        description="Deployment variables read secrets from the store on each run. The dashboard never saves their values."
+        initialFocus={draft?.id ? "body" : "first"}
         size="md"
         footer={
           <>
+            {(formError || problem) && (
+              <FormNote
+                id="store-save-problem"
+                role={formError ? "alert" : "status"}
+                tone={formError ? "danger" : "default"}
+                className="mr-auto max-h-24 min-w-0 overflow-y-auto wrap-anywhere max-sm:w-full sm:flex-1"
+              >
+                {formError || problem}
+              </FormNote>
+            )}
             <Button variant="outline" onClick={close} disabled={saving}>
               Cancel
             </Button>
-            <Button pending={saving} disabled={!draft || !ready(draft)} onClick={save}>
+            <Button
+              pending={saving}
+              disabled={!draft || Boolean(problem)}
+              aria-describedby={formError || problem ? "store-save-problem" : undefined}
+              onClick={save}
+            >
               {draft?.id ? "Save store" : "Add store"}
             </Button>
           </>
         }
       >
         {draft && (
-          <StoreForm
-            draft={draft}
-            onChange={setDraft}
-            saved={editing}
-            formError={formError}
-            onTested={stores.refresh}
-          />
+          <StoreForm draft={draft} onChange={open} saved={editing} onTested={stores.refresh} />
         )}
       </SidePanel>
       {dialog}
@@ -361,18 +437,24 @@ export function SecretStoresPage() {
   )
 }
 
-function ready(draft: Draft) {
-  if (!validStoreName(draft.name.trim())) return false
+/** The same condition that holds Save back tells the reader what it needs. */
+function saveProblem(draft: Draft) {
+  const name = draft.name.trim()
+  if (!name) return "Enter a store name."
+  if (!validStoreName(name))
+    return "Use up to 40 lowercase letters, digits or dashes. Start and end with a letter or digit."
   const info = storeKind(draft.kind)
-  if (!draft.address.trim() && !info.defaultAddress && !info.addressOptional) return false
-  if (draft.address.trim() && storeAddressProblem(draft.address)) return false
-  if (storeSettingsProblem(draft.kind, draft.settings)) return false
+  if (!draft.address.trim() && !info.defaultAddress && !info.addressOptional)
+    return "Enter the store address."
+  if (storeAddressProblem(draft.address)) return "Use HTTPS or a loopback address."
+  const settingsProblem = storeSettingsProblem(draft.kind, draft.settings)
+  if (settingsProblem) return settingsProblem
   if (draft.credentials) {
-    return credentialFields(draft.kind, draft.settings.auth).every(
-      (field) => field.optional || draft.credentials?.[field.name]?.trim(),
+    const missing = credentialFields(draft.kind, draft.settings.auth).find(
+      (field) => !field.optional && !draft.credentials?.[field.name]?.trim(),
     )
+    if (missing) return `Enter the ${missing.label.toLowerCase()}.`
   }
-  return true
 }
 
 /**
@@ -388,11 +470,13 @@ function ready(draft: Draft) {
 function StoreRow({
   store,
   wide,
+  testing,
   verbs,
   onEdit,
 }: {
   store: SecretStore
   wide: boolean
+  testing: boolean
   verbs: Verb[]
   onEdit?: () => void
 }) {
@@ -403,10 +487,15 @@ function StoreRow({
   } catch {
     // Shown as typed.
   }
-  const where = `${storeWhere(store)}${store.allowPreviews ? " · previews too" : ""}`
+  const where = storeWhere(store)
+  const access = store.allowPreviews ? " · previews too" : ""
   const state = <StoreStatus store={store} />
   return (
     <ChoiceRow
+      busy={testing}
+      // A touch menu is 40px beside a 36px name and host. Keep the row at
+      // its skeleton's height by taking those four pixels out of the inset.
+      className={verbs.length > 0 ? "pointer-coarse:py-2" : undefined}
       leading={<StoreLogo kind={store.kind} />}
       title={<span className="font-mono">{store.name}</span>}
       verb={`Edit ${store.name}`}
@@ -414,8 +503,10 @@ function StoreRow({
       disabled={!onEdit}
       description={
         <>
-          <span className="font-mono">{host}</span>
-          {wide && ` · ${where}`}
+          <span className="font-mono" title={endpoint}>
+            {host}
+          </span>
+          {wide && ` · ${where}${access}`}
         </>
       }
       trailing={
@@ -424,20 +515,27 @@ function StoreRow({
           // counts end on one edge.
           <span className="flex items-center gap-3 text-muted-foreground">
             <span className="flex w-32">{state}</span>
-            <StoreReaders store={store} className="w-16 text-right" />
+            <StoreReaders store={store} className="w-20 text-right" />
           </span>
         )
       }
-      actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${store.name}`} />}
+      actions={
+        verbs.length > 0 && (
+          <VerbActions mode="dim" verbs={verbs} menuLabel={`Actions for ${store.name}`} />
+        )
+      }
     >
       {!wide && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-hint text-muted-foreground">
-          {/* A flex line, so the state is its own 16px: as a word in a line of
-              hint it sat on that line's baseline and made it a pixel taller
-              than the ghost row's (#660). */}
-          <div className="flex basis-full">{state}</div>
-          <span className="min-w-0 flex-1 truncate">{where}</span>
-          <StoreReaders store={store} />
+        <div className="flex min-w-0 flex-col gap-2 text-hint text-muted-foreground">
+          <span className="flex min-w-0 whitespace-nowrap">
+            <span className="truncate">{where}</span>
+            {access}
+          </span>
+          {/* Keep both press boxes on the same line, clear of the menu. */}
+          <div className="flex items-center justify-between gap-3">
+            {state}
+            <StoreReaders store={store} />
+          </div>
         </div>
       )}
     </ChoiceRow>
@@ -453,41 +551,47 @@ function StoreRow({
 function StoreStatus({ store }: { store: SecretStore }) {
   const word = storeStateWord(store)
   const health = storeHealth(store)
-  const tried: [string, typeof store.test][] = [
-    ["Last test", store.test],
-    ["A run's last read", store.lastRead],
-  ]
+  const latest = storeLatest(store)
+  const previous = latest === store.test ? store.lastRead : store.test
   return (
     <Popover>
       <PopoverTrigger
         aria-label={`${word.label}: how ${store.name} last answered`}
-        className="flex rounded-sm focus-ring"
+        className="hit-area flex rounded-sm underline-offset-4 focus-ring hover:underline data-[state=open]:underline"
       >
         <Status tone={word.tone} label={word.label} />
       </PopoverTrigger>
       {/* A press in here reaches the row through React even from a portal, and
           the row would open its editor. */}
-      <PopoverContent align="end" className="w-80" onClick={(event) => event.stopPropagation()}>
+      <PopoverContent
+        aria-label={`Connection status for ${store.name}`}
+        align="end"
+        collisionPadding={12}
+        className="max-h-(--radix-popover-content-available-height) w-80"
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="space-y-3 text-hint">
-          <p className={cn("break-words", health.tone === "warning" && "text-warning")}>
+          <p className="text-body font-medium wrap-anywhere">
+            {storeKind(store.kind).title} · {store.name}
+          </p>
+          <p className={cn("wrap-anywhere", health.tone === "warning" && "text-warning")}>
             {health.line}
+            {latest?.ok && latest === store.lastRead && latest.message && ` · ${latest.message}`}
           </p>
-          <dl className="space-y-2">
-            {tried.map(
-              ([name, outcome]) =>
-                outcome && (
-                  <div key={name}>
-                    <dt className="text-muted-foreground">
-                      {name} · {relativeTime(outcome.at)}
-                    </dt>
-                    <dd className="break-words">{outcome.message}</dd>
-                  </div>
-                ),
-            )}
-          </dl>
-          <p className="font-mono break-all text-muted-foreground">
-            {storeKind(store.kind).title} · {store.endpoint || store.address}
-          </p>
+          {previous && (
+            <p className="wrap-anywhere">
+              <span className="block text-muted-foreground">
+                {previous === store.test ? "Last test" : "Last read by a run"} ·{" "}
+                {relativeTime(previous.at)}
+              </span>
+              {previous.message}
+            </p>
+          )}
+          <div className="space-y-1 border-t border-hairline pt-3 wrap-anywhere text-muted-foreground">
+            <p className="font-mono">{store.endpoint || store.address}</p>
+            <p>{storeWhere(store)}</p>
+            <p>{store.allowPreviews ? "Previews allowed" : "Previews blocked"}</p>
+          </div>
         </div>
       </PopoverContent>
     </Popover>
@@ -507,21 +611,36 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={count}
-        className={cn(shape, "rounded-sm focus-ring hover:text-foreground")}
+        aria-label={`${count} ${store.usedBy.length === 1 ? "variable" : "variables"} · ${store.name}`}
+        className={cn(
+          shape,
+          "hit-area rounded-sm underline-offset-4 focus-ring hover:text-foreground hover:underline data-[state=open]:underline",
+        )}
       >
         {count}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80" onClick={(event) => event.stopPropagation()}>
-        <ul aria-label={`Variables reading ${store.name}`} className="space-y-2 text-hint">
+      <PopoverContent
+        aria-label={`Readers of ${store.name}`}
+        align="end"
+        collisionPadding={12}
+        className="max-h-(--radix-popover-content-available-height) w-80"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <ul
+          aria-label={`Variables reading ${store.name}`}
+          className="divide-y divide-hairline text-hint"
+        >
           {storeUsesByProject(store.usedBy).map((project) => (
-            <li key={project.projectId} className="min-w-0 text-muted-foreground">
-              <Link
+            <li
+              key={project.projectId}
+              className="min-w-0 space-y-1 py-2 wrap-anywhere text-muted-foreground first:pt-0 last:pb-0"
+            >
+              <TextLink
                 href={`/deploy/${project.projectId}/settings/variables`}
-                className="rounded-sm font-medium text-foreground focus-ring hover:underline"
+                className="inline-flex min-h-6 max-w-full items-center text-body font-medium text-foreground pointer-coarse:min-h-11"
               >
                 {project.projectName}
-              </Link>
+              </TextLink>
               {project.uses.map((use) => (
                 <span key={`${use.environmentId}-${use.variable}`} className="block break-words">
                   {use.environmentName} as <span className="font-mono">{use.variable}</span>
@@ -545,13 +664,11 @@ function StoreForm({
   draft,
   onChange,
   saved,
-  formError,
   onTested,
 }: {
   draft: Draft
   onChange: (draft: Draft) => void
   saved?: SecretStore
-  formError?: string
   onTested: () => void
 }) {
   const patch = (fields: Partial<Draft>) => onChange({ ...draft, ...fields })
@@ -563,41 +680,65 @@ function StoreForm({
   const problem = storeAddressProblem(draft.address)
   const name = draft.name.trim()
   const editing = Boolean(draft.id)
+  const sealed = fields
+    .filter((field) => saved?.credentialNames.includes(field.name))
+    .map((field) => field.label.toLowerCase())
+    .join(" and ")
   // The two hosted kinds derive where they are from a region or a vault
   // name; the address only overrides it, so it is asked for after them.
   const derived = Boolean(info.addressOptional)
   return (
     <div className="flex flex-col gap-6">
-      {!editing && (
-        <fieldset className="min-w-0">
-          <legend className="mb-1.5 text-body font-medium">Store</legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {editing ? (
+        <FormFacts className="gap-y-3">
+          <FormFact label="Provider">{info.title}</FormFact>
+          {saved && (
+            <>
+              <StoreStatus store={saved} />
+              <StoreReaders store={saved} />
+            </>
+          )}
+        </FormFacts>
+      ) : (
+        <FormSection title="Provider">
+          <ChoiceGrid
+            mode="single"
+            label="Store provider"
+            columns={2}
+            className="auto-rows-fr grid-cols-2 gap-2"
+          >
             {STORE_KINDS.map((option) => {
               const selected = draft.kind === option.kind
               return (
                 <ChoiceCard
                   key={option.kind}
                   selected={selected}
-                  className="min-h-0 flex-row items-start gap-2.5 px-3 py-2.5"
-                  onClick={() =>
+                  className="h-full min-h-14 flex-row items-center gap-2 p-2 sm:gap-3 sm:px-3"
+                  onClick={() => {
+                    // Pressing the selected provider again must not erase a draft.
+                    if (selected) return
                     onChange({
                       ...emptyDraft(option.kind),
                       name: draft.name,
                       allowPreviews: draft.allowPreviews,
                     })
-                  }
+                  }}
                 >
-                  <SecretStoreMark kind={option.kind} className="mt-px size-4 shrink-0" />
+                  <StoreLogo kind={option.kind} />
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <ChoiceCardTitle>{option.title}</ChoiceCardTitle>
-                    <ChoiceCardHint className="line-clamp-2">{option.short}</ChoiceCardHint>
+                    <ChoiceCardTitle className="leading-tight wrap-anywhere">
+                      {option.title}
+                    </ChoiceCardTitle>
+                    <ChoiceCardHint className="line-clamp-2 max-sm:hidden">
+                      {option.short}
+                    </ChoiceCardHint>
                   </span>
                 </ChoiceCard>
               )
             })}
-          </div>
-          <FormNote className="mt-2">{info.hint}</FormNote>
-        </fieldset>
+          </ChoiceGrid>
+          <FormNote>{info.hint}</FormNote>
+        </FormSection>
       )}
 
       <FormSection title="Connection">
@@ -605,13 +746,28 @@ function StoreForm({
           label="Name"
           htmlFor="store-name"
           hint={
-            editing
-              ? "A store keeps its name: references say it."
-              : "Lowercase letters, digits and dashes, as a reference says it."
+            name && validStoreName(name) ? (
+              <>
+                Reference{" "}
+                <span className="font-mono wrap-anywhere text-foreground">
+                  {storeReference({ store: name, ...info.sample })}
+                </span>
+                {info.keyOptional &&
+                  (info.sample.key
+                    ? " (without #KEY, the whole secret)."
+                    : " (select a field of a JSON value as #KEY).")}
+              </>
+            ) : (
+              "Up to 40 lowercase letters, digits and dashes. Fixed once saved."
+            )
           }
+          trailing={editing && <span className="text-hint text-muted-foreground">Fixed</span>}
         >
           <Input
             id="store-name"
+            required={!editing}
+            autoCapitalize="none"
+            autoCorrect="off"
             value={draft.name}
             disabled={editing}
             onChange={(event) => patch({ name: event.target.value.toLowerCase() })}
@@ -620,26 +776,17 @@ function StoreForm({
             className="font-mono text-body"
           />
         </Field>
-        {name && validStoreName(name) && (
-          <FormNote className="animate-rise">
-            Variables read it as{" "}
-            <span className="font-mono text-foreground">
-              {storeReference({ store: name, ...info.sample })}
-            </span>
-            {info.keyOptional &&
-              (info.sample.key
-                ? "; without #KEY, the whole secret."
-                : "; a field of a JSON value as #KEY.")}
-          </FormNote>
-        )}
         {draft.kind === "aws" && (
           <Field
             label="Region"
             htmlFor="store-region"
-            hint="Where the secrets are, such as eu-west-1."
+            hint="The AWS region that holds your secrets."
           >
             <Input
               id="store-region"
+              required
+              autoCapitalize="none"
+              autoCorrect="off"
               value={draft.settings.region ?? ""}
               onChange={(event) => setting({ region: event.target.value.trim().toLowerCase() })}
               placeholder="us-east-1"
@@ -654,10 +801,13 @@ function StoreForm({
               <Field
                 label="Vault name"
                 htmlFor="store-vault-name"
-                hint="Becomes NAME.vault.azure.net."
+                hint="3–24 letters, digits or dashes. Start with a letter."
               >
                 <Input
                   id="store-vault-name"
+                  required
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   value={draft.settings.vaultName ?? ""}
                   onChange={(event) => setting({ vaultName: event.target.value.trim() })}
                   placeholder="my-vault"
@@ -672,6 +822,7 @@ function StoreForm({
               >
                 <Input
                   id="store-tenant"
+                  required
                   value={draft.settings.tenantId ?? ""}
                   onChange={(event) => setting({ tenantId: event.target.value.trim() })}
                   spellCheck={false}
@@ -698,12 +849,22 @@ function StoreForm({
           label={derived ? "Endpoint" : "Address"}
           htmlFor="store-address"
           hint={
-            info.addressHint ??
-            (info.defaultAddress ? `Empty for ${info.defaultAddress}.` : undefined)
+            draft.kind === "azure"
+              ? "Leave blank to use the vault endpoint for the selected cloud."
+              : (info.addressHint ??
+                (info.defaultAddress ? `Empty for ${info.defaultAddress}.` : undefined))
+          }
+          error={
+            problem === "credential-over-http" &&
+            "Protect the credential with HTTPS because this address would send it in the clear."
           }
         >
           <Input
             id="store-address"
+            required={!derived && !info.defaultAddress}
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
             value={draft.address}
             onChange={(event) => patch({ address: event.target.value })}
             placeholder={info.placeholder}
@@ -711,20 +872,10 @@ function StoreForm({
             className="font-mono text-body"
           />
         </Field>
-        {problem === "credential-over-http" && (
-          <FormNote tone="warning">
-            A credential goes over https, or to this machine; this address would send it in the
-            clear.
-          </FormNote>
-        )}
         {vaultLike && (
           <>
             <FieldRow>
-              <Field
-                label="KV mount"
-                htmlFor="store-mount"
-                hint="Where the KV version 2 engine is."
-              >
+              <Field label="KV mount" htmlFor="store-mount" hint="The KV v2 engine path.">
                 <Input
                   id="store-mount"
                   value={draft.settings.mount ?? ""}
@@ -734,7 +885,7 @@ function StoreForm({
                   className="font-mono text-body"
                 />
               </Field>
-              <Field label="Namespace" htmlFor="store-namespace" hint="Only if you use them.">
+              <Field label="Namespace" htmlFor="store-namespace" hint="Optional.">
                 <Input
                   id="store-namespace"
                   value={draft.settings.namespace ?? ""}
@@ -751,15 +902,19 @@ function StoreForm({
             <Field label="Project ID" htmlFor="store-project" hint="Project settings → Project ID.">
               <Input
                 id="store-project"
+                required
                 value={draft.settings.project ?? ""}
                 onChange={(event) => setting({ project: event.target.value })}
                 spellCheck={false}
                 className="font-mono text-body"
               />
             </Field>
-            <Field label="Environment" htmlFor="store-environment" hint="Its slug.">
+            <Field label="Environment" htmlFor="store-environment" hint="Environment slug.">
               <Input
                 id="store-environment"
+                required
+                autoCapitalize="none"
+                autoCorrect="off"
                 value={draft.settings.environment ?? ""}
                 onChange={(event) => setting({ environment: event.target.value })}
                 placeholder="prod"
@@ -770,21 +925,28 @@ function StoreForm({
           </FieldRow>
         )}
         {draft.kind !== "doppler" && !derived && (
-          <Field
-            label="Certificate authority"
-            htmlFor="store-ca"
-            hint="A self-hosted store's own CA, in PEM. Trusted beside the system's."
+          <Disclosure
+            key={draft.kind}
+            quiet
+            summary="Custom certificate authority"
+            open={Boolean(saved?.settings.caCert)}
           >
-            <Textarea
-              id="store-ca"
-              value={draft.settings.caCert ?? ""}
-              onChange={(event) => setting({ caCert: event.target.value })}
-              placeholder="-----BEGIN CERTIFICATE-----"
-              spellCheck={false}
-              rows={3}
-              className="font-mono text-hint"
-            />
-          </Field>
+            <Field
+              label="Certificate authority"
+              htmlFor="store-ca"
+              hint="Trust this PEM certificate alongside the system certificate authorities."
+            >
+              <Textarea
+                id="store-ca"
+                value={draft.settings.caCert ?? ""}
+                onChange={(event) => setting({ caCert: event.target.value })}
+                placeholder="-----BEGIN CERTIFICATE-----"
+                spellCheck={false}
+                rows={3}
+                className="max-h-48 font-mono text-hint"
+              />
+            </Field>
+          </Disclosure>
         )}
       </FormSection>
 
@@ -833,6 +995,9 @@ function StoreForm({
                   id={`store-credential-${field.name}`}
                   type={field.secret ? "password" : "text"}
                   autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  required={!field.optional}
                   value={draft.credentials?.[field.name] ?? ""}
                   onChange={(event) =>
                     patch({
@@ -845,35 +1010,38 @@ function StoreForm({
                 />
               </Field>
             ))}
-            <span className="text-hint text-muted-foreground">
-              Sealed with the dashboard&apos;s master key and never shown again.
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FormNote>
+                Sealed with the dashboard&apos;s master key and never shown again.
+              </FormNote>
+              {saved && saved.settings.auth === draft.settings.auth && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => patch({ credentials: undefined })}
+                >
+                  Keep saved credentials
+                </Button>
+              )}
+            </div>
           </div>
         ) : (
-          <FormNote>
-            Signs in with{" "}
-            {fields
-              .filter((field) => saved?.credentialNames.includes(field.name))
-              .map((field) => field.label.toLowerCase())
-              .join(" and ") || "nothing"}
-            , sealed.{" "}
-            <Button
-              variant="link"
-              size="sm"
-              className="h-auto p-0"
-              onClick={() => patch({ credentials: {} })}
-            >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <FormNote>
+              {sealed ? `Signs in with ${sealed}, sealed.` : "Saved credentials stay sealed."}
+            </FormNote>
+            <Button variant="outline" size="sm" onClick={() => patch({ credentials: {} })}>
               Replace
             </Button>
-          </FormNote>
+          </div>
         )}
       </FormSection>
 
-      <FormSection title="Who may read it">
+      <FormSection title="Preview access">
         <OptionList>
           <OptionRow
             title="Pull request previews"
-            hint="Off, only production and other environments read it: a preview runs code nobody has merged. Turn on for a store holding previews' own secrets."
+            hint="Previews run unmerged code. Allow access only if this store holds secrets dedicated to previews."
             checked={draft.allowPreviews}
             onCheckedChange={(allowPreviews) => patch({ allowPreviews })}
           />
@@ -881,12 +1049,6 @@ function StoreForm({
       </FormSection>
 
       {saved && <StoreTest store={saved} kind={draft.kind} onTested={onTested} />}
-
-      {formError && (
-        <FormNote tone="danger" role="alert">
-          {formError}
-        </FormNote>
-      )}
     </div>
   )
 }
@@ -909,9 +1071,15 @@ function StoreTest({
   const [key, setKey] = useState("")
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<SecretStoreTest>()
+  const feedback = useRef<HTMLDivElement>(null)
+  // A long response lands below the sheet's fixed footer on a phone.
+  useEffect(() => {
+    if (result) feedback.current?.scrollIntoView({ block: "nearest" })
+  }, [result])
   const info = storeKind(kind)
   const run = async () => {
     setTesting(true)
+    setResult(undefined)
     try {
       setResult(
         await post<SecretStoreTest>(`/deploy/secret-stores/${store.id}/test`, {
@@ -927,14 +1095,20 @@ function StoreTest({
     }
   }
   return (
-    <FormSection title="Test">
+    <FormSection title="Test saved connection">
       <FieldRow>
         {kind !== "doppler" && (
           <Field label={info.pathLabel} htmlFor="store-test-path" hint={info.pathHint}>
             <Input
               id="store-test-path"
               value={path}
-              onChange={(event) => setPath(event.target.value)}
+              disabled={testing}
+              autoCapitalize="none"
+              autoCorrect="off"
+              onChange={(event) => {
+                setPath(event.target.value)
+                setResult(undefined)
+              }}
               placeholder={info.pathPlaceholder}
               spellCheck={false}
               className="font-mono text-body"
@@ -944,36 +1118,55 @@ function StoreTest({
         <Field
           label="Key"
           htmlFor="store-test-key"
+          className={kind === "doppler" ? "sm:col-span-2" : undefined}
           hint={
             info.keyOptional
-              ? "Optional: a field of a JSON value. The value is not shown."
-              : "Optional: read it too. The value is not shown."
+              ? "Optional: a field of a JSON value. The value stays hidden."
+              : "Optional. Test a specific key without showing its value."
           }
         >
           <Input
             id="store-test-key"
             value={key}
-            onChange={(event) => setKey(event.target.value)}
+            disabled={testing}
+            autoCapitalize="none"
+            autoCorrect="off"
+            onChange={(event) => {
+              setKey(event.target.value)
+              setResult(undefined)
+            }}
             placeholder={info.keyOptional ? "whole secret" : "DATABASE_URL"}
             spellCheck={false}
             className="font-mono text-body"
           />
         </Field>
       </FieldRow>
-      <span className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="sm" pending={testing} onClick={run}>
+      <div className="flex items-start gap-3">
+        <Button
+          variant="outline"
+          size="sm"
+          pending={testing}
+          onClick={run}
+          aria-describedby="store-test-detail"
+        >
           <Lightning className="size-3.5" />
           Test
         </Button>
-        {result && (
-          <span
-            role="status"
-            className={cn("animate-rise text-hint", result.ok ? "text-success" : "text-warning")}
-          >
-            {result.message}
-          </span>
-        )}
-      </span>
+        <div ref={feedback} className="min-w-0 space-y-1">
+          <FormNote id="store-test-detail">
+            Uses the saved address and credentials. Save changes before testing them.
+          </FormNote>
+          {result && (
+            <FormNote
+              role="status"
+              tone={result.ok ? "success" : "warning"}
+              className="animate-rise wrap-anywhere"
+            >
+              {result.message}
+            </FormNote>
+          )}
+        </div>
+      </div>
     </FormSection>
   )
 }

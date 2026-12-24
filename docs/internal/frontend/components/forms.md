@@ -207,22 +207,12 @@ from its own. The rail spent a third of the width on a few words a section and s
 line of the first field label beside it, so a section read as two labels side by side. `aside`
 keeps its name from that column, and now means a section of the page rather than of a dialog.
 
-**Where the column sits is the page's call.** A page that is only a form centres it: the nine
-project settings pages (`SettingsPage` centres its strip and readings with it, so they line up with
-the fields), a game server's settings, the account's Security and each of a database's Settings pages. A 48rem
-column against the left edge of a wide page left the rest of it an empty band nothing explained. A
-form that is one block among full-width ones keeps their left edge instead — the proxy pages'
-password files, access lists, backups and watched domains, Security's findings and SSH — because
-centred there its title stood 180px in from every title above it. Configuration's settings were the
-exception from 0.7.1, two columns of `FormSection aside`s (`max-w-none`) with the certificate across
-both, so that five short sections did not leave two thirds of a wide screen empty; SSH's four
-directive groups took the same two columns then. In 0.8.7 Configuration went back to the one centred
-column, with the account's Profile, Security and Workspace (`components/settings/settings-column.tsx`:
-`SettingsColumn` around `SettingSection`s, the settings pages' floating bar under them): two
-unrelated heads on one line read as a pair, and the operator named a project's settings as the shape
-every settings page should have. What made the single column too tall was the sentence under every
-field and switch, and those are behind each name's ⓘ now (`SwitchRow` is a switch as one full-width
-line).
+**Centre the form in its page or active view.** `SettingsColumn` uses the shared
+`settings-column` class in `globals.css` and leaves room for the save bar. Use the same class
+for loading placeholders and for a form that needs its own scroll container. The column
+fills the space inside the gutters up to 48rem. Any extra space falls equally on either
+side, after the view list and its gap. Keep notices, pending changes and errors on the
+fields' edges. Resource headers, toolbars and full-width views keep their usual width.
 
 **Spacing does what the rail was for, and type keeps the ranks apart.** The space is asymmetric on
 purpose: 32px above and below every section, so 64px and a hairline between one section and the
@@ -265,8 +255,7 @@ its own button at the fields' right edge, so a page of three forms carried three
 places and none of them was where the eye was after an edit two screens up. The page has one Save
 instead (`components/settings/save-bar.tsx`): `SettingsPage` mounts a `SaveBarProvider`, every `SettingForm`
 puts itself on it with its dirty state, its count and its `onSave` (which resolves true when the
-write went through), and while any form holds an edit a bar floats at the foot of the content area,
-centred on the column it saves. It is the one thing on a settings page that floats, so it takes a
+write went through), and while any form holds an edit a bar floats at the foot of the content area. It is the one thing on a settings page that floats, so it takes a
 popover's surface and shadow (§2), and it rises in (§11). It counts the edits across the page,
 names the parts they are in and when they apply, and carries Discard and Save; ⌘S (Ctrl+S) and
 Enter in a field are the same Save. Save writes each dirty form in page order, one after another,
@@ -332,10 +321,10 @@ restarts* on the save bar (`SettingApplies` `"restart"`).
 `inline` within the view that owns the draft. The grants
 staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
 *Review…* rather than *Save*, because what it sends is read as the server's statements first.
-sshd's Settings (`security/ssh-settings.tsx`, 13 Dec 2026) are the second case: the form stands at
-the column's left edge with an index of its sections beside it (`SettingsIndex`), so the provider
-inside its `SettingsColumn` is `inline`; centred on the content area, the bar stood to the right of
-the fields it saves. An inline bar still joins the bottom stack, so the view's scroller keeps room
+sshd's Settings (`security/ssh-settings.tsx`) centre the Jump to menu (`SettingsIndex`), fields
+and save bar together in the space left by the view list. The provider inside `SettingsColumn`
+is `inline` so the bar stays under the fields as the list gives way to the picker.
+An inline bar still joins the bottom stack, so the view's scroller keeps room
 for it at its foot as it does for any bar there (`VIEW_SCROLL`'s `scroll-padding-bottom` over
 `--bottom-occupied`), and a directive the keyboard brings into view stands clear of it.
 
@@ -534,6 +523,6 @@ template's yes-or-no input is an `OptionRow` whose label is the title, never a s
 label with an *On*/*Off* word beside it.
 
 `hint` stays on the component, and §5's second exception is why: the ambiguous-candidate rows on
-Configure pass `high confidence · Next.js via recipe in apps/web`, which is **data** about the option
-rather than prose about the switch, and data stays. Roughly forty-five option rows elsewhere in the
-product still pass prose; they are not wrong so much as not yet done.
+the Project step show confidence, framework, build method and directory. That is data about the
+option. The candidates form a single-choice `ChoiceGrid` because the operator picks one service
+for detection. Use `OptionRow` for options the operator can switch independently.

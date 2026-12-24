@@ -3,6 +3,8 @@ import { HOST_LOG_SOURCES, mockHostLogs } from "./host-logs-fixture"
 import { loaded } from "./network-fixture"
 import { risen, stillFrame } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Security section against a mocked API: every page renders its readings
  * from the shapes the backend sends, the joins between pages hold (an address
@@ -1681,9 +1683,15 @@ test("the overview's SSH row says how a login gets in, and the firewall's has no
   await expect(layerRow(page, "ssh").getByText("root can sign in", { exact: true })).toHaveClass(
     /text-destructive/,
   )
-  await expect(
-    page.locator("[data-finding='ssh.root-password']").getByRole("link"),
-  ).toHaveAttribute("href", "/security/ssh?tab=settings&setting=permitrootlogin")
+  // Late findings open behind a summary so the protection table stays in place.
+  const finding = page.locator("[data-finding='ssh.root-password']")
+  await expect(finding).toBeAttached()
+  const summary = page.getByRole("button", { name: /^\d+ findings?\b/, expanded: false })
+  if (await summary.isVisible()) await summary.click()
+  await expect(finding.getByRole("link")).toHaveAttribute(
+    "href",
+    "/security/ssh?tab=settings&setting=permitrootlogin",
+  )
   expect(await height()).toEqual(passwords)
 })
 

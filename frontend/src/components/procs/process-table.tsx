@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Cpu, Cross, Pause, Play, SettingsSliders } from "@/components/icons"
+import { useInitialRows, useRowActions } from "@/components/procs/use-row-actions"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useMetrics } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
@@ -723,74 +725,93 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
   // The memory bars are drawn against the heaviest listed row: against the
   // host's total, a column of 2% processes is a column of empty tracks.
   const heaviest = rows.reduce((top, p) => Math.max(top, p.rss), 0)
-  return (
-    <>
-      {/* The outer columns take the gutter from their own cell padding, so
-        the first column starts in the title's column. */}
-      <div className="hidden min-w-0 xl:block">
-        <Table className="table-fixed" containerClassName="max-h-rail">
-          <TableHeader className={stickyTableHeader}>
-            <TableRow>
-              <TableHead className="w-24">PID</TableHead>
-              <TableHead>Process</TableHead>
-              <TableHead className="w-40">Owner</TableHead>
-              <TableHead className="hidden w-28 2xl:table-cell">User</TableHead>
-              <TableHead className="w-28">State</TableHead>
-              <TableHead className="w-32 text-right">CPU</TableHead>
-              <TableHead className="w-36 text-right">Memory</TableHead>
+  const initial = useInitialRows(rows)
+  const wide = useBreakpoint("xl")
+  return wide ? (
+    <div className="min-w-0">
+      <Table className="table-fixed" containerClassName="max-h-rail">
+        <TableHeader className={stickyTableHeader}>
+          <TableRow>
+            <TableHead className="w-24">PID</TableHead>
+            <TableHead>Process</TableHead>
+            <TableHead className="w-40">Owner</TableHead>
+            <TableHead className="hidden w-28 2xl:table-cell">User</TableHead>
+            <TableHead className="w-28">State</TableHead>
+            <TableHead className="w-32 text-right">CPU</TableHead>
+            <TableHead className="w-36 text-right">Memory</TableHead>
+            <TableHead
+              className={cn("w-28 text-right", rest.resource !== "disk" && "hidden 2xl:table-cell")}
+            >
+              Disk I/O
+            </TableHead>
+            {rest.network && (
               <TableHead
                 className={cn(
                   "w-28 text-right",
-                  rest.resource !== "disk" && "hidden 2xl:table-cell",
+                  rest.resource !== "network" && "hidden 2xl:table-cell",
                 )}
               >
-                Disk I/O
+                Network
               </TableHead>
-              {rest.network && (
-                <TableHead
-                  className={cn(
-                    "w-28 text-right",
-                    rest.resource !== "network" && "hidden 2xl:table-cell",
-                  )}
-                >
-                  Network
-                </TableHead>
-              )}
-              <TableHead className="hidden w-32 min-[1700px]:table-cell">Started</TableHead>
-              <TableHead className="w-16">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((process) => (
-              <ProcessTableRow
-                key={processKey(process)}
-                process={process}
-                ratesReady={ratesReady}
-                heaviest={heaviest}
-                arrived={arrived.has(processKey(process))}
-                {...rest}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <ul className="divide-y divide-hairline px-4 xl:hidden">
-        {rows.map((process) => (
-          <ProcessNarrowRow
-            key={processKey(process)}
-            process={process}
-            arrived={arrived.has(processKey(process))}
-            {...rest}
-          />
-        ))}
-      </ul>
-    </>
+            )}
+            <TableHead className="hidden w-32 min-[1700px]:table-cell">Started</TableHead>
+            <TableHead className="w-16">
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {initial.map((process, index) => (
+            <ProcessTableRow
+              eager={rows.length <= 40 || index < 10}
+              key={processKey(process)}
+              process={process}
+              ratesReady={ratesReady}
+              heaviest={heaviest}
+              arrived={arrived.has(processKey(process))}
+              {...rest}
+            />
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  ) : (
+    <ul className="divide-y divide-hairline px-4">
+      {initial.map((process) => (
+        <ProcessNarrowRow
+          key={processKey(process)}
+          process={process}
+          arrived={arrived.has(processKey(process))}
+          {...rest}
+        />
+      ))}
+    </ul>
   )
 }
 
+function ProcessActions({
+  process,
+  confirm,
+  signal,
+  onOpen,
+  onOpenPid,
+  wide,
+}: Pick<RowsProps, "confirm" | "signal" | "onOpen" | "onOpenPid"> & {
+  process: ProcessRow
+  wide?: boolean
+}) {
+  const verbs = useProcessVerbs({
+    process,
+    confirm,
+    signal,
+    onInspect: () => onOpen(process),
+    onOpen: onOpenPid,
+  })
+  return <VerbActions dim={wide} verbs={verbs} className={wide ? undefined : "shrink-0"} />
+}
+
 function ProcessTableRow({
+  eager,
   process,
   ratesReady,
   heaviest,
@@ -807,20 +828,17 @@ function ProcessTableRow({
   process: ProcessRow
   ratesReady: boolean
   heaviest: number
+  eager: boolean
   arrived: boolean
 }) {
-  const verbs = useProcessVerbs({
-    process,
-    confirm,
-    signal,
-    onInspect: () => onOpen(process),
-    onOpen: onOpenPid,
-  })
+  const actions = useRowActions<HTMLTableRowElement>()
+  const full = eager || actions.show
   const busy = pending[processKey(process)]
   const io = (process.ioReadRate ?? 0) + (process.ioWriteRate ?? 0)
   const net = networkFigure(process)
   return (
     <TableRow
+      {...actions.bindings}
       data-workspace-item={processKey(process)}
       data-workspace-name={process.name}
       className={cn("group", arrived && "animate-rise")}
@@ -829,7 +847,11 @@ function ProcessTableRow({
       <TableCell className="numeric py-2 font-mono text-muted-foreground">{process.pid}</TableCell>
       <TableCell className="py-2">
         <div className="flex w-full min-w-0 items-center gap-3">
-          <ProcessMark process={process} />
+          {full ? (
+            <ProcessMark process={process} />
+          ) : (
+            <span aria-hidden className="size-8 shrink-0" />
+          )}
           <div className="min-w-0">
             <RowLink {...ROW_NAME} title={process.name} onClick={() => onOpen(process)}>
               {process.name}
@@ -846,50 +868,79 @@ function ProcessTableRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="py-2">
-        <Owner process={process} />
-      </TableCell>
-      <TableCell className="hidden truncate py-2 2xl:table-cell">
-        {process.username || "—"}
-      </TableCell>
-      <TableCell className="py-2">
-        <ProcessState process={process} busy={busy} />
-      </TableCell>
-      <TableCell className="py-2">
-        <CpuReading process={process} />
-      </TableCell>
-      <TableCell className="py-2">
-        <MemoryReading process={process} heaviest={heaviest} memTotal={memTotal} />
-      </TableCell>
-      <TableCell
-        className={cn(
-          "numeric py-2 text-right font-mono",
-          resource === "disk" ? "text-foreground" : "hidden text-muted-foreground 2xl:table-cell",
-        )}
-      >
-        {!ratesReady ? "—" : io > 0 ? `${bytes(io)}/s` : "—"}
-      </TableCell>
-      {network && (
-        <TableCell
-          className={cn(
-            "numeric py-2 text-right font-mono",
-            resource === "network"
-              ? "text-foreground"
-              : "hidden text-muted-foreground 2xl:table-cell",
+      {full ? (
+        <>
+          <TableCell className="py-2">
+            <Owner process={process} />
+          </TableCell>
+          <TableCell className="hidden truncate py-2 2xl:table-cell">
+            {process.username || "—"}
+          </TableCell>
+          <TableCell className="py-2">
+            <ProcessState process={process} busy={busy} />
+          </TableCell>
+          <TableCell className="py-2">
+            <CpuReading process={process} />
+          </TableCell>
+          <TableCell className="py-2">
+            <MemoryReading process={process} heaviest={heaviest} memTotal={memTotal} />
+          </TableCell>
+          <TableCell
+            className={cn(
+              "numeric py-2 text-right font-mono",
+              resource === "disk"
+                ? "text-foreground"
+                : "hidden text-muted-foreground 2xl:table-cell",
+            )}
+          >
+            {!ratesReady ? "—" : io > 0 ? `${bytes(io)}/s` : "—"}
+          </TableCell>
+          {network && (
+            <TableCell
+              className={cn(
+                "numeric py-2 text-right font-mono",
+                resource === "network"
+                  ? "text-foreground"
+                  : "hidden text-muted-foreground 2xl:table-cell",
+              )}
+              title={net.title}
+            >
+              {net.text}
+            </TableCell>
           )}
-          title={net.title}
-        >
-          {net.text}
-        </TableCell>
+          <TableCell className="hidden truncate py-2 text-muted-foreground min-[1700px]:table-cell">
+            {relativeTime(process.createTime)}
+          </TableCell>
+          <TableCell className="py-2">
+            <ProcessActions
+              process={process}
+              signal={signal}
+              onOpenPid={onOpenPid}
+              confirm={confirm}
+              onOpen={onOpen}
+              wide
+            />
+          </TableCell>
+        </>
+      ) : (
+        <>
+          <td className="truncate">{ownerName(process) || managerName(process.manager)}</td>
+          <td className="hidden truncate 2xl:table-cell">{process.username}</td>
+          <td>{process.state}</td>
+          <td>{process.cpuReady !== false && percent(process.cpuPercent)}</td>
+          <td>{bytes(process.rss)}</td>
+          <td className={resource !== "disk" ? "hidden 2xl:table-cell" : undefined}>
+            {ratesReady && rate(io)}
+          </td>
+          {network && (
+            <td className={resource !== "network" ? "hidden 2xl:table-cell" : undefined}>
+              {net.text}
+            </td>
+          )}
+          <td className="hidden min-[1700px]:table-cell">{relativeTime(process.createTime)}</td>
+          <td />
+        </>
       )}
-      <TableCell className="hidden truncate py-2 text-muted-foreground min-[1700px]:table-cell">
-        {relativeTime(process.createTime)}
-      </TableCell>
-      <TableCell className="py-2">
-        {/* Always drawn, quiet until the row is hovered: these own their
-            column, and a reserved column left empty reads as a layout bug. */}
-        <VerbActions dim verbs={verbs} />
-      </TableCell>
     </TableRow>
   )
 }
@@ -911,17 +962,12 @@ function ProcessNarrowRow({
   onOpen,
   onOpenPid,
 }: Omit<RowsProps, "rows"> & { process: ProcessRow; arrived: boolean }) {
-  const verbs = useProcessVerbs({
-    process,
-    confirm,
-    signal,
-    onInspect: () => onOpen(process),
-    onOpen: onOpenPid,
-  })
+  const actions = useRowActions<HTMLLIElement>()
   const busy = pending[processKey(process)]
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link or button a keyboard opens it by
     <li
+      {...actions.bindings}
       data-workspace-item={processKey(process)}
       data-workspace-name={process.name}
       className={cn(
@@ -976,7 +1022,17 @@ function ProcessNarrowRow({
           </span>
         </div>
       </div>
-      <VerbActions verbs={verbs} className="shrink-0" />
+      {actions.show ? (
+        <ProcessActions
+          process={process}
+          signal={signal}
+          onOpenPid={onOpenPid}
+          confirm={confirm}
+          onOpen={onOpen}
+        />
+      ) : (
+        <span aria-hidden className="w-25 shrink-0" />
+      )}
     </li>
   )
 }
@@ -1013,7 +1069,9 @@ function CpuReading({ process }: { process: ProcessRow }) {
   const ready = process.cpuReady !== false
   return (
     <div className="flex items-center justify-end gap-2">
-      <MiniBar
+      <Meter
+        size="cell"
+        decorative
         value={ready ? Math.min(process.cpuPercent, 100) : 0}
         color={
           tone === "danger" ? "var(--destructive)" : tone === "warning" ? "var(--warning)" : HUE.cpu
@@ -1049,16 +1107,15 @@ function MemoryReading({
       className="flex items-center justify-end gap-2"
       title={memTotal > 0 ? `${percent((process.rss / memTotal) * 100)} of the host` : undefined}
     >
-      <MiniBar value={heaviest > 0 ? (process.rss / heaviest) * 100 : 0} color={HUE.mem} />
+      <Meter
+        size="cell"
+        decorative
+        value={heaviest > 0 ? (process.rss / heaviest) * 100 : 0}
+        color={HUE.mem}
+      />
       <span className="numeric w-16 text-right font-mono">{bytes(process.rss)}</span>
     </div>
   )
-}
-
-/** A reading's bar inside a cell, shared by Live, PM2 and Services for the same scale. */
-export function MiniBar({ value, color }: { value: number; color: string }) {
-  // The shared meter at a cell's size; the figure beside it says the value.
-  return <Meter size="cell" decorative value={value} color={color} />
 }
 
 /** The process as the product it is; a name this cannot place keeps a glyph. */

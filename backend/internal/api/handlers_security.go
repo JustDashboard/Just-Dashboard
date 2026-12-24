@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -123,6 +124,11 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
+	settings, err := netsec.CleanSSHChanges(req.Settings)
+	if err != nil {
+		return httpx.Refused(err)
+	}
+	req.Settings = settings
 	// A browser on loopback reached the dashboard through an SSH tunnel, the
 	// one way in that rides on sshd's TCP forwarding: turning it off leaves
 	// the current tunnel up and refuses the next one. The jump-host
@@ -670,7 +676,10 @@ func (s *Server) handleJailUnbanAll(w http.ResponseWriter, r *http.Request) erro
 // list cannot: a ban expires, so the address banned eleven times this week is
 // invisible the moment its eleventh ban lapses.
 func (s *Server) handleBanOffenders(w http.ResponseWriter, r *http.Request) error {
-	top := atoiDefault(r.URL.Query().Get("top"), 10)
+	top, err := httpx.QueryInt(r, "top", 10, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	if top < 1 || top > 100 {
 		top = 10
 	}

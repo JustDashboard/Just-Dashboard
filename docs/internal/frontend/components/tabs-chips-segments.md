@@ -3,7 +3,7 @@
 Views of one page, filters over a list, a closed set of short words, a chart's window, and the
 phone's bar between panes. Five controls that look alike in a screenshot and do different jobs.
 
-**Members:** `ViewTabs`, `ViewTabList`, `useViewTab` (`components/tabs.tsx`,
+**Members:** `PageViewLinks`, `ViewTabs`, `ViewTabList`, `useViewTab` (`components/tabs.tsx`,
 `hooks/use-view-tab.ts`); `FilterChip`, `ChipStrip`, `ChipCount` (`components/chips.tsx`);
 `Segments` (`components/segments.tsx`); `WindowPicker` (`components/window-picker.tsx`); `PaneBar`
 (`components/phone-panes.tsx`, whose frame is in [`workbench.md`](workbench.md)).
@@ -80,6 +80,50 @@ it is HighlightText. Normal colours are untouched. `components/chosen-forced.tes
 site's Settings parts (`proxy/site-settings.tsx`, whose count takes HighlightText there too) and the
 log window's presets (`logs/time-window.tsx`), each with its own case in `forced-colours.spec.ts`.
 
+## Page views
+
+For two or more addressable page views of the same resource, set `pageViews` on `Tabs`
+(or the root-owning form of `ViewTabs`). Put `ViewTabList` first and `TabsContent` panels
+beside it. See the package detail in `components/packages/package-page.tsx`. A view that owns
+its own route uses `PageViewLinks` with native anchors and `aria-current`. Tab moves between
+those links and Enter follows one. TLS tools and Assistant use this form. The phone chat's
+pane bar already includes Settings. Below `lg` the chat passes `hideControls` to unmount
+the chooser and its open popover together, leaving the conversation mounted.
+
+Keep a workbench's full width. When page-level choices belong in an existing 40px header,
+use `pageViews="workbench"` for a compact picker in that header, as in MongoDB Schema and
+Aggregations and the Redis console. Its 36px button uses `hit-area` for a 44px touch
+target without growing the toolbar. Inside a pane, keep document strips, log modes and
+field choices with the content they affect. The local switch inventory in
+`src/page-navigation.test.js` checks the labels and call sites, including custom switches.
+
+`usePageViewLayout` measures the width available to the controls and body. From `xl` with 1024px inside the gutters they
+share it as a 176px vertical list, a 24px gap and at least 824px for the view. The enclosing
+page can grow to 1640px including gutters, the same as a page without views. Waiting for
+the global sidebar at `xl` prevents a wider window from losing the list. Below either
+threshold one View button opens
+the same named list with all permitted views. The active name, count and attention dot stay
+visible when closed. `PageViewContext` carries this decision only as far as the next tabs
+root. `PageViewsWaiting` reserves the controls and takes the loading body as its children.
+
+For tabs, Up and Down move focus. Home and End reach the ends. Enter or Space activates the choice.
+Escape dismisses the picker and restores focus to its button. When resizing replaces a
+focused chooser, focus moves to the new button or the selected item. A focused field in
+the panel keeps focus. Only the selected page tab sets `aria-controls`, since a page can
+mount its panels one at a time. Keep disabled choices, counts and unsaved changes accessible.
+The existing page handler still owns the URL, draft checks and lifetime of each panel.
+
+The compact picker scales into place independently of the page. Before comparing loading
+and loaded positions, wait for `stillFrame(page)` in `tests/browser/risen.ts`, as the Docker
+network and Intrusion specs do. This keeps the exact bounds checks meaningful throughout
+the transition between waiting and loaded content.
+
+Use `pageViews="focus"` for Docker and GitHub details with full-height tools.
+`DETAIL_FRAME` and `DETAIL_HEAD` keep the identity aligned with the list. `READING`
+and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
+gives the tool the whole width without changing the URL or unmounting the panel. Verify
+the geometry, keyboard behavior and panel lifetime in `page-views.spec.ts`.
+
 ## ViewTabs
 
 With `CompactViews` enabled, a page-size `ViewTabList` with more than five choices shows its first
@@ -90,7 +134,7 @@ keeps Overview, Logs, Configuration and Shell when available. Smaller pane strip
 The strip of a page's views, on Radix Tabs: the arrow keys move along it, Home and End reach its
 ends, the focus roves, and each tab names the panel it shows.
 
-**Anatomy.** A strip with a bottom hairline. Each tab is the label at the body size (14px), medium,
+**Inline anatomy.** A strip with a bottom hairline. Each tab is the label at the body size (14px), medium,
 the muted ink at rest and the foreground on a control face when chosen. A count sits after the label
 (`ChipCount`) and a dot marks a view that wants a look. A `trailing` slot at the right end holds a
 search or a verb, outside the tab list.
@@ -104,7 +148,7 @@ const VIEWS = [
 
 const [view, setView] = useViewTab(VIEWS)
 
-<ViewTabs label={`Views of ${unit.name}`} views={VIEWS} value={view} onValueChange={setView}
+<ViewTabs pageViews label={`Views of ${unit.name}`} views={VIEWS} value={view} onValueChange={setView}
   rootClassName="min-h-0 flex-1">
   <TabsContent value="overview">…</TabsContent>
   <TabsContent value="journal">…</TabsContent>
@@ -117,6 +161,7 @@ const [view, setView] = useViewTab(VIEWS)
 | `label` | The tab list's name, required: "Views of nginx.service". Keep the `Views of <name>` form. |
 | `views` | `{ key, label, count?, countRoom?, dot?, disabled? }[]`. A count of 0 is not drawn. `countRoom` (1, 2 or 3 figures) is for a count the page reads after it draws the strip: its room is held from the first paint, empty while the count is undefined or 0 and holding the figure once known, so the tabs after it stand still as it lands (D11); a page opts in with `count: data ? n : undefined, countRoom: 2`. Without it a count takes its room only once drawn. `dot` is `{ tone, label }`; the label is read after the tab's name. |
 | `value` | The view on screen. |
+| `pageViews` | Places the chooser alongside the panel or above it when space is tight. Use `"focus"` for an expandable tool and `"workbench"` for a toolbar picker. |
 | `onValueChange` | Given, `ViewTabs` holds the `Tabs` and its `children` are the panels (`TabsContent` from `ui/tabs`). Left out, it is the strip alone and stands inside the caller's `Tabs` (`ViewTabList` is that strip by name). |
 | `size` | `md`, 40px, a page's strip (the default); `sm`, 36px, a pane's or a workbench's. |
 | `mono` | The labels are names a machine wrote: units, keys, files. |
@@ -130,7 +175,7 @@ the muted ink, a count in `--faint`. Hover: the `--accent` face and the foregrou
 inset in the tab so the scrolling strip cannot clip it, 2px clear of the face. Disabled: `--faint`, no
 hover.
 
-**The phone.** The strip never wraps. When the views run past the edge it scrolls sideways with no
+**Inline controls on a phone.** The strip never wraps. When the views run past the edge it scrolls sideways with no
 scrollbar, and the edge they run under is shaded (a mask on the list, 32px), so the cut tab reads as
 more rather than as a word cut short. The chosen tab is scrolled into view, clear of the shade, when
 the strip mounts and whenever the view changes, so a `?tab=` link to the fifth view opens with it on

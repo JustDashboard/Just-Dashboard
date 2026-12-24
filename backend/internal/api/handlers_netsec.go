@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"time"
 
@@ -115,7 +116,11 @@ func (s *Server) mountNetSecRoutes(r chi.Router) {
 // vanished from the page by morning. This reads fail2ban's own log, which has
 // held the answer all along.
 func (s *Server) handleBanHistory(w http.ResponseWriter, r *http.Request) error {
-	events, err := s.modules.netsec.BanHistory(r.Context(), loginLimit(r))
+	limit, err := loginLimit(r)
+	if err != nil {
+		return err
+	}
+	events, err := s.modules.netsec.BanHistory(r.Context(), limit)
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -130,15 +135,9 @@ func (s *Server) handleBanHistory(w http.ResponseWriter, r *http.Request) error 
 // loginLimit caps the read. btmp on an internet-facing host runs to hundreds
 // of thousands of lines, and a table nobody can scroll is not more honest than
 // a capped one.
-func loginLimit(r *http.Request) int {
-	limit := atoiDefault(r.URL.Query().Get("limit"), 100)
-	if limit < 1 {
-		limit = 1
-	}
-	if limit > 500 {
-		limit = 500
-	}
-	return limit
+func loginLimit(r *http.Request) (int, error) {
+	limit, err := httpx.QueryInt(r, "limit", 100, 0, math.MaxInt)
+	return min(max(limit, 1), 500), err
 }
 
 func (s *Server) handleFail2banStatus(w http.ResponseWriter, r *http.Request) error {

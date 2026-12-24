@@ -17,6 +17,7 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/hostexec"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/httpx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // Every database at once, and what is talking to each.
@@ -130,31 +131,44 @@ func (s *Server) handleDBFleet(w http.ResponseWriter, r *http.Request) error {
 	// leave each row the answer of its dump directory alone.
 	jobDumps, _ := s.modules.backupStore.LastDatabaseDumps(ctx)
 
-	out := fleetResponse{Connections: make([]fleetEntry, len(conns)), Unreachable: []unreachableServer{},
-		NeedsCredentials: []credentialServer{}, CheckedAt: time.Now().UTC()}
-	view := s.newDBHostView(ctx)
-	var wg sync.WaitGroup
-	// A handful at a time: nine dials in parallel is fine, ninety is a
-	// connection storm against every server on the machine at once.
-	sem := make(chan struct{}, 6)
-	for i, conn := range conns {
-		wg.Add(1)
-		go func(i int, conn *dbConnection) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			entry := fleetEntry{dbConnection: conn, Exposure: "remote", Consumers: bindings[conn.ID]}
-			s.fillFleetEntry(ctx, view, &entry, jobDumps)
-			out.Connections[i] = entry
-		}(i, conn)
-	}
-	wg.Wait()
-
+	out := fleetResponse{Unreachable: []unreachableServer{}, NeedsCredentials: []credentialServer{}, CheckedAt: time.Now().UTC()}
+	out.Connections = s.fleetEntries(ctx, conns, bindings, jobDumps)
 	if p := httpx.MustPrincipal(r); p.Can(auth.CapSystemAdmin) {
 		out.Unreachable, out.NeedsCredentials = s.undetectedServers(ctx)
 	}
 	httpx.JSON(w, http.StatusOK, out)
 	return nil
+}
+
+// readFleetRows bounds both the number of connections and the number of
+// goroutines, even when the inventory is much larger than the worker pool.
+// Each worker writes only its row. Joining the rows belongs to the caller.
+func readFleetRows(count, limit int, read func(int)) {
+	var wg sync.WaitGroup
+	jobs := make(chan int)
+	for range min(count, limit) {
+		wg.Go(func() {
+			for i := range jobs {
+				read(i)
+			}
+		})
+	}
+	for i := range count {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+func (s *Server) fleetEntries(ctx context.Context, conns []*dbConnection, bindings map[int64]int, jobDumps map[int64]time.Time) []fleetEntry {
+	out := make([]fleetEntry, len(conns))
+	view := s.newDBHostView(ctx)
+	readFleetRows(len(conns), 6, func(i int) {
+		conn := conns[i]
+		out[i] = fleetEntry{dbConnection: conn, Exposure: "remote", Consumers: bindings[conn.ID]}
+		s.fillFleetEntry(ctx, view, &out[i], jobDumps)
+	})
+	return out
 }
 
 // fleetReadingFresh is how long one dial of a connection answers for. The
@@ -727,26 +741,18 @@ func (s *Server) inspectRunning(ctx context.Context) []inspected {
 		return nil
 	}
 	out := make([]inspected, len(containers))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, c := range containers {
-		wg.Add(1)
-		go func(i int, c dockerx.Container) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			entry := inspected{c: c, networks: c.Networks, product: imageProduct(c.Image)}
-			if detail, err := s.modules.docker.Inspect(ctx, c.ID); err == nil {
-				entry.env = detail.Env
-				entry.ips = containerIPs(detail)
-				for _, n := range detail.NetworkList {
-					entry.networks = append(entry.networks, n.Name)
-				}
+	readFleetRows(len(containers), 8, func(i int) {
+		c := containers[i]
+		entry := inspected{c: c, networks: c.Networks, product: imageProduct(c.Image)}
+		if detail, err := s.modules.docker.Inspect(ctx, c.ID); err == nil {
+			entry.env = detail.Env
+			entry.ips = containerIPs(detail)
+			for _, n := range detail.NetworkList {
+				entry.networks = append(entry.networks, n.Name)
 			}
-			out[i] = entry
-		}(i, c)
-	}
-	wg.Wait()
+		}
+		out[i] = entry
+	})
 	return out
 }
 
@@ -840,24 +846,25 @@ func (s *Server) topology(ctx context.Context, conns []*dbConnection) (*topology
 		return id
 	}
 
-	for _, conn := range conns {
+	servers := make([]string, len(conns))
+	aliases := topologyAliases{}
+	for i, conn := range conns {
 		dbID := "db:" + strconv.FormatInt(conn.ID, 10)
 		node := addNode(topoNode{
 			ID: dbID, Kind: "database", Name: conn.Name, Product: string(conn.Driver),
 			Detail: conn.Database, ConnID: conn.ID, Href: "/databases/" + strconv.FormatInt(conn.ID, 10),
 		})
-		_, dsn, err := s.dbConnRow(ctx, conn.ID)
-		if err != nil {
-			continue
-		}
-		info, _ := dbx.ParseDSN(conn.Driver, dsn)
+		// openDBConn already parsed this address. Build the whole declared
+		// graph before slow session probes can consume the request deadline.
+		info := &dbx.ConnInfo{Host: conn.Host, Port: conn.Port}
 		port, _ := strconv.Atoi(info.Port)
 		var server *dbServer
-		if info != nil && conn.Driver != dbx.DriverSQLite {
+		if conn.Driver != dbx.DriverSQLite {
 			server = s.serverBehind(ctx, conn, info)
 		}
 		var serverIPs []string
 		if server != nil {
+			servers[i] = server.container.ID
 			node.Detail = server.container.Name + " · " + conn.Database
 			if c, ok := byName[server.container.Name]; ok {
 				serverIPs = c.ips
@@ -884,6 +891,9 @@ func (s *Server) topology(ctx context.Context, conns []*dbConnection) (*topology
 
 		// 2. Containers whose environment names it, and stack siblings.
 		addresses := topoAddresses(conn, info, port, server, serverIPs, hosts)
+		if server != nil {
+			aliases.add(conn.Driver, servers[i], addresses)
+		}
 		for i := range running {
 			c := &running[i]
 			if server != nil && c.c.ID == server.container.ID {
@@ -914,11 +924,30 @@ func (s *Server) topology(ctx context.Context, conns []*dbConnection) (*topology
 				addEdge(dbID, id, "network", "observed", 0)
 			}
 		}
+	}
 
-		// 3. Who is connected right now.
-		for client, n := range s.liveClients(ctx, conn, dsn) {
+	// 3. Who is connected right now. A stalled handshake should not hide
+	// sessions on every other server. Keep the graph writes in one place.
+	sessions := make([]map[string]int, len(conns))
+	aliases.readSessions(conns, func(i int) {
+		defer safego.Recover(s.Log, "database topology sessions")
+		saved := conns[i]
+		if ctx.Err() != nil {
+			return
+		}
+		// Reopen at dial time: never carry a password across the queue, or
+		// attach sessions for a replacement server to the old address.
+		conn, dsn, err := s.dbConnRow(ctx, saved.ID)
+		if err != nil || conn.Driver != saved.Driver || conn.Host != saved.Host || conn.Port != saved.Port || conn.Database != saved.Database {
+			return
+		}
+		sessions[i] = s.liveClients(ctx, conn, dsn)
+	})
+	for i, conn := range conns {
+		dbID := "db:" + strconv.FormatInt(conn.ID, 10)
+		for client, n := range sessions[i] {
 			if c, ok := byIP[client]; ok {
-				if server != nil && c.c.ID == server.container.ID {
+				if servers[i] != "" && c.c.ID == servers[i] {
 					continue
 				}
 				id := ""
@@ -1257,6 +1286,65 @@ func isGateway(client string, running []inspected) bool {
 		return true
 	}
 	return false
+}
+
+// An engine can have several saved databases. Reading their sessions
+// together would count the dashboard's other probes as clients (notably in
+// Redis CLIENT LIST). Keep probes to the same engine in one serial group,
+// without sharing either credentials or results.
+type topologyEndpoint struct {
+	driver     dbx.Driver
+	host, port string
+	container  string
+}
+
+func sessionEndpoint(driver dbx.Driver, host, port string) topologyEndpoint {
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if databaseLoopback(host) {
+		host = "localhost"
+	} else if ip := net.ParseIP(host); ip != nil {
+		host = ip.String()
+	}
+	if n, err := strconv.Atoi(port); err == nil {
+		port = strconv.Itoa(n)
+	}
+	return topologyEndpoint{driver: driver, host: host, port: port}
+}
+
+// Aliases come from the same Docker inspection and published addresses the
+// graph already used. No DNS lookup or extra container read is needed.
+type topologyAliases map[topologyEndpoint]string
+
+func (aliases topologyAliases) add(driver dbx.Driver, container string, addresses topoAddressBook) {
+	for _, pair := range addresses.pairs {
+		aliases[sessionEndpoint(driver, pair[0], pair[1])] = container
+	}
+}
+
+func (aliases topologyAliases) readSessions(conns []*dbConnection, read func(int)) {
+	index := map[topologyEndpoint]int{}
+	var groups [][]int
+	for i, conn := range conns {
+		if conn.Driver == dbx.DriverSQLite {
+			continue
+		}
+		key := sessionEndpoint(conn.Driver, conn.Host, conn.Port)
+		if id := aliases[key]; id != "" {
+			key = topologyEndpoint{driver: conn.Driver, container: id}
+		}
+		group, ok := index[key]
+		if !ok {
+			group = len(groups)
+			index[key] = group
+			groups = append(groups, nil)
+		}
+		groups[group] = append(groups[group], i)
+	}
+	readFleetRows(len(groups), 4, func(group int) {
+		for _, i := range groups[group] {
+			read(i)
+		}
+	})
 }
 
 // liveClients counts the engine's sessions by client address, less the

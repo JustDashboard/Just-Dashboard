@@ -133,15 +133,15 @@ export const GLOSSARY: Record<string, { title: string; body: string }> = {
   },
   port: {
     title: "Published port",
-    body: "Makes a port inside the container reachable from outside it. Written host:container — `8080:80` means the server's port 8080 reaches the container's port 80. Leave the host side empty to let containers on the same network reach it while nothing outside can. Keep the address on 127.0.0.1 unless it genuinely has to be reachable from other machines: a published port is wired with NAT rules the firewall never sees.",
+    body: "A host port forwards traffic to a container port. For example, 8080 → 80 sends traffic from port 8080 on the server to port 80 in the container. Docker can forward traffic before the host’s inbound firewall rules apply.",
   },
   hostIp: {
     title: "Which addresses can reach it",
-    body: "127.0.0.1 means only this server — the right answer for a database, and for anything you will put behind the reverse proxy. Left empty, Docker publishes on every interface, and it does so with NAT rules that are consulted before the firewall's, so it is reachable even when the firewall looks like it says no.",
+    body: "A loopback address such as 127.0.0.1 limits direct connections to this server. A reverse proxy can still forward requests. Leaving the address empty publishes on all interfaces. Check the forwarding rules before relying on a firewall block.",
   },
   network: {
     title: "Network",
-    body: "A private network containers can be put on so they can reach each other by name. Two containers on the same network can talk; two on different networks cannot, which is the cause of most \"it can't connect to the database\" problems. On a network, a container's name is its hostname.",
+    body: "A container can have a different address on each network. On a user-defined network, other containers on that network can use its name or aliases to reach it.",
   },
   restart: {
     title: "Restart policy",

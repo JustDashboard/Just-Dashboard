@@ -20,6 +20,10 @@ import { cn } from "@/lib/utils"
 import type { FileBookmark, FileEntry, FileListing, FilePlaces } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
+import { useFilePlaces } from "@/components/files/folder-colour"
+import { fileColumns, PLACES, DETAILS } from "@/lib/workspace-columns"
+import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
+import { SidePanel } from "@/components/side-panel"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -49,7 +53,7 @@ import {
 } from "@/components/files/scope-guard"
 import { moveIndex, type MoveKey } from "@/components/files/keymap"
 import { FilesShortcuts } from "@/components/files/shortcuts-dialog"
-import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
+import { PaneBar, type PaneStop } from "@/components/phone-panes"
 import { PermissionsDialog } from "@/components/files/permissions-dialog"
 import { PreviewPanel } from "@/components/files/preview-panel"
 import { useServerContextFeed } from "@/components/files/server-context"
@@ -83,10 +87,133 @@ type Navigation = ReturnType<typeof useFolderNavigation> & {
   leave?: (path: string) => void
 }
 
-const RAIL = { base: 264, min: 200, max: 440 }
-const INSPECTOR = { base: 320, min: 260, max: 560 }
 const EMPTY = new Set<string>()
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+function useFileColumns(prefix: string, path: string | null, customBody: boolean, width: number) {
+  const [sidebar, setShowSidebar] = useViewState(`${prefix}.sidebar`, true)
+  const [inspector, setInspector] = useViewState(`${prefix}.inspector`, true)
+  const [rail, resizeRail, resetRail] = usePanelSize(`${prefix}.rail`, PLACES.base)
+  const [details, resizeDetails, resetDetails] = usePanelSize(`${prefix}.inspector`, DETAILS.base)
+  // A custom body replaces the command strip. Its picker must stay available.
+  const showSidebar = customBody || sidebar
+  const { single, drawer, left, right } = fileColumns(
+    width,
+    rail,
+    details,
+    showSidebar,
+    inspector && !customBody,
+  )
+  // Opening a drawer belongs to this folder and leaves the desktop preference alone.
+  const [opened, setOpened] = useState<{ path: string | null }>()
+  const inDrawer = !single && !customBody && drawer
+  if (opened && (!inDrawer || opened.path !== path)) setOpened(undefined)
+  const setDrawer = (open: boolean) => setOpened(open ? { path } : undefined)
+  return {
+    single,
+    inDrawer,
+    strip: {
+      compact: single,
+      showSidebar,
+      setShowSidebar,
+      showInspector: inDrawer ? Boolean(opened) : inspector,
+      setShowInspector: inDrawer ? setDrawer : setInspector,
+    },
+    left: {
+      min: left.min,
+      max: left.max,
+      value: left.value,
+      onChange: (px: number, commit?: boolean) => resizeRail(left.fit(px), commit),
+      onReset: resetRail,
+    },
+    right: {
+      min: right.min,
+      max: right.max,
+      value: right.value,
+      onChange: (px: number, commit?: boolean) => resizeDetails(right.fit(px), commit),
+      onReset: resetDetails,
+    },
+  }
+}
+
+function PlacesPane({
+  columns: { single, strip, left },
+  pane,
+  pending,
+  children,
+}: {
+  columns: ReturnType<typeof useFileColumns>
+  pane: FilesPane
+  pending?: boolean
+  children: ReactNode
+}) {
+  const shown = single ? pane === "places" : strip.showSidebar
+  // Changing roots brings the folder forward on a phone. Let the sidebar
+  // finish selecting a path under the new root before it unmounts.
+  if (!shown && !pending) return null
+  return (
+    <div
+      className={cn(
+        "relative flex min-h-0 min-w-0",
+        single ? "flex-1" : "w-(--jd-files-rail) shrink-0 border-r border-hairline",
+        !shown && "hidden",
+      )}
+    >
+      {children}
+      {!single && (
+        <ResizeHandle
+          side="left"
+          label="Sidebar width"
+          {...left}
+          className="absolute inset-y-0 -right-1 z-sticky block"
+        />
+      )}
+    </div>
+  )
+}
+
+function FileDetails({
+  columns: { single, inDrawer, strip, right },
+  pane,
+  children,
+}: {
+  columns: ReturnType<typeof useFileColumns>
+  pane: FilesPane
+  children: ReactNode
+}) {
+  if (inDrawer) {
+    return (
+      <SidePanel
+        open={strip.showInspector}
+        onOpenChange={strip.setShowInspector}
+        size="sm"
+        title="Details"
+        initialFocus="body"
+        bodyClassName="flex flex-col"
+      >
+        {children}
+      </SidePanel>
+    )
+  }
+  if (single ? pane !== "details" : !strip.showInspector) return null
+  return (
+    <div
+      className={cn(
+        "relative flex min-h-0 min-w-0 flex-col",
+        single ? "flex-1" : "w-(--jd-files-inspector) shrink-0 border-l border-hairline",
+      )}
+    >
+      {!single && (
+        <ResizeHandle
+          side="right"
+          label="Details width"
+          {...right}
+          className="absolute inset-y-0 -left-1 z-sticky block"
+        />
+      )}
+      {children}
+    </div>
+  )
+}
 
 /**
  * The file manager held inside one place of another page — a container's
@@ -109,6 +236,8 @@ export type FileManagerScope = {
   side: {
     label: string
     icon: ReactNode
+    /** The side column still has a selection to reveal after switching roots. */
+    pending?: boolean
     /**
      * The side column's rows; `opened` brings the folder forward on a phone,
      * and `at` is where the manager is, with a way to take it somewhere.
@@ -122,7 +251,7 @@ export type FileManagerScope = {
   /** A line above the rows. */
   notice?: ReactNode
   /** What a refused listing says instead of the server's words. */
-  explainError?: (error: Error) => ReactNode
+  explainError?: (error: Error, retry: () => void) => ReactNode
   /**
    * A file the embedding page opens itself rather than in the editor — a
    * stack's compose file, which has its own view. True when it took it.
@@ -169,10 +298,6 @@ function SideColumn({
   opened: () => void
 } & ScopeAt) {
   return content(opened, { path, reveal })
-}
-
-function useFilePlaces() {
-  return usePoll<FilePlaces>((signal) => get("/files/places", undefined, signal), 0, [])
 }
 
 function FilesManager() {
@@ -260,8 +385,10 @@ function ManagerBody({
   const view: ViewMode = storedView === "grid" ? "grid" : "list"
   const [tile, setTile] = useViewState<TileSize>(kept("tile"), "md")
   const [showHidden, setShowHidden] = useViewState(kept("hidden"), false)
-  const [showSidebar, setShowSidebar] = useViewState(kept("sidebar"), true)
-  const [showInspector, setShowInspector] = useViewState(kept("inspector"), true)
+  const body = scope?.body
+  const [rowRef, width] = useWorkspaceWidth()
+  const columns = useFileColumns(scope?.storageKey ?? "files", path, Boolean(body), width)
+  const { single, left, right, strip } = columns
   const [sort, setSort] = useViewState<Sort>(kept("sort"), { key: "name", dir: "asc" })
   // A column's head: the first press orders by it from the top, the next turns it round.
   const sortBy = (key: Sort["key"]) => ({
@@ -273,14 +400,6 @@ function ManagerBody({
   // unlike a starred folder, which is a fact about the machine, this is a
   // property of the last ten minutes at this screen.
   const [recent, setRecent] = useViewState<string[]>(kept("recent"), [])
-  const [railWidth, setRailWidth, resetRailWidth] = usePanelSize(kept("rail"), RAIL.base)
-  const [inspectorWidth, setInspectorWidth, resetInspectorWidth] = usePanelSize(
-    kept("inspector"),
-    INSPECTOR.base,
-  )
-  const railPx = clamp(railWidth, RAIL.min, RAIL.max)
-  const inspectorPx = clamp(inspectorWidth, INSPECTOR.min, INSPECTOR.max)
-
   const [editing, setEditing] = useEditing(scope?.onOpenFile)
   const [reveal, setReveal] = useState<Reveal | null>(null)
   const [editingImage, setEditingImage] = useState<string | null>(null)
@@ -304,7 +423,8 @@ function ManagerBody({
     pane: "folder",
     dir: null,
   })
-  const pane: FilesPane = picked.dir === path ? picked.pane : "folder"
+  const pane: FilesPane =
+    picked.dir === path && !(body && picked.pane === "details") ? picked.pane : "folder"
   const [visits, setVisits] = useSessionState<Record<string, FolderVisit>>(kept("visits"), {})
   // A directory's explicit selection wins over its remembered visit; neither
   // is allowed to select a path in another directory or a vanished entry.
@@ -873,28 +993,15 @@ function ManagerBody({
     { key: "folder", label: (scope?.body && scope.bodyLabel) || "Folder", icon: <FolderOpen /> },
     ...(scope?.body ? [] : [{ key: "details" as const, label: "Details", icon: <Information /> }]),
   ]
-  // A place the embedding page draws itself has no folder and no details.
-  const body = scope?.body
 
   const surface = (
     <FolderColourProvider colours={colours} defaultColour={defaultColour}>
-      {/* One working surface, and the sheet is its frame (no border of its
-          own: `Page fill="workspace"`): a strip across the top, then the
-          sidebar, the listing and the inspector separated by a hairline
-          each rather than by a gutter and three borders — three framed
-          panels with gaps between them read as three boxes floating on the
-          page, and the screen is one working surface.
-
-          There is no page header above it, the way the terminal and a Git
-          working copy have none. "Workspace / Files" and a row of buttons
-          took a band of the screen to say what the sidebar already says,
-          and put the page's commands a hand's width from the folder they
-          act on. They are in the strip now, beside where you are. */}
       <div
+        ref={rowRef}
         style={
           {
-            "--jd-files-rail": `${railPx}px`,
-            "--jd-files-inspector": `${inspectorPx}px`,
+            "--jd-files-rail": `${left.value}px`,
+            "--jd-files-inspector": `${right.value}px`,
             // Not a Panel, so it declares the ground its sticky table header
             // is opaque with; without it the rows show through the header.
             "--panel-ground": "var(--card)",
@@ -910,10 +1017,7 @@ function ManagerBody({
             path={path}
             here={here}
             canWrite={canWrite}
-            showSidebar={showSidebar}
-            setShowSidebar={setShowSidebar}
-            showInspector={showInspector}
-            setShowInspector={setShowInspector}
+            {...strip}
             navigation={navigation}
             navigate={navigate}
             up={up}
@@ -964,61 +1068,41 @@ function ManagerBody({
           </>
         )}
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-          {/* Hidden at a desk is a desk's choice: a phone reaches the places
-              on its bar whether or not the column was put away. */}
-          {(showSidebar || pane === "places") && (
-            <div
-              className={cn(
-                "relative flex shrink-0 border-hairline max-lg:min-h-0 max-lg:flex-1 lg:w-(--jd-files-rail) lg:border-r",
-                !showSidebar && "lg:hidden",
-                paneShown(pane === "places"),
-              )}
-            >
-              {scope ? (
-                <SideColumn
-                  content={scope.side.content}
-                  opened={() => setPicked({ pane: "folder", dir: path })}
-                  path={path}
-                  reveal={revealHere}
-                />
-              ) : (
-                <FilesSidebar
-                  places={places.data}
-                  path={path ?? "/"}
-                  recent={recent}
-                  canWrite={canWrite}
-                  onNavigate={pickPlace}
-                  onBookmarksChange={(next) => void saveBookmarks(next)}
-                  onDropPaths={(paths, dir, mode) => void ops.movePaths(paths, dir, mode)}
-                  onDropFiles={(transfer, dir) => void ops.dropFiles(transfer, dir)}
-                />
-              )}
-              <ResizeHandle
-                side="left"
-                label="Sidebar width"
-                value={railPx}
-                min={RAIL.min}
-                max={RAIL.max}
-                onChange={(px, commit) => setRailWidth(clamp(px, RAIL.min, RAIL.max), commit)}
-                onReset={resetRailWidth}
-                className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <PlacesPane columns={columns} pane={pane} pending={scope?.side.pending}>
+            {scope ? (
+              <SideColumn
+                content={scope.side.content}
+                opened={() => setPicked({ pane: "folder", dir: path })}
+                path={path}
+                reveal={revealHere}
               />
-            </div>
-          )}
+            ) : (
+              <FilesSidebar
+                places={places.data}
+                path={path ?? "/"}
+                recent={recent}
+                canWrite={canWrite}
+                onNavigate={pickPlace}
+                onBookmarksChange={(next) => void saveBookmarks(next)}
+                onDropPaths={(paths, dir, mode) => void ops.movePaths(paths, dir, mode)}
+                onDropFiles={(transfer, dir) => void ops.dropFiles(transfer, dir)}
+              />
+            )}
+          </PlacesPane>
 
           {body ? (
             <div
               className={cn(
                 "relative flex min-h-0 min-w-0 flex-1 flex-col",
-                paneShown(pane === "folder"),
+                single && pane !== "folder" && "hidden",
               )}
             >
               {body}
             </div>
           ) : (
             <FileManagerListing
-              shown={pane === "folder"}
+              shown={!single || pane === "folder"}
               reducedMotion={reducedMotion}
               path={path}
               listing={listing}
@@ -1060,29 +1144,8 @@ function ManagerBody({
             />
           )}
 
-          {/* A column from `xl`, a pane of its own below `lg`, and between
-              the two not drawn, as it never was: a listing that narrow has
-              no room beside it. */}
-          {!body && (showInspector || pane === "details") && (
-            <div
-              className={cn(
-                "relative flex shrink-0 flex-col border-hairline max-lg:min-h-0 max-lg:flex-1 lg:max-xl:hidden xl:w-(--jd-files-inspector) xl:border-l",
-                !showInspector && "xl:hidden",
-                paneShown(pane === "details"),
-              )}
-            >
-              <ResizeHandle
-                side="right"
-                label="Details width"
-                value={inspectorPx}
-                min={INSPECTOR.min}
-                max={INSPECTOR.max}
-                onChange={(px, commit) =>
-                  setInspectorWidth(clamp(px, INSPECTOR.min, INSPECTOR.max), commit)
-                }
-                onReset={resetInspectorWidth}
-                className="absolute inset-y-0 -left-1 z-sticky max-lg:hidden"
-              />
+          {!body && (
+            <FileDetails columns={columns} pane={pane}>
               <PreviewPanel
                 entry={activeEntry}
                 folder={paneFolder(here, root)}
@@ -1095,15 +1158,18 @@ function ManagerBody({
                 onOpenPath={openPath}
                 className="flex-1"
               />
-            </div>
+            </FileDetails>
           )}
         </div>
-        <PaneBar
-          label={scope ? scope.label : "Files"}
-          stops={panes}
-          active={pane}
-          onPick={(next) => setPicked({ pane: next, dir: path })}
-        />
+        {single && (
+          <PaneBar
+            className="lg:block"
+            label={scope ? scope.label : "Files"}
+            stops={panes}
+            active={pane}
+            onPick={(next) => setPicked({ pane: next, dir: path })}
+          />
+        )}
       </div>
     </FolderColourProvider>
   )

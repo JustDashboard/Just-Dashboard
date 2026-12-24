@@ -93,9 +93,11 @@ export function Page({
       data-register={register}
       className={cn(
         "group/page mx-auto flex w-full min-w-0 flex-col",
+        // Keep the title at the same height across pages and while a resource
+        // loads its views. Only the side and bottom insets grow on a desk.
         fill === "workspace"
           ? "h-full min-h-0 max-w-none overflow-hidden"
-          : "max-w-[1440px] gap-6 px-(--page-inset) py-6 [--page-inset:1.25rem] md:gap-8 md:px-(--page-inset) md:py-8 md:[--page-inset:2rem]",
+          : "max-w-[1640px] gap-6 px-(--page-inset) py-6 [--page-inset:1.25rem] md:px-(--page-inset) md:pb-8 md:[--page-inset:2rem]",
         fill === true && "h-full min-h-0 overflow-hidden",
         fill === "xl" && "xl:h-full xl:min-h-0 xl:overflow-hidden",
         rise && "animate-rise",

@@ -134,6 +134,7 @@ test.describe("Files that know the server", () => {
         await expect(row(page, name)).toBeVisible()
       }
       await row(page, "pgdata").locator("[data-file-name]").click()
+      await page.getByRole("button", { name: "Show the details" }).click()
       await expect(inspector(page).getByRole("heading", { name: "pgdata" })).toBeVisible()
       await expect(page.locator("[data-context-phrase]")).toHaveCount(0)
       await expect(inspector(page).getByRole("region", { name: "On this server" })).toHaveCount(0)

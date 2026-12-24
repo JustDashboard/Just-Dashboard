@@ -31,13 +31,14 @@ import { useLogView } from "@/lib/log/view"
 import type { DockerEvent, DockerEventFeed, LogLine, LogSearchResult } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { useSocket, type Envelope } from "@/hooks/use-socket"
+import { useSocket, type Envelope, type SocketState } from "@/hooks/use-socket"
 import type { ServiceLogsView } from "@/components/logs/service-logs"
 import { LogRow, eventColumnFor } from "@/components/logs/log-console"
 import { laneStyle } from "@/components/logs/log-text"
 import { EventMark, EventWho } from "@/components/docker/event-marks"
 import { GroupRule } from "@/components/choice-row"
 
+import { Stale } from "@/components/stale"
 import { PaneFooter } from "@/components/panel"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -171,7 +172,7 @@ export function ContainerEvents({
   if (feed.error && !data) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-        <ErrorState error={feed.error} onRetry={feed.refresh} />
+        <ErrorState what="Docker events" error={feed.error} onRetry={feed.refresh} />
       </div>
     )
   }
@@ -181,6 +182,7 @@ export function ContainerEvents({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3 sm:px-5">
+        <Stale error={feed.error} form="strip" subject="events" onRetry={feed.refresh} />
         {health && <HealthProbes health={health} />}
         {data && !data.listening && entries.length > 0 && (
           <Notice
@@ -195,13 +197,16 @@ export function ContainerEvents({
         {!data ? (
           <LoadingRows rows={5} />
         ) : entries.length === 0 ? (
-          <EmptyState
-            {...emptyReading({
-              since: data.since ?? undefined,
-              stack: Boolean(stack),
-              listening: data.listening,
-            })}
-          />
+          !feed.error && (
+            <EmptyState
+              {...emptyReading({
+                since: data.since ?? undefined,
+                stack: Boolean(stack),
+                listening: data.listening,
+                connection: socket.state,
+              })}
+            />
+          )
         ) : (
           <section
             aria-label={stack ? "Stack events" : "Container events"}
@@ -239,7 +244,15 @@ export function ContainerEvents({
       {/* Drawn while the feed is read too, so the list above it does not
           lose its foot when the answer lands. */}
       <PaneFooter className="gap-x-3 gap-y-1 px-3 text-hint text-muted-foreground sm:gap-x-2">
-        <Status {...socketReading(socket.state)} className="text-hint" />
+        {feed.error || !data?.listening ? (
+          <Status
+            tone="notice"
+            label={feed.error ? "Not updating" : data ? "Not listening" : "Connecting"}
+            className="text-hint"
+          />
+        ) : (
+          <Status {...socketReading(socket.state)} className="text-hint" />
+        )}
         {data && (
           <>
             <WrapDot />
@@ -369,6 +382,10 @@ function EventItem({
   // A stack's log names a container by its service, so its events do too:
   // one name, and one lane colour, for `db` on the whole page.
   const name = event.service || event.name
+  const time = loop ? `${clock(loop.since)}–${clock(loop.until)}` : clock(event.time)
+  // A loop's three actions left too little room for even "worker" beside
+  // two timestamps. In a narrow stack pane the time belongs with the age.
+  const separateTime = named && loop
 
   const title = loop
     ? `Restarted ×${loop.times} in ${spanWords(Date.parse(loop.until) - Date.parse(loop.since))}${
@@ -391,7 +408,7 @@ function EventItem({
           variant="ghost"
           aria-label="Output around this"
           title="The output a minute either side, in History"
-          className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground"
+          className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground pointer-coarse:min-w-11"
           onClick={() => onOutput(event)}
         >
           <ClockRewind aria-hidden className="size-3" />
@@ -416,22 +433,30 @@ function EventItem({
             <p className="truncate text-body leading-5 font-medium">{title}</p>
             <div className="flex h-6 min-w-0 items-center gap-x-2" data-slot="event-facts">
               <FactLine nowrap className="text-hint text-muted-foreground">
-                <Fact
-                  className="numeric shrink-0!"
-                  title={timestamp(loop ? loop.since : event.time)}
-                >
-                  {loop ? `${clock(loop.since)}–${clock(loop.until)}` : clock(event.time)}
-                </Fact>
                 {named && name && (
                   <Fact className="font-mono" style={laneStyle(name)} title={name}>
                     {name}
                   </Fact>
                 )}
+                <Fact
+                  className={cn("numeric shrink-0!", separateTime && "@max-xl:hidden")}
+                  title={timestamp(loop ? loop.since : event.time)}
+                >
+                  {time}
+                </Fact>
               </FactLine>
               {verbs}
             </div>
           </div>
           <div className="flex h-5 shrink-0 items-center gap-2 overflow-hidden">
+            {separateTime && (
+              <span
+                className="numeric shrink-0 text-hint text-muted-foreground @xl:hidden"
+                title={timestamp(loop.since)}
+              >
+                {time}
+              </span>
+            )}
             {/* An exit code is the one fact that changes what you do next, so
                 it stays on the row at every width rather than in the sentence. */}
             {!loop && event.exitCode && event.exitCode !== "0" && (
@@ -553,7 +578,7 @@ function FoldedEvents({ row, events }: { row: string; events: DockerEvent[] }) {
           variant="ghost"
           aria-label={`Show the ${events.length} events`}
           title={plural(events.length, "event")}
-          className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground"
+          className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground pointer-coarse:min-w-11"
         >
           <ChevronRight aria-hidden className={WIDE_MARK} />
           <ListUnordered aria-hidden className={NARROW_MARK} />
@@ -616,7 +641,7 @@ function LastLines({ row, event, loop }: { row: string; event: DockerEvent; loop
           variant="ghost"
           aria-label="Last lines"
           title={`What it wrote in ${before}`}
-          className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground"
+          className="h-6 shrink-0 px-1.5 text-hint text-muted-foreground pointer-coarse:min-w-11"
         >
           <ChevronRight aria-hidden className={WIDE_MARK} />
           <Logs aria-hidden className={NARROW_MARK} />
@@ -710,13 +735,20 @@ function emptyReading({
   since,
   stack,
   listening,
+  connection,
 }: {
   since?: string
   stack: boolean
   listening: boolean
+  connection: SocketState
 }) {
   if (!listening) {
     return { icon: Warning, title: "The Docker event stream is not connected" }
+  }
+  if (connection !== "open") {
+    return connection === "connecting"
+      ? { icon: ClockRewind, title: "Connecting to Docker events" }
+      : { icon: Warning, title: "Disconnected from Docker events" }
   }
   const subject = stack ? "these containers" : "this container"
   const startedAt = since ? Date.parse(since) : NaN

@@ -13,6 +13,7 @@ import {
   RefreshClockwise,
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { useBelow } from "@/lib/breakpoints"
 import { errorMessage, get } from "@/lib/api"
 import { grouped, localInputValue, plural } from "@/lib/format"
 import type {
@@ -43,6 +44,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { Disclosure } from "@/components/form"
 import { FilterBar, claimPane } from "@/components/logs/filter-bar"
 import { Histogram } from "@/components/logs/histogram"
 import { Insights } from "@/components/logs/insights"
@@ -153,6 +155,7 @@ type WorkspaceProps = {
   name?: React.ReactNode
   /** The source's facts, beside its name: its kind, path, size, state. */
   facts?: React.ReactNode
+  windowLabel?: string
   /**
    * Commands for the source, after the views' tabs at the strip's end, as
    * glyphs: a boxed button between the name and the tabs split the strip in
@@ -192,6 +195,8 @@ function rerunKeyOf(filter: LogFilterState, lens: string | undefined) {
  */
 export function LogWorkspace(props: WorkspaceProps) {
   const { source, sourceId, mode, filter, onFilterChange, onModeChange } = props
+  const stack = source.kind === "stack"
+  const compact = useBelow("md") && stack
   const paneId = useId()
   const forced = props.lens ?? ""
   const modes = props.modes ?? ["live", "search", "insights"]
@@ -500,23 +505,25 @@ export function LogWorkspace(props: WorkspaceProps) {
   return (
     <Pane
       flush={props.flush}
-      // Its rows' scroll edges cover with the pane's own card, not the plain
-      // section around it: that ground showed as a dark block at the end of
-      // every chip row on a Security page.
-      className={cn("min-h-0 flex-1 [--panel-ground:var(--card)]", props.className)}
+      // Cover scroll edges with the pane's own card. The section around
+      // it showed as a dark block after each chip row on a Security page.
+      className={cn(
+        "min-h-0 flex-1 [--panel-ground:var(--card)]",
+        stack && "overflow-y-auto",
+        props.className,
+      )}
       onPointerDownCapture={() => claimPane(paneId)}
       onFocusCapture={() => claimPane(paneId)}
     >
-      {/* The strip names what is being read and which question is being
-          asked of it. The tabs are the section-tab underline because Live and
-          History are two places within the source, not two commands. Where
-          the pane is too narrow for the name beside every tab — a phone, a
-          sheet — the tabs take a line of their own under it rather than
-          squeezing the name to its chevron. Where the page names the source
-          above the pane, the tabs lead the strip, as a deployment's do. */}
+      {/* On narrow panes the modes wrap below a source that needs its own line. */}
       <div className="flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2">
         {named ? (
-          <div className="@container flex min-w-[min(10rem,100%)] flex-1 items-center gap-2 py-1.5">
+          <div
+            className={cn(
+              "@container flex flex-1 items-center gap-2 py-1.5",
+              stack ? "min-w-0" : "min-w-[min(10rem,100%)]",
+            )}
+          >
             {props.leading}
             {props.name ?? <span className="truncate text-body font-medium">{source.label}</span>}
             {props.facts}
@@ -564,6 +571,7 @@ export function LogWorkspace(props: WorkspaceProps) {
       {filtered && (
         <FilterBar
           mode={mode}
+          compact={compact}
           filter={filter}
           onFilterChange={onFilterChange}
           onSubmit={(next) => {
@@ -581,6 +589,7 @@ export function LogWorkspace(props: WorkspaceProps) {
             reading && offersWindow ? (
               <TimeWindow
                 presets={WINDOW_PRESETS}
+                anchor={props.windowLabel}
                 value={props.range}
                 since={props.since}
                 until={props.until}
@@ -661,23 +670,8 @@ export function LogWorkspace(props: WorkspaceProps) {
         </div>
       ) : (
         <>
-          {mode === "search" && (search.result?.histogram.length ?? 0) > 0 && (
-            <Histogram
-              key={search.runId}
-              className="animate-rise"
-              buckets={search.result!.histogram}
-              bucketSeconds={search.result!.bucketSeconds ?? 60}
-              by={search.result!.histogramBy}
-              lens={lensId}
-              onZoom={(from, to) => {
-                props.onCustomRange(from, to)
-                search.run({
-                  range: "custom",
-                  since: localInputValue(from),
-                  until: localInputValue(to),
-                })
-              }}
-            />
+          {mode === "search" && (
+            <HistoryChart search={search} lens={lensId} compact={compact} onZoom={pickSpan} />
           )}
 
           <LogConsole
@@ -696,9 +690,8 @@ export function LogWorkspace(props: WorkspaceProps) {
               )
             }
             showLineNumbers={mode === "search"}
-            // A file's "source" is the file already chosen in the rail, repeated
-            // on every line. The journal's is which unit spoke, and a stack's
-            // which service, which is the point.
+            stack={stack}
+            wrapByDefault={compact}
             showSource={namesSource(source.kind, sourceId)}
             showFile={mode === "search" && (search.result?.files.length ?? 0) > 1}
             paused={mode === "live" ? live.paused : undefined}
@@ -755,6 +748,40 @@ export function LogWorkspace(props: WorkspaceProps) {
         </>
       )}
     </Pane>
+  )
+}
+
+// The time plot used to consume the entire results area on short phones.
+// Give a zoom the same action as picking that span in the time control.
+function HistoryChart({
+  search,
+  compact,
+  lens,
+  onZoom,
+}: {
+  search: ReturnType<typeof useHistorySearch>
+  compact: boolean
+  lens?: string
+  onZoom: (from: Date, to: Date) => void
+}) {
+  const result = search.result
+  if (!result?.histogram.length) return null
+  const chart = (
+    <Histogram
+      key={search.runId}
+      className="animate-rise"
+      buckets={result.histogram}
+      bucketSeconds={result.bucketSeconds ?? 60}
+      by={result.histogramBy}
+      lens={lens}
+      onZoom={onZoom}
+    />
+  )
+  if (!compact) return chart
+  return (
+    <Disclosure quiet summary="Timeline" className="shrink-0 border-b border-hairline px-3">
+      {chart}
+    </Disclosure>
   )
 }
 
@@ -1060,7 +1087,7 @@ function SearchSummary({ result, loading }: { result: LogSearchResult | null; lo
   return (
     <span className="numeric shrink-0 pl-1 text-hint whitespace-nowrap text-muted-foreground">
       <span className="font-medium text-foreground">{grouped(result.matched)}</span>{" "}
-      {result.matched === 1 ? "match" : "matches"} in {grouped(result.scanned)} lines ·{" "}
+      {result.matched === 1 ? "match" : "matches"} in {plural(result.scanned, "line")} ·{" "}
       {result.tookMillis}ms
     </span>
   )
@@ -1260,7 +1287,7 @@ function SearchEmpty({
     )
   }
   if (error) {
-    return <ErrorState error={new Error(error)} className="max-w-lg" />
+    return <ErrorState retryable error={new Error(error)} onRetry={onRun} className="max-w-lg" />
   }
   if (!result) {
     return (
@@ -1284,8 +1311,8 @@ function SearchEmpty({
       title="No matches in that window"
       description={
         requirement
-          ? `Scanned ${grouped(result.scanned)} lines. These lines are written only when ${requirement} is set on the server.`
-          : `Scanned ${grouped(result.scanned)} lines in ${result.tookMillis}ms. Widen the window, relax the level filter, or look further back.`
+          ? `Scanned ${plural(result.scanned, "line")}. These lines are written only when ${requirement} is set on the server.`
+          : `Scanned ${plural(result.scanned, "line")} in ${result.tookMillis}ms. Widen the window, relax the level filter, or look further back.`
       }
       action={
         hasArchives && !archives ? (

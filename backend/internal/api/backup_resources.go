@@ -363,7 +363,8 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 		}
 	}
 
-	if volumes, err := s.modules.docker.ListVolumesWithUsers(ctx); err != nil {
+	ctx = s.modules.docker.WithInventorySnapshot(ctx)
+	if volumes, err := s.modules.docker.BackupVolumes(ctx); err != nil {
 		report.Unavailable["docker"] = dockerUnavailableReason(err)
 	} else {
 		for _, v := range volumes {
@@ -435,14 +436,15 @@ func (s *Server) backupResources(ctx context.Context, jobs []*backups.Job) (back
 	}
 
 	if s.modules.git.Available() {
-		if repos, err := s.modules.git.Discover(ctx); err != nil {
+		if repos, err := s.modules.git.CheckoutPaths(ctx); err != nil {
 			report.Unavailable["git"] = "Repositories could not be listed."
 		} else {
-			for _, repo := range repos {
+			for _, path := range repos {
+				name := filepath.Base(path)
 				add(backupResource{
-					Kind: "repository", ID: repo.Path, Name: repo.Name, Detail: repo.Path,
-					Paths:   []string{repo.Path},
-					Suggest: backupSuggestion{Name: "Repository " + repo.Name, Sources: []string{repo.Path}},
+					Kind: "repository", ID: path, Name: name, Detail: path,
+					Paths:   []string{path},
+					Suggest: backupSuggestion{Name: "Repository " + name, Sources: []string{path}},
 				})
 			}
 		}

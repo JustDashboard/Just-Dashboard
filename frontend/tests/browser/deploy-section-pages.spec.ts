@@ -59,8 +59,8 @@ for (const size of WIDTHS) {
     await open(page, "/deploy/drains", size)
     const names = ["Grafana Cloud", "Local Loki", "Vector", "Tempo"]
     await expect(row(page, "Log drains", "Tempo")).toBeVisible()
-    await opensOnSection(page, "Drains")
-    await expect(head(page, "Drains")).toContainText("4 drains · 1 failing · 1 paused")
+    await opensOnSection(page, "Log drains")
+    await expect(head(page, "Log drains")).toContainText("4 drains · 1 failing · 1 paused")
 
     const before = await Promise.all(names.map((name) => box(page, row(page, "Log drains", name))))
     for (const drawn of before) expect(drawn.height).toBe(before[0].height)
@@ -91,8 +91,8 @@ for (const size of WIDTHS) {
     await open(page, "/deploy/secret-stores", size)
     const names = ["vault-prod", "bao-staging", "infisical", "aws"]
     await expect(row(page, "Secret stores", "aws")).toBeVisible()
-    await opensOnSection(page, "Stores")
-    await expect(head(page, "Stores")).toContainText("4 stores · 1 refused")
+    await opensOnSection(page, "Secret stores")
+    await expect(head(page, "Secret stores")).toContainText("4 stores · 1 refused")
 
     const before = await Promise.all(
       names.map((name) => box(page, row(page, "Secret stores", name))),
@@ -196,8 +196,8 @@ for (const size of WIDTHS) {
   })
 
   for (const [path, title] of [
-    ["/deploy/drains", "Drains"],
-    ["/deploy/secret-stores", "Stores"],
+    ["/deploy/drains", "Log drains"],
+    ["/deploy/secret-stores", "Secret stores"],
     ["/deploy/templates", "Your templates"],
     ["/deploy/variables", "Server variables"],
   ]) {

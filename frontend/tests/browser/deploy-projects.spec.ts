@@ -115,6 +115,7 @@ test("deployment fleet stays useful across the responsive contract", async ({ pa
 
 test("the empty state offers to start a project or clear the filters", async ({ page }) => {
   await mockProject(page)
+  await page.route("**/api/v1/deploy/?view=archived", (route) => json(route, []))
   await page.route("**/api/v1/deploy/?view=fleet", (route) =>
     json(route, {
       deployments: [],
@@ -130,6 +131,17 @@ test("the empty state offers to start a project or clear the filters", async ({ 
   await expect(
     empty.getByRole("link", { name: "See what is already running", exact: true }),
   ).toHaveAttribute("href", "/docker/stacks")
+  await expect(page.getByRole("link", { name: "Browse stacks" })).toHaveAttribute(
+    "href",
+    "/deploy/new?source=stack",
+  )
+
+  // After archiving the last project the toolbar disappears. The archive must stay reachable.
+  await page.route("**/api/v1/deploy/?view=archived", (route) => json(route, [archivedProject]))
+  await page.goto("/deploy")
+  await expect(page.getByText("No active projects", { exact: true })).toBeVisible()
+  await empty.getByRole("link", { name: "Archived (1)" }).click()
+  await expect(page.getByRole("list", { name: "Archived deployments" })).toBeVisible()
 
   await page.route("**/api/v1/deploy/?view=fleet", (route) =>
     json(route, {
@@ -678,8 +690,8 @@ test("Discord channel creation, pause, test delivery, history and removal", asyn
   await page.getByRole("button", { name: "Add channel", exact: true }).click()
   // The kinds are cards named by their service; Discord is the one chosen.
   await expect(
-    page.getByRole("group", { name: "Deliver to" }).getByRole("button", { name: /^Discord/ }),
-  ).toHaveAttribute("aria-pressed", "true")
+    page.getByRole("radiogroup", { name: "Deliver to" }).getByRole("radio", { name: /^Discord/ }),
+  ).toHaveAttribute("aria-checked", "true")
   await page.getByLabel("Name").fill("Ops room")
   await page
     .getByLabel("Discord webhook URL")

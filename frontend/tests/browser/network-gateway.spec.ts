@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { forwardPreview, gateway, overrides, pressure, protection } from "./network-gateway-fixture"
+import { openPageViews } from "./page-views"
 import { stillFrame } from "./risen"
 
 /**
@@ -901,6 +902,8 @@ test.describe("protection lifecycle", () => {
     await expect(page.locator("#limits").getByRole("button", { name: "Open SSH" })).toBeVisible()
     expect(asked).toBe(false)
     // Its view is not offered, and its address opens the overview instead.
+    await openPageViews(page)
+    await expect(page.getByRole("tab", { name: "Kernel" })).toBeVisible()
     await expect(page.getByRole("tab", { name: "Connection table" })).toHaveCount(0)
     await expect(page.getByLabel("Connection table pressure")).toHaveCount(0)
   })

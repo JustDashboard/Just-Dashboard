@@ -228,6 +228,7 @@ export type ContainerDetail = Container & {
   networkDetails: {
     name: string
     ipAddress: string
+    ipv6Address?: string
     gateway: string
     macAddress: string
     aliases: string[]

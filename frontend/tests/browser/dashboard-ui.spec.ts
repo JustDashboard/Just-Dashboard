@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
 import { risen } from "./risen"
@@ -638,11 +639,11 @@ test("the stack is the path a request takes, and the allowlist is its networks",
   await expect(networks.getByText("your tailnet")).toBeVisible()
 })
 
-test("the settings are one column, a switch is one line, and nothing explains itself under a field", async ({
+test("the settings are one centred column, a switch is one line, and nothing explains itself under a field", async ({
   page,
 }) => {
   await mockApi(page)
-  for (const width of [1280, 390]) {
+  for (const width of [1920, 1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/dashboard/configuration")
     const column = page.locator("[data-slot=settings-column]")
@@ -665,7 +666,9 @@ test("the settings are one column, a switch is one line, and nothing explains it
       expect(section.width).toBe(sections[0].width)
       if (index > 0) expect(section.y).toBeGreaterThanOrEqual(sections[index - 1].bottom)
     }
-    expect(sections[0].width).toBeLessThanOrEqual(768)
+    const frame = page.locator("[data-slot=page]")
+    await expectSettingsColumn(page.locator("[data-slot=stack-facts]"), frame)
+    await expectSettingsColumn(column, frame)
 
     // No sentence under a field or a switch: the reasons are behind each name's ⓘ.
     // The restart's record keeps its line of when and by whom: that is a fact, not an explanation.
@@ -811,6 +814,10 @@ test("the configuration page opens where it will stand, and an install nobody ca
   const outline = page.locator("[data-slot=choice-list-skeleton], [data-slot=skeleton]").first()
   await expect(outline).toBeVisible()
   const waiting = await outline.boundingBox()
+  const frame = page.locator("[data-slot=page]")
+  const placeholders = frame.locator(":scope > [data-slot=skeleton]")
+  await expect(placeholders).toHaveCount(2)
+  for (const placeholder of await placeholders.all()) await expectSettingsColumn(placeholder, frame)
   release()
   const line = page.locator("[data-slot=host-identity]")
   await expect(line).toBeVisible()
@@ -819,10 +826,16 @@ test("the configuration page opens where it will stand, and an install nobody ca
 
   // Read-only, said once in the line; one line says why, and nothing can be pressed.
   await expect(line.getByText("Read-only")).toBeVisible()
-  await expect(page.locator("[data-slot=notice-lines]")).toContainText("Configured by hand")
-  await expect(page.locator("[data-slot=notice-lines]")).toContainText(
-    "The dashboard is not running under Docker Compose.",
-  )
+  const notice = page
+    .locator("[data-slot=panel-body]")
+    .filter({
+      has: page.locator("[data-slot=stack-facts]"),
+    })
+    .locator("[data-slot=notice-lines]")
+  await expectSettingsColumn(notice, frame)
+  await expect(notice).toContainText("Configured by hand")
+  await expect(notice).toContainText("The dashboard is not running under Docker Compose.")
+  await expect(notice).toContainText("Edit .env over SSH")
   await expect(page.getByRole("button", { name: "Restart or rebuild" })).toHaveCount(0)
   await expect(page.getByLabel("Port", { exact: true })).toBeDisabled()
   await expect(page.getByRole("switch", { name: "Web terminal" })).toBeDisabled()

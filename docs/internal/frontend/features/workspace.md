@@ -14,7 +14,7 @@ account, and the same without a name when it cannot tell who is (the session rea
 `200` nor `401`), sending `replace` only after **Continue**; on a refusal says *Could not sign you
 in* with a sentence of its own for the refusal's code (`HUB_ENTER_REFUSALS`, naming **Sign in on
 this server** rather than the API's "sign in here") and **Sign in on this server** (`/login`); it
-never retries
+never retries. The script accepts a local destination with one leading slash and no backslashes.
 
 **Implementation:** `app/hub/enter/route.ts`, `lib/hub-enter.ts` (unit-tested); checked by
 `tests/browser/hub-signin.spec.ts`
@@ -168,7 +168,7 @@ brand-faced *Update*
 
 ## `/dashboard/operations`
 
-Settings → Operations collects the jobs this account can read, active and recent deployment runs,
+Dashboard settings → Operations collects the jobs this account can read, active and recent deployment runs,
 the last local run of each backup job and the dashboard's last update. Administrators also see the
 last configuration run. Opening a job reads its bounded transcript by id and follows it while active.
 Deployment and backup links name the specific run. Maintenance links open Version or Configuration.
@@ -187,7 +187,7 @@ job by id for the final transcript. A missing list item alone cannot dismiss it,
 
 ## `/dashboard/recovery`
 
-Settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
+Dashboard settings → Recovery is an administrator's checklist. Other accounts never request the inventory.
 It combines `/backups/resources`, the public status at `/backups/key`, the shared update
 report, `/dashboard/health` and the host's `/system/alerts`. It orders health recommendations by
 urgency, keeping muted firing subjects visible and ignoring disabled, pending and quiet ones.
@@ -216,7 +216,7 @@ The [installer guide](../../../guides/install.md#choose-a-setup) describes the c
 
 ## `/dashboard/migration`
 
-**Settings → Server migration** is also a first-run destination. The rail requires
+**Dashboard settings → Server migration** is also a first-run destination. The rail requires
 `service.control`, and the guide checks that and `read` before mounting discovery. It makes no
 writes. Docker and Compose, Databases and Proxy & TLS still own changes and their capability
 checks. It never creates a deployment from a running service.
@@ -241,11 +241,14 @@ The panel's own settings. An identity line first, laid out as a project's header
 answers at (scheme, host and port each in their hue) with Running or the restart's phase beside it,
 the checkout with Compose's mark, its compose and `.env` files and the last restart as the facts,
 and Restart and Rebuild behind its `⋯`, each with the `docker compose` command it runs and what it
-costs. Then the stack as the path a request takes, one row each in order — this browser, the tailnet (or
+costs. Under that full-width line, the Stack, restart record and settings share one centred
+column up to 48rem wide. On a manually configured install, the Stack ends with *Configured by hand*,
+which explains why the dashboard cannot manage the project and how to edit `.env` over SSH.
+The Stack follows the path a request takes, one row each in order — this browser, the tailnet (or
 loopback, or the network), Caddy on its port with the certificate's issuer, and Next.js and Go on
 their loopback ports with a state dot, amber during a restart — and the
 run record under it with its stages and whole transcript, followed across the restart it describes.
-Then the settings as one centred column of sections, the shape a project's settings have
+The settings follow the same sections as a project's settings
 (`components/settings/settings-column.tsx` around `SettingSection`): Certificate (three cards with their
 products' logos; picking one carries the address, listening interface and allowlist with it, filled
 from the machine's own tailnet identity), Address, Access, Sessions, Features. Each head carries
@@ -259,7 +262,7 @@ duration is flagged. An edit raises the settings pages' floating bar, which name
 edits are in and whose command is *Apply and restart*: it opens the same confirmation, listing every
 change old to new, and sends the same request. Then the [usage count](../../backend/usage-ping.md) as a
 section of its own that says it applies at once, with no Apply or restart: its switch, the report as
-exact bytes, any failure, a link to the totals and the pointer to Settings → Connect. Last, a Danger
+exact bytes, any failure, a link to the totals and the pointer to Dashboard settings → Connect. Last, a Danger
 zone in the danger rule with Uninstall, whose dialog asks whether the deployments and data are kept
 for a reinstall or wiped — what each removes and leaves is read off the server, a wipe asks for the
 host name and whether the backups go too — and whose run takes the top of the page, hiding the stack
@@ -276,7 +279,7 @@ session_required`
 
 ## `/dashboard/link`
 
-Settings → Connect: linking this server to a site account. The sidebar names what the page does
+Dashboard settings → Connect: linking this server to a site account. The sidebar names what the page does
 rather than the site's domain, under the `Link` glyph (it wore Version's cloud). An identity line
 first, laid out as the Hub's — the site's J on a 40px tile, the site as its name and a link to it,
 the link's state beside the name (said once, not again among the facts), who the server is linked
@@ -342,10 +345,10 @@ wording is the contract's table, the command kinds' words are `commandWords`); c
 
 ## `/dashboard/hub`
 
-Settings → Hub: this server's link to a Just Hub ([protocol](../../backend/hub-link-protocol.md) §8).
-In the rail beside Connect, under the `Hub` rack, only while this server is linked to a hub or while
-you are on the page (`hubLink` in `nav.ts`), so an unlinked rail is what it was; the palette finds
-it by name either way, and the hub's Connect button opens it as `/dashboard/hub?connect=<hub host>`.
+Dashboard settings → Hub: this server's link to a Just Hub ([protocol](../../backend/hub-link-protocol.md) §8).
+On a linked server every account can reach Hub in the rail’s Connections group or find it in the
+palette by Hub or My sign-in. Before linking, administrators can find it in search, and the hub's
+Connect button opens it as `/dashboard/hub?connect=<hub host>`.
 Connect's page pointed at the hub, in the same reading register: an identity line (the hub's address
 as a link, as text while the link is idle, its name said as the hub's, *Just Hub (<name>)*, the
 scope, how many servers it holds once the hub has answered a report, when and by whom it was
@@ -364,12 +367,13 @@ while the check refuses the address — a look-alike name off this tailnet — C
 and the terminal's command is not offered), the three scope cards with `maintain` chosen when the
 address is typed and none chosen after a `?connect=` link (Connect stays disabled until one is, and
 **What this server will send** appears once it is, with what only a hub is sent after Connect's own items:
-package updates and sign-in counts at every scope, certificate names and fixable image-scan findings from
-`operate` up, `sharedItems(scope, "hub")`, [protocol](../../backend/hub-link-protocol.md) §5.4), **Connect** and `sudo ./scripts/manage.sh hub
+package updates, sign-in counts and opt-in sign-in grants at every scope, certificate names, fixable
+image-scan findings and optional backup partner and app inventories from `operate` up, optional SSH
+usernames and key fingerprints at `maintain`, `sharedItems(scope, "hub")`, [protocol](../../backend/hub-link-protocol.md) §5.4), **Connect** and `sudo ./scripts/manage.sh hub
 connect <url>` beside it, and one line on turning key expiry off with its link to the Tailscale
 admin console; nothing is sent to the hub until Connect is pressed. No sentence stands under the
-field or the cards: what the address has to be, that no scope gives the hub a shell, files or
-accounts, and why key expiry matters are each behind the ⓘ beside what they explain. Connect's own refusal is *Could not connect* with the
+field or the cards. The ⓘ controls explain address requirements, separate permissions for SSH key
+management and Hub sign-in, and key expiry. Connect's own refusal is *Could not connect* with the
 backend's reason as a sentence; a hub that gave it no answer (`502 hub_unreachable`) is said as the
 Activity section says a failed exchange, *Could not reach <host>: the connection was refused.*, with
 Go's words behind *What this server said* (`exchangeFailure`). Waiting: the code inside a
@@ -393,8 +397,10 @@ headed *Just Hub (<name>) says*, its link naming its host). For administrators,
 **Permissions** (`?tab=permissions`) holds the scope, individual permissions and local script
 approvals where allowed. Changing views preserves the draft scope and pending permission updates
 for the current link. The script panel opens only on the authorized Permissions view.
-**Shared data** (`?tab=shared`) shows the last report exactly as sent and the
-automatic-update policy beside this server's key and the pinned hub keys, with the line to compare
+**Shared data** (`?tab=shared`) shows the last report. Sign-in grants name the Dashboard user ID,
+username and chosen Hub user. SSH entries show Linux usernames and public key fingerprints, with
+wrapping so touch readers can inspect them. The view also shows the automatic-update policy beside
+this server's key and the pinned hub keys, with the line to compare
 the hub key's fingerprint with the hub's Settings page and the pinned machine
 (`admin.link.hubMachine`). Disconnect asks first and says the key is kept; afterwards it says
 whether the hub was told (`DELETE /dashboard/hub`'s `hubNotified`): *Disconnected from <host>*, or
@@ -581,8 +587,10 @@ unit-tested); checked by `tests/browser/audit-ui.spec.ts` (fixture in `audit-fix
 ## `/assistant`
 
 A chat about the whole server beside every chat the person has had, grouped by what each is about
-(the server, each deployment, each connection), and behind a second tab who the assistant asks, for
-every page, as one settings column (`SettingSection`s on hairlines): Model (the provider, the model
+(the server, each deployment, each connection). Chat and Settings use the shared view list or
+picker with native links. During a phone chat the pane bar includes Settings. Until a provider
+is configured, or without permission to chat, Settings opens directly. Its centred column
+controls who the assistant asks for every page (`SettingSection`s on hairlines): Model (the provider, the model
 and who set it up as a line of facts, the picker at its end), Providers (a `ChoiceGrid` of cards
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is
 pressed, one write at a time) and Where it works, then Ask about a deployment ([the deployment
@@ -597,10 +605,30 @@ unit-tested), begin a new chat told which page it came from, with a chip back to
 The host's files as a workbench: a sidebar of places and starred folders (`files-sidebar.tsx`,
 `places-menu.tsx`), the path bar, list and grid views with selection, drag and drop and uploads,
 name and content search (`quick-open.tsx`, `search.ts`) and a preview and details panel
-(`preview-panel.tsx`). Below `lg` it is one pane at a time (Places, Folder, Details) with a bar at the
-foot (`phone-panes.tsx`) under a one-row strip: back, the path, find, New, and the rest as words in
-`more-menu.tsx`. The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
-the rows that changed laid over the listing so selection, scroll and dialogs stay put. The uploads panel
+(`preview-panel.tsx`).
+
+Files, Local Git and Terminal measure the row left inside the shell or the embedding page
+(`hooks/use-workspace-width.ts`). The unit-tested `lib/workspace-columns.ts` fits the saved pane
+widths to that row. Changing the available space leaves the saved widths intact.
+
+Files reserves 480px for the folder when columns sit side by side. With Places at its default
+264px and Details at 320px, all three fit from 1064px. If the saved widths would squeeze the
+folder, **Show the details** opens a drawer. With the dashboard sidebar open at 1280px, the
+drawer shows the selected entry's server context and a link to its version history when available.
+Escape returns focus to the button. When the row widens, the saved Details preference applies
+again. Below 680px, the bar at the foot
+(`phone-panes.tsx`) switches between Places, Folder and Details. The strip keeps Back, the path,
+Find and New in one row and puts the other commands in `more-menu.tsx`.
+
+The selection and clipboard actions float above the folder. While visible they join the
+[bottom stack](../components/overlays-confirm.md#the-bottom-stack-save-bar-and-docks) so the copy notice clears
+**Clear the selection**, **Paste here** and **Forget the clipboard**, even with a pane switcher
+under the listing. Closing the last action bar releases its space (`files-ui.spec.ts`).
+
+The folder follows the disk over a socket (`live-folder.ts`, `live-patches.ts`), with
+the rows that changed laid over the listing so selection, scroll and dialogs stay put.
+`files-transfer.spec.ts` checks that a live update preserves the selected rows and the inspected
+file both in the drawer at 1280px and in the side pane at 1440px. The uploads panel
 (`uploads.tsx`) holds uploads (in pieces over 32 MiB, with pause, resume and cancel, carrying on after a
 dropped connection) and links being fetched by the server (New → *From a link*), each one line with
 how far it is in words (`transfer-words.ts`). A worker stops for good once its upload is paused, and
@@ -627,11 +655,12 @@ and offers Download (`playable-video.tsx`). Checked by `tests/browser/files-view
 **Implementation:** the route renders `FileManager` (`components/files/file-manager.tsx`, with
 `file-manager-strip.tsx`, `file-manager-listing.tsx`, `file-manager-verbs.ts`,
 `use-file-operations.ts` and `use-files-keys.ts`); given a `scope` the same manager is held to one
-folder for a container's Storage tab and a stack's Files view, with its own trail in memory and no
+folder in container Storage, stack Files and volume Files, with its own trail in memory and no
 `/files` session keys; the side column is handed where the manager is and a way to show a folder or
 choose a file in its folder (`ScopeAt`, `use-scope-reveal.ts`), and `scope.onOpenFile` takes a file
 the page opens itself (a stack's compose file) before any way into the editor reaches it,
-and a link that leads out of that folder is not followed, read through or written through — judged
+and `scope.side.pending` keeps a hidden sidebar mounted until its selection reaches a new root
+on a phone. A link that leads out of that folder is not followed, read through or written through — judged
 by the server's `linkEnd` where it gives one — and a folder listed outside is stepped back from
 (`scope.ts`, `scope-guard.ts`, `use-scoped-navigation.ts`, checked by
 `tests/browser/container-storage.spec.ts`). On `/files` itself every link is followed as before. The
@@ -699,10 +728,17 @@ own: [`github.md`](github.md)). The checkouts under the git roots (`JD_GIT_ROOTS
 (`lib/git-repos.ts`), as repository cards under the chips All, Uncommitted, Behind, Unpushed,
 Detached, Pull requests and Worktrees, with worktrees in a section of their own; Clone for
 `service.control` and the GitHub account beside them. A selected checkout takes the whole page as
-its workspace (`repo-workspace.tsx`). Its middle column opens 424px wide, the width its four views
-(Changes, History, Branches, GitHub, with their counts) need whole on the shared strip; the strip
-holds only the views, the branch graph's toggle sits in the head beside the branch, and Alt+↑ and
-Alt+↓ walk the changed files. Branches opens on a search box that narrows its local branches,
+its workspace (`repo-workspace.tsx`).
+
+The repository's row needs 868px for all three columns. The file tree takes at least 208px,
+the work list 300px and the preview 360px. At 660–867px, **Show file tree** and
+**Show repository views** switch the left column between the tree and the list while the preview
+stays open. Below 660px a bar at the foot picks a list or Files, and opening an item gives its
+preview the whole row. The work list defaults to 424px so Changes, History, Branches and GitHub
+fit with their counts. The branch graph opens from the header or its menu. Alt+↑ and Alt+↓ walk
+the changed files.
+
+Branches opens on a search box that narrows its local branches,
 remote branches and tags by name (case aside, every word typed in any order: `lib/git-refs.ts`),
 in the place History's search stands, with the verbs under it, both drawn while the list is read
 (the box not for a checkout with no commits, which has nothing to search);
@@ -725,9 +761,10 @@ in [`../backend/git-backups-users.md`](../../backend/git-backups-users.md#git-wo
 
 Every log source in one place: a source rail (`source-rail.tsx`) beside one pane with Live, History
 and Insights (`log-workspace.tsx`), the same readings and views a service's own page reads through
-`service-logs.tsx`. Over a stack's logs a lens's readings are reading lines
-(`readings="lines"`, `logs/lens-reading-line.tsx`, the lines Security draws the same readings as),
-not a row of tiles; a container's own page draws none (its Logs tab is a workbench, 0.9.22); a database's and a scheduled job's put them on the lens row's chips. In
+`service-logs.tsx`. The stack and container Logs workbenches open straight on the lines, with
+Events alongside. On a phone stack output wraps by default and History's Timeline opens on
+request. An explicit Wrap choice still applies across panes. A database and a scheduled job
+put readings on the lens row's chips. In
 Insights a breakdown of one or two values is a ranked line each, not a framed table. The whole journal's identity line carries the systemd logo, how many units
 write to it, its size on disk and its oldest line (`GET /logs/source?source=journal:`, asked once
 the journal is the source on screen; the two facts keep their room while they are asked). A kind
@@ -754,9 +791,9 @@ open with a floating Save that appears only once edited; the Git tab is the repo
 read file by file, branch switching and checking out an open pull request, with a link to the Git
 page for everything else), the last-open session and window remembered across navigation, side
 tools, replay, a dropped socket reconnecting by itself, clipboard upload, renderer, and keyboard
-customization. Below `lg` the frame is the screen and shows one pane at a time over the shared bar
-(Sessions, Terminal, Files, Git with the count of changed files), opening on the emulator; an
-emulator that is put away keeps its socket and its grid and is fitted again when shown. Turned off
+customization. The workspace fits its side columns around the emulator. In the narrowest layout,
+a bar at the foot switches between Sessions, Terminal, Files and Git. The emulator keeps its
+socket and grid while hidden and fits the available space when shown again. Turned off
 in Configuration, the page is the missing-thing screen with the terminal's mark and Open
 Configuration for an administrator
 
@@ -780,21 +817,18 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   boxes floating on the page; the screen is one working surface. The three columns' top strips are all
   40px (the rail's and the tools column's `PaneHeader` are pinned to `h-10`, the emulator's strip is
   `min-h-10`), so their hairlines meet as one rule across the frame. Immersive mode drops the wrapper's
-  frame along with the page. Below `lg` the frame is the screen, edge to edge as the Git workspace's
-  is, and shows **one pane at a time** over the shared bar at its foot (`phone-panes.tsx`): Sessions,
-  Terminal, Files and Git, the last two being the tools column's halves, with the count of changed
-  files on Git. The page opens on the emulator. The rail and the column used to cover the emulator
-  there, each with a hide button of its own; covered, the emulator was still laid out and followed
-  the window, so where a phone's keyboard shrinks the window, typing in the session filter fitted the
-  shell to a few rows and told it so. Now a pane
-  that is not shown is `display: none` and the emulators are handed `visible={false}`
-  (`XtermPane`'s own state for a window that is not on screen): they keep their sockets and their
-  grids, the page's measure of the pane grid ignores a size of nothing, and showing the pane again
-  fits each emulator and says its size once. Picking a session, or opening one, shows the emulator
-  and gives it the keyboard. The strip's two toggles are not drawn on a phone and their chords move
-  between the panes instead; beside the emulator they remain the one way to hide either panel.
-  Which half of the column is open is held by the page (`terminal.tools.tab`), since the bar picks it
-  as well as the column's own strip, which a phone does not draw.
+  frame along with the page.
+- At 824px of workspace width the row can hold Sessions (208px minimum), the emulator (360px)
+  and Files/Git (256px). At 616–823px the emulator's toggles and shortcuts switch
+  between the two side columns. Sessions gets the space first if both were enabled. Widening the
+  row restores the saved columns. See `terminalColumns` and `tests/browser/terminal-diff.spec.ts`.
+- Below 616px the page opens on the emulator and shows **one pane at a time**. The shared bar
+  (`phone-panes.tsx`) carries Sessions, Terminal, Files and Git, with the count of changed files on
+  Git. The shortcuts switch panes and the bar replaces the column toggles and the tools strip.
+  Both layouts remember the selected tool in `terminal.tools.tab`. A hidden emulator receives
+  `visible={false}` and keeps its socket and grid. The grid ignores zero measurements so a phone
+  keyboard opening over the session filter cannot resize the shell. Picking or opening a session
+  shows the emulator, fits it and gives it the keyboard.
 - `session-rail.tsx` is a plain column: a "Sessions" strip with the new-session button, then the
   list, newest first. A row is one line — the program mark, the session's label and, at the end, the
   activity mark (below), with the close button after it under the pointer (`rowReveal`). That is
@@ -1032,7 +1066,9 @@ In `xterm-pane.tsx` and the page, load-bearing and easy to undo:
   remounting xterm on each window/session switch loses its parser, alternate buffer and unchanged cells.
   The server's last 128 KiB of raw output is not a screen snapshot and may start inside an escape sequence.
   The page retains visited windows until their window/session is removed from the live lists or the page
-  is left. Window lists are cached per session so switching sessions never borrows the previous session's
+  is left. `terminal-ui.spec.ts` exercises both renderers across a resize from 1440px to 1200px.
+  It leaves through the sidebar drawer and checks that the browser socket closes.
+  Window lists are cached per session so switching sessions never borrows the previous session's
   windows while its request is pending. Hidden panes keep parsing bytes and answering live terminal
   queries, but remain inert and retain their last visible grid size. Selection fits and refreshes every
   visible pane and focuses only the selected one; browser visibility/focus changes refresh it even if the dimensions have not changed.

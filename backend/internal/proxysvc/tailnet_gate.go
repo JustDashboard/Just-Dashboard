@@ -501,7 +501,8 @@ func (s *Service) ensureGateContainer(ctx context.Context) (*dockerCaddy, error)
 			"--label", TailnetGateLabel+"=true", "--restart", "unless-stopped", "--network", "host",
 			"-v", source+":/etc/caddy/Caddyfile:ro",
 			"-v", configVolume+":/config", "-v", dataVolume+":/data",
-			"caddy:2-alpine").CombinedOutput()
+			"--cap-drop", "ALL", "--cap-add", "NET_BIND_SERVICE", "--security-opt", "no-new-privileges:true",
+			managedCaddyImage).CombinedOutput()
 		if err != nil {
 			return nil, fmt.Errorf("the tailnet gate could not be started: %s", strings.TrimSpace(string(out)))
 		}

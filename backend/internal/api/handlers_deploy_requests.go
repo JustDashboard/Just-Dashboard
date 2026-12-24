@@ -290,10 +290,7 @@ func (s *Server) handleDeploymentRunTraffic(w http.ResponseWriter, r *http.Reque
 // fleet's cards. Cached to the minute per route: twenty cards polling every
 // ten seconds must not become twenty file reads every ten seconds.
 func (s *Server) handleDeploymentTrafficPulse(w http.ResponseWriter, r *http.Request) error {
-	fleet, err := s.modules.deployRuns.Fleet(r.Context(), deploy.QueueBudget{
-		Heavy: s.Cfg.DeployHeavySlots,
-		Light: s.Cfg.DeployLightSlots,
-	})
+	targets, err := s.modules.deployRuns.TrafficTargets(r.Context())
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -305,11 +302,11 @@ func (s *Server) handleDeploymentTrafficPulse(w http.ResponseWriter, r *http.Req
 	}
 	now := time.Now().UTC()
 	out := map[string]deploy.TrafficPulse{}
-	for _, project := range fleet.Deployments {
+	for _, project := range targets {
 		if ctx.Err() != nil {
 			break
 		}
-		out[strconv.FormatInt(project.ID, 10)] = deploy.ObserveTrafficPulse(ctx, record, project.EnvironmentID, now)
+		out[strconv.FormatInt(project.ProjectID, 10)] = deploy.ObserveTrafficPulse(ctx, record, project.EnvironmentID, now)
 	}
 	httpx.JSON(w, http.StatusOK, out)
 	return nil

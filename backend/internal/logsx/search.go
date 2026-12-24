@@ -615,6 +615,12 @@ func (n *nestedCloser) Close() error {
 // this work on a host configured with `dateext` as well as one without.
 var archiveSuffix = regexp.MustCompile(`^[-.](\d+|\d{8}|\d{8}\.\d+)(\.gz|\.bz2|\.xz|\.zst)?$`)
 
+// .xz and .zst have no decompressor here. Discovery and history must agree
+// on which generations can be searched.
+func readableArchiveSuffix(suffix string) bool {
+	return archiveSuffix.MatchString(suffix) && !strings.HasSuffix(suffix, ".xz") && !strings.HasSuffix(suffix, ".zst")
+}
+
 // Archives lists the rotated generations of a log, oldest first. Order is by
 // modification time rather than by the number in the name, because the two
 // schemes count in opposite directions — syslog.1 is *newer* than syslog.2,
@@ -641,13 +647,7 @@ func Archives(path string) []string {
 		if name == base || !strings.HasPrefix(name, base) {
 			continue
 		}
-		if !archiveSuffix.MatchString(name[len(base):]) {
-			continue
-		}
-		// .xz and .zst have no decompressor in the standard library, and
-		// offering an archive that cannot be opened is worse than not
-		// offering it.
-		if ext := strings.ToLower(filepath.Ext(name)); ext == ".xz" || ext == ".zst" {
+		if !readableArchiveSuffix(name[len(base):]) {
 			continue
 		}
 		info, err := e.Info()

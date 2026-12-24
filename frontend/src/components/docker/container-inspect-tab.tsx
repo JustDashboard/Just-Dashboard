@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Box,
   ChevronRight,
@@ -22,9 +22,14 @@ import {
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { copyText } from "@/lib/clipboard"
+import { plural } from "@/lib/format"
+import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 import { Button } from "@/components/ui/button"
-import { Pane } from "@/components/panel"
-import { EmptyNote } from "@/components/state"
+import { LoadingRows } from "@/components/loading"
+import { Panel } from "@/components/panel"
+import { SearchInput } from "@/components/search-input"
+import { Section } from "@/components/section"
+import { EmptyNote, ErrorState } from "@/components/state"
 import { CODE } from "@/components/code"
 import {
   Select,
@@ -33,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { RevealCredentialsButton } from "@/components/docker/docker-configuration"
 import {
   CONTAINER_INSPECT,
   EVERYTHING,
@@ -85,47 +91,129 @@ const NETWORK_GLYPH: Record<string, Icon> = {
 }
 
 /**
- * The Engine's own inspect output, a section at a time: the Configuration
- * tab's second view, over the same document its Settings view reads.
+ * The Engine's raw inspect document, integrated at the foot of a Docker
+ * resource's Configuration view instead of behind a top-of-page Settings /
+ * Inspect segmented switcher.
  *
- * Every view on the page is a chosen subset of something, and eventually
- * somebody needs the field nobody chose; it is also the check on the rest of
- * the page, for an operator who suspects the dashboard misreports something.
- * It is the run page's Details shape (§7) inside the tab's workbench: a rail
- * of the document's sections — the container's own fields, Config, State,
- * HostConfig, NetworkSettings, Mounts and the rest, with the whole document
- * last — beside the picked one, coloured as code in the `CODE` hues with each
- * object and list folding to its size. Below `lg` the rail is a picker in the
- * section's head, so a phone shows one pane. The filter in the tab's strip
- * narrows every section at once and the rail counts what each still holds.
- *
- * `doc` arrives masked unless the reader revealed it (`maskInspect`, in the
- * tab), and the filter reads what is drawn, so a hidden value cannot be found
- * by searching for it either.
- *
- * A network's Configuration draws it too (`scheme={NETWORK_INSPECT}`): the network's
- * own fields, its pools, members, options and labels by section, masked by
- * `maskNetworkInspect`.
+ * It stays quiet until asked for (or opened directly via `?tab=inspect`),
+ * then expands into a framed inspector with its own section list, filter,
+ * independent credential reveal and masked copy — so the operator can read
+ * the structured settings above and verify any raw Engine field below on the
+ * same page.
  */
-export function InspectView({
+export function DockerInspectSection({
+  open,
+  onOpenChange,
+  scrollOnOpen = false,
   doc,
-  query,
-  current: picked,
-  onPick,
-  masked,
+  loading = false,
+  error,
+  onRetry,
+  hidden = 0,
+  canReveal = true,
+  revealed,
+  onToggleReveal,
   scheme = CONTAINER_INSPECT,
 }: {
-  doc: Record<string, Json>
-  query: string
-  /** The section on screen, kept by the tab so Settings and back keeps it. */
-  current?: string
-  onPick: (key: string) => void
-  /** Whether `doc` has credentials masked, for what a copy says it took. */
-  masked: boolean
-  /** What kind of document it is: a container's unless said. */
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Scroll into view when opened directly from a `?tab=inspect` address. */
+  scrollOnOpen?: boolean
+  /** The inspect document, already masked unless `revealed` is true. */
+  doc?: Record<string, Json>
+  loading?: boolean
+  error?: Error
+  onRetry?: () => void
+  /** How many credential-like values are masked in the inspect document. */
+  hidden?: number
+  /** Below an administrator the server has already withheld secrets. */
+  canReveal?: boolean
+  revealed: boolean
+  onToggleReveal: () => void
   scheme?: InspectScheme
 }) {
-  const sections = useMemo(() => inspectSections(doc, scheme), [doc, scheme])
+  const [query, setQuery] = useState("")
+  const [section, setSection] = useState<string>()
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open || !scrollOnOpen) return
+    const frame = requestAnimationFrame(() =>
+      scrollIntoViewRespectingMotion(containerRef.current, { block: "start" }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [open, scrollOnOpen])
+
+  const sections = useMemo(() => (doc ? inspectSections(doc, scheme) : []), [doc, scheme])
+
+  return (
+    <div ref={containerRef} data-slot="docker-inspect-section">
+      <Section
+        title="Docker inspect"
+        count={sections.length > 0 ? plural(sections.length, "section") : undefined}
+        actions={
+          <Button
+            size="xs"
+            variant="outline"
+            aria-expanded={open}
+            onClick={() => onOpenChange(!open)}
+          >
+            {open ? "Close" : "Inspect"}
+          </Button>
+        }
+      >
+        {open ? (
+          error && !doc ? (
+            <ErrorState retryable error={error} onRetry={onRetry} />
+          ) : loading || !doc ? (
+            <Panel framed data-slot="docker-inspect" className="p-4">
+              <LoadingRows rows={5} />
+            </Panel>
+          ) : (
+            <InspectPanel
+              doc={doc}
+              sections={sections}
+              scheme={scheme}
+              query={query}
+              onQueryChange={setQuery}
+              picked={section}
+              onPick={setSection}
+              hidden={hidden}
+              canReveal={canReveal}
+              revealed={revealed}
+              onToggleReveal={onToggleReveal}
+            />
+          )
+        ) : null}
+      </Section>
+    </div>
+  )
+}
+
+function InspectPanel({
+  sections,
+  scheme,
+  query,
+  onQueryChange,
+  picked,
+  onPick,
+  hidden,
+  canReveal,
+  revealed,
+  onToggleReveal,
+}: {
+  doc: Record<string, Json>
+  sections: InspectSection[]
+  scheme: InspectScheme
+  query: string
+  onQueryChange: (query: string) => void
+  picked?: string
+  onPick: (key: string) => void
+  hidden: number
+  canReveal: boolean
+  revealed: boolean
+  onToggleReveal: () => void
+}) {
   const glyphs = scheme === NETWORK_INSPECT ? NETWORK_GLYPH : GLYPH
   const opening = openingSection(sections, scheme)
   const current =
@@ -135,13 +223,72 @@ export function InspectView({
   const narrowed = filterJson(current.value, query)
   const found = (section: InspectSection) =>
     filtering ? leaves(filterJson(section.value, query)) : undefined
+  const masked = !revealed && hidden > 0
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <Pane flush className="w-60 shrink-0 border-r border-hairline max-lg:hidden">
+    <Panel framed data-slot="docker-inspect" className="@container/inspect">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-hairline bg-background px-3 py-2">
+        <Select value={current.key} onValueChange={onPick}>
+          <SelectTrigger size="sm" aria-label="Section" className="min-w-0 @2xl/inspect:hidden">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {sections.map((section) => (
+              <SelectItem key={section.key} value={section.key}>
+                {section.label}
+                {filtering && ` (${found(section)})`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <SearchInput
+          dense
+          clearable
+          clearLabel="Clear the inspect filter"
+          stopEscape
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+          placeholder="Filter fields and values"
+          aria-label="Filter the inspect document"
+          containerClassName="min-w-0 flex-1 max-sm:order-last max-sm:basis-full sm:max-w-60"
+        />
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          <span className="numeric text-hint text-muted-foreground">
+            {filtering
+              ? `${leaves(narrowed)} found`
+              : `${sizeOf(current.value)} ${sizeOf(current.value) === 1 ? "field" : "fields"}`}
+          </span>
+          {canReveal && (
+            <RevealCredentialsButton
+              hidden={hidden}
+              revealed={revealed}
+              onToggle={onToggleReveal}
+            />
+          )}
+          {/* Copies what is on screen, masked included: a raw inspect pasted
+              into a ticket is the other way these values get away. */}
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={narrowed === undefined}
+            className="shrink-0"
+            onClick={() =>
+              void copyText(
+                JSON.stringify(narrowed ?? null, null, 2),
+                masked ? "Copied, credentials masked" : "Copied",
+              )
+            }
+          >
+            <Copy className="size-3" />
+            Copy
+          </Button>
+        </span>
+      </div>
+
+      <div className="flex h-[26rem] min-h-0 sm:h-[32rem]">
         <nav
           aria-label="Sections of the inspect document"
-          className="flex min-h-0 flex-col gap-1 overflow-y-auto p-2"
+          className="flex h-full w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-hairline bg-background p-2 @max-2xl/inspect:hidden"
         >
           {sections.map((section) => (
             <SectionButton
@@ -154,68 +301,35 @@ export function InspectView({
             />
           ))}
         </nav>
-      </Pane>
 
-      <Pane flush className="flex-1">
-        <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-b border-hairline px-4 py-1.5">
-          <span className="truncate text-body font-medium max-lg:hidden">{current.label}</span>
-          <Select value={current.key} onValueChange={onPick}>
-            <SelectTrigger size="sm" aria-label="Section" className="min-w-0 lg:hidden">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {sections.map((section) => (
-                <SelectItem key={section.key} value={section.key}>
-                  {section.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {current.hint && (
-            <span className="min-w-0 truncate text-hint text-muted-foreground max-md:hidden">
-              {current.hint}
-            </span>
-          )}
-          <span className="numeric ml-auto shrink-0 text-hint text-muted-foreground">
-            {filtering
-              ? `${leaves(narrowed)} found`
-              : `${sizeOf(current.value)} ${sizeOf(current.value) === 1 ? "field" : "fields"}`}
-          </span>
-          {/* Copies what is on screen, masked included: a raw inspect pasted
-              into a ticket is the other way these values get away. */}
-          <Button
-            size="xs"
-            variant="ghost"
-            className="-mr-2 shrink-0"
-            onClick={() =>
-              void copyText(
-                JSON.stringify(narrowed ?? null, null, 2),
-                masked ? "Copied, credentials masked" : "Copied",
-              )
-            }
-          >
-            <Copy className="size-3" />
-            Copy
-          </Button>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-ground">
+          <div className="hidden min-h-9 shrink-0 items-center gap-2 border-b border-hairline bg-background px-4 py-1.5 @2xl/inspect:flex">
+            <span className="truncate text-body font-medium">{current.label}</span>
+            {current.hint && (
+              <span className="min-w-0 truncate text-hint text-muted-foreground">
+                {current.hint}
+              </span>
+            )}
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">
+            {narrowed === undefined ? (
+              <EmptyNote className="font-sans">
+                Nothing in {current.label} matches &ldquo;{query.trim()}&rdquo;.
+              </EmptyNote>
+            ) : (
+              <JsonInspector
+                // A section of its own folds afresh: what was opened in one is
+                // no guide to what is wanted in the next.
+                key={current.key}
+                value={narrowed}
+                openDepth={current.key === EVERYTHING ? 1 : 2}
+                forced={filtering}
+              />
+            )}
+          </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-xs leading-relaxed">
-          {narrowed === undefined ? (
-            <EmptyNote className="font-sans">
-              Nothing in {current.label} matches &ldquo;{query.trim()}&rdquo;.
-            </EmptyNote>
-          ) : (
-            <JsonInspector
-              // A section of its own folds afresh: what was opened in one is
-              // no guide to what is wanted in the next.
-              key={current.key}
-              value={narrowed}
-              openDepth={current.key === EVERYTHING ? 1 : 2}
-              forced={filtering}
-            />
-          )}
-        </div>
-      </Pane>
-    </div>
+      </div>
+    </Panel>
   )
 }
 

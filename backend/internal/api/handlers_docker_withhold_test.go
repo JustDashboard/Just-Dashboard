@@ -276,3 +276,28 @@ func TestAPortsOwnerCommandLineIsWithheldBelowAnAdministrator(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerSummaryKeepsOnlySafeProductLabels(t *testing.T) {
+	_, router := ownStackRouterAs(t, t.TempDir(), auth.RoleReadOnly, func(*Server) []ownStackContainer {
+		return []ownStackContainer{{
+			ID: "db", Name: "shop-db-1", Image: "app:1", Project: "shop", Service: "db", Mounts: []string{"/private/mount"},
+			Labels: map[string]string{
+				"org.opencontainers.image.title":  "postgres",
+				"org.opencontainers.image.source": "https://user:private-password@example.org/shop",
+				"private.token":                   "private-token",
+			},
+		}}
+	})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docker/containers/?view=summary", nil))
+	var out []dockerx.Container
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out) != 1 {
+		t.Fatalf("summary: %d %s", rec.Code, rec.Body.String())
+	}
+	got := out[0]
+	if got.Name != "shop-db-1" || got.Image != "app:1" || got.State != "running" || got.ComposeStack != "shop" || got.ComposeSvc != "db" ||
+		got.Labels["org.opencontainers.image.title"] != "postgres" || len(got.Labels) != 2 || strings.Contains(rec.Body.String(), "private") ||
+		strings.Contains(rec.Body.String(), `"command"`) {
+		t.Fatalf("unexpected summary: %s", rec.Body.String())
+	}
+}

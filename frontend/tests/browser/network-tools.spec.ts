@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Request } from "@playwright/test"
 import type {
   DiagnosticComparison,
@@ -637,12 +638,12 @@ test("a saved run shows its structured evidence, metric history and measurement 
   const evidence = page.getByLabel("Structured evidence")
   await expect(evidence.getByText("3 of 4 replies.", { exact: true })).toBeVisible()
   await expect(evidence.getByText("answered with findings", { exact: true })).toBeVisible()
-  await page.getByRole("tab", { name: "History", exact: true }).click()
+  await choosePageView(page, "History", true)
   const historyPanel = page.getByLabel("Run history")
   await expect(historyPanel.getByRole("columnheader", { name: "Packet loss" })).toBeVisible()
   await expect(historyPanel.getByRole("cell", { name: "0%", exact: true })).toBeVisible()
   await expect(historyPanel.getByRole("cell", { name: "25%", exact: true })).toBeVisible()
-  await page.getByRole("tab", { name: /^Compare/ }).click()
+  await choosePageView(page, /^Compare/)
   await page.getByRole("combobox", { name: "Baseline run", exact: true }).click()
   await page.getByRole("option").first().click()
   await page.getByRole("button", { name: "Compare", exact: true }).click()

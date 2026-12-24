@@ -4,16 +4,24 @@ import { useMemo } from "react"
 import { Cpu, Layers, Play, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { bytes, percent } from "@/lib/format"
-import type { DockerNetwork, PortRoute, StackDetail } from "@/lib/types"
+import type { DockerEventFeed, DockerNetwork, PortRoute, StackDetail } from "@/lib/types"
 import { useColumnWidth } from "@/hooks/use-column-width"
-import { usePoll } from "@/hooks/use-poll"
+import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useSettled } from "@/hooks/use-settled"
 import { HUE, LiveBytes } from "@/components/live-figure"
 import { ProductLogo, ProductLogos, imageProducts } from "@/components/product-logo"
-import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import {
+  ReadingLevel,
+  NoReading,
+  ReadingLine,
+  ReadingLines,
+  ReadingMark,
+} from "@/components/reading-line"
 import { Section } from "@/components/section"
 import { TileTrend } from "@/components/sparkline"
-import { EmptyState } from "@/components/state"
+import { Status } from "@/components/status-dot"
+import { Stale } from "@/components/stale"
+import { EmptyState, ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { coresOf } from "@/components/procs/shared"
 import { StackReach } from "@/components/docker/stack-reach"
@@ -63,7 +71,9 @@ export type StackOverviewProps = {
    * Whether the containers' socket has answered, or closed without a frame:
    * the Networks table is read off it, and lands above Recent.
    */
-  live?: boolean
+  live: boolean
+  disconnected: boolean
+  feed: PollState<DockerEventFeed>
 }
 
 /**
@@ -114,7 +124,9 @@ function Created({
   state,
   setState,
   onEvents,
-  live = true,
+  live,
+  disconnected,
+  feed,
 }: StackOverviewProps) {
   // The services are a table when their column holds its fixed columns and a
   // name beside them; narrower, each is drawn down its row. The column, not
@@ -169,18 +181,45 @@ function Created({
         onOpen={onOpen}
         wide={wide}
       />
-      <StackReadings readings={readings} />
-      <StackReach
-        ports={ports}
-        networks={settled ? networks : NO_NETWORKS}
-        hostNetworked={settled ? host : NO_SERVICES}
-        productOf={productOf}
-        onOpen={open}
-      />
+      <StackReadings readings={readings} disconnected={disconnected} />
+      <div className="flex min-w-0 flex-col gap-3 empty:hidden">
+        {published && <ReadFailure poll={routes} subject="port routes" />}
+        {joined && <ReadFailure poll={networkList} subject="networks" />}
+        <StackReach
+          ports={ports}
+          networks={settled ? networks : NO_NETWORKS}
+          hostNetworked={settled ? host : NO_SERVICES}
+          productOf={productOf}
+          onOpen={open}
+        />
+      </div>
       {settled && (
-        <StackRecent changes={changes} productOf={productOf} onOpen={open} onEvents={onEvents} />
+        <div className="flex min-w-0 flex-col gap-3 empty:hidden">
+          <ReadFailure poll={feed} subject="recent events" />
+          {feed.data && !feed.data.listening && (
+            <p role="status" className="text-hint text-warning">
+              Not listening to Docker events
+            </p>
+          )}
+          <StackRecent
+            changes={changes}
+            readings={readings}
+            productOf={productOf}
+            onOpen={open}
+            onEvents={onEvents}
+          />
+        </div>
       )}
     </div>
+  )
+}
+
+function ReadFailure({ poll, subject }: { poll: PollState<unknown>; subject: string }) {
+  if (!poll.error) return null
+  return poll.data === undefined ? (
+    <ErrorState what={subject} error={poll.error} onRetry={poll.refresh} />
+  ) : (
+    <Stale form="strip" subject={subject} error={poll.error} onRetry={poll.refresh} />
   )
 }
 
@@ -195,34 +234,55 @@ const NO_SERVICES: string[] = []
  * A stack with nothing running takes nothing, and the section is left out
  * rather than saying "Nothing running" twice: the services above say it.
  */
-function StackReadings({ readings }: { readings: ServiceReading[] }) {
+function StackReadings({
+  readings,
+  disconnected,
+}: Pick<StackOverviewProps, "readings" | "disconnected">) {
   const usage = useMemo(() => stackUsage(readings), [readings])
   const frames = readings.map((r) => r.stat).filter((s) => s !== undefined)
   const hostCores = Math.max(0, ...frames.map((s) => s.hostCpus ?? 0))
   const share = frames.reduce((total, s) => total + (s.memHostPercent ?? 0), 0)
   const near = (usage.heaviest?.share ?? 0) >= NEAR_LIMIT
   if (!usage.running) return null
-  const quiet = !usage.measured ? <NoReading>Waiting for Docker</NoReading> : undefined
+  const waiting = <NoReading>{disconnected ? "Unavailable" : "Waiting for Docker"}</NoReading>
   return (
-    <Section title="Resources">
-      <ReadingLines data-testid="stack-readings">
+    <Section
+      title="Resources"
+      actions={
+        disconnected ? (
+          <Status tone="warning" label="Reconnecting…" />
+        ) : (
+          usage.measured && <Status tone="running" live label="Live" />
+        )
+      }
+    >
+      <ReadingLines
+        data-testid="stack-readings"
+        className="xl:grid-cols-1 @4xl/reading:grid-cols-2"
+      >
         <ReadingLine
           mark={<ReadingMark hue={HUE.cpu} glyph={Cpu} />}
           name="Processor"
           hint={
-            !quiet && usage.busiest
+            usage.busiest
               ? `${usage.busiest.key} the busiest, ${percent(usage.busiest.cpu)} of a core`
               : undefined
           }
           trend={
-            <TileTrend
-              values={usage.trend}
-              color={HUE.cpu}
-              label="The stack's processor over the last hour"
-            />
+            usage.trend.length < 2 && usage.cpuReady && hostCores > 0 ? (
+              <ReadingLevel value={usage.cpu / hostCores} label="Share of server processor" />
+            ) : (
+              <TileTrend
+                values={usage.trend}
+                color={HUE.cpu}
+                label="The stack's processor over the last hour"
+              />
+            )
           }
         >
-          {quiet ?? (
+          {!usage.cpuReady ? (
+            waiting
+          ) : (
             <span className="numeric">
               {hostCores > 0 ? coresOf(usage.cpu, hostCores) : `${percent(usage.cpu)} of a core`}
             </span>
@@ -231,8 +291,19 @@ function StackReadings({ readings }: { readings: ServiceReading[] }) {
         <ReadingLine
           mark={<ReadingMark tone={near ? "warning" : "default"} hue={HUE.mem} glyph={Layers} />}
           name="Memory"
+          trend={
+            usage.memoryTrend.length < 2 && share > 0 ? (
+              <ReadingLevel value={share} label="Share of server memory" />
+            ) : (
+              <TileTrend
+                values={usage.memoryTrend}
+                color={HUE.mem}
+                label="The stack's memory over the last hour"
+              />
+            )
+          }
           hint={
-            !quiet && usage.heaviest ? (
+            usage.heaviest ? (
               <span className={near ? "text-warning" : undefined}>
                 {usage.heaviest.key} the heaviest
                 {usage.heaviest.limit
@@ -242,7 +313,9 @@ function StackReadings({ readings }: { readings: ServiceReading[] }) {
             ) : undefined
           }
         >
-          {quiet ?? (
+          {!usage.measured ? (
+            waiting
+          ) : (
             <span className="numeric">
               <LiveBytes value={usage.memory} />
               {share > 0 && (
@@ -277,11 +350,11 @@ function NothingCreated({ stack, readings, onDeploy, onCompose }: StackOverviewP
     return (
       <EmptyState
         icon={Warning}
-        title="The compose file does not parse."
+        title="No services could be read."
         action={
           onCompose && (
             <Button size="sm" variant="outline" onClick={onCompose}>
-              Open
+              Open Compose
             </Button>
           )
         }
@@ -297,7 +370,7 @@ function NothingCreated({ stack, readings, onDeploy, onCompose }: StackOverviewP
       title={`${readings.length === 1 ? "Its service is" : `Its ${readings.length} services are`} not created yet.`}
       action={
         onDeploy && (
-          <Button size="sm" onClick={onDeploy}>
+          <Button size="sm" variant="outline" onClick={onDeploy}>
             <Play className="size-3.5" />
             Deploy
           </Button>

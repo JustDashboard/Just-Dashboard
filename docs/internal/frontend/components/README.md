@@ -83,7 +83,9 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FilterChip`, `ChipStrip`, `ChipCount` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/chips.tsx` | A filter chip, the run chips sit in (scrolling on a phone), and a count beside a label. | keep |
 | `Segments`, `SegmentOption` (type), `SegmentsSize` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/segments.tsx` | A closed choice of two to five short words as one segmented control. | keep |
 | `ViewControl` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The view face around a link or a control with its own keyboard handling. | keep |
-| `ViewTabs`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The one strip of views: Radix tabs that scroll on a phone, with counts and dots. | keep |
+| `ViewTabs`, `PageViewLinks`, `TabView` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | In-page choices with counts and status, or links between routes. Both use a vertical list or view picker. | keep |
+| `PageViewsWaiting`, `PageViewContext`, `usePageViewLayout` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/page-views.tsx` | The space for local views, measured on their container and reserved during loading. | keep |
+| `DETAIL_FRAME`, `DETAIL_HEAD`, `READING`, `WORKBENCH_PANE` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/detail-frame.ts` | Shared gutters and Focus for Docker details and a GitHub repository. | keep |
 | `CompactViews` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The account preference for a shorter list of tabs. |
 | `ViewTabList` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip alone, inside a `Tabs` the caller holds, whose `TabsContent` are the panels. | keep |
 | `useEdgeFade` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The strip's sideways scroll for any row of presses: the edge shaded where it runs on, a focused press scrolled clear. The Shell's keys use it. | keep |
@@ -208,12 +210,12 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `DangerRow`, `DangerRows` | [Forms and settings](forms.md) | `components/settings/danger-row.tsx` | One destructive verb in a settings page's danger zone, with its sentence, and the one edge around them all. | keep |
 | `PendingStrip`, `PendingItem` (type) | [Forms and settings](forms.md) | `components/settings/pending-strip.tsx` | What is saved and not in force yet, at the head of a settings column. | keep |
 | `appliesLine`, `namesLine`, `pendingLine`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar-words.ts` | The save bar's second line in words. | keep |
-| `SaveBarProvider`, `useSaveBarEntry`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | The page's one floating save bar and the forms on it; `inline` holds it to the foot of a column that shares the area (sshd's Settings beside their index); its shortcut's words are `saveShortcut` in `floating-bar.tsx`. | keep |
+| `SaveBarProvider`, `useSaveBarEntry`, `SettingApplies` (type) | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | The page's floating save bar and its forms. In SSH Settings, `inline` keeps the bar at the foot of the form beneath the Jump to menu. `saveShortcut` in `floating-bar.tsx` supplies the shortcut text. | keep |
 | `useSaveBarHost` | [Forms and settings](forms.md) | `components/settings/save-bar.tsx` | Where the save bar is drawn; `useFloatingBarHost` is. | retired (0.9.0) |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/settings-page.tsx` | A deployment's settings page: its configuration read, what is saved but not live, and its forms, in the one settings column. | keep |
 | `SettingForm`, `SettingSection`, `settingStatus` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | One form of a settings page, one section, and where a section stands against what is live. | keep |
 | `SettingsPage` | [Forms and settings](forms.md) | `components/settings/setting-card.tsx` | The settings page's old home, re-exported; `SettingsPage` from `settings/settings-page.tsx` is the one. | retired (0.9.0) |
-| `SettingsColumn` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | The one centred settings column for a page that is not a deployment's (sshd's Settings put it at the left edge, `mx-0`, beside `SettingsIndex`). | keep |
+| `SettingsColumn` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A form up to 48rem wide centred in its page or local view. | keep |
 | `SwitchRows`, `SwitchRow` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A switch as a full-width row, in a run ruled apart. | keep |
 | `EditedTag` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A section holding a change not applied yet, in git's modified colour. | keep |
 | `NoticeLines`, `NoticeLine` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | One-line notices under a page's identity line, ruled apart. | keep |
@@ -272,6 +274,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `WorkbenchHeader`, `WorkbenchBack` (type) | [Workbench](workbench.md) | `components/workbench-header.tsx` | A workbench's top strip: the way back (always an arrow), the mark, the name with its state, the tools, one command and the `⋯`. | keep |
 | `XtermPane`, `XtermActions` (type) | [Workbench](workbench.md) | `components/xterm-pane.tsx` | An xterm.js terminal wired to a PTY over a socket. | keep |
 | `useFullscreen` | [Workbench](workbench.md) | `hooks/use-fullscreen.ts` | Full screen, or an immersive overlay where the browser refuses it, with Escape and focus return. | keep |
+| `useWorkspaceWidth` | [Workbench](workbench.md) | `hooks/use-workspace-width.ts` | Measures the mounted tool row so saved pane widths always leave space to work. | keep |
 | `useIsPhone`, `useIsMobile`, `useMediaQuery` | [Workbench](workbench.md) | `hooks/use-mobile.ts` | A phone, the drawer's width, and any media query, as state. | keep |
 | `useRevealOnWheel` | [Workbench](workbench.md) | `hooks/use-reveal-on-wheel.ts` | The page moves first to bring a partly shown region on screen before the wheel scrolls it. | keep |
 | `ConsoleView`, `ConsoleState` (type), `ConsoleLine` (type) | [Feedback](feedback.md) | `components/console-view.tsx` | A command's output as it runs, for a job or a compose run: the title, the state as a `Status` word spoken when it changes, Stop or Dismiss, and one `log` well that follows the newest line. | keep |
@@ -296,6 +299,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `NumberTicker` | [Motion](../foundations/motion.md) | `components/ui/number-ticker.tsx` | A figure that counts up to its value when it arrives. | keep |
 | `SpotlightBorder` | [Motion](../foundations/motion.md) | `components/ui/spotlight-border.tsx` | A border that lights while the pointer is on the card. | keep |
 | `TextShimmer` | [Motion](../foundations/motion.md) | `components/ui/text-shimmer.tsx` | Words with a light passing over them while something waits. | keep |
+| `sidebarPin` | [Shell](../shell.md) | `components/shell/sidebar-pins.ts` | Resolves saved shortcuts against the navigation registry and numeric project or database paths. | keep |
 | `AppSidebar` | [Shell](../shell.md) | `components/shell/app-sidebar.tsx` | The rail: groups, sections drilled into, and the account at its foot. | keep |
 | `CommandPaletteProvider`, `useCommandPalette` | [Shell](../shell.md) | `components/shell/command-palette.tsx` | The command palette and the way to open it. | keep |
 | `NavScopeProvider`, `useNavScope`, `useNavScopeValue`, `NavScopeEntry` (type), `NavScope` (type) | [Shell](../shell.md) | `components/shell/nav-scope.tsx` | A section handing the rail its own panel while it is mounted. | keep |
@@ -335,9 +339,10 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 
 ### Icons
 
-`components/icons.tsx` is the icon vocabulary: Heroicons, re-exported under the names the product
-uses, plus the panel toggles drawn inline (Heroicons has none). A glyph not on this list is added
-there rather than imported from `@heroicons/react` in a feature. The names:
+`components/icons.tsx` gives Heroicons the names the product uses. It also draws the panel
+toggles, loading ring and restart arrow inline. `RotateClockwise` uses a single circular arrow for
+restart and retry. `RefreshClockwise` uses two arrows for refresh. Add new glyphs here so
+features can use the same vocabulary. The names are listed below.
 
 `AcronymCsv`, `AcronymJson`, `AcronymMarkdown`, `Archive`, `ArrowCircleUp`, `ArrowDown`, `ArrowLeft`, `ArrowLeftRight`, `ArrowMove`, `ArrowRight`, `ArrowUp`, `ArrowUpDown`, `ArrowUpRight`, `Backspace`, `Bell`, `BlendMode`, `BookOpen`, `Box`, `BranchPlus`, `Bridge`, `Bug`, `Building`, `Calculator`, `ChartActivity`, `ChatBubble`, `Check`, `CheckCircle`, `ChevronDoubleDown`, `ChevronDoubleUp`, `ChevronDown`, `ChevronLeft`, `ChevronRight`, `ChevronUp`, `Clipboard`, `Clock`, `ClockRewind`, `CloudDownload`, `CloudUpload`, `Code`, `CodeBracket`, `CodeWrap`, `Command`, `Connection`, `Copy`, `CornerDownLeft`, `CornerUpLeft`, `CornerUpRight`, `Cpu`, `Crop`, `Cross`, `CrossCircle`, `Crosshair`, `Database`, `DesktopDevice`, `DotMark`, `Download`, `Envelope`, `External`, `Eye`, `EyeOff`, `File`, `FileText`, `FileZip`, `Filter`, `Fingerprint`, `FirewallCheck`, `FloppyDisk`, `FolderClosed`, `FolderOpen`, `FolderPlus`, `Fullscreen`, `FullscreenClose`, `Gauge`, `GitBranch`, `GitCommit`, `GitHubMark`, `GitMerge`, `GitPullRequest`, `GitTag`, `Globe`, `GridMasonry`, `GridSquare`, `Hash`, `Heart`, `Home`, `Hub`, `Icon`, `IconProps`, `Image`, `Inbox`, `Information`, `Inspect`, `Key`, `Layers`, `Layout`, `Lifebuoy`, `Lightning`, `LineChart`, `Link`, `Linked`, `ListOrdered`, `ListUnordered`, `LoaderCircle`, `Location`, `LockClosed`, `LockOpen`, `Logout`, `Logs`, `MagnifyingGlass`, `MagnifyingGlassMinus`, `MagnifyingGlassPlus`, `Minus`, `Monitoring`, `Monorepo`, `MoreHorizontal`, `Music`, `NetworkDevice`, `Notes`, `PaperAirplane`, `Pause`, `Pencil`, `PhoneDevice`, `Pin`, `Play`, `Plus`, `PlusSquareSmall`, `PreviewDocument`, `Puzzle`, `Question`, `RefreshClockwise`, `Rocket`, `RotateClockwise`, `RotateCounterClockwise`, `Route`, `Router`, `Rss`, `SecureConnection`, `ServerMap`, `Servers`, `SettingsGear`, `SettingsSliders`, `Shield`, `ShieldCheck`, `ShieldOff`, `SidebarLeftClose`, `SidebarLeftOpen`, `SidebarRightClose`, `SidebarRightOpen`, `SignIn`, `Slash`, `SlashForward`, `Sparkles`, `Star`, `StarFill`, `Stop`, `StopCircle`, `Stopwatch`, `Table`, `TabletDevice`, `Terminal`, `TerminalWindow`, `TextFormat`, `TextTitle`, `TextUppercase`, `Topology`, `TrackNext`, `TrackPrevious`, `Trash`, `UserMinus`, `UserPlus`, `UserSettings`, `Users`, `Video`, `Warning`, `WarningFill`, `Wrench`
 
@@ -374,8 +379,8 @@ where they are used); a page in that area takes them instead of drawing a copy.
 | `cpuModes` | [Metrics](../features/host.md) | `components/metrics/cpu-modes.ts` | Where the processor's time went, as the one line said under CPU: "12% user · 4% sys · 1% wait". | keep |
 | `ScaledPair` | [Readings](readings.md) | `components/metrics/hardware-panels.tsx` | Two sides of one quantity as one bar against the largest beside it, for a table cell: the shared `SplitBar` with `total`. | keep |
 | `RoleTag`, `ROLE_NAME` | [Workspace](../features/workspace.md) | `components/account/role.tsx` | An account's role as a tag, and the name each role is said by. | keep |
-| `ViewHead`, `ViewStrip`, `ViewStripWaiting`, `ReadingView`, `WorkbenchView`, `LogPaneWaiting`, `ViewInstead`, `VIEW_SCROLL`, `COLUMN`, `GUTTER`, `HEAD_LINE` | [Proxy and Security](../features/proxy-security.md) | `components/security/view-frame.tsx` | The one frame of a Security page with views (SSH, Intrusion, a jail, Logins): the head and the strip as full-width bands (a private `BAND`) holding a scrollbar's room from `md`, the strip's place while the views are read, a reading view and a log's framed pane on the 1440px column with its gutter, a log's pane while its source is found, and a state standing in for the views; `VIEW_SCROLL` is the scroller every view and stand-in shares, `HEAD_LINE` drops the identity line's own rule. | keep |
-| `SettingsIndex`, `IndexedSection` (type) | [Forms and settings](forms.md) | `components/security/settings-index.tsx` | A settings form's sections listed beside it from `lg`, held at the top as it scrolls: the section being read marked, *edited* on one holding a staged change, a count said with its `noun` ("Access 4 directives"), and a press that takes the keyboard to the section's heading. sshd's Settings use it. | keep |
+| `ViewHead`, `ViewBody`, `ReadingView`, `WorkbenchView`, `LogPaneWaiting`, `ViewInstead`, `VIEW_SCROLL`, `PANEL_INSET`, `HEAD_LINE` | [Proxy and Security](../features/proxy-security.md) | `components/security/view-frame.tsx` | A stable header, content column and scrollbar allowance for Packages and Security. | keep |
+| `SettingsIndex`, `IndexedSection` (type) | [Forms and settings](forms.md) | `components/security/settings-index.tsx` | Jump to a section of the SSH settings form with the current section, directive counts and draft marks. | keep |
 | `DayCounts`, `DayCountsWaiting` | [Readings](readings.md) | `components/security/day-counts.tsx` | A log lens's counts over the day as the page's headline tiles, each a press that opens the log narrowed to its lines (`pressed` where the page draws which one the log holds); and the same tiles while the log is found. sshd's Overview and fail2ban's view. | keep |
 | `LensReadingLine` | [Readings](readings.md) | `components/logs/lens-reading-line.tsx` | A log lens's reading as a `ReadingLine` whose press narrows the log to the lines it counts. | keep |
 | `lineDiff`, `diffCounts`, `unifiedBody` | [Values](values.md) | `lib/line-diff.ts` | Two texts as a line diff, its added and removed counts, and a unified body `DiffView` can draw. `exact` (a drift repair's file change) treats an empty file as no lines and keeps trailing whitespace and a missing final newline as changes. | keep |
@@ -495,14 +500,13 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   at a thing rather than filling in a form (the file viewer). Their `description` is rendered `sr-only` — Radix wants an
   accessible description and nothing is drawn. **Raw `Dialog`/`Sheet` are assembled only in those three
   components** — a page or a feature panel never opens one itself.
-- `components/tabs.tsx` — the switchers that remain, all of which switch between *views of one page*:
-  `ViewTabs` (the one strip of views, for a log pane's Live, History and Insights and the page's own
-  views beside them, the packages page's installed, updates, search and log, the deploy wizard's source
-  kinds), `ViewTabList` (the strip alone, in a `Tabs` the caller holds) and `useViewTab`
-  (`hooks/use-view-tab.ts`, the view held in `?tab=`); beside it, `components/chips.tsx` holds `FilterChip`, `ChipCount` and
-  `ChipStrip`, the run every set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
-  The route-level strips were deleted in 0.6.7 when the rail started
-  drilling into sections; do not reintroduce a strip that changes the URL.
+- `components/tabs.tsx` — [page views](tabs-chips-segments.md#page-views) use `ViewTabs` or
+  `Tabs` with `pageViews` and a `ViewTabList`. Packages uses these for Installed, Updates,
+  Add software and Log. `PageViewLinks` gives TLS tools and Assistant the same layout with
+  native links. A log pane's modes and the deploy wizard's source choices stay inline.
+  `useViewTab` (`hooks/use-view-tab.ts`) keeps a view in `?tab=`. Beside it,
+  `components/chips.tsx` holds `FilterChip`, `ChipCount` and `ChipStrip`, the run every
+  set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
 - `components/form.tsx` — what goes inside a task surface: `Field` (a label, a control, one line under
   it — a hint, or the error while there is one), `FieldRow`, `FormSection` (a title and a hairline
   opening part of a longer form), `FormSections` (a run of `FormSection aside`s, each head over its

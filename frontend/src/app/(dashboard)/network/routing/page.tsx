@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { StaleNotice } from "@/components/stale"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
@@ -75,7 +76,7 @@ export default function NetworkRoutingPage() {
   )
 }
 
-const OVERVIEW = "flex min-w-0 flex-col gap-6 pt-6 md:gap-8"
+const OVERVIEW = "flex min-w-0 flex-col gap-6 md:gap-8"
 
 /** The first view before the first read: the decision and both tables at the size they had last. */
 function OverviewWaiting({ shape }: { shape: Shape }) {
@@ -93,13 +94,11 @@ function Waiting() {
     <Page>
       <PageContext title="Routing" />
       <RoutingIdentity onRefresh={() => {}} />
-      {/* The strip the page lands with, before the address is known. */}
-      <Tabs value="overview" className="gap-0">
-        <ViewTabList label="Views of routing" views={[...VIEWS]} value="overview" />
+      <PageViewsWaiting>
         <div className={OVERVIEW}>
           <OverviewWaiting shape={FIRST_SHAPE} />
         </div>
-      </Tabs>
+      </PageViewsWaiting>
     </Page>
   )
 }
@@ -207,7 +206,7 @@ function Routing() {
           />
         )}
 
-        <Tabs value={view} onValueChange={open} className="gap-0">
+        <Tabs pageViews value={view} onValueChange={open}>
           <ViewTabList label="Views of routing" views={[...VIEWS]} value={view} />
 
           <TabsContent value="overview" className={OVERVIEW}>
@@ -239,7 +238,7 @@ function Routing() {
             )}
           </TabsContent>
 
-          <TabsContent value="history" className="min-w-0 pt-6">
+          <TabsContent value="history" className="min-w-0">
             {view === "history" && (
               <RouteHistoryPanel
                 target={parsedTarget ? asked : undefined}
@@ -248,7 +247,7 @@ function Routing() {
             )}
           </TabsContent>
 
-          <TabsContent value="bgp" className="min-w-0 pt-6">
+          <TabsContent value="bgp" className="min-w-0">
             {view === "bgp" && <BGPPanel read={bgp} />}
           </TabsContent>
 
@@ -257,9 +256,9 @@ function Routing() {
           <TabsContent
             value="forwarding"
             forceMount
-            className="min-w-0 pt-6 data-[state=inactive]:hidden"
+            className="min-w-0 data-[state=inactive]:hidden"
           >
-            <div className="mx-auto w-full max-w-3xl min-w-0 pb-20">
+            <div className="settings-column pb-20">
               {failed ? (
                 view === "forwarding" && (
                   <ErrorState error={routing.error!} onRetry={routing.refresh} retryable />

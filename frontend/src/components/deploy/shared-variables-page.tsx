@@ -12,7 +12,7 @@ import { sharedCount } from "@/components/deploy/shared-variables-reading"
  */
 export function SharedVariablesPage() {
   return (
-    <Page>
+    <Page rise>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Shared variables" />
       <SharedVariables
         scope={{ kind: "server" }}
@@ -20,16 +20,9 @@ export function SharedVariablesPage() {
           <Panel plain>
             <PanelHeader
               title="Server variables"
-              actions={
-                <span className="flex flex-wrap items-center gap-3">
-                  {variables && variables.length > 0 && (
-                    <span className="numeric text-hint text-muted-foreground">
-                      {sharedCount(variables)}
-                    </span>
-                  )}
-                  {actions}
-                </span>
-              }
+              className="gap-x-2"
+              count={variables && variables.length > 0 ? sharedCount(variables) : undefined}
+              actions={actions}
             />
             <PanelBody>{body}</PanelBody>
           </Panel>

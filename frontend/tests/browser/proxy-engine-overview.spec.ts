@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { availability, json, mockProxy, user, vhosts } from "./proxy-fixtures"
@@ -1806,6 +1807,7 @@ test("a reader sees the files read-only, with no test and nothing of what nginx 
   await expect(page.locator("[data-slot='host-identity']")).not.toContainText("test")
   await expect(page.getByRole("button", { name: "Test config" })).toHaveCount(0)
   await expect(page.getByRole("tablist", { name: "Configuration views" })).toHaveCount(0)
+  await expect(page.locator('[data-slot="page-view-controls"]')).toHaveCount(0)
   // A view named in the address is an administrator's; a reader stays on the files.
   await page.goto("/proxy/config?tab=settings")
   await expect(page.getByRole("list", { name: "What nginx reads" })).toBeVisible()
@@ -1827,10 +1829,8 @@ test("what nginx loads is listed in its order and searched by text, pattern and 
   await mockProxy(page, { included: true })
   const reads = await watchConfigFiles(page)
   await page.goto("/proxy/config")
-  await page
-    .getByRole("tablist", { name: "Configuration views" })
-    .getByRole("tab", { name: "What nginx loads" })
-    .click()
+  await choosePageView(page, "What nginx loads")
+
   // The view is in the address, so a link and a reload open on it.
   await expect(page).toHaveURL(/[?&]tab=effective/)
 
@@ -2420,6 +2420,17 @@ const upstreamCheck = {
   ],
 }
 
+/** The list and the health check can finish independently. */
+async function holdOverviewRead(page: Page, path: string, answer: unknown) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`**/api/v1/proxy/${path}`, async (route) => {
+    await held
+    return json(route, answer)
+  })
+  return release
+}
+
 for (const width of [1280, 390]) {
   test(`the overview opens as a project's header, at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -2464,48 +2475,49 @@ for (const width of [1280, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockProxy(page, { included: true })
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route("**/api/v1/proxy/upstreams", async (route) => {
-      await held
-      return json(route, upstreamCheck)
-    })
+    const releaseSites = await holdOverviewRead(page, "vhosts", vhosts)
+    const releaseCheck = await holdOverviewRead(page, "upstreams", upstreamCheck)
     await page.goto("/proxy")
 
-    // The sites have landed and the cards wait for the check as their ghosts,
-    // one a card, so none changes places when it answers (0.9.22).
-    const ghosts = page.locator("[data-slot=choice-list-skeleton] > li")
+    const boxes = (items: Locator) =>
+      items.evaluateAll((all) =>
+        all.map((item) => {
+          const { y, height } = item.getBoundingClientRect()
+          return { y, height }
+        }),
+      )
+    const ghosts = page
+      .getByRole("region", { name: "Sites" })
+      .locator("[data-slot=choice-list-skeleton] > li")
     await expect(ghosts).toHaveCount(3)
     await risen(page)
-    const before = await Promise.all((await ghosts.all()).map((row) => row.boundingBox()))
+    const before = await boxes(ghosts)
 
-    release()
-    const rows = page.getByRole("list", { name: "Sites" }).locator("[data-slot='choice-row']")
+    // The site names replace the placeholders while the check is still pending.
+    releaseSites()
+    const rows = page.getByRole("list", { name: "Sites" }).locator("[data-slot=choice-row]")
     await expect(rows).toHaveCount(3)
-    // The cards rise in where their ghosts stood; read mid-rise, a row is a
-    // few hundred-thousandths of a pixel off the others.
-    await risen(page)
-    // One height: a route nginx forwards, and the ingress's, which names no upstream to check.
-    expect(
-      new Set(
-        (await Promise.all((await rows.all()).map((row) => row.boundingBox()))).map(
-          (b) => b!.height,
-        ),
-      ).size,
-    ).toBe(1)
     const legacy = rows.filter({ hasText: "legacy.example.com" })
-    // The reading is the card's own state, in words at every width when it is wrong.
-    await expect(
-      legacy.getByText("Not answering", { exact: true }).locator("visible=true"),
-    ).toHaveCount(1)
+    const status = (word: string) =>
+      legacy.getByText(word, { exact: true }).filter({ visible: true })
+    await expect(status("Checking")).toBeVisible()
+    await risen(page)
+    const pending = await boxes(rows)
+    expect(pending).toEqual(before)
+    expect(new Set(pending.map((box) => box.height)).size).toBe(1)
+    const links = rows.locator("a[href]")
+    await expect(links).toHaveCount(3)
+    const destinations = () =>
+      links.evaluateAll((items) => items.map((link) => link.getAttribute("href")))
+    const order = await destinations()
+
+    releaseCheck()
+    await expect(status("Not answering")).toBeVisible()
     await expect(page.getByRole("list", { name: "Upstreams" })).toHaveCount(0)
     await risen(page)
-    const after = await Promise.all((await rows.all()).map((row) => row.boundingBox()))
-    // The cards stand where their ghosts stood: nothing hangs under a row, so
-    // no row grew and none under it moved.
-    expect(after.map((box) => [box!.y, box!.height])).toEqual(
-      before.map((box) => [box!.y, box!.height]),
-    )
+    // Compare destinations too. Two equally tall cards could have traded places.
+    expect(await destinations()).toEqual(order)
+    expect(await boxes(rows)).toEqual(pending)
     if (width >= 640) {
       await expect(legacy.getByText("upstream refused", { exact: true })).toBeVisible()
       await expect(
@@ -2517,12 +2529,7 @@ for (const width of [1280, 390]) {
 
 test("the engine's line keeps its place while the sites are read", async ({ page }) => {
   await mockProxy(page, { included: true })
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route("**/api/v1/proxy/vhosts", async (route) => {
-    await held
-    return json(route, vhosts)
-  })
+  const release = await holdOverviewRead(page, "vhosts", vhosts)
   await page.goto("/proxy")
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText(/^up \d/)).toBeVisible()

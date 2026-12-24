@@ -9,7 +9,7 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 ## Security
 
 - [Offline master key rotation](../guides/administration.md#rotate-the-master-key) with a dry run, a checked recovery copy and preservation of enrolled passkeys
-- A verdict on the host: exposure, SSH, logins and who is attacking
+- Review exposure, SSH, logins and attacks as each check finishes. If the findings take longer, open the count above the checks to see the problems and how to fix them. The count flags critical findings.
 - fail2ban, CrowdSec and Suricata where they run, each saying what is wrong with the button that fixes it
 - CrowdSec's decisions, alerts, bouncers and the logs it reads, with whether the decisions are really dropped
 - Suricata set up from the page on Debian, Ubuntu, the RHEL family, Fedora and openSUSE: the interface it captures, its rules and their age, and the alerts by signature with each rule's text
@@ -29,7 +29,7 @@ A verdict on how exposed the host is, with backup coverage and restore checks fo
 
 ## Backups
 
-Administrators can open **Settings → Recovery** to check the dashboard's own backup, scheduled
+Administrators can open **Dashboard settings → Recovery** to check the dashboard's own backup, scheduled
 coverage, restore tests, remote destinations and key export. A current archive must match the job's
 remote destination for that check to pass. Check rclone accounts and missing or changed SFTP keys
 manually. The suggested dashboard backup can count with its required exclusions when the archive
@@ -38,10 +38,13 @@ new backups after key rotation. The most urgent server problems lead to the affe
 alerts. Unavailable readings are **Unknown**, with any earlier alerts marked as last known.
 
 - A new backup is three questions (what to back up, where the copies go, when it runs), each with a default that works: pick a volume, a stack, a deployment or a database the server has and it brings its folders, its native dump and the containers to hold still
+- Open a backup job to inspect its latest run, even while the dashboard is checking coverage. On a computer, use **Older runs** and **Newer runs** to move through the history in groups of three or five. On a phone, tap a run to see its details and use **Back to runs** to return. A running backup shows elapsed time until its numbered log arrives. The archive can show success while the job finishes an automatic restore check or removes old archives. **Run now** becomes available again when the job finishes.
+- You can filter long logs by text or errors, copy the full log, browse a successful run’s archive or start a restore. In the archive filter, press Escape to clear the text without losing the files you selected.
 - Scheduled backups to disk, S3, Backblaze B2, an SFTP server or Google Drive, OneDrive, Dropbox, WebDAV and the other services rclone speaks, encrypted on the way out, and native database dumps
 - **Coverage** shows which resources have a current scheduled backup and which of those archives passed a restore test. **Needs attention** includes manual-only and paused jobs, missing or filtered copies, failed restore checks, and failed, unloaded or overdue schedules
 - Docker volumes are backed up from where their files are (a bind volume from the folder it binds). Volumes on a network share or in memory are listed separately and left out of the count
 - What the Files page has deleted stays out: no backup copies its Trash
+- Backups skip Unix sockets inside folders and log their paths. You can leave dashboard terminals open during a backup
 - Overview warns if the dashboard cannot load a backup schedule. It checks again automatically, and a paused job stays paused even if the check fails
 - A destination can be tried before the job is saved, and a new job can write where another already does without typing its keys again
 - A job is checked when it is saved: a folder the dashboard's container does not share with the server, a destination inside what is backed up, an exclusion that would leave nothing out, a schedule that never comes round, half a pair of storage keys and a database connection with no database are all refused with what to do instead

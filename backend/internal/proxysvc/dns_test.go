@@ -112,6 +112,7 @@ func TestPublicAddressExcludesCGNAT(t *testing.T) {
 		"100.64.0.0", "100.110.34.31", "100.127.255.255", "::ffff:100.110.34.31",
 		"10.0.0.1", "172.16.0.1", "192.168.1.1", "127.0.0.1", "169.254.1.1",
 		"fd7a:115c:a1e0::1", "fe80::1", "::1", "0.0.0.0", "224.0.0.1", "invalid",
+		"0.0.0.1", "198.18.0.1", "240.0.0.1", "2002::1", "64:ff9b::1", "2001:db8::1",
 	} {
 		if IsPublicAddress(net.ParseIP(address)) {
 			t.Errorf("non-public address accepted: %s", address)

@@ -8,7 +8,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { PaneHeader } from "@/components/panel"
 import { PaneBar } from "@/components/phone-panes"
 import { EmptyState, Notice } from "@/components/state"
-import { ViewTabs } from "@/components/tabs"
+import { ViewTabList } from "@/components/tabs"
+import { LoneView, Tabs, TabsContent } from "@/components/ui/tabs"
 import type { Verb } from "@/components/verbs"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EngineMark, SectionFrame } from "@/components/database/kit"
@@ -61,6 +62,7 @@ export function RedisConsole() {
       ? [{ id: "monitor" as const, label: "Monitor" }]
       : []),
   ]
+  const lone = views.length < 2
   const asked = param("view")
   const view: View = views.some((entry) => entry.id === asked) ? (asked as View) : "console"
 
@@ -122,18 +124,21 @@ export function RedisConsole() {
           )
         }
       >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <PaneHeader className="gap-1 py-0 pl-0">
-            {/* Pressed buttons, not a landmark: three readings of one page. */}
-            <ViewTabs
-              mode="buttons"
-              size="md"
-              label="Console views"
-              className="flex min-w-0 self-stretch"
-              value={view}
-              onValueChange={(next) => select({ view: next === "console" ? null : next })}
-              views={views.map((entry) => ({ key: entry.id, label: entry.label }))}
-            />
+        <Tabs
+          pageViews={!lone && "workbench"}
+          value={view}
+          onValueChange={(next) => select({ view: next === "console" ? null : next })}
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
+        >
+          <PaneHeader className="h-10 gap-1 py-0 pl-1.5">
+            {!lone && (
+              <ViewTabList
+                label="Console views"
+                className="h-[39px]"
+                value={view}
+                views={views.map((entry) => ({ key: entry.id, label: entry.label }))}
+              />
+            )}
             <span className="min-w-0 flex-1" />
             {view === "console" && (
               <>
@@ -145,29 +150,33 @@ export function RedisConsole() {
               </>
             )}
           </PaneHeader>
-          {view === "pubsub" ? (
-            <PubSubView redis={redis} />
-          ) : view === "monitor" ? (
-            <MonitorView redis={redis} />
-          ) : canRun ? (
-            <ConsoleView
-              redis={redis}
-              commands={reference.data?.commands ?? NO_COMMANDS}
-              line={line}
-              onLine={setLine}
-              confirm={confirm}
-              views={views.flatMap((entry) => (entry.id === "console" ? [] : [entry.id]))}
-              onView={(next) => select({ view: next })}
-            />
-          ) : (
-            <EmptyState
-              mark={<EngineMark engine={engine} />}
-              className="min-h-0 flex-1 border-0"
-              title="Your role cannot run commands"
-              description="Running a command, even one that only reads, needs the service control capability. The command reference is still here to read."
-            />
-          )}
-        </div>
+          <LoneView.Provider value={lone}>
+            <TabsContent value={view} className="flex min-h-0 min-w-0 flex-col">
+              {view === "pubsub" ? (
+                <PubSubView redis={redis} />
+              ) : view === "monitor" ? (
+                <MonitorView redis={redis} />
+              ) : canRun ? (
+                <ConsoleView
+                  redis={redis}
+                  commands={reference.data?.commands ?? NO_COMMANDS}
+                  line={line}
+                  onLine={setLine}
+                  confirm={confirm}
+                  views={views.flatMap((entry) => (entry.id === "console" ? [] : [entry.id]))}
+                  onView={(next) => select({ view: next })}
+                />
+              ) : (
+                <EmptyState
+                  mark={<EngineMark engine={engine} />}
+                  className="min-h-0 flex-1 border-0"
+                  title="Your role cannot run commands"
+                  description="Running a command, even one that only reads, needs the service control capability. The command reference is still here to read."
+                />
+              )}
+            </TabsContent>
+          </LoneView.Provider>
+        </Tabs>
         {helperVisible && (
           <WorkbenchSide side="right" column={helper} label="Commands panel width">
             <CommandHelper

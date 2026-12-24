@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Cross, RefreshClockwise, Servers } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
+import { useInitialRows, useRowActions } from "@/components/procs/use-row-actions"
+import { useBreakpoint } from "@/lib/breakpoints"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
 import { useNow } from "@/hooks/use-now"
@@ -43,7 +45,7 @@ import { notify } from "@/lib/toast"
 import type { SystemdList, SystemdUnit } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
-import { MiniBar } from "@/components/procs/process-table"
+import { Meter } from "@/components/meter"
 import { NoSystemd, NoSystemdOrError } from "@/components/procs/no-systemd"
 import { useInspectionOrder } from "@/components/procs/inspection-order"
 import { BUSY_ORDERS, CHANGED_ORDER, busyOrder } from "@/components/procs/busy-order"
@@ -125,7 +127,7 @@ export function Services() {
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const params = useSearchParams()
-  const { host } = useMetrics()
+  const host = useHost()
   const router = useRouter()
   const [query, setQuery] = useSessionState(SERVICE_FILTER_KEYS.query, "")
   const [rememberedState, rememberState] = useSessionState(SERVICE_FILTER_KEYS.state, "")
@@ -508,41 +510,43 @@ function UnitRows({ rows, ...rest }: RowsProps & { rows: SystemdUnit[] }) {
   // Against the heaviest listed, as the process table's bars are: against
   // the host, a column of 1% services is a column of empty tracks.
   const heaviest = rows.reduce((top, u) => Math.max(top, u.memoryBytes ?? 0), 0)
-  return (
-    <>
-      <div className="hidden min-w-0 xl:block">
-        <Table className="table-fixed" containerClassName="max-h-rail">
-          <TableHeader className={stickyTableHeader}>
-            <TableRow>
-              <TableHead>Service</TableHead>
-              <TableHead className="w-52">State</TableHead>
-              <TableHead className="w-28">Startup</TableHead>
-              <TableHead className="w-32 text-right">CPU</TableHead>
-              <TableHead className="w-36 text-right">Memory</TableHead>
-              <TableHead className="w-32">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((unit) => (
-              <UnitTableRow
-                key={unit.name}
-                unit={unit}
-                heaviest={heaviest}
-                arrived={arrived.has(key(unit))}
-                {...rest}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <ul className="divide-y divide-hairline px-4 xl:hidden">
-        {rows.map((unit) => (
-          <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
-        ))}
-      </ul>
-    </>
+  const initial = useInitialRows(rows)
+  const wide = useBreakpoint("xl")
+  return wide ? (
+    <div className="min-w-0">
+      <Table className="table-fixed" containerClassName="max-h-rail">
+        <TableHeader className={stickyTableHeader}>
+          <TableRow>
+            <TableHead>Service</TableHead>
+            <TableHead className="w-52">State</TableHead>
+            <TableHead className="w-28">Startup</TableHead>
+            <TableHead className="w-32 text-right">CPU</TableHead>
+            <TableHead className="w-36 text-right">Memory</TableHead>
+            <TableHead className="w-32">
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {initial.map((unit, index) => (
+            <UnitTableRow
+              eager={rows.length <= 40 || index < 10}
+              key={unit.name}
+              unit={unit}
+              heaviest={heaviest}
+              arrived={arrived.has(key(unit))}
+              {...rest}
+            />
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  ) : (
+    <ul className="divide-y divide-hairline px-4">
+      {initial.map((unit) => (
+        <UnitNarrowRow key={unit.name} unit={unit} arrived={arrived.has(key(unit))} {...rest} />
+      ))}
+    </ul>
   )
 }
 
@@ -551,7 +555,19 @@ function UnitMark({ unit }: { unit: SystemdUnit }) {
   return <ProductLogo id={unitProduct(unit.name)} size="sm" fallback={Servers} />
 }
 
+function UnitActions({
+  unit,
+  confirm,
+  act,
+  onOpen,
+  wide,
+}: Pick<RowsProps, "act" | "confirm" | "onOpen"> & { unit: SystemdUnit; wide?: boolean }) {
+  const verbs = useUnitVerbs({ unit, confirm, act, onOpenTab: (tab) => onOpen(unit, tab) })
+  return <VerbActions dim={wide} verbs={verbs} className={wide ? undefined : "shrink-0"} />
+}
+
 function UnitTableRow({
+  eager,
   unit,
   heaviest,
   arrived,
@@ -560,10 +576,12 @@ function UnitTableRow({
   confirm,
   act,
   onOpen,
-}: RowsProps & { unit: SystemdUnit; heaviest: number; arrived: boolean }) {
-  const verbs = useUnitVerbs({ unit, confirm, act, onOpenTab: (tab) => onOpen(unit, tab) })
+}: RowsProps & { unit: SystemdUnit; heaviest: number; eager: boolean; arrived: boolean }) {
+  const actions = useRowActions<HTMLTableRowElement>()
+  const full = eager || actions.show
   return (
     <TableRow
+      {...actions.bindings}
       data-workspace-item={unit.name}
       data-workspace-name={unit.name}
       className={cn("group", arrived && "animate-rise")}
@@ -571,7 +589,7 @@ function UnitTableRow({
     >
       <TableCell className="py-2">
         <div className="flex w-full min-w-0 items-center gap-3">
-          <UnitMark unit={unit} />
+          {full ? <UnitMark unit={unit} /> : <span aria-hidden className="size-8 shrink-0" />}
           <div className="min-w-0">
             <RowLink {...ROW_NAME} title={unit.name} onClick={() => onOpen(unit)}>
               {unit.name}
@@ -582,23 +600,33 @@ function UnitTableRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="py-2">
-        <UnitState unit={unit} busy={pending[unit.name]} now={now} />
-      </TableCell>
-      <TableCell className="py-2">
-        <StartupTag unit={unit} />
-      </TableCell>
-      <TableCell className="py-2">
-        <CpuReading unit={unit} />
-      </TableCell>
-      <TableCell className="py-2">
-        <MemoryReading unit={unit} heaviest={heaviest} />
-      </TableCell>
-      <TableCell className="py-2">
-        {/* Always drawn, quiet until the row is hovered: these own their
-            column, and a reserved column left empty reads as a layout bug. */}
-        <VerbActions dim verbs={verbs} />
-      </TableCell>
+      {full ? (
+        <>
+          <TableCell className="py-2">
+            <UnitState unit={unit} busy={pending[unit.name]} now={now} />
+          </TableCell>
+          <TableCell className="py-2">
+            <StartupTag unit={unit} />
+          </TableCell>
+          <TableCell className="py-2">
+            <CpuReading unit={unit} />
+          </TableCell>
+          <TableCell className="py-2">
+            <MemoryReading unit={unit} heaviest={heaviest} />
+          </TableCell>
+          <TableCell className="py-2">
+            <UnitActions unit={unit} act={act} confirm={confirm} onOpen={onOpen} wide />
+          </TableCell>
+        </>
+      ) : (
+        <>
+          <td>{unit.activeState}</td>
+          <td>{unit.unitFileState}</td>
+          <td>{unit.cpuReady && percent(unit.cpuPercent ?? 0)}</td>
+          <td>{unit.memoryBytes ? bytes(unit.memoryBytes) : "—"}</td>
+          <td />
+        </>
+      )}
     </TableRow>
   )
 }
@@ -618,11 +646,12 @@ function UnitNarrowRow({
   act,
   onOpen,
 }: RowsProps & { unit: SystemdUnit; arrived: boolean }) {
-  const verbs = useUnitVerbs({ unit, confirm, act, onOpenTab: (tab) => onOpen(unit, tab) })
+  const actions = useRowActions<HTMLLIElement>()
   const running = unit.cpuReady || (unit.memoryBytes ?? 0) > 0
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link or button a keyboard opens it by
     <li
+      {...actions.bindings}
       data-workspace-item={unit.name}
       data-workspace-name={unit.name}
       className={cn(
@@ -654,7 +683,11 @@ function UnitNarrowRow({
           )}
         </div>
       </div>
-      <VerbActions verbs={verbs} className="shrink-0" />
+      {actions.show ? (
+        <UnitActions unit={unit} act={act} confirm={confirm} onOpen={onOpen} />
+      ) : (
+        <span aria-hidden className="w-25 shrink-0" />
+      )}
     </li>
   )
 }
@@ -765,7 +798,9 @@ function CpuReading({ unit }: { unit: SystemdUnit }) {
   }
   return (
     <div className="flex items-center justify-end gap-2">
-      <MiniBar
+      <Meter
+        size="cell"
+        decorative
         value={Math.min(value, 100)}
         color={
           tone === "danger" ? "var(--destructive)" : tone === "warning" ? "var(--warning)" : HUE.cpu
@@ -797,7 +832,12 @@ function MemoryReading({ unit, heaviest }: { unit: SystemdUnit; heaviest: number
       className="flex items-center justify-end gap-2"
       title="Charged to its cgroup, page cache included"
     >
-      <MiniBar value={heaviest > 0 ? (memory / heaviest) * 100 : 0} color={HUE.mem} />
+      <Meter
+        size="cell"
+        decorative
+        value={heaviest > 0 ? (memory / heaviest) * 100 : 0}
+        color={HUE.mem}
+      />
       <span className="numeric w-16 text-right font-mono">{bytes(memory)}</span>
     </div>
   )

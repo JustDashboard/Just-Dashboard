@@ -4,7 +4,7 @@
 # follows, the digest is what is built on, and scripts/pin-images.py moves it
 # when a release is cut. A tag alone is whatever the registry serves that day,
 # so two installs of one version were not the same bytes.
-FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
+FROM golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -54,7 +54,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=
 # build, pinned and checked against the checksums its release publishes (the
 # same on downloads.rclone.org and on GitHub). Fetched in a stage of its own so
 # unzip does not stay in the image.
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS rclone
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS rclone
 ARG TARGETARCH
 ARG RCLONE_VERSION=v1.75.2
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip \
@@ -69,7 +69,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && unzip -q /tmp/rclone.zip -d /tmp \
     && install -m 0755 "/tmp/rclone-${RCLONE_VERSION}-linux-${TARGETARCH:-amd64}/rclone" /usr/local/bin/rclone
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 # The dashboard drives the host through these tools; a scratch image would
 # leave most of the product non-functional. They are the same binaries an

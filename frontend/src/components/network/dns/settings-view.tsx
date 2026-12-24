@@ -22,7 +22,7 @@ const SECTIONS = ["Upstreams", "DNS over TLS", "DNSSEC", "Cache", "Host records"
 
 /**
  * The resolver's settings, in the shape every settings page in the product
- * has (`components/settings/setting-card.tsx`): one centred column of sections
+ * has (`components/settings/setting-card.tsx`): one column of sections
  * divided by hairlines, each head over its fields carrying what the section
  * currently is, and one Save floating at the foot while an edit is held.
  *
@@ -48,7 +48,7 @@ export function SettingsView({
   const [outcome, setOutcome] = useState<ResolverOutcome>()
   if (!view) {
     return (
-      <div aria-hidden className="mx-auto w-full max-w-3xl min-w-0 pb-20">
+      <div aria-hidden className="settings-column pb-20">
         <FormSections>
           {SECTIONS.map((title) => (
             <FormSection key={title} aside title={title} hint={<Bar className="w-40" />}>
@@ -69,7 +69,7 @@ export function SettingsView({
   return (
     <SaveBarProvider>
       {/* The room at the foot is the save bar's, so it never lies over the last field. */}
-      <div className="mx-auto w-full max-w-3xl min-w-0 space-y-8 pb-20">
+      <div className="settings-column space-y-8 pb-20">
         {outcome && <ResolverOutcomeNote outcome={outcome} />}
         {!can("system.admin") && (
           <FormNote>

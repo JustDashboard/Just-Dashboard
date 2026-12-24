@@ -23,30 +23,22 @@ export function AssistSwitch({
   if (!view) return null
   if (!view.configured || !view.tools) {
     return (
-      <p className="flex shrink-0 items-center gap-2 text-hint text-muted-foreground">
+      <Link
+        href="/assistant"
+        className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-sm py-1 text-hint text-muted-foreground underline-offset-4 focus-ring hover:text-foreground hover:underline"
+      >
         <Sparkles aria-hidden className="size-3.5" />
-        <span>
-          Rather not choose the settings yourself?{" "}
-          <Link href="/assistant" className="underline">
-            Set up the assistant
-          </Link>{" "}
-          and it will do it.
-        </span>
-      </p>
+        Set up the assistant
+      </Link>
     )
   }
   return (
     <label
       data-slot="assist-switch"
-      className="flex shrink-0 cursor-pointer items-center gap-3 rounded-xl border border-rule-brand bg-wash-brand p-3 transition-colors hover:border-brand"
+      className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5 text-body font-medium"
     >
       <AssistantMark product={assistantProduct(view)} size="sm" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-body font-medium">Configure it with the assistant</span>
-        <span className="block text-hint leading-relaxed text-muted-foreground">
-          Choose what to deploy and it picks the settings for you. You just press Deploy.
-        </span>
-      </span>
+      <span className="min-w-0 flex-1">Configure it with the assistant</span>
       <Switch
         aria-label="Configure it with the assistant"
         checked={checked}

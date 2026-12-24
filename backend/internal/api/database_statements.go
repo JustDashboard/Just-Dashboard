@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -505,7 +506,7 @@ func (s *Server) readStatementWindow(ctx context.Context, rec *dbConnRecord, hou
 	identity := databaseMetricIdentity(rec)
 	from := out.facts.From.UnixMilli()
 
-	rows, err := s.Store.DB.QueryContext(ctx, `SELECT at, seconds, total_ms, reset FROM db_statement_intervals
+	rows, err := s.Store.Reader().QueryContext(ctx, `SELECT at, seconds, total_ms, reset FROM db_statement_intervals
 		WHERE connection_id=? AND identity=? AND at>? ORDER BY at`, rec.conn.ID, identity, from)
 	if err != nil {
 		return nil, err
@@ -544,7 +545,7 @@ func (s *Server) readStatementWindow(ctx context.Context, rec *dbConnRecord, hou
 		query += ` AND sh.statement=?`
 		args = append(args, only)
 	}
-	rows, err = s.Store.DB.QueryContext(ctx, query, args...)
+	rows, err = s.Store.Reader().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -659,6 +660,10 @@ func statementHistoryUnsupported(hours int) statementFacts {
 // handleDBStatementHistory lists the statements that cost the most over a
 // recorded window, each with its trend across it.
 func (s *Server) handleDBStatementHistory(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 50, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	httpx.SkipAudit(r)
 	rec, hours, err := s.statementHistoryRequest(r)
 	if err != nil {
@@ -676,7 +681,7 @@ func (s *Server) handleDBStatementHistory(w http.ResponseWriter, r *http.Request
 	if !known {
 		return httpx.BadRequest("sort must be one of %s", strings.Join(statementHistorySorts, ", "))
 	}
-	limit := min(max(atoiDefault(q.Get("limit"), 50), 1), 200)
+	limit := min(max(limitParam, 1), 200)
 	if dbx.Capabilities(rec.conn.Driver, "")["statementHistory"] != true {
 		httpx.JSON(w, http.StatusOK, statementHistoryReport{
 			statementFacts: statementHistoryUnsupported(hours), Sort: by, Buckets: []int64{}, Statements: []statementHistoryEntry{},

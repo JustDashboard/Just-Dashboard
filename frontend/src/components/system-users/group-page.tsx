@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useState } from "react"
@@ -58,7 +59,7 @@ const BACK = { href: "/system-users/groups", label: "Groups" }
  * group is opened to find out (what being in it hands over, and through which
  * rule) was one grey line there. So a group is a destination with a way back,
  * on the shape a service's page has (`procs/service-page.tsx`): its identity
- * line and its views as a strip with the current view in the address.
+ * line and its views as a list with the current view in the address.
  *
  * Membership, name and number are still one write, saved by the one bar at the
  * foot of the page whichever view the edit was made in.
@@ -148,7 +149,9 @@ function GroupMain({
             />
           }
         >
-          <LoadingRows />
+          <PageViewsWaiting>
+            <LoadingRows />
+          </PageViewsWaiting>
         </GroupFrame>
       )
     }
@@ -328,10 +331,10 @@ function GroupViews({
         />
       }
     >
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
-        <ViewTabList label={`Views of ${group.name}`} views={views} value={tab} sticky />
+      <Tabs pageViews value={tab} onValueChange={setTab}>
+        <ViewTabList label={`Views of ${group.name}`} views={views} value={tab} />
 
-        <TabsContent value="overview" className="pt-6">
+        <TabsContent value="overview">
           <GroupOverview
             group={group}
             reach={reach}
@@ -341,9 +344,9 @@ function GroupViews({
           />
         </TabsContent>
 
-        <TabsContent value="members" className="pt-6">
+        <TabsContent value="members">
           {tab === "members" && (
-            <div className="mx-auto w-full max-w-3xl min-w-0 animate-rise pb-20">
+            <div className="settings-column animate-rise pb-20">
               <MembersForm
                 group={group}
                 users={users}
@@ -355,7 +358,7 @@ function GroupViews({
           )}
         </TabsContent>
 
-        <TabsContent value="settings" className="pt-6">
+        <TabsContent value="settings">
           {tab === "settings" && (
             <form
               aria-label="Name and number"
@@ -363,7 +366,7 @@ function GroupViews({
                 event.preventDefault()
                 void saveAll?.()
               }}
-              className="mx-auto w-full max-w-3xl min-w-0 animate-rise pb-20"
+              className="settings-column animate-rise pb-20"
             >
               <FormSections>
                 <SettingSection

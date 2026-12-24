@@ -144,8 +144,9 @@ only renderer/executor/validation authority for their feature.
   registry reference), a reviewed template (shelved client-side by topic, with the server's `category`
   as the fallback shelf for a blueprint the frontend does not name), a stack and a database. The Stacks
   tab (`new-project/source-stack.tsx`, `?source=stack`) reads `GET /deploy/stacks` and offers each
-  stack's presets as one choice, with what a preset runs and how each service is reached, what it asks
-  of the server and what it cannot do said before anything is pressed. A preset is a reviewed Compose
+  stack's presets as one choice. The cards compare service count, memory and disk. The services
+  and limitations stay visible for the selected preset. Expand the details for pinned images or
+  the address count for the HTTPS hostnames. A preset is a reviewed Compose
   template marked with its `stack`, so its options are that template's inputs, asked with the Template
   tab's own fields and rules (`blueprint-field.tsx`, `template-inputs.ts`), and Continue makes the same
   draft the Template tab makes for a multi-service template (`kind: "compose"`, `mode: "blueprint"`).
@@ -160,8 +161,10 @@ only renderer/executor/validation authority for their feature.
   generated `compose_paste` stack with a service per image (named after the container's Compose service
   where it has one, restarting unless stopped). A deployment runs its own copy: a stack that fixes
   `container_name` or host ports collides with the copy already running until that one is stopped.
-  Choosing a source creates a draft, saves the intent and source, and runs detection in one action; when
-  detection finds more than one candidate they are offered ranked, each saying why it ranks where it
+  A standalone database follows Engine → Settings → Create → Ready and opens in Databases.
+  For a deployment, choosing a source creates a draft, saves the intent and source, and runs
+  detection in one action. When detection finds more than one candidate they are offered ranked,
+  each saying why it ranks where it
   does (an example, a docs site, not a service), as a choice that re-runs detection with
   `selectedId`. Each configure screen reads the plan down a rail beside the form
   (`new-project/plan-rail.tsx` over `plan-reading.ts`, the run page's rail before the run): the four
@@ -205,21 +208,19 @@ only renderer/executor/validation authority for their feature.
   at Deploy as `variable_required_*`; and `nameTaken` opens the project screen, so a name a live
   project already holds is corrected before Deploy rather than by it. Nothing open means Review,
   with the plan read back and Deploy under it. **Review saves the configuration and runs preflight on
-  arrival**, not under the button: preflight used to run inside the press, so the screen asking "is
-  this right" had checked nothing by the time it was read, its findings landed under a button the
-  reader had already pressed, and the first press of Deploy was really a check. It opens on what the server said — the findings to fix and the warnings to acknowledge under one
-  line saying what stands between the plan and Deploy — and reads the plan back as what the rail
-  beside it cannot carry, each drawn as a row of what it is — the mounts kept between rebuilds and their backup
-  coverage, the variables generated on this server and their length, the readiness check's target and
-  budget, and what the cutover strategy costs — plus every preflight `pass` as a checked line, where
-  before only `blocked`, `decision` and `warning` were drawn and a plan with nothing wrong with it
-  showed four facts. A stored result is keyed to the plan it was computed for as well as to the
-  draft, so going back to change the port and returning re-checks rather than reading back what this
-  server agreed to about the previous plan. The arrival check runs once per plan: a check that fails
+  arrival.** The status accounts for blockers, outstanding warnings and unavailable checks. **Review
+  warnings** takes focus to the first unchecked warning. Following a remedy leaves acknowledgement
+  to the operator. The release plan shows storage and backup coverage, generated variables, the
+  readiness check and cutover costs. Passed checks appear together after the plan. A stored result
+  is keyed to the plan and the draft. Changing the port and returning to Review triggers a fresh
+  check. The arrival check runs once per plan: a check that fails
   is shown and not retried on its own, and Deploy is the retry. Review and Deploy save edited intent,
   configuration and encrypted environment inputs before preflight. Commit creates the project and its
   initial variable revisions in one transaction, then Deploy enqueues the first run; Save only stops
-  after commit. Required variables are checked against those same values, so an entered connection
+  after commit. Once committed, the draft's editable steps give way to the created project, even
+  on Back within this flow. Save only opens the project. If starting the run fails, the result
+  names the saved project and links to its run history so the operator can check before retrying.
+  Required variables are checked against those same values, so an entered connection
   string cannot be rejected merely because it used to be imported after commit. The saved draft revision is adopted before preflight, so a failed preflight never
   strands the draft, and a `draft_revision_conflict` re-reads the draft once. `?draft=` resumes a
   draft (including one produced by `POST /deploy/{id}/duplicate`); a draft saved without a
@@ -333,8 +334,8 @@ only renderer/executor/validation authority for their feature.
   and a lookup the request ran out of time for is no answer, so absent is not false. It stays with
   administrators because resolving a name the caller chose is traffic the caller directs, which the
   proxy page's own check already keeps at `system.admin`.
-  Address selection excludes private, loopback, link-local and CGNAT (`100.64.0.0/10`) addresses,
-  including Tailscale addresses. Go's `IsGlobalUnicast` and `IsPrivate` alone do not exclude CGNAT.
+  Address selection uses the shared public-address check. It excludes private, loopback, link-local,
+  CGNAT (including Tailscale), documentation and other special-use ranges.
   A host without a public interface address gets no generated fallback; hosts behind provider NAT
   need an operator-supplied domain pointing to the provider's public address.
 - `provision_certificate` for [app domain](../backend/app-domains.md#deployments) names: a name under the
@@ -1880,7 +1881,9 @@ only renderer/executor/validation authority for their feature.
   (`sdk/typescript`), a method or function per operation and a type per schema, held to the
   description by `TestTheCommittedSDKsAreCurrent` (`JD_UPDATE_SDK=1` rewrites them).
 - Additional automation provider hooks verify each provider's exact raw-body signature before parsing and then fence
-  event, repository, ref and delivery identity. The delivery row is reserved before preview or queue side
+  event, repository, ref and delivery identity. Generic and provider hooks verify the request before
+  revealing whether the hook is enabled. An invalid signature leaves an audit entry without reserving
+  a delivery ID or changing the trigger status. The delivery row is reserved before preview or queue side
   effects, while legacy HMAC and scoped generic hooks retain their existing contracts. Environment branch/
   path policy applies to polling and provider/generic hooks; manual and rollback runs are not path-filtered.
   `POST …/watch-paths/simulate` (`system.admin`, session or deploy key; `{changedPaths, include,
@@ -1889,7 +1892,8 @@ only renderer/executor/validation authority for their feature.
   Automation's `TryAChange` (`settings/automation/webhooks.tsx`) asks it.
   `GET …/triggers/{trigger}/deliveries` (`system.admin`, session or deploy key) reads the last 50 `deploy_webhook_deliveries`
   rows for a trigger — delivery id, event, ref, decision, reason, run id, received at — or `?limit=` of
-  them, 1 to 200 (anything else reads 50), and
+  them, 1 to 200 (zero or a larger integer reads 50, a negative, malformed or repeated limit
+  returns 400), and
   `POST …/triggers/{trigger}/rotate-secret` (same tier, audited `deploy.trigger.rotate_secret`) issues a new
   HMAC secret shown once, mirroring the legacy project's own secret rotation. The trigger list carries a
   summary of that log — each trigger's `lastDelivery` and `recent`, its last fourteen decisions oldest
@@ -2196,7 +2200,8 @@ only renderer/executor/validation authority for their feature.
   the source/deploy-link query parameters so a reload returns to Configure. Git branch typing stays local
   until blur or Enter, and reinspection preserves explicit configuration overrides. Session snapshots
   omit raw Compose documents, detection previews and the serialized exact-plan preview.
-  `scripts/e2e-deployments.py` deploys the PostgreSQL blueprint against a real backend and Docker daemon
+  `scripts/e2e-deployments.py` checks that the API offers Redis, PostgreSQL, Prometheus and both
+  Minecraft editions. It deploys the PostgreSQL blueprint against a real backend and Docker daemon
   and checks the digest, rendered plan, container limit and volume, generated-password authentication
   over TCP (including rejection of an incorrect password), and paused backup automation without a policy.
 - A definition's `image.command` (an argument vector, never a shell string, never templated) replaces the
@@ -2895,6 +2900,11 @@ it runs in the host's mount namespace.
 card carries its own traffic and the counts are the chips), then the projects under a search field
 and native state chips, ordered failed, unhealthy, deploying, ready with pending changes, ready,
 stopped and not deployed. Automatic fleet attention rules and their list were removed in 0.7.5.
+Archived projects remain reachable when no active projects remain. The archive can retry a failed
+read while still showing the last result. Escape clears the project search. The empty fleet offers
+direct links to the sources, including Stacks. Credentials lists the saved connections before
+GitHub App setup.
+
 The fleet is cards only: the grid/list switch went in 0.9.1 at the operator's request. A card
 carries the project drawn as itself (`ProjectMark`), its state (Ready is its dot alone; any other
 state says its word) and its address, its source on one line (the forge, repository and branch; the

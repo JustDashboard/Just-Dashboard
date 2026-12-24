@@ -1313,9 +1313,21 @@ test("a row opened in a frame too narrow for three columns takes the rail's plac
   await panel.getByRole("button", { name: "Hide the row" }).click()
   await expect(rail).toBeVisible()
 
-  // 1024: not even the panel alone leaves the rows their floor, so it lies
-  // over the table as it does on a phone, and the rail stays where it was.
+  // The shell moves its sidebar into a drawer at 1024. The editor still
+  // has room for two columns and keeps the row beside the grid.
   await page.setViewportSize({ width: 1024, height: 768 })
+  await cell(page, 1, 1).click()
+  await page.keyboard.press("Space")
+  await expect(panel).toContainText("Row 2")
+  await expect(rail).toHaveCount(0)
+  expect(await widthOf(grid(page))).toBeGreaterThanOrEqual(560)
+  expect(await widthOf(panel)).toBeLessThanOrEqual((await widthOf(frame)) - 560)
+  await panel.getByRole("button", { name: "Hide the row" }).click()
+  await expect(rail).toBeVisible()
+
+  // Below the rows' 560px floor plus the panel's 280px minimum, the
+  // panel lies over the table and the rail stays where it was.
+  await page.setViewportSize({ width: 820, height: 768 })
   await cell(page, 1, 1).click()
   await page.keyboard.press("Space")
   await expect(panel).toContainText("Row 2")

@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/auth"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dockerx"
 )
 
 // A database a backup job dumps every night is backed up, though nothing is
@@ -103,4 +106,96 @@ func TestFleetLastBackupIsTheNewerOfADumpAndABackupJobRun(t *testing.T) {
 			t.Errorf("summary: %s last backed up %v, want %v", name, summary.LastBackup, want[name])
 		}
 	}
+}
+
+func TestReadFleetRowsBoundsProbesWithoutWaitingOnOneSlowServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var finished [9]atomic.Bool
+		release := make(chan struct{})
+		go readFleetRows(len(finished), 4, func(i int) {
+			if i == 0 {
+				<-release
+			} else {
+				time.Sleep(time.Second)
+			}
+			finished[i].Store(true)
+		})
+		synctest.Wait()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		for i := range finished {
+			if finished[i].Load() != (i > 0 && i <= 3) {
+				t.Fatalf("unexpected completion state of probe %d after the first second", i)
+			}
+		}
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		for i := range finished {
+			if finished[i].Load() != (i > 0) {
+				t.Fatalf("unexpected completion state of probe %d with one slow server", i)
+			}
+		}
+		close(release)
+		synctest.Wait()
+		if !finished[0].Load() {
+			t.Fatal("the slow server was skipped")
+		}
+	})
+}
+
+func TestTopologyProbesSerializeTheSameEngineAcrossAddresses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conns := []*dbConnection{
+			{Driver: dbx.DriverRedis, Host: "127.0.0.1", Port: "16379", Database: "0"},
+			{Driver: dbx.DriverRedis, Host: "localhost", Port: "16379", Database: "1"},
+			{Driver: dbx.DriverRedis, Host: "[::1]", Port: "16379"},
+			{Driver: dbx.DriverRedis, Host: "172.20.0.2", Port: "6379"},
+			{Driver: dbx.DriverRedis, Host: "shop-cache", Port: "6379"},
+			{Driver: dbx.DriverRedis, Host: "cache", Port: "6379"},
+			{Driver: dbx.DriverRedis, Host: "db.example", Port: "6379"},
+			{Driver: dbx.DriverRedis, Host: "DB.EXAMPLE.", Port: "6379", Database: "1"},
+			{Driver: dbx.DriverRedis, Host: "db.example", Port: "6380"},
+			{Driver: dbx.DriverPostgres, Host: "db.example", Port: "6379"},
+			{Driver: dbx.DriverSQLite},
+		}
+		server := &dbServer{port: 6379, container: &dockerx.Container{
+			ID: "redis-id", Name: "shop-cache", ComposeSvc: "cache",
+			Ports: []dockerx.Port{{PrivatePort: 6379, PublicPort: 16379, IP: "0.0.0.0"}},
+		}}
+		book := topoAddresses(conns[0], &dbx.ConnInfo{Host: conns[0].Host}, 16379, server,
+			[]string{"172.20.0.2"}, []string{"127.0.0.1", "localhost"})
+		aliases := topologyAliases{}
+		aliases.add(dbx.DriverRedis, server.container.ID, book)
+		began := make(chan int, len(conns))
+		release := make(chan struct{})
+		go aliases.readSessions(conns, func(i int) {
+			began <- i
+			<-release
+		})
+		synctest.Wait()
+		first := map[int]bool{}
+		for len(began) != 0 {
+			first[<-began] = true
+		}
+		close(release)
+		synctest.Wait()
+		if len(first) != 4 || !first[0] || !first[6] || !first[8] || !first[9] {
+			t.Fatalf("concurrent probes = %v, want only the first on each engine", first)
+		}
+		next := 1
+		for len(began) != 0 {
+			i := <-began
+			if i == 7 {
+				first[i] = true
+				continue
+			}
+			if i != next {
+				t.Fatalf("probe %d started while waiting for database %d", i, next)
+			}
+			next++
+		}
+		if next != 6 || !first[7] {
+			t.Fatal("a connection lost its own session check")
+		}
+	})
 }

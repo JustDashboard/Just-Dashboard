@@ -16,7 +16,7 @@ export {
   ProtectedTag,
   environmentHue,
 } from "@/components/database/kit/environment-tag"
-export { SectionError, SectionFrame, WORKBENCH_FRAME } from "@/components/database/kit/section"
+export { SectionError, SectionFrame } from "@/components/database/kit/section"
 export { SqlReview } from "@/components/database/kit/sql-review"
 export { VALUE_KIND_CLASS, ValueText } from "@/components/database/kit/value-text"
 export {

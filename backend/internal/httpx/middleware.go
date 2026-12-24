@@ -126,8 +126,13 @@ func RealIP(trusted []*net.IPNet) func(http.Handler) http.Handler {
 			peer := peerIP(r)
 			resolved := peer
 			if peer != nil && ipInAny(peer, trusted) {
-				if fwd := forwardedFor(r); fwd != nil {
-					resolved = fwd
+				if len(r.Header.Values("X-Forwarded-For")) != 0 || len(r.Header.Values("X-Real-IP")) != 0 || len(r.Header.Values("Forwarded")) != 0 {
+					resolved = forwardedFor(r)
+					if resolved == nil {
+						// ClientIP falls back to RemoteAddr without an override.
+						WriteError(w, r, Err(http.StatusForbidden, "network_denied", "the proxy did not supply a valid client address"))
+						return
+					}
 				}
 			}
 			if resolved != nil {
@@ -171,14 +176,15 @@ func peerIP(r *http.Request) net.IP {
 }
 
 func forwardedFor(r *http.Request) net.IP {
-	xff := r.Header.Get("X-Forwarded-For")
-	if xff == "" {
-		return net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP")))
+	// The last element of the last field line is the proxy's observation.
+	if lines := r.Header.Values("X-Forwarded-For"); len(lines) > 0 {
+		line := lines[len(lines)-1]
+		return net.ParseIP(strings.TrimSpace(line[strings.LastIndexByte(line, ',')+1:]))
 	}
-	parts := strings.Split(xff, ",")
-	// The right-most entry is the one our trusted proxy observed; entries to
-	// the left are attacker-controlled.
-	return net.ParseIP(strings.TrimSpace(parts[len(parts)-1]))
+	if lines := r.Header.Values("X-Real-IP"); len(lines) > 0 {
+		return net.ParseIP(strings.TrimSpace(lines[len(lines)-1]))
+	}
+	return nil
 }
 
 func ipInAny(ip net.IP, nets []*net.IPNet) bool {

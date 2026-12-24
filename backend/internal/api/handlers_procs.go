@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"slices"
@@ -272,6 +273,27 @@ func (s *Server) handleUnitList(w http.ResponseWriter, r *http.Request) error {
 		httpx.JSON(w, http.StatusOK, map[string]any{"available": false, "units": []any{}})
 		return nil
 	}
+	// The Overview counts active and failed services. It has no use for
+	// systemctl show, CPU readings or the manager's detail.
+	if r.URL.Query().Get("view") == "summary" {
+		units, err := s.modules.systemd.List(r.Context())
+		if err != nil {
+			return mapProcsError(err)
+		}
+		type unitState struct {
+			Name        string `json:"name"`
+			ActiveState string `json:"activeState"`
+		}
+		summary := make([]unitState, 0, len(units))
+		state := r.URL.Query().Get("state")
+		for _, u := range units {
+			if state == "" || state == u.ActiveState {
+				summary = append(summary, unitState{Name: u.Name, ActiveState: u.ActiveState})
+			}
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"available": true, "units": summary})
+		return nil
+	}
 	inventory, err := s.modules.systemd.Inventory(r.Context())
 	if err != nil {
 		return mapProcsError(err)
@@ -398,6 +420,10 @@ func (s *Server) handleProcessInventory(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
+	limit, err := httpx.QueryInt(r, "limit", 200, 0, math.MaxInt)
+	if err != nil {
+		return procs.ProcessList{}, err
+	}
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	rows, err := s.modules.table.Snapshot(ctx)
@@ -414,7 +440,6 @@ func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
 		withholdCmdlines(rows)
 	}
 	q := r.URL.Query()
-	limit := atoiDefault(q.Get("limit"), 200)
 	if limit < 50 {
 		limit = 50
 	}
@@ -716,7 +741,7 @@ func (c *containerNames) label(ctx context.Context, docker *dockerx.Client, rows
 	defer c.mu.Unlock()
 	if time.Since(c.read) > containerNamesFresh {
 		listCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		list, err := docker.ListContainers(listCtx, false)
+		list, err := docker.ListRunning(listCtx)
 		cancel()
 		// A Docker that does not answer keeps the names it last gave and is
 		// not asked again until they would have gone stale, so a hung socket

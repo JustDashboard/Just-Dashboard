@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { DOCKER_DISK, DOCKER_INFO } from "./docker-fixture"
 import { user } from "./host-fixture"
 import { admin, mockNetwork, vpn } from "./network-fixture"
 import { risen } from "./risen"
@@ -37,7 +38,7 @@ const dockerUnit = (activeState: string) => ({
 type Shell = {
   session?: unknown
   /** What `/docker/ping` answers, read on every request. */
-  ping?: () => unknown
+  ping?: () => { available: boolean }
   /** What systemd says of docker.service; a status answers that instead. */
   unit?: () => unknown | number
   routes?: Record<string, (route: Route) => unknown>
@@ -57,6 +58,21 @@ async function mockShell(page: Page, shell: Shell = {}) {
     if (path === "/auth/session") return json(route, shell.session ?? user)
     if (path === "/docker/ping") {
       return json(route, shell.ping?.() ?? { available: true, serverVersion: "27.0.0" })
+    }
+    // The overview asks for its inventory alongside the ping. A missing
+    // daemon refuses those reads. After recovery only the lists are arrays.
+    if (path.startsWith("/docker/")) {
+      if (shell.ping && !shell.ping().available) {
+        return json(
+          route,
+          { error: { code: "docker_unavailable", message: refusedConnection } },
+          503,
+        )
+      }
+      if (path === "/docker/disk-usage") return json(route, DOCKER_DISK)
+      if (path === "/docker/info") return json(route, DOCKER_INFO)
+      if (path === "/docker/events")
+        return json(route, { events: [], listening: true, buffered: 0 })
     }
     if (path === "/systemd/docker.service" && request.method() === "GET") {
       const unit = shell.unit?.()
@@ -136,6 +152,7 @@ for (const width of [1280, 390]) {
       .toContain("/systemd/docker.service/start")
     // The daemon answers now, and the page under the block is drawn.
     await expect(page.getByText("Docker is stopped")).toHaveCount(0)
+    await expect(page.getByText("Nothing is running on this server yet")).toBeVisible()
   })
 
   test(`a socket the dashboard may not open is not a stopped daemon at ${width}`, async ({
@@ -222,6 +239,7 @@ for (const width of [1280, 390]) {
       .toEqual({ packages: ["docker.io"] })
     // The daemon answers once the job is through, and the page is drawn.
     await expect(page.getByText("Docker is not installed")).toHaveCount(0)
+    await expect(page.getByText("Nothing is running on this server yet")).toBeVisible()
   })
 }
 
@@ -340,6 +358,7 @@ test("a ping the dashboard could not ask is its own failure, not a reading of Do
   failing = false
   await failure.getByRole("button", { name: "Try again" }).click()
   await expect(failure).toHaveCount(0)
+  await expect(page.getByText("Nothing is running on this server yet")).toBeVisible()
 })
 
 const job = (pkg: string) => ({

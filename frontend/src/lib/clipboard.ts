@@ -54,13 +54,15 @@ export async function copyTextQuietly(text: string): Promise<boolean> {
  * Text that is still being made (a request's answer), promised to the
  * clipboard inside the gesture: a write made after the request came back is
  * one Safari refuses. Throws when the browser refuses, for the caller to say
- * what was not copied.
+ * what was not copied. Pass a function to avoid starting an audited read
+ * when the browser cannot accept a pending write.
  */
-export async function copyPending(text: Promise<string>): Promise<void> {
-  if (!navigator.clipboard?.write) throw new Error("no clipboard")
+export async function copyPending(text: Promise<string> | (() => Promise<string>)): Promise<void> {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error(REFUSED)
+  const pending = typeof text === "function" ? text() : text
   await navigator.clipboard.write([
     new ClipboardItem({
-      "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })),
+      "text/plain": pending.then((value) => new Blob([value], { type: "text/plain" })),
     }),
   ])
 }

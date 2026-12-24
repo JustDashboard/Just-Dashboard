@@ -32,7 +32,7 @@ Use a trusted checkout. This check cannot protect you from a compromised install
 Host verification needs Git with SSH signature support and `ssh-keygen`. On minimal hosts, install
 the OpenSSH client before setup. If it is absent, setup builds locally and terminal updates that
 require a signature stop before changing the checkout.
-If the main branch is ahead of the release, clone with `--branch v0.10.0` in place of `--branch main`
+If the main branch is ahead of the release, clone with `--branch v0.10.2` in place of `--branch main`
 to select that signed version, or substitute a later published release.
 
 If the registry is unavailable or the build inputs have changed, setup compiles the images locally.
@@ -94,7 +94,7 @@ Choose how to connect privately.
   ss and last on the host and tries to install missing tools. Extra tools depend on your profile.
 
 Use `./install.sh --help` to preview the steps, or `sudo NO_COLOR=1 ./install.sh` for plain output.
-Connection and sign-in settings live under **Settings → Configuration**.
+Connection and sign-in settings live under **Dashboard settings → Configuration**.
 
 One of its questions is optional and defaults to **No**: whether to [link this server to your
 just-dashboard.com account](linking-and-usage.md#linking-to-just-dashboardcom). For unattended runs, `--link` and
@@ -127,7 +127,7 @@ writable volumes before starting one.
 
 ### Review one service at a time
 
-Open **Settings → Server migration** whenever you need it. You can also choose **Server migration**
+Open **Dashboard settings → Server migration** whenever you need it. You can also choose **Server migration**
 from **Found on this server** during first sign-in. This guide is available to operators with service
 control, even when the destination is hidden from the sidebar.
 
@@ -147,7 +147,7 @@ control, even when the destination is hidden from the sidebar.
      belong in its Domains settings. With host nginx, a locally signed-in administrator can preview
      a copy of Nginx Proxy Manager’s `database.sqlite` under **Sites → Import**. Check the imported sites
      before any traffic switch. Keep the dashboard private.
-4. Return to **Settings → Server migration** in the same tab and press **Recheck**. Confirm the
+4. Return to **Dashboard settings → Server migration** in the same tab and press **Recheck**. Confirm the
    expected application response, data or TLS policy yourself. **Finish** closes your review.
    Opening a page never proves a migration succeeded. If something fails, restore the last
    working configuration or route and check again before proceeding.
@@ -175,10 +175,15 @@ keeps your workspace choices. **Open** saves those choices and takes you to the 
 even if you left it out of your sidebar. The review never imports a stack, connects a database
 or changes a service. Read-only accounts go straight through the workspace question.
 
-**Settings → Features → My workspace** changes your sidebar, Overview and tabs. On a shorter sidebar
-you can also use **Add features**. **More pages** and **More tabs** reveal secondary views. Search and
-saved links still open permitted pages. **Account → Workspace** has individual switches for the core
-sections too. Your choices follow your account across browsers.
+**Dashboard settings → Features → My workspace** changes your sidebar, Overview and tabs. On a shorter sidebar
+you can also use **Add features**. **More pages** and **More tabs** reveal secondary views.
+On a narrow window, open the sidebar from the top bar. On a page with two or more views,
+choose one from the list beside the content. For example, in **Packages** choose **Updates**
+to see what can be upgraded. In a narrow window, open **View** above the content instead.
+The MongoDB schema and aggregation tools and the Redis console keep **View** in their toolbar.
+On Docker detail pages and GitHub repositories, **Focus** gives the current tool more room.
+**Exit focus** brings the list back when it fits. Search and saved links still open permitted
+pages. **Account → Workspace** has individual switches for the core sections too. Your choices follow your account across browsers.
 
 A locally signed-in administrator can change **Server defaults** for new accounts and control
 background file indexing. Turning indexing off switches searches to a live disk walk. An index

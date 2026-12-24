@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
@@ -173,7 +174,7 @@ func outcomeOf(err error) string {
 }
 
 func (s *Server) handleFirewallStatus(w http.ResponseWriter, r *http.Request) error {
-	st, err := s.modules.netsec.Status(r.Context())
+	st, err := s.modules.netsec.SharedStatus(r.Context())
 	if err != nil {
 		return httpx.Internal(err)
 	}
@@ -185,12 +186,11 @@ func (s *Server) handleFirewallStatus(w http.ResponseWriter, r *http.Request) er
 // ingress fare under the current rules. Separate from the status, which
 // several pages poll, because it asks the kernel and sshd for this request.
 func (s *Server) handleFirewallAccess(w http.ResponseWriter, r *http.Request) error {
-	ctx := s.firewallContext(r)
-	st, err := s.modules.netsec.Status(ctx)
+	st, err := s.modules.netsec.SharedStatus(r.Context())
 	if err != nil {
 		return httpx.Internal(err)
 	}
-	checks := s.modules.netsec.EvaluateAccess(ctx, st)
+	checks := s.modules.netsec.EvaluateAccess(s.firewallContext(r), st)
 	if checks == nil {
 		checks = []netsec.AccessCheck{}
 	}
@@ -199,11 +199,15 @@ func (s *Server) handleFirewallAccess(w http.ResponseWriter, r *http.Request) er
 }
 
 func (s *Server) handleFirewallHistory(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 100, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	rule := r.URL.Query().Get("rule")
 	if rule != "" && !strings.HasPrefix(rule, "fw-") {
 		return httpx.BadRequest("rule is a rule identity such as fw-0123456789ab")
 	}
-	history, err := s.modules.netsec.History(r.Context(), rule, atoiDefault(r.URL.Query().Get("limit"), 100))
+	history, err := s.modules.netsec.History(r.Context(), rule, limitParam)
 	if err != nil {
 		return httpx.Err(http.StatusServiceUnavailable, "history_unavailable", err.Error())
 	}

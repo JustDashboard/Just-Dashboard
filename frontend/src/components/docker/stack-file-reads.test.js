@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { fileRoles } from "./stack-file-roles"
 import {
+  closedRead,
   gitMarks,
   listedWhenThere,
   missingWords,
@@ -75,6 +76,37 @@ describe("readRows", () => {
     expect(readsLine(out[1])).toEqual({ verb: "the stack", services: [] })
     expect(readsLine(out[2])).toEqual({ verb: "variables", services: [] })
   })
+
+  test("a stack rooted at / keeps its files in the directory group", () => {
+    const list = readRows(
+      fileRoles("services:\n  api:\n    build: /srv/app", "/"),
+      "/",
+      "/compose.yaml",
+    )
+    expect(list.find((row) => row.place === "compose").name).toBe("compose.yaml")
+    expect(list.find((row) => row.place === "inside").name).toBe("srv/app")
+  })
+})
+
+test("closed paths distinguish optional files, missing requirements and unanswered checks", () => {
+  const list = rows()
+  const env = list.find((row) => row.name === ".env")
+  expect(closedRead(env, "missing")).toMatchObject({ label: "Missing", tone: "danger" })
+  expect(closedRead(env, "unknown")?.label).toBe("Unknown")
+  expect(closedRead(env, "outside")?.label).toBe("Restricted")
+  expect(closedRead(env, undefined)).toBeUndefined()
+  expect(
+    closedRead(
+      list.find((row) => row.name === "extra.env"),
+      "missing",
+    )?.label,
+  ).toBe("Optional")
+  expect(
+    closedRead(
+      list.find((row) => row.place === "compose"),
+      "outside",
+    ),
+  ).toBeUndefined()
 })
 
 describe("missingWords", () => {

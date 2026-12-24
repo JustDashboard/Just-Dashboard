@@ -310,6 +310,20 @@ test("unfinished drafts sit behind a counted button beside the question and link
   await expect(page.getByRole("heading", { name: "Import Git repository" })).toBeVisible()
 })
 
+test("entering a static output directory keeps the build section open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockNewProject(page)
+  await page.goto("/deploy/new")
+  await page.getByRole("button", { name: "Import operator/wesmokefish" }).click()
+  await gotoStep(page, "project")
+  await page.getByRole("combobox", { name: "Project type" }).click()
+  await page.getByRole("option", { name: "Static website" }).click()
+  const output = page.getByRole("textbox", { name: "Output directory" })
+  await output.pressSequentially("dist")
+  await expect(output).toHaveValue("dist")
+  await expect(output).toBeFocused()
+})
+
 test("an invalid project name is flagged beside the field and clears once fixed", async ({
   page,
 }) => {
@@ -366,6 +380,7 @@ test("editing the name and pasting environment text keeps the text out of the UR
 
 for (const stage of ["runs"]) {
   test(`quick creation recovers an existing project after ${stage} fails`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     const quick = await mockNewProject(page)
     await page.route(`**/api/v1/deploy/77/environments/78/${stage}`, (route) =>
       route.fulfill({
@@ -386,7 +401,13 @@ for (const stage of ["runs"]) {
     await gotoStep(page, "review")
     await page.getByRole("button", { name: "Deploy", exact: true }).click()
     await expect(page.getByRole("heading", { name: "Deployment created" })).toBeVisible()
+    await expect(page.getByText("Setup service unavailable", { exact: true })).toBeInViewport()
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
+    await expect(page.getByRole("link", { name: "Open deployment", exact: true })).toBeInViewport()
+    await page.goBack()
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Deployment created")
     await expect(page.getByText("Setup service unavailable", { exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Change the runtime settings" })).toHaveCount(0)
     expect(quick.commits()).toBe(1)
     await expect(page.getByRole("button", { name: "Deploy", exact: true })).toHaveCount(0)
     await expect(page.getByRole("link", { name: "Open deployment", exact: true })).toHaveAttribute(
@@ -395,6 +416,39 @@ for (const stage of ["runs"]) {
     )
   })
 }
+
+test("Save only opens the saved project without announcing or starting a release", async ({
+  page,
+}) => {
+  const journey = await mockNewProject(page)
+  let runs = 0
+  await page.route("**/api/v1/deploy/77/environments/78/runs", (route) => {
+    if (route.request().method() === "POST") runs++
+    return route.fallback()
+  })
+  let release!: () => void
+  const navigation = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/deploy\/77\?_rsc=/, async (route) => {
+    await navigation
+    await route.fallback()
+  })
+  await page.goto("/deploy/new")
+  await page.getByRole("button", { name: "Import operator/wesmokefish" }).click()
+  await gotoStep(page, "review")
+  await page.getByRole("button", { name: "Save only", exact: true }).click()
+  try {
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Project saved")
+    await expect(page.getByText("Opening project…")).toBeVisible()
+    await expect(page.getByText("Starting the first release…")).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page).toHaveURL(/\/deploy\/77$/)
+  expect(journey.commits()).toBe(1)
+  expect(runs).toBe(0)
+})
 
 test("resuming a duplicated draft shows its copied variable needing a value, and Save works", async ({
   page,
@@ -1343,6 +1397,24 @@ test("the public address can ask visitors for a password before the first deploy
       protection: { username: "client", hash: "fixture-sealed-password" },
     },
   ])
+})
+
+test("on a phone the flow buttons return to the question after revisiting a step", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await mockNewProject(page)
+  await page.goto("/deploy/new")
+  await page.getByRole("button", { name: "Import operator/wesmokefish" }).click()
+  await gotoStep(page, "review")
+  await gotoStep(page, "project")
+  for (const step of ["runtime", "variables", "review"] as const) {
+    await gotoStep(page, step)
+    const question = page.getByRole("heading", { level: 1 })
+    await expect(question).toBeFocused()
+    await expect(question).toBeInViewport({ ratio: 1 })
+  }
 })
 
 test("workspace: deployment Back and Forward restore each step and its in-progress fields", async ({

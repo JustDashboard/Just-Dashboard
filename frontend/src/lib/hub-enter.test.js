@@ -39,6 +39,7 @@ describe("the fragment", () => {
     expect(safeNext("/docker")).toBe("/docker")
     expect(safeNext("//evil.example")).toBe("/dashboard")
     expect(safeNext("https://evil.example")).toBe("/dashboard")
+    expect(safeNext("/\\another.example")).toBe("/dashboard")
     expect(safeNext(undefined)).toBe("/dashboard")
   })
 })

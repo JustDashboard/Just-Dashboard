@@ -1,16 +1,19 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Route, Warning } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
 import type { ContainerDetail, PortRoute, PortSite } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Explain } from "@/components/explain"
 import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
+  ROW_NAME,
   Table,
   TableBody,
   TableCell,
@@ -19,28 +22,20 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Definition } from "@/components/docker/explain"
-import { bindingFamily, publishedPathHref } from "@/components/docker/published-binding"
-import { portRows, reachWords } from "@/components/docker/container"
-
-/**
- * Whether the ports have room for Inside and Firewall as columns of their own,
- * read from the panel's width rather than the window's: beside Networks on a
- * wide screen the panel is narrower than alone on a laptop. Narrower, each is
- * the second line under its neighbour, every row two lines; wider, Reached and
- * Firewall share what is left and cut their words, so no row wraps to a third
- * line and nothing scrolls sideways.
- */
-const OWN_COLUMN = "hidden @4xl/ports:table-cell"
-const SECOND_LINE = "@4xl/ports:hidden"
+import { publishedPathHref } from "@/components/docker/published-binding"
+import { networkHref } from "@/components/docker/networks"
+import { networkRows, portAccess, portRows, type PortRow } from "@/components/docker/container"
 
 /** What a firewall's verdict means for a port Docker published, in words. */
 export function firewallWords(route: PortRoute | undefined): { word: string; tone?: "warning" } {
   if (!route || !route.firewall.known) return { word: "not read" }
   const { firewall } = route
   const backend = firewall.backend ?? "the firewall"
-  if (firewall.enabled === false) return { word: `${backend} is off` }
+  // The API omits a false enabled flag and reports an inactive firewall as allowed.
+  if (firewall.enabled === false || (!firewall.enabled && firewall.verdict === "allowed"))
+    return { word: `${backend} is off` }
   if (firewall.dockerBypass && firewall.verdict === "denied")
-    return { word: `${backend} denies it, and Docker goes around`, tone: "warning" }
+    return { word: `Bypasses ${backend}`, tone: "warning" }
   switch (firewall.verdict) {
     case "allowed":
       return { word: `${backend} allows it` }
@@ -54,16 +49,13 @@ export function firewallWords(route: PortRoute | undefined): { word: string; ton
 }
 
 /**
- * The published ports, each traced from its binding out through the reverse
- * proxy and the firewall: where it is reached from, and why.
- *
- * It was a run of port tags and, under them, a second list of the same ports
- * with the route each takes, each row three lines of prose. One table now,
- * read down its columns, with the reasoning on the row's title rather than
- * printed under every row — and the two sentences that change what an
- * operator does (the firewall does not apply; the proxy can be skipped) kept
- * as notices under it.
+ * A binding is read from host to container. Keep both ends on a phone, on
+ * one line above the route, so a long proxy name still has the whole row.
+ * Beside Networks the firewall may fit only under the access verdict.
  */
+const OWN_MAPPING = "hidden @xl/ports:table-cell"
+const OWN_FIREWALL = "hidden @3xl/ports:table-cell"
+
 export function PortsTable({
   detail,
   routes,
@@ -72,119 +64,112 @@ export function PortsTable({
   routes?: PortRoute[]
 }) {
   const { can } = useAuth()
-  // The path reads the host's iptables and firewall, as the connection
-  // investigator does, so it is an administrator's.
-  const trace = can("system.admin")
   const rows = portRows(detail.exposure ?? [], routes).filter((row) => row.hostPort !== undefined)
   if (rows.length === 0) return null
-  const bypassed = (routes ?? []).some(
-    (route) => route.firewall.dockerBypass && route.firewall.verdict === "denied",
+  // Tracing reads the host's iptables and firewall.
+  const trace = can("system.admin") && rows.some((row) => row.trace)
+  const bypassed = rows.some(
+    ({ route }) => route?.firewall.dockerBypass && route.firewall.verdict === "denied",
   )
-  const skippable = (routes ?? []).some((route) => route.reach === "external" && route.vhost)
-
+  const skippable = rows.some(({ route }) => route?.reach === "external" && route.vhost)
   return (
     <div className="@container/ports flex min-w-0 flex-col gap-3">
       <Panel
-        // Framed: a table: the frame is the edge of its scroll (§2).
+        // Framed: a table in the flow of a reading page (D7).
         framed
       >
-        <PanelHeader
-          title={<Definition name="port">Ports</Definition>}
-          actions={<span className="numeric text-hint text-muted-foreground">{rows.length}</span>}
-        />
-        <Table>
+        <PanelHeader title={<Definition name="port">Ports</Definition>} count={rows.length} />
+        <Table aria-label="Published ports" className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-5">Published</TableHead>
-              <TableHead className={OWN_COLUMN}>Inside</TableHead>
-              <TableHead className={cn(!trace && "pr-5 @4xl/ports:pr-4")}>Reached</TableHead>
-              <TableHead className={cn(OWN_COLUMN, !trace && "pr-5")}>Firewall</TableHead>
-              {trace && (
-                <TableHead className="pr-5">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              )}
+              <TableHead className={cn(OWN_MAPPING, "w-44 pl-5 @4xl/ports:w-52")}>
+                Host binding
+              </TableHead>
+              <TableHead className={cn(OWN_MAPPING, "w-24 px-2 @4xl/ports:w-28")}>
+                Container
+              </TableHead>
+              <TableHead className="px-2 @max-xl/ports:pl-5">
+                <span className="@xl/ports:hidden">Host → container</span>
+                <span className="hidden @xl/ports:inline">Access</span>
+              </TableHead>
+              <TableHead className={cn(OWN_FIREWALL, "w-40 px-2 @4xl/ports:w-1/4")}>
+                Firewall
+              </TableHead>
+              {trace && <TableHead label="Actions" className="w-20 @xl/ports:w-22" />}
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.map((row) => {
-              const reach = reachWords(row)
-              const firewall = firewallWords(row.route)
+              const reach = portAccess(row)
+              const { route } = row
+              const firewall = route?.firewall.known
+                ? firewallWords(route)
+                : { word: "Firewall unknown" }
+              const inside = `${row.containerPort}/${row.protocol}`
+              const firewallTone =
+                firewall.tone === "warning" ? "text-warning" : "text-muted-foreground"
               return (
-                <TableRow key={row.key} title={row.route?.reasoning}>
-                  <TableCell className="py-2.5 pl-5 font-mono whitespace-nowrap">
-                    {row.published}
-                    <span className={cn("block text-hint text-muted-foreground", SECOND_LINE)}>
-                      {row.containerPort}/{row.protocol}
-                    </span>
+                <TableRow key={row.key} title={route?.reasoning}>
+                  <TableCell className={cn(OWN_MAPPING, "py-2.5 pr-2 pl-5")}>
+                    <HostBinding row={row} />
+                  </TableCell>
+                  <TableCell className={cn(OWN_MAPPING, "px-2 py-2.5 font-mono")}>
+                    {inside}
                   </TableCell>
                   <TableCell
                     className={cn(
-                      "numeric py-2.5 font-mono whitespace-nowrap text-muted-foreground",
-                      OWN_COLUMN,
+                      "px-2 py-3 @max-xl/ports:pl-5 pointer-coarse:h-12",
+                      !trace && "pr-5 @3xl/ports:pr-2",
                     )}
                   >
-                    {row.containerPort}/{row.protocol}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "w-full max-w-0 py-2.5 @4xl/ports:w-1/2",
-                      !trace && "pr-5 @4xl/ports:pr-4",
-                    )}
-                  >
-                    {/* One line's height: a tag's line is half a pixel taller than
-                        the status beside it, which made an inferred port's row the
-                        one row taller than the rest. */}
-                    <span className="flex h-[1lh] min-w-0 items-center gap-x-2">
+                    <div className="mb-1.5 flex min-w-0 items-center gap-2 font-mono @xl/ports:hidden">
+                      <HostBinding row={row} />
+                      <span className="shrink-0 text-muted-foreground">→</span>
+                      <span className="shrink-0">{inside}</span>
+                    </div>
+                    <div className="flex h-4 min-w-0 items-center gap-2">
                       <Status tone={reach.tone} label={reach.word} truncate className="min-w-0" />
-                      {row.route?.reach === "proxied" && (row.route.sites?.length ?? 0) > 1 && (
-                        <MoreSites
-                          sites={row.route.sites!}
-                          port={`${row.hostPort}/${row.protocol}`}
-                        />
+                      {route?.reach === "proxied" && route.sites && route.sites.length > 1 && (
+                        <MoreSites sites={route.sites} port={`${row.hostPort}/${row.protocol}`} />
                       )}
-                      {row.route?.inferred && (
-                        <Tag className="hidden @lg/ports:inline-flex">inferred</Tag>
+                      {route?.inferred && (
+                        <Tag className="@xl/ports:@max-2xl/ports:hidden">inferred</Tag>
                       )}
-                    </span>
+                    </div>
                     <span
                       className={cn(
-                        "block truncate text-hint",
-                        SECOND_LINE,
-                        firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
+                        "mt-1 block truncate pl-3 text-hint @3xl/ports:hidden",
+                        firewallTone,
                       )}
                     >
                       {firewall.word}
                     </span>
                   </TableCell>
                   <TableCell
-                    className={cn(
-                      "max-w-0 py-2.5 @4xl/ports:w-1/2",
-                      OWN_COLUMN,
-                      !trace && "pr-5",
-                      firewall.tone === "warning" ? "text-warning" : "text-muted-foreground",
-                    )}
+                    className={cn(OWN_FIREWALL, "px-2 py-2.5", !trace && "pr-5", firewallTone)}
                   >
-                    <span className="block truncate">{firewall.word}</span>
+                    <span className="block truncate" title={firewall.word}>
+                      {firewall.word}
+                    </span>
                   </TableCell>
                   {trace && (
-                    <TableCell className="py-2 pr-5 text-right whitespace-nowrap">
-                      {/* The verdict is the binding, proxy and firewall read together;
-                          the path is every layer between the outside and the container,
-                          with the ones nothing here can see said as unknown. */}
-                      <Button size="xs" variant="outline" asChild>
-                        <Link
-                          href={publishedPathHref(detail.id, {
-                            hostPort: row.hostPort!,
-                            protocol: row.protocol,
-                            family: bindingFamily(row.hostIp, row.ipv6),
-                          })}
-                          aria-label={`Trace the path to port ${row.hostPort}/${row.protocol}`}
+                    <TableCell className="py-2 pr-5 pl-1 text-right">
+                      {row.trace && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="pointer-coarse:min-w-11"
+                          asChild
                         >
-                          <Route className="size-3" />
-                          <span className="sr-only @lg/ports:not-sr-only">Trace</span>
-                        </Link>
-                      </Button>
+                          <Link
+                            href={publishedPathHref(detail.id, row.trace)}
+                            aria-label={`Trace the path to port ${row.hostPort}/${row.protocol}${row.trace.family === "inet6" ? " (IPv6)" : ""}`}
+                          >
+                            <Route aria-hidden className="size-3 @max-xl/ports:hidden" />
+                            Trace
+                          </Link>
+                        </Button>
+                      )}
                     </TableCell>
                   )}
                 </TableRow>
@@ -193,28 +178,52 @@ export function PortsTable({
           </TableBody>
         </Table>
       </Panel>
-      {/* The two facts that change what an operator does, one line each,
-          with the reasoning on hover: a paragraph under the table was read
-          once and skipped every visit after. */}
       {bypassed && (
-        <p
-          className="flex items-start gap-2 text-hint text-warning"
-          title="Docker publishes a port with NAT rules that run before the firewall's own filter chain, so a rule denying the port has no effect on it."
-        >
+        <p className="flex items-start gap-2 text-hint text-warning">
           <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          The firewall cannot close a published port. Bind it to 127.0.0.1 instead.
+          Docker can bypass a firewall deny rule. Bind to loopback to restrict direct access.
         </p>
       )}
       {skippable && (
-        <p
-          className="flex items-start gap-2 text-hint text-muted-foreground"
-          title="A port published on every interface and proxied can be reached directly, skipping what the proxy site enforces in front of it."
-        >
+        <p className="flex items-start gap-2 text-hint text-warning">
           <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          Reachable around the proxy. Bind it to 127.0.0.1 to leave the proxy the only way in.
+          Direct connections may bypass the proxy. Bind to loopback to prevent this.
         </p>
       )}
     </div>
+  )
+}
+
+/** Clip a long address before the port, with the full binding and its reasoning a tap away. */
+function HostBinding({ row }: { row: PortRow }) {
+  const port = `:${row.hostPort}`
+  const address = row.published.slice(0, -port.length)
+  const value = (
+    <>
+      <span className="truncate">{address}</span>
+      <span className="shrink-0">{port}</span>
+    </>
+  )
+  const style = "flex min-w-0 shrink font-mono font-medium"
+  if (!row.route?.reasoning && !row.ipv6 && row.published.length <= 16)
+    return <span className={style}>{value}</span>
+  return (
+    <Explain
+      face="term"
+      className={cn(style, "max-w-full decoration-muted-foreground")}
+      contentClassName="wrap-anywhere"
+      label={`Published on ${row.published}`}
+      entry={{
+        title: (
+          <span className="font-mono wrap-anywhere">
+            {row.published} → {row.containerPort}/{row.protocol}
+          </span>
+        ),
+        body: row.route?.reasoning ?? portAccess(row).word,
+      }}
+    >
+      {value}
+    </Explain>
   )
 }
 
@@ -229,8 +238,8 @@ export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) 
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${sites.length} proxy sites forward to port ${port}`}
-          className="numeric shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+          aria-label={`+${sites.length - 1} more. ${sites.length} proxy sites forward to port ${port}`}
+          className="numeric hit-area min-w-6 shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-w-11"
         >
           +{sites.length - 1}
         </button>
@@ -259,71 +268,130 @@ export function MoreSites({ sites, port }: { sites: PortSite[]; port: string }) 
 }
 
 /**
- * The networks it is joined to, with the address and the names other
- * containers reach it by there. The container's own short id is always an
- * alias and says nothing, so it is left out.
+ * Show Docker's gateway even on the default bridge with no aliases. When the
+ * panel is narrow, keep it with the address rather than losing it altogether.
  */
 export function NetworksTable({
   detail,
 }: {
   detail: Pick<ContainerDetail, "id" | "networkDetails">
 }) {
-  if (detail.networkDetails.length === 0) return null
-  const short = detail.id.slice(0, 12)
+  const router = useRouter()
+  const rows = networkRows(detail)
+  if (!rows.length) return null
+  const gateway = rows.some((row) => row.gateway)
+  const aliases = rows.some((row) => row.aliases.length)
   return (
     <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
+      // Framed: a table in the flow of a reading page (D7).
       framed
-      // Its width, not the window's, says whether the gateway has room:
-      // beside Ports on a wide screen it is narrower than on a tablet.
       className="@container/networks"
     >
-      <PanelHeader
-        title={<Definition name="network">Networks</Definition>}
-        actions={
-          <span className="numeric text-hint text-muted-foreground">
-            {detail.networkDetails.length}
-          </span>
-        }
-      />
-      <Table>
+      <PanelHeader title={<Definition name="network">Networks</Definition>} count={rows.length} />
+      <Table aria-label="Networks" className="table-fixed">
         <TableHeader>
           <TableRow>
-            <TableHead className="pl-5">Network</TableHead>
-            <TableHead>Address</TableHead>
-            <TableHead className="hidden @xl/networks:table-cell">Gateway</TableHead>
-            <TableHead className="pr-5">Reached as</TableHead>
+            <TableHead className="w-2/5 pl-5 @xl/networks:w-1/3">Network</TableHead>
+            <TableHead className={cn("px-2", aliases && "w-2/5 @xl/networks:w-1/4")}>
+              Address
+            </TableHead>
+            {gateway && (
+              <TableHead className="hidden px-2 @xl/networks:table-cell @xl/networks:w-1/4">
+                Gateway
+              </TableHead>
+            )}
+            {aliases && <TableHead className="pr-5 pl-2">Aliases</TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {detail.networkDetails.map((network) => {
-            const aliases = network.aliases.filter((name) => name !== short)
-            return (
-              <TableRow key={network.networkId || network.name}>
-                {/* The name is held to a width and the aliases take what is
-                    left, each cut and whole in its title, so the addresses sit
-                    by the name and a long one never scrolls the table. */}
-                <TableCell className="max-w-40 py-2.5 pl-5 font-medium @xl/networks:max-w-60">
-                  <span className="block truncate" title={network.name}>
-                    {network.name}
+          {rows.map((row) => (
+            <TableRow
+              key={row.networkId || row.name}
+              onActivate={() => router.push(networkHref(row.name))}
+            >
+              <TableCell className="py-3 pr-2 pl-5 pointer-coarse:h-11">
+                <Link
+                  {...ROW_NAME}
+                  className="hit-area block rounded-sm font-medium focus-ring hover:underline"
+                  href={networkHref(row.name)}
+                  title={row.name}
+                >
+                  <span className="block truncate">{row.name}</span>
+                </Link>
+              </TableCell>
+              <TableCell className="px-2 py-3">
+                <NetworkValues values={row.addresses} label={`Addresses on ${row.name}`} />
+                {gateway && (
+                  <span className="mt-1 block truncate text-hint text-muted-foreground @xl/networks:hidden">
+                    {row.gateway ? (
+                      <>
+                        via <span className="font-mono">{row.gateway}</span>
+                      </>
+                    ) : (
+                      "No gateway"
+                    )}
+                  </span>
+                )}
+              </TableCell>
+              {gateway && (
+                <TableCell className="hidden px-2 py-3 font-mono text-muted-foreground @xl/networks:table-cell">
+                  <span className="block truncate" title={row.gateway}>
+                    {row.gateway || "—"}
                   </span>
                 </TableCell>
-                <TableCell className="numeric py-2.5 font-mono">
-                  {network.ipAddress || <span className="text-muted-foreground">none</span>}
+              )}
+              {aliases && (
+                <TableCell className="py-3 pr-5 pl-2 text-muted-foreground">
+                  <NetworkValues values={row.aliases} label={`Aliases on ${row.name}`} alias />
                 </TableCell>
-                <TableCell className="numeric hidden py-2.5 font-mono text-muted-foreground @xl/networks:table-cell">
-                  {network.gateway || "—"}
-                </TableCell>
-                <TableCell className="w-full max-w-0 py-2.5 pr-5 font-mono text-muted-foreground">
-                  <span className="block truncate" title={aliases.join(", ") || undefined}>
-                    {aliases.length > 0 ? aliases.join(", ") : "—"}
-                  </span>
-                </TableCell>
-              </TableRow>
-            )
-          })}
+              )}
+            </TableRow>
+          ))}
         </TableBody>
       </Table>
     </Panel>
+  )
+}
+
+/** Long literals and second addresses must also be available without hover. */
+function NetworkValues({
+  values,
+  label,
+  alias,
+}: {
+  values: string[]
+  label: string
+  alias?: boolean
+}) {
+  if (!values.length) return <span className="text-muted-foreground">—</span>
+  // A phone has space for an IPv4 address, but only a short alias.
+  if (values.length === 1 && values[0].length <= (alias ? 6 : 15))
+    return (
+      <span className="block truncate font-mono" title={values[0]}>
+        {values[0]}
+      </span>
+    )
+  return (
+    <Explain
+      face="term"
+      className="flex max-w-full min-w-0 items-center gap-1.5 pointer-coarse:min-w-11"
+      contentClassName="wrap-anywhere"
+      label={label}
+      entry={{
+        title: label,
+        body: (
+          <ul className="space-y-1 font-mono">
+            {values.map((value) => (
+              <li className="wrap-anywhere" key={value}>
+                {value}
+              </li>
+            ))}
+          </ul>
+        ),
+      }}
+    >
+      <span className="truncate font-mono">{values[0]}</span>
+      {values.length > 1 && <span className="shrink-0 text-hint">+{values.length - 1}</span>}
+    </Explain>
   )
 }

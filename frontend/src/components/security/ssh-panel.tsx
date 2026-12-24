@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { CheckCircle, CrossCircle, Key, Route, TerminalWindow } from "@/components/icons"
@@ -9,7 +10,6 @@ import { lensFor, type LensReading } from "@/lib/log/lenses"
 import { notify } from "@/lib/toast"
 import { useSessionState } from "@/lib/view-state"
 import type { Job, LoginSession, NetworkConfirmationView, SSHDConfig } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useDetailTab } from "@/components/detail-page"
@@ -30,17 +30,14 @@ import { SSH_LOG_KEY, SSHLog } from "@/components/security/ssh-log"
 import { ApplyReview } from "@/components/security/ssh-review"
 import { SSHAbsent, SSHInvalid } from "@/components/security/ssh-states"
 import {
-  COLUMN,
-  GUTTER,
   ReadingView,
-  VIEW_SCROLL,
   ViewHead,
   ViewInstead,
-  ViewStrip,
-  ViewStripWaiting,
+  ViewBody,
   WorkbenchView,
 } from "@/components/security/view-frame"
 import { EmptyState, ErrorState } from "@/components/state"
+import { ViewTabList } from "@/components/tabs"
 import { Tabs } from "@/components/ui/tabs"
 import type { VerbSpec } from "@/components/verbs"
 
@@ -81,7 +78,7 @@ const ATTACKS = [
  * (`ssh-overview.tsx`); Settings is the staged form with its review
  * (`ssh-settings.tsx`, `ssh-review.tsx`); Log is the auth log as a workbench
  * (`ssh-log.tsx`). The draft lives here, above the views, so it survives a
- * switch to the Overview and back, and the strip marks Settings while it
+ * switch to the Overview and back, and the list marks Settings while it
  * holds unsaved changes. `?setting=<key>` opens Settings on that directive.
  */
 export function SSHPanel() {
@@ -124,15 +121,13 @@ export function SSHPanel() {
   }
   const waiting = (
     <Frame header={header} line={<SSHIdentityWaiting />}>
-      <div className="flex min-h-0 flex-1 flex-col" data-slot="ssh-waiting">
-        {/* The strip's own box, so nothing moves when the views land. */}
-        <ViewStripWaiting />
-        <div className={VIEW_SCROLL}>
-          <div className={cn(COLUMN, GUTTER, "pt-6 md:pt-8")}>
+      <ViewBody>
+        <PageViewsWaiting className="min-h-0 flex-1">
+          <div data-slot="ssh-waiting">
             <LoadingRows rows={8} hold />
           </div>
-        </div>
-      </div>
+        </PageViewsWaiting>
+      </ViewBody>
     </Frame>
   )
   if (loading && !data) return waiting
@@ -473,41 +468,43 @@ function SSHBody({
           </>
         }
       >
-        <Tabs value={view} onValueChange={choose} className="flex min-h-0 flex-1 flex-col gap-0">
-          <ViewStrip label="Views of sshd" views={views} value={view} />
+        <ViewBody>
+          <Tabs pageViews value={view} onValueChange={choose} className="min-h-0 flex-1">
+            <ViewTabList label="Views of sshd" views={views} value={view} />
 
-          <ReadingView value="overview" open={view === "overview"}>
-            <SSHOverview
-              config={config}
-              staged={staged}
-              readings={readings}
-              logUnread={logUnread}
-              pressed={pressed}
-              sessions={sessions}
-              sessionsRead={sessionsRead}
-              onSetting={openSetting}
-              onPress={press}
-            />
-          </ReadingView>
+            <ReadingView value="overview" open={view === "overview"}>
+              <SSHOverview
+                config={config}
+                staged={staged}
+                readings={readings}
+                logUnread={logUnread}
+                pressed={pressed}
+                sessions={sessions}
+                sessionsRead={sessionsRead}
+                onSetting={openSetting}
+                onPress={press}
+              />
+            </ReadingView>
 
-          <ReadingView value="settings" open={view === "settings"}>
-            <SSHSettings
-              config={config}
-              pending={pending}
-              onStage={stage}
-              onDiscard={() => setPending({})}
-              saving={busy}
-              onSave={review}
-              focus={focus}
-            />
-          </ReadingView>
+            <ReadingView value="settings" open={view === "settings"}>
+              <SSHSettings
+                config={config}
+                pending={pending}
+                onStage={stage}
+                onDiscard={() => setPending({})}
+                saving={busy}
+                onSave={review}
+                focus={focus}
+              />
+            </ReadingView>
 
-          <WorkbenchView value="log">
-            {view === "log" && (
-              <SSHLog log={authLog} ask={ask} lineVerbs={lineVerbs} readings={readings} />
-            )}
-          </WorkbenchView>
-        </Tabs>
+            <WorkbenchView value="log">
+              {view === "log" && (
+                <SSHLog log={authLog} ask={ask} lineVerbs={lineVerbs} readings={readings} />
+              )}
+            </WorkbenchView>
+          </Tabs>
+        </ViewBody>
       </Frame>
 
       {reviewing && (

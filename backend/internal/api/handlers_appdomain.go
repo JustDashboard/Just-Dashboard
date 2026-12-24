@@ -27,8 +27,8 @@ import (
 func (s *Server) mountAppDomainRoutes(r chi.Router) {
 	r.Route("/domain", func(r chi.Router) {
 		r.Method(http.MethodGet, "/", s.handle(s.handleAppDomainStatus))
-		r.Method(http.MethodPost, "/certificate", s.handle(s.handleAppDomainCertificate))
-		r.Method(http.MethodPut, "/settings", s.handle(s.handleAppDomainSettings))
+		r.With(httpx.RequireSession, httpx.RefuseHubSession).Method(http.MethodPost, "/certificate", s.handle(s.handleAppDomainCertificate))
+		r.With(httpx.RequireSession, httpx.RefuseHubSession).Method(http.MethodPut, "/settings", s.handle(s.handleAppDomainSettings))
 		r.Group(func(r chi.Router) {
 			r.Use(httpx.RequireSession)
 			r.With(httpx.RefuseHubSession).Method(http.MethodPut, "/", s.handle(s.handleAppDomainClaim))
@@ -320,7 +320,7 @@ func directLoopback(r *http.Request) bool {
 		return false
 	}
 	for _, header := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
-		if r.Header.Get(header) != "" {
+		if len(r.Header.Values(header)) != 0 {
 			return false
 		}
 	}

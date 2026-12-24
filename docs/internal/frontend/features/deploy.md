@@ -6,7 +6,18 @@ files that own it and the specs that check it.
 ## `/deploy`
 
 Routes: `/deploy`, `/deploy/notifications`, `/deploy/credentials`, `/deploy/variables`,
-`/deploy/drains`, `/deploy/templates`, `/deploy/new`, `/deploy/[id]` and project subpages
+`/deploy/secret-stores`, `/deploy/drains`, `/deploy/templates`, `/deploy/new`, `/deploy/[id]` and
+project subpages
+
+**New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
+On phones, *Use URL* jumps to the clone form and *Change template* returns to
+the catalogue. A Docker selection stays available while filtering.
+The [Stacks tab](../../deployments/smart-stacks.md#the-stacks-tab-and-the-stack-page)
+compares presets before the settings and keeps the generated addresses together under the domain.
+The standalone Database tab shows its own progress. Project, Runtime and Variables lead to Review,
+which separates fixes, warnings, the release plan and passed checks. *Review warnings* focuses the
+first outstanding acknowledgement. After commit the flow shows the saved project and a route to
+its history if starting the first release fails (`new-project.tsx`, `new-project/configure.tsx`).
 
 **Release comparisons.** A release's menu on Deployments or on a run opens
 `/deploy/[id]/deployments/compare?environment=<id>&from=<id>&to=<id>`. Both releases are fixed
@@ -108,10 +119,10 @@ one marked. A card's own verbs are *Deploy* (into the picker with it chosen, not
 template that cannot be deployed), *Export as JSON* and *Remove template* (whose confirmation says
 those deployments keep running from their own copy); the head counts them (*3 templates · 1 in
 use*) and carries *Add from Compose file*, and *Import a template file* in the ⋯ beside it; Add
-from Compose file is a sheet whose *Check*
-shows what the template will ask before it is added (`template-preview.tsx`) and says the
-catalogue's refusal under the form; empty, it offers the three ways as cards, each with a product's
-mark. Settings → General carries *Save as template…* on a deployment that runs published
+from Compose file opens a sheet with *Public service and health path* folded until needed.
+*Check* brings the preview (`template-preview.tsx`) or the catalogue's refusal into view.
+Long image names wrap inside the sheet. The empty page offers three ways to start, each with
+a product's mark. Settings → General carries *Save as template…* on a deployment that runs published
 images (`settings/save-as-template.tsx`): a dialog that reads the live release's plan as it opens
 and says what the template will run, ask when it is chosen and ask on the Variables screen, or why
 it cannot be one. The words are in `templates.ts` (unit-tested). The new-project build step and
@@ -140,6 +151,11 @@ the records to create by hand, leading to Certificates where a saved token is th
 `?record=` address on Domains redirects there; `settings/dns-record-page.tsx`, its words and address
 in the unit-tested `dns-record-model.ts`;
 [DNS records](../../deployments/dns-records.md)).
+
+In Domains, an administrator can open the redirect editor from *Redirect to another domain*
+in the row's menu or from the row's redirect button. Both put the keyboard on *Sends visitors
+to* as the editor opens, independent of the menu's exit animation. Escape returns focus to
+the redirect button (`settings/domains.tsx`, `tests/browser/deploy-domains-row.spec.ts`).
 
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
 two places, administrators only. On `/deploy/new` the public address step offers the names as an
@@ -210,9 +226,10 @@ running step's newest lines and a short step's whole output, and leaves a long p
 console (`run-steps.tsx`). `/deploy/notifications`
 (`components/deploy/notifications-page.tsx`) manages Discord, Slack, Microsoft Teams, Mattermost,
 Telegram, ntfy, Gotify, Pushover, e-mail and signed webhook channels with event selection, pause/resume, test delivery and delivery history.
-It opens on the channels as cards, each drawn as the service it posts to with how its last message
-went and a strip of its last fourteen, beside the messages, newest first; with none, an
-administrator is offered a card per kind. A channel's history sheet is titled `{name} · history`.
+It opens on channel rows with delivery status and recent results beside the messages, newest
+first. The phone menu includes *Send test*. An empty list offers an administrator a choice of
+services. Saved Slack and Discord webhook URLs stay masked and editing a paused channel keeps
+it paused. A channel's history sheet is titled `{name} · history`.
 It shows each attempt. Recent messages and daily counts group retries by run and event or by
 `alertDeliveryId` for queued alerts. Each explicit test stands alone (`components/alerts/delivery.ts`).
 `/deploy/variables` (`components/deploy/shared-variables-page.tsx` over the list in
@@ -224,8 +241,10 @@ it when, how many variables read it and, under it, those readers by project and 
 to that project's Variables page), with *Saved · not live yet* on the row and *(not live yet)* on a reader
 whose live release started before the value changed. Copy reference, Reveal value (the audited reveal),
 Edit and Remove are its verbs; the editor sheet takes a name (shown as the reference it will be read as),
-the Secret/Config type and the value, which an edit may leave empty to keep the sealed one. An
-environment variable's editor, with *Reference* on, offers the project's and then the server's shared
+the Secret/Config type and the value, which an edit may leave empty to keep the sealed one.
+Entering an existing name identifies the action as a replacement before saving. The reference
+and readers remain available at phone width. An environment variable's editor, with *Reference*
+on, offers the project's and then the server's shared
 variables by name beside the linked databases (`SharedReferencePicker`), and choosing a secret one makes
 the variable secret too; a variable reading one draws `server.NAME` or `project.NAME` as a link to where it
 is defined. Checked by `deploy-shared-variables.spec.ts`; the Automatic
@@ -234,9 +253,11 @@ deployment section on General carries the GitHub commit-status switch. `/deploy/
 line in `log-drain-state.ts`) reads as Notifications does: one line per drain, drawn as the service it
 sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines): the host and
 what it carries, a dot and a word (*Shipping*, *Failing 3m*, *Paused*, *Nothing sent*) and one figure
-(what waits, what was dropped, else what was shipped), the count on the head (*2 drains · 1 failing*),
+(what waits, what was dropped, else what was shipped), the drain and queue counts in the header,
 and under the list the projects no running drain copies (*Not copied: …*).
-The totals and the destination's reply open from the state word. A drain marked *Managed by Hub*
+The totals and the destination's reply open from the state word. On a phone, *Send test* is
+in the row menu. The editor can return to the saved headers after starting a replacement.
+A drain marked *Managed by Hub*
 shows only the HTTP status on a refusal. An administrator can test, pause, resume or remove it.
 Only the linked hub can replace it, so the row has no editor. A first read that fails is one
 settled failure: the list's `ErrorState` (*Could not read the log drains*, with Try again even for a
@@ -253,8 +274,11 @@ environment, the region, the tenant), a dot and a word for the newest test or ru
 variable that reads it by project, each project a link to its Variables; the head counts them (*3 stores · 1 refused*), and
 under the list are the projects whose next run cannot read a key. The side panel takes the store, the name (shown as the reference it is read as, fixed once
 saved), the address, the kind's settings, an optional CA, the sealed credentials and whether previews may read
-it; an edit adds Test with an optional path and key, which shows the version found and never the value. An
-environment variable's editor, with *Reference* on, offers the connected stores with path, key and an
+it. Choosing the current provider again preserves the fields. Edits can keep the saved
+credentials or replace them. *Test saved connection* uses the saved settings, with an optional
+path and key, and shows the version found without the value. On a phone, Test is also in the
+row menu. An environment variable's editor, with *Reference* on, offers the connected stores
+with path, key and an
 optional version (`StoreReferencePicker`, `components/deploy/secret-store-picker.tsx`), which makes the
 variable secret; a variable reading one draws the store's mark and name, linked here, and where in it the
 key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's

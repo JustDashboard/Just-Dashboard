@@ -713,10 +713,11 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   matches, which is what a container started over an older data volume produces. A compose-owned
   container is refused (`compose_managed`); a volume another container uses is kept by Docker and
   reported as a warning, never forced.
-- **The section opens on every database at once.** `GET /databases/fleet` dials every saved
-  connection concurrently (six at a time, twelve seconds each) and hands back the row's facts with
-  what the server answered: reachable, version, flavour, latency, the database's size where the
-  engine reports one, its tables/collections/keys, sessions less this dashboard's own (on PostgreSQL
+- **The section opens on every database at once.** The unfiltered page can link to the saved
+  connections while the fleet loads. Health, counts and server actions wait for the fleet.
+  `GET /databases/fleet` and the server map each use up to six workers per request, with twelve
+  seconds per connection. The fleet reports reachability, version, flavour, latency, database size
+  where the engine reports one, tables/collections/keys, sessions less this dashboard's own (on PostgreSQL
   every session that connected under `dbx.ApplicationName`, on other engines the asking pool), where it
   runs (`docker`, `host`, `remote`, `file` — read through the same placement the connection's own
   summary uses, so the two agree), its `state`, its exposure, how many deployment environments are
@@ -736,19 +737,25 @@ tag floats only within that line's patch releases; Timescale is pinned to one re
   password — read from the inventory's kept reading by the sync's rules (`undetectedServers`),
   without dialling or writing anything: a stopped server, one the operator set aside and one
   recognised only by its port are left out, as the sync leaves them alone. That reading is the last
-  one taken, however old (`keptInventory`): the fleet never reads the machine itself, because the
-  Databases page draws nothing until the fleet answers, and reading it again — every container, every
-  process's sockets, the systemd units, and the first walk for files — took the fleet from a fifth of a
-  second to between one and three. A reading that is missing or older than `dbInventoryFresh` is taken
-  again in the background for the next caller; before the first one exists both lists are empty, and
-  the inventory route the page reads beside the fleet is the fuller account of the same servers.
+  one taken, however old (`keptInventory`). Repeating discovery on the fleet's request — every
+  container, every process's sockets, the systemd units, and the first walk for files — took the
+  fleet from a fifth of a second to between one and three. A missing reading or one older than
+  `dbInventoryFresh` triggers a background refresh for the next caller. Both lists are empty until
+  the first reading arrives. The inventory route the page reads beside the fleet gives the fuller
+  account of the same servers.
 - **What feeds on what.** `GET /databases/topology` (and `/{id}/consumers` for one connection) joins
   four sources into nodes and edges: `deploy_database_bindings` with the
   project and environment names, running containers whose environment names the server (one
   concurrent inspect pass, eight at a time), compose-stack siblings and shared user networks (drawn
   dashed, as a link that could carry), and the engine's own session list with client addresses mapped
   back to containers by IP, to this host for loopback and bridge-gateway addresses, or to another
-  machine. A container that is a deployment's release (`io.just-dashboard.managed` and
+  machine. `existingConnections` reads the saved rows in one query. The graph includes bindings and
+  container observations before it asks the engines for sessions. Up to four engines answer
+  concurrently, with an eight-second deadline per probe. Connections sharing a driver, host and
+  port run serially so Redis does not report a sibling probe as another client. Loopback names
+  and known Docker aliases (container IP, name, Compose service and published port) count as
+  the same endpoint. Each probe reopens its own credentials at dial time and skips a changed
+  address. A container that is a deployment's release (`io.just-dashboard.managed` and
   `io.just-dashboard.environment-id` on a live environment) is drawn as that deployment — the
   project, and the environment where it is not production — whether the environment or a session
   revealed it, never as `jd-e<id>-r<n>` — and carries the project's id (`projectId`), which is
@@ -1528,6 +1535,9 @@ are decided here, not by the page.
   clamped to it, and `retentionHours` in the answer says how much that is), returns the newest raw totals in each of at most about
   720 time buckets and carries missed intervals as gaps, measured in five-minute steps past the
   seven-day mark so thinning is not drawn as an outage.
+  Metric and statement history scans use the store's separate reader pool. The metric query groups
+  timestamps by bucket, carries any gap in that bucket, then loads only the winning snapshots. An
+  empty history starts thinning at the cutoff so there are no old days to scan.
   It reads only the dashboard store, so history survives restarts and remains readable during an
   engine outage. Home offers 1h, 6h, 24h and 7d ranges, and 14d, 30d and 90d when the retention reaches them, and derives rates from stored totals; negative
   counter deltas and recording gaps longer than 90 seconds are never drawn as continuous rates.
@@ -2208,6 +2218,9 @@ the detail of each classifier is below, with the surface it guards.
     set unless it is absent, null, `false` or a numeric zero (`mongoFlagSet`): servers differ in what
     they read as true, and 7.0 takes a Decimal128 for `showCredentials` and a string for `repair`. A
     command that sets a field twice is refused, since which one a server reads depends on the server.
+    Nested JavaScript operators ($where, $function and $accumulator) are refused in filters,
+    pipelines and commands. Server parameters, startup options, logs, current operations and session
+    listings require system.admin, including aggregation previews and execution plans.
     A command not in the table is destructive; `shutdown`, the `replSet*`
     reconfiguration commands, `eval`/`mapReduce`, `applyOps`, sessions and transactions, and
     `usersInfo` with `showCredentials` are never run. The audit entry is the command's name and the

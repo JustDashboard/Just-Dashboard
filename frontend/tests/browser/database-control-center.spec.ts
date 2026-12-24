@@ -87,7 +87,7 @@ test.describe("the control center", () => {
     for (const [shelf, names] of [
       ["Containers", ["blog", "cache", "shop"]],
       ["Files", ["notes"]],
-      ["Elsewhere", ["app"]],
+      ["Remote", ["app"]],
     ] as const) {
       const list = page.getByRole("list", { name: shelf })
       for (const name of names) {
@@ -99,7 +99,7 @@ test.describe("the control center", () => {
     // own rules, below the one that fills its row.
     const top = async (shelf: string) =>
       (await page.getByRole("list", { name: shelf }).boundingBox())?.y ?? -1
-    expect(await top("Files")).toBe(await top("Elsewhere"))
+    expect(await top("Files")).toBe(await top("Remote"))
     expect(await top("Containers")).toBeLessThan(await top("Files"))
 
     // MariaDB behind the mysql driver is drawn and named as itself.
@@ -114,8 +114,8 @@ test.describe("the control center", () => {
       /23\.4\s*MB\s*13\s*tables\s*4\s*sessions/,
     )
     await expect(page.locator("[data-card=database] .eyebrow")).toHaveCount(0)
-    // The dump age is said. The live clock can add seconds while the preceding readings settle.
-    await expect(card(page, "shop")).toContainText(/backed up 3h(?: \d+[ms])* ago/)
+    // The dump age is said alongside its schedule state.
+    await expect(card(page, "shop")).toContainText(/last dump 3h(?: \d+[ms])* ago · no schedule/)
     await expect(card(page, "cache")).toContainText("never backed up")
     // Where it runs, where that says more than its name; a container named as the
     // connection is not its name again.
@@ -171,13 +171,11 @@ test.describe("the control center", () => {
   test("engines and words narrow it too, and nothing left offers the way back", async ({
     page,
   }) => {
-    await mockFleet(page)
+    const server = await mockFleet(page)
     await page.goto("/databases")
 
-    await page.getByRole("button", { name: /^MariaDB/ }).click()
-    expect(where(page)).toBe("/databases?engine=mariadb")
-    await expect(page.locator("[data-card=database]")).toHaveCount(1)
-    await page.getByRole("button", { name: /^All engines/ }).click()
+    // With 5 databases across 5 distinct engines, redundant engine chips stay hidden.
+    await expect(page.getByRole("group", { name: "Narrow the databases" })).toHaveCount(0)
 
     const box = page.getByLabel("Filter databases")
     await box.fill("cache")
@@ -206,9 +204,25 @@ test.describe("the control center", () => {
       .click()
     await expect(page.locator("[data-card=database]")).toHaveCount(5)
     expect(where(page)).toBe("/databases")
+
+    // With 6+ databases, engine chips appear and narrow the list through the address.
+    server.answer("GET /databases/fleet", () => ({
+      body: {
+        connections: manyDatabases(6),
+        unreachable: [],
+        needsCredentials: [],
+        checkedAt: new Date().toISOString(),
+      },
+    }))
+    await page.goto("/databases")
+    await page.getByRole("button", { name: /^MariaDB/ }).click()
+    expect(where(page)).toBe("/databases?engine=mariadb")
+    await expect(page.locator("[data-card=database]")).toHaveCount(1)
+    await page.getByRole("button", { name: /^All engines/ }).click()
+    await expect(page.locator("[data-card=database]")).toHaveCount(6)
   })
 
-  test("the shelves are the reader's own arrangement, kept and not in the address, and the cards are the only way it is drawn", async ({
+  test("the shelves and sort are the reader's own arrangement, kept and not in the address, and the cards are the only way it is drawn", async ({
     page,
   }) => {
     await mockFleet(page, {
@@ -216,12 +230,24 @@ test.describe("the control center", () => {
     })
     await page.goto("/databases")
 
-    await page.getByRole("radio", { name: "Engine" }).click()
+    await page.getByRole("combobox", { name: "Group databases" }).click()
+    await page.getByRole("option", { name: "Engine" }).click()
     await expect(page.getByRole("list", { name: "MariaDB" })).toBeVisible()
-    await page.getByRole("radio", { name: "Environment" }).click()
+    await page.getByRole("combobox", { name: "Group databases" }).click()
+    await page.getByRole("option", { name: "Environment" }).click()
     await expect(page.getByRole("list", { name: "production" })).toBeVisible()
     await expect(page.getByRole("list", { name: "No environment" })).toBeVisible()
     expect(where(page)).toBe("/databases")
+
+    // Sort by size orders largest first inside the list.
+    await page.getByRole("combobox", { name: "Group databases" }).click()
+    await page.getByRole("option", { name: "None" }).click()
+    await page.getByRole("combobox", { name: "Sort databases" }).click()
+    await page.getByRole("option", { name: "Largest" }).click()
+    const names = await page
+      .locator("[data-card=database] a[aria-label^='Open ']")
+      .allTextContents()
+    expect(names[0]).toBe("shop")
 
     // The table is gone, and so is the switch that drew it.
     await expect(page.getByRole("group", { name: "Draw as" })).toHaveCount(0)
@@ -229,8 +255,9 @@ test.describe("the control center", () => {
     await expect(page.getByRole("table")).toHaveCount(0)
 
     await page.reload()
-    await expect(page.getByRole("list", { name: "production" })).toBeVisible()
-    await page.getByRole("radio", { name: "Where it runs" }).click()
+    await expect(page.getByRole("list", { name: "All databases" })).toBeVisible()
+    await page.getByRole("combobox", { name: "Group databases" }).click()
+    await page.getByRole("option", { name: "Where it runs" }).click()
   })
 
   test("a card draws no line of its last hour, and the identity line says the totals once", async ({
@@ -275,7 +302,7 @@ test.describe("the control center", () => {
     await page.goto("/databases")
 
     // The server that does not answer is the verdict, and the first card on its shelf.
-    await expect(identity(page)).toContainText("1 of 5 not answering")
+    await expect(identity(page)).toContainText("1 of 5 offline")
     await expect(
       page.getByRole("list", { name: "Containers" }).locator("[data-card=database]").first(),
     ).toContainText("cache")
@@ -437,7 +464,7 @@ test.describe("the control center", () => {
     // A dump over a week old weighs the same on the card as none at all.
     const hue = (el: Element) => getComputedStyle(el).color
     const stale = await card(page, "app")
-      .getByText(/^backed up/)
+      .getByText(/^(?:backed up|last dump)/)
       .evaluate(hue)
     const never = await card(page, "cache").getByText("never backed up").evaluate(hue)
     expect(stale).toBe(never)
@@ -480,6 +507,10 @@ test.describe("the control center", () => {
 
     await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
     await expect(page.getByRole("menuitem")).toHaveText([
+      "Data",
+      "Query",
+      "Copy connection URL",
+      "Connect…",
       "Stop",
       "Restart",
       "Back up now",
@@ -497,7 +528,65 @@ test.describe("the control center", () => {
 
     // A server somewhere else has no power here, and a file none at all.
     await card(page, "app").getByRole("button", { name: "Actions for app" }).click()
-    await expect(page.getByRole("menuitem")).toHaveText(["Back up now", "Settings", "Forget"])
+    await expect(page.getByRole("menuitem")).toHaveText([
+      "Documents",
+      "Aggregations",
+      "Copy connection URL",
+      "Connect…",
+      "Back up now",
+      "Settings",
+      "Forget",
+    ])
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    await expect(page.getByRole("dialog", { name: "Connect to app" })).toBeVisible()
+    await page.keyboard.press("Escape")
+  })
+
+  test("the card copies the same MySQL URL as Connect and reads it only on request", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"])
+    const server = await mockFleet(page)
+    const call = "GET /databases/2/url"
+    const expected = "mysql://app:p%40ss%3Aw@127.0.0.1:3306/blog_main"
+    server.answer(call, ({ url }) => {
+      expect(url.searchParams.get("target")).toBe("host")
+      return { body: { url: "app:p@ss:w@tcp(127.0.0.1:3306)/blog_main" } }
+    })
+    await page.goto("/databases")
+    const actions = card(page, "blog").getByRole("button", { name: "Actions for blog" })
+    await actions.click()
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Connect to blog" })
+    const text = dialog.locator("[data-slot=connection-string]")
+    await expect(text).toContainText("••••••")
+    expect(server.asked).not.toContain(call)
+    await dialog.getByRole("button", { name: "Show the password" }).click()
+    await expect(text).toHaveText(expected)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await actions.click()
+    await page.getByRole("menuitem", { name: "Copy connection URL" }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected)
+    expect(server.asked.filter((request) => request === call)).toHaveLength(2)
+  })
+
+  test("copying a URL without clipboard access leaves the stored password alone", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", { value: undefined }),
+    )
+    const server = await mockFleet(page)
+    await page.goto("/databases")
+    await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
+    await page.getByRole("menuitem", { name: "Copy connection URL" }).click()
+    await expect(page.getByText("Could not copy connection URL for shop")).toBeVisible()
+    await expect(
+      page.getByText(/The browser would not give the page clipboard access/),
+    ).toBeVisible()
+    expect(server.asked).not.toContain("GET /databases/1/url")
   })
 
   test("forgetting a connection a deployment is linked to says what to undo first", async ({
@@ -604,8 +693,41 @@ test.describe("the control center", () => {
     )
     await expect(card(page, "notes")).toContainText(/4\s*tables/)
     await card(page, "shop").getByRole("button", { name: "Actions for shop" }).click()
-    await expect(page.getByRole("menuitem")).toHaveText(["Settings"])
+    await expect(page.getByRole("menuitem")).toHaveText(["Data", "Query", "Connect…", "Settings"])
+    await page.getByRole("menuitem", { name: "Connect…" }).click()
+    const dialog = page.getByRole("dialog", { name: "Connect to shop" })
+    await expect(dialog.locator("[data-slot=connection-string]")).toContainText("••••••")
+    await expect(dialog.getByRole("button", { name: /Show the password|Copy/ })).toHaveCount(0)
+    expect(server.asked).not.toContain("GET /databases/1/url")
     expect(server.asked).not.toContain("GET /databases/inventory")
+  })
+
+  test("a saved link keeps keyboard focus when the fleet groups its cards", async ({ page }) => {
+    const first = hold()
+    const server = await mockFleet(page)
+    server.answer("GET /databases/fleet", async () => {
+      await first.until
+    })
+    await page.goto("/databases")
+    const link = page.getByRole("status", { name: "Loading databases" }).getByRole("link", {
+      name: "Open shop",
+    })
+    await link.focus()
+    first.release()
+    await expect(card(page, "shop").getByRole("link", { name: "Open shop" })).toBeFocused()
+  })
+
+  test("a phone can retry the first health check beside its saved connections", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const server = await mockFleet(page)
+    server.answer("GET /databases/fleet", async () =>
+      refusal(500, "internal", "health check failed"),
+    )
+    await page.goto("/databases")
+    await expect(page.getByRole("link", { name: "Open shop", exact: true })).toBeInViewport()
+    await expect(page.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 1 })
   })
 
   test("it waits in the shape it will have, says a failure with a way to ask again, and a failed poll takes nothing away", async ({
@@ -623,7 +745,14 @@ test.describe("the control center", () => {
       if (answer === "failing") return refusal(500, "internal", "the fleet could not be read")
     })
     await page.goto("/databases")
-    await expect(page.getByRole("status", { name: "Loading databases" })).toBeVisible()
+    const loading = page.getByRole("status", { name: "Loading databases" })
+    await expect(loading).toBeVisible()
+    await expect(loading.getByRole("link", { name: "Open shop" })).toHaveAttribute(
+      "href",
+      "/databases/1",
+    )
+    await expect(loading).toContainText("Checking…")
+    await expect(loading.getByRole("button", { name: "Actions for shop" })).toHaveCount(0)
     await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
     // The line it opens on is drawn before the fleet has answered, with its command
     // and its menu, where it will be once it has.
@@ -632,11 +761,18 @@ test.describe("the control center", () => {
     await risen(page)
     const waiting = (await identity(page).boundingBox())!
 
+    const shop = page.getByRole("link", { name: "Open shop", exact: true })
+    await shop.focus()
     answer = "failing"
     first.release()
     await expect(
       page.getByRole("alert").filter({ hasText: "the fleet could not be read" }),
     ).toBeVisible()
+    await expect(shop).toBeFocused()
+    await expect(shop).toHaveAttribute("href", "/databases/1")
+    await expect(shop).toContainText("Health unavailable")
+    await expect(page.getByRole("button", { name: "Actions for shop" })).toHaveCount(0)
+    await expect(loading).toHaveCount(0)
     // The page keeps its commands and says when it will ask by itself.
     await expect(page.getByRole("main").getByRole("link", { name: "Add a database" })).toBeVisible()
     await expect(page.getByText("It is asked again by itself every 30 seconds.")).toBeVisible()
@@ -676,7 +812,7 @@ test.describe("the control center", () => {
     const server = await mockFleet(page)
     await page.goto("/databases")
     await expect(card(page, "shop")).toBeVisible()
-    await page.getByRole("link", { name: "Map", exact: true }).click()
+    await page.getByRole("link", { name: "Database map", exact: true }).click()
     await expect(page.locator(".react-flow__node").first()).toBeVisible()
 
     const held = hold()
@@ -689,30 +825,36 @@ test.describe("the control center", () => {
     held.release()
   })
 
-  test("an empty server says so, offers the way to add one, and lists what was found under it", async ({
+  test("an empty server leads with what was found on this server, and falls back to No databases yet when nothing was found", async ({
     page,
   }) => {
     await mockFleet(page, { empty: true })
     await page.goto("/databases")
 
-    await expect(page.getByText("No databases yet")).toBeVisible()
+    // Discovery found 7 servers and 2 files: lead with connecting the ready ones.
+    await expect(page.getByText("9 databases found on this server")).toBeVisible()
+    await expect(
+      page.locator("[data-slot=empty-state]").getByRole("button", { name: "Connect 2 ready" }),
+    ).toBeVisible()
     await expect(
       page.locator("[data-slot=empty-state]").getByRole("link", { name: "Add a database" }),
     ).toHaveAttribute("href", "/databases/new")
-    // The server keeps its line with nothing connected, and the page its one command.
     await expect(identity(page)).toContainText("No database is connected yet")
     await expect(page.getByRole("main").getByRole("link", { name: "Add a database" })).toHaveCount(
       1,
     )
     await more(page).click()
-    await expect(page.getByRole("menuitem")).toHaveText([
-      "Metrics export",
-      "MCP server",
-      "Scan this server again",
-    ])
+    await expect(page.getByRole("menuitem")).toHaveText(["Metrics export", "MCP server"])
     await page.keyboard.press("Escape")
     await expect(page.getByRole("heading", { name: "Found on this server" })).toBeVisible()
     await expect(foundRow(page, "orders-db")).toBeVisible()
+
+    // When discovery found nothing either, show the standard empty state.
+    const emptyInv = dockerInventory()
+    emptyInv.instances = []
+    await mockFleet(page, { empty: true, inventory: emptyInv })
+    await page.goto("/databases")
+    await expect(page.getByText("No databases yet")).toBeVisible()
   })
 })
 
@@ -761,6 +903,8 @@ test.describe("found on this server", () => {
     }))
     await page.goto("/databases")
 
+    // With a populated fleet above, Found on this server folds past 3 rows; expand to see the rest.
+    await page.getByRole("button", { name: /Show \d+ more/ }).click()
     // Said as the reason it does not start, with the fix as its one press.
     await expect(foundRow(page, "orders-mongo")).toContainText(problem.message)
     await page.getByRole("button", { name: "Apply the kernel mitigation to orders-mongo" }).click()
@@ -787,6 +931,9 @@ test.describe("found on this server", () => {
     await expect(found.getByText("shop-db")).toHaveCount(0)
     await expect(found.getByRole("button", { name: "Connect orders-db" })).toBeVisible()
     await expect(found.getByRole("button", { name: "Connect postgresql@17-main" })).toBeVisible()
+    // With databases already connected, the server shelf folds to 3 rows until expanded.
+    await expect(found.getByRole("button", { name: "Show 4 more" })).toBeVisible()
+    await found.getByRole("button", { name: "Show 4 more" }).click()
     await expect(found.getByRole("button", { name: "Start old-mysql" })).toBeVisible()
     await expect(foundRow(page, "old-mysql")).toContainText(
       "The container is exited — start it to connect.",
@@ -1045,6 +1192,7 @@ test.describe("found on this server", () => {
     const server = await mockFleet(page)
     await page.goto("/databases")
 
+    await page.getByRole("button", { name: "Show 4 more" }).click()
     await page.getByRole("button", { name: "Start old-mysql" }).click()
     await expect
       .poll(() => server.sent.map((one) => one.call))
@@ -1082,8 +1230,7 @@ test.describe("found on this server", () => {
         ignored: false,
       })
 
-    await more(page).click()
-    await page.getByRole("menuitem", { name: "Scan this server again" }).click()
+    await page.getByRole("button", { name: "Scan again" }).click()
     await expect
       .poll(() => server.sent.map((one) => one.call))
       .toContain("POST /databases/inventory/scan")

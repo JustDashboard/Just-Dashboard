@@ -9,7 +9,7 @@ optional, and none sends anything until an administrator says so.
 
 Optional, and off until you do it. A linked server shows up on your [just-dashboard.com](https://just-dashboard.com)
 account with its health, version and the way to reach it, so you can find your dashboards in one
-place. Link it from **Settings → Connect**, from the question in `install.sh`, or over SSH
+place. Link it from **Dashboard settings → Connect**, from the question in `install.sh`, or over SSH
 with `sudo ./scripts/manage.sh link`; all three run the same code. The server asks the site for a short
 code, you enter it on the site while signed in, and the server learns it was approved. Nothing secret is
 typed or printed: the code only points at the request, and completing the link needs the key this
@@ -42,7 +42,7 @@ address like `shop.acme.just-dashboard.com`, with HTTPS, and no DNS record or ce
 one. The simplest way to get one is when you link: the approval page on just-dashboard.com offers an
 **Address for this server's apps**, prefilled with a free handle from your account's name (clear it to skip),
 and the server claims it by itself once the link is approved. A linked server's page on the site offers the
-same later, or claim a handle under **Settings → just-dashboard.com link**. The site publishes `acme.just-dashboard.com`
+same later, or claim a handle under **Dashboard settings → Connect**. The site publishes `acme.just-dashboard.com`
 and `*.acme.just-dashboard.com` at this server's public IPv4 address, and the server issues one wildcard
 certificate for both through the site. **Claiming publishes this server's IP address in public DNS.**
 
@@ -72,7 +72,7 @@ server can be linked to both, and the two never share a key, a counter, a settin
 the hub the same way: outbound only, except the hub sign-in ticket described below, signed, at a scope you
 choose on this server.
 
-In the hub, press **Connect** on a server it found; the server's **Settings → Hub** opens in a new tab (after you
+In the hub, press **Connect** on a server it found; the server's **Dashboard settings → Hub** opens in a new tab (after you
 sign in there, if that browser is signed out) with the hub's address filled in, says that it came from a link, and shows whose machine that address is ("hub.example.ts.net,
 a machine of you@github") and exactly what the hub will see and be able to do at each scope. Check that the
 address and the machine are the hub you meant: anyone on the tailnet can send you such a link, which is also why
@@ -114,7 +114,7 @@ range. If tailscaled can be asked, the dashboard also checks that the address be
 name, shows that machine and its owner before you connect, and remembers it: from then on it sends nothing to
 another machine that takes the hub's name (a hub machine deleted and its name reused), and the connection goes
 idle until you disconnect and connect again. If the server later moves to another tailnet, the connection
-likewise stays stored but goes idle; disconnect and connect to a hub on the new tailnet. **Settings → Hub** then
+likewise stays stored but goes idle; disconnect and connect to a hub on the new tailnet. **Dashboard settings → Hub** then
 reads *Idle* and says why at the top of the page ("The hub's machine changed: …"); it offers no **Sync now**,
 and **Disconnect** clears the link here without telling the hub, which this server no longer contacts. While the
 link is idle the dashboard offers no link to the hub's address anywhere (not **Open Just Hub**, not a notice's
@@ -126,9 +126,11 @@ default is `maintain`: a hub is yours and on your own network, and keeping serve
 Change it any time in Settings. The hub also sees a few things just-dashboard.com never does, so it can say what
 each server needs. At every scope it sees how many package updates are waiting (and how many are security
 updates), whether the host wants a reboot, and how many sign-ins to this dashboard succeeded and failed in the
-last day, with the time of the latest failure: counts only, never who or from where. From `operate` up it also
-sees each certificate's name, days left and issuer, and for each deployment the critical and high findings of
-its latest image scan that you can fix. Every command from the hub, run or refused, is written to the audit log as
+last day, with the time of the latest failure. These counts carry no names or addresses. Separately,
+at every scope, the heartbeat includes the grants of accounts that [opt in to Hub sign-in](#signing-in-from-just-hub).
+From `operate` up the hub also sees each certificate's name, days left and issuer, and the fixable critical
+and high findings from each deployment's latest image scan. Every command from the hub, run or refused,
+is written to the audit log as
 `hub:<hub name>` (actions `hub.command.*`), and its destructive actions draw on their own budget. The hub never
 opens a connection to the dashboard, with one exception before you connect: it may ask
 `GET /api/v1/hub/hello` to find dashboards on the tailnet, which is behind your network allowlist and answers
@@ -147,17 +149,22 @@ Once connected, the dashboard knows it is one of several:
 
 All of it comes from this server's own copy of the hub's last reply, so the browser never contacts the hub,
 and when the hub is down every dashboard feature keeps working and the list says *Hub unreachable*.
-On a connected server, **Settings → Hub** shows the current scope. Administrators also see how
-many permissions are enabled. **Activity** shows reports, commands and notices where available.
-Use **My sign-in** for your own account. Administrators can change the scope and individual
-grants under **Permissions**, and inspect the last report, update policy and keys under
-**Shared data**. **Sync now** and **Disconnect** stay at the top.
+If the browser cannot refresh Dashboard’s copy, the server list says *Not updating* and shows
+unknown server states. On **Dashboard settings → Hub**, the last reading stays visible.
+Use **Try again** to refresh the page and the server list.
+
+Every account on a linked server can open **Dashboard settings → Hub** or search for **Hub**
+with **Ctrl K**. **Activity** shows notices and, for administrators, reports and commands.
+Use **My sign-in** to review your own grant or choose **Stop letting Just Hub sign me in**.
+Administrators can change the scope and individual permissions under **Permissions**, and inspect
+the last report, update policy and keys under **Shared data**. Only administrators see **Sync now**
+and **Disconnect**.
 
 **What the hub may do here.** Newer hubs can ask for more than a scope allows: installing system updates,
 rebooting, adding and removing SSH keys of this server's users, keeping backups on another of your servers,
 testing that backups restore, checking public sites, collecting deployment logs, or copying, moving and deploying apps.
 Each is a switch under **What the hub may
-do here** on **Settings → Hub → Permissions**, off until you turn it on, and only an administrator signed in to this dashboard
+do here** on **Dashboard settings → Hub → Permissions**, off until you turn it on, and only an administrator signed in to this dashboard
 can turn it on: not an API key, not a session the hub signed you into, not the assistant. Under each switch is
 what someone who took over the hub could do with it on; *Add and remove SSH keys of this server's users*
 amounts to giving the hub a shell, and says so. With it on, the hub can put one of your public keys on `root` or
@@ -184,7 +191,7 @@ without secrets, since the audit log records command arguments under `hub.comman
 A blocked address gives the hub no verdict about the site.
 
 **Sending deployment logs.** With a link at `operate` or higher, turn on *Send this server's deployment
-logs to the hub* in **Settings → Hub → Permissions**. In the hub's Logs setup for this server, choose **Set it up for me**
+logs to the hub* in **Dashboard settings → Hub → Permissions**. In the hub's Logs setup for this server, choose **Set it up for me**
 when offered. This creates the *Just Hub* drain for every project, including future ones. The hub receives
 application output and HTTP request records, which can include secrets an app prints. If a manual drain
 already uses that name, rename it before setup and check whether it is already sending the same logs.
@@ -201,9 +208,9 @@ You can still send a test record while paused. Before rolling back to a version 
 use **Disconnect drain** in Hub and remove any remaining managed row. Older versions cannot send
 through it, but it can resume on a later upgrade.
 
-With *Install system updates on this server* on, the hub's upgrade is the **Packages** page's own Upgrade: the
-page shows it running and in its history as started by `hub:<hub name>`, and it carries on if the dashboard
-restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
+With *Install system updates on this server* on, the hub starts the same upgrade as the **Packages** page.
+Open **Package actions → Operations** to follow the job or review its result. The starter is
+`hub:<hub name>`, and the upgrade carries on if the dashboard restarts. With *Reboot this server* on, the hub may restart the machine, usually only when an upgrade left a
 reboot waiting; the dashboard asks the server's systemd to reboot a few seconds after telling the hub, and says
 so in the hub once it is back. It does not reboot while packages are being upgraded, installed or removed, and turning the switch off
 in those few seconds stops the reboot. Until the reboot has happened (or failed), the Packages page does not
@@ -294,7 +301,7 @@ Disconnect from Settings, with `sudo ./scripts/manage.sh hub disconnect`, or by 
 Disconnecting clears the link here and tells the hub; if the hub cannot be reached the link is cleared anyway,
 Settings says the hub was not told, and the hub lists the server until you remove it there. The server keeps its
 key, so connecting again shows the same fingerprint. A server removed in the hub forgets its link at its next exchange with the hub, and
-**Settings → Hub** says *Removed in Just Hub* once (as does `hub status`), with the form to connect again.
+**Dashboard settings → Hub** says *Removed in Just Hub* once (as does `hub status`), with the form to connect again.
 `JD_HUB_LINK=false` switches the feature off entirely: no discovery answer, no page controls, no command, and a
 connection that exists goes quiet.
 
@@ -309,7 +316,7 @@ Approval covers the script and the execution settings. It cannot freeze the cont
    with a lowercase letter and uses up to 64 lowercase letters, digits, dots, underscores or dashes.
    Use Unix line endings. Root must own the file and directories and only root may write them.
    Links, empty scripts and files over 64 KiB are refused. Keep at most 32 scripts in the directory.
-2. Sign in directly as the original Dashboard administrator. In **Settings → Hub → Permissions**, check the Hub
+2. Sign in directly as the original Dashboard administrator. In **Dashboard settings → Hub → Permissions**, check the Hub
    address, select **Maintain** and turn on **Run scripts approved on this server**.
 3. Open the file under **Local scripts**. Review the source, execution account, limits and full SHA-256
    digest. Choose **Save**, reopen it, then **Approve**. Repeat on each server. Hub receives only
@@ -333,7 +340,7 @@ Removing the original account leaves no other account able to approve scripts.
 
 Off by default. With `JD_HUB_SIGNIN=true` in this server's `.env`, and sign-in turned on in the hub, opening
 this server from the hub can land you here already signed in. Each account decides for itself: in
-**Settings → Hub → My sign-in**, **Let Just Hub sign me in** asks for your password (and your authenticator code, if you
+**Dashboard settings → Hub → My sign-in**, **Let Just Hub sign me in** asks for your password (and your authenticator code, if you
 have one) and the hub user who may sign you in. The hub asks for that hub user's own authenticator code first,
 and the link it opens works once, for about a minute, from the device that asked.
 
@@ -351,13 +358,14 @@ disconnected, when the connection goes quiet (another machine took the hub's nam
 passes), and when `JD_HUB_SIGNIN` is found off at a start. While the connection is quiet nobody can be signed
 in from the hub, after a restart too, until it is disconnected and connected again. Ending it does not undo
 what was done in it.
-The only account detail the hub is told is your username and the hub user you chose.
+For each opt-in grant, the heartbeat sends your Dashboard user ID, username and the Hub user you chose.
+Your password and authenticator code stay on this server.
 
 ## The usage count
 
 An administrator is asked once, on the Overview, whether this server may be counted in the public install
 numbers at [just-dashboard.com/stats](https://just-dashboard.com/stats). **Nothing is sent until somebody says
-yes.** You can change the answer at any time under **Settings → Configuration**, which also prints the report
+yes.** You can change the answer at any time under **Dashboard settings → Configuration**, which also prints the report
 exactly as it is sent.
 
 A server that says yes sends one request a day, and this is all of it:

@@ -23,8 +23,8 @@ worktrees usually live (`.worktrees/<task>`, `.claude/worktrees/<task>`), so eve
 contributes the linked worktrees its repository records, read from `.git/worktrees/*/gitdir` without a
 git process: those whose checkout still exists and resolves inside the roots are added, compared by
 resolved path so a symlinked root does not list one twice, and a worktree whose directory is gone (what
-`git worktree prune` would clear) is left out. Summaries are read four at a time, so a server with
-thirty checkouts answers the list inside its poll interval.
+`git worktree prune` would clear) is left out. `CheckoutPaths` stops there. The Git list adds status
+and languages for up to four checkouts at once. Cancellation stops the walk and further summaries.
 
 A summary says whether the checkout is a linked worktree (`worktree`) and, when it is, the main
 checkout it belongs to (`main`), from the files git keeps: a `.git` file whose git directory holds a
@@ -84,7 +84,8 @@ path is judged by segment, so `v1..v2.diff` is an ordinary file, and rejects abs
 option-shaped values behind an explicit `--`. A stash is addressed by integer index and the `stash@{N}`
 form is built server-side, because the braces are exactly what the ref validator refuses. Remote URLs
 accept `https://`, `http://`, `ssh://`, `git://` and the scp-like `user@host:path` and nothing that could be
-a local path or an option; a clone's directory name is one path segment that is neither hidden nor
+a local path or an option. A clone also restricts Git's transport list to these protocols.
+A clone's directory name is one path segment that is neither hidden nor
 option-shaped. Pull is fast-forward-only and preserves a configured upstream, including one that is
 gone or has not been fetched. Without a merge ref, it checks the remotes for the current branch's exact
 name and establishes tracking with `pull --ff-only --set-upstream`. A configured branch remote takes
@@ -201,6 +202,12 @@ was requested. For a protected update Hub must see a successful outcome on the m
 job in a later heartbeat. A competing request does not inherit this linkage. Only the Hub connector
 reports receipts, at operate or maintain scope. The account link and the regular backup API omit them.
 This identifies the run. A restore test remains necessary to check recoverability.
+
+The list's history strips share one `GET /backups/runs/recent` under the same read permission as
+the job list. `Store.RecentRuns` looks up at most 14 runs per current job in one statement on the
+reader pool, newest first by start time and then ID. The response groups run IDs, times, states
+and byte counts by job ID. A job without history has no entry. Logs, manifests, paths and restore
+evidence stay on the existing detail routes.
 
 The job frontend selects runs through `?run=` and remembers archive selection per run. Shift ranges
 and keyboard selection operate on the rendered entries; review and restore still use the route
@@ -319,7 +326,9 @@ that jobs saved before they existed are covered too: every Files Trash (`.jd-tra
 filesystem), and in the data directory the name index, the thumbnails and the records of unfinished
 uploads (`Runner.WithDisposable`, `Server.disposableDataDirs`). The run's log says what it left out. A
 job that names one of them as a source still archives it. `file-versions` is history rather than a
-cache and is archived. B2 uses the same client with its endpoint and path-style addressing. Run logs
+cache and is archived. The walk logs and skips Unix sockets inside a source by file type, including
+live terminal sockets. A socket named as a source still fails with its path so the run cannot claim
+to have backed it up. B2 uses the same client with its endpoint and path-style addressing. Run logs
 are bounded before persistence.
 
 Database dumps come first while the engines can still answer. The pause covers only the filesystem
@@ -421,7 +430,9 @@ Archive listing is bounded and does not extract. Restore requires a successful a
 objects into private staging (an imported run's from the destination it was imported from, or from the
 copy the import kept here while that still proves its digest), refuses `/`, and uses ordinary confirmation. The API resolves the
 destination through `files.Resolve`; extraction uses `safepath` for every directory, regular file, and
-symlink, refusing traversal and unsafe link targets. `restoreRequest` also takes `paths` — archive
+symlink. The extraction root must remain a directory. A relative target may start with parent
+steps within the root, but a parent step after a named component is refused because that name might
+be a link. Missing parents are created even when a link is the first entry. `restoreRequest` also takes `paths` — archive
 entries (`source-0001/etc`, one file) that narrow the restore to themselves and what lies under them —
 and `inPlace`, which `Runner.RestoreInPlace` answers by mapping each recorded `source-NNNN` root back
 onto the path the manifest says it came from, resolving every original path through `files.Resolve`
@@ -471,6 +482,10 @@ file). Each carries the job it suggests (name, sources, excludes, SQLite paths, 
 to pause). The report reads the saved connections together through `allConnections`. If some
 connections cannot be opened or an owner cannot list its resources, keep the other results and
 name the gap in `unavailable`. Skip pause suggestions if container ownership is unknown.
+
+Coverage reads Git checkout paths without running Git in each repository. `BackupVolumes` skips
+Docker's disk usage walk. Volume users, dashboard ownership and Compose services all come from
+one container inventory in the report. The pause guard takes its own fresh reading when a job runs.
 
 `coveredBy` lists local jobs configured for every path of the resource, allowing for exclusions along
 the walk (`backups.Covers`), or for the connection's native dump. A SQLite file may also be covered

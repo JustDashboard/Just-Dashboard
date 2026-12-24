@@ -329,6 +329,18 @@ describe("stackVerdict", () => {
       "1 of 2 stopped",
     )
     expect(stackVerdict([reading("stopped")], true).label).toBe("Stopped")
+    expect(stackVerdict([reading("paused")], true)).toMatchObject({
+      label: "Paused",
+      bucket: "paused",
+    })
+    expect(stackVerdict([reading("paused"), reading("running")], true)).toMatchObject({
+      label: "1 of 2 paused",
+      bucket: "paused",
+    })
+    expect(stackVerdict([reading("paused"), reading("stopped")], true)).toMatchObject({
+      label: "1 of 2 stopped",
+      bucket: "stopped",
+    })
   })
 
   test("counts a scaled service once, by the replica that says the most", () => {
@@ -855,13 +867,20 @@ describe("the Overview's readings", () => {
 
   test("sums the stack and names the heaviest service on each measure", () => {
     const usage = stackUsage([
-      { key: "api", state: "running", stat: stat({ cpuPercent: 38 }), trend: [1, 2, 3] },
+      {
+        key: "api",
+        state: "running",
+        stat: stat({ cpuPercent: 38 }),
+        trend: [1, 2, 3],
+        memoryTrend: [100, 120, 110],
+      },
       {
         key: "db",
         state: "running",
         stat: stat({ cpuPercent: 11, memUsage: 460, memLimited: true, memLimit: 512 }),
         container: container({ memoryLimit: 512 }),
         trend: [5, 5],
+        memoryTrend: [420, 460],
       },
       { key: "search", state: "missing" },
     ])
@@ -871,6 +890,8 @@ describe("the Overview's readings", () => {
     expect(Math.round(usage.heaviest.share)).toBe(90)
     // The lines are summed with their newest points aligned.
     expect(usage.trend).toEqual([1, 7, 8])
+    expect(usage.memoryTrend).toEqual([100, 540, 570])
+    expect(usage.cpuReady).toBe(true)
   })
 
   test("a processor still settling is not counted, and nothing running says so", () => {
@@ -878,6 +899,7 @@ describe("the Overview's readings", () => {
       { key: "web", state: "running", stat: stat({ cpuPercent: 80, cpuReady: false }) },
     ])
     expect(usage.cpu).toBe(0)
+    expect(usage.cpuReady).toBe(false)
     expect(usage.busiest).toBeUndefined()
     expect(stackUsage([{ key: "web", state: "exited" }])).toMatchObject({
       running: false,

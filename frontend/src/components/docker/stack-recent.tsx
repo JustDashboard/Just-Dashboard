@@ -10,7 +10,11 @@ import { RowLink } from "@/components/row-link"
 import { StatusDot } from "@/components/status-dot"
 import { ago } from "@/components/procs/units"
 import { ServiceGlyph } from "@/components/docker/stack-reach"
-import type { ServiceChange } from "@/components/docker/stack-service-readings"
+import {
+  readingOf,
+  type ServiceReading,
+  type ServiceChange,
+} from "@/components/docker/stack-service-readings"
 
 /** As many as the block shows; the Logs view's Events has the rest. */
 const SHOWN = 6
@@ -28,11 +32,13 @@ const SHOWN = 6
  */
 export function StackRecent({
   changes,
+  readings,
   productOf,
   onOpen,
   onEvents,
 }: {
   changes: ServiceChange[]
+  readings: ServiceReading[]
   productOf: (service: string) => string | undefined
   onOpen: (service: string) => void
   /** Opens the stack's Logs on its Events, where every event is. */
@@ -51,7 +57,7 @@ export function StackRecent({
             <button
               type="button"
               onClick={onEvents}
-              className="flex items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
+              className="hit-area flex items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
             >
               All events <ArrowRight className="size-3" />
             </button>
@@ -63,22 +69,28 @@ export function StackRecent({
           <li
             key={change.key}
             className={cn(
-              "flex h-10 min-w-0 items-center gap-2.5",
+              "grid h-14 min-w-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2.5 py-2 @lg/reading:h-11 @lg/reading:grid-cols-[auto_auto_minmax(0,20%)_minmax(0,1fr)_auto]",
               arrived.has(change.key) && "animate-rise",
             )}
           >
             <StatusDot tone={change.tone} />
             <ServiceGlyph product={productOf(change.service)} />
-            <RowLink
-              title={change.service}
-              onClick={() => onOpen(change.service)}
-              className="max-w-[40%] shrink-0"
-            >
-              {change.service}
-            </RowLink>
+            {readingOf(readings, change.service)?.containerId ? (
+              <RowLink
+                title={change.service}
+                onClick={() => onOpen(change.service)}
+                className="hit-area w-fit overflow-visible"
+              >
+                <span className="block truncate">{change.service}</span>
+              </RowLink>
+            ) : (
+              <span className="truncate text-body font-medium" title={change.service}>
+                {change.service}
+              </span>
+            )}
             <span
               className={cn(
-                "min-w-0 flex-1 truncate text-body",
+                "col-span-2 col-start-3 row-start-2 min-w-0 truncate text-body @lg/reading:col-span-1 @lg/reading:col-start-4 @lg/reading:row-start-1",
                 change.tone === "danger"
                   ? "text-destructive"
                   : change.tone === "warning"
@@ -89,7 +101,7 @@ export function StackRecent({
               {change.verb}
             </span>
             <span
-              className="numeric shrink-0 text-hint text-muted-foreground"
+              className="numeric col-start-4 row-start-1 text-right text-hint text-muted-foreground @lg/reading:col-start-5"
               title={timestamp(new Date(change.at).toISOString())}
             >
               {ago(change.at / 1000, now)}

@@ -21,9 +21,8 @@ import { blogHref, blogWords } from "@/components/github/home/model"
  * face, its name over its login, its bio, the people around it and where it
  * is, each fact only when GitHub has it.
  *
- * On a phone the face and the name share a row and the facts run on one
- * wrapped line under the bio, so the account is one compact block over the
- * calendar rather than a screen of its own.
+ * Above the calendar the face and name share a row and the facts take
+ * one line, leaving the year in view.
  */
 export function ProfileColumn({
   connection,
@@ -61,9 +60,9 @@ export function ProfileColumn({
     <aside
       aria-label={`@${connection.login} on GitHub`}
       data-slot="github-profile"
-      className={cn("flex min-w-0 flex-col gap-4 lg:gap-5", className)}
+      className={cn("flex min-w-0 flex-col gap-4 @6xl/github:gap-5", className)}
     >
-      <div className="flex min-w-0 items-center gap-4 lg:flex-col lg:items-start">
+      <div className="flex min-w-0 items-center gap-4 @6xl/github:flex-col @6xl/github:items-start">
         <a
           href={profile?.htmlUrl ?? connection.htmlUrl}
           target="_blank"
@@ -75,7 +74,7 @@ export function ProfileColumn({
             login={connection.login}
             provider="github"
             account
-            className="size-16 border border-hairline sm:size-20 lg:size-28"
+            className="size-16 border border-hairline sm:size-20 @6xl/github:size-28"
           />
         </a>
         <div className="min-w-0 space-y-0.5">
@@ -93,19 +92,17 @@ export function ProfileColumn({
         </div>
       </div>
 
-      {/* On a phone this is one block of one height whatever GitHub says —
-          the facts on one line, the bio in at most two under them — so the
-          calendar below does not move when the profile lands (§11). On a desk
-          the column stands beside the main one and runs to its own length. */}
-      <div className="flex min-w-0 flex-col gap-2 max-lg:h-17 lg:gap-5">
+      {/* Reserve a line of facts and two of bio when the calendar is
+          below the profile so it holds its place as the read lands (§11). */}
+      <div className="flex min-w-0 flex-col gap-2 @max-6xl/github:h-17 @6xl/github:gap-5">
         {profile ? (
           <>
             {profile.bio && (
-              <p className="text-body leading-5 text-pretty max-lg:order-last max-lg:line-clamp-2">
+              <p className="text-body leading-5 text-pretty @max-6xl/github:order-last @max-6xl/github:line-clamp-2">
                 {profile.bio}
               </p>
             )}
-            <div className="flex min-w-0 gap-x-4 gap-y-2 text-body leading-5 text-muted-foreground max-lg:h-5 max-lg:overflow-hidden lg:flex-col">
+            <div className="flex min-w-0 gap-x-4 gap-y-2 text-body leading-5 text-muted-foreground @max-6xl/github:h-5 @max-6xl/github:overflow-hidden @6xl/github:flex-col">
               <p className="numeric flex shrink-0 items-center gap-2">
                 <Users aria-hidden className="size-4 shrink-0" />
                 <span>
@@ -121,7 +118,7 @@ export function ProfileColumn({
                   key={key}
                   className={cn(
                     "flex max-w-full min-w-0 items-center gap-2",
-                    index > 0 && "max-lg:hidden",
+                    index > 0 && "@max-2xl/github:hidden",
                   )}
                 >
                   <Glyph aria-hidden className="size-4 shrink-0" />
@@ -145,8 +142,8 @@ export function ProfileColumn({
  * What the App can reach for this account: each installation as the face of
  * the account it is on, its login, and all or selected repositories, with
  * where that is changed on GitHub. Installing on another account and reading
- * the access again close it. It stands under the profile on a desk and at
- * the foot of the page on a phone, where it is the least asked-for thing.
+ * the access again close it. It follows the profile in the side column
+ * and moves to the foot of the page when the profile sits above the year.
  */
 export function AccessList({
   connection,

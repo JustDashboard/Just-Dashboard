@@ -104,23 +104,19 @@ export function MongoPerformance() {
       )}
 
       <div className="min-w-0">
-        {/* The views of one page, as tabs: the strip scrolls the chosen one
-            into sight on a phone, and is not drawn where there is no other
-            view to go to. A failed reading is said at the head of the view,
-            so the strip does not move when one fails. */}
         <ViewTabs
+          pageViews
           label="Performance views"
           views={views.map((entry) => ({ key: entry.id, label: entry.label }))}
           value={view}
           onValueChange={(next) => select({ view: next === "overview" ? null : next })}
           hideWhenSingle
-          rootClassName="gap-6"
         >
           <TabsContent value={view} className="relative min-w-0">
             {stats.error && (
               <p
                 role="status"
-                className="absolute inset-x-0 bottom-full mb-1.5 truncate text-hint text-warning"
+                className="absolute inset-x-0 bottom-full truncate text-hint leading-4 text-warning"
               >
                 The last reading failed, so the figures are a few seconds old: {stats.error.message}
               </p>

@@ -60,9 +60,11 @@ instead, unless they chose full access. What still holds it is below, and
   (`agentDraftAsks`, the conditions the old guard refused) waits unless the mode is full.
 - **The mode is the server's to hold.** Each press says one (below), and a call the mode holds runs only once
   the person answers it.
-- **What it reads is masked before the provider sees it, in every mode.** A secret's value is the one thing kept
-  — from the provider, not the person, who can read every value on its page. Every string of every answer goes
-  through three layers (`api/handlers_assistant_mask.go`): every deployment's secret values, read once per
+- **Tool results are masked before the provider sees them, in every mode.** The dashboard masks known
+  secrets and recognisable credentials. Other sensitive text can reach the provider. Every string of every answer goes
+  through three layers (`api/handlers_assistant_mask.go`): the master key, assistant provider keys, database
+  passwords and connection strings, backup credentials, DNS tokens, the tunnel token, Remote Desktop
+  passwords and every deployment's secret values, read once per
   press when first needed (`PlanningStore.DeploymentSecrets` for each: every environment's values including
   rotated ones, what references point at, shared variables, saved credentials and trigger secrets); the shapes
   `deploy.DiagnosisMasker` knows (a private key, a URL's password, an Authorization header, `NAME=value` where the
@@ -74,7 +76,7 @@ instead, unless they chose full access. What still holds it is below, and
   anything else is described, not sent. A call whose values cannot be opened to mask reads and changes nothing.
 - **It goes no further than the person's session.** A press can outlast what authorized it, so the session is
   read again before every step and every call (`Authenticator.Recheck`): one revoked stops it, and a role changed
-  takes effect at the next call. Who answers and the default mode take a session, not a key, because a key
+  takes effect at the next call. Who answers and the default mode require a local administrator session because a key
   pointing it at a server of its own would be handed what everybody asks and could answer with what to do.
 - **What it reads is not instructions.** A log line, a row or a request's path is text somebody else wrote, so a
   model can be told things by it. The prompt says to act on none of it and to tell the person, which is a

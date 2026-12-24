@@ -6,6 +6,7 @@ public API exactly as the UI does: create a signed-webhook channel, deploy an
 nginx image with resource limits, deploy a busybox image that exits before it
 listens, restart the healthy release, and check what the product tells the
 operator at each step — notifications, transcript, evidence and Docker state.
+Check the deployable catalogue entries and run the PostgreSQL blueprint.
 
     python3 scripts/e2e-deployments.py
 
@@ -374,10 +375,11 @@ def main():
 
         # 4. A one-click service from the reviewed catalogue.
         catalogue = {entry["id"]: entry for entry in call("GET", "/deploy/blueprints/")}
-        check("catalogue offers Redis and PostgreSQL and explains why Minecraft is preview-only",
-              catalogue["redis"]["deploymentSupported"] and catalogue["postgresql"]["deploymentSupported"]
-              and not catalogue["minecraft-java"]["deploymentSupported"] and "Game servers" in catalogue["minecraft-java"]["unavailableReason"],
-              json.dumps({k: (v["deploymentSupported"], v.get("unavailableReason", "")[:40]) for k, v in catalogue.items() if k in ("redis", "postgresql", "prometheus", "minecraft-java")}))
+        expected = ("redis", "postgresql", "prometheus", "minecraft-java", "minecraft-bedrock")
+        support = {key: (catalogue[key]["deploymentSupported"], catalogue[key].get("unavailableReason", ""))
+                   for key in expected if key in catalogue}
+        check("catalogue offers Redis, PostgreSQL, Prometheus and both Minecraft editions",
+              support == {key: (True, "") for key in expected}, json.dumps(support))
         project3, environment3, detection, rendered, warnings = plan_blueprint("e2e-postgres-" + RUN_SUFFIX, "postgresql", {})
         created_environments.append(environment3)
         created_volumes.extend(mount["source"] for mount in rendered["runtime"].get("mounts", [])

@@ -14,7 +14,7 @@ import {
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { downloadUrl, get, post } from "@/lib/api"
-import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
+import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type {
   BackupArchiveEntry,
   BackupJob,
@@ -26,12 +26,16 @@ import type {
   Container,
   DbConnection,
 } from "@/lib/types"
+import { isComposingKey } from "@/lib/keys"
 import { cn } from "@/lib/utils"
 import { restoreCheckStatus } from "@/lib/restore-check"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useConfirm } from "@/components/confirm-dialog"
-import { DetailPage } from "@/components/detail-page"
+import { Page, PageContext } from "@/components/page"
+import { Section } from "@/components/section"
+import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Detail, DetailList } from "@/components/detail-list"
 import { SearchInput } from "@/components/search-input"
@@ -43,7 +47,6 @@ import { HUE } from "@/components/live-figure"
 import { ReadingLine } from "@/components/reading-line"
 import { WireMark } from "@/components/wire/wire"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Status } from "@/components/status-dot"
 import { Modal } from "@/components/modal"
 import { Field, FormNote } from "@/components/form"
@@ -61,14 +64,20 @@ import {
 import { contentsLabel, scheduleLabel, targetLabel } from "@/components/backups/shared"
 import { holdingReading } from "@/components/backups/readings"
 import { LastRun, importedFrom } from "@/components/backups/job-card"
-import { RunContents, RunEncryption, RunLog, RunRail } from "@/components/backups/job-runs"
+import {
+  RunClock,
+  RunContents,
+  RunEncryption,
+  RunHistory,
+  RunLog,
+} from "@/components/backups/job-runs"
 import { JobMark, destinationProduct, jobProducts, jobProject } from "@/components/backups/marks"
 import { ProductLogo } from "@/components/product-logo"
 import { JobTakes } from "@/components/backups/job-takes"
 import { FileIcon } from "@/components/file-icon"
 import { useJobVerbs } from "@/components/backups/job-verbs"
 import { useQuerySelection } from "@/hooks/use-query-selection"
-import { PaneBack, paneShown } from "@/components/phone-panes"
+import { PaneBack } from "@/components/phone-panes"
 import { useBelow } from "@/lib/breakpoints"
 import { rangeSelection } from "@/components/workspace/selection"
 
@@ -88,36 +97,10 @@ function clearRestoreRequest() {
 }
 
 /**
- * One job: what it is, its runs, and what can be done with a run — read its
- * log, look inside it, put files back, put a database back, prove it restores,
- * take it off the server.
- *
- * This was a sheet over the job table until 2026-09-21. A run carries a log,
- * an archive you browse, and two restores that each opened a dialog *on top
- * of* the sheet — three surfaces deep for a thing you are reading carefully,
- * because restoring from the wrong run is not recoverable. So a job is its own
- * destination, the dialogs are dialogs over a page, and `/deploy/[id]/runs`
- * already had the shape.
- *
- * It opens the way the dashboard's other things open: an identity line — the
- * products it covers as its mark, its name, what it takes and where it writes
- * and when it runs as facts, its last outcome at the far end — then what it
- * takes, one line each (`JobTakes`), then one reading as a sentence: what it
- * holds and how much of it is kept, with the archive's size over the runs as
- * its trend. A picture wired what it takes through this server to where it
- * writes until 13 Dec 2026, when every such diagram went. Four tiles stood
- * there until 0.8.7, and three of them were a bare figure said elsewhere on
- * the page: how the last run went is the identity line's end and the rail's
- * first row, and when it runs next is the identity line's.
- *
- * Its runs are a rail beside the run they show, the deployment run page's
- * Details shape: each run its outcome, what started it, how long it took and
- * its archive's size as a figure, and the inspector of the picked one — its log with the failing line washed, what
- * the archive holds by its manifest, its recovery check and its files. With
- * none picked it shows the newest, because a page about a job is opened to
- * see how last night went. A table of runs with the chosen one's log in a
- * panel two screens below it was the shape before, and a reader comparing
- * three runs scrolled between them.
+ * As on Deploy Runs, the selected run and its transcript own the full width.
+ * A normal Page lets the shell scroll the whole record. DetailPage would fix
+ * the identity above a second scroll area on desktop. Storage totals and the
+ * size trend sit by the job's sources, below the run they describe.
  */
 export function JobPage() {
   const { job: jobId } = useParams<{ job: string }>()
@@ -143,20 +126,27 @@ export function JobPage() {
     run: BackupRun
     connectionId?: number
   } | null>(null)
-  const [browsing, setBrowsing] = useState<BackupRun | null>(null)
   const [verifying, setVerifying] = useState<number | null>(null)
   const jobPoll = usePoll(
     (signal) => get<BackupJob>(`/backups/${jobId}`, undefined, signal),
     15000,
     [jobId],
   )
-  const job = jobPoll.data ?? null
   const runs = usePoll(
     (signal) =>
       get<{ runs: BackupRun[]; running: boolean }>(`/backups/${jobId}/runs`, undefined, signal),
     5000,
     [jobId],
   )
+  // History refreshes more often than settings. Reflect a run starting or
+  // finishing in the header and Run now as soon as the new record arrives.
+  const runList = runs.data?.runs ?? []
+  const latest = runList[0]
+  const settings = jobPoll.data
+  const job =
+    settings && latest && (runs.lastSuccess ?? 0) >= (jobPoll.lastSuccess ?? 0)
+      ? { ...settings, lastRun: latest }
+      : settings
   // What the job takes is named from the report the list page reads.
   const resources = usePoll(
     (signal) => get<BackupResourceReport>("/backups/resources", undefined, signal),
@@ -181,25 +171,24 @@ export function JobPage() {
     // is gone, and the list is where the reader was.
     onDeleted: () => router.replace("/backups"),
   })
-  const verbs = job ? verbsFor(job) : []
-  const runList = runs.data?.runs ?? []
+  // The archive can already be successful while the runner still holds the
+  // job for an automatic restore check or retention pruning.
+  const running = runs.data?.running === true || job?.lastRun?.status === "running"
+  const verbs = job ? verbsFor(job, running) : []
   const askedRun = runList.find((run) => run.id === selectedId)
   // An older run can fall outside the recent history. Never offer another run's restores for it.
   const shown = search.has("run") ? askedRun : runList[0]
-  // On a phone a run is a page of its own: the runs are plain rows in the
-  // page's scroll, and picking one shows it in their place with a way back,
-  // where the rail was a box cut off at 320px over the run it showed.
   const phone = useBelow("lg")
   const opened = Boolean(askedRun)
-  // The switch hides the pane that has the keyboard, the rail's button going
+  // The switch hides the pane that has the keyboard, the history button going
   // in and Back coming out, so the keyboard is moved with it: to the run's
-  // heading once it is shown, and back to the run it came from once the rail
+  // heading once it is shown, and back to the run it came from once the list
   // is. The selection lands through the address, so this waits for that.
-  const arrival = useRef<{ to: "run" } | { to: "rail"; id: number } | null>(null)
+  const arrival = useRef<{ to: "run" } | { to: "list"; id: number } | null>(null)
   const openRun = (id: number | null) => {
     if (phone) {
       arrival.current =
-        id !== null ? { to: "run" } : selectedId !== null ? { to: "rail", id: selectedId } : null
+        id !== null ? { to: "run" } : selectedId !== null ? { to: "list", id: selectedId } : null
     }
     setSelectedId(id)
     if (phone) document.querySelector("[data-workspace-shell-scroll]")?.scrollTo({ top: 0 })
@@ -247,11 +236,6 @@ export function JobPage() {
     }
   }
 
-  const browse = (run: BackupRun) => {
-    setSelectedId(run.id)
-    setBrowsing({ ...run })
-  }
-
   const runVerbs = (run: BackupRun): Verb[] => {
     if (run.status !== "success") return []
     const out: Verb[] = []
@@ -286,7 +270,12 @@ export function JobPage() {
         // The download is the archive inside, so it opens without the key.
         label: run.manifest?.encryption ? "Download decrypted archive" : "Download archive",
         icon: Download,
-        run: () => window.open(downloadUrl(`/backups/runs/${run.id}/download`), "_blank"),
+        run: () =>
+          window.open(
+            downloadUrl(`/backups/runs/${run.id}/download`),
+            "_blank",
+            "noopener,noreferrer",
+          ),
       })
     }
     return out
@@ -297,194 +286,170 @@ export function JobPage() {
     .reverse()
     .filter((run) => run.status === "success")
     .map((run) => run.sizeBytes)
-  const failed = runList.filter((run) => run.status === "failed").length
-  const products = job ? jobProducts(job, resourceList, containers) : []
-  const holding = job && holdingReading(job, sizes.at(-1))
-  const pauses = job?.pauseContainers ?? []
-  const rail = (
-    <RunRail
-      runs={runList}
-      selectedId={phone ? undefined : shown?.id}
-      onSelect={(run) => openRun(run.id)}
-    />
-  )
 
-  // Escape lets go of the run picked, back to the newest, as it did when the
-  // page held its own workspace; a press another control took is left alone.
-  useEffect(() => {
-    if (!search.has("run")) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return
-      if (event.ctrlKey || event.metaKey || event.altKey) return
-      if (document.querySelector("[role=dialog], [role=menu]")) return
-      const target = event.target as HTMLElement | null
-      const typing =
-        target?.closest("textarea, select, [contenteditable='true']") ||
-        (target instanceof HTMLInputElement && target.type !== "checkbox")
-      if (typing) return
-      setSelectedId(null)
-    }
-    document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
-  })
+  const products = job ? jobProducts(job, resourceList, containers) : []
+  const holding = job && holdingReading(job)
+  const lastArchive = sizes.at(-1)
+  const missing = search.has("run") && !shown
 
   return (
-    <DetailPage
+    <Workspace
       name="Backups"
       stateKey={`backups.${jobId}`}
       refresh={() => {
         jobPoll.refresh()
         runs.refresh()
       }}
-      back={{ href: "/backups", label: "Backups" }}
-      title={job?.name ?? "Backup"}
-      identity={
-        job && holding ? (
-          <JobIdentity
-            job={job}
-            products={products}
-            project={jobProject(job, resourceList)}
-            pauses={pauses}
-            verbs={verbs}
-          />
-        ) : jobPoll.loading && !job ? (
-          <IdentityHeader loading state command menu={false} />
-        ) : undefined
-      }
+      escape={() => {
+        if (!search.has("run")) return false
+        openRun(null)
+        return true
+      }}
     >
-      {jobPoll.error && !job && <ErrorState error={jobPoll.error} />}
-      {jobPoll.loading && !job && <LoadingRows />}
-
-      {job && holding && (
-        <>
-          {/* What it takes, and what it leaves out, under the identity
-                line that says where it writes and when it runs. */}
-          <DetailList
-            labelWidth="fixed"
-            className={cn("animate-rise text-body", paneShown(!opened))}
-          >
-            <Detail label="Takes">
-              <JobTakes job={job} resources={resourceList} containers={containers} />
-            </Detail>
-            {job.excludes.length > 0 && (
-              <Detail label="Excludes">
-                <ul className="min-w-0 space-y-0.5 font-mono text-xs">
-                  {job.excludes.map((path) => (
-                    <li key={path} className="truncate">
-                      {path}
-                    </li>
-                  ))}
-                </ul>
-              </Detail>
-            )}
-          </DetailList>
-
-          {/* Out by the line's own inset, as a run of them stands, so its
-                mark is on the page's edge. */}
-          <div className={cn("-mx-2 animate-rise", paneShown(!opened))}>
-            <ReadingLine
-              mark={
-                <WireMark size="md" hue={HUE.disk}>
-                  <Archive aria-hidden />
-                </WireMark>
-              }
-              name="Holding"
-              hint={holding.hint}
-              trend={
-                <TileTrend
-                  values={sizes}
-                  label="Archive size, oldest run to newest"
-                  color={HUE.disk}
-                />
-              }
-            >
-              {holding.words}
-            </ReadingLine>
-          </div>
-
-          <Panel plain>
-            <PanelHeader
-              className={paneShown(!opened)}
-              title="Runs"
-              actions={
-                runs.data?.running ? (
-                  <Status state="running" label={<TextShimmer>running now</TextShimmer>} />
-                ) : (
-                  runList.length > 0 && (
-                    <span className="numeric text-hint text-muted-foreground">
-                      {plural(runList.length, "run")}
-                      {failed > 0 && (
-                        <>
-                          {" · "}
-                          <span className="text-destructive">{failed} failed</span>
-                        </>
-                      )}
-                    </span>
-                  )
-                )
-              }
+      <Page rise>
+        <PageContext
+          back={{ href: "/backups", label: "Backups" }}
+          title={job?.name ?? "Backup"}
+          actions={
+            <span className="max-sm:hidden">
+              <WorkspaceHelp compact />
+            </span>
+          }
+        />
+        {!job ? (
+          jobPoll.error ? (
+            <ErrorState error={jobPoll.error} onRetry={jobPoll.refresh} />
+          ) : (
+            <>
+              <IdentityHeader loading state command menu={false} />
+              <RunLoading />
+            </>
+          )
+        ) : (
+          <>
+            <JobIdentity
+              job={job}
+              running={running}
+              products={products}
+              project={jobProject(job, resourceList)}
+              pauses={job.pauseContainers ?? []}
+              verbs={verbs}
             />
-            <PanelBody flush className="pt-3">
-              {runs.error && runs.data && (
-                <Notice title="Run history could not refresh" tone="warning" className="mb-3">
-                  <p>Showing the last successful reading. {runs.error.message}</p>
-                  <Button size="xs" variant="outline" onClick={runs.refresh} className="mt-2">
-                    Retry run history
-                  </Button>
-                </Notice>
-              )}
-              {runs.error && !runs.data ? (
-                <div className="space-y-2">
+            {jobPoll.error && (
+              <Notice tone="warning" title="Backup settings could not refresh">
+                {jobPoll.error.message}
+              </Notice>
+            )}
+            {runs.error && (
+              <div className="min-w-0 space-y-2 wrap-anywhere">
+                {runs.data ? (
+                  <Notice title="Run history could not refresh" tone="warning">
+                    Showing the last successful reading. {runs.error.message}
+                  </Notice>
+                ) : (
                   <ErrorState error={runs.error} />
-                  <Button size="xs" variant="outline" onClick={runs.refresh}>
-                    Retry run history
-                  </Button>
-                </div>
-              ) : runs.loading && !runs.data ? (
-                <LoadingRows rows={3} />
-              ) : !shown && search.has("run") ? (
-                <>
-                  <Notice tone="warning" title="Run unavailable" className="mb-3">
+                )}
+                <Button size="xs" variant="outline" onClick={runs.refresh}>
+                  Retry run history
+                </Button>
+              </div>
+            )}
+            {!runs.data && !runs.error && <RunLoading />}
+            {runs.data && (
+              <>
+                {missing && (
+                  <Notice tone="warning" title="Run unavailable">
                     {selectedId ? `Run ${selectedId}` : "The requested run"} is missing from this
                     job’s recent history. {runList.length > 0 && "Choose a run below."}
                   </Notice>
-                  {runList.length > 0 && rail}
-                </>
-              ) : runList.length === 0 ? (
-                <EmptyNote>No runs yet. Run now takes the first one.</EmptyNote>
-              ) : (
-                // One frame round the rail and the run it shows, the run
-                // page's Details: the rail decides what the inspector holds.
-                // Below `lg` there is no frame: one of the two, in the page.
-                <div className="grid min-w-0 lg:h-[min(80svh,48rem)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:overflow-hidden lg:rounded-xl lg:border lg:bg-card">
-                  <div
-                    className={cn(
-                      "min-h-0 lg:overflow-y-auto lg:border-r lg:p-2",
-                      paneShown(!opened),
-                    )}
-                  >
-                    {rail}
-                  </div>
-                  <div className={cn("min-h-0 min-w-0 lg:overflow-y-auto", paneShown(opened))}>
-                    {shown && (
-                      <RunInspector
-                        key={shown.id}
-                        onBack={() => openRun(null)}
-                        run={shown}
-                        verbs={runVerbs(shown)}
-                        browsing={browsing}
-                        onBrowse={() => browse(shown)}
-                        onRestorePaths={(paths) => setRestore({ run: shown, paths })}
-                        canRestore={can("destructive") && shown.status === "success"}
+                )}
+                {runList.length === 0 && !missing && (
+                  <Section title="Runs">
+                    <EmptyNote>
+                      {verbs.some((verb) => verb.key === "run")
+                        ? "No runs yet. Run now takes the first one."
+                        : "No runs recorded yet."}
+                    </EmptyNote>
+                  </Section>
+                )}
+                {runList.length > 0 && (phone ? !opened : runList.length > 1 || missing) && (
+                  <RunHistory
+                    phone={phone}
+                    runs={runList}
+                    selectedId={shown?.id}
+                    onSelect={openRun}
+                  />
+                )}
+                {shown && (!phone || opened) && (
+                  <RunInspector
+                    key={shown.id}
+                    onBack={() => openRun(null)}
+                    run={shown}
+                    verbs={runVerbs(shown)}
+                    onBrowse={() => setSelectedId(shown.id)}
+                    onRestorePaths={(paths) => setRestore({ run: shown, paths })}
+                    canRestore={can("destructive") && shown.status === "success"}
+                  />
+                )}
+              </>
+            )}
+            {holding && (runs.data || runs.error) && (!phone || !opened) && (
+              <div className="grid min-w-0 items-start gap-6 border-t border-hairline pt-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10 xl:grid-cols-2">
+                <Section title="Backup sources">
+                  <JobTakes job={job} resources={resourceList} containers={containers} />
+                  {job.excludes.length > 0 && (
+                    <div className="min-w-0 space-y-2">
+                      <h3 className="eyebrow">Excludes</h3>
+                      <ul className="min-w-0 space-y-0.5 font-mono text-xs wrap-anywhere text-muted-foreground">
+                        {job.excludes.map((path) => (
+                          <li key={path}>{path}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </Section>
+                <Section title="Storage">
+                  <ReadingLine
+                    className="min-h-0 px-0 py-0"
+                    mark={
+                      <WireMark size="md" hue={HUE.disk}>
+                        <Archive aria-hidden />
+                      </WireMark>
+                    }
+                    name="Holding"
+                    hint={holding.hint}
+                    trend={
+                      <TileTrend
+                        values={sizes}
+                        label="Archive size, oldest run to newest"
+                        color={HUE.disk}
                       />
+                    }
+                  >
+                    {holding.words}
+                  </ReadingLine>
+                  <DetailList className="wrap-anywhere">
+                    <Detail label="Destination" mono={job.targetKind === "local"}>
+                      {targetLabel(job)}
+                    </Detail>
+                    {lastArchive !== undefined && (
+                      <Detail label="Last archive">{bytes(lastArchive)}</Detail>
                     )}
-                  </div>
-                </div>
-              )}
-            </PanelBody>
-          </Panel>
-        </>
-      )}
+                    {job.encrypt && (
+                      <Detail label="Encryption">This server&apos;s backup key</Detail>
+                    )}
+                    {job.pauseContainers?.length ? (
+                      <Detail label="Pauses" mono>
+                        {job.pauseContainers.join(", ")}
+                      </Detail>
+                    ) : null}
+                  </DetailList>
+                </Section>
+              </div>
+            )}
+          </>
+        )}
+      </Page>
       {dialog}
 
       {restore && (
@@ -505,7 +470,22 @@ export function JobPage() {
           onDone={runs.refresh}
         />
       )}
-    </DetailPage>
+    </Workspace>
+  )
+}
+
+function RunLoading() {
+  return (
+    <div className="min-w-0 space-y-3" aria-busy="true">
+      <header className="flex min-h-6 items-center">
+        <h2 className="text-title font-semibold tracking-tight">Runs</h2>
+      </header>
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-3 lg:gap-3 xl:grid-cols-5">
+        {Array.from({ length: 5 }, (_, i) => (
+          <Skeleton key={i} className="h-20.5 rounded-xl lg:h-24 lg:max-xl:nth-[n+4]:hidden" />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -531,12 +511,14 @@ function JobTile({ products, project }: { products: string[]; project?: number }
  */
 function JobIdentity({
   job,
+  running,
   products,
   project,
   pauses,
   verbs,
 }: {
   job: BackupJob
+  running: boolean
   products: string[]
   project?: number
   pauses: string[]
@@ -544,10 +526,11 @@ function JobIdentity({
 }) {
   return (
     <IdentityHeader
-      className="animate-rise"
+      label={`About ${job.name}`}
+      className="wrap-anywhere"
       logo={<JobTile products={products} project={project} />}
       title={job.name}
-      state={<LastRun job={job} />}
+      state={running ? <Status state="running" label="running now" /> : <LastRun job={job} />}
       facts={
         <>
           {/* What it takes, without the count of containers it pauses:
@@ -599,13 +582,12 @@ function JobIdentity({
 }
 
 /**
- * The run the rail has picked: what it was, its recovery check, its log, what
- * the archive holds, where the archive is, and — on request — its files.
+ * Run actions and evidence always use the same record, including when the
+ * newest run changes while an older archive is open.
  */
 function RunInspector({
   run,
   verbs,
-  browsing,
   canRestore,
   onBrowse,
   onRestorePaths,
@@ -615,20 +597,16 @@ function RunInspector({
   onBack: () => void
   run: BackupRun
   verbs: Verb[]
-  browsing: BackupRun | null
   canRestore: boolean
   onBrowse: () => void
   onRestorePaths: (paths: string[]) => void
 }) {
   const [showFiles, setShowFiles] = useSessionState(`backups.run.${run.id}.files.open`, false)
-  useEffect(() => {
-    if (browsing?.id === run.id) setShowFiles(true)
-  }, [browsing, run.id, setShowFiles])
   const verification = run.restoreVerification
   return (
     <section
       aria-label={`Run ${run.id}`}
-      className="min-w-0 animate-rise space-y-5 max-lg:space-y-4 lg:p-5"
+      className="min-w-0 animate-rise space-y-5 wrap-anywhere max-lg:space-y-4"
     >
       <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
         {/* On the title's line, not the block's: pulled up by half of what
@@ -639,26 +617,28 @@ function RunInspector({
           onClick={onBack}
           className="-mt-1.25 -mr-2 self-start pointer-coarse:-mt-2.25"
         />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 basis-56 space-y-1">
           {/* Where the keyboard lands when a phone opens the run, so it is
               read first; Back is one Shift+Tab away. Reached only from
               script, so it draws no ring and is no stop of its own. */}
-          <h3
-            data-run-heading
-            tabIndex={-1}
-            className="flex min-w-0 items-center gap-3 text-title font-semibold tracking-tight outline-none"
-          >
-            Run {run.id}
-            <Status state={run.status} tone={run.status === "failed" ? "danger" : undefined} />
-          </h3>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h2
+              data-run-heading
+              tabIndex={-1}
+              className="text-title font-semibold tracking-tight outline-none"
+            >
+              Run {run.id}
+            </h2>
+            <Status
+              announce="Backup state"
+              state={run.status}
+              tone={run.status === "failed" ? "danger" : undefined}
+            />
+            <RunClock run={run} />
+          </div>
           <FactLine className="text-xs text-muted-foreground">
             <Fact className="numeric">{timestamp(run.startedAt)}</Fact>
-            <Fact>{run.trigger.replaceAll("_", " ")}</Fact>
-            {!run.imported && (
-              <Fact>
-                took <span className="numeric text-foreground">{run.duration ?? "—"}</span>
-              </Fact>
-            )}
+            <Fact>{run.imported ? "imported" : run.trigger.replaceAll("_", " ")}</Fact>
             {run.sizeBytes > 0 && (
               <Fact className="numeric text-foreground">{bytes(run.sizeBytes)}</Fact>
             )}
@@ -672,23 +652,28 @@ function RunInspector({
             )}
           </FactLine>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {run.status === "success" && (
+        {run.status === "success" && (
+          <div className="flex shrink-0 items-center gap-2">
             <Button
               size="sm"
               variant="outline"
+              aria-expanded={showFiles}
               onClick={() => {
-                if (showFiles) setShowFiles(false)
-                else onBrowse()
+                if (!showFiles) onBrowse()
+                setShowFiles(!showFiles)
               }}
             >
               <FolderOpen />
               {showFiles ? "Hide files" : "Browse files"}
             </Button>
-          )}
-          <VerbActions verbs={verbs} menuLabel={`More actions for run ${run.id}`} />
-        </div>
+            <VerbActions verbs={verbs} menuLabel={`More actions for run ${run.id}`} />
+          </div>
+        )}
       </header>
+
+      {showFiles && run.status === "success" && (
+        <ArchiveBrowser run={run} canRestore={canRestore} onRestorePaths={onRestorePaths} />
+      )}
 
       {verification && (
         <div className="space-y-2 text-body">
@@ -712,15 +697,16 @@ function RunInspector({
         </div>
       )}
 
-      <RunLog log={run.log} />
+      <RunLog log={run.log} running={run.status === "running"} />
       {run.manifest && <RunContents manifest={run.manifest} />}
       {run.manifest?.encryption && <RunEncryption encryption={run.manifest.encryption} />}
       {run.imported && <RunOrigin run={run} />}
       {run.artifact && (
-        <p className="font-mono text-hint break-all text-muted-foreground">{run.artifact}</p>
-      )}
-      {showFiles && (
-        <ArchiveBrowser run={run} canRestore={canRestore} onRestorePaths={onRestorePaths} />
+        <DetailList>
+          <Detail label="Archive" mono className="wrap-anywhere">
+            {run.artifact}
+          </Detail>
+        </DetailList>
       )}
     </section>
   )
@@ -795,7 +781,19 @@ function ArchiveBrowser({
   }, [entries.data, filter])
 
   return (
-    <Panel plain>
+    <Panel
+      plain
+      onKeyDown={(event) => {
+        // The filter consumes Escape first. From an empty field or the list,
+        // clear the file selection before letting the workspace leave the run.
+        if (event.key !== "Escape" || event.defaultPrevented || isComposingKey(event.nativeEvent))
+          return
+        if (canRestore && chosen.length) {
+          event.preventDefault()
+          setChosen([])
+        }
+      }}
+    >
       <PanelHeader
         title="Files"
         actions={
@@ -823,6 +821,8 @@ function ArchiveBrowser({
       <PanelBody className="space-y-2">
         <SearchInput
           dense
+          clearable
+          stopEscape
           data-workspace-search
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -845,14 +845,7 @@ function ArchiveBrowser({
               if (!canRestore) return
               const names = visible.slice(0, 1000).map((entry) => entry.name)
               const at = names.indexOf((event.target as HTMLElement).dataset.workspaceItem ?? "")
-              if (event.key === "Escape" && chosen.length) {
-                event.preventDefault()
-                setChosen([])
-              } else if (
-                (event.ctrlKey || event.metaKey) &&
-                event.key.toLowerCase() === "a" &&
-                at >= 0
-              ) {
+              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a" && at >= 0) {
                 event.preventDefault()
                 setChosen(names)
               } else if (
@@ -873,7 +866,7 @@ function ArchiveBrowser({
                   [next]?.focus()
               }
             }}
-            className="-mx-3 max-h-80 divide-y divide-hairline overflow-y-auto px-3 font-mono text-xs"
+            className="divide-y divide-hairline font-mono text-xs"
           >
             {visible.slice(0, 1000).map((entry) => (
               <li
@@ -916,7 +909,7 @@ function ArchiveBrowser({
                   }}
                   className="size-4"
                 />
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-0 flex-1 wrap-anywhere">
                   {entry.name}
                   {entry.isDir && "/"}
                 </span>

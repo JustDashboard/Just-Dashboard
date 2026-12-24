@@ -184,6 +184,9 @@ it covers anything else.
   the other's stops. The stack takes the tallest reach, which is the upper bar's: a bar is measured
   again when its size changes and when its `style` does, since a lift moves its reach without
   changing its size (`watchOccupant`, `lib/stack-occupant.ts`).
+  A bar anchored inside a pane, such as the Files selection and clipboard controls, passes
+  `{ nested: true }`. Its reach runs from the top of the bar to the bottom of the viewport.
+  This includes the pane switcher and any space below an embedded file manager.
 - **Docks** sit in the bottom-right corner above every bar, and on each other in `order`, each
   lifted by the measured height of the ones below: Remote Desktop's held sessions (`order` 0, the
   corner first), then the assistant's conversations (`order` 1). `Dock` is the frame: a popover's

@@ -2,16 +2,18 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { ChevronDown, ChevronRight, Eye, EyeOff } from "@/components/icons"
+import { ChevronDown, Eye, EyeOff } from "@/components/icons"
 import { useAuth } from "@/hooks/use-auth"
+import { useBreakpoint } from "@/lib/breakpoints"
 import type { ContainerDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { CopyAction, CopyButton } from "@/components/copy"
-import { IconAction } from "@/components/icon-action"
+import { DimActions, IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { Section } from "@/components/section"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { CODE } from "@/components/code"
 import { envKind, type EnvKind } from "@/components/docker/container"
@@ -60,6 +62,7 @@ export function ContainerEnvironmentTab({
   const { can } = useAuth()
   return (
     <EnvironmentSection
+      key={detail.id}
       // Docker sends no list for a container whose image set none.
       env={detail.env ?? []}
       imageEnv={detail.imageEnv}
@@ -78,9 +81,8 @@ export function ContainerEnvironmentTab({
  * With `imageEnv` (a container's), what the image already set is folded into
  * one line under the rest.
  *
- * Every row is one line at every width and in every state: a credential's
- * value is masked, and its reveal puts the value in the mask's place, cut to
- * the line, rather than wrapping it under the name. The filter never searches
+ * Each value takes one line, under its name on a phone. A credential's
+ * reveal puts the value in the mask's place. The filter never searches
  * a masked value, and Copy hands over a `.env` with the masks still in it.
  */
 export function EnvironmentSection({
@@ -111,12 +113,16 @@ export function EnvironmentSection({
 }) {
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
   const [query, setQuery] = useState("")
+  // Filtering shows matches immediately. Clearing it restores the reader's
+  // choice, even if they closed the defaults while looking at the results.
   const [opened, setOpened] = useState(false)
+  const [matchesOpen, setMatchesOpen] = useState(true)
   const { own, image } = useMemo(() => envGroups(env, imageEnv), [env, imageEnv])
   const needle = query.trim()
   const shows = (row: EnvRow) => envMatches(row, needle, revealed.has(row.name))
   const ownShown = own.filter(shows)
   const imageShown = image.filter(shows)
+  const matches = ownShown.length + imageShown.length
   const toggle = (name: string) =>
     setRevealed((prev) => {
       const next = new Set(prev)
@@ -134,12 +140,12 @@ export function EnvironmentSection({
         </span>
       }
       count={
-        needle && ownShown.length !== own.length
-          ? `${ownShown.length} of ${own.length}`
-          : own.length
+        <span aria-live="polite">
+          {needle ? `${matches} ${matches === 1 ? "match" : "matches"}` : own.length}
+        </span>
       }
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pointer-coarse:min-h-11">
           {own.length > 0 && (
             <CopyButton text={dotenv(own, (name) => revealed.has(name))} label="Copy as .env" />
           )}
@@ -153,7 +159,13 @@ export function EnvironmentSection({
         <div data-testid="container-env" className="flex min-w-0 flex-col gap-3">
           <SearchInput
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setMatchesOpen(true)
+            }}
+            clearable
+            clearLabel="Clear the environment filter"
+            stopEscape
             placeholder="Filter by name or value"
             aria-label="Filter the environment"
             className="sm:max-w-sm"
@@ -163,24 +175,41 @@ export function EnvironmentSection({
             // it and cut the variables under it to two rows.
             containerClassName="max-sm:basis-auto"
           />
-          {own.length === 0 ? (
+          {!needle && own.length === 0 ? (
             <EmptyNote>Nothing set beyond the image&rsquo;s defaults.</EmptyNote>
           ) : ownShown.length > 0 ? (
             <EnvTable label={label} rows={ownShown} revealed={revealed} onToggle={toggle} />
           ) : null}
-          {image.length > 0 && (
-            <ImageDefaults
-              rows={imageShown}
-              total={image.length}
-              opened={opened}
-              onOpen={() => setOpened(!opened)}
-              revealed={revealed}
-              onToggle={toggle}
-            />
+          {imageShown.length > 0 && (
+            <Collapsible
+              open={needle ? matchesOpen : opened}
+              onOpenChange={needle ? setMatchesOpen : setOpened}
+            >
+              <CollapsibleTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-10 w-full justify-start gap-2 has-[>svg]:px-4 pointer-coarse:h-11 aria-expanded:[&_svg]:rotate-180"
+                >
+                  <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+                  {imageShown.length === image.length
+                    ? image.length
+                    : `${imageShown.length} of ${image.length}`}{" "}
+                  from the image
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-1">
+                <EnvTable
+                  label="The image's defaults"
+                  rows={imageShown}
+                  revealed={revealed}
+                  onToggle={toggle}
+                  quiet
+                />
+              </CollapsibleContent>
+            </Collapsible>
           )}
-          {needle && ownShown.length === 0 && imageShown.length === 0 && (
-            <EmptyNote>Nothing in the environment matches.</EmptyNote>
-          )}
+          {needle && matches === 0 && <EmptyNote>Nothing in the environment matches.</EmptyNote>}
         </div>
       )}
     </Section>
@@ -225,59 +254,9 @@ function EditVerb({
 }
 
 /**
- * The image's defaults as one quiet line that opens into their rows. A filter
- * says how many of them it matched while they are folded, so a name typed in
- * the box is never only behind the fold without a word.
- */
-function ImageDefaults({
-  rows,
-  total,
-  opened,
-  onOpen,
-  revealed,
-  onToggle,
-}: {
-  rows: EnvRow[]
-  total: number
-  opened: boolean
-  onOpen: () => void
-  revealed: ReadonlySet<string>
-  onToggle: (name: string) => void
-}) {
-  const Chevron = opened ? ChevronDown : ChevronRight
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <button
-        type="button"
-        aria-expanded={opened}
-        onClick={onOpen}
-        className="-mx-2 flex h-9 min-w-0 items-center gap-2 rounded-md px-2 text-left text-hint text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground"
-      >
-        <Chevron aria-hidden className="size-3.5 shrink-0" />
-        <span className="shrink-0 font-medium">
-          {rows.length === total ? total : `${rows.length} of ${total}`} from the image
-        </span>
-        <span className="min-w-0 truncate font-mono text-faint">
-          {rows.map((row) => row.name).join(" ")}
-        </span>
-      </button>
-      {opened && rows.length > 0 && (
-        <EnvTable
-          label="The image's defaults"
-          rows={rows}
-          revealed={revealed}
-          onToggle={onToggle}
-          quiet
-        />
-      )}
-    </div>
-  )
-}
-
-/**
- * Name, value and the row's copy and reveal, one line per row from `sm`; on
- * a phone the value sits under the name in the same cell, so every row there
- * is two lines and the table never scrolls sideways.
+ * Cap the name column so a short key and its value stay together on a wide
+ * sheet. The two tables share a measure even when the filter leaves one row.
+ * On a phone the value sits under the name, with the same space for actions.
  */
 function EnvTable({
   label,
@@ -293,20 +272,25 @@ function EnvTable({
   /** The image's defaults: names in the secondary ink. */
   quiet?: boolean
 }) {
+  const wide = useBreakpoint("sm")
   return (
-    <Table aria-label={label} className="table-fixed">
+    <Table
+      aria-label={label}
+      className="table-fixed"
+      containerClassName="@container/env [--panel-ground:var(--background)]"
+    >
       <colgroup>
-        <col className="sm:w-[36%]" />
-        <col className="max-sm:hidden" />
-        <col className="w-22" />
+        <col className={wide ? "w-[36%] @3xl/env:w-72" : undefined} />
+        {wide && <col />}
+        <col className="w-22 pointer-coarse:w-26" />
       </colgroup>
       <TableBody>
         {rows.map((row) => {
           const shown = !row.secret || (revealed.has(row.name) && !row.withheld)
           const value = <EnvValue row={row} shown={shown} />
           return (
-            <TableRow key={row.line} data-slot="env-row" className="group">
-              <TableCell className="py-2 pl-0 font-mono">
+            <TableRow key={row.line} data-slot="env-row" className="group h-9 pointer-coarse:h-11">
+              <TableCell className="py-2 font-mono">
                 <span
                   title={row.name}
                   className={cn(
@@ -316,12 +300,14 @@ function EnvTable({
                 >
                   {row.name}
                 </span>
-                <span className="block truncate sm:hidden">{value}</span>
+                {!wide && <span className="mt-1 block truncate">{value}</span>}
               </TableCell>
-              <TableCell className="py-2 font-mono max-sm:hidden">
-                <span className="block truncate">{value}</span>
-              </TableCell>
-              <TableCell className="py-0 pr-0 text-right">
+              {wide && (
+                <TableCell className="py-2 font-mono">
+                  <span className="block truncate">{value}</span>
+                </TableCell>
+              )}
+              <TableCell className="py-0 pl-0">
                 <RowActions row={row} shown={shown} onToggle={onToggle} />
               </TableCell>
             </TableRow>
@@ -370,8 +356,7 @@ function RowActions({
 }) {
   if (row.withheld) return null
   return (
-    <span className="inline-flex h-8 items-center gap-0.5">
-      <CopyAction text={row.value} label={`Copy ${row.name}`} reveal={!row.secret} />
+    <DimActions className="justify-end pointer-coarse:gap-1">
       {row.secret && (
         <IconAction
           label={`${shown ? "Hide" : "Reveal"} ${row.name}`}
@@ -380,6 +365,7 @@ function RowActions({
           {shown ? <EyeOff /> : <Eye />}
         </IconAction>
       )}
-    </span>
+      <CopyAction text={row.value} label={`Copy ${row.name}`} />
+    </DimActions>
   )
 }

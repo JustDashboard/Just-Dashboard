@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { createHash } from "node:crypto"
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
 import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixture"
@@ -1340,7 +1341,7 @@ test("a process keeps its own address and Files view until the reader leaves", a
   await page.locator("body").click({ position: { x: 900, y: 10 } })
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL("/processes/812?tab=files")
-  await page.getByRole("link", { name: "Processes", exact: true }).click()
+  await page.getByRole("main").getByRole("link", { name: "Processes", exact: true }).click()
   await expect(page).toHaveURL(/\/processes$/)
 })
 
@@ -1770,7 +1771,7 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(picture.getByText("Worker 1 of 2")).toBeVisible()
 
   // Its other worker is a row under Instances, opening its process.
-  await page.getByRole("tab", { name: /Instances/ }).click()
+  await choosePageView(page, /Instances/)
   await expect(page).toHaveURL(/tab=instances/)
   await expect(page.getByRole("link", { name: "Open worker 2, PID 4022" })).toHaveAttribute(
     "href",
@@ -1791,11 +1792,8 @@ test("a PM2 application has a page of its own, and the sheet's address lands on 
   await expect(page).toHaveURL(/\/processes\/pm2\/worker/)
   await expect(line.getByText("errored", { exact: true })).toBeVisible()
   await expect(readings.first()).toContainText("Not running")
-  await page.getByRole("tab", { name: "Logs", exact: true }).click()
-  await expect(page.getByRole("tab", { name: "Logs", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  )
+  await choosePageView(page, "Logs", true)
+  await expect(page.getByRole("tabpanel")).toHaveAccessibleName(/Logs/)
 })
 
 test("services list failed units first and the sheet offers reload where it applies", async ({
@@ -1932,7 +1930,7 @@ test("scheduled says what each schedule means and builds a new one in words", as
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const line = page.locator("[data-slot='host-identity']")
   await expect(line.getByRole("button", { name: "Disable" })).toBeVisible()
-  await page.getByRole("tab", { name: "Runs" }).click()
+  await choosePageView(page, "Runs")
   await expect(page).toHaveURL(/\?tab=runs$/)
   await page.getByRole("main").getByRole("link", { name: "Scheduled", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/scheduled$/)
@@ -2205,7 +2203,7 @@ test("on a phone a unit's lines start at the pane's edge and its controls stay i
   // The switches for how the lines are drawn are one menu, so the level chips
   // keep their room, and Wrap — what a narrow pane needs — is in it.
   await expect(sheet.getByRole("button", { name: "Wrap" })).toBeHidden()
-  await sheet.getByRole("button", { name: "View" }).click()
+  await sheet.getByRole("button", { name: "View", exact: true }).click()
   await expect(page.getByRole("menuitemcheckbox", { name: "Wrap" })).toBeVisible()
   await page.keyboard.press("Escape")
   const modes = sheet.getByRole("navigation", { name: "Log mode" })
@@ -2219,7 +2217,7 @@ test("a PM2 application's logs are its own lensed stream, beside PM2's count of 
   await page.goto("/processes/pm2")
   await page.getByRole("button", { name: "worker", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/pm2\/worker/)
-  await page.getByRole("tab", { name: "Logs", exact: true }).click()
+  await choosePageView(page, "Logs", true)
   const view = page.getByRole("tabpanel")
   await expect.poll(() => logs.sockets.at(-1)?.get("source")).toBe("pm2:deploy/1/worker")
   await expect(view.getByText("Restarted 16 times")).toBeVisible()
@@ -2275,7 +2273,7 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
     page.getByTestId("schedule-readings").locator("[data-slot='reading-line']").first(),
   ).toContainText("Next run")
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
-  await page.getByRole("tab", { name: "Runs" }).click()
+  await choosePageView(page, "Runs")
   const sheet = page.getByRole("main")
   const runs = sheet.getByRole("list", { name: "Runs" })
   const rows = runs.locator(":scope > li")
@@ -2740,7 +2738,11 @@ test("a timer's old sheet address opens the timer alone", async ({ page }) => {
   const rail = page.getByRole("navigation", { name: "Schedules" })
   await expect(rail).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^(Previous|Next) schedule$/ })).toHaveCount(0)
-  await page.getByRole("tab", { name: "Runs" }).click()
+  await expect(page.getByRole("tablist", { name: "Views of certbot.timer" })).toHaveAttribute(
+    "aria-orientation",
+    "vertical",
+  )
+  await choosePageView(page, "Runs")
   await page.locator("body").click({ position: { x: 900, y: 10 } })
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL("/processes/scheduled/timers/certbot.timer?tab=runs")

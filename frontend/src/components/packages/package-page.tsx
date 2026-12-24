@@ -8,11 +8,12 @@ import { ArrowCircleUp, ArrowRight, Download, Puzzle, Trash } from "@/components
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import type { HostInfo, Job, PackageDetail, PackageInventory, PackageUsage } from "@/lib/types"
+import type { Job, PackageDetail, PackageInventory, PackageUsage } from "@/lib/types"
+import { useHost } from "@/hooks/use-metrics"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll, type PollState } from "@/hooks/use-poll"
 import { useConfirm } from "@/components/confirm-dialog"
-import { JobConsole, useJobConsole } from "@/components/job-console"
+import { PackageConsole, usePackageConsole } from "@/components/packages/package-operations"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { IdentityHeader } from "@/components/identity-header"
 import { ProductLogo, platformProduct } from "@/components/product-logo"
@@ -26,7 +27,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { PACKAGE_TABS, packageHref, type PackageTab } from "@/components/packages/inventory"
-import { PackageLogView } from "@/components/packages/log-view"
+import { PackageLogView } from "@/components/packages/lazy-log-view"
 import {
   VersionTo,
   managerProduct,
@@ -49,18 +50,11 @@ const BACK = { href: "/packages", label: "Packages" }
 
 const VIEWS: TabView<PackageTab>[] = [
   { key: "overview", label: "Overview" },
-  { key: "files", label: "Files" },
+  { key: "files", label: "Files", countRoom: 3 },
   { key: "manual", label: "Manual" },
-  { key: "depends", label: "Depends" },
+  { key: "depends", label: "Depends", countRoom: 2 },
   { key: "log", label: "Log" },
 ]
-
-type Reading = {
-  name: string
-  detail: PackageDetail
-  usage: PackageUsage | null
-  usageError?: string
-}
 
 /**
  * One package, as a place of its own.
@@ -70,7 +64,7 @@ type Reading = {
  * an install's outcome was read off the list behind it. A package is a
  * destination with a way back now, the way a service and a process are: its
  * identity line with its state and its one command, then its views as the
- * view strip, named for what the two reads hold. Overview is the
+ * view list, named for what the two reads hold. Overview is the
  * two lists of what it needs and what it gives; Files is what its file list put
  * on the server; Manual its man page; Depends everything it needs, one line
  * each; Log the package manager's own record, narrowed to it. There is no
@@ -94,40 +88,36 @@ export function PackagePage() {
     return answer
   }, 120_000)
 
-  // The two reads are fired together rather than the usage one waiting for the
-  // detail: they are independent on the server and the manual is the slower of
-  // the two, so serialising them would show a package's own name a second
-  // before anything else on the page.
-  const load = useCallback(
-    async (signal: AbortSignal): Promise<Reading> => {
-      const [d, u] = await Promise.allSettled([
-        get<PackageDetail>(`/packages/${encodeURIComponent(name)}`, undefined, signal),
-        get<PackageUsage>(`/packages/${encodeURIComponent(name)}/usage`, undefined, signal),
-      ])
-      if (d.status === "rejected") throw d.reason
-      // A package that is not installed owns no files, so an unreadable usage
-      // is the normal case rather than a failure worth reporting.
-      return {
-        name,
-        detail: d.value,
-        usage: u.status === "fulfilled" ? u.value : null,
-        usageError: u.status === "rejected" ? errorMessage(u.reason) : undefined,
-      }
-    },
-    [name],
+  // The manual can take much longer than the package description. Each
+  // answer belongs to this name and can be retried independently.
+  const path = `/packages/${encodeURIComponent(name)}`
+  const reading = usePoll((signal) => get<PackageDetail>(path, undefined, signal), 0, [name], {
+    enabled: name !== "",
+  })
+  const [revision, setRevision] = useState(0)
+  const usage = usePoll(
+    (signal) => get<PackageUsage>(`${path}/usage`, undefined, signal),
+    0,
+    [name, revision],
+    { enabled: name !== "" },
   )
-  // Fetched once rather than polled: a package's description and its manual do
-  // not change while somebody is reading them, and re-rendering a forty
-  // kilobyte man page every five seconds would scroll it out from under them.
-  const reading = usePoll(load, 0, [name], { enabled: name !== "" })
 
   const refreshReading = reading.refresh
+  const refreshUsage = usage.refresh
   const refreshInventory = inventory.refresh
   const refresh = useCallback(() => {
     refreshReading()
+    refreshUsage()
+    refreshInventory()
+  }, [refreshReading, refreshUsage, refreshInventory])
+  // A finished job may have replaced the manual and installed files. Never
+  // pair the previous version's usage (or error) with the new description.
+  const afterJob = useCallback(() => {
+    setRevision((current) => current + 1)
+    refreshReading()
     refreshInventory()
   }, [refreshReading, refreshInventory])
-  const console_ = useJobConsole({ onSuccess: refresh })
+  const console_ = usePackageConsole(afterJob)
 
   // Keyed, so another package opens on its own state, never on this one's
   // pending install.
@@ -137,6 +127,7 @@ export function PackagePage() {
       refresh={refresh}
       name={name}
       reading={reading}
+      usage={usage}
       inventory={inventory}
       console_={console_}
       tab={tab}
@@ -175,6 +166,7 @@ function PackageMain({
   refresh,
   name,
   reading,
+  usage: usagePoll,
   inventory: inventoryPoll,
   console_,
   tab,
@@ -183,9 +175,10 @@ function PackageMain({
 }: {
   refresh: () => void
   name: string
-  reading: PollState<Reading>
+  reading: PollState<PackageDetail>
+  usage: PollState<PackageUsage>
   inventory: PollState<PackageInventory>
-  console_: ReturnType<typeof useJobConsole>
+  console_: ReturnType<typeof usePackageConsole>
   tab: PackageTab
   setTab: (tab: string) => void
   hrefFor: (name: string) => string
@@ -193,19 +186,12 @@ function PackageMain({
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
-  // usePoll keeps the previous answer across a deps change, which is right for
-  // a table that should not blank between refreshes and wrong here: it would
-  // draw the last package's manual under this one's name.
-  const current = reading.data?.name === name ? reading.data : undefined
-  const detail = current?.detail
-  const usage = current?.usage ?? null
-  const error = current ? undefined : reading.error
-
-  // Read once: which distribution the manager belongs to does not change
-  // while the page is open.
-  const host = usePoll((signal) => get<HostInfo>("/system/host", undefined, signal), 0, [], {
-    key: "/system/host",
-  }).data
+  const detail = reading.data
+  const error = detail ? undefined : reading.error
+  const usage = usagePoll.error ? null : (usagePoll.data ?? null)
+  const usageError = usagePoll.error ? errorMessage(usagePoll.error) : undefined
+  const waitingForUsage = detail?.installed && usagePoll.loading
+  const host = useHost()
   const inventory = inventoryPoll.data
   const installedOf = useMemo(() => installedLookup(inventory?.packages), [inventory])
   const row = installedOf(name)
@@ -213,10 +199,7 @@ function PackageMain({
   // A run started somewhere else (the Install on a search result) is still
   // this package's run: the page attaches to it rather than offering a second
   // Install over the first.
-  const jobs = usePoll<Job[]>((signal) => get<Job[]>("/jobs/", undefined, signal), 5000, [], {
-    key: "/jobs",
-  }).data
-  const running = (jobs ?? []).find(
+  const running = console_.recent?.find(
     (job) =>
       job.status === "running" &&
       job.kind.startsWith("packages.") &&
@@ -280,6 +263,7 @@ function PackageMain({
       ),
       action: async () => {
         await start("/packages/remove", { packages: [name], purge })
+        return "reported"
       },
     })
 
@@ -343,7 +327,7 @@ function PackageMain({
       : []
   const needs = detail ? needsOf(detail).length : 0
   const counts: Partial<Record<PackageTab, number>> = {
-    files: detail?.installed ? filesCount(usage) : 0,
+    files: detail?.installed && usage ? filesCount(usage) : undefined,
     depends: needs,
   }
   const product = platformProduct(host?.platform) ?? managerProduct(inventory?.manager)
@@ -351,7 +335,7 @@ function PackageMain({
     <PackageNeighbours
       detail={detail}
       usage={usage}
-      usageError={current?.usageError}
+      usageError={usageError}
       installedOf={installedOf}
       inventoryRead={Boolean(inventory)}
       hrefFor={hrefFor}
@@ -482,7 +466,7 @@ function PackageMain({
               </span>
             }
           />
-          <JobConsole
+          <PackageConsole
             job={console_.job}
             lines={console_.lines}
             onDismiss={console_.dismiss}
@@ -506,15 +490,14 @@ function PackageMain({
             onRetry={inventoryPoll.refresh}
           />
         ))}
-      <Tabs value={tab} onValueChange={setTab} className="gap-0">
+      <Tabs pageViews value={tab} onValueChange={setTab}>
         <ViewTabList
           label={`Views of ${name}`}
           views={VIEWS.map((view) => ({ ...view, count: counts[view.key] }))}
           value={tab}
-          sticky
         />
 
-        <TabsContent value="overview" className="pt-2">
+        <TabsContent value="overview">
           {detail ? (
             <PackageOverview
               detail={detail}
@@ -532,35 +515,35 @@ function PackageMain({
             sits
           )}
         </TabsContent>
-        <TabsContent value="files" className="pt-6">
+        <TabsContent value="files">
           {tab === "files" &&
-            (detail ? (
+            (detail && !waitingForUsage ? (
               <PackageFiles
                 usage={usage}
                 installed={detail.installed}
-                error={current?.usageError}
-                onRetry={reading.refresh}
+                error={usageError}
+                onRetry={usagePoll.refresh}
                 onInstall={canInstall && !acting ? install : undefined}
               />
             ) : (
               <LoadingRows rows={6} />
             ))}
         </TabsContent>
-        <TabsContent value="manual" className="pt-6">
+        <TabsContent value="manual">
           {tab === "manual" &&
-            (detail ? (
+            (detail && !waitingForUsage ? (
               <PackageManual
                 usage={usage}
                 installed={detail.installed}
-                error={current?.usageError}
-                onRetry={reading.refresh}
+                error={usageError}
+                onRetry={usagePoll.refresh}
                 onInstall={canInstall && !acting ? install : undefined}
               />
             ) : (
               <LoadingRows rows={6} />
             ))}
         </TabsContent>
-        <TabsContent value="depends" className="pt-6">
+        <TabsContent value="depends">
           {tab === "depends" &&
             (detail ? (
               <PackageDepends
@@ -573,7 +556,7 @@ function PackageMain({
               <LoadingRows rows={6} />
             ))}
         </TabsContent>
-        <TabsContent value="log" className="flex flex-col pt-4">
+        <TabsContent value="log" className="flex flex-col">
           {/* Keyed on the package so another package starts a clean pane. */}
           {tab === "log" && <PackageLogView key={name} product={product} about={name} />}
         </TabsContent>

@@ -8,17 +8,15 @@ a pane is shown.
 | Name | Width | Means |
 | --- | --- | --- |
 | `sm` | 640 | a field row stops stacking; a toolbar fits one line |
-| `md` | 768 | the sidebar appears; the page gutter is 32; `useIsMobile` turns false |
-| `lg` | 1024 | a workbench shows its side column beside the work |
-| `xl` | 1280 | a detail page holds the identity above the scrolling body (D9) |
+| `md` | 768 | the sheet gains its edge and the page gutter becomes 32 |
+| `lg` | 1024 | a workbench may show another column if the tool has room |
+| `xl` | 1280 | the sidebar appears. A local list requires 1024px inside the remaining gutters. A detail can hold its identity above the scrolling body (D9) |
 | `2xl` | 1536 | rarely: a second column of readings |
 
 No other viewport widths. In code, `lib/breakpoints.ts` exports `BREAKPOINTS` (in rem, as
 Tailwind writes them), `breakpointQuery`, `useBreakpoint("lg")` (from that width up) and
 `useBelow("sm")`, so nothing writes `useMediaQuery("(min-width: …px)")` by hand.
-`useIsPhone()` in `hooks/use-mobile.ts` is the one phone: below `sm`. `useIsMobile()` keeps its
-old meaning, below `md`, because that is where the sidebar becomes a drawer; a component that
-means "a phone" takes `useIsPhone`.
+`useIsPhone()` in `hooks/use-mobile.ts` is the one phone: below `sm`. `useIsMobile()` tracks the sidebar drawer below `xl`. Use `useIsPhone` for a phone.
 
 ## Container queries
 

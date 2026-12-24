@@ -15,6 +15,7 @@ import { Status } from "@/components/status-dot"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { Skeleton } from "@/components/ui/skeleton"
 import { FormNote } from "@/components/form"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -92,6 +93,12 @@ export function CoveragePanel({
           )
         }
       />
+      {loading && !report && (
+        <PanelToolbar aria-hidden>
+          <Skeleton className="h-7 w-36" />
+          <Skeleton className="h-7 w-24" />
+        </PanelToolbar>
+      )}
       {resources.length > 0 && (
         <PanelToolbar>
           <ChipStrip>

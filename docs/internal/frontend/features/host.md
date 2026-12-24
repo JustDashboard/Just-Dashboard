@@ -36,8 +36,11 @@ to every two-second frame; two to a row from `xl`) and then each real filesystem
 included, up to four, as a capacity bar with its free space and total (one beside the disk I/O line,
 more two to a row under the lines; past four, those past their line, then the root, then the
 largest). The page carries no `StatTile`. Until the socket's first frame the identity line
-and the readings are bones at their heights and every block under them is already reading, so
-nothing moves when it lands. Then the Deployments section
+and the readings are bones at their heights. The other sections have their own places and never
+wait for that frame. The databases and backup jobs start reading near their shared row. Near the
+Services list, the page asks for Git, Remote Desktop and the Docker and systemd summaries
+(`?view=summary`). These readers leave their shared polls when scrolled away. Health, exposure,
+certificates, updates and the shortcuts' counts start immediately. Then the Deployments section
 (up to six of the fleet's own project cards, three below `lg`, worst first, with each project's
 product, address, traffic, run strip and a light round the edge while one deploys, a count of those
 left out, New project and All projects, or the first-project empty state); the shells open on the
@@ -103,6 +106,10 @@ kind's boxes
 
 ## `/backups`
 
+Job cards share one request to `/backups/runs/recent` each minute for the latest fourteen marks per job.
+The card reserves room for two overlapping product marks, or three on a wide card with more than
+two sources, so late readings leave the title in place. Opening a job still reads its own history.
+
 Routes: `/backups`, `/backups/new`, `/backups/import`, `/backups/[job]`, `/backups/[job]/edit`
 
 Backup coverage, jobs, destinations, schedules, next runs and recorded outcomes. The page opens on
@@ -111,8 +118,9 @@ backed up, with paused ones after), the jobs, what they hold, the next backup an
 true, that no copy leaves this server as its facts (`components/backups/readings.ts`, unit-tested),
 New backup as its command for an administrator (a link to `/backups/new`) and a `⋯` menu holding
 Import from a destination… and Refresh. Under it come the jobs, Coverage, the Backup key and the
-servers this one keeps copies for. Coverage counts "N of M current" with "· N paused" when paused
-schedules alone cover some. **Needs attention** shows every local resource without a current
+servers this one keeps copies for. The jobs can be opened before coverage and the container
+identities (`/docker/containers/?view=summary`) arrive. Coverage counts "N of M current"
+with "· N paused" when paused schedules alone cover some. **Needs attention** shows every local resource without a current
 scheduled copy, including jobs configured without a matching archive, manual-only and paused jobs,
 filtered file jobs, overdue or failed schedules and failed restore tests. **Everything** also shows current copies as
 **backed up** or **restore verified**. The card opens the first job in `coveredBy` and uses that job's
@@ -185,14 +193,26 @@ holds credentials, the SFTP host key and the selection in memory. Reload starts 
 An imported job's card and page show its origin and offer only Test destination and Remove
 imported job. Its runs restore through the same dialogs. An in-place restore says what it
 overwrites and what it creates first for each source, including Docker volumes and directories
-(`tests/browser/backup-import.spec.ts`). A job opens on its own page
-(`/backups/[job]`, `components/backups/job-detail.tsx`): its identity line (where it writes and
-when it runs among its facts), what it takes one line each (`job-takes.tsx`: each path as the thing
-it is, each dump as its engine, named from the resources report once it lands), one reading as a sentence (what it holds
-over how much is kept, with the archive sizes as its trend), and a list of its runs beside the
-selected run's log, archive and restore actions. If a linked run is missing from recent history,
-the page offers the available runs and leaves restore closed. Choosing another run clears the
-restore request from the link. Backups returns to the list of jobs.
+(`tests/browser/backup-import.spec.ts`).
+
+**A backup job** (`/backups/[job]`, `components/backups/job-detail.tsx`) puts its runs directly under
+its identity line. The shell scrolls the whole page. The history shows three attempts at a time from `lg`
+and five from `xl`, above the full-width run. A lone run needs no picker there. On a phone the selected run
+replaces the list until Back, which returns focus to the run. The selected id in `?run=` determines
+the group even when a poll adds a new run (`run-model.ts`). If a linked run is missing from recent
+history, the page offers the available runs and leaves restore closed. Choosing another run clears
+the restore request from the link. Backups returns to the list of jobs.
+
+`job-runs.tsx` uses Deploy's `Segment` for each attempt and `TranscriptRow` for numbered, wrapping
+output. A running backup shows elapsed time while it waits for the log. The job header and
+Run now also use the runner's `running` flag from the history response. The job stays busy
+during automatic restore checks and pruning, even when the archive already shows success.
+
+Logs over eight lines can be filtered by text and, when present, errors. Line numbers stay fixed
+and Copy takes the full log. Browse files opens under the selected run's actions. Below the history,
+Backup sources lists paths, dumps and exclusions (`job-takes.tsx`), named from the resources report
+once it lands.
+Storage shows the destination, retention, last archive size and size trend for successful runs.
 Automatic overdue/attention recommendations were removed in 0.7.5
 
 Coverage shows **schedule not loaded** if the saved revision has no active cron entry.
@@ -213,11 +233,34 @@ volume does not count.
 
 ## `/docker/*`
 
+The container and stack pages load the overview directly. Opening a secondary tab, including by
+its URL, brings in that panel's code. Container usage, storage, shell, logs, environment and
+configuration, and stack Compose, files and logs each have their own loading boundary.
+
 Native inventory, container state/health/events, live usage, logs, inspect, shell and storage;
 images, volumes, networks and Compose projects with their existing ownership guards and confirmed
 changes. Configure retains the administrator-reviewed replacement specification for standalone
 containers and opens the owning Compose file for Compose containers. Automatic overview findings,
-issue badges, failure/anomaly suggestions and recommendation cards were removed in 0.7.5
+issue badges, failure/anomaly suggestions and recommendation cards were removed in 0.7.5.
+
+Container, stack, image, volume and network pages share the
+[embedded workbench layout](../recipes/workbench.md#embedded-workbenches). The back link and
+identity share a frame up to 1640px wide. From `xl` with at least 1024px inside the page insets, the
+resource's views form a 176px list beside the active panel. Below that width a picker sits
+above it. **Focus** switches to the picker and expands the tool across the sheet, keeping the
+same view mounted. **Exit focus** restores the available layout. Every panel starts at the
+same left edge. Settings columns are centred within their panels. Each tool owns its scrolling.
+`DOCKER_TOOL` in `docker/detail-views.ts` keeps the panes and toolbars on the page background.
+Configuration views on containers, images, volumes and networks open directly on the centred
+settings column with contextual Reveal and Edit actions on the opening section's head and an
+expandable **Docker inspect** section at the foot (`docker-configuration.tsx`,
+`container-inspect-tab.tsx`). Following `?tab=inspect` on the same resource opens the inspector
+even if Configuration is already on screen. History changes between these addresses reset both
+reveals. A volume reads its raw document only when the inspector opens.
+
+The overview starts its reads and streams alongside the layout's `/docker/ping` check.
+A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
+An empty container list is a successful inventory.
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
 (`docker-identity.tsx`, `IdentityHeader` laid out as a project's header): Docker's mark, "Docker"
@@ -233,7 +276,7 @@ lately (`overview-activity.tsx`), one row a container, newest first, opening the
 is still there; then the compose projects as one-line cards beside the disk (with the volumes
 nothing mounts) or the cleanup. Each Docker list page opens on `DockerIdentity page="…"` (the page's name
 as the title, "Docker 29.x" as the first fact); the container and stack pages put one command and
-`⋯` on the identity line, and Image draws its picture inside its first view. The table of every container is `/docker/containers` only: the section's
+`⋯` on the identity line. The table of every container is `/docker/containers` only: the section's
 title links to it and the verdict opens it narrowed to what is failing. The page is drawn before
 anything is read, every list as the ghosts of as many rows as it drew last time. Stacks (`stacks-tab.tsx`) lists each stack as a row of a grid read as a
 table (`stack-list.tsx`): marks, name and owner or directory, its state with what is wrong, then a
@@ -242,14 +285,15 @@ strip of its services' states (`serviceSegments`: an exit reads as the container
 exit, Docker's flag on the listing) with how many declared services are up, summed cores and
 memory, from `2xl` network and ports, and the row's verbs and menu; nothing expands in place, and a
 stack found by a service's name or image says which matched. The overview's compose projects keep
-the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does. A stack's page has had no rail since
-0.9.22, as a container's: the operator asked for the stack alone, its views the whole width, and the
-Alt+↑/↓ walk went with the list it walked. Its views are the Overview, read in the page's gutter,
-and Logs, Files and Compose, workbenches that run to the sheet's edges (`stack-detail.tsx`); the old
+the one-line cards (`stack-row.tsx`), failing first and saying Failing in red as the list does.
+Since 0.9.22 the stack page omits the list of other stacks and its Alt+↑/↓ shortcuts.
+Overview is a reading view. Logs and Files fill the active panel in
+`stack-detail.tsx`. Compose centres its sections in the same column as Docker Configuration. The old links
 `?tab=services`, `?tab=preview` and `?tab=history` land on the Overview and on Compose's Preview and
-History. An address that names a stack's folder from before stacks found on disk were named as compose
-names them (`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to its name, the query
-kept. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
+History. Shared links with `?tabs=` redirect to the same view under `?tab=`, keeping the other
+parameters. An explicit `tab` takes precedence. An old address that names the stack's folder
+(`/docker/stacks/My.Blog`, now `myblog`) opens the stack and moves to its Compose name, keeping
+the query. A stack whose one-shot job ran and exited 0 on its own counts it done, in the list as on its
 page: *Running · 1/2 services · 1 finished*, and *Finished* (grey, `stack-state.tsx`) when every
 service has; the list's strip draws the job grey as *finished*, and a finished stack is left out of
 a bulk Deploy, its Deploy in its row's menu. The State chips count it as its row says it: a stack
@@ -265,18 +309,18 @@ container, stack, image, volume and network the full page.
 An image is a page of its own, `/docker/images/[id]` (`image-page.tsx`; the old `?image=` address
 redirects there): its identity line with Pull or Tag and the rest in a menu, and three views in
 `?tab=`. The Overview says where it comes from with the registry's last answer and a Check, the
-containers made from it as a table, and its largest layers; Layers is every step of its build with
-the picked one read beside it; Configuration is its settings and the inspect document they are
-read from. `?tab=history` and `?tab=containers` land on Layers and the Overview.
+containers made from it as a table, and its largest layers. Layers shows each build step, with
+the selected step beside the list when the tool has 696px or more. In a narrower panel a
+step opens with a back arrow. Configuration holds the settings and their inspect document.
+`?tab=history` and `?tab=containers` land on Layers and the Overview.
 `tests/browser/docker-images.spec.ts`, `tests/browser/docker-image-page.spec.ts`
 
 A volume is a page of its own (`/docker/volumes/[name]`, `components/docker/volume-page.tsx`),
-drawn as a container's page since 0.9.22: no rail, no walk and no picture. Its identity line with
-Back up… as the one command where nothing covers it (opening New backup on the folder its files
-are always in, `backUpFolder` in `volumes.ts`: a bind volume's bound folder, never the empty
-mountpoint), then its views in the address as `?tab=` —
-the Overview (who mounts it, what backs it up, what fills it, and one line where a prune would
-delete it), and Files and Configuration as workbenches held to the window. The old `mounts` and
+with the same frame as a container and no list of other volumes. When no backup covers it,
+**Back up…** opens New backup on the data folder. For a bind volume `backUpFolder` in `volumes.ts`
+chooses the bound folder over the empty mountpoint. The selected view is in `?tab=`. Overview
+shows who mounts the volume, what backs it up, what fills it and whether a prune would delete it.
+Files and Configuration fill the active panel. The old `mounts` and
 `backups` views open the Overview. `/docker/volumes?volume=<name>`, which opened the sheet this
 replaced, redirects to it. The Volumes page (`volumes-page.tsx`) is drawn as the
 Containers page is: the identity line, then a toolbar (search; List / By holder; Reclaim with the
@@ -307,12 +351,15 @@ one-height link to its Storage (`?tab=mounts`) with its mark and state, the path
 at and `ro`. Over the rows, a running database's volume says so in one line and a volume every
 container mounts read-only says that (`DatabaseLine`, `ReadOnlyLine`, `Unreachable` from
 `container-storage-tab.tsx`). A folder outside `JD_FILE_ROOTS` and a vanished one say so in place.
-On a phone the column and the folder are panes with `PaneBar` at the foot. Fixture:
+The embedded [Files manager](workspace.md#files) measures the space left by the volume page.
+Details opens in a drawer when its column would leave the folder less than 480px. Below 680px
+a `PaneBar` switches between Volume, Folder and Details. Fixture:
 `tests/browser/docker-volume-files-fixture.ts`.
 
 **Implementation:** `components/docker/`; checked by `tests/browser/docker-overview.spec.ts`,
 `stacks-ui.spec.ts`, `stack-detail.spec.ts`, `container-page.spec.ts`, `docker-events.spec.ts` and
-`docker-ui.spec.ts`; see
+`docker-ui.spec.ts`. The Events tests use the fixture clock so the restart loop stays within its
+ten-minute window even when a worker loaded the events earlier in the run. See
 [`host.md`](host.md#docker-panels) and
 [`../backend/docker-files-logs.md`](../../backend/docker-files-logs.md)
 
@@ -402,25 +449,27 @@ this field leaves the panel out. See [outage alerts](../../../guides/administrat
 
 ## `/docker/events`
 
-What the Docker daemon did and who did it, over a 1h / 6h / 24h / All window: Docker's identity line
-(the one every Docker section page opens on) with the verdict beside its name (a restart loop named,
-the containers that failed, or nothing) and the socket's state; then the containers the record
-names as a table, under a head carrying the 1h / 6h / 24h / All window and what happened as up to
-four counted chips (failures, restarts, created or removed, external; a kind with nothing in the
-window has no chip), each narrowing the page (Failures counts what its filter shows: failed exits,
-OOM kills and health checks that turned unhealthy, an OOM kill and its exit once, `isFailure` and
-`failureCount` in `lib/docker-events.ts`). On a phone the chips wrap rather than scroll, their lines
-16px apart so a finger's 44px press boxes meet rather than overlap, and with no gutter to bleed into
-(`bleed={false}`) no press box reaches past the strip into the head. The chips and the window were a band of two bar readings
-(Outcomes, Recent; `event-band.tsx` (removed)) until `BarReading` was retired (#722). The table is worst first, each with its state now from Docker's listing, its window as a lane
-of outcome-coloured marks (a loop a red band), its failures, comebacks and who last acted on it, a
-row narrowing the feed and its name opening the container; and the feed, a plain section (a title,
-a hairline, rows on hairlines, scrolling with the page; framed with a scroll of its own until 0.8.7),
-restart loops and a container's events moments apart folded into one row each, whose events open in
-a popover off its button (the row keeps one height), every row saying who did it. The title counts
-events, as the All chip does. The buffer
-is read whole once and its newest hundred every fifteen seconds, so the polled copy's audit-log
-match replaces the socket's; an exit right after a kill is read as the stop it was
+The identity line names an active restart loop or counts the containers that failed in the
+selected window, including those since removed. The socket state sits beside the verdict.
+Pressing a single loop selects that container. Pressing a failure count filters by outcome.
+
+The Containers heading holds the window (1h, 6h, 24h or All). Its toolbar counts failures,
+restarts, objects created or removed, and external actions. Selecting an outcome narrows both
+the table and the feed. Empty outcomes disappear unless selected. The verdict, Failures chip
+and each row include failed exits, out-of-memory kills and unhealthy checks. An out-of-memory
+kill and its exit count once (`isFailure` and `failureCount` in `lib/docker-events.ts`).
+On phones, outcome and event kind chips wrap with 16px between lines so their 44px touch
+targets meet without overlapping. Both strips use `bleed={false}` to stay inside the gutter.
+
+The table puts active loops first. Each row shows the current state from Docker, a timeline of
+outcomes, failure and restart counts, and who last acted. Select a row to narrow the feed or its
+name to open the container. The feed scrolls with the page. Restart loops and bursts open in a
+popover so the row keeps its height. The heading and footer count individual events after
+filtering. Empty results offer **Clear filters** or, for a quiet window, **Show all time**.
+
+The page reads the full buffer once and the newest hundred events every fifteen seconds, so
+the audit log can identify an actor after a live event arrives. An exit right after a kill is
+read as a stop. A failed refresh keeps the last reading visible with **Retry**.
 
 **Implementation:** `components/docker/events-page.tsx`, `event-activity.tsx`,
 `event-feed.tsx`, `event-marks.tsx`, `words.ts` (what an exit code and a change read as); `lib/docker-events.ts` (unit-tested)
@@ -482,8 +531,8 @@ by `tests/browser/docker-networks.spec.ts`, `docker-network-maturity.spec.ts` an
 ## `/docker/networks/[name]`
 
 One network, as a place of its own; it was a sheet over the Networks table until 0.8.7, then a page
-with the networks beside it as a rail, and since 0.9.22 the whole page (*A network is the whole page*
-in `standard.md`): no rail, no Alt+↑/↓ walk and no step arrows, the list one press back. The address
+with the networks beside it as a rail. Since 0.9.22 the list of other networks is one press
+back. The Alt+↑/↓ shortcuts and step arrows went with that list. The address
 names the network, and an id opens it too (the Engine resolves either, and a deployment's removal
 plan names one by id): the address is then put right to the name. The page is `Page
 fill="workspace"`: the way back with the shortcuts' `?`, then the identity line as a project's
@@ -498,17 +547,20 @@ holds Open stack, Copy name, Copy ID and Remove, which is drawn disabled with th
 would refuse, as is the reason the dashboard's own network or a swarm network without `--attachable`
 takes no container. Removing goes back to the list.
 
-Views in the address as `?tab=` (Overview carries none; `?tab=inspect` opens Configuration on
-Inspect), remembered between networks. The Overview is read in the page's gutter; Members and
-Configuration are workbenches that run to the sheet's edges with the window's height under the
-strip:
+The address keeps the selected view in `?tab=`, remembered between networks. Overview has
+no parameter. Opening **Docker inspect** in Configuration writes `?tab=inspect` and closing
+it restores `?tab=configuration`, so a copied link reopens the same view. Both actions mask
+credentials again. Overview, Members and
+Configuration share the same panel position. Members and Configuration fill the remaining height.
 
 - **Overview** (`network-overview.tsx`, its words in `network-overview-model.ts`, unit-tested): a
   reading view of sections, read in the order it is asked about, each shown only where it has
   something to say (0.9.22; the wiring picture and the four glyph-marked reading lines went with the
   operator's no-illustrations rule). **Traffic**, only for a network with a bridge on this server: in
   and out on it now, each a reading line led by its key dot and its word (no glyph mark) with its
-  last two minutes at the end (`StatTile`s until 14 Dec 2026, #724; Live / Connecting… in the head),
+  peak and trend over the last two minutes. A failed first read offers a retry. Missing samples
+  show Unavailable, and a failed refresh or stale sample keeps the readings with Not updating.
+  The header shows the connection state
   and the subnet's addresses as a count at the head's far end beside Live (*12 of 253 addresses
   taken*, amber with its mark once four-fifths are), only where the count is worth reading — a /24
   or smaller, or four-fifths taken; a compose default's /16 leaves it to Configuration. It was a
@@ -525,23 +577,25 @@ strip:
   are a row each, every row where its newest event is so the times read down in order, and **this
   dashboard** where the audit log matches the attach, detach, create or
   removal pressed here; nothing recorded is one note with where the record starts, a failed read is
-  an error with Try again, and a stream the dashboard is not following says so rather than
+  an error with Try again, a failed refresh keeps the events with a retry, and a stream
+  the dashboard is not following says so rather than
   "nothing has happened". **Where
   it leads**: the way out in one line where it is not a bridge's NAT through this server (no way out
   for an internal network, straight onto the macvlan or ipvlan's card with a link to it on
   Interfaces, the server's own addresses for `host`, no interface for `none`), and **Joined to**, a
   table of the other networks its members are also on, each a link to that network with the first
   three members it goes through and a count of the rest — a container on two networks is the only
-  thing that joins them. No members list: Members is the next view, its count on the strip.
+  thing that joins them. The Members view carries the count and lists the containers.
 - **Members**: a workbench (`network-members-tab.tsx`, `NetworkMembersTab`): a strip with a filter
   (name, address, any name it answers to, its other networks), the count only where it says more than
-  the view's own count on the strip of views ("1 stopped", "1 unread", "2 of 4" while filtered), and
+  the count beside Members ("1 stopped", "1 unread", "2 of 4" while filtered), and
   "n on other nodes" for a swarm overlay's tasks elsewhere (the list behind the words); Attach is the
-  head's, so the strip does not repeat it. Then the members as a table that
+  head's, so the strip does not repeat it. With no matches, Clear filter restores the list and
+  returns focus to the search field. Then the members as a table that
   is the pane (D7, drawn as the Containers list: no frame, the heading held to the top as it scrolls,
-  one line a row, 48px in every state — stopped, unread, its names still on their way). From `lg` the
+  one line a row, 48px in every state — stopped, unread, its names still on their way). With at least 696px in the pane the
   columns are Container (its product, its name as the link to its page, **This dashboard** / **Shared
-  ingress** only where true), Address (IPv4 in mono, the IPv6 in its title), Answers to (Docker 25's
+  ingress** only where true), Address (open the address for the full IPv6 and IPv4 values), Answers to (Docker 25's
   `dnsNames` without the short id, else the aliases; the first beyond its own name as a tag and a
   `+n` listing them all, nothing where its own name is the only one;
   **unread** where its inspect failed; not drawn on the default bridge, host or none, which resolve no
@@ -550,40 +604,45 @@ strip:
   itself is 64rem wide: the columns follow the pane, not the window) and Detach, quiet until the row is
   hovered or focused. A press on a row opens its container in the same tab. Detach reads what it
   disturbs first; the dashboard's own containers and the shared ingress show a focusable lock with the
-  reason where the verb would be (the server refuses both with 409 too). Below `lg` a row is two
+  reason where the verb would be (the server refuses both with 409 too). In a narrower pane a row is two
   lines, 64px: name and state, then address and names, nothing sideways. Members unread and the
   members' details unread are one warning line each under the strip, the reason behind the mark
   beside it. Nothing attached is an empty state with Attach, with no box round it (the sheet is the
   frame) and no strip over it, which would have nothing to filter or count.
-- **Configuration** (`network-configuration.tsx`, `NetworkConfigurationTab`): a workbench drawn as
-  a container's Configuration, one read of `GET /docker/networks/{id}/raw` for both its views. A
-  strip with **Settings · Inspect**, the filter on Inspect, **Reveal n** / **Hide** where values
-  look like credentials (`maskNetworkInspect`: the labels, the driver's options and the address
-  driver's options; a value the server already withheld is not counted), and **Edit** at its end
-  for an administrator on a network a compose project made, which opens the stack's compose file
-  (`/docker/stacks/<project>?tab=compose`, same tab). Docker has no network update, so there is no
-  other Edit. *Settings* (logic in `network-settings.ts`, unit-tested) reads the document as a
-  settings page in one centred column with one label column, saying only what is not Docker's own
-  answer: a compose network's block from the file's top-level `networks:` at the file's line
-  numbers, masked (`networkExcerpt`, found by its compose key or by a `name:` inside a block;
-  compose's implicit `default`, not in the file, has none); **Addresses**, each pool by family
-  (subnet, gateway, range, reserved addresses), the IPAM driver and its options when not Docker's,
-  IPv6 when on without a pool to say so, IPv4 when off; **Behaviour**, the driver when not a bridge,
-  no internet, the scope when not local, attachable and ingress on a swarm, config-only and
-  config-from; **Driver options** in words where known (a device that is not `docker0` or
-  `br-<id>`, an MTU that is not 1500, members that cannot reach each other, NAT off, ports
-  published on one address, a gateway mode, no bridge address, an interface prefix, a macvlan's or
-  ipvlan's parent and mode), unknown ones as written; **Labels**, the operator's own (Compose's and
-  this dashboard's are Inspect's). Created and the id are Inspect's. *Inspect* is the container's
-  `InspectView` given `kind="network"`: the network's own fields first (and opened on), then IPAM,
-  Containers, Options, Labels and Status, an empty nest left in the summary, the whole document last.
+- **Configuration** (`network-configuration.tsx`, `NetworkConfigurationTab`): one read of
+  `GET /docker/networks/{id}/raw` laid out directly as a centred D8 settings column with an
+  expandable **Docker inspect** section at the foot (`DockerInspectSection` with
+  `scheme={NETWORK_INSPECT}`). Contextual **Reveal n** / **Hide** (`maskNetworkInspect`: the
+  labels, the driver's options and the address driver's options; a value the server already
+  withheld is not counted) and **Edit** (for an administrator on a Compose-owned network, opening
+  `/docker/stacks/<project>?tab=compose` in the same tab) sit on the opening section's title line.
+  Docker has no network update, so there is no other Edit. Failed refreshes keep the last
+  configuration visible with Try again. The structured settings (logic in `network-settings.ts`,
+  unit-tested) say only what is not Docker's own answer: a compose network's block from the file's
+  top-level `networks:` at the file's line numbers, masked (`networkExcerpt`, found by its compose
+  key or by a `name:` inside a block; compose's implicit `default`, not in the file, has none);
+  **Addresses**, each pool by family (subnet, gateway, range, reserved addresses, with copy
+  controls), the IPAM driver and its options when not Docker's, IPv6 when on without a pool to say
+  so, IPv4 when off; **Behaviour**, the driver when not a bridge, no internet, the scope when not
+  local, attachable and ingress on a swarm, config-only and config-from; **Driver options** in
+  words where known (a device that is not `docker0` or `br-<id>`, an MTU that is not 1500, members
+  that cannot reach each other, NAT off, ports published on one address, a gateway mode, no bridge
+  address, an interface prefix, a macvlan's or ipvlan's parent and mode), unknown ones as written;
+  **Labels**, the operator's own (Compose's and this dashboard's are Docker inspect's). Created
+  and the id are Docker inspect's. Expanding **Docker inspect** (or opening `?tab=inspect`, which
+  syncs the URL and re-masks credentials on navigation) opens a framed JSON inspector with its
+  section list beside the document from `@2xl/inspect` and a section picker on narrower screens,
+  opening on the network's own fields, then IPAM, Containers, Options, Labels and Status, with an
+  empty nest left in the summary and the whole document last.
 
-On a phone the page is one pane: the head, the strip, and the open view, nothing sideways.
+On a phone the header and view picker sit above one pane. Inspect has its own section picker.
 
 The list is read every ten seconds, for who is on the network now and where it stands; the inspect
 once, and again when the list says its members changed (it inspects every member for its names,
 eight at a time). So the page draws from the list before the inspect lands, and when the inspect
-fails. It has its shape while both are on their way (the identity line with the name from the
+fails. An unavailable first inspect gives a retry above the views and marks missing names
+unread. A failed refresh keeps the last reading with **Not updating** and **Try again**.
+It has its shape while both are on their way (the identity line with the name from the
 address, the three views, the Overview's Traffic and Recent waiting, a workbench's strip and rows); a
 name that is no network is an empty state with the way back; a network removed while its page is
 open goes back to the list.
@@ -598,26 +657,40 @@ and `docker-network-maturity.spec.ts`
 
 ## `/packages`
 
-Reading register without summary tiles: the host identity laid out as a project's header, with the
-manager beside the distribution, what is owed as its state (*Could not read updates* when the update report failed, rather than the inventory's own count), the inventory count and index age as
-facts with the whole inventory's installed size when the manager reports sizes, **Refresh index**
-as its one command and Re-read and the confirmed upgrades behind its menu; no band (the On disk and
-Updates waiting band went with `BarReading` in #722); count-bearing views, drawn while the inventory is
-still out, and by-hand/everything/dependencies/security/behind chips beside the Software menu
-(`software-menu.tsx`: every software group, largest first, with its bytes and package count); from 1024px framed tables of
-one line a row (the package as the software it is and its name as the link to its page, the
-description as the row's title, version, the changed part of a pending one, the size as a figure in
-its column, security/essential at the edge), below it a card a package of one height; catalogue
-product choices and lit search-result rows that open the package's page, with separate install
-verbs, pending searches hiding obsolete results, and `?q=` opening Add software on a search handed
-over from another page; **Log** reads the manager's logs through its lens and stays available after
-an inventory failure; unreadable updates report errors, missing sizes/advisory coverage say so. The
-list's search, scope, software group and order are one filter (`use-package-filter.ts`, the pure
-part in `inventory.ts`) held when returning from a package.
+Packages uses the reading register. The distribution, update or reboot status, package count,
+installed size and index age share the project identity line. **Reboot required** opens the list of
+affected packages and a link to Terminal for accounts that can use it. Restarting is manual.
+**Refresh index** fetches repository metadata. The **Package actions** menu offers Re-read,
+confirmed upgrades and **Operations** for opening past and running jobs, including the actor
+that started each one. Selecting a job brings its console into view even from deep in the
+inventory. Both the inventory and package detail load the log reader on first use of **Log**
+(`lazy-log-view.tsx`). The installed table's links skip automatic route
+prefetch so the browser need not request a detail page for every package in view. The header shows no command or recent-job chips.
 
-**Implementation:** packages page, `components/packages/` (`marks.tsx` and `inventory.ts`
-unit-tested), shared job console; checked by `tests/browser/packages-ui.spec.ts`, mocks in
-`packages-fixture.ts`
+The header and view controls stay in place while the inventory scrolls. Installed, Updates, Add
+software and Log share the local side list or the **View** picker on a narrower sheet. Installed
+and Updates show their counts in both layouts. Switching views starts at the top of the new view.
+The page remembers the view, and the installed list keeps its search, scope, software group and
+order when returning from a package.
+
+- **Installed** uses a sticky table heading at 1024px and up, with package links, versions, size
+  and, where there is room, security and essential labels. Smaller screens use one card per package.
+- **Updates** puts security fixes first. Each card shows the package and proposed version, with
+  the installed version and archive where space allows. The section offers confirmed security
+  and full upgrades when permitted. A failed inventory or update check keeps the last reading
+  with *Not updating*, withdraws both actions and closes any pending upgrade confirmation.
+  A first failure offers **Try again**. When the host has no supported manager, **Check again**
+  retries both reads.
+- **Add software** groups suggestions by purpose. Each suggestion searches, a result opens its
+  package, and a separate Install button starts the job. `?q=` hands in a search from another page.
+- **Log** fills the remaining height. It starts with per-package changes where available, with
+  the manager's transaction history in the source picker. An unreadable inventory still offers
+  the log and a retry. A later inventory failure keeps the last rows with *Not updating*.
+
+**Implementation** lives in the packages route and `components/packages/`, including
+`installed-view.tsx`, `updates-view.tsx`, `install-panel.tsx`, `log-view.tsx` and
+`package-operations.tsx`. Browser checks use `tests/browser/packages-ui.spec.ts` and
+`packages-fixture.ts`.
 
 ## `/packages/[name]`
 
@@ -628,10 +701,13 @@ is, its name and its state (installed or not, an update or a security update wai
 manager is doing to it), then the version it is at, the one an update lands on with its changed part
 in ink and amber for a security fix, its size and its description, **Install** or **Update** as the
 one command and Remove and Remove and purge behind the menu and their confirmations (for an account
-with both `system.admin` and `destructive`, and never for a protected package). The job console
+with both `system.admin` and `destructive`, and never for a protected package). The package console omits the command echo and
 opens under the line, a run started elsewhere for the same package is attached rather than offered
-again, and the package is read again when the run ends. If the inventory read fails, the page
-keeps the package and its usage visible with a separate retry for inventory. This also covers
+again, and the package, its usage and the inventory are read again when the run ends.
+Detail and usage are independent reads keyed by package name. Files and Manual wait for usage
+when installed and can retry that read separately. The distribution comes from the shell's
+`useHost()`. If the inventory read fails, the page keeps the package and its usage visible with a
+separate retry for inventory. This also covers
 a package manager reporting a failure in the response.
 Views in the address (`?tab=`,
 `package-views.tsx`): **Overview**, what it needs and what it gives the server
@@ -719,8 +795,8 @@ supervisor's mark as a link, uptime ticking, its parent, its threads, and its st
 at the end) with its logs as the one command where its owner keeps any (a zombie's parent before
 them) and every signal in its `⋯`, Terminate, Kill and "with its children" last in the destructive
 ink, each asking first: no destructive verb takes the command, and a process with no logs draws
-only the menu; then the
-views as the view strip, `?tab=` in the address — **Overview** (`process-overview.tsx`:
+only the menu. The [page views](../components/tabs-chips-segments.md#page-views) keep
+the selection in `?tab=` — **Overview** (`process-overview.tsx`:
 notices for an exit or a reused PID, a zombie, a kernel thread, a paused process, a binary or
 library an upgrade replaced, descriptors near their limit, deleted files held open and a waiting
 signal; four live readings as reading lines over the recent windows (a row of `StatTile`s until
@@ -762,8 +838,9 @@ name is the address, `?account=` only where two accounts run the same name, and 
 address — an exact `account:id` or a bare name — redirects there). The application uses the full width, with a link
 back to PM2 above the identity line (the application as its interpreter, its name and state, its script, fork
 or cluster of n, restarts and unstable restarts, uptime ticking) with one command — Start where a
-worker is down, otherwise Reload — and the rest in a menu; then the views as the view strip,
-`?tab=` in the address — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
+worker is down, otherwise Reload — and the rest in a menu. The
+[page views](../components/tabs-chips-segments.md#page-views) keep the selection in `?tab=`
+alongside the account when present — **Overview** (`pm2-app-overview.tsx`: notices where PM2 gave up, where
 some workers are down and where a reboot would not bring it back; *Where it runs*, the process
 page's two lists (`Neighbours`): the account's daemon and its boot hook (a missing one in amber),
 then each worker as a process, the port they answer on, the log and the working directory; *What it
@@ -799,8 +876,11 @@ copy, its description, who it runs as, whether it starts on boot, uptime ticking
 link to that process's page and its tasks, and at the end its state and its exposure score in its
 tone, opening Limits and security) under Start/Restart/Stop and a menu of reload, clear failed,
 freeze or thaw, enable/disable, mask or unmask, reload unit files when this one changed on disk, its
-main process, its unit file and copy; then the views as the view strip, `?tab=` in the address
-— **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
+main process, its unit file and copy. A side list or compact picker selects the view stored
+in `?tab=`. On a phone, **View: Journal** switches unit views. The separate **View** menu
+inside Journal holds the log display options, including **Wrap**.
+
+The unit views are **Overview** (`service-overview.tsx`: a failure, a restart loop, a mask, a unit file changed on
 disk with Reload unit files, a frozen cgroup, a skipped condition and memory at its ceiling as
 Notices; four live readings over the unit's recent windows, or its last run's counters; *Where it
 runs*, the process page's two lists (`Neighbours`, `components/neighbours.tsx`): what starts it — a
@@ -859,8 +939,9 @@ schedule opens a page of its own (`procs/schedule-page.tsx`): `/processes/schedu
 for a cron line (the id is the account and the line, or "system", the file and the line; an edit
 that adds or removes the note above a job moves its line, and the page replaces its address with the
 saved job's, `replaceJobAt` in `lib/crontab.ts`), and
-`/processes/scheduled/timers/[unit]` for a timer. Each page sits on the shared
-detail frame at full width with a link back to Scheduled. Its Overview is
+`/processes/scheduled/timers/[unit]` for a timer. Each page uses the shared detail frame with a link back to Scheduled.
+Overview and Runs use the page view list or the compact View picker, with the choice kept in
+`?tab=`. Overview is
 built from one set of parts (`procs/schedule-sheet.tsx`): the schedule in a sentence over its
 expression, its figures, **When it runs** — the next five runs listed beside the week drawn as
 seven days with a mark per run and a count per day, a timer's random delay a wash after each mark
@@ -919,10 +1000,11 @@ door on every page of it (`read-state.tsx`) rather than controls that fail.
 One account, on the shape a service's page has: a way back, its identity line (sign-in state beside
 the name; a terminal as that account as the command, `/terminal?as=<name>`, which `/terminal` passes
 on as `asUser`, or its files where it has no shell; Files, Disable or Enable, End sessions and a
-delete that reads what would go first in the menu), and three views as a view strip with the
-one on screen in the address (`?tab=`). **Overview**: its password and every SSH key as rows of one
-list (set or generate a password, require a change, lock, unlock only when there is a password
-behind the lock, remove; add a key by paste, GitHub import or generation, with label, restrictions,
+delete that reads what would go first in the menu), and three
+[page views](../components/tabs-chips-segments.md#page-views) with the selection in `?tab=`.
+**Overview** lists the password controls and every SSH key together (set or generate a password,
+require a change, lock, unlock only when there is a password behind the lock, remove; add a key
+by paste, GitHub import or generation, with label, restrictions,
 last use and a weak-key warning, and give it to other accounts); its routes to root with the file
 each rule is in, its own sudo rule, and its groups; what it is running right now, drawn only when it
 is running something. **Settings**: profile, password rules and limits as one centred column of
@@ -1194,17 +1276,16 @@ tester run on the page and draw no working bar.
   and a table of every container until 0.8.7; that table is `/docker/containers` only.
 - `cleanup.tsx` and `stack-preview.tsx` are the two "before you press it" panels: what each category of
   removable object costs, and what a compose deploy is expected to change — including the sentence about
-  volumes, stated whether or not any are affected. The preview (the Compose tab's Preview view since
-  0.9.22) opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
+  volumes, stated whether or not any are affected. The expandable preview on Compose opens on that decision as one sentence (*Deploy will recreate 2 services and create 1*), with
   what it is read against and the volumes on one line under it and what it cannot know behind a `?`,
   and lists the services as a framed table of one row height, most consequential first: the change,
   why (the keys that changed as tags, the server's reason where there are none), the image and the
   tag it moves to, and what the service is doing now; a phone reads them as a list of one item height.
   The bar of the services in the colour of what happens to each is gone (it drew the table's first
   column again). The file's diff is grouped by the service each hunk changes (`stack-diff.tsx`, the
-  same view the compose editor's review and the history use), beside the volumes, each kept or
+  same view the compose editor's review and the history use), above the volumes, each kept or
   destroyed; a stack started from several files shows each file that changed under its name, the
-  count over the panel every file's. Deploy and a fresh read sit in the view's strip, and Deploy only where deploying would
+  count over the panel every file's. Deploy and a fresh read sit on the Deploy preview heading, and Deploy only where deploying would
   change something. A cleanup category is one line — name, size, count, in
   fixed columns — with the cost sentence and the example names behind its `?`. It used to be a block
   whose height depended on how far the cost sentence wrapped and whether that category had examples, so
@@ -1259,7 +1340,7 @@ that does something.
   An image's own page is `app/(dashboard)/docker/images/[id]/page.tsx` over `image-page.tsx`
   (the identity line, the tabs, the address, Check), `image-overview.tsx` (Source, Containers,
   Largest layers), `image-layers.tsx` (the steps and the picked one, a workbench) and
-  `image-configuration.tsx` (Settings and Inspect, a workbench, over
+  `image-configuration.tsx` (centred settings with an expandable Docker inspect section over
   `GET /docker/images/<id>/raw`), with what they decide apart from how they draw it — the steps'
   shares and order, the filter, the step it opens on, a step's credentials masked (`maskSteps`),
   the source's answer, the labels' split and the settings read from the inspect document — in
@@ -1270,6 +1351,9 @@ that does something.
   reference escaped into one segment is resolved by the API and replaced. The list, the registry
   answers and the containers are keyed polls (`/docker/images/`, `/docker/images/updates`,
   `/docker/containers/`), so an image's page reads the registry's answers the list last read.
+  The status, timestamp and reason use the same registry answer across all the image's names
+  (`registryAnswer` in `images.ts`). A failed image refresh leaves the last reading visible
+  with a retry strip unless Docker reports that the image is gone.
   The pull socket is enabled only while a pull is in flight: the server closes it when the pull
   ends, and `useSocket` reconnects whatever is still enabled, so a finished pull used to open a new
   one about once a second until the page was left. Tag names the same image again, so the copy a
@@ -1312,11 +1396,14 @@ that does something.
   stopped together from a bar at the foot, three at a time through the destructive budget (a
   refusal is waited out); the dashboard's own stack and the read-only ones cannot be chosen, and
   there is no bulk Stop & remove, which takes each stack's name typed. The joins, buckets, owners,
-  sort and bulk plan are pure (`stack-readings.ts`, unit-tested). A stack's own page follows the same rule as a container's: the compose verbs that are pressed
-  daily (deploy, restart) sit inline, and the rest are behind one overflow menu, one word to a line,
-  drawn the same way as the container menu. Its services and the deploy preview's services are framed
-  tables (below), its deployment history a rail beside the record it reads; the network panel's shape
-  diagram is the one `Group tinted` fence the section keeps, and a diff sits in a `Well`.
+  sort and bulk plan are pure (`stack-readings.ts`, unit-tested).
+- On a stack's own page the daily actions for a service sit inline, with the rest behind one
+  overflow menu. The stack itself keeps Deploy and its menu on the identity line. The Overview
+  shows a table from 768px of content width after navigation, adding a ports column at 1024px.
+  Published ports are always in Ports.
+  Below 768px each service's readings sit below its name. `stack-detail.spec.ts` checks the
+  list at 820px and the table at 1280, 1366, 1440 and 1680px window widths. The deploy preview
+  has a framed table of services and deployment history sits beside the selected record.
 - `stack-detail.tsx` is a stack as the application it is. It opens on the stack's identity line — its
   services' products as its mark, or, for a deployment's stack, the project's mark and name with
   *Deployment* (or *Preview*) linking to the project and the compose name after it, as the Stacks
@@ -1331,9 +1418,12 @@ that does something.
   folder's file gives the project another name than the one it runs as (the hover says compose run
   there without `-p` starts a second copy); and how many of its services run only
   while some do not, a scaled service counted once, against its services even where the server, with
-  no file to read, counts containers — with the verdict at its end (*1 service failing*, *1 not created*, *All 5 running*), counted in services as the count is, a scaled service said by its replica with the most news (one failing or starting, else one running), which narrows the table
-  to those services. It opens on its Overview (`stack-overview.tsx`, 0.9.22, a container's Overview's
-  family), read top down: the services, a framed table (`stack-services-table.tsx`) fed by the
+  no file to read, counts containers. The verdict (*1 service failing*, *1 not created*,
+  *All 5 running*) counts a scaled service once, giving priority to a failing or starting
+  replica. Press a warning to filter to those services and scroll the result into view. Paused
+  services have their own verdict. The stack, its routes, networks and recent events each offer a
+  retry after a failed read. A failed refresh keeps the last reading with *Not updating*.
+  Overview (`stack-overview.tsx`) starts with the services (`stack-services-table.tsx`) fed by the
   containers socket — the service as its image's product, the name the button that opens its
   container, its state read with the event log (out of memory, crashed or stopped by the exit status
   and whether a stop was asked for, a restart loop counted, a job that exited 0 on its own
@@ -1348,10 +1438,14 @@ that does something.
   and Redeploy in its menu with Logs and Shell, each confirmed in one sentence and its command, held
   with a reason while a command runs). Then *Resources*, two reading lines: the stack's processor
   against the server's cores and its memory as a share of the server, each naming the heaviest
-  service, left out while nothing runs (the services say that) and back when something starts. Then how it is reached as two framed tables (`stack-reach.tsx`): Ports, each way in to the
-  service behind it traced through the proxy and the firewall by `GET /docker/stacks/{name}/routes`
-  (a port on every interface amber, Trace for an administrator), and Networks with their driver,
-  *internal* and their services; a service on the server's own network is a warning line under them.
+  service, left out while nothing runs and back when something starts. Each shows its last hour
+  or a measured share while history fills. Memory can be read while CPU still waits for its
+  second sample. A lost socket clears live readings and lets the stack poll supply service states
+  until the inventory returns. Two framed tables follow (`stack-reach.tsx`). Ports traces each way
+  in through the proxy and the firewall by `GET /docker/stacks/{name}/routes` (a port on every
+  interface amber, Trace for an administrator). On phones each port's reach, proxy and firewall
+  verdict run under the address. Networks gives each network's driver, *internal* flag and
+  services. A service on the server's own network is a warning line under them.
   Last, *Recent* (`stack-recent.tsx`), the last six changes from `/docker/events?stack=` with *All
   events* into the Logs view, each named by the row it happened to (a replica's crash is *web #2*'s
   and opens that replica, `rowChanges`), drawn only when there is one, where its arrival moves
@@ -1364,42 +1458,49 @@ that does something.
   the wiring picture (`StackMap`, no illustrations) are gone. The joins and words are
   `stack-service-readings.ts`, unit-tested. Every other view names a service the
   same way — its lane, its product, its name (`ServiceLabel`):
-  - the Compose tab (`stack-compose-tab.tsx`, 0.9.22), one workbench in place of the three tabs it
-    was — Compose file, Deploy preview and History — modelled on a container's Configuration tab: a
-    strip of *File · Preview · History* with the view's verbs at its end, each view taking the
-    window under it. `?tab=preview` and `?tab=history` still land on their views. Its views:
+  - the Compose tab (`stack-compose-tab.tsx`) opens on the filename, its status and actions above
+    the editor. Deploy preview and Deployment history expand below it, one at a time. The editor
+    stays mounted. `?tab=preview` and `?tab=history` open and scroll to the corresponding section.
   - the deploy preview (`stack-preview.tsx`, above), which reads the file on disk and says so on its
-    second line while the File view holds an unsaved edit, since its Deploy runs that file;
+    second line while the editor holds an unsaved edit. Preview reads again on opening and
+    when a pending save finishes. With a draft, Deploy from any view asks before running the saved
+    file. On narrow screens the service's change opens its explanation on a press.
   - the compose file (`stack-compose.tsx`), editable in place with an outline beside it that can be
-    widened (a `PaneBar` of File and Outline on a phone) — each section
+    widened to 45% of the tool (a `PaneBar` of File and Outline below 696px of tool width) — each section
     and the names under it a press from their line, each service with its live state — a state that
     says whether the screen is the disk and whether compose took it, a status line that says where the
     cursor is in the stack's terms (*services · api*), Ctrl+S, and a review of an unsaved edit as a diff
     against the file on disk. An edit survives a look at another view (kept in memory, never written
-    down: a compose file holds passwords, so a reload asks first). Validation jumps to the line compose
-    names in the draft (never to a line it names in another of the stack's files), and its answer is said for a draft too, before *Unsaved changes* (on a phone, where the strip
-    has no room for the status, as a line over the file); a file changed on disk keeps the draft in one line with *Review current file*; saving says
-    *Saved. Not deployed yet.* in one line and puts Deploy in the strip. A stack with no compose file
-    here says so;
+    down because a compose file holds passwords). Reload asks first even in another stack view.
+    Discard asks before replacing a draft. Discard and Restore clear the old validation result.
+    Validation jumps to the line Compose names in the draft, ignoring line numbers in other
+    files. The answer takes priority over *Unsaved changes* and appears above the file on phones.
+    A file changed on disk keeps the draft with *Review current file*. Saving says
+    *Saved. Not deployed yet.* and puts Deploy beside the filename. A stack with no compose file here
+    says so.
   - the stack's directory (`stack-files.tsx`, `StackFilesTab`), a workbench: the Files manager
     itself held inside the directory (`FileManager` with a `scope`, as a container's Storage tab), so
     drag and drop, uploads, rename, the Trash with Undo, the editor and viewer and quick-open all work
-    there, with crumbs that start at the directory and a way up that stops at it. Its side column is
-    what compose reads (`stack-file-reads.ts` over `stack-file-roles.ts`): the directory, the compose
+    there, with crumbs that start at the directory and a way up that stops at it. The embedded
+    [Files manager](workspace.md#files) fits its columns to the space left by the stack page.
+    When Reads and the folder fit together but the inspector would crowd the listing,
+    **Show the details** opens a drawer that includes the full path.
+    Below 680px the bar offers Reads, Folder and Details. The side column lists what compose reads
+    (`stack-file-reads.ts` over `stack-file-roles.ts`), starting with the directory, the compose
     file, its `.env`, then each build context and Dockerfile, env file, bind mount, `configs`/`secrets`
     file, `include:` and `extends.file`, one two-line row each with the services that read it in their
     lanes' ink, git's word for a change and *Missing* where it is not on disk (red for what compose
-    cannot build, start or read without, amber for a mount Docker creates empty; what it costs on
-    hover). Until the file is read and the disk has answered, only the directory and the compose file
-    are listed, so the rest land together under them; a read that never answers (a mount that no
-    longer does) is waited for five seconds, and what is listed stays listed. A press opens it in the manager: a folder as the listing, a file chosen in its folder. A
-    bind mount out of the directory is a place of its own (the manager's root moves to it, as a
-    container's mounts are), one compose fills in from `${VAR}` or `~`, or outside `JD_FILE_ROOTS`, is
-    listed closed with why on hover. The compose file goes to the Compose view however it is opened
-    (`scope.onOpenFile`), so its checks, draft and conflict handling are never skipped;
-  - the deployment history (`stack-history.tsx`): the records as a rail that can be widened (the
-    backup job's runs' shape) and the one picked read whole beside it (a `PaneBar` of Deployments and
-    Record on a phone) — who did what from which commit, whether its images are still here, how its
+    cannot build, start or read without, amber for a mount Docker creates empty). Details gives
+    the path and the consequence on touch and keyboard. The directory and compose file appear
+    first. A path check that takes over five seconds reads *Unknown* and retries on the next
+    15-second poll. Failed file and directory reads offer a retry. A press on a folder lists it
+    and a press on a file selects it in its folder. *Outside the directory* groups external paths,
+    each allowed mount a root of its own. *Set at runtime* groups paths containing `${VAR}` or `~`.
+    Those and paths outside `JD_FILE_ROOTS` stay closed with the reason in Details. The compose
+    file always opens in Compose (`scope.onOpenFile`) to keep its checks and draft handling.
+  - the deployment history (`stack-history.tsx`) has a rail of records, resizable up to 45%
+    of the tool, and the selected record beside it (a `PaneBar` of Deployments and
+    Record below 696px) — who did what from which commit, whether its images are still here, how its
     file differs from the one on disk now, the digests running just before, and *Restore*, which puts
     that file into File as a draft opened on its diff — asking first where it would replace an unsaved
     edit, and held against the file on disk it was made over, as an edit is. The strip of time in each file's colour is gone
@@ -1418,7 +1519,13 @@ that does something.
     the trigger. Events is `ContainerEvents` over the project, each row named by its service and marked
     by its product; an exit's *Output around this* opens History a minute either side, on All services
     when that is open, else on the service that exited. No cards, readings or Insights over the pane;
-    on a phone one pane with the two views on a bar at its foot.
+    on a phone one pane with the two views on a bar at its foot. *Output around this* moves
+    focus to Output. Phone History starts with Timeline folded so the lines stay in view.
+    Merged messages line up after the service name. On phones output wraps until the reader
+    chooses a Wrap setting.
+
+  The browser checks are `stack-page.spec.ts`, `stack-detail.spec.ts`, `stack-logs.spec.ts`,
+  `stack-files.spec.ts` and `stack-compose.spec.ts`.
 
   The outline and the line diff are `stack-views.ts`, unit-tested; the line diff
   (`lib/line-diff.ts`) trims equal head and foot lines and falls back to removed-then-added past
@@ -1445,31 +1552,45 @@ that does something.
   `StatTile`s until 14 Dec 2026, #724, as the Usage tab already said them), its recent events
   with loops folded and each said in its own words ("Started", not the container's name again;
   `container-recent.tsx`), how it is reached as two tables — its published ports with the proxy
-  site (the first one, and a quiet "+N" that lists the rest in a popover when several forward to
-  the port, so the row keeps its height), the firewall's word and **Trace**, and its networks. Each
-  table reads its own panel's width (container queries `@container/ports` and `/networks`), not the
-  window's, since beside each other on a wide screen they are narrower than alone on a laptop: under
-  56rem the inside port and the firewall's word are a ports row's second line, under 36rem the
-  gateway goes; the words that remain are cut rather than wrapped (a network's name and aliases
-  whole in a title, a port's reasoning on its row), so every row is one height and nothing scrolls
-  sideways at any width — and the containers of its compose
+  site (a "+N" lists the others), the firewall's verdict and **Trace**, and its networks. The
+  tables share a row from 72rem of available width. A lone table uses the full width. Inside Ports,
+  the host binding and container port share one line below 36rem, and the firewall follows access
+  below 48rem. Open the binding for the full address and route reasoning. A possible external
+  route is an inference from local rules. Networks links each name to its page, keeps both IP
+  families available and omits empty columns. Below 36rem a gateway sits under its address.
+  Long or multiple addresses and aliases open in place. Next come the containers of its compose
   project, or of its own networks, as a live table (`container-company.tsx`). The overview is
   `container-overview.tsx`. Since 0.9.22 there is no picture of how it is reached and what it keeps
-  (the operator: no illustrations), no "how it runs" block (Configuration says it), and no rail: the
-  page is the container alone, Page `fill="workspace"`, its views the whole width under the
-  identity line. Overview, Usage and Environment read in the page's gutter; Logs, Storage,
-  Configuration and Shell are workbenches that run to the sheet's edges and take the window under
-  the views. The tables are `container-tables.tsx` (ports and networks). **Environment**
+  (the operator: no illustrations), no "how it runs" block (Configuration says it), and no list
+  of other containers. `Page fill="workspace"` uses `DETAIL_FRAME` around the identity and views.
+  Overview, Usage and Environment are reading views. Their scroll area includes the gutter
+  used by row highlights and the edges of phone tables. The reading column stays aligned with
+  the tool views. Overview reserves six rows for Recent. A failed refresh marks the affected
+  reading as **Not updating** and leaves the last successful result in view. Recent, Usage and
+  the Events pane check Docker’s listening flag before reporting an empty history. Recent and
+  Events also check the browser connection. Live resource readings use their own connection.
+  Logs, Storage, Configuration and Shell
+  fill the active panel and expand across the sheet in Focus. The tables are in
+  `container-tables.tsx` (ports and networks).
+  **Trace** opens `published-path.tsx` for an administrator when the host port, protocol and family
+  identify one binding. The page reads the mapping and evidence together. A failed refresh keeps
+  the last complete pair with a stale notice. `published-evidence.tsx` puts the mapping and scope
+  beside the layers, or the mapping first and scope last on a phone. Each layer opens its full
+  findings, limitations, time and link to its owner. `published-readings.ts` supplies the short
+  findings and falls back to the owner's summary for other states. The evidence key and marks
+  come from `network/path-report.tsx`. **Environment**
   (`container-env-tab.tsx`, its arithmetic in `container-env.ts`) is the variables the container
-  was given, then the image's defaults (the inspect's `imageEnv`) folded into one line that opens on
-  demand; one line per row in every state, a credential — by its name, or a URL with a password in
-  its value — masked with a reveal in place and a copy, a value the server withheld below
-  `system.admin` saying "hidden" with neither, a filter that never searches a masked value, Copy as a
-  `.env` that keeps the masks and quotes what a shell would split, and Edit (administrators only) to
-  the stack's compose file or the Configuration tab. No variable at all keeps the section's head and
+  was given, then a disclosure with the count of the image's defaults (the inspect's `imageEnv`).
+  Each value sits beside its name, or below it on a phone, with space for the same actions in
+  both groups. Filtering counts both groups and opens matching defaults. Clearing the filter
+  restores the previous disclosure state. A credential — by its name, or a URL with a password in
+  its value — is masked with a reveal in place and a copy action. A value the server withheld below
+  `system.admin` says "hidden" with neither action. The filter never searches a masked value.
+  Copy as a `.env` keeps the masks and quotes what a shell would split. Edit (administrators only)
+  opens the stack's compose file or the Configuration tab. No variable at all keeps the section's head and
   Edit over one line. The section is `EnvironmentSection`, which a process's, a service's and a PM2
   application's Environment tab draw too, with their own table label and empty line (a PM2 cluster's
-  says whose beside the title, "of worker #0", the reasoning on hover). The view strip
+  says whose beside the title, "of worker #0", the reasoning on hover). The Environment view
   counts what it was given. Each other
   view is the overhauled page it stands in
   for. **Usage** (`container-usage-tab.tsx`, its words in `container-usage-model.ts`) is a project
@@ -1488,13 +1609,15 @@ that does something.
   anyone else who may change limits. Sizes keep three figures ("690 MB of 2.0 GB allowed", "0.98
   GB" rather than "1000 MB") and a processor quota is said at two places ("0.30 of 1.5 cores
   allowed"); the interfaces (`container-interfaces.tsx`) are a table only with two or more.
-  `RuntimeUsage` takes `running={false}` for a stopped container: no
-  socket, the recorded hour, and "Not running" rather than a socket waiting forever. Pause and Export
+  Overview and Usage share `processorReading`. It reports cores used against the quota and
+  gives throttling priority over the quota percentage. The raw chart percentage uses one core
+  as its baseline. For a stopped container `RuntimeUsage` takes `running={false}`, opens no
+  socket and dates the last recorded process count. Pause and Export
   CSV are the Metrics page's, and a pinned moment holds its inspector over the charts. **Storage**
   (`container-storage-tab.tsx`) is the Files manager itself, held inside the mounts: `FileManager`
   (`components/files/file-manager.tsx`, the component `/files` renders) with a `scope`. Its sidebar is
   the mounts (`storage-mounts.tsx`; `containerMounts`: Docker's list and the `--tmpfs` ones, which
-  the detail carries apart as `tmpfs`, so the view strip's count says both): each a fixed two-line
+  the detail carries apart as `tmpfs`, so Storage counts both): each a fixed two-line
   row, the path *inside* the container as the name and the volume's name or the host path as the
   quiet second line (with *read-only* where the container cannot write), its glyph its kind
   (volume, folder, file, memory, socket). The row's source is asked of `/files/stat`, so a tmpfs, a
@@ -1533,8 +1656,13 @@ that does something.
   groups that fit an address: `measureGroups`), and Plan for the steps and commands that move a
   path onto a volume (a file is refused, with the reason). A running database's files are named in
   one quiet line over the listing. With nothing mounted the tab says
-  so in one sentence, with Not kept under it. On a phone it is one pane at a time: Mounts, Folder
-  (*Not kept* when that is open), Details. **Logs** (`container-logs-tab.tsx` over `docker-logs-workbench.tsx`, which the stack's page draws too, 0.9.22) is a workbench drawn as a deployment's Logs page: one
+  so in one sentence, with Not kept under it. Only a successful empty check rules out unkept
+  paths. A failed check keeps **Not kept** available with an unknown count and a retry, even
+  when the container has no mounts. A failed folder read can retry inside the same mount.
+  The embedded [Files manager](workspace.md#files)
+  measures its own row. Below 680px the bar offers Mounts, Folder and Details. When *Not kept*
+  replaces the folder, the bar offers just Mounts and Not kept.
+  **Logs** (`container-logs-tab.tsx` over `docker-logs-workbench.tsx`, which the stack's page draws too, 0.9.22) is a workbench drawn as a deployment's Logs page: one
   strip of two views, **Output** and **Events** (Events counting the hour's failed exits, OOM kills
   and restarts in amber, `disruptionsSince`; an exit somebody asked for, a stop's 143, is read as the
   stop it was by `settleAskedExits` there, on the rows and on the Overview's Recent, as on the Events
@@ -1552,24 +1680,29 @@ that does something.
   *Output around this* opens History on the minute either side of the exit on this container until
   another source is picked. Its label includes the date for earlier days. An empty record says where it starts rather than
   "nothing happened" when the stream is not followed; a phone has one pane with the two views on a `PaneBar`. **Configuration**
-  (`container-configuration.tsx`, since 0.9.22 also what was the Inspect tab; `?tab=inspect` opens its
-  Inspect view) is a workbench: a strip with `Segments` (Settings · Inspect), a Reveal where a view
-  masks credentials, and the tab's one verb, Edit, at its end — the stack's Compose tab for a compose
-  container, the specification for a standalone one (administrators only). *Settings*
-  (`container-config-settings.tsx`, readings in `container-settings.ts`) reads the inspect document as
-  a settings page in one centred column: a compose container's own service block from its file at the
-  file's line numbers as it is on disk now, credentials
-  masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
+  (`container-configuration.tsx`, since 0.9.22 also what was the Inspect tab; `?tab=inspect` opens
+  Configuration with **Docker inspect** expanded) opens directly on the centred settings column
+  (`container-config-settings.tsx`, readings in `container-settings.ts`), with contextual
+  **Reveal n** / **Hide** and **Edit** on the opening section's title line — the stack's Compose
+  tab for a compose container, or the replacement specification workbench (`SpecEditor`, with a
+  **Configuration** back control beside Preview and Replace) for a standalone one (administrators
+  only). A compose container's service block (`ComposeExcerptSection` in `docker-configuration.tsx`)
+  keeps the line numbers of the file on disk, with credentials masked — by a variable's or label's name, a URL's password, a secret flag's argument (not a
   `--password-file` path), a named client's password (`redis-cli -a`, `mysql -px`), a credential
   header (`Authorization: Bearer` keeps its scheme), a JSON or YAML field named for one, a block
   scalar under a secret key, never a `${VAR}` reference; a value the server already withheld
   below `system.admin` is printed as sent and not counted for Reveal; then Runs (the command as `ShellWords`, working dir, user,
   restart, restarts, last exit, created), Health check, Limits, Network, Security and Logging, each only
   where it is not Docker's own answer, and the labels other than compose's behind a Show popover.
-  *Inspect* (`container-inspect-tab.tsx`, logic in `inspect.ts`) is the run page's Details shape inside
-  the workbench: a rail of the inspect document's sections from `lg` (a section picker below it) and
-  the picked one as coloured JSON in the `CODE` hues, folding, filterable, a Copy of what is shown,
-  credentials still masked and never matched by the filter (`maskInspect`: the environment, by a
+  **Docker inspect** (`DockerInspectSection` in `container-inspect-tab.tsx`, logic in `inspect.ts`)
+  sits at the foot of the column and expands into a framed inspector with its own section rail
+  beside the document from `@2xl/inspect` and a section picker on narrower screens. The selected
+  section shows colour-coded JSON that the reader can fold and filter. Copy takes what is shown
+  and is disabled when the filter has no matches. A matching JSON null is still a value. Settings
+  and Docker inspect keep independent Reveal toggles, and closing Docker inspect resets its Reveal.
+  The Compose excerpt reserves space while it loads and offers its own retry alongside the other
+  settings.
+  Masked credentials never match the filter (`maskInspect`: the environment, by a
   variable's name or by its value read as a command line (`isSecretEnv`), the program with its
   arguments and the entrypoint with its command each read as one argv (`maskParts`), the health
   check, an image's ONBUILD triggers each as the Dockerfile line it is (`maskBuildTrigger`), the labels, the annotations, the log
@@ -1586,14 +1719,20 @@ that does something.
   refused for an auto-remove container or without `destructive`; the page then moves to the
   replacement's id (the server removes the old container just before it answers, so while a
   replacement is made the page does not take the old id's 404 for the container going away,
-  `onReplacing`). On a phone the two
-  panes are one each over a `PaneBar`. **Shell** (`container-shell-tab.tsx`) is a workbench: the terminal flush to the sheet's edges, its
+  `onReplacing`). Unsaved specification text, including invalid JSON, stays in the browser
+  tab’s memory by container ID through `createEditorDraftStore`. **Resume edit** restores it.
+  Reloading warns of unsaved work. Confirming Discard, completing a replacement or clearing
+  the account’s working state clears the draft. Below 696px of tool width, a `PaneBar` switches between Specification
+  and Review. **Shell** (`container-shell-tab.tsx`) fills the active panel, its
   40px strip (one height with the Logs strip) saying `account@container` (root in amber) and the
   working directory, the run-as switch where the image declares a user, and one strip at the foot —
   the control keys, then read-only first commands (`id`, `ls -la`, `ps aux`, `df -h`, the OS release,
   `XtermPane`'s `keysAside`), scrolling sideways with no scrollbar and its edge shaded where it runs
   on (`useEdgeFade`), that type themselves into the session — no `env`, which would print every credential the
-  Environment tab hides. `build-dialog.tsx` is where the
+  Environment tab hides. After a disconnect **Open new shell** starts another Docker exec.
+  Only a persistent terminal can offer to reconnect to the running session. Scrollback search
+  clears its previous result and highlighting when the query changes.
+  `build-dialog.tsx` is where the
   git panel and Docker stop being two products: a repository we already pull is a build context.
 
 Six deep links are worth preserving: `/files?path=`, `/git?repo=`, `/terminal?cwd=`, `/terminal?as=` (a shell as that account, from its System users page),
@@ -1610,8 +1749,8 @@ shortcuts, held arrivals and focus restoration.
 
 A container and a stack are their own destinations — `/docker/containers/<id>` and
 `/docker/stacks/<name>` — since 2026-09-21: each holds its logs, and the container a shell and
-the stack a compose editor, which is the test for a page rather than a sheet (`shell.md`). The
-container takes `?tab=` so a link can ask its question — "show me the logs" lands on the logs. The
+the stack a compose editor, which is the test for a page rather than a sheet (`shell.md`). Both
+accept `?tab=` so a link can open a specific view such as Logs. The
 `?container=` and `?stack=` addresses those pages replaced still resolve, by redirect. Deployment
 runtime rows use these handoffs, including when a container disappears between the observation and
 the click: the page reports it, and a container removed from its own page returns to the list.
@@ -1626,20 +1765,20 @@ terminal instead of a package page is that they do not know the name (`postgresq
 `build-essential`, not `gcc`), and a form where you type a guess and press a button to find out you were
 wrong is a form you use once. Install is one press on the row — there was a tray, and it cost a click and
 a concept on every single-package install while protecting against an interruption a job survives anyway.
-The command each install button runs is its `title`. The empty search offers eight software choices
-with product marks; results are `ChoiceRow`s with their install action, so opening a result and starting
+The empty search offers eight software choices with product marks, grouped into Server software
+and Development tools. Results are `ChoiceRow`s with their install action, so opening a result and starting
 an install remain separate gestures. A pending query hides the previous query's results and says it is
 searching; failed reads say so. An active install has a job-backed `Status`; failed or canceled
 attempts offer retry, and completed attempts refresh native package readings.
 The page is drawn per design-system §15 in the reading register, without summary tiles. Installed and
-by-hand/dependency counts live in the identity, view strip and scope chips, and the installed size is
+by-hand/dependency counts live in the identity, view controls and scope chips, and the installed size is
 the identity's fact (none when the manager reports no sizes, rather than 0 B). The Software menu in
 Installed's toolbar (`software-menu.tsx`) lists every software group largest first, with its bytes
 and package count. Products are grouped by `packageProduct`; unnamed packages use the archive's
 section. These sums cover the whole inventory, not the 400-row rendered table. Choosing a group
 clears the search and selects Everything so dependencies appear too; Escape or the menu's All
 software lets it go. What is waiting is the identity's verdict and the Updates view, and the
-confirmed security and all-upgrade actions are the line's menu. The On disk and Updates waiting
+confirmed security and all-upgrade actions are in Updates and the line's menu. The On disk and Updates waiting
 band (`software-band.tsx` (removed)) went with `BarReading` in #722. Missing advisory data is stated; a failed
 update read is an error in the Updates view, never an empty all-clear.
 A package's detail is its own page, `/packages/[name]` (`package-page.tsx`), on the shape a service's
@@ -1654,8 +1793,12 @@ protection and the resumable job: its console opens under the identity line, and
 again when the run ends. The Packages link returns to the filtered list.
 The installed table is one line a row from 1024 pixels, with the size as a figure in its
 column, and a card a package below; a 400-row cap has the count said plainly underneath. The fourth view, **Log**
-(`components/packages/log-view.tsx`), reads what the package manager did from its own logs — apt's
-history with each transaction's command and who asked, dpkg's record, the unattended runs, dnf's — in
-History and Insights only, opening on everything on disk, since a package log is written a few times
-a week and a live tail of it is an empty pane; it is named Log because the pane's own first tab is
-History.
+(`components/packages/log-view.tsx`), opens History on everything on disk. The per-package
+logs from dpkg and dnf come first, followed by transaction and unattended upgrade logs.
+Insights groups the changes by package. Neither view tails these infrequently written files.
+`package-operations.tsx` keeps the job's progress, output, exit status and cancellation controls
+in the shared console. It omits the invocation echoed by the runner on both live and reopened
+jobs, leaving the backend record and the original host log files intact. The console reports
+the outcome of an upgrade or removal once the job ends. If the stream misses the final status,
+the jobs poll prompts a read of the job and its transcript. Both the list and the package page
+refresh their readings when a watched job ends, including after a partial failure.

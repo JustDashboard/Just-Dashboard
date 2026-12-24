@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectSettingsColumn, expectToolFrame } from "./detail-frame"
+import { choosePageView } from "./page-views"
 import {
   CONFIG_VOLUMES,
   CONTAINERS,
@@ -29,9 +31,8 @@ import { rowHeights } from "./row-heights"
 const identity = (page: Page, name: string) => page.getByRole("region", { name: `About ${name}` })
 const tab = (page: Page, name: string) => page.getByRole("tab", { name })
 const mountedBy = (page: Page) =>
-  page.getByRole("table", { name: "Containers mounting this volume" })
-const backups = (page: Page) =>
-  page.getByRole("table", { name: "Backup jobs covering this volume" })
+  page.getByRole("list", { name: "Containers mounting this volume" })
+const backups = (page: Page) => page.getByRole("list", { name: "Backup jobs covering this volume" })
 const attention = (page: Page) => page.locator("[data-slot=volume-attention]")
 
 async function open(page: Page, path: string) {
@@ -41,9 +42,7 @@ async function open(page: Page, path: string) {
   await page.goto(path)
 }
 
-test.beforeEach(async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
-})
+test.use({ viewport: { width: 1440, height: 900 } })
 
 test("it opens on the volume's line and its Overview, with no picture and no rail", async ({
   page,
@@ -86,7 +85,7 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   await expect(page).toHaveURL(/\/docker\/volumes\/shop_uploads$/)
 
   // Who mounts it, one row each, the name the way to the container.
-  const rows = mountedBy(page).locator("[data-slot=volume-user]")
+  const rows = mountedBy(page).getByRole("listitem")
   await expect(rows).toHaveCount(2)
   await expect(rows.nth(0).getByRole("link", { name: "shop-web-1" })).toHaveAttribute(
     "href",
@@ -100,7 +99,7 @@ test("it opens on the volume's line and its Overview, with no picture and no rai
   ).toBeVisible()
 
   // What backs it up, the job's name the way to it.
-  const job = backups(page).locator("[data-slot=volume-backup]")
+  const job = backups(page).getByRole("listitem")
   await expect(job).toHaveCount(1)
   await expect(job.getByRole("link", { name: "Shop data" })).toHaveAttribute("href", "/backups/3")
   await expect(job).toContainText("Backblaze B2 · acme-backups")
@@ -129,11 +128,11 @@ test("Contents says what fills it, and a press opens Files", async ({ page }) =>
   await expect(tab(page, "Files")).toHaveAttribute("aria-selected", "true")
   await expect(page).toHaveURL(/\?tab=files$/)
 
-  // A volume nothing has written to has no Contents, and another driver's
+  // A volume nothing has written to says so, and another driver's
   // volume cannot be walked from here.
   await page.goto("/docker/volumes/scratch?tab=overview")
   await expect(attention(page)).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
+  await expect(page.getByText("Empty volume")).toBeVisible()
   await page.goto("/docker/volumes/jellyfin-media?tab=overview")
   await expect(mountedBy(page)).toBeVisible()
   await expect(page.getByRole("heading", { name: "Contents" })).toHaveCount(0)
@@ -190,7 +189,7 @@ test("a paused job the job list does not name still has its row, and says so", a
     "data-variant",
     "default",
   )
-  const job = backups(page).locator("[data-slot=volume-backup]")
+  const job = backups(page).getByRole("listitem")
   await expect(job).toHaveCount(1)
   await expect(job).toContainText("Backup job")
   await expect(job.getByText("paused", { exact: true })).toBeVisible()
@@ -386,14 +385,14 @@ test("a container stopping is seen without waiting for the volume to be read aga
   await expect(line.getByRole("status", { name: "Volume state: in use" })).toBeVisible()
   mocks.frame(CONTAINERS.map((c) => (c.name === "shop-db-1" ? { ...c, state: "exited" } : c)))
   await expect(line.getByRole("status", { name: "Volume state: stopped" })).toBeVisible()
-  await expect(mountedBy(page).locator("[data-slot=volume-user]")).toContainText("exited")
+  await expect(mountedBy(page).getByRole("listitem")).toContainText("exited")
 })
 
 /**
  * The page has its shape before the volume is read: the identity line and the
  * views are where they will be, so nothing moves when it lands.
  */
-for (const width of [1280, 390]) {
+for (const width of [1440, 390]) {
   test(`the page holds still while the volume is read at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockVolumes(page)
@@ -412,7 +411,7 @@ for (const width of [1280, 390]) {
     const head = page.locator("[data-slot=host-identity]")
     const before = {
       head: await head.boundingBox(),
-      strip: await waiting.locator("> div").first().boundingBox(),
+      panel: await waiting.locator("[data-slot=page-views-waiting] > div").last().boundingBox(),
     }
 
     release()
@@ -421,13 +420,24 @@ for (const width of [1280, 390]) {
     await risen(page)
     const after = {
       head: await line.boundingBox(),
-      strip: await page.getByRole("tablist").boundingBox(),
+      panel: await page.getByRole("tabpanel").boundingBox(),
     }
     expect(after.head?.y).toBe(before.head?.y)
     expect(after.head?.height).toBe(before.head?.height)
-    expect(after.strip?.y).toBe(before.strip?.y)
+    expect(after.panel).toEqual(before.panel)
   })
 }
+
+test("Files and Configuration expand in Focus", async ({ page }) => {
+  await open(page, "/docker/volumes/shop_uploads?tab=files")
+  await expect(page.locator("[data-file-listing]")).toBeVisible()
+  await expectToolFrame(page, page.getByRole("tabpanel", { name: "Files" }))
+  await choosePageView(page, "Configuration")
+  const panel = page.getByRole("tabpanel", { name: "Configuration" })
+  await expectToolFrame(page, panel)
+  const settings = panel.locator("[data-slot=settings-column]")
+  await expectSettingsColumn(settings, panel)
+})
 
 test("Files holds its own shape while the volume is read", async ({ page }) => {
   await mockVolumes(page)
@@ -531,14 +541,14 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
   await expect(page.getByRole("button", { name: "Next volume" })).toHaveCount(0)
 
   for (const name of ["Files", "Configuration", "Overview"]) {
-    await tab(page, name).click()
-    await expect(tab(page, name)).toHaveAttribute("aria-selected", "true")
+    await choosePageView(page, name)
+    await expect(page.locator("[data-slot=page-view-picker]")).toContainText(name)
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     )
     expect(overflow, `${name} overflows`).toBeLessThanOrEqual(1)
   }
-  const rows = mountedBy(page).locator("[data-slot=volume-user]")
+  const rows = mountedBy(page).getByRole("listitem")
   await expect(rows).toHaveCount(2)
   const heights = await rowHeights(rows)
   expect(new Set(heights).size, `row heights ${heights.join(", ")}`).toBe(1)
@@ -550,8 +560,9 @@ test("on a phone it is one pane: nothing cut, nothing sideways, rows one height"
 })
 
 const workbench = (page: Page) => page.locator("[data-slot=volume-configuration]")
-const strip = (page: Page) => workbench(page).locator("[data-slot=pane-header]").first()
 const settings = (page: Page) => workbench(page).locator("[data-slot=settings-column]")
+const inspectSection = (page: Page) => workbench(page).locator("[data-slot=docker-inspect-section]")
+const inspectPanel = (page: Page) => workbench(page).locator("[data-slot=docker-inspect]")
 const section = (page: Page, title: string) =>
   settings(page)
     .locator("section")
@@ -564,17 +575,18 @@ async function configuration(page: Page, name: string, options: { capabilities?:
   await expect(workbench(page)).toBeVisible()
 }
 
-test("Configuration is one workbench: a compose volume's entry at the file's lines, and Edit", async ({
+test("Configuration reads a compose volume's entry at the file's lines, with Edit on its head", async ({
   page,
 }) => {
   await configuration(page, "shop_uploads")
 
-  // The strip: the view, Reveal for what is masked, and the one verb.
-  await expect(strip(page).getByRole("radio", { name: "Settings" })).toBeChecked()
-  const edit = strip(page).getByRole("link", { name: "Edit shop's compose file" })
+  await expect(workbench(page).getByRole("radiogroup", { name: "Configuration view" })).toHaveCount(
+    0,
+  )
+  const compose = section(page, "Compose")
+  const edit = compose.getByRole("link", { name: "Edit shop's compose file" })
   await expect(edit).toHaveAttribute("href", "/docker/stacks/shop?tab=compose")
 
-  const compose = section(page, "Compose")
   await expect(compose.getByText("compose.yaml:23–25")).toBeVisible()
   const entry = compose.getByLabel("The volume's entry in compose.yaml")
   await expect(entry).toContainText("uploads:")
@@ -600,9 +612,9 @@ test("Configuration is one workbench: a compose volume's entry at the file's lin
     "com.docker.compose.project=shop",
   )
 
-  await strip(page).getByRole("button", { name: "Reveal 1" }).click()
+  await compose.getByRole("button", { name: "Reveal 1" }).click()
   await expect(entry).toContainText("s3cret-hook")
-  await strip(page).getByRole("button", { name: "Hide" }).click()
+  await compose.getByRole("button", { name: "Hide" }).click()
   await expect(entry).not.toContainText("s3cret-hook")
 })
 
@@ -636,7 +648,7 @@ test("an NFS or SMB volume's options read as words, its password masked", async 
     "o=addr=192.0.2.10,rw,nfsvers=4",
   )
   // A standalone volume has nothing to edit: Docker cannot change one once it is made.
-  await expect(strip(page).getByRole("link", { name: /^Edit/ })).toHaveCount(0)
+  await expect(workbench(page).getByRole("link", { name: /^Edit/ })).toHaveCount(0)
   await expect(section(page, "Compose")).toHaveCount(0)
   await expect(section(page, "Labels")).toHaveCount(0)
 
@@ -646,7 +658,7 @@ test("an NFS or SMB volume's options read as words, its password masked", async 
   const options = smb.getByRole("list", { name: "Driver options" })
   await expect(options).toContainText("password=••••••••••••")
   await expect(page.getByText(/hunter2/)).toHaveCount(0)
-  await strip(page).getByRole("button", { name: "Reveal 1" }).click()
+  await smb.getByRole("button", { name: "Reveal 1" }).click()
   await expect(options).toContainText("password=hunter2")
 })
 
@@ -659,49 +671,51 @@ test("a reader gets the password withheld, with nothing to reveal and nothing to
   const options = section(page, "Storage").getByRole("list", { name: "Driver options" })
   await expect(options).toContainText("password=••• hidden")
   await expect(page.getByText(/hunter2/)).toHaveCount(0)
-  await expect(strip(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
+  await expect(workbench(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
 
-  await strip(page).getByRole("radio", { name: "Inspect" }).click()
-  await workbench(page)
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await inspectPanel(page)
     .getByRole("navigation", { name: "Sections of the inspect document" })
     .getByRole("button", { name: /^Options/ })
     .click()
-  await expect(workbench(page).getByText(/password=••• hidden/)).toBeVisible()
+  await expect(inspectPanel(page).getByText(/password=••• hidden/)).toBeVisible()
   await expect(page.getByText(/hunter2/)).toHaveCount(0)
-  await expect(strip(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
+  await expect(workbench(page).getByRole("button", { name: /^Reveal/ })).toHaveCount(0)
 
   await page.goto("/docker/volumes/shop_uploads?tab=configuration")
   await expect(section(page, "Compose")).toBeVisible()
-  await expect(strip(page).getByRole("link", { name: /^Edit/ })).toHaveCount(0)
+  await expect(workbench(page).getByRole("link", { name: /^Edit/ })).toHaveCount(0)
 })
 
 test("Inspect is the Engine's document by section, and its filter never finds a masked value", async ({
   page,
 }) => {
   await configuration(page, "nas-backups")
-  await strip(page).getByRole("radio", { name: "Inspect" }).click()
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
 
-  const nav = workbench(page).getByRole("navigation", { name: "Sections of the inspect document" })
+  const nav = inspectPanel(page).getByRole("navigation", {
+    name: "Sections of the inspect document",
+  })
   await expect(nav.getByRole("button")).toHaveText([/^Volume/, /^Options/, /^Everything/])
   await expect(nav.getByRole("button", { name: /^Volume/ })).toHaveAttribute("aria-pressed", "true")
   await expect(
-    workbench(page).getByText('"/var/lib/docker/volumes/nas-backups/_data"'),
+    inspectPanel(page).getByText('"/var/lib/docker/volumes/nas-backups/_data"'),
   ).toBeVisible()
 
   await nav.getByRole("button", { name: /^Options/ }).click()
   await expect(
-    workbench(page).getByText('"addr=10.0.0.5,username=backup,password=••••••••••••,vers=3.0"'),
+    inspectPanel(page).getByText('"addr=10.0.0.5,username=backup,password=••••••••••••,vers=3.0"'),
   ).toBeVisible()
 
-  const filter = strip(page).getByLabel("Filter the inspect document")
+  const filter = inspectPanel(page).getByLabel("Filter the inspect document")
   await filter.fill("hunter2")
-  await expect(workbench(page).getByText(/Nothing in Options matches/)).toBeVisible()
+  await expect(inspectPanel(page).getByText(/Nothing in Options matches/)).toBeVisible()
   await expect(nav.getByRole("button", { name: /^Everything/ })).toContainText("0")
 
   // An administrator can reveal it, and then it is found.
-  await strip(page).getByRole("button", { name: "Reveal 1" }).click()
-  await expect(workbench(page).getByText(/hunter2/)).toBeVisible()
-  await expect(workbench(page).getByText("1 found")).toBeVisible()
+  await inspectPanel(page).getByRole("button", { name: "Reveal 1" }).click()
+  await expect(inspectPanel(page).getByText(/hunter2/)).toBeVisible()
+  await expect(inspectPanel(page).getByText("1 found")).toBeVisible()
 })
 
 test("a volume compose did not make, but a stack's file declares, says external in its entry", async ({
@@ -715,7 +729,7 @@ test("a volume compose did not make, but a stack's file declares, says external 
     "name: shared-backups",
   )
   // It is edited where it is declared.
-  await expect(strip(page).getByRole("link", { name: "Edit shop's compose file" })).toBeVisible()
+  await expect(compose.getByRole("link", { name: "Edit shop's compose file" })).toBeVisible()
   // Its own label, with no bookkeeping to fold.
   const labels = section(page, "Labels")
   await expect(labels.getByRole("list", { name: "Labels" })).toContainText("com.example.team=ops")
@@ -735,7 +749,9 @@ test("an anonymous volume is its short name on the line, and whole under Configu
   await expect(section(page, "Labels").getByRole("button", { name: /1 from Docker/ })).toBeVisible()
 })
 
-test("on a phone the Configuration strip wraps and nothing scrolls sideways", async ({ page }) => {
+test("on a phone Configuration and Docker inspect fit with no sideways scroll", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await configuration(page, "nas-backups")
   const sideways = () =>
@@ -743,13 +759,13 @@ test("on a phone the Configuration strip wraps and nothing scrolls sideways", as
   await expect(section(page, "Storage").getByText("SMB share //nas.lan/backups")).toBeVisible()
   expect(await sideways()).toBeLessThanOrEqual(1)
 
-  await strip(page).getByRole("radio", { name: "Inspect" }).click()
-  // One pane: the sections are a picker in the section's head, not a rail.
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  // Narrow: the sections are a picker in the inspector's head, not a rail.
   await expect(
-    workbench(page).getByRole("navigation", { name: "Sections of the inspect document" }),
+    inspectPanel(page).getByRole("navigation", { name: "Sections of the inspect document" }),
   ).toBeHidden()
-  await expect(workbench(page).getByRole("combobox", { name: "Section" })).toBeVisible()
-  const filter = strip(page).getByLabel("Filter the inspect document")
+  await expect(inspectPanel(page).getByRole("combobox", { name: "Section" })).toBeVisible()
+  const filter = inspectPanel(page).getByLabel("Filter the inspect document")
   await expect(filter).toBeVisible()
   const box = await filter.boundingBox()
   expect(box!.x + box!.width).toBeLessThanOrEqual(390)
@@ -767,7 +783,7 @@ const places = (page: Page) => page.getByRole("navigation", { name: "Volume", ex
 
 // Each test waits for its view's first paint, as the Storage tab's specs do:
 // it reads the volume, then the folder, and only then draws the rows.
-async function openFiles(page: Page, name: string, width = 1440, height = 900) {
+async function openFiles(page: Page, name: string, width = 1680, height = 900) {
   await page.setViewportSize({ width, height })
   await mockVolumes(page, { volumes: FILE_VOLUMES })
   await mockJobs(page)
@@ -914,8 +930,8 @@ test("beside the files: the volume, then each container that mounts it, a link t
   )
   await expect(links.first()).toContainText("shop-web-1")
   await expect(links.first()).toContainText("/app/uploads")
-  await expect(links.first().getByText("· ro")).toHaveCount(0)
-  await expect(links.nth(1).getByText("· ro")).toBeVisible()
+  await expect(links.first().getByText("· read-only")).toHaveCount(0)
+  await expect(links.nth(1).getByText("· read-only")).toBeVisible()
   const heights = await places(page)
     .locator("li > *")
     .evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)))
@@ -1069,5 +1085,141 @@ for (const [width, height] of [
     await page.goto("/docker/volumes/scratch")
     await page.getByText("This folder is empty").waitFor()
     await shot("files-empty")
+  })
+}
+
+async function failOnce(page: Page, path: string) {
+  await page.route(
+    `**/api/v1/${path}`,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Read interrupted" } },
+      }),
+    { times: 1 },
+  )
+}
+
+test("a stale volume stays visible and can be refreshed", async ({ page }) => {
+  await open(page, "/docker/volumes/shop_uploads")
+  await expect(mountedBy(page)).toBeVisible()
+  await failOnce(page, "docker/volumes/shop_uploads")
+  await page.keyboard.press("F5")
+  await expect(page.getByText("Not updating")).toBeVisible()
+  await expect(mountedBy(page)).toBeVisible()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByText("Not updating")).toHaveCount(0)
+})
+
+test("a failed Compose read keeps Storage and can be retried", async ({ page }) => {
+  await mockVolumes(page)
+  await mockJobs(page)
+  await failOnce(page, "docker/stacks/shop/config")
+  await page.goto("/docker/volumes/shop_uploads?tabs=configuration")
+  await expect(page).toHaveURL(/\?tab=configuration$/)
+  await expect(section(page, "Storage")).toBeVisible()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(section(page, "Compose")).toBeVisible()
+})
+
+test("a volume reads the raw document only once its inspect address opens", async ({ page }) => {
+  const reads: string[] = []
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/volumes/nas-backups/raw")) {
+      reads.push(request.url())
+    }
+  })
+  await configuration(page, "nas-backups")
+  await expect(section(page, "Storage")).toBeVisible()
+  expect(reads).toHaveLength(0)
+  await page.evaluate(() => history.pushState(null, "", "?tab=inspect"))
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 1" })).toBeVisible()
+  expect(reads).toHaveLength(1)
+  await inspectPanel(page).getByRole("button", { name: "Reveal 1" }).click()
+  await page.goBack()
+  await expect(inspectPanel(page)).toHaveCount(0)
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 1" })).toBeVisible()
+})
+
+test("a reveal applies only to the section where it was asked", async ({ page }) => {
+  await configuration(page, "nas-backups")
+  const storage = section(page, "Storage")
+  await storage.getByRole("button", { name: "Reveal 1" }).click()
+  await expect(storage.getByText(/hunter2/)).toBeVisible()
+
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await inspectPanel(page)
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^Options/ })
+    .click()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 1" })).toBeVisible()
+  await expect(inspectPanel(page).getByText(/hunter2/)).toHaveCount(0)
+  await inspectPanel(page).getByRole("button", { name: "Reveal 1" }).click()
+  await expect(inspectPanel(page).getByText(/hunter2/)).toBeVisible()
+
+  // Closing Docker inspect masks its credentials again when reopened.
+  await inspectSection(page).getByRole("button", { name: "Close" }).click()
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await inspectPanel(page)
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^Options/ })
+    .click()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 1" })).toBeVisible()
+  await expect(inspectPanel(page).getByText(/hunter2/)).toHaveCount(0)
+})
+
+test("Files retries a failed listing and the volume button returns to its root", async ({
+  page,
+}) => {
+  await mockVolumes(page)
+  await mockJobs(page)
+  await mockVolumeFiles(page)
+  await failOnce(page, "files/list?*")
+  await page.goto("/docker/volumes/shop_uploads?tabs=files")
+  await expect(page).toHaveURL(/\?tab=files$/)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await row(page, `${UPLOADS}/products`).dblclick()
+  await expect(row(page, `${UPLOADS}/products/list.csv`)).toBeVisible()
+  await places(page)
+    .getByRole("button", { name: /shop_uploads/ })
+    .press("Enter")
+  await expect(row(page, `${UPLOADS}/config.json`)).toBeVisible()
+})
+
+test("a ranked file opens selected inside the volume", async ({ page }) => {
+  await page.setViewportSize({ width: 1720, height: 1000 })
+  await open(page, "/docker/volumes/shop_uploads")
+  await page.getByRole("button", { name: "Show config.json in Files" }).click()
+  await expect(
+    page.locator("[data-files-inspector]").getByRole("heading", { level: 2 }),
+  ).toHaveText("config.json")
+  await expect(page).toHaveURL(/\?tab=files$/)
+})
+
+test("a driver with no local path offers no file or path actions", async ({ page }) => {
+  await mockVolumes(page, {
+    volumes: VOLUMES.map((v) => (v.name === "jellyfin-media" ? { ...v, mountpoint: "" } : v)),
+  })
+  await page.goto("/docker/volumes/jellyfin-media?tab=files")
+  await expect(mountedBy(page)).toBeVisible()
+  await expect(tab(page, "Files")).toHaveCount(0)
+  await page.getByRole("button", { name: "More actions for jellyfin-media" }).click()
+  await expect(page.getByRole("menuitem", { name: "Copy name" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /Copy path|Open in Files/ })).toHaveCount(0)
+})
+
+for (const path of ["backups/resources", "files/usage?*"]) {
+  test(`Overview retries ${path} without losing the mount list`, async ({ page }) => {
+    await mockVolumes(page)
+    await mockJobs(page)
+    await failOnce(page, path)
+    await page.goto("/docker/volumes/shop_uploads")
+    await expect(mountedBy(page)).toBeVisible()
+    const retry = page.getByRole("button", { name: "Try again" })
+    await retry.click()
+    await expect(retry).toHaveCount(0)
+    await expect(backups(page)).toBeVisible()
+    await expect(page.locator("[data-slot=volume-contents-total]")).toBeVisible()
   })
 }

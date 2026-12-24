@@ -11,6 +11,7 @@ import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { CertbotState, ProxyAlerts, SiteTrafficSummary, UpstreamReport } from "@/lib/types"
 import { usePoll, type PollState } from "@/hooks/use-poll"
+import { useSettled } from "@/hooks/use-settled"
 import { useAuth } from "@/hooks/use-auth"
 import { Page, PageContext, PageState } from "@/components/page"
 import { Fact } from "@/components/fact-line"
@@ -54,12 +55,9 @@ import { OverviewLogs } from "@/components/proxy/overview-logs"
 import { OverviewSites } from "@/components/proxy/overview-sites"
 import { checkCanMove } from "@/components/proxy/site-card"
 
-/**
- * How long the sites wait for the upstream check's first answer: a cold
- * check connects for at most 1.5 s and waits 3 s for an answer
- * (`upstreamConnectTimeout`, `upstreamAnswerTimeout` in upstreams.go).
- */
-const UPSTREAM_WAIT_MS = 5_000
+// Give a cached answer arriving in the same burst a chance to sort the
+// first frame. A live network check can take several seconds.
+const UPSTREAM_WAIT_MS = 150
 
 /**
  * What a poll last answered, or nothing when its last read failed. A source
@@ -148,25 +146,17 @@ export default function ProxyOverviewPage() {
     [],
     { enabled: traffics },
   )
-  // The cards are ordered by what the upstream check says (`worstFirst`), so
-  // they wait for its first answer rather than land in one order and change
-  // places under the pointer when it comes. Not for longer than a check of an
-  // upstream that answers slowly takes: past that they are drawn, and move
-  // once, when it lands. Only where its answer can move a card
-  // (`checkCanMove`): a stopped engine, one site or a host of switched-off
-  // sites is drawn as soon as it is read.
-  const [checkAwaited, setCheckAwaited] = useState(true)
-  useEffect(() => {
-    const timer = setTimeout(() => setCheckAwaited(false), UPSTREAM_WAIT_MS)
-    return () => clearTimeout(timer)
-  }, [])
-  const upstreamsPending =
-    checkAwaited && Boolean(status?.nginx) && !upstreams.data && !upstreams.error
+  const upstreamsPending = Boolean(status?.nginx) && !upstreams.data && !upstreams.error
+  const firstCheck = useSettled(Boolean(status) && !upstreamsPending, UPSTREAM_WAIT_MS)
+  // A deliberate refresh is the next opportunity to change the order. The
+  // current reading's timestamp identifies when its replacement has landed.
+  const [sortAfter, setSortAfter] = useState<number>()
   const [checking, setChecking] = useState(false)
   const checkUpstreams = async () => {
     setChecking(true)
     try {
       await post<UpstreamReport>("/proxy/upstreams/check")
+      setSortAfter(upstreams.lastSuccess ?? 0)
       upstreams.refresh()
     } catch (err) {
       notify.error("Couldn't check the upstreams", err)
@@ -242,6 +232,7 @@ export default function ProxyOverviewPage() {
     certbotAsked && !certbotGone ? readable(certbot)?.at : undefined,
   ])
   const refreshEverything = () => {
+    setSortAfter(upstreams.lastSuccess ?? 0)
     setAsked({ answers, overdue: false })
     refreshStatus()
     engine.refresh()
@@ -443,7 +434,20 @@ export default function ProxyOverviewPage() {
           </>
         }
         modules={status.nginx && <ModulesFact admin={admin} installer={installer} />}
-        verdict={verdict && <Status verdict={verdict.tone} label={verdict.label} />}
+        verdict={
+          verdict &&
+          (verdict.tone === "ok" ? (
+            <Status verdict={verdict.tone} label={verdict.label} />
+          ) : (
+            <Link
+              className="rounded-sm focus-ring hover:underline"
+              href="/proxy/sites?chip=down"
+              aria-label={`${verdict.label}, show sites with an upstream down`}
+            >
+              <Status verdict={verdict.tone} label={verdict.label} />
+            </Link>
+          ))
+        }
         command={commands.command}
         menu={
           <EngineMenu
@@ -475,7 +479,11 @@ export default function ProxyOverviewPage() {
             admin={admin}
             stopped={stopped}
             sites={sites}
-            loading={vhosts.loading || (upstreamsPending && checkCanMove(sites, stopped))}
+            loading={
+              vhosts.loading || (!firstCheck && upstreamsPending && checkCanMove(sites, stopped))
+            }
+            sortAfter={upstreams.lastSuccess !== sortAfter ? sortAfter : undefined}
+            upstreamState={upstreamsPending ? "Checking" : upstreams.error ? "Unknown" : undefined}
             error={vhosts.error}
             onRetry={vhosts.refresh}
             certificates={certificates}

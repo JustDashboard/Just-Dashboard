@@ -26,17 +26,19 @@ test("the Stacks tab says what each preset runs and what it cannot do before any
   await expect(page.locator("[data-slot='page']")).toHaveAttribute("data-register", "flow")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What are you deploying?")
   await expect(page.getByRole("heading", { name: "Media server", exact: true })).toBeVisible()
-  await expect(page.getByText(/No films, series or sources are included\./)).toBeVisible()
-  await expect(page.getByText(/kept in the stack's own volume/)).toBeVisible()
 
   // The presets are one choice: Complete is recommended and chosen.
   const presets = page.getByRole("radiogroup", { name: "Preset" })
   await expect(presets.getByRole("radio")).toHaveCount(2)
-  const complete = presets.getByRole("radio", { name: "Complete preset", exact: true })
-  const essential = presets.getByRole("radio", { name: "Essential preset", exact: true })
+  const complete = page.getByRole("radio", { name: "Complete preset", exact: true })
+  const essential = page.getByRole("radio", { name: "Essential preset", exact: true })
   await expect(complete).toBeChecked()
   await expect(essential).not.toBeChecked()
   await expect(presets.getByText("Recommended", { exact: true })).toHaveCount(1)
+  const cards = presets.locator("[data-slot=choice-card]")
+  await expect(cards.filter({ has: complete })).toContainText("7.3 GB RAM limit")
+  await expect(cards.filter({ has: complete })).toContainText("~12 GB for apps")
+  await expect(cards.filter({ has: essential })).toContainText("3.5 GB RAM limit")
   // Nothing that is not built is offered.
   await expect(page.getByText(/Ultimate/i)).toHaveCount(0)
   await expect(page.getByText(/existing deployment/i)).toHaveCount(0)
@@ -44,20 +46,11 @@ test("the Stacks tab says what each preset runs and what it cannot do before any
   const services = page.getByRole("list", { name: "Services Complete runs" })
   await expect(services.getByRole("listitem")).toHaveCount(8)
   await expect(services.getByRole("listitem").first()).toContainText("Jellyfin")
-  await expect(services.getByRole("listitem").first()).toContainText("Plays your films and series")
   await expect(services.getByRole("listitem").nth(1)).toContainText("Seerr")
   // Every app has an address now, so nothing is called private; a worker says it has no interface.
   await expect(services).not.toContainText(/Public|Private/)
   await expect(services.getByRole("listitem").last()).toContainText("Recyclarr")
   await expect(services.getByRole("listitem").last()).toContainText("Background")
-  await expect(
-    page.getByText(
-      /Every app answers at its own HTTPS address beside the domain, and they all sign in with one password\. Recyclarr runs in the background/,
-    ),
-  ).toBeVisible()
-  await expect(page.getByText(/Memory limits add up to 7\.3 GB/)).toBeVisible()
-  await expect(page.getByText(/about 12 GB of disk/)).toBeVisible()
-
   const limits = page.getByRole("list", { name: "What Complete does not do" })
   await expect(limits.getByRole("listitem")).toHaveCount(2)
   await expect(limits).toContainText("Nothing can be downloaded until you add a source")
@@ -70,6 +63,9 @@ test("the Stacks tab says what each preset runs and what it cannot do before any
   // The domain is the server's suggestion, required, and under it the address each app gets.
   const domain = settings(page).getByRole("textbox", { name: "Domain" })
   await expect(domain).toHaveValue("wesmokefish-a1b2c3.203-0-113-7.sslip.io")
+  const showAddresses = settings(page).getByRole("button", { name: "7 HTTPS addresses" })
+  await expect(showAddresses).toHaveAttribute("aria-expanded", "false")
+  await showAddresses.click()
   const addresses = settings(page).getByRole("list", { name: "The address each app gets" })
   await expect(addresses.getByRole("listitem")).toHaveText([
     /Jellyfin\s*wesmokefish-a1b2c3\.203-0-113-7\.sslip\.io/,
@@ -84,7 +80,7 @@ test("the Stacks tab says what each preset runs and what it cannot do before any
   const password = settings(page).getByLabel("Password for every app", { exact: true })
   await expect(password).toHaveValue("")
   await expect(password).toHaveAttribute("type", "password")
-  await expect(settings(page)).toContainText("Leave it empty and the dashboard makes one")
+  await expect(settings(page)).toContainText("Leave blank to generate an admin password")
   await expect(settings(page).getByRole("combobox", { name: "Quality" })).toHaveText("1080p")
   await expect(settings(page).getByRole("textbox", { name: "Subtitle languages" })).toHaveValue(
     "en",
@@ -93,15 +89,28 @@ test("the Stacks tab says what each preset runs and what it cannot do before any
     "You approve each request",
   )
   // The stack sets every app up itself; nothing says the first visitor claims it.
+  await settings(page).getByRole("button", { name: "How the dashboard sets up sign-in" }).click()
   await expect(
-    settings(page).getByText("The dashboard sets it up and keeps the login"),
-  ).toBeVisible()
+    page.getByRole("dialog", { name: "How the dashboard sets up sign-in" }),
+  ).toContainText("one login")
+  await page.keyboard.press("Escape")
   await expect(settings(page)).not.toContainText("You create the first account")
 
   // The pins are there for whoever checks them, folded.
-  const pins = page.getByRole("button", { name: "Pinned images" })
+  const pins = page.getByRole("button", { name: "Service details and pinned images" })
   await expect(pins).toHaveAttribute("aria-expanded", "false")
   await pins.click()
+  await expect(
+    page.getByText(
+      /Every app answers at its own HTTPS address beside the domain, and they all sign in with one password\. Recyclarr runs in the background/,
+    ),
+  ).toBeVisible()
+  await expect(page.getByText(/Memory limits add up to 7\.3 GB/)).toBeVisible()
+  await expect(page.getByText(/about 12 GB of disk/)).toBeVisible()
+
+  await expect(page.getByRole("list", { name: "Pinned images" })).toContainText(
+    "Plays your films and series",
+  )
   await expect(page.getByRole("list", { name: "Pinned images" })).toContainText(
     "jellyfin/jellyfin:12.4",
   )
@@ -114,7 +123,7 @@ test("the Stacks tab says what each preset runs and what it cannot do before any
   await expect(page.getByRole("list", { name: "What Essential does not do" })).toContainText(
     "A request cannot be fulfilled automatically",
   )
-  await expect(page.getByText(/Memory limits add up to 3\.5 GB/)).toBeVisible()
+  await settings(page).getByRole("button", { name: "2 HTTPS addresses" }).click()
   await expect(
     settings(page).getByRole("heading", { name: "Media server · Essential" }),
   ).toBeVisible()
@@ -138,6 +147,7 @@ test("Continue hands a preset to Configure as a Compose template draft, keeping 
 
   // The format the definition would refuse is refused before a draft exists.
   await settings(page).getByRole("button", { name: "Continue", exact: true }).click()
+  await expect(languages).toBeFocused()
   await expect(
     settings(page).getByText("Subtitle languages: This is not in the expected format."),
   ).toBeVisible()
@@ -183,6 +193,9 @@ test("the address preview follows the domain, and the password for every app goe
   const journey = await mockNewStack(page)
   await page.goto("/deploy/new?source=stack")
   const domain = settings(page).getByRole("textbox", { name: "Domain" })
+  const showAddresses = settings(page).getByRole("button", { name: "7 HTTPS addresses" })
+  await expect(showAddresses).toHaveAttribute("aria-expanded", "false")
+  await showAddresses.click()
   const addresses = settings(page).getByRole("list", { name: "The address each app gets" })
   await domain.fill("media.example.com")
   await expect(addresses.getByRole("listitem").first()).toHaveText(/Jellyfin\s*media\.example\.com/)
@@ -337,6 +350,7 @@ test("a stack that cannot be read says so with a way to ask again, and an empty 
 
 test("a stack's outcome points to its stack page", async ({ page }) => {
   await mockNewStack(page)
+  await page.setViewportSize({ width: 390, height: 844 })
   // The first run is refused, so the outcome stays on screen to be read.
   await page.route("**/api/v1/deploy/77/environments/78/runs", (route) =>
     route.fulfill({
@@ -354,7 +368,7 @@ test("a stack's outcome points to its stack page", async ({ page }) => {
     "href",
     "/deploy/77/stack",
   )
-  await expect(page.getByText(/the stack's page says how far that is/)).toBeVisible()
+  await expect(page.getByText(/The stack is saved. Check the run history/)).toBeInViewport()
   await expect(page.getByRole("link", { name: "Open deployment" })).toHaveAttribute(
     "href",
     "/deploy/77/deployments",

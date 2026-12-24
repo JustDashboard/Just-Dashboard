@@ -68,10 +68,8 @@ func (s *Server) handleSelfConfigRestart(w http.ResponseWriter, r *http.Request)
 	var body struct {
 		Rebuild bool `json:"rebuild"`
 	}
-	if r.ContentLength > 0 {
-		if err := httpx.DecodeJSON(r, &body); err != nil {
-			return err
-		}
+	if err := httpx.DecodeOptionalJSON(r, &body); err != nil {
+		return err
 	}
 	actor := httpx.MustPrincipal(r).Username()
 	run, err := s.modules.selfConfig.Restart(r.Context(), body.Rebuild, actor)

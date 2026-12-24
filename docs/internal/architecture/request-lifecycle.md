@@ -13,8 +13,9 @@ route with none (sign-in, the webhooks, the hub's discovery) has a per-address l
 instead, and credentials that fail are counted per address (below).
 
 - **Allowlist before auth** (`httpx.AllowlistCIDRs`): an off-network attacker cannot reach the login
-  handler at all. `httpx.RealIP` trusts `X-Forwarded-For` only from `JD_TRUSTED_PROXIES`, or the
-  allowlist could be spoofed past.
+  handler at all. `httpx.RealIP` takes the last hop of the last `X-Forwarded-For` field from a
+  trusted proxy, falling back to the last `X-Real-IP` only when that field is absent. A forwarded
+  request without a valid client address gets a 403 before the allowlist can admit the proxy itself.
 - **Five limiters**, `NewLimiter(perMinute, burst)`: `loginLim` (10/5, per address, on top of the
   per-account lockout), `apiLim` (600/120, per credential), `destrLim` (30/10, destructive routes).
   The other two are narrower and described where they apply, below: `passkeyLim` (60/20, a passkey
@@ -28,8 +29,10 @@ instead, and credentials that fail are counted per address (below).
   credential spends it, so minting a key or asking the assistant buys no second allowance of
   irreversible actions. A refusal is `429 rate_limited` in the envelope with `Retry-After` set to
   the bucket's real wait in whole seconds (rounded up, never 0) and `RateLimit-Remaining: 0`; an
-  admitted request carries `RateLimit-Remaining`. A handler that spends a budget by hand uses
-  `Limiter.Spend(key, message)`, whose error carries the same wait. The clients wait a short
+  admitted request carries `RateLimit-Remaining`. Content-dependent destructive actions use
+  `Limiter.SpendPrincipal` so they share the routed budget. MCP preserves the wait headers on refused SQL writes,
+  rollbacks and generated tools, even when the JSON-RPC response uses HTTP 200. Limiters sweep idle
+  buckets on access at most once a minute. The clients wait a short
   `Retry-After` out and ask again, because the refusal came before anything ran: `jd` and both
   SDKs twice at most for a wait of ten seconds or less, the page (`fetchResponse`) once, for a
   read, for five seconds or less.
@@ -274,7 +277,8 @@ the mount site is only the conversion.
   (a volume named `prune`, a site named `bulk`, a PM2 process named `save`) cannot be addressed with
   the methods that action lacks, as it never could with the methods it has.
 - Decode with `httpx.DecodeJSON` (4 MB cap, `application/json` required, unknown fields and trailing
-  values rejected). SQL row values use `DecodeJSONNumbers` with the same constraints, preserving exact
+  values rejected). `DecodeOptionalJSON` accepts an empty stream and applies the same checks
+  to a nonempty body even when the length was unknown. SQL row values use `DecodeJSONNumbers` with the same constraints, preserving exact
   numeric tokens until the database adapter binds them. Its refusals are in the request's terms, never
   `encoding/json`'s (`httpx.decodeRefusal`): a value of the wrong kind is `displayName must be a
   string, not a number` with `error.field` set to the JSON path (`runtime.internalPort`), an unknown
@@ -575,6 +579,5 @@ cannot make them. The per-route answers, the neighbour rule and what it does not
 Files: `api/handlers_*.go`, one per feature, each with `mount<Feature>Routes` called from `Routes()`.
 `handlers_domains.go` and `handlers_docker_manage.go` own no mount function — they are mounted from the
 proxy and Docker mounts so those route maps stay in one place. Shared plumbing (`atoiDefault`,
-`timeoutCtx`, `recordAudit`, `detachedContext`) lives in `api/helpers.go`. `atoiDefault` reads the
-default for a number that does not parse and is kept only for the routes not yet moved to
-`httpx.QueryInt`; a new handler uses the strict reader.
+`timeoutCtx`, `recordAudit`, `detachedContext`) lives in `api/helpers.go`. `atoiDefault` is only for
+internal port defaults. Numeric query parameters use `httpx.QueryInt` or the query reader.

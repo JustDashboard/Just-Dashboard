@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import {
@@ -13,6 +14,8 @@ import {
   type Refusal,
 } from "./network-dns-fixture"
 import { risen, stillFrame } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The DNS and Traffic pages against a mocked API (`network-dns-fixture.ts`):
@@ -210,7 +213,7 @@ test.describe("DNS", () => {
       await loaded(page)
       const blocks = [
         "[data-slot=host-identity]",
-        "[role=tablist]",
+        "[data-slot=page-view-controls]",
         "[data-slot=dns-chain]",
         "[data-slot=reading-lines]",
         "[aria-label='Answering on port 53']",
@@ -475,7 +478,9 @@ test.describe("DNS", () => {
 
     await page.getByRole("tab", { name: "Services" }).click()
     await expect(page.getByText("AdGuard Home")).toBeVisible()
-    await expect(page.getByRole("button", { name: /Connect|Inspect|Refresh/ })).toHaveCount(0)
+    await expect(
+      page.getByRole("main").getByRole("button", { name: /Connect|Inspect|Refresh/ }),
+    ).toHaveCount(0)
     await expect(page.getByRole("link", { name: /^Open :3000/ })).toBeVisible()
 
     await page.getByRole("button", { name: "DNS actions" }).click()
@@ -944,10 +949,25 @@ test.describe("DNS", () => {
       expect(await fits()).toBe(true)
       await expect(page.getByRole("button", { name: "Resolve a name" })).toBeInViewport()
       for (const tab of ["Lookups", "Services", "Resolver"]) {
-        await page.getByRole("tab", { name: tab }).click()
+        await choosePageView(page, tab)
         await risen(page)
         expect(await fits(), tab).toBe(true)
       }
+      const upstreams = page.getByRole("region", { name: "Upstream servers" })
+      await expect(upstreams.getByRole("listitem").first()).toBeVisible()
+      const widest = await upstreams
+        .getByRole("listitem")
+        .evaluateAll((rows) =>
+          Math.max(
+            ...rows.map((row) =>
+              Math.max(
+                row.getBoundingClientRect().right,
+                row.getBoundingClientRect().left + row.scrollWidth,
+              ),
+            ),
+          ),
+        )
+      expect(widest).toBeLessThanOrEqual(width)
     })
   }
 })

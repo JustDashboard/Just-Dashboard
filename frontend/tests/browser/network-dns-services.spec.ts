@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
 import {
@@ -14,8 +15,7 @@ import {
 // review are still sheets. `shown` is whichever of the two a test is reading.
 const shown = (page: Page) => page.locator("[data-slot=dns-engine], [data-slot=sheet-content]")
 /** One of the engine page's views, by the word on its tab. */
-const view = (page: Page, name: string) =>
-  page.getByRole("tab", { name: new RegExp(`^${name}`) }).click()
+const view = (page: Page, name: string) => choosePageView(page, new RegExp(`^${name}`))
 const posts = (control: DNSServicePageControl) =>
   control.mutations.filter((mutation) => mutation.path.endsWith("/apply"))
 const section = (page: Page, name: string) =>

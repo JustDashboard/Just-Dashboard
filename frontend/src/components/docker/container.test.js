@@ -5,6 +5,8 @@ import {
   envKind,
   killedForMemory,
   peak,
+  networkRows,
+  portAccess,
   portRows,
   reachWords,
   restartWords,
@@ -185,7 +187,7 @@ describe("portRows", () => {
   test("writes each binding as it is typed", () => {
     expect(portRows(exposure, undefined).map((row) => row.published)).toEqual([
       "127.0.0.1:5678",
-      "9464",
+      "0.0.0.0:9464",
       "[::1]:8080",
       "not published",
     ])
@@ -193,8 +195,8 @@ describe("portRows", () => {
 
   test("joins each binding to the route traced from it", () => {
     const routes = [
-      { hostIp: "127.0.0.1", hostPort: 5678, protocol: "tcp", reach: "proxied", vhost: "n8n.test" },
-      { hostIp: "0.0.0.0", hostPort: 9464, protocol: "tcp", reach: "external" },
+      { ...exposure[0], reach: "proxied", vhost: "n8n.test" },
+      { ...exposure[1], reach: "external" },
     ]
     const rows = portRows(exposure, routes)
     expect(reachWords(rows[0])).toEqual({ word: "through n8n.test", tone: "running" })
@@ -204,10 +206,87 @@ describe("portRows", () => {
     expect(reachWords(rows[3]).word).toBe("from its networks only")
   })
 
+  test("the container distinguishes what is bound from what might be reachable", () => {
+    expect(portAccess({ scope: "all", route: { reach: "external" } })).toEqual({
+      word: "External access possible",
+      tone: "warning",
+    })
+    expect(portAccess({ scope: "all", route: { reach: "unknown" } }).word).toBe(
+      "External access unknown",
+    )
+    expect(portAccess({ scope: "all" }).word).toBe("All interfaces")
+    expect(portAccess({ scope: "private", route: { reach: "unknown" } }).word).toBe(
+      "One host address",
+    )
+    expect(portAccess({ scope: "private", route: { reach: "blocked" } }).word).toBe(
+      "blocked by the firewall",
+    )
+    expect(
+      portAccess({ scope: "private", route: { reach: "proxied", vhost: "web.test" } }).word,
+    ).toBe("through web.test")
+    expect(portAccess({ scope: "loopback" }).word).toBe("from this server only")
+  })
+
+  test("does not apply an older route when the host port was remapped", () => {
+    const [row] = portRows(
+      [{ ...exposure[0], containerPort: 80 }],
+      [{ ...exposure[0], reach: "proxied" }],
+    )
+    expect(row.route).toBeUndefined()
+  })
+
+  test("each family has its own address and trace, including on every interface", () => {
+    const [four, six, udp] = portRows([
+      exposure[1],
+      { ...exposure[1], hostIp: "::", ipv6: true },
+      { ...exposure[1], protocol: "udp" },
+    ])
+    expect(four.published).toBe("0.0.0.0:9464")
+    expect(six.published).toBe("[::]:9464")
+    expect(four.trace).toEqual({ hostPort: 9464, family: "inet", protocol: "tcp" })
+    expect(six.trace).toEqual({ hostPort: 9464, family: "inet6", protocol: "tcp" })
+    expect(udp.trace).toEqual({ hostPort: 9464, family: "inet", protocol: "udp" })
+  })
+
+  test("never offers an ambiguous or unsupported trace", () => {
+    const rows = portRows([
+      exposure[0],
+      { ...exposure[0], hostIp: "127.0.0.2" },
+      { ...exposure[0], protocol: "sctp" },
+      exposure[3],
+    ])
+    for (const row of rows) expect(row.trace).toBeUndefined()
+  })
+
   test("keeps the binding's address and family, which the path to a port is asked for", () => {
     const rows = portRows([...exposure, { ...exposure[2], ipv6: true }], undefined)
     expect(rows[2]).toMatchObject({ hostIp: "::1", hostPort: 8080 })
     expect(rows[4].ipv6).toBe(true)
+  })
+})
+
+describe("networkRows", () => {
+  test("keeps stable rows, both address families and only meaningful aliases", () => {
+    const id = "0123456789abcdef"
+    const networkDetails = [
+      {
+        name: "proxy",
+        ipAddress: "",
+        ipv6Address: "fd00::7",
+        aliases: [id.slice(0, 12), id, "", "web", "web", "api"],
+      },
+      { name: "bridge", ipAddress: "172.17.0.7", ipv6Address: "fd00::1", aliases: [] },
+      { name: "none", ipAddress: "", aliases: [] },
+    ]
+    const [bridge, none, proxy] = networkRows({ id, networkDetails })
+    expect(bridge).toMatchObject({
+      name: "bridge",
+      addresses: ["172.17.0.7", "fd00::1"],
+      aliases: [],
+    })
+    expect(none.addresses).toEqual([])
+    expect(proxy).toMatchObject({ name: "proxy", addresses: ["fd00::7"], aliases: ["web", "api"] })
+    expect(networkDetails[0].name).toBe("proxy")
   })
 })
 

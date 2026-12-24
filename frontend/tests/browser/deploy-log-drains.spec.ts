@@ -234,12 +234,12 @@ test("plain http without a header is allowed and says the records travel in the 
   await page.getByRole("button", { name: "Add JSON lines over HTTP" }).click()
   const sheet = page.getByRole("dialog", { name: "Add drain" })
   // The formats in the sheet are named cards, and pressing one switches.
-  await sheet.getByRole("button", { name: /^Grafana Loki/ }).click()
+  await sheet.getByRole("radio", { name: /^Grafana Loki/ }).click()
   await expect(sheet.getByLabel("Endpoint", { exact: true })).toHaveAttribute(
     "placeholder",
     "http://loki:3100",
   )
-  await sheet.getByRole("button", { name: /^JSON lines over HTTP/ }).click()
+  await sheet.getByRole("radio", { name: /^JSON lines over HTTP/ }).click()
   await sheet.getByLabel("Name", { exact: true }).fill("Vector")
   await sheet.getByLabel("Endpoint", { exact: true }).fill("http://10.0.0.5:8080")
   await expect(sheet.getByText(/cross the network unencrypted/)).toBeVisible()
@@ -281,6 +281,6 @@ test("an OpenTelemetry drain exports traces with a link to open one, and Loki of
   await page.getByRole("button", { name: "Add OpenTelemetry" }).click()
   const next = page.getByRole("dialog", { name: "Add drain" })
   await expect(next.getByRole("switch", { name: "Traces" })).toHaveCount(1)
-  await next.getByRole("button", { name: /Grafana Loki/ }).click()
+  await next.getByRole("radio", { name: /Grafana Loki/ }).click()
   await expect(next.getByRole("switch", { name: "Traces" })).toHaveCount(0)
 })

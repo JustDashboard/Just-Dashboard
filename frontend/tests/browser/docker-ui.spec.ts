@@ -1,6 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { choosePageView } from "./page-views"
 import { PG_LINES } from "./logs-lens-fixture"
 import { risen } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The three claims the Docker overhaul rests on, checked in a browser.
@@ -1296,7 +1299,7 @@ test("a stack's logs are one log with a lane per service", async ({ page }) => {
   await mockDocker(page)
   const mocks = await mockServiceLogs(page)
   await page.goto("/docker/stacks/running-app")
-  await page.getByRole("tab", { name: "Logs" }).click()
+  await choosePageView(page, "Logs")
 
   const lines = page.getByLabel("Log lines")
   await expect(lines.getByText("GET /orders 500 upstream timed out")).toBeVisible()
@@ -1380,7 +1383,7 @@ for (const width of [320, 390, 640, 768, 1024, 1280, 1600]) {
     expect(await overflow(), `the container's events overflow at ${width}px`).toBeLessThanOrEqual(1)
 
     await page.goto("/docker/stacks/running-app")
-    await page.getByRole("tab", { name: "Logs" }).click()
+    await choosePageView(page, "Logs")
     await expect(page.getByLabel("Log lines").getByText("listening on :3000")).toBeVisible()
     expect(await overflow(), `the stack's logs overflow at ${width}px`).toBeLessThanOrEqual(1)
   })
@@ -1599,20 +1602,27 @@ test("the inspect view does not undo the masking the environment tab applies", a
   await expect(page.getByRole("button", { name: "Reveal JD_MASTER_KEY" })).toBeVisible()
   await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
 
-  // And in Configuration's Inspect view, the same values are still not on screen.
+  // And in Configuration's Docker inspect section, the same values are still not on screen.
   await page.getByRole("tab", { name: "Configuration" }).click()
-  await page.getByRole("radio", { name: "Inspect" }).click()
-  await page.getByRole("button", { name: /^Config/ }).click()
-  await expect(page.getByText(/JD_MASTER_KEY/).first()).toBeVisible()
-  await expect(page.getByText("s3cr3t-master")).toHaveCount(0)
-  await expect(page.getByText("hunter2")).toHaveCount(0)
+  await page
+    .locator("[data-slot=docker-inspect-section]")
+    .getByRole("button", { name: "Inspect" })
+    .click()
+  const inspect = page.locator("[data-slot=docker-inspect]")
+  await inspect
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^Config/ })
+    .click()
+  await expect(inspect.getByText(/JD_MASTER_KEY/).first()).toBeVisible()
+  await expect(inspect.getByText("s3cr3t-master")).toHaveCount(0)
+  await expect(inspect.getByText("hunter2")).toHaveCount(0)
 
   // A deliberate reveal still shows them — an admin may read their own keys.
-  await page.getByRole("button", { name: /^Reveal \d/ }).click()
-  await expect(page.getByText(/s3cr3t-master/)).toBeVisible()
+  await inspect.getByRole("button", { name: /^Reveal \d/ }).click()
+  await expect(inspect.getByText(/s3cr3t-master/)).toBeVisible()
 
   // Values that are not credential-shaped were never touched.
-  await expect(page.getByText(/\/usr\/bin/).first()).toBeVisible()
+  await expect(inspect.getByText(/\/usr\/bin/).first()).toBeVisible()
 })
 
 /**
@@ -2052,9 +2062,7 @@ test("workspace: Back restores a long container list's scroll and focused row", 
  * provider policy — from the Ports table, with the ones nothing on the host
  * can see said as unknown.
  */
-test("an administrator traces a published port's path from outside, layer by layer", async ({
-  page,
-}) => {
+test("an administrator inspects a published port layer by layer", async ({ page }) => {
   await mockDocker(page)
   await page.route(`**/api/v1/docker/containers/${detail.id}`, (route) => json(route, detail))
   await page.route(`**/api/v1/docker/containers/${detail.id}/routes`, (route) =>
@@ -2141,7 +2149,7 @@ test("an administrator traces a published port's path from outside, layer by lay
     })
   })
   await page.goto(`/docker/containers/${detail.id}`)
-  const ports = page.getByRole("table").filter({ hasText: "Published" })
+  const ports = page.getByRole("table", { name: "Published ports" })
   const port = ports.getByRole("row").filter({ hasText: "443/tcp" })
   await expect(port).toHaveAttribute("title", /reaching it from outside is unproven/)
   // The path is a page of its own, with the way back to the container.
@@ -2149,11 +2157,38 @@ test("an administrator traces a published port's path from outside, layer by lay
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${detail.id}/published/tcp-443$`))
   await expect(page.getByRole("dialog")).toHaveCount(0)
   const path = page.locator("[data-slot=page]")
-  await expect(path.getByRole("heading", { name: "Outside this host → web" })).toBeVisible()
-  await expect(path.getByText(/any outside address → 172.17.0.2/)).toBeVisible()
-  await expect(path.getByRole("heading", { name: "Provider policy", exact: true })).toBeVisible()
+  await expect(path.getByRole("region", { name: "About port 443/tcp" })).toContainText(
+    "Every interface",
+  )
+  await expect(path.getByText("0.0.0.0:443")).toBeVisible()
+  await expect(path.getByText("172.17.0.2", { exact: true })).toBeVisible()
+  await expect(path.getByText(/cannot confirm access from outside/)).toBeVisible()
+  await expect(path.getByRole("list", { name: "Path layers" }).getByRole("listitem")).toHaveCount(2)
+  await expect(path.getByRole("button", { name: "Inspect Provider policy" })).toBeVisible()
+  const nat = path.getByRole("button", { name: "Inspect Docker NAT" })
+  await nat.press("Enter")
+  const layer = page.getByRole("dialog", { name: "Docker NAT" })
+  await expect(layer.getByRole("link", { name: "Open Docker" })).toHaveAttribute("href", "/docker")
+  await expect(layer).toContainText("nat table, DOCKER chain")
+  await page.keyboard.press("Escape")
+  await expect(nat).toBeFocused()
   expect(asked?.searchParams.get("family")).toBe("inet")
   expect(asked?.searchParams.get("protocol")).toBe("tcp")
+  await page.route(
+    `**/api/v1/docker/containers/${detail.id}/published/443?**`,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Reading Docker failed" } },
+      }),
+    { times: 1 },
+  )
+  await path.getByRole("button", { name: "Refresh", exact: true }).click()
+  await expect(path.getByText("Showing the last known port trace")).toBeVisible()
+  await expect(nat).toBeVisible()
+  await path.locator("[data-slot=stale-notice]").getByRole("button").click()
+  await expect(path.locator("[data-slot=stale-notice]")).toHaveCount(0)
+
   // One pane on a phone: the report wraps rather than scrolling sideways.
   const wide = page.viewportSize()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -2174,6 +2209,70 @@ test("an administrator traces a published port's path from outside, layer by lay
   await page.reload()
   await expect(port).toHaveAttribute("title", /reaching it from outside is unproven/)
   await expect(page.getByRole("link", { name: /^Trace the path/ })).toHaveCount(0)
+})
+
+test("a phone trace identifies a loopback binding even when the path starts outside", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockDocker(page)
+  const local = {
+    ...detail.exposure[0],
+    hostIp: "::1",
+    ipv6: true,
+    containerPort: 8096,
+    scope: "loopback",
+    label: "This server only",
+  }
+  await page.route(`**/api/v1/docker/containers/${detail.id}`, (route) =>
+    json(route, { ...detail, exposure: [...detail.exposure, local] }),
+  )
+  const rule = "x".repeat(200)
+  let family: string | null = null
+  await page.route(`**/api/v1/docker/containers/${detail.id}/published/443?**`, (route) => {
+    family = new URL(route.request().url()).searchParams.get("family")
+    return json(route, {
+      scope: {
+        vantage: "published_port",
+        source: "Outside this host",
+        target: "web",
+        address: "fd00::14",
+        family: "inet6",
+        protocol: "tcp",
+        port: 443,
+        limitations: ["No packet was sent."],
+      },
+      endedAt: now,
+      comparison: "Provider policy is unknown.",
+      evidence: [
+        {
+          id: "dnat",
+          title: "Docker NAT",
+          owner: "Docker",
+          ownerPath: "/docker",
+          scope: "nat table, DOCKER chain",
+          basis: "observed",
+          state: "observed",
+          checkedAt: now,
+          summary: "Docker translates the host port.",
+          facts: [{ label: "Rule", value: rule }],
+          limitations: ["Applies to local traffic."],
+        },
+      ],
+    })
+  })
+  await page.goto(`/docker/containers/${detail.id}/published/tcp-443-ipv6`)
+  await expect(page.getByText("[::1]:443")).toBeVisible()
+  expect(family).toBe("inet6")
+  await expect(page.getByText("8096/tcp", { exact: true })).toBeVisible()
+  await expect(page.getByText(/Only this server can connect directly/)).toBeVisible()
+  await expect(page.getByText(/Outside this host/)).toHaveCount(0)
+  await page.getByRole("button", { name: "Inspect Docker NAT" }).click()
+  const layer = page.getByRole("dialog", { name: "Docker NAT" })
+  await expect(layer.getByText(rule)).toBeVisible()
+  await expect(layer.getByText("Applies to local traffic.")).toBeVisible()
+  expect(await layer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await layer.getByText(rule).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 test("a path page for a port or a container that is not there says so, with the way back", async ({
@@ -2200,11 +2299,27 @@ test("a path page for a port or a container that is not there says so, with the 
     "href",
     `/docker/containers/${detail.id}`,
   )
+  await page.goto(`/docker/containers/${detail.id}/published/tcp-443-ipv6`)
+  await expect(page.getByText("does not publish 443/tcp on IPv6")).toBeVisible()
+  // The endpoint cannot select between two IPv4 addresses on the same port.
+  await page.route(`**/api/v1/docker/containers/${detail.id}`, (route) =>
+    json(route, {
+      ...detail,
+      exposure: ["127.0.0.1", "192.0.2.1"].map((hostIp) => ({ ...detail.exposure[0], hostIp })),
+    }),
+  )
+  await page.goto(`/docker/containers/${detail.id}/published/tcp-443`)
+  await expect(page.getByText("Multiple bindings for 443/tcp")).toBeVisible()
   // Nor is a port of a container that is gone.
   await page.goto("/docker/containers/gone/published/tcp-443")
   await expect(page.getByText("No container gone")).toBeVisible()
   await page.getByRole("link", { name: "Back to the containers" }).click()
   await expect(page).toHaveURL(/\/docker\/containers$/)
+  await page.route("**/api/v1/auth/session", (route) =>
+    json(route, { ...user, capabilities: ["read"], user: { ...user.user, role: "limited" } }),
+  )
+  await page.goto(`/docker/containers/${detail.id}/published/tcp-443`)
+  await expect(page.locator("[data-slot=needs-admin]")).toBeVisible()
   expect(traced).toBe(0)
 })
 

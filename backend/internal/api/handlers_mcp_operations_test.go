@@ -441,3 +441,30 @@ func TestMCPKeysAreNarrowedOnTheKeyRoutes(t *testing.T) {
 		t.Errorf("a key made without asking for the generated tools = %d %s", w.Code, w.Body.String())
 	}
 }
+
+func TestMCPDestructiveRefusalsCarryTheWait(t *testing.T) {
+	b := newMCPBench(t)
+	b.s.destrLim = httpx.NewLimiter(1, 1)
+	b.h = b.s.Routes()
+	_, key, err := b.s.Auth.CreateMCPToken(t.Context(), b.admin, "limited-budget", "", time.Hour,
+		[]auth.TokenConnection{write(b.shop)}, auth.DeployRun, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"connection": "shop", "sql": "DELETE FROM orders WHERE id = 1"}
+	b.ok(key, mcp.ToolRunWrite, args)
+	for tool, parameters := range map[string]any{
+		mcp.ToolRunWrite:              args,
+		"deployment_instant_rollback": map[string]any{"id": 1, "env": 1},
+	} {
+		raw, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": tool, "arguments": parameters},
+		})
+		w := b.post(key, string(raw), legacy)
+		if w.Code != http.StatusOK || b.rpc(w).Result["isError"] != true ||
+			w.Header().Get("Retry-After") == "" || w.Header().Get("RateLimit-Remaining") != "0" {
+			t.Errorf("%s: %d %v %s", tool, w.Code, w.Header(), w.Body.String())
+		}
+	}
+}

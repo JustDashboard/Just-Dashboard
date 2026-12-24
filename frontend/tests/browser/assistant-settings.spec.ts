@@ -1,3 +1,4 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockHost, user } from "./host-fixture"
 import { risen } from "./risen"
@@ -65,7 +66,7 @@ async function mockSettings(page: Page, settings: object = configured) {
 
 const sections = (page: Page) => page.locator("[data-slot=setting]")
 
-for (const width of [1280, 390]) {
+for (const width of [1440, 1280, 390]) {
   test(`the settings are one column of sections, with no frame round any, at ${width}`, async ({
     page,
   }) => {
@@ -94,6 +95,17 @@ for (const width of [1280, 390]) {
 
     // Model: who answers as a line of facts, and the picker at its end.
     const model = page.locator("#assistant-model")
+    const switcher = (await page.locator("[data-slot=page-view-controls]").boundingBox())!
+    const panel = page.locator("[data-slot=page-view-panel]")
+    await expectSettingsColumn(model, panel)
+    const body = (await panel.boundingBox())!
+    if (width === 1440) {
+      expect(Math.round(body.y - switcher.y)).toBe(0)
+      expect(Math.round(body.x - switcher.x - switcher.width)).toBe(24)
+    } else {
+      expect(Math.round(body.y - switcher.y - switcher.height)).toBe(16)
+      expect(body.x).toBe(switcher.x)
+    }
     await expect(model.locator('img[src="/logos/claude.svg"]').first()).toBeVisible()
     await expect(model).toContainText("Anthropic")
     await expect(model).toContainText("claude-opus-5-5")

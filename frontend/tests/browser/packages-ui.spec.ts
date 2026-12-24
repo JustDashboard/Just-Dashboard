@@ -1,7 +1,210 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockHostLogs } from "./host-logs-fixture"
 import { mockHost, installed, inventory, report, user } from "./packages-fixture"
+import { choosePageView, openPageViews } from "./page-views"
 import { risen } from "./risen"
+
+test("running and reopened operations never display the manager command", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1280, height: 520 })
+  const job = {
+    id: "refresh-1",
+    kind: "packages.refresh",
+    target: "apt-get",
+    title: "Refreshing the package index with apt-get",
+    status: "running",
+    capability: "service.control",
+    startedAt: new Date().toISOString(),
+    lines: 2,
+    exitCode: 0,
+  }
+  const lines = [
+    { seq: 1, stream: "status", text: "$ apt-get update", at: job.startedAt },
+    { seq: 2, stream: "stdout", text: "Reading package lists…", at: job.startedAt },
+  ]
+  await page.route("**/api/v1/jobs/", (route) =>
+    route.fulfill({
+      json: [
+        job,
+        {
+          ...job,
+          id: "upgrade-2",
+          kind: "updates.apply",
+          title: "Upgrading packages with apt-get",
+          startedBy: "hub:office",
+        },
+      ],
+    }),
+  )
+  await page.route("**/api/v1/packages/refresh", (route) => route.fulfill({ json: job }))
+  await page.route("**/api/v1/jobs/upgrade-2", (route) =>
+    route.fulfill({
+      json: {
+        job: {
+          ...job,
+          id: "upgrade-2",
+          kind: "updates.apply",
+          title: "Upgrading packages with apt-get",
+          status: "failed",
+          error: "apt-get exited 1 — the last lines above say why",
+        },
+        lines,
+      },
+    }),
+  )
+  await page.routeWebSocket("**/api/v1/jobs/refresh-1/stream**", (socket) => {
+    socket.send(JSON.stringify({ type: "output", data: lines, ts: Date.now() }))
+  })
+  await page.goto("/packages")
+  await page.getByRole("link", { name: "redis-server", exact: true }).scrollIntoViewIfNeeded()
+  const identity = page.getByRole("region", { name: "About packages" })
+  await expect(identity).not.toContainText(/recent|apt-get/i)
+  await identity.getByRole("button", { name: "Package actions" }).click()
+  const operations = page.getByRole("menuitem", { name: "Operations" })
+  await operations.hover()
+  const upgrade = page.getByRole("menuitem", { name: /Upgrade packages.*hub:office/ })
+  await expect(upgrade).toBeVisible()
+  await expect(page.locator("body")).not.toContainText("apt-get")
+  await upgrade.click()
+  await expect(page.getByText("Operation failed with exit code 1.")).toBeInViewport()
+  await expect(page.getByText("Reading package lists…")).toBeVisible()
+  await expect(page.locator("body")).not.toContainText("apt-get")
+  await page.getByRole("button", { name: "Dismiss" }).click()
+  await identity.getByRole("button", { name: "Refresh index" }).click()
+  await expect(page.getByText("Reading package lists…")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
+  await expect(page.locator("body")).not.toContainText(/apt-get|lines? dropped/)
+  await expect(page.locator('[title*="apt-get"], [aria-label*="apt-get"]')).toHaveCount(0)
+})
+
+for (const width of [1440, 390]) {
+  test(`reboot details stay in the header at ${width} without moving the views`, async ({
+    page,
+  }) => {
+    await mockHost(page)
+    await mockHostLogs(page)
+    await page.setViewportSize({ width, height: 844 })
+    const packages = [
+      "libc6",
+      "linux-base",
+      "dbus",
+      "linux-image-6.8.0-147-generic",
+      "linux-image-6.8.0-149-generic",
+      "linux-image-6.8.0-151-generic",
+      "openssl",
+    ]
+    await page.route("**/api/v1/packages/updates", (route) =>
+      route.fulfill({ json: { ...report, rebootRequired: true, rebootPackages: packages } }),
+    )
+    await page.goto("/packages")
+    const status = page.getByRole("button", { name: "Reboot required" })
+    await expect(status).toBeInViewport()
+    await risen(page)
+    const controls = page.locator('[data-slot="page-view-controls"]')
+    const before = await controls.boundingBox()
+    await expect(page.getByText("This server needs a reboot")).toHaveCount(0)
+    await expect(page.getByRole("list", { name: "Packages awaiting reboot" })).toHaveCount(0)
+    await status.click()
+    const details = page.getByRole("dialog", { name: "Reboot required" })
+    await expect(details.getByRole("listitem")).toHaveCount(packages.length)
+    await expect(details.getByRole("link", { name: "openssl" })).toHaveAttribute(
+      "href",
+      "/packages/openssl",
+    )
+    await expect(details.getByRole("link", { name: "Open terminal" })).toHaveAttribute(
+      "href",
+      "/terminal",
+    )
+    await page.keyboard.press("Escape")
+    await expect(status).toBeFocused()
+    for (const name of ["Updates", "Add software", "Log", "Installed"]) {
+      await choosePageView(page, new RegExp(`^${name}`))
+      await expect(status).toBeInViewport()
+      expect(await controls.boundingBox()).toEqual(before)
+    }
+  })
+}
+
+test("a failed second read keeps the last inventory and queue but withdraws upgrades", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let stale = false
+  await page.route("**/api/v1/packages/", (route) =>
+    route.fulfill({
+      json: stale ? { ...inventory, packages: [], error: "Inventory locked" } : inventory,
+    }),
+  )
+  await page.route("**/api/v1/packages/updates", (route) =>
+    route.fulfill({ json: stale ? { ...report, packages: [], error: "Index locked" } : report }),
+  )
+  await page.goto("/packages")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  await expect(page.getByText("1 security update", { exact: true })).toBeVisible()
+  stale = true
+  await page.getByRole("button", { name: "Package actions" }).click()
+  await page.getByRole("menuitem", { name: "Re-read" }).click()
+  await expect(page.getByText("Not updating")).toBeVisible()
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  await choosePageView(page, /^Updates/)
+  await expect(page.getByText("Not updating")).toHaveCount(2)
+  await expect(page.getByRole("link", { name: "openssl", exact: true })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: /Upgrade all|Install security updates/ }),
+  ).toHaveCount(0)
+})
+
+test("a failed recheck withdraws an open upgrade confirmation until the next good reading", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let locked = false
+  await page.route("**/api/v1/packages/updates", (route) =>
+    route.fulfill({ json: locked ? { ...report, packages: [], error: "Index locked" } : report }),
+  )
+  await page.goto("/packages")
+  await choosePageView(page, /^Updates/)
+  const upgrade = page.getByRole("button", { name: "Install security updates" })
+  await upgrade.click()
+  const confirmation = page.getByRole("dialog", { name: "Install security updates" })
+  await expect(confirmation).toBeVisible()
+
+  // Returning to the tab polls even while the confirmation is open.
+  locked = true
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(page.getByText("Not updating")).toBeVisible()
+  await expect(confirmation).toHaveCount(0)
+  await expect(upgrade).toHaveCount(0)
+  locked = false
+  await page.getByRole("button", { name: "Package actions" }).click()
+  await page.getByRole("menuitem", { name: "Re-read" }).click()
+  await expect(upgrade).toBeEnabled()
+  await expect(confirmation).toHaveCount(0)
+})
+
+test("a missing package manager offers a fresh check instead of a link back to Packages", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let missing = true
+  await page.route(/\/api\/v1\/packages\/(updates)?$/, (route) =>
+    missing
+      ? route.fulfill({
+          status: 503,
+          json: {
+            error: { code: "not_installed", message: "no supported package manager on this host" },
+          },
+        })
+      : route.fallback(),
+  )
+  await page.goto("/packages")
+  await expect(page.getByText("No supported package manager", { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Open Packages" })).toHaveCount(0)
+  missing = false
+  await page.getByRole("button", { name: "Check again" }).click()
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  await expect(page.getByText("1 security update", { exact: true })).toBeVisible()
+})
 
 test("software filters include dependencies and Escape clears the selection", async ({ page }) => {
   await mockHost(page)
@@ -53,11 +256,14 @@ test("an unreadable update report is an error in the queue and the Updates view"
   page,
 }) => {
   await mockHost(page)
+  let locked = true
   await page.route("**/api/v1/packages/updates", (route) =>
-    route.fulfill({
-      status: 500,
-      json: { error: { code: "internal", message: "Repository index is locked" } },
-    }),
+    locked
+      ? route.fulfill({
+          status: 500,
+          json: { error: { code: "internal", message: "Repository index is locked" } },
+        })
+      : route.fallback(),
   )
   await page.goto("/packages")
   await expect(page.getByRole("row", { name: /nginx/ }).first()).toBeVisible()
@@ -70,12 +276,44 @@ test("an unreadable update report is an error in the queue and the Updates view"
   await expect(page.getByRole("menuitem", { name: /^Upgrade all/ })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toHaveCount(0)
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: /^Updates/ })
-    .click()
+  await choosePageView(page, /^Updates/)
   await expect(page.getByText("Repository index is locked")).toHaveCount(1)
   await expect(page.getByText("Everything is up to date", { exact: true })).toHaveCount(0)
+  locked = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("button", { name: "Upgrade all 3" })).toBeEnabled()
+})
+
+test("a closing actions menu leaves focus in the view picker", async ({ page }) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/packages")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+  const actions = page.getByRole("button", { name: "Package actions" })
+  const menu = page.locator("[data-slot=dropdown-menu-content]")
+  await actions.click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+  await expect(actions).toBeFocused()
+
+  // Hold the exit so the second press always happens before Radix restores focus.
+  await page.addStyleTag({
+    content:
+      '[data-slot="dropdown-menu-content"][data-state="closed"] { animation-play-state: paused }',
+  })
+  await actions.click()
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toHaveAttribute("data-state", "closed")
+  await openPageViews(page)
+  const current = page.getByRole("tab", { name: /^Installed/ })
+  await expect(current).toBeFocused()
+  await menu.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()))
+  await expect(menu).toHaveCount(0)
+  await expect(current).toBeFocused()
+  await choosePageView(page, "Add software")
+  await expect(page.getByPlaceholder(/What do you need/)).toBeVisible()
 })
 
 test("read-only accounts can read the software and are offered no package mutation", async ({
@@ -94,10 +332,7 @@ test("read-only accounts can read the software and are offered no package mutati
   await page.getByRole("button", { name: "Package actions" }).click()
   await expect(page.getByRole("menuitem")).toHaveText(["Re-read"])
   await page.keyboard.press("Escape")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   await page.getByPlaceholder(/What do you need/).fill("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
   await expect(page.getByRole("listitem").filter({ hasText: "htop" })).toBeVisible()
@@ -117,10 +352,7 @@ test("a new catalogue query hides old results while it is being read", async ({ 
     })
   })
   await page.goto("/packages")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   const input = page.getByPlaceholder(/What do you need/)
   await input.fill("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
@@ -164,13 +396,10 @@ test("on a phone the line keeps its controls and each package is a card", async 
   await expect(openssl.getByText(".4", { exact: true })).toHaveClass(/text-warning/)
   await expect(cards.filter({ hasText: "postgresql-16" })).toContainText("45.8 MB")
 
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: /^Updates/ })
-    .click()
+  await choosePageView(page, /^Updates/)
   const behind = page.getByRole("list", { name: "Packages behind" }).getByRole("listitem")
   await expect(behind).toHaveCount(3)
-  await expect(behind.filter({ hasText: "openssl" })).toContainText("security")
+  await expect(behind.filter({ hasText: "openssl" })).toContainText("Security")
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -186,6 +415,19 @@ test("on a phone the line keeps its controls and each package is a card", async 
 
 test("upgrades from the menu still require confirmation", async ({ page }) => {
   await mockHost(page)
+  const job = {
+    id: "upgrade-1",
+    kind: "updates.apply",
+    target: "apt-get",
+    title: "Upgrading packages with apt-get",
+    status: "running",
+    startedAt: new Date().toISOString(),
+    lines: 0,
+  }
+  await page.route("**/api/v1/packages/upgrade?security=false", (route) =>
+    route.fulfill({ json: job }),
+  )
+  await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
   const mutations: string[] = []
   page.on("request", (request) => {
     if (request.method() === "POST") mutations.push(new URL(request.url()).pathname)
@@ -210,6 +452,53 @@ test("upgrades from the menu still require confirmation", async ({ page }) => {
   expect(mutations).toEqual([])
   await all.getByRole("button", { name: "Upgrade", exact: true }).click()
   await expect.poll(() => mutations).toEqual(["/api/v1/packages/upgrade"])
+  await expect(page.getByRole("log", { name: "Upgrade packages" })).toBeVisible()
+  expect(await page.getByText("Upgrade all packages completed").count()).toBe(0)
+})
+
+test("a refresh that finishes without a socket updates its console and the package counts", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let finished = false
+  const job = {
+    id: "refresh-2",
+    kind: "packages.refresh",
+    title: "Refreshing the package index with apt-get",
+    status: "running",
+    startedAt: new Date().toISOString(),
+    lines: 0,
+  }
+  const done = { ...job, status: "succeeded", lines: 2 }
+  await page.route("**/api/v1/packages/refresh", (route) => route.fulfill({ json: job }))
+  await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
+  await page.route("**/api/v1/jobs/", (route) => route.fulfill({ json: finished ? [done] : [] }))
+  await page.route("**/api/v1/jobs/refresh-2", (route) =>
+    route.fulfill({
+      json: {
+        job: done,
+        lines: [
+          { seq: 1, stream: "status", text: "$ apt-get update", at: job.startedAt },
+          { seq: 2, stream: "stdout", text: "Fetched package lists", at: job.startedAt },
+        ],
+      },
+    }),
+  )
+  await page.route("**/api/v1/packages/updates", (route) =>
+    route.fulfill({ json: finished ? { ...report, packages: [], securityCount: 0 } : report }),
+  )
+  await page.goto("/packages")
+  const refresh = page.getByRole("button", { name: "Refresh index" })
+  await refresh.click()
+  await expect(refresh).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible()
+  finished = true
+  await expect(page.getByText("Fetched package lists")).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole("log", { name: "Refresh package index" })).not.toContainText(
+    "apt-get",
+  )
+  await expect(page.getByText("Up to date", { exact: true })).toBeVisible()
+  await expect(refresh).toBeEnabled()
 })
 
 test("the index is refreshed from the line, without a confirmation", async ({ page }) => {
@@ -238,53 +527,26 @@ test("a search handed over in the address opens Add software on it", async ({ pa
   await page.goto("/packages?q=htop")
   await expect(page.getByPlaceholder(/What do you need/)).toHaveValue("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
-  // The address is the page's again, and the strip still switches views.
+  // The address is the page's again, and the picker still switches views.
   await expect(page).toHaveURL(/\/packages$/)
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await expect(strip.getByRole("button", { name: "Add software" })).toHaveAttribute(
-    "aria-pressed",
+  await openPageViews(page)
+  await expect(page.getByRole("tab", { name: "Add software" })).toHaveAttribute(
+    "aria-selected",
     "true",
   )
-  await strip.getByRole("button", { name: /^Installed/ }).click()
+  await choosePageView(page, /^Installed/)
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
 })
 
 const recordWorkspace = process.env.JD_WORKSPACE_VIDEO === "1"
 test.use({ video: recordWorkspace ? "on" : "off" })
 
-/**
- * The Packages page, checked in a browser against a mocked host.
- *
- * What these assert is what a type check cannot: that the page reads the way
- * the design system says (design-system.md §15) — the host's identity line
- * with its distribution as the mark and the manager and index age as facts,
- * the installed size as a fact and what is waiting as its verdict, four views under
- * one strip of quiet tabs, and no framed block but a table anywhere on the page;
- * that every package is drawn as the software it is (§14) and an upgrade shows
- * the part of the version it changes; that the one decision worth making in a
- * hurry (security updates waiting) is the line's verdict and the menu's verb; that
- * a row is one line with its fixed properties at its edge and its size a
- * figure in a column; that the search and the install verb are reachable
- * from the strip and a package's name is the way to its page
- * (`package-page.spec.ts`); and that the package manager's own log is read in
- * place, through its lens. The screenshots at 1280 and 1720 are the eyes the
- * assertions do not have.
- */
-
-/**
- * §2: the only block on a page that may draw a frame is a table. A grid owns a
- * scroll region, and an edge is what says where it ends — a row whose actions
- * sit past the boundary otherwise reads as a row with no actions. Everything
- * else in the page's flow stays plain, which is what the frame is read against.
- *
- * Asserted structurally rather than as a count, so the rule keeps holding as
- * pages gain and lose tables.
- */
-async function framedNonTables(page: Page) {
+/** Reading sections sit on the page. The only pane is the Log workspace. */
+async function framedPanels(page: Page) {
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll("[data-slot=page] [data-slot=panel]:not([data-plain])"))
-      .filter((el) => !el.querySelector("[data-slot=table-container]"))
-      .map((el) => el.outerHTML.slice(0, 120)),
+    Array.from(
+      document.querySelectorAll("[data-slot=page] [data-slot=panel]:not([data-plain])"),
+    ).map((el) => el.outerHTML.slice(0, 120)),
   )
 }
 
@@ -293,11 +555,11 @@ test("the page opens on software and updates without summary cards", async ({ pa
   await page.goto("/packages")
   await page.waitForLoadState("networkidle")
 
-  // The distribution as the mark, the manager beside its name, the index age
+  // The distribution as the mark and name, the index age
   // as a fact and what is owed as the verdict at the line's end.
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity).toContainText("Ubuntu 24.04")
-  await expect(identity).toContainText("apt")
+  await expect(identity).not.toContainText(/\bapt(-get)?\b/)
   await expect(identity).toContainText("index refreshed")
   await expect(identity).toContainText("1 security update")
   await expect(identity.locator("img[src='/logos/ubuntu.svg']")).toHaveCount(1)
@@ -322,10 +584,9 @@ test("the page opens on software and updates without summary cards", async ({ pa
   await page.getByRole("menuitemradio", { name: /^Linux/ }).click()
   await expect(page.getByRole("button", { name: "Software: Linux" })).toBeVisible()
 
-  // Each view is a toolbar, a hairline and a framed table (§2) — and nothing
-  // else on the page carries an edge.
-  expect(await framedNonTables(page), "a framed block that is not a table").toEqual([])
-  // The segmented tab list is not used here; the strip is the product's quiet one.
+  // The table is the page. Its left edge lines up with the filters.
+  await expect(page.locator("[data-slot=page] [data-slot=panel]:not([data-plain])")).toHaveCount(0)
+  // The segmented tab list is not used here; the page owns a list or picker.
   expect(await page.locator("[data-slot='tabs-list']").count()).toBe(0)
 })
 
@@ -343,19 +604,19 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/packages")
     const identity = page.locator("[data-slot='host-identity']")
-    const strip = page.getByRole("navigation", { name: "Package views" })
+    const controls = page.locator('[data-slot="page-view-controls"]')
     await expect(identity.getByText("Reading the package database…")).toBeVisible()
     await risen(page)
     const line = await identity.boundingBox()
-    const views = await strip.boundingBox()
+    const views = await controls.boundingBox()
     release()
     await expect(identity).toContainText("index refreshed")
     await risen(page)
-    // The line and the strip of views under it were already there.
+    // The line and the view controls were already there.
     const landed = await identity.boundingBox()
     expect(landed?.y).toBe(line?.y)
     expect(landed?.height).toBe(line?.height)
-    expect(await strip.boundingBox()).toEqual(views)
+    expect(await controls.boundingBox()).toEqual(views)
   })
 }
 
@@ -379,8 +640,7 @@ test("the installed view filters and puts a row's properties at its edge", async
   await page.goto("/packages")
   await page.waitForLoadState("networkidle")
 
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await strip.getByRole("button", { name: /^Installed/ }).click()
+  await choosePageView(page, /^Installed/)
 
   // Installed by hand is the default scope where the manager records it.
   await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
@@ -437,39 +697,53 @@ test("a row is one line, and its size is a figure in a column", async ({ page })
       .getByRole("cell")
       .nth(3),
   ).toHaveText("45.8 MB")
-  // Largest first re-orders the rows and moves nothing else.
+  // A retried click on Everything can scroll the toolbar out of the pane.
+  // Bring the sort button into view before measuring what sorting moves.
+  const sort = page.getByRole("button", { name: "By name" })
+  await sort.scrollIntoViewIfNeeded()
   const table = await page.locator("[data-slot='table-container']").boundingBox()
-  await page.getByRole("button", { name: "By name" }).click()
+  await sort.click()
   await expect(rows.first()).toContainText("linux-image")
   expect(await page.locator("[data-slot='table-container']").boundingBox()).toEqual(table)
 })
 
-test("updates and add software are reachable from the strip", async ({ page }) => {
+test("updates and add software are reachable from the page views", async ({ page }) => {
   await mockHost(page)
   await page.goto("/packages")
   await page.waitForLoadState("networkidle")
 
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await strip.getByRole("button", { name: /^Updates/ }).click()
-  await expect(page.getByText("3 packages behind · 1 security")).toBeVisible()
+  await choosePageView(page, /^Updates/)
+  await expect(page.getByRole("heading", { name: "Available updates" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Upgrade all 3" }).last()).toBeVisible()
-  const security = page.getByRole("row", { name: /openssl/ })
-  await expect(security.getByRole("cell").last()).toContainText("security")
+  const updates = page.getByRole("list", { name: "Packages behind" })
+  const security = updates.getByRole("listitem").first()
+  await expect(security.getByRole("link", { name: "openssl" })).toHaveAttribute(
+    "href",
+    "/packages/openssl",
+  )
+  await expect(security).toContainText("Security")
+  await expect(security).toContainText("3.0.13-0ubuntu3 →")
+  await page.getByRole("button", { name: "Install security updates" }).click()
+  await page
+    .getByRole("dialog", { name: "Install security updates" })
+    .getByRole("button", { name: "Cancel" })
+    .click()
   // The upgrade keeps "3.0.13-0ubuntu3" and changes ".4", in amber for a fix.
   await expect(security.getByText(".4", { exact: true })).toHaveClass(/text-warning/)
   // The origin is the archive that published it.
   await expect(security.locator("img[src='/logos/ubuntu.svg']")).toHaveCount(1)
 
-  await strip.getByRole("button", { name: "Add software" }).click()
+  await choosePageView(page, "Add software")
   // An empty search offers software to look for, each drawn as itself.
-  const suggestion = page.getByRole("button", { name: "postgresql", exact: true })
+  const suggestion = page.getByRole("listitem").filter({ hasText: "PostgreSQL" })
   await expect(suggestion.locator("img[src='/logos/postgresql.svg']")).toHaveCount(1)
-  await suggestion.click()
+  await suggestion.getByRole("button", { name: "Search for PostgreSQL" }).click()
   await expect(page.getByPlaceholder(/What do you need/)).toHaveValue("postgresql")
   await page.getByPlaceholder(/What do you need/).fill("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
   const htop = page.getByRole("listitem").filter({ hasText: "htop" }).first()
   await expect(htop.getByRole("button", { name: "Install" })).toBeVisible()
+  await expect(htop.locator("[title*='install htop']")).toHaveCount(0)
   // An installed result offers no install, and says so as a state.
   const btop = page.getByRole("listitem").filter({ hasText: "btop" }).first()
   await expect(btop.getByRole("button", { name: "Install" })).toHaveCount(0)
@@ -510,10 +784,7 @@ for (const outcome of ["failed", "cancelled"] as const) {
     // an earlier install after the output console has switched to another.
     await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
     await page.goto("/packages")
-    await page
-      .getByRole("navigation", { name: "Package views" })
-      .getByRole("button", { name: "Add software" })
-      .click()
+    await choosePageView(page, "Add software")
     await page.getByPlaceholder(/What do you need/).fill("htop")
     const htop = page.getByRole("listitem").filter({ hasText: "htop" }).first()
     await htop.getByRole("button", { name: "Install", exact: true }).click()
@@ -559,10 +830,7 @@ test("a successful install refreshes the search result's installed metadata", as
   )
   await page.routeWebSocket("**/api/v1/jobs/*/stream**", () => {})
   await page.goto("/packages")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   await page.getByPlaceholder(/What do you need/).fill("htop")
   const htop = page.getByRole("listitem").filter({ hasText: "htop" }).first()
   await htop.getByRole("button", { name: "Install", exact: true }).click()
@@ -608,17 +876,17 @@ test("the Log view reads the package manager's own log in place", async ({ page 
   // Nothing of the log is asked for until the view is.
   expect(logs.requests).toEqual([])
 
-  const strip = page.getByRole("navigation", { name: "Package views" })
-  await strip.getByRole("button", { name: "Log", exact: true }).click()
+  await choosePageView(page, "Log", true)
   const lines = page.getByLabel("Log lines")
-  await expect(lines.getByText("install", { exact: true })).toBeVisible()
+  await expect(lines.getByText("configure", { exact: true })).toBeVisible()
+  await expect(lines).not.toContainText("apt-get")
   await expect(lines.getByText("upgrade", { exact: true })).toBeVisible()
   await expect(lines.getByText("remove", { exact: true })).toBeVisible()
 
-  // History and Insights over apt's transactions, opened on everything the
+  // History and Insights over package changes, opened on everything the
   // file holds — a day of a package log is usually nothing — and no tail.
   const history = logs.searches[0]
-  expect(history.get("source")).toBe("file:/var/log/apt/history.log")
+  expect(history.get("source")).toBe("file:/var/log/dpkg.log")
   // Every package log is the packages lens's on the server, and the page
   // hands the pane the server's own description: no lens of its own, and no
   // file asked after twice.
@@ -633,12 +901,12 @@ test("the Log view reads the package manager's own log in place", async ({ page 
   await expect(page.locator("[data-slot='stat-grid']")).toHaveCount(0)
 
   await page.getByRole("combobox", { name: "Package log" }).click()
-  await page.getByRole("option", { name: "dpkg" }).click()
-  await expect(lines.getByText("configure", { exact: true })).toBeVisible()
+  await page.getByRole("option", { name: "apt history" }).click()
+  await expect(lines.getByText("install", { exact: true })).toBeVisible()
 
   await page.getByRole("button", { name: "Insights", exact: true }).click()
   await expect(page.getByRole("heading", { name: "By package" })).toBeVisible()
-  expect(await framedNonTables(page), "a framed block that is not a table").toEqual([])
+  expect(await framedPanels(page), "a framed section").toEqual([])
 })
 
 test("the package log stays on the page when the inventory cannot be read", async ({ page }) => {
@@ -660,27 +928,61 @@ test("the package log stays on the page when the inventory cannot be read", asyn
   await expect(page.getByText(/dpkg was interrupted/).first()).toBeVisible()
   // The views are gone with the inventory; apt's own record of what it was
   // doing when it stopped is not.
-  await expect(page.getByRole("navigation", { name: "Package views" })).toHaveCount(0)
+  await expect(page.locator('[data-slot="page-view-controls"]')).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Package log" })).toBeVisible()
-  await expect(page.getByLabel("Log lines").getByText("install", { exact: true })).toBeVisible()
-  expect(await framedNonTables(page), "a framed block that is not a table").toEqual([])
+  await expect(page.getByLabel("Log lines").getByText("configure", { exact: true })).toBeVisible()
+  expect(await framedPanels(page), "a framed section").toEqual([])
+  await page.unroute("**/api/v1/packages/")
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
 })
 
-for (const width of [390, 768, 1024, 1280, 1720]) {
+test("the inventory keeps its counts, selection and keyboard focus across layouts", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/packages")
+  const views = page.getByRole("tablist", { name: "Package views" })
+  await expect(views).toHaveAttribute("aria-orientation", "vertical")
+  await expect(views.getByRole("tab")).toHaveCount(4)
+  const first = views.getByRole("tab", { name: /^Installed/ })
+  const updates = views.getByRole("tab", { name: /^Updates/ })
+  await expect(first.locator("[data-slot=chip-count]")).toHaveText(String(installed.length))
+  await expect(updates.locator("[data-slot=chip-count]")).toHaveText(String(report.packages.length))
+  await first.focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(updates).toBeFocused()
+  await expect(first).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("heading", { name: "Available updates" })).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const picker = page.locator("[data-slot=page-view-picker]")
+  await expect(picker).toContainText("Updates")
+  await expect(views).toHaveCount(0)
+  await openPageViews(page)
+  await expect(updates).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(picker).toBeFocused()
+  await choosePageView(page, /^Installed/)
+  await expect(picker).toContainText("Installed")
+  await expect(page.getByRole("row", { name: /nginx/ })).toBeVisible()
+})
+
+for (const width of [390, 768, 1024, 1280, 1440, 1720]) {
   test(`looks right at ${width}`, async ({ page }) => {
     await mockHost(page)
     await mockHostLogs(page)
     await page.setViewportSize({ width, height: 1000 })
     await page.goto("/packages")
     await page.waitForLoadState("networkidle")
-    const strip = page.getByRole("navigation", { name: "Package views" })
     for (const [name, label] of [
       ["installed", "Installed"],
       ["updates", "Updates"],
       ["install", "Add software"],
       ["log", "Log"],
     ] as const) {
-      await strip.getByRole("button", { name: new RegExp(`^${label}`) }).click()
+      await choosePageView(page, new RegExp(`^${label}`))
       if (name === "installed") await page.getByRole("button", { name: /^Everything/ }).click()
       if (name === "installed" || name === "updates") {
         const table = page.locator("[data-slot='table-container']")
@@ -761,10 +1063,7 @@ test("workspace: Add software arrows inspect results without starting an install
 }) => {
   await mockHost(page)
   await page.goto("/packages")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Add software" })
-    .click()
+  await choosePageView(page, "Add software")
   await page.getByPlaceholder(/What do you need/).fill("htop")
   await expect(page.getByText("2 matches")).toBeVisible()
   await page.getByPlaceholder(/What do you need/).press("Tab")

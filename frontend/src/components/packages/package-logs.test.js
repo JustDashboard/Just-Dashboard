@@ -7,15 +7,15 @@ const found = (path, label) => ({
 })
 const missing = (path) => ({ path, refused: "missing" })
 
-test("apt's transactions come first, then dpkg, then what ran unattended", () => {
+test("per-package changes come first, then transactions and unattended runs", () => {
   const probes = PACKAGE_LOGS.map((path) =>
     path.includes("dnf") || path.endsWith("term.log")
       ? missing(path)
       : found(path, path.slice(path.lastIndexOf("/") + 1)),
   )
   expect(packageLogSources(probes).map((s) => s.label)).toEqual([
-    "history.log",
     "dpkg.log",
+    "history.log",
     "unattended-upgrades.log",
     "unattended-upgrades-dpkg.log",
   ])

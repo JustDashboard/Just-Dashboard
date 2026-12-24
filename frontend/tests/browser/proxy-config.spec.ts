@@ -3,6 +3,8 @@ import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtur
 import { mockConfigViews } from "./fixtures/proxy/config-views"
 import { risen } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Configuration page (`/proxy/config`) as the overhaul left it: nginx's
  * directory as an identity line with Test config, the include picture over

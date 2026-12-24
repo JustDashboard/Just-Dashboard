@@ -53,6 +53,24 @@ func TestLocateFindsItselfByItsDataDirectory(t *testing.T) {
 	}
 }
 
+func TestLocateIgnoresLifecycleHelpers(t *testing.T) {
+	backend := Sibling{Name: "jd-backend", Service: "backend", WorkDir: checkout(t),
+		Image: "just-dashboard-backend:latest", Mounts: []Mount{{Destination: "/data"}}}
+	for _, role := range []string{"reconfigure", "updater", "uninstall"} {
+		t.Run(role, func(t *testing.T) {
+			helper := backend
+			helper.Name, helper.Role = "just-dashboard-"+role, role
+			loc, err := Locate(t.Context(), "", "/data", lister(helper, backend))
+			if err != nil || loc.Container != backend.Name {
+				t.Fatalf("with helper: location %+v, error %v", loc, err)
+			}
+			if self := SelfContainer("/data", []Sibling{helper}); self != nil {
+				t.Fatalf("selected helper alone: %+v", self)
+			}
+		})
+	}
+}
+
 // Without a data-directory match there is still the weaker rule, which is what
 // answers on an install whose data directory was mounted from somewhere this
 // listing does not show.

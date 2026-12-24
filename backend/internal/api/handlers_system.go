@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -125,6 +126,10 @@ func (s *Server) handleGPUHistory(w http.ResponseWriter, r *http.Request) error 
 // Processes page draws its live picture either way, and says why there is no
 // past.
 func (s *Server) handleWorkloadHistory(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 8, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	from, to, points, err := historyWindow(r)
 	if err != nil {
 		return err
@@ -133,7 +138,7 @@ func (s *Server) handleWorkloadHistory(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return httpx.BadRequest("by: %v", err)
 	}
-	limit := min(max(atoiDefault(r.URL.Query().Get("limit"), 8), 1), 24)
+	limit := min(max(limitParam, 1), 24)
 	series, err := s.modules.metrics.WorkloadRange(r.Context(), from, to, points, limit, by)
 	if err != nil {
 		return httpx.Internal(err)
@@ -187,11 +192,14 @@ func (s *Server) handleWorkloadsAt(w http.ResponseWriter, r *http.Request) error
 // Only the reboot markers, which are inferred from the recorded uptime column,
 // go quiet in that configuration.
 func (s *Server) handleMetricsEvents(w http.ResponseWriter, r *http.Request) error {
+	limit, err := httpx.QueryInt(r, "limit", 200, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	from, to, _, err := historyWindow(r)
 	if err != nil {
 		return err
 	}
-	limit := atoiDefault(r.URL.Query().Get("limit"), 200)
 	if limit > 500 {
 		limit = 500
 	}
@@ -206,9 +214,13 @@ func (s *Server) handleMetricsEvents(w http.ResponseWriter, r *http.Request) err
 // historyWindow reads the window every history endpoint accepts, so the host
 // series and a container's series are asked for the same way.
 func historyWindow(r *http.Request) (from, to time.Time, points int, err error) {
+	pointsParam, err := httpx.QueryInt(r, "points", 240, 0, math.MaxInt)
+	if err != nil {
+		return from, to, 0, err
+	}
 	q := r.URL.Query()
 
-	points = atoiDefault(q.Get("points"), 240)
+	points = pointsParam
 	if points < 2 {
 		points = 2
 	}
@@ -265,11 +277,14 @@ func parseInstant(v string) (time.Time, error) {
 // with whatever it measured when either runs out: each entry it did not finish
 // says so (partial), its figures then floors.
 func (s *Server) handleDiskBreakdown(w http.ResponseWriter, r *http.Request) error {
+	limit, err := httpx.QueryInt(r, "limit", 25, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	path := r.URL.Query().Get("path")
 	if path == "" {
 		path = "/"
 	}
-	limit := atoiDefault(r.URL.Query().Get("limit"), 25)
 	if limit < 1 {
 		return httpx.BadRequest("limit must be positive")
 	}
@@ -326,27 +341,24 @@ func (s *Server) handleSystemStream(w http.ResponseWriter, r *http.Request) erro
 	go conn.Keepalive(ctx)
 	go conn.DrainControl(cancel)
 
-	// A fresh collector per socket keeps each client's rate deltas aligned to
-	// its own interval instead of whatever the last poller happened to use.
-	collector := sysinfo.NewCollector()
 	if host, err := s.modules.sys.Host(ctx); err == nil {
 		conn.Send("host", host)
 	}
-	collector.Collect(ctx) // prime the counters so the first frame carries rates
-
-	t := time.NewTicker(interval)
-	defer t.Stop()
+	frames, unsubscribe := s.modules.systemStreams.subscribe(interval, sysinfo.NewCollector().Collect)
+	defer unsubscribe()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-t.C:
-			snap, err := collector.Collect(ctx)
-			if err != nil {
-				conn.SendError(err.Error())
+		case frame, ok := <-frames:
+			if !ok {
+				return nil
+			}
+			if frame.err != nil {
+				conn.SendError(frame.err.Error())
 				continue
 			}
-			if err := conn.Send("metrics", snap); err != nil {
+			if err := conn.Send("metrics", frame.snapshot); err != nil {
 				return nil
 			}
 		}

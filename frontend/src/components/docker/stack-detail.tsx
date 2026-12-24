@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -16,7 +17,7 @@ import {
 } from "@/components/icons"
 import { dedupeEvents } from "@/lib/docker-events"
 import { notify } from "@/lib/toast"
-import { get } from "@/lib/api"
+import { ApiError, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import type {
   Container,
@@ -39,9 +40,7 @@ import {
   type ComposeActionKey,
 } from "@/components/docker/stack-state"
 import { useComposeDraft } from "@/components/docker/stack-compose"
-import { StackComposeTab, type ComposeView } from "@/components/docker/stack-compose-tab"
-import { StackFilesTab } from "@/components/docker/stack-files"
-import { StackLogsTab } from "@/components/docker/stack-logs"
+import type { ComposeView } from "@/components/docker/stack-compose-tab"
 import { isDashboardStack, type ContainerOwner } from "@/components/docker/containers"
 import { stackOwnerOf } from "@/components/docker/stack-readings"
 import { useContainerOwners } from "@/components/docker/use-container-owners"
@@ -64,7 +63,10 @@ import { LogoGlyph } from "@/components/logo"
 import { ProjectMark } from "@/components/project-mark"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { VerdictButton } from "@/components/docker/docker-identity"
+import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DOCKER_TOOL } from "./detail-views"
 import { Page, PageContext } from "@/components/page"
+import { PageViewsWaiting } from "@/components/page-views"
 import { useDetailTab } from "@/components/detail-page"
 import {
   ProductLogo,
@@ -73,6 +75,7 @@ import {
   imageProduct,
   imageProducts,
 } from "@/components/product-logo"
+import { Stale } from "@/components/stale"
 import { ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
@@ -85,24 +88,27 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { decodeSegment } from "@/lib/route-params"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
+const loading = () => <LoadingRows rows={4} />
+const StackComposeTab = dynamic(
+  () => import("@/components/docker/stack-compose-tab").then((m) => m.StackComposeTab),
+  { ssr: false, loading },
+)
+const StackFilesTab = dynamic(
+  () => import("@/components/docker/stack-files").then((m) => m.StackFilesTab),
+  { ssr: false, loading },
+)
+const StackLogsTab = dynamic(
+  () => import("@/components/docker/stack-logs").then((m) => m.StackLogsTab),
+  { ssr: false, loading },
+)
+
 /**
- * Every view a stack's page has, in the strip's order, then the addresses it
+ * Every view a stack's page has, in navigation order, then the addresses it
  * had before 0.9.22: Services is the Overview now, and Deploy preview and
  * History are views of Compose, so an old link lands on them there.
  */
 const VIEWS = ["overview", "logs", "files", "compose", "services", "preview", "history"] as const
 type View = (typeof VIEWS)[number]
-
-/** The page's gutter, said once for the head, the strip and the reading view. */
-const GUTTER = "px-(--page-inset) [--page-inset:1.25rem] md:[--page-inset:2rem]"
-
-/**
- * A workbench view's box (Logs, Files, Compose): a surface to work in rather
- * than a page to read, so it runs to the sheet's edges with the window's
- * height under the strip's hairline, draws no frame of its own and owns its
- * scrolling (`recipes/workbench.md`).
- */
-const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
 
 /**
  * A stack, as the application it is rather than as five container rows.
@@ -112,15 +118,14 @@ const WORKBENCH_PANE = "flex min-h-0 flex-1 flex-col bg-card"
  * 2026 the operator asked for what the container page had been given two days
  * before: no rail, no illustrations, fewer words, Logs and Files as
  * workbenches, and the views that were three looks at one thing merged. The
- * page is the stack, its head and its views, the whole width of the sheet;
+ * page is the stack, its head and its views and
  * the list is one press back.
  *
  * The head is the way back, then the stack's line: its services' products,
  * its name, the verdict (which narrows the Overview's table to what is
  * failing), the facts that are not the expected answer, Deploy and `⋯`.
- * Under it the views, in the address as `?tab=`. The Overview is read in the
- * page's gutter; Logs, Files and Compose run to the sheet's edges, as Files
- * and a deployment's Logs do.
+ * The selected view lives in the address as `?tab=`. Logs, Files and
+ * Compose own their scrolling.
  */
 export function StackPage() {
   const { name } = useParams<{ name: string }>()
@@ -149,7 +154,7 @@ export function StackPage() {
         },
       ]}
     >
-      <Page fill="workspace">
+      <Page fill="workspace" className={DETAIL_FRAME}>
         <StackBody key={stack} name={stack} onFailing={setFailing} onControls={onControls} />
       </Page>
     </Workspace>
@@ -166,6 +171,46 @@ const NO_CONTROLS: StackControls = {
   refresh: () => {},
   escape: () => false,
   toggleFailing: () => {},
+}
+
+/** Keep the last identities for ownership checks during a reconnect. The
+ * service states come from the stack poll until the next inventory frame. */
+function useStackContainers(name: string) {
+  const [containers, setContainers] = useState<Container[]>()
+  // The socket closed before its first frame: what waits for it stops
+  // waiting, rather than holding for the fallback's seconds.
+  const [socketDown, setSocketDown] = useState(false)
+  const [stats, setStats] = useState<Record<string, ContainerStats>>({})
+  const [rates, setRates] = useState<Record<string, NetRate>>({})
+  const lastFrame = useRef<Record<string, ContainerStats>>({})
+  const onContainers = useCallback(
+    (envelope: Envelope) => {
+      if (envelope.type === "containers") {
+        setSocketDown(false)
+        setContainers((envelope.data as Container[]).filter((c) => c.composeStack === name))
+      } else if (envelope.type === "stats") {
+        const frame = envelope.data as ContainerStats[]
+        setRates(networkRates(lastFrame.current, frame))
+        lastFrame.current = Object.fromEntries(frame.map((s) => [s.id, s]))
+        setStats(lastFrame.current)
+      }
+    },
+    [name],
+  )
+  useSocket("/docker/containers/stream", {
+    onMessage: onContainers,
+    onClose: ({ byUs }) => {
+      if (byUs) return
+      // Fall back to the stack poll. A disconnected socket's last container
+      // state would otherwise override newer answers and still look live.
+      setSocketDown(true)
+      setStats({})
+      setRates({})
+      lastFrame.current = {}
+    },
+  })
+
+  return { containers, socketDown, stats, rates }
 }
 
 function StackBody({
@@ -200,6 +245,16 @@ function StackBody({
   const [epoch, setEpoch] = useState(0)
   const [draft, setDraft] = useComposeDraft(name)
 
+  // The Compose editor unmounts on a visit to Logs or Files. The in-memory
+  // draft still needs protection from a reload in any view of the stack.
+  const unsaved = draft !== null
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [unsaved])
+
   const runner = useComposeJobs(name, can("system.admin"), (job) => {
     if (job.kind.endsWith(".down") && job.status === "succeeded") {
       router.replace("/docker/stacks")
@@ -223,38 +278,7 @@ function StackBody({
     refresh()
   }, [refresh])
 
-  /*
-    The stack's containers from the socket the containers page reads, which
-    reports a state change the moment Docker makes it and every container's
-    frame every two seconds; the stack poll is ten seconds behind it. Network
-    rates are measured frame against frame.
-  */
-  const [containers, setContainers] = useState<Container[]>()
-  // The socket closed before its first frame: what waits for it stops
-  // waiting, rather than holding for the fallback's seconds.
-  const [socketDown, setSocketDown] = useState(false)
-  const [stats, setStats] = useState<Record<string, ContainerStats>>({})
-  const [rates, setRates] = useState<Record<string, NetRate>>({})
-  const lastFrame = useRef<Record<string, ContainerStats>>({})
-  const onContainers = useCallback(
-    (envelope: Envelope) => {
-      if (envelope.type === "containers") {
-        setContainers((envelope.data as Container[]).filter((c) => c.composeStack === name))
-      } else if (envelope.type === "stats") {
-        const frame = envelope.data as ContainerStats[]
-        setRates(networkRates(lastFrame.current, frame))
-        lastFrame.current = Object.fromEntries(frame.map((s) => [s.id, s]))
-        setStats(lastFrame.current)
-      }
-    },
-    [name],
-  )
-  useSocket("/docker/containers/stream", {
-    onMessage: onContainers,
-    onClose: ({ byUs }) => {
-      if (!byUs) setSocketDown(true)
-    },
-  })
+  const { containers, socketDown, stats, rates } = useStackContainers(name)
 
   // An hour of shape per container, in one request: this second's reading
   // says nothing about the ten minutes a service spent pinned before it.
@@ -269,7 +293,7 @@ function StackBody({
     [],
   )
   const trendByName = useMemo(
-    () => new Map((trends.data ?? []).map((line) => [line.name, line.cpu])),
+    () => new Map((trends.data ?? []).map((line) => [line.name, line])),
     [trends.data],
   )
 
@@ -306,7 +330,7 @@ function StackBody({
         ? serviceReadings({
             services: data.services,
             orphans: data.orphans,
-            containers: containers ?? [],
+            containers: socketDown ? [] : (containers ?? []),
             stats,
             rates,
             trends: trendByName,
@@ -314,7 +338,7 @@ function StackBody({
             now: readAt,
           })
         : [],
-    [data, containers, stats, rates, trendByName, events, readAt],
+    [data, containers, socketDown, stats, rates, trendByName, events, readAt],
   )
   // Named by the row each happened to, so a replica's crash opens that replica.
   const changes = useMemo(() => rowChanges(serviceChanges(events), readings), [events, readings])
@@ -404,13 +428,26 @@ function StackBody({
         : !can("system.admin")
           ? "Only an administrator can edit or run a compose stack."
           : undefined
-  const verbs = useStackVerbs({ data, own, run, confirmRun, busy })
+  const deploySaved = () => {
+    if (unsaved) {
+      confirmRun(
+        "up",
+        "Deploy saved file",
+        <>
+          <p>
+            Deploy <b>{name}</b> from disk? Your unsaved Compose changes stay in the editor.
+          </p>
+          <p className="font-mono text-hint text-muted-foreground">{COMPOSE_ACTIONS.up.command}</p>
+        </>,
+      )
+      return
+    }
+    void run("up").catch((err) => notify.error("Deploy failed", err))
+  }
+  const verbs = useStackVerbs({ data, own, deploySaved, confirmRun, busy })
   // Deploy where the reader has just read what it will do: the preview, and
   // the editor that saved a file nothing runs yet.
-  const deploy =
-    control && !busy && can("service.control")
-      ? () => void run("up").catch((err) => notify.error(`${COMPOSE_ACTIONS.up.label} failed`, err))
-      : undefined
+  const deploy = control && !busy && can("service.control") ? deploySaved : undefined
 
   // The Overview's per-service verbs (stack-service-verbs.tsx).
   const service = useServiceVerbs({
@@ -452,6 +489,13 @@ function StackBody({
     },
   ]
 
+  // A verdict pressed from farther down the Overview brings Services back into view.
+  const services = useRef<HTMLDivElement>(null)
+  const showServices = () =>
+    requestAnimationFrame(() =>
+      scrollIntoViewRespectingMotion(services.current, { block: "start" }),
+    )
+
   const refreshTrends = trends.refresh
   useEffect(() => {
     onControls({
@@ -468,22 +512,15 @@ function StackBody({
       toggleFailing: () => {
         setTab("overview")
         setState(state === "failing" ? "" : "failing")
+        showServices()
       },
     })
   })
   useEffect(() => onFailing(state === "failing"), [onFailing, state])
 
-  // The table is the last block of the view now, so a press that narrows it
-  // brings it to the reader rather than changing something off the screen.
-  const services = useRef<HTMLDivElement>(null)
-  const showServices = () =>
-    requestAnimationFrame(() =>
-      scrollIntoViewRespectingMotion(services.current, { block: "nearest" }),
-    )
-
   return (
     <>
-      <div className={cn("flex min-w-0 shrink-0 flex-col gap-4 pt-5 md:pt-6", GUTTER)}>
+      <div className={DETAIL_HEAD}>
         {/* The way back and the shortcuts' `?`, as every detail page opens. */}
         <PageContext
           back={{ href: "/docker/stacks", label: "Stacks" }}
@@ -497,6 +534,8 @@ function StackBody({
         {data ? (
           <IdentityHeader
             className="animate-rise border-b-0 pb-0"
+            label={`About ${shown}`}
+            oneLine
             logo={
               <StackMark stack={data} containers={containers} own={own} deployment={deployment} />
             }
@@ -515,12 +554,12 @@ function StackBody({
                     showServices()
                   }}
                 >
-                  <Status tone={verdict.tone} label={verdict.label} />
+                  <Status className="hit-area" tone={verdict.tone} label={verdict.label} />
                 </VerdictButton>
               ) : (
                 <Status
                   tone={verdict.tone}
-                  live={verdict.tone === "running" && containers !== undefined}
+                  live={verdict.tone === "running" && containers !== undefined && !socketDown}
                   label={verdict.label}
                 />
               )
@@ -529,53 +568,53 @@ function StackBody({
         ) : error ? null : (
           <StackIdentityWaiting />
         )}
+        {data && <Stale form="strip" subject="stack details" error={error} onRetry={refresh} />}
         {data?.declaredError && (
           <Notice title="The compose file does not parse" icon={Warning} tone="danger">
-            <span className="font-mono text-hint">{data.declaredError}</span>
+            <span className="block max-h-20 overflow-y-auto font-mono text-hint wrap-anywhere">
+              {data.declaredError}
+            </span>
           </Notice>
         )}
         {runner.console}
       </div>
 
       {error && !data && (
-        <div className={cn("py-6", GUTTER)}>
-          <ErrorState error={error} />
+        <div className="min-h-0 overflow-y-auto">
+          <ErrorState
+            error={error}
+            retryable={!(error instanceof ApiError && error.status === 404)}
+            onRetry={refresh}
+          />
         </div>
       )}
       {!data && !error && (
-        // The strip's own box and the Overview's padding, so neither moves
-        // when the stack lands.
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="stack-waiting">
-          <div
-            aria-hidden
-            className={cn("mt-3 box-content h-10 shrink-0 border-b border-hairline", GUTTER)}
-          />
-          <div className={cn("flex flex-col gap-3 py-6 md:py-8", GUTTER)}>
-            <LoadingRows rows={6} />
-          </div>
+          <PageViewsWaiting className="min-h-0 flex-1">
+            <div className="flex flex-col gap-3">
+              <LoadingRows rows={6} />
+            </div>
+          </PageViewsWaiting>
         </div>
       )}
 
       {data && (
         <Tabs
+          pageViews="focus"
           value={tab}
           onValueChange={(next) => setTab(next)}
-          className="flex min-h-0 flex-1 flex-col gap-0"
+          className="min-h-0 flex-1"
         >
-          <ViewTabList
-            label={`Views of ${name}`}
-            views={views}
-            value={tab}
-            className={cn("mt-3", GUTTER)}
-          />
+          <ViewTabList label={`Views of ${name}`} views={views} value={tab} />
           <TabsContent
             value="overview"
-            className={cn("min-h-0 flex-1 overflow-y-auto", tab === "overview" && "animate-rise")}
+            className={cn(
+              // The scroller owns the panels' phone gutter and reading lines' hover bleed.
+              "-mx-(--bleed) min-h-0 flex-1 overflow-y-auto px-(--bleed) [--bleed:1.25rem] in-data-[focused=true]:[--bleed:0px] sm:[--bleed:0.5rem]",
+              tab === "overview" && "animate-rise",
+            )}
           >
-            <div
-              ref={services}
-              className={cn("mx-auto w-full max-w-[1440px] scroll-mt-4 py-6 md:py-8", GUTTER)}
-            >
+            <div ref={services} className={cn(READING, "scroll-mt-4")}>
               <StackOverview
                 stack={data}
                 readings={readings}
@@ -592,24 +631,25 @@ function StackBody({
                 onCompose={() => setTab("compose")}
                 onEvents={() => setTab("logs", "events")}
                 live={containers !== undefined || socketDown}
+                disconnected={socketDown}
+                feed={feed}
               />
             </div>
           </TabsContent>
 
-          {/* The workbenches: the window's height, the sheet's edges. */}
-          <TabsContent value="logs" className={WORKBENCH_PANE}>
+          <TabsContent value="logs" className={DOCKER_TOOL}>
             {tab === "logs" && (
               <StackLogsTab stack={data} readings={readings} productOf={productOf} view={logView} />
             )}
           </TabsContent>
           {files && (
-            <TabsContent value="files" className={WORKBENCH_PANE}>
+            <TabsContent value="files" className={DOCKER_TOOL}>
               {tab === "files" && (
                 <StackFilesTab stack={data} onOpenCompose={() => setTab("compose")} />
               )}
             </TabsContent>
           )}
-          <TabsContent value="compose" className={WORKBENCH_PANE}>
+          <TabsContent value="compose" className={DOCKER_TOOL}>
             {tab === "compose" && (
               <StackComposeTab
                 stack={data}
@@ -701,7 +741,7 @@ function StackMark({
   const products = [...new Set(ids)].filter((id) => id !== "docker")
   // In the 48px box the waiting line's tile holds, so the line is as tall
   // with several products' smaller tiles as with one: it was 6px shorter,
-  // and the views' strip rose by that as the stack landed.
+  // and the local navigation rose by that as the stack landed.
   if (products.length > 1)
     return (
       <span className="flex h-12 shrink-0 items-center">
@@ -763,16 +803,16 @@ function stackFacts({
       <Link
         href={`/git?repo=${encodeURIComponent(git.path)}`}
         title={git.subject}
-        className="inline-flex min-w-0 items-center gap-1.5 rounded-sm align-top focus-ring hover:text-foreground"
+        className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm align-top focus-ring hover:text-foreground"
       >
         <ProductGlyph id="git" />
-        <span className="truncate">{git.branch ?? "repository"}</span>
         {git.dirty && (
-          <span className="numeric" style={{ color: "var(--git-modified)" }}>
+          <span className="numeric shrink-0" style={{ color: "var(--git-modified)" }}>
             {git.changes} uncommitted
           </span>
         )}
-        {git.behind > 0 && <span className="numeric">{git.behind} behind</span>}
+        {git.behind > 0 && <span className="numeric shrink-0">{git.behind} behind</span>}
+        <span className="truncate font-mono">{git.branch ?? "repository"}</span>
       </Link>
     </Fact>
   )
@@ -804,8 +844,13 @@ function stackFacts({
         </Fact>
       )}
       {leads && gitFact}
+      {total > 0 && running.running < total && (
+        <Fact key="running" className="numeric">
+          {running.running} of {total} running
+        </Fact>
+      )}
       {dir && (
-        <Fact key="dir" mono>
+        <Fact key="dir" mono title={dir} className="truncate">
           {dir}
         </Fact>
       )}
@@ -823,11 +868,9 @@ function stackFacts({
         </Fact>
       )}
       {!leads && gitFact}
-      {total > 0 && (
-        <Fact key="running" className="numeric">
-          {running.running < total
-            ? `${running.running} of ${total} running`
-            : plural(total, "service")}
+      {total > 0 && running.running === total && (
+        <Fact key="services" className="numeric">
+          {plural(total, "service")}
         </Fact>
       )}
     </>
@@ -837,14 +880,14 @@ function stackFacts({
 function useStackVerbs({
   data,
   own,
-  run,
+  deploySaved,
   confirmRun,
   busy,
 }: {
   data?: StackDetail
   /** The dashboard's own stack, which keeps only the way into its directory. */
   own: boolean
-  run: (action: ComposeActionKey) => Promise<void>
+  deploySaved: () => void
   confirmRun: (action: ComposeActionKey, title: string, description: React.ReactNode) => void
   busy: boolean
 }): Verb[] {
@@ -861,12 +904,6 @@ function useStackVerbs({
         }
       : undefined
   if (own) return shell ? [shell] : []
-  // A verb with no confirmation says its own failure: what failed, and why
-  // under it in the error's words, as a confirmed one's dialog says it.
-  const quiet = (title: string, fn: () => Promise<void>) => () => {
-    fn().catch((err) => notify.error(`${title} failed`, err))
-  }
-
   /**
    * Compose's verbs, named for what they do to the server.
    *
@@ -895,15 +932,13 @@ function useStackVerbs({
 
   const verbs: Verb[] = []
   if (can("service.control")) {
-    // Deploy is not destructive: it starts what is missing and replaces what
-    // changed. It gets no confirmation for the same reason it is the command.
     verbs.push({
       key: "up",
       label: COMPOSE_ACTIONS.up.label,
       icon: Play,
       inline: true,
       disabled: busy,
-      run: quiet(COMPOSE_ACTIONS.up.label, () => run("up")),
+      run: deploySaved,
     })
   }
   if (can("destructive")) {

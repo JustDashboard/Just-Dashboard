@@ -920,7 +920,7 @@ export function StreamForm({
 }
 
 /**
- * A stream's own Settings: the same fields as one centred column of
+ * A stream's own Settings: the same fields as one column of
  * sections, the nginx a save would write at its foot, and the page's one
  * floating save bar, which counts the edits and names what Save does — a
  * reload while nginx reads the directory, a file kept for later while it
@@ -950,7 +950,7 @@ export function StreamSettings({
   }
   return (
     <SaveBarProvider>
-      <div data-slot="stream-settings" className="mx-auto w-full max-w-3xl min-w-0 space-y-8 pb-20">
+      <div data-slot="stream-settings" className="settings-column space-y-8 pb-20">
         <div className="space-y-4 empty:hidden">
           <StreamNotices draft={draft} onRaw={onRaw} />
         </div>

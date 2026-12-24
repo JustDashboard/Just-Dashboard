@@ -96,9 +96,8 @@ pane bar where the page has one. A field keeps 16px text.
 
 ## Checklist
 
-- [ ] One column, centred, drawn in `SettingsColumn`. No cards side by side. (sshd's Settings stand
-      at the column's left edge beside an index of their sections: *A page's views share one
-      frame* in [`../standard.md`](../standard.md).)
+- [ ] One column in `SettingsColumn`, centred in the page or active view.
+      Keep the same width and position while the form loads.
 - [ ] One Save: the floating bar, `inline` where the column shares the area with a rail or an
       index. No form ends on its own button, and nothing saves by itself.
 - [ ] Every form has a `name`, says when its edits apply (`applies`), and resolves `onSave` true
@@ -115,7 +114,8 @@ pane bar where the page has one. A field keeps 16px text.
 
 ## The spec to add
 
-1. The column is centred and its sections' heads are the level under the page's title.
+1. The column has equal margins inside the page or active panel and fills up to 48rem.
+   Its section heads are one level under the page's title.
 2. Typing in a field raises the bar with "1 change", the section's head says *Unsaved changes*,
    and nothing under the field moved.
 3. Save sends one write, the bar says *Saved* and leaves; Discard puts the value back.

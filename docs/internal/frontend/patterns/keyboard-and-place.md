@@ -25,7 +25,7 @@ Connections, Logins and Firewall lists. Files retains its existing interaction c
 
 A workspace registers its read commands in the command palette's **This page** group. Ctrl/Cmd+F
 focuses the page's search field where one is on screen; a box mounted in a pane hidden behind
-another (one pane at a time below `lg`) is passed over, and with none shown Find is the browser's.
+another is passed over, and with none shown Find is the browser's.
 The palette offers Find only for a visible search field. When help opens, it checks for visible
 rows and a search field in the current view before it lists their keys.
 F5 and Ctrl/Cmd+R refresh the current reads;
@@ -58,10 +58,10 @@ focus is in it.
 | Docker volumes | A row opens the volume's page (`/docker/volumes/<name>`); `?volume=` redirects to it. Rows support keyboard movement and name typing; Enter opens the page. Escape in the search clears what was typed; elsewhere it lets go of a bulk choice first (from `xl`), then clears the search, then the holder chosen from the menu, then the chip, and does nothing while a bulk delete runs. Pointing at Reclaim with a mouse, or reaching it with the keyboard, washes the rows it would delete (a tap does not, and a button taken away takes its wash with it). A volume new since the last read rises once; container state changes update the rows in place from the containers socket. A volume's page is the whole page since 0.9.22, with no rail and no walk; its open view is in the address as `?tab=` (replaced, not pushed). |
 | Database account | `/databases/<id>/access/<account>` has `?tab=` for its view, replaced rather than pushed. Back returns to the Access list with the tab’s search. The list's chip is in the list's own address and is carried by the way back. While grants are staged or a setting is edited, a link out, another account and a reload ask first; the browser's Back cannot be asked. |
 | Docker stacks | A stack is one card that opens its page; nothing unfolds under it, and a stack's containers are rows on that page. The stack list is read again the moment the containers socket reports a container whose state or health changed, so a card updates in place rather than up to fifteen seconds later. Escape clears the search, then the stack the band narrowed to, then the state chip. Back returns to the filtered stack list. |
-| Docker images | The list (since 0.9.22 a grid read as a table, its heading held to the top) has the shared row navigation and place memory; a row's name is a link to the image's page (`/docker/images/<id>`, the id's 64 hex digits) and Enter on it opens it; from `xl` the box that chooses the row comes before it. `?image=` from an older link lands on that page. Escape in the search, with words in it, clears the words first; elsewhere it lets go of the chosen images first, then the search, the registry answer chosen in the menu or the verdict, and the use chip, and while a bulk verb runs it lets go of nothing. The bar's Pull and Remove are in the palette's This page group while any image is chosen, as Show images with an update is while there is one. Refresh reads the images, the disk figures and the containers; it does not ask the registries again, which Check now does. A pulled image rises once into the list. On an image's page `?tab=layers\|configuration` names the open view (the Overview is not said) and is replaced, not pushed; `?tab=history` from an older link opens Layers with every step listed and `?tab=containers` the Overview. Since 0.9.22 it has no rail and no walk: the list is the back line's way. In Layers a step's row name is its keyboard stop and Enter or a press reads that step beside the list (on a phone, as a page with the way back). A reference in the address (`ghcr.io%2Facme%2Fapi%3Amain`, one escaped segment) is resolved and replaced by the image's own address. |
+| Docker images | The list (since 0.9.22 a grid read as a table, its heading held to the top) has the shared row navigation and place memory; a row's name is a link to the image's page (`/docker/images/<id>`, the id's 64 hex digits) and Enter on it opens it; from `xl` the box that chooses the row comes before it. `?image=` from an older link lands on that page. Escape in the search, with words in it, clears the words first; elsewhere it lets go of the chosen images first, then the search, the registry answer chosen in the menu or the verdict, and the use chip, and while a bulk verb runs it lets go of nothing. The bar's Pull and Remove are in the palette's This page group while any image is chosen, as Show images with an update is while there is one. Refresh reads the images, the disk figures and the containers; it does not ask the registries again, which Check now does. A pulled image rises once into the list. On an image's page `?tab=layers\|configuration` names the open view (the Overview is not said) and is replaced, not pushed; `?tab=history` from an older link opens Layers with every step listed and `?tab=containers` the Overview. Since 0.9.22 it has no rail and no walk: the list is the back line's way. In Layers a step's row name is its keyboard stop and Enter or a press reads that step beside the list (on a phone, as a page with the way back). On a phone focus moves to Back, then returns to the selected step. Escape clears a nonempty Layers or Inspect filter. A reference in the address (`ghcr.io%2Facme%2Fapi%3Amain`, one escaped segment) is resolved and replaced by the image's own address. |
 | A GitHub repository's Pull requests and Issues | The list beside the one read: ↑ and ↓, Home and End walk the rows from a row (the page's `Workspace` takes no row keys), and Enter reads one beside the list (`?pull=` / `?issue=`, pushed, so Back steps back through what was read). The state and label the list is filtered by are in the address too (`?state=`, `?label=`), replaced, and left behind with the view. Below `lg` there is no bar: the list is the page, and a row opens the one read as a page of its own with `PaneBack`, which takes the keyboard; the back arrow gives it back to that row, and is the browser's Back only when the list is the step under it (`components/github/repo/list-workbench.tsx`). |
 | Packages | A package is a page (`/packages/[name]`), so Back returns to the list and its place; `?package=`, which opened the sheet, redirects there. Installed/update rows and cards and Add software results support keyboard movement; Enter opens the package's page and never starts an install. A dependency opens on the same view and Back returns from it. Refresh reads inventory and updates on the list, and the package and the inventory on its page; it does not refresh the package-manager index or start an install. The session-scoped software-group filter opens Installed, clears search and selects Everything to include dependencies. Escape clears that group before the search. Commands copy only, while service and file choices link to their existing pages. |
-| Backups | `?run=` selects a shareable, remembered run on the job page. Each archive remembers its filter, opened state and selected paths for the tab. Shift+click and Shift+Up/Down extend a range; Ctrl/Cmd+A selects visible entries. Escape clears the archive selection before closing the run. Restore retains its existing review and confirmation. |
+| Backups | `?run=` selects a shareable, remembered run on the job page. Each archive remembers its filter, opened state and selected paths for the tab. Shift+click and Shift+Up/Down extend a range; Ctrl/Cmd+A selects visible entries. In the archive filter, Escape clears the text first. Within the archive, Escape clears the selected paths before leaving the run. Restore retains its existing review and confirmation. |
 | Deployment setup | `?step=source\|project\|runtime\|variables\|review` lets browser history traverse the source and configure steps. Back to source keeps the inspected flow; explicitly changing the source retains the existing discard behavior. Step visits restore field focus and scroll without storing field values. Existing flow persistence and memory-only unsaved secrets remain authoritative. |
 | Audit | Username, action, failed-only and offset are URL questions. Settled edits create one history entry; pagination commits immediately. Polls update current rows in place, while new entries wait behind a counted Show button. |
 | Security lists | Connections (`q`, `scope`), Logins (`q`, `failed`) and Firewall (`q`) expose URL filters and restore them on Back. Connections and login history hold newly arrived identities until Show is pressed; existing readings update and removed rows disappear. Login row/place memory stays in RAM because a failed username can contain a mistyped password. Firewall row numbers remain readings rather than mutation identities. |
@@ -110,7 +110,7 @@ stays active even while these editors are closed or their pages are unmounted. E
 successful save/deletion and `jd-working-state-cleared` clear retained contents. Cleanup increments
 a generation so an old request cannot recreate or remove a new account's draft. These buffers are
 never persisted in Web Storage and a confirmed reload discards them.
-Below `lg` the Git workspace shows one pane at a time, the full height of the screen. A bottom bar picks
+Below 660px of available width the Git workspace shows one full-height pane at a time. A bottom bar picks
 Changes, History, Branches, GitHub or Files; pressing a row opens its preview as a full page with the strip
 and the bar hidden and a back arrow in `PreviewHeader`. `pick` closes an open preview there, so anything
 that asks for a list shows it. The branch graph has no tab strip to live in on a phone and is also in the
@@ -126,14 +126,14 @@ to the window below the break so the pane has a height to be the whole of. These
 
 | Page | Break | Stops | Opens on |
 | --- | --- | --- | --- |
-| Git workspace | `lg` | Changes, History, Branches, GitHub, Files | Changes |
+| Git workspace | 660px available | Changes, History, Branches, GitHub, Files | Changes |
 | Assistant chat | `lg` | Chat, Chats, What it read (and Settings on the assistant's own page) | Chat |
 | `/logs` | `md` | Log, Sources | the log |
 | `/network/tools` | `md` | Tool, Every tool | the tool, the one a link asked for |
-| `/files` | `lg` | Places, Folder, Details | the folder |
+| `/files` | 680px available | Places, Folder, Details | the folder |
 | `/files/editor` | `lg` | Files, Editor | the editor |
 | `/deploy/[id]/logs` | `md` | Requests, Insights, Output, Events | the view the address or the project asks for |
-| `/terminal` | `lg` | Sessions, Terminal, Files, Git | the emulator |
+| `/terminal` | 616px available | Sessions, Terminal, Files, Git | the emulator |
 | A Remote Desktop session | `lg` | Screen, Tools, Computers | the screen |
 | The databases map | `lg` | Databases, Map, Inspector | the canvas |
 | The server map | `lg` | Systems, Map, Inspector | the canvas |
@@ -158,13 +158,15 @@ detail pages (a container, a process, a stack and the rest): each is one pane th
 
 Files keeps its pane against the folder it was picked in, so arriving at a folder by any route (a place,
 a crumb, Back, a search result) shows the listing without an effect to put it there, and a place that is
-already open is still shown when picked. Its strip is one row below `lg` (back, the path scrolled to the
-open folder, find, New) and the rest of the wide strip is a `MoreMenu` of words. A touch has no drag, so
-moving is Cut or Copy from the selection bar or a long press and Paste from the bar or More. The
-inspector hidden at a desk and the sidebar hidden at a desk are both still on the bar. The editor keeps
-the tree and the editor mounted while the other is shown, so an unsaved draft outlives a look at the
-tree; choosing the open file returns to it without asking, another file asks first. `files-ui.spec.ts`
-holds both at 390×844, the strip at 800px and the columns at 1280px.
+already open is still shown when picked. Below 680px inside the workspace, Back, the path, Find,
+New and More share one row. A tap on **More → View → Tiles** switches to the grid.
+To move or copy files by touch, use Cut or Copy on the selection bar or long-press an entry.
+Paste is on the clipboard bar and in More. Places and Details stay on the phone's pane switcher
+even when hidden on desktop. The file tree and editor stay mounted while switching between them,
+so browsing the tree preserves an unsaved draft. Picking the current file returns to the draft.
+Picking a different file asks first.
+`files-ui.spec.ts` taps through the menu at 390×844 with motion enabled and reduced.
+It also checks the wider controls at 844×390 and the Details drawer at 1024px.
 
 A database's four workbenches are on it too, through `components/database/workbench/chrome.tsx`
 (`WorkbenchFrame` takes the bar as `bar` and draws it at the foot of the frame, under the head every one

@@ -511,7 +511,7 @@ function AccountSettings({
 
   return (
     // The room at the foot is the save bar's, so it never lies over the last field.
-    <div className="mx-auto w-full max-w-3xl min-w-0 animate-rise space-y-6 pb-20">
+    <div className="settings-column animate-rise space-y-6 pb-20">
       <SaveBarProvider inline>
         {data.notes?.map((note) => (
           <FormNote key={note}>{note}</FormNote>

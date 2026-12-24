@@ -117,7 +117,9 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   everyone else, because the top of a mount may belong to another account that could otherwise swap
   the folder for one of its own and choose where root moves a restored file.
 - The assistant, when you set one up, sends your question and what it reads to the model you chose, with
-  every secret value masked first: the model's provider never sees one. An image you paste into its chat is
+  the master key, saved provider and connection credentials, deployment secrets and recognisable
+  credential patterns masked in tool results. Treat other sensitive output as potentially visible to
+  the provider. An image you paste into its chat is
   the exception: it is sent as it is, because masking reads text, so a secret in a screenshot reaches the
   model, as the box says while one waits to be sent. It acts through the dashboard's own
   routes as you, with your whole role — whatever you could do in the dashboard, including what runs commands
@@ -143,9 +145,10 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   request. Upgrading signs nobody out.
 - **Sleep when idle** opens a Unix socket only while a live release can sleep or an app is asleep.
   Host nginx uses `/run/just-dashboard/wake.sock` by default. Docker Caddy uses its own volume.
-  The socket allows local connections so an unprivileged worker can use it. The dashboard checks
-  the peer process name for nginx or Caddy. A wake can only start an app asleep by design, the
-  same action a visit to its domain triggers.
+  The dashboard checks the connecting process's kernel credentials and executable. Only root can
+  use the Caddy socket. The nginx socket allows the configured worker group. If the group is unknown,
+  other local processes can connect, but the dashboard still requires the host's installed nginx
+  executable. A wake can only start an app asleep by design, the same action a visit to its domain triggers.
 - A container port bound to `127.0.0.1` stays on this server unless an administrator shares it on the
   tailnet from the Docker pages. A share is served by Tailscale on this server's tailnet name alone,
   never funnelled to the internet, is audited, and is withdrawn while the container it follows is not
@@ -175,10 +178,11 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - Connecting to a Just Hub is optional and outbound only, to one machine on the server's own tailnet,
   reached only over the tailnet. It has its own key, pinned hub key, counter and audit name, separate
   from the just-dashboard.com link, and a hub's command runs only under the same checks and the scope
-  you chose. Besides the report just-dashboard.com gets, the hub is told how many package updates are
-  waiting and whether a reboot is, and how many sign-ins succeeded and failed in the last day (counts,
-  never who or from where); from `operate` up, also certificate names with their days left and each
-  deployment's fixable image-scan findings. The hub's key is pinned when you approve and nothing the hub sends later can change it; the
+  you chose. The hub also receives pending package counts, reboot status and counts of successful and
+  failed sign-ins over the last day. These counts contain no names or addresses. At any scope, the
+  heartbeat separately lists opt-in Hub sign-in grants with the Dashboard user ID, username and chosen
+  Hub user. From `operate` up it also reports certificate names with their days left and each deployment's
+  fixable image-scan findings. The hub's key is pinned when you approve and nothing the hub sends later can change it. The
   hub's tailnet machine is pinned too, so if another machine takes the hub's name the server sends it
   nothing and the connection goes quiet until you reconnect. What the hub sends to show (notices, server
   names, its messages) is shown as the hub's, never as the dashboard's own prompt. The one-time token the
@@ -188,11 +192,12 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
 - What a hub may ask beyond its scope is off until you turn it on. Newer hubs can ask a server to install
   system updates, reboot, add or remove SSH keys of its users, keep backups on another of your servers, test
   that backups restore, check public sites, receive deployment logs, or copy, move and deploy apps. Each has its own
-  switch on **Settings → Hub**, off until an administrator turns it on in a dashboard session (never an
+  switch on **Dashboard settings → Hub**, off until an administrator turns it on in a dashboard session (never an
   API key, a hub sign-in session or the assistant), and each says what someone who took over the hub could
-  do with it: the SSH-keys switch amounts to giving the hub a shell, and says so. It reaches only `root` and
-  accounts people sign in to, never the dashboard's own, writes a key with no options, and refuses to take
-  off a key that is an account's last way in over SSH. Turning one off stops the
+  do with it. The SSH-keys switch amounts to giving the hub a shell. With that switch on at `maintain`,
+  the heartbeat can include Linux usernames and public key fingerprints. SSH key management reaches
+  only `root` and accounts people sign in to, never the dashboard's own. It writes a key with no options
+  and refuses to remove an account's last way in over SSH. Turning a switch off stops the
   next request and never undoes what was done; disconnecting the hub turns them all off. A hub asks only
   for what a server's dashboard version supports, and only what is on; just-dashboard.com can never ask
   for any of it. The dashboard leaves credentials out of command results and heartbeat reports.
@@ -331,7 +336,9 @@ someone you would not trust with the server:
   it has every account's password hash to guess at. The pages mask secrets; the Files page reads the
   files they are kept in. Give `readonly` only to someone you would let read the whole disk as root.
 
-An API key made with one of these roles reaches what the role reaches.
+An API key carries its role's permissions subject to session checks. For example, opening or
+attaching to a shell as another host account requires an administrator session. Assistant settings
+and changes to the dashboard's app domain require a local administrator session.
 
 This is how the dashboard is built, not something it overlooked, and it is the owner's decision to keep:
 it is one panel for the people who run one server. `JD_FILE_ROOTS` narrows the Files page, for every

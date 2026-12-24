@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, links, mockNetwork, type Mutation } from "./network-fixture"
 
@@ -128,7 +129,7 @@ test("native apply carries the exact intent and stays pending when the managed p
   await preference.uncheck()
   await rail.getByRole("link", { name: "Interfaces", exact: true }).click()
   await page.getByRole("link", { name: "Open ens3", exact: true }).click()
-  await page.getByRole("tab", { name: "Settings", exact: true }).click()
+  await choosePageView(page, "Settings", true)
   await edit(page)
   let body: unknown
   let header: string | undefined

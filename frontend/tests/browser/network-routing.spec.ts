@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, routing, type Mutation } from "./network-fixture"
 import { risen } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Routing page as the deployment pages are drawn: what it opens on, that
  * it holds still while it loads, that every route and rule is one line of one

@@ -3,6 +3,7 @@ package backups
 import (
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -89,5 +90,57 @@ func TestARunLeavesOutTheTrashAndTheDisposableFolders(t *testing.T) {
 	_, archived = run("trash", filepath.Join(data, ".jd-trash"))
 	if want := []string{"0123/id_ed25519"}; !slices.Equal(archived, want) {
 		t.Fatalf("a job of the Trash archived %q, want %q", archived, want)
+	}
+}
+
+func TestBackupSkipsUnixSockets(t *testing.T) {
+	source := t.TempDir()
+	socket := filepath.Join(source, "listener")
+	listener, err := net.Listen("unixpacket", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	// A socket has no required suffix, and a regular file can end in .sock.
+	for _, name := range []string{"before", "settings.sock"} {
+		if err := os.WriteFile(filepath.Join(source, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	server := newServer(t, "a9")
+	run := server.run(t, server.job(t, "Dashboard data", []string{source}, t.TempDir(), true))
+	if !strings.Contains(run.Log, "left out "+socket+": Unix socket") {
+		t.Fatalf("missing socket in run log: %s", run.Log)
+	}
+	dest := t.TempDir()
+	if _, err := server.runner.Restore(t.Context(), run.ID, dest); err != nil {
+		t.Fatal(err)
+	}
+	restored := filepath.Join(dest, run.Manifest.Sources[0].ArchivePath)
+	if _, err := os.Lstat(filepath.Join(restored, "listener")); !os.IsNotExist(err) {
+		t.Fatalf("expected socket to be absent, got %v", err)
+	}
+	for _, name := range []string{"before", "settings.sock"} {
+		got, err := os.ReadFile(filepath.Join(restored, name))
+		if err != nil || string(got) != name {
+			t.Fatalf("restored %s = %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestBackupReportsSocketNamedAsSource(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "listener")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	server := newServer(t, "a9")
+	job := server.job(t, "Socket", []string{socket}, t.TempDir(), false)
+	run, err := server.runner.Execute(t.Context(), job.ID, "test")
+	if err != nil || run.Status != StatusFailed || !strings.Contains(run.Log, "cannot archive "+socket) {
+		t.Fatalf("expected failure naming the socket, got %+v, %v", run, err)
 	}
 }

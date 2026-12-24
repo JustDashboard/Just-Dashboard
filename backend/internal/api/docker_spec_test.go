@@ -92,6 +92,13 @@ func TestAuthoriseSpecAllowsNamedVolumeForLimited(t *testing.T) {
 func TestAuthoriseSpecConfinesAdminBindMountsToFileRoots(t *testing.T) {
 	s := testServer(t)
 	root := s.Cfg.FileRoots[0]
+	hostChecks := 0
+	s.modules.hostFiles = s.modules.files.OnHost(func(fn func()) { hostChecks++; fn() })
+	defer func() {
+		if hostChecks != 2 {
+			t.Errorf("expected both mounts checked on the host, got %d", hostChecks)
+		}
+	}()
 
 	outside := dockerx.ContainerSpec{
 		Image:  "nginx",

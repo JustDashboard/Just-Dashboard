@@ -16,7 +16,6 @@ import type { Job } from "@/lib/types"
 import type { FleetTarget, FleetView } from "@/lib/proxy/types-tls-fleet"
 import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
-import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Toolbar } from "@/components/toolbar"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -225,68 +224,67 @@ function TLSFleetPage() {
   const loading = fleet.loading && !fleet.data
 
   return (
-    <Page rise>
-      <PageContext eyebrow="Proxy" title="TLS report" />
-      <IdentityHeader
-        // The view strip under the line draws the rule: the line's own under
-        // it made two.
-        className="border-b-0 pb-0"
-        fallback={LockClosed}
-        title={
-          <span role="heading" aria-level={2}>
-            Every site
-          </span>
-        }
-        facts={
-          // Every state is a fact, so each stands in the line the facts land in.
-          loading ? (
-            <Fact>
-              <span className="inline-flex items-center gap-1.5 align-top">
-                <Spinner className="size-3" /> reading the stored reports
-              </span>
-            </Fact>
-          ) : fleet.error && !fleet.data ? (
-            <Fact className="text-destructive">the stored reports could not be read</Fact>
-          ) : (
-            fleetFactLine(all)
-          )
-        }
-        // Laid out as a project's header: the worst of what the reports
-        // say beside the name, Scan all sites at the end, the rest in `⋯`.
-        state={
-          loading ? (
-            <Status tone="unknown" label="Reading" />
-          ) : fleet.error && !fleet.data ? (
-            <Status tone="danger" label="Not read" />
-          ) : (
-            <FleetState targets={all} />
-          )
-        }
-        command={
-          admin && (
-            <Button size="sm" pending={starting} disabled={running || loading} onClick={scanAll}>
-              <Play />
-              {running ? "Scanning…" : "Scan all sites"}
-            </Button>
-          )
-        }
-        menu={
-          <VerbMenu
-            label="More actions for every site"
-            verbs={[
-              {
-                key: "csv",
-                label: "Export CSV",
-                icon: Download,
-                run: exportCsv,
-                disabled: visible.length === 0,
-              },
-            ]}
-          />
-        }
-      />
-      <TLSTools current="fleet" />
-
+    <TLSTools
+      current="fleet"
+      header={
+        <IdentityHeader
+          className="border-b-0 pb-0"
+          fallback={LockClosed}
+          title={
+            <span role="heading" aria-level={2}>
+              Every site
+            </span>
+          }
+          facts={
+            // Every state is a fact, so each stands in the line the facts land in.
+            loading ? (
+              <Fact>
+                <span className="inline-flex items-center gap-1.5 align-top">
+                  <Spinner className="size-3" /> reading the stored reports
+                </span>
+              </Fact>
+            ) : fleet.error && !fleet.data ? (
+              <Fact className="text-destructive">the stored reports could not be read</Fact>
+            ) : (
+              fleetFactLine(all)
+            )
+          }
+          // Laid out as a project's header: the worst of what the reports
+          // say beside the name, Scan all sites at the end, the rest in `⋯`.
+          state={
+            loading ? (
+              <Status tone="unknown" label="Reading" />
+            ) : fleet.error && !fleet.data ? (
+              <Status tone="danger" label="Not read" />
+            ) : (
+              <FleetState targets={all} />
+            )
+          }
+          command={
+            admin && (
+              <Button size="sm" pending={starting} disabled={running || loading} onClick={scanAll}>
+                <Play />
+                {running ? "Scanning…" : "Scan all sites"}
+              </Button>
+            )
+          }
+          menu={
+            <VerbMenu
+              label="More actions for every site"
+              verbs={[
+                {
+                  key: "csv",
+                  label: "Export CSV",
+                  icon: Download,
+                  run: exportCsv,
+                  disabled: visible.length === 0,
+                },
+              ]}
+            />
+          }
+        />
+      }
+    >
       <JobConsole
         job={console_.job}
         lines={console_.lines}
@@ -378,7 +376,7 @@ function TLSFleetPage() {
           )}
         </PanelBody>
       </Panel>
-    </Page>
+    </TLSTools>
   )
 }
 

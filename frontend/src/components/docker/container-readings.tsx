@@ -9,11 +9,18 @@ import type { ContainerDetail, ContainerHistory, ContainerStats } from "@/lib/ty
 import { usePoll } from "@/hooks/use-poll"
 import { useSocket, type Envelope, type SocketState } from "@/hooks/use-socket"
 import { Section } from "@/components/section"
-import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
+import {
+  NoReading,
+  ReadingLevel,
+  ReadingLine,
+  ReadingLines,
+  ReadingMark,
+} from "@/components/reading-line"
 import { Status } from "@/components/status-dot"
 import { utilisationTone } from "@/components/meter"
 import { TileTrend } from "@/components/sparkline"
-import { HUE, LiveBytes, LiveFigure } from "@/components/live-figure"
+import { HUE, LiveBytes } from "@/components/live-figure"
+import { processorReading } from "@/components/docker/container-usage-model"
 import { peak, trendOf } from "@/components/docker/container"
 
 /** The container's last two frames of Docker's stats, and whether more are coming. */
@@ -117,8 +124,10 @@ export function ContainerReadings({
     return top === undefined ? undefined : `Peaked at ${format(top)} in the last hour`
   }
   const waiting = <NoReading>{running ? "Waiting for Docker" : "Nothing now"}</NoReading>
-  const cpuTone =
-    cpuLimit > 0 && cpu !== undefined ? utilisationTone(cpu / cpuLimit) : ("default" as const)
+  const processor =
+    cpu === undefined
+      ? undefined
+      : processorReading(cpu, cpuLimit, current?.hostCpus, rates?.throttledPercent)
   const memTone = memLimited && shown ? utilisationTone(memShare) : ("default" as const)
 
   return (
@@ -138,7 +147,7 @@ export function ContainerReadings({
           <button
             type="button"
             onClick={onUsage}
-            className="flex items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
+            className="flex min-h-6 items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11"
           >
             Usage and history <ArrowRight className="size-3" />
           </button>
@@ -147,37 +156,31 @@ export function ContainerReadings({
     >
       <ReadingLines data-testid="container-readings">
         <ReadingLine
-          mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={cpuTone} />}
+          mark={<ReadingMark glyph={Cpu} hue={HUE.cpu} tone={processor?.tone} />}
           name="CPU"
-          trend={<TileTrend values={cpuLine} label="CPU over the last hour" color={HUE.cpu} />}
+          trend={
+            cpuLine.length < 2 && cpu !== undefined && cpuLimit > 0 ? (
+              <ReadingLevel label="CPU quota used" value={cpu / cpuLimit} tone={processor?.tone} />
+            ) : (
+              <TileTrend values={cpuLine} label="CPU over the last hour" color={HUE.cpu} />
+            )
+          }
           hint={
-            !running
-              ? idle(cpuLine, (value) => percent(value))
-              : shown
-                ? `${shown.pids} ${shown.pids === 1 ? "process" : "processes"}${
-                    shown.hostCpus ? ` · ${shown.hostCpus} cores on the host` : ""
-                  }`
-                : // The body says it is waiting; the line says it once.
-                  undefined
+            running ? processor?.hint : idle(cpuLine, (value) => percent(value) + " of one core")
           }
         >
-          {cpu === undefined ? (
-            waiting
-          ) : (
-            <>
-              <span className="numeric">
-                <LiveFigure value={cpu} decimals={1} unit="%" />
-              </span>{" "}
-              <span className="text-muted-foreground">
-                {cpuLimit > 0 ? `of ${cpuLimit} ${cpuLimit === 1 ? "core" : "cores"}` : "of a core"}
-              </span>
-            </>
-          )}
+          {processor ? <span className="numeric">{processor.words}</span> : waiting}
         </ReadingLine>
         <ReadingLine
           mark={<ReadingMark glyph={Layers} hue={HUE.mem} tone={memTone} />}
           name="Memory"
-          trend={<TileTrend values={memLine} label="Memory over the last hour" color={HUE.mem} />}
+          trend={
+            memLine.length < 2 && shown && memLimited && memLimit > 0 ? (
+              <ReadingLevel label="Memory limit used" value={memShare} tone={memTone} />
+            ) : (
+              <TileTrend values={memLine} label="Memory over the last hour" color={HUE.mem} />
+            )
+          }
           hint={
             !running
               ? idle(memLine, (value) => bytes(value))

@@ -66,7 +66,8 @@ function overridesOf(root: string, compose: string | undefined) {
 export const listedWhenThere = (row: ReadRow) =>
   (row.place === "variables" || row.place === "override") && row.uses.length === 0
 
-const within = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`)
+const within = (path: string, dir: string) =>
+  dir === "/" || path === dir || path.startsWith(`${dir}/`)
 
 /**
  * One row per path, in the order a reader looks: the directory, the compose
@@ -126,6 +127,34 @@ export function missingWords(row: ReadRow): { words: string; tone: "danger" | "w
     return { words: "Compose refuses to start what reads it", tone: "danger" }
   if (has("mount")) return { words: "Docker creates it empty, owned by root", tone: "warning" }
   return null
+}
+
+/** One reason and one matching word for a path the manager cannot open. */
+export function closedRead(
+  row: ReadRow,
+  state: "there" | "missing" | "outside" | "unknown" | undefined,
+): { words: string; label?: string; tone?: "danger" | "warning" } | undefined {
+  // The compose file has its own view even if Files cannot open it.
+  if (row.place === "compose") return
+  if (row.place === "unresolved") {
+    return {
+      words:
+        row.uses[0]?.unresolved === "home"
+          ? "Compose reads ~ as the home folder of whoever runs it"
+          : "Compose fills this in from a variable as it runs",
+    }
+  }
+  if (state === "outside")
+    return { label: "Restricted", words: "Outside the folders this dashboard may open" }
+  if (state === "unknown")
+    return { label: "Unknown", words: "The server could not check this path. It will try again." }
+  if (state === "missing") {
+    const consequence = missingWords(row)
+    if (consequence) return { label: "Missing", ...consequence }
+    if (row.uses.length && row.uses.every((use) => use.optional))
+      return { label: "Optional", words: "This file is missing. Compose can run without it." }
+    return { label: "Missing", words: "Not on this server's disk" }
+  }
 }
 
 const VERB: Record<FileRoleKind, string> = {

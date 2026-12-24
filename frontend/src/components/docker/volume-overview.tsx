@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Box, CloudUpload, Servers, Warning } from "@/components/icons"
-import { get } from "@/lib/api"
+import { ApiError, get } from "@/lib/api"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
 import { backupPaused, coverageReading } from "@/components/backups/coverage-model"
 import type { BackupCoverer, BackupJob, FileUsage, VolumeDetail } from "@/lib/types"
@@ -11,23 +11,14 @@ import { destinations } from "@/components/backups/marks"
 import { scheduleLabel, targetLabel } from "@/components/backups/shared"
 import { holderHue, holderOf, prunable, standing, type Backup } from "@/components/docker/volumes"
 import { FileIcon } from "@/components/file-icon"
-import { LoadingRows } from "@/components/loading"
-import { Panel, PanelHeader } from "@/components/panel"
+import { ChoiceList, ChoiceRow } from "@/components/choice-row"
+import { ErrorState } from "@/components/state"
+import { Button } from "@/components/ui/button"
 import { ProductLogo } from "@/components/product-logo"
-import { RankList } from "@/components/rank-list"
+import { RankList, RankSkeleton } from "@/components/rank-list"
 import { Section } from "@/components/section"
-import { Status, StatusDot } from "@/components/status-dot"
-import { Tag } from "@/components/tag"
+import { Status } from "@/components/status-dot"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-
 /** The largest entries the Contents list names; Files has the rest. */
 const LARGEST = 6
 
@@ -40,14 +31,14 @@ const LARGEST = 6
  * containers on its left and the backup jobs on its right — with each side
  * named again under its own view (Mounts, Backups). The operator had the
  * pictures taken out on 8 Dec 2026, and both views were two or three lines
- * each, so they are this page's two tables now, with a third block the
+ * each, so they are this page's two lists now, with a third block the
  * picture never had: the folders that hold its bytes.
  */
 export function VolumeOverview({
   volume,
   productOf,
   stacks,
-  coverage,
+  coverageFailure,
   backup,
   jobs,
   onFiles,
@@ -56,19 +47,19 @@ export function VolumeOverview({
   productOf: Map<string, string>
   /** The stacks this dashboard can open, so a stack named here is a link only when it exists. */
   stacks: Set<string>
-  /** Whether the Backups page has answered what covers this volume. */
-  coverage: "reading" | "unreadable" | "read"
+  coverageFailure?: React.ReactNode
   backup?: Backup
   /** The jobs, for where each one writes; a job not found here is drawn by name alone. */
   jobs?: BackupJob[]
   /** Opens the Files view. */
-  onFiles: () => void
+  onFiles: (entry?: string) => void
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-10">
+    <div className="flex min-w-0 flex-col gap-8">
       <Unmounted volume={volume} stacks={stacks} />
       <MountedBy volume={volume} productOf={productOf} />
-      <Backups coverage={coverage} backup={backup} jobs={jobs} />
+      {coverageFailure}
+      <Backups backup={backup} jobs={jobs} />
       <Contents volume={volume} onFiles={onFiles} />
     </div>
   )
@@ -170,164 +161,86 @@ function MountedBy({
 }) {
   if (volume.usedBy.length === 0) return null
   return (
-    <Panel
-      // Framed: a table: the frame is the edge of its scroll (§2).
-      framed
-      className="@container/mounts"
-    >
-      <PanelHeader
-        title="Mounted by"
-        actions={
-          <span className="numeric text-hint text-muted-foreground">{volume.usedBy.length}</span>
-        }
-      />
-      <Table aria-label="Containers mounting this volume">
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-5">Container</TableHead>
-            <TableHead className="hidden @xl/mounts:table-cell">Path inside</TableHead>
-            <TableHead className="pr-5 text-right @xl/mounts:text-left">State</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {volume.usedBy.map((user) => (
-            <TableRow key={`${user.id}-${user.destination}`} data-slot="volume-user">
-              <TableCell className="max-w-0 py-2.5 pl-5 @xl/mounts:w-2/5">
-                <span className="flex min-w-0 items-center gap-3">
-                  <ProductLogo id={productOf.get(user.id)} fallback={Box} size="sm" />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="flex min-w-0 items-baseline gap-2">
-                      <Link
-                        href={`/docker/containers/${user.id}`}
-                        className="truncate rounded-sm font-medium focus-ring hover:underline"
-                        title={user.name}
-                      >
-                        {user.name}
-                      </Link>
-                      {user.stack && (
-                        <span
-                          className="truncate text-hint"
-                          style={{ color: holderHue({ kind: "stack", name: user.stack }) }}
-                        >
-                          {user.stack}
-                        </span>
-                      )}
-                    </span>
-                    {/* Narrow, the path is the row's second line, and read-only is
-                        kept whole after it rather than cut with the path. One
-                        line's height: the code face and the text face on one
-                        baseline would make a read-only row half a pixel taller. */}
-                    <span className="flex h-[1lh] min-w-0 items-baseline gap-1.5 text-hint text-muted-foreground @xl/mounts:hidden">
-                      <span className="truncate font-mono" title={user.destination}>
-                        {user.destination}
-                      </span>
-                      {user.readOnly && <span className="shrink-0">read-only</span>}
-                    </span>
-                  </span>
-                </span>
-              </TableCell>
-              <TableCell className="hidden w-full max-w-0 py-2.5 @xl/mounts:table-cell">
-                <span className="flex min-w-0 items-center gap-2">
+    <Section title="Mounted by" count={volume.usedBy.length}>
+      <ChoiceList aria-label="Containers mounting this volume">
+        {volume.usedBy.map((user) => (
+          <ChoiceRow
+            key={`${user.id}-${user.destination}`}
+            href={`/docker/containers/${user.id}`}
+            verb={`Open ${user.name}`}
+            leading={<ProductLogo id={productOf.get(user.id)} fallback={Box} size="sm" />}
+            title={
+              <span title={user.name}>
+                {user.name}
+                {user.stack && (
                   <span
-                    className="truncate font-mono text-muted-foreground"
-                    title={user.destination}
+                    className="ml-2 text-hint"
+                    style={{ color: holderHue({ kind: "stack", name: user.stack }) }}
                   >
-                    {user.destination}
+                    {user.stack}
                   </span>
-                  {user.readOnly && <Tag>read-only</Tag>}
+                )}
+              </span>
+            }
+            description={
+              <span className="flex items-center gap-2">
+                <span className="truncate font-mono" title={user.destination}>
+                  {user.destination}
                 </span>
-              </TableCell>
-              <TableCell className="py-2.5 pr-5 whitespace-nowrap">
-                <span className="hidden @xl/mounts:inline-flex">
-                  <Status state={user.state} />
-                </span>
-                {/* Narrow, the state is its dot, so the name keeps the width. */}
-                <span className="flex justify-end @xl/mounts:hidden" title={user.state}>
-                  <StatusDot state={user.state} />
-                  <span className="sr-only">{user.state}</span>
-                </span>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Panel>
+                {user.readOnly && <span className="shrink-0">read-only</span>}
+              </span>
+            }
+            trailing={<Status state={user.state} />}
+          />
+        ))}
+      </ChoiceList>
+    </Section>
   )
 }
 
-/**
- * The backup jobs that cover it, one row each: where its archives go, when
- * it runs and how its last run went, the job's name the way to it. A volume
- * no job covers has no table: the line above says "not backed up", and Back
- * up is its command.
- */
-function Backups({
-  coverage,
-  backup,
-  jobs,
-}: {
-  coverage: "reading" | "unreadable" | "read"
-  backup?: Backup
-  jobs?: BackupJob[]
-}) {
+/** Each covering job opens with its destination, schedule and last result. */
+function Backups({ backup, jobs }: { backup?: Backup; jobs?: BackupJob[] }) {
   const covering = backup?.jobs ?? []
-  if (coverage !== "read" || covering.length === 0) return null
+  if (!covering.length) return null
   return (
-    <Panel framed className="@container/backups">
-      <PanelHeader
-        title="Backups"
-        actions={<span className="numeric text-hint text-muted-foreground">{covering.length}</span>}
-      />
-      <Table aria-label="Backup jobs covering this volume">
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-5">Job</TableHead>
-            <TableHead className="hidden @3xl/backups:table-cell">Schedule</TableHead>
-            <TableHead className="pr-5 text-right">Last run</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {covering.map((entry) => {
-            const job = jobs?.find((j) => j.id === entry.jobId)
-            const destination = job ? destinations([job])[0] : undefined
-            return (
-              <TableRow key={entry.jobId} data-slot="volume-backup">
-                <TableCell className="w-full max-w-0 py-2.5 pl-5">
-                  <span className="flex min-w-0 items-center gap-3">
-                    <ProductLogo
-                      id={destination?.product}
-                      size="sm"
-                      fallback={destination && !destination.offsite ? Servers : CloudUpload}
-                    />
-                    <span className="flex min-w-0 flex-col">
-                      <Link
-                        href={`/backups/${entry.jobId}`}
-                        className="truncate rounded-sm font-medium focus-ring hover:underline"
-                      >
-                        {entry.jobName}
-                      </Link>
-                      {/* A job the list did not name still holds its second line. */}
-                      <span
-                        className="truncate text-hint text-muted-foreground"
-                        title={job ? targetLabel(job) : undefined}
-                      >
-                        {job ? targetLabel(job) : "Backup job"}
-                      </span>
+    <Section title="Backups" count={covering.length}>
+      <ChoiceList aria-label="Backup jobs covering this volume">
+        {covering.map((entry) => {
+          const job = jobs?.find((j) => j.id === entry.jobId)
+          const destination = job ? destinations([job])[0] : undefined
+          return (
+            <ChoiceRow
+              key={entry.jobId}
+              href={`/backups/${entry.jobId}`}
+              verb={`Open ${entry.jobName}`}
+              leading={
+                <ProductLogo
+                  id={destination?.product}
+                  size="sm"
+                  fallback={destination && !destination.offsite ? Servers : CloudUpload}
+                />
+              }
+              title={entry.jobName}
+              description={
+                <span title={job ? targetLabel(job) : undefined}>
+                  {job ? targetLabel(job) : "Backup job"}
+                </span>
+              }
+              trailing={
+                <span className="flex items-center gap-6 text-xs">
+                  {job && (
+                    <span className="hidden text-muted-foreground @xl/reading:inline">
+                      {scheduleLabel(job.schedule)}
                     </span>
-                  </span>
-                </TableCell>
-                <TableCell className="hidden py-2.5 whitespace-nowrap text-muted-foreground @3xl/backups:table-cell">
-                  {job ? scheduleLabel(job.schedule) : "—"}
-                </TableCell>
-                <TableCell className="py-2.5 pr-5 text-right whitespace-nowrap">
+                  )}
                   <JobStanding entry={entry} job={job} />
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </Panel>
+                </span>
+              }
+            />
+          )
+        })}
+      </ChoiceList>
+    </Section>
   )
 }
 
@@ -371,7 +284,13 @@ export function contentsRoot(volume: VolumeDetail): string | undefined {
  * at its top, each a press from the Files view. Docker's own size is the
  * daemon's last disk-usage pass; this is the directory as it is.
  */
-function Contents({ volume, onFiles }: { volume: VolumeDetail; onFiles: () => void }) {
+function Contents({
+  volume,
+  onFiles,
+}: {
+  volume: VolumeDetail
+  onFiles: (entry?: string) => void
+}) {
   const root = contentsRoot(volume)
   const usage = usePoll(
     (signal) => get<FileUsage>("/files/usage", { path: root ?? "", budgetMs: 8000 }, signal),
@@ -379,9 +298,13 @@ function Contents({ volume, onFiles }: { volume: VolumeDetail; onFiles: () => vo
     [root],
     { enabled: Boolean(root) },
   )
-  if (!root || usage.error) return null
+  if (!root) return null
+  if (usage.error) {
+    if (usage.error instanceof ApiError && usage.error.status === 403) return null
+    return <ErrorState what="volume contents" error={usage.error} onRetry={usage.refresh} />
+  }
   const data = usage.data
-  if (data && data.files === 0 && data.dirs === 0) return null
+
   const largest = (data?.largest ?? []).slice(0, LARGEST)
   const total = data?.bytes ?? 0
   return (
@@ -398,18 +321,15 @@ function Contents({ volume, onFiles }: { volume: VolumeDetail; onFiles: () => vo
         )
       }
       actions={
-        <button
-          type="button"
-          onClick={onFiles}
-          className="rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-        >
+        <Button size="sm" variant="outline" onClick={() => onFiles()}>
           Files
-        </button>
+        </Button>
       }
     >
       {data ? (
         <RankList
-          className="-mt-1"
+          className="-mt-1 pointer-coarse:*:h-11"
+          emptyLabel={data.truncated ? "No entries measured yet" : "Empty volume"}
           items={largest.map((entry) => ({
             key: entry.path,
             label: entry.isDir ? `${entry.name}/` : entry.name,
@@ -421,12 +341,13 @@ function Contents({ volume, onFiles }: { volume: VolumeDetail; onFiles: () => vo
             ),
             value: bytes(entry.bytes),
             share: total > 0 ? entry.bytes / total : undefined,
-            title: entry.path,
-            onClick: onFiles,
+            title: `Show ${entry.name} in Files`,
+            tip: entry.path,
+            onClick: () => onFiles(entry.path),
           }))}
         />
       ) : (
-        <LoadingRows rows={4} />
+        <RankSkeleton rows={4} className="-mt-1 pointer-coarse:*:h-11" />
       )}
     </Section>
   )

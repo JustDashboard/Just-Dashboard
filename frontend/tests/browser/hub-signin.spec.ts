@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test"
+import { choosePageView } from "./page-views"
 
 /**
  * Hub sign-in against a mocked API (hub-link-protocol.md §9): `/hub/enter`, where Just Hub opens
@@ -376,6 +377,43 @@ async function mockSettings(
 }
 
 test.describe("Settings → Hub: Sign in from Just Hub", () => {
+  test("a reader can find My sign-in without a notice and revoke only their own grant", async ({
+    page,
+  }) => {
+    const world = await mockSettings(
+      page,
+      {
+        enabled: true,
+        offered: true,
+        users: ["owner"],
+        mine: { hubUser: "owner", since: iso(now) },
+      },
+      { reader: true },
+    )
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto("/dashboard")
+    const rail = page.getByRole("navigation", { name: "Sidebar", exact: true })
+    await expect(rail.getByRole("link", { name: "Hub", exact: true })).toHaveAttribute(
+      "href",
+      "/dashboard/hub",
+    )
+    await page.keyboard.press("Control+k")
+    const palette = page.getByRole("dialog", { name: "Command palette" })
+    await palette.getByRole("combobox").fill("page: my sign-in")
+    await expect(palette.getByRole("option")).toHaveCount(1)
+    await expect(palette.getByRole("option")).toContainText("Hub")
+    await page.keyboard.press("Enter")
+    await expect(page).toHaveURL(/\/dashboard\/hub$/)
+    await expect(page.getByRole("tab")).toHaveText(["Activity", "My sign-in"])
+    await expect(page.getByRole("button", { name: /Sync now|Disconnect/ })).toHaveCount(0)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await choosePageView(page, "My sign-in")
+    await expect(page.getByText("Accounts that let Just Hub sign them in")).toHaveCount(0)
+    await page.getByRole("button", { name: "Stop letting Just Hub sign me in" }).click()
+    await expect(page.getByRole("button", { name: "Let Just Hub sign me in" })).toBeVisible()
+    expect(world.calls).toEqual([{ method: "DELETE", path: "/account/hub-signin" }])
+  })
+
   test("off on this server, it says how it is turned on and offers nothing", async ({ page }) => {
     await mockSettings(page, { enabled: false, offered: true, users: ["owner"] })
     await page.goto("/dashboard/hub?tab=signin")
@@ -405,6 +443,9 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     // The Files page is not contained, and the costs say so, as they say the terminal is not.
     await expect(section).toContainText("reads every file it reaches")
     await expect(section).toContainText("own forms refuse it API keys")
+    await expect(section).toContainText(
+      "Dashboard user ID, your username and the hub user you choose",
+    )
     await expect(section).toContainText("it does not undo what was done in them")
     // One hub user is shown, not chosen, and "Hub user" names it.
     await expect(section.getByLabel("Hub user")).toHaveText("owner")
@@ -447,16 +488,16 @@ test.describe("Settings → Hub: Sign in from Just Hub", () => {
     await code.fill("123456")
     await page.getByRole("button", { name: "Let Just Hub sign me in" }).click()
     await expect(password).toBeDisabled()
-    await page.getByRole("tab", { name: "Activity" }).click()
+    await choosePageView(page, "Activity")
     await expect(page.locator("#hub-signin-password")).toHaveCount(0)
-    await page.getByRole("tab", { name: "My sign-in" }).click()
+    await choosePageView(page, "My sign-in")
     await expect(password).toBeDisabled()
     await expect(password).toHaveValue("")
     await expect(code).toHaveValue("")
-    await page.getByRole("tab", { name: "Activity" }).click()
+    await choosePageView(page, "Activity")
     release()
     await expect.poll(() => world.calls.length).toBe(1)
-    await page.getByRole("tab", { name: "My sign-in" }).click()
+    await choosePageView(page, "My sign-in")
     await expect(page.getByText("that password is incorrect")).toBeVisible()
     await expect(password).toBeEnabled()
   })

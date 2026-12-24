@@ -15,7 +15,9 @@ and [D9](../standard.md). The references are a Docker container and
    A custom head owns its own way back. A database or project keeps its section navigation.
 3. Put the item's name, state, identifying facts and primary command on the
    [identity line](../patterns/identity-line.md). Hold that line in place where the page has room.
-   Let the whole page scroll on a narrow screen.
+   Let the whole page scroll on a narrow screen. For a long transcript such as a backup run,
+   use `Workspace`, `Page` and `PageContext` so the shell scrolls the identity and the output
+   together at every width.
 4. Put each view in the address. Keep edits protected when leaving and keep a live session mounted
    where switching away would lose work. Resolve unknown views to a usable default.
 5. Give the open item the available width. To pick another, return to the list. Remove any duplicate
@@ -26,6 +28,15 @@ A control inside a workbench can still need a list of inputs, such as the files 
 history of one file, the runs of one job or sources available to a stack. Test whether choosing a
 row changes the work inside this item or simply opens another item from the parent list. The latter
 belongs on the parent page.
+
+## Local navigation
+
+Use [page views](../components/tabs-chips-segments.md#page-views) below the identity for an
+item with two or more durable views. Their list belongs to this item. Keep both sides of the
+24px gap aligned when a table is replaced by a shorter settings form. Keep controls that
+choose a log source, a document or a filter with the tool. On a narrow sheet, check the
+picker and its dismissal before changing views. Focus on a mixed workspace must keep its
+active panel mounted.
 
 ## Checks
 

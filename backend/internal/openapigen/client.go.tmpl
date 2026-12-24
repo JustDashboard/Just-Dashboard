@@ -239,5 +239,17 @@ func (c *Client) raw(ctx context.Context, method, path string, query url.Values,
 		return nil, err
 	}
 	defer res.Body.Close()
-	return io.ReadAll(res.Body)
+	return readRaw(res.Body, 64<<20)
+}
+
+// Read one byte past the limit so a truncated export never looks complete.
+func readRaw(r io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("response exceeds %d bytes", limit)
+	}
+	return data, nil
 }

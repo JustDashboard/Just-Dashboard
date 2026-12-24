@@ -644,11 +644,33 @@ test("read-only accounts see activity without an administrator's audit-log link"
   await expect(activity.getByRole("link", { name: "Audit log" })).toHaveCount(0)
 })
 
+test("a phone waits for the Services list before asking for the lower inventories", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const asked: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith("/api/v1/")) asked.push(url.pathname.slice(7) + url.search)
+  })
+  await page.goto("/")
+  await expect(page.locator("[data-slot=reading-line]").first()).toContainText("23.4% busy")
+  expect(asked).not.toContain("/git/")
+  expect(asked).not.toContain("/systemd/?view=summary")
+  const services = page.getByRole("list", { name: "Services" })
+  await services.scrollIntoViewIfNeeded()
+  await expect(services).toContainText("9 containers running, 2 stopped")
+  await expect.poll(() => asked.filter((path) => path === "/git/")).toHaveLength(1)
+  expect(asked).toContain("/docker/containers/?view=summary")
+  expect(asked).toContain("/systemd/?view=summary")
+})
+
 test("a service row says what it counts in a sentence, with the products", async ({ page }) => {
   await page.goto("/")
   const services = page.getByRole("list", { name: "Services" })
   const row = (name: string) =>
     services.locator(":scope > li", { has: page.getByRole("link", { name: `Open ${name}` }) })
+  await services.scrollIntoViewIfNeeded()
   const docker = row("Docker")
   await expect(docker).toContainText("9 containers running, 2 stopped")
   await expect(docker).toContainText("Running")
@@ -697,13 +719,14 @@ for (const width of [1280, 390]) {
     await page.route("**/api/v1/certificates/", (route) =>
       route.fulfill(refusal("unavailable", "the store could not be read")),
     )
-    const answer = await holdRead(page, "**/api/v1/systemd/", {
+    const answer = await holdRead(page, "**/api/v1/systemd/?view=summary", {
       available: true,
       units: [{ name: "a.service", activeState: "active" }],
     })
     await page.goto("/")
     const rows = page.getByRole("list", { name: "Services" }).locator(":scope > li")
     await expect(rows).toHaveCount(8)
+    await rows.first().scrollIntoViewIfNeeded()
     await expect(rows.filter({ hasText: "Docker" })).toContainText("Not on this server")
     await expect(rows.filter({ hasText: "Docker" })).toContainText("Not installed")
     await expect(rows.filter({ hasText: "Proxy & TLS" })).toContainText(
@@ -754,6 +777,7 @@ for (const width of [1280, 390]) {
     ]
     // Everything under the machine's line is already there and reading.
     await expect(page.getByRole("list", { name: "Deployment projects" })).toBeVisible()
+    await page.getByRole("heading", { name: "Databases", exact: true }).scrollIntoViewIfNeeded()
     await expect(page.getByRole("list", { name: "Databases" })).toBeVisible()
     await expect(identity.locator("[data-slot=skeleton]").first()).toBeVisible()
     await expect(page.locator("[data-slot=resources] [data-slot=reading-line]")).toHaveCount(6)
@@ -933,6 +957,7 @@ test("databases lead with the one not answering, and say what each holds", async
   const panel = page.locator("[data-slot=panel]", {
     has: page.getByRole("heading", { name: "Databases", exact: true }),
   })
+  await panel.scrollIntoViewIfNeeded()
   await expect(panel).toContainText("4 databases · 1 not answering")
   const rows = panel.getByRole("list", { name: "Databases" }).locator(":scope > li")
   await expect(rows.first()).toContainText("blog")
@@ -955,6 +980,7 @@ test("a failed backup job leads even after a newer run elsewhere succeeded", asy
   const panel = page.locator("[data-slot=panel]", {
     has: page.getByRole("heading", { name: "Backups", exact: true }),
   })
+  await panel.scrollIntoViewIfNeeded()
   await expect(panel).toContainText("3 jobs · 1 failed")
   const rows = panel.getByRole("list", { name: "Backup jobs" }).locator(":scope > li")
   await expect(rows.first()).toContainText("Databases nightly")

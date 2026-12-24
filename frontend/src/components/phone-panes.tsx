@@ -33,13 +33,21 @@ import { cn } from "@/lib/utils"
  * fill>`), or the pane has no height to be the whole of.
  */
 
-/** Where the phone's layout ends and the columns begin. */
-export type PaneBreak = "md" | "lg"
+/** A tool beside page navigation measures its own space for two columns. */
+export type PaneBreak = "md" | "lg" | "tool"
 
 // Whole class names: Tailwind reads the source, and cannot see one assembled
 // from a variable.
-const BELOW: Record<PaneBreak, string> = { md: "max-md:hidden", lg: "max-lg:hidden" }
-const FROM: Record<PaneBreak, string> = { md: "md:hidden", lg: "lg:hidden" }
+const BELOW: Record<PaneBreak, string> = {
+  md: "max-md:hidden",
+  lg: "max-lg:hidden",
+  tool: "@max-split/tool:hidden",
+}
+const FROM: Record<PaneBreak, string> = {
+  md: "md:hidden",
+  lg: "lg:hidden",
+  tool: "@split/tool:hidden",
+}
 
 /** The class of a pane: nothing while it is the one shown, hidden below the break while it is not. */
 export function paneShown(shown: boolean, until: PaneBreak = "lg"): string | undefined {

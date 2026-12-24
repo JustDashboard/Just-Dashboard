@@ -291,7 +291,7 @@ func TestRequireDestructive(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPut, "/x", nil)
 		p := &httpx.Principal{User: &auth.User{ID: 1, Username: "u-" + string(role)}, Role: role, Kind: "session"}
 		req = req.WithContext(httpx.WithPrincipal(req.Context(), p))
-		err := s.requireDestructive(req, "test", "turning a thing off")
+		err := s.requireDestructive(req, "turning a thing off")
 		var api *httpx.APIError
 		switch {
 		case want == 0 && err != nil:
@@ -307,7 +307,7 @@ func TestRequireDestructive(t *testing.T) {
 	var limited bool
 	for i := 0; i < 100 && !limited; i++ {
 		var api *httpx.APIError
-		if err := s.requireDestructive(req, "test", "x"); errors.As(err, &api) && api.Status == http.StatusTooManyRequests {
+		if err := s.requireDestructive(req, "x"); errors.As(err, &api) && api.Status == http.StatusTooManyRequests {
 			limited = true
 		}
 	}

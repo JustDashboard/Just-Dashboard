@@ -26,7 +26,7 @@ import (
 // or inside the volume the Docker Caddy ingress keeps its configuration in.
 //
 // The socket answers one thing, GET /wake/<route>, and only to a peer whose
-// process is the proxy (SO_PEERCRED, then /proc/<pid>/comm): the dashboard
+// process is the proxy (SO_PEERCRED, then /proc/<pid>/exe): the dashboard
 // runs in the host's process namespace, so the ingress container's Caddy is
 // a process it can see. What it does — start an application asleep by
 // design — is what any visitor's request to the domain does anyway.
@@ -78,15 +78,13 @@ func validUpstream(upstream string) bool {
 	return err == nil && number > 0 && number < 65536
 }
 
-// wakePeerAllowed says whether the process at the other end of the socket
-// is a proxy: nginx's workers, or Caddy.
+// The peer cannot choose its kernel credentials or substitute a renamed
+// binary for the host's installed nginx. Caddy runs as root in its volume.
 func wakePeerAllowed(peer string) bool {
-	return peer == "nginx" || peer == "caddy" || strings.HasPrefix(peer, "nginx")
+	return peer == "nginx" || peer == "caddy"
 }
 
-// peerProcess is the name of the process at the other end of a Unix
-// connection, "" when it cannot be told.
-func peerProcess(conn net.Conn) string {
+func peerProcess(conn net.Conn, socket proxysvc.WakeSocket) string {
 	unixConn, ok := conn.(*net.UnixConn)
 	if !ok {
 		return ""
@@ -101,11 +99,27 @@ func peerProcess(conn net.Conn) string {
 	}); err != nil || cred == nil || cred.Pid <= 0 {
 		return ""
 	}
-	comm, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(int(cred.Pid)), "comm"))
-	if err != nil {
-		return ""
+	exe := filepath.Join("/proc", strconv.Itoa(int(cred.Pid)), "exe")
+	switch socket.Proxy {
+	case "caddy":
+		if path, err := os.Readlink(exe); err == nil && cred.Uid == 0 && filepath.Base(path) == "caddy" {
+			return "caddy"
+		}
+	case "nginx":
+		if gid := socket.WorkerGID; gid != nil && cred.Uid != 0 && int(cred.Gid) != *gid {
+			return ""
+		}
+		actual, err := os.Stat(exe)
+		if err != nil {
+			return ""
+		}
+		for _, name := range []string{"/usr/sbin/nginx", "/usr/bin/nginx", "/usr/local/sbin/nginx", "/usr/local/nginx/sbin/nginx"} {
+			if installed, err := os.Stat(filepath.Join("/proc/1/root", name)); err == nil && os.SameFile(actual, installed) {
+				return "nginx"
+			}
+		}
 	}
-	return strings.TrimSpace(string(comm))
+	return ""
 }
 
 // wakeSockets keeps a listener on every socket the proxy reaches the wake
@@ -179,14 +193,24 @@ func (w *wakeSockets) ensure(ctx context.Context, routes []SleepEnvironment, com
 }
 
 func (w *wakeSockets) listen(ctx context.Context, proxy SleepProxy, socket proxysvc.WakeSocket, previous *wakeIdentity) bool {
+	mode := os.FileMode(0o600)
+	if socket.Proxy == "nginx" {
+		// Even when the worker group is unknown, check the executable on every connection.
+		mode = 0o666
+		if socket.WorkerGID != nil {
+			mode = 0o660
+		}
+	}
+	// The listener captures the peer policy when it starts. Rebind if
+	// nginx now uses a different worker group at the same socket path.
 	if current := w.open[socket.Path]; current != nil {
-		if current.current(socket.Path) {
+		if current.current(socket.Path, socket.WorkerGID, mode) {
 			return socket.Proxy != "nginx" || proxy.WakeSocketReached(ctx, socket)
 		}
 		current.retire(socket.Path)
 		delete(w.open, socket.Path)
 	}
-	listener, err := listenWake(socket.Path, previous)
+	listener, err := listenWakeFor(socket.Path, previous, socket.WorkerGID, mode)
 	if err != nil {
 		w.sleeper.log.Warn("the wake socket could not be opened", "path", socket.Path, "error", err)
 		return false
@@ -200,7 +224,7 @@ func (w *wakeSockets) listen(ctx context.Context, proxy SleepProxy, socket proxy
 		Handler:           w.sleeper,
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
-			return context.WithValue(ctx, peerKey{}, peerProcess(conn))
+			return context.WithValue(ctx, peerKey{}, peerProcess(conn, socket))
 		},
 	}
 	server.SetKeepAlivesEnabled(false)
@@ -291,6 +315,7 @@ func (w *wakeSockets) ensureNginx(ctx context.Context, proxy SleepProxy, routes 
 			previous = nil // Older releases recorded no inode.
 			prior = proxysvc.WakeSocket{Path: path, Proxy: "nginx"}
 		}
+		prior.WorkerGID = socket.WorkerGID
 		if w.listen(ctx, proxy, prior, previous) {
 			next.Paths[path] = wakeID(w.open[prior.Path].inode)
 			before.Paths[path] = next.Paths[path]

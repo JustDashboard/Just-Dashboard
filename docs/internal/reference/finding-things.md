@@ -28,7 +28,7 @@ the route every other feature takes.
 
 | Layer | File | What is there |
 | --- | --- | --- |
-| Sidebar entry | `frontend/src/components/shell/nav.ts` | `NAV`, group "Protection": `{ title: "Backups", href: "/backups" }`. `SECTION_KEYS` in `frontend/src/lib/sidebar-sections.ts` is what lets an account hide it |
+| Sidebar entry | `frontend/src/components/shell/nav.ts` | `NAV`, group "Management": `{ title: "Backups", href: "/backups" }`. `SECTION_KEYS` in `frontend/src/lib/sidebar-sections.ts` is what lets an account hide it |
 | Page route | `frontend/src/app/(dashboard)/backups/page.tsx` | The list page. Beside it, `[job]/page.tsx` opens one job and `import/page.tsx` imports archives. A page file holds state, polling and composition |
 | Components | `frontend/src/components/backups/` | `new-backup.tsx` (the three-step flow), `edit-backup.tsx` (a job's settings), `job-what.tsx`, `job-where.tsx`, `job-when.tsx` (the fields both use), `job-card.tsx`, `import-backup.tsx`, `import-destination.tsx` and `import-catalogue.tsx`. Pure logic as `job-draft.ts` and `import-model.ts`, each with its `.test.js` beside it |
 | Types | `frontend/src/lib/types/backups.ts` | `BackupJob`, `BackupResourceReport`: the API's shapes, written by hand, imported from `@/lib/types` |
@@ -163,45 +163,43 @@ segment under `/api/v1`.
 | --- | --- | --- | --- | --- | --- | --- |
 | **Server** | | | | | | |
 | Overview | `page.tsx` | `overview/` | `/system` → `handlers_system.go` (`/system/hostname` → `handlers_system_hostname.go`); `/dashboard/health` → `handlers_self.go`; and one read from most sections | `sysinfo`, `metrics`, `storehealth`, `hostname` | `overview-ui.spec.ts` | [`../frontend/features/`](../frontend/features/README.md) |
-| Map | `map/` | `map/` | `/map` → `handlers_map.go`, `map_*.go` | none: lives in `api/` | `server-map.spec.ts` | [`server-map.md`](../server-map.md) |
-| Assistant | `assistant/` | `assistant/` | `/assistant` → `handlers_assistant*.go` | `assistant` | `assistant.spec.ts`, `assistant-settings.spec.ts` | [`operator.md`](../deployments/operator.md) |
 | Metrics | `metrics/` | `metrics/` | `/system` → `handlers_system.go`, `handlers_capacity.go` | `metrics`, `sysinfo` | `metrics-ui.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
 | Alerts | `metrics/alerts/` | `metrics/`, `alerts/` | `/system/alerts` → `handlers_host_alerts.go`, `host_alert*.go`, `handlers_host_heartbeat.go`, `host_heartbeat.go` | `metrics` | `host-alerts.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
 | Processes | `processes/` | `procs/` | `/processes`, `/pm2`, `/systemd`, `/cron` → `handlers_procs*.go`; workload history `/system/metrics/workloads` → `handlers_system.go` | `procs`, `metrics` (`workloads.go`) | `processes-ui.spec.ts`, `pm2-application.spec.ts`, `services-ui.spec.ts` | [`processes-terminal-github.md`](../backend/processes-terminal-github.md) |
 | Logs | `logs/` | `logs/` | `/logs` → `handlers_logs*.go` | `logsx` | `logs-*.spec.ts` | [`docker-files-logs.md`](../backend/docker-files-logs.md) |
-| **Apps** | | | | | | |
+| Server map | `map/` | `map/` | `/map` → `handlers_map.go`, `map_*.go` | none: lives in `api/` | `server-map.spec.ts` | [`server-map.md`](../server-map.md) |
+| **Apps & code** | | | | | | |
 | Deployments | `deploy/` | `deploy/` | `/deploy` → `handlers_deploy*.go`, `deployment_*.go` | `deploy`, `blueprint`, and the ones below | `deploy-*.spec.ts` | [the deployment guides](../deployments/README.md), [`implementation.md`](../deployments/implementation.md) |
 | Deployments → Stacks (smart stacks) | `deploy/new` (Stacks tab), `deploy/[id]/stack/`, `deploy/[id]/stack/sources/` | `deploy/new-project/`, `deploy/stack/`, `deploy/` | `/deploy/stacks`, `/deploy/{id}/stack` → `handlers_deploy_stacks.go`; `/deploy/{id}/stack/sources` → `handlers_deploy_stack_sources.go` | `stacks`, `stacks/media`, `stacks/catalog` | `deploy-new-stack.spec.ts`, `deploy-stack-page.spec.ts`, `deploy-stack-sources.spec.ts` | [`smart-stacks.md`](../deployments/smart-stacks.md) |
+| Docker | `docker/` | `docker/` | `/docker` → `handlers_docker*.go`, `docker_*.go` | `dockerx`, `imagescan` | `docker-*.spec.ts`, `stacks-ui.spec.ts`, `stack-*.spec.ts`, `container-page.spec.ts` | [`docker-files-logs.md`](../backend/docker-files-logs.md) |
 | Databases | `databases/` | `database/` | `/databases` → `handlers_db*.go`, `database_*.go` | `dbx`, `dbtls` | `database-*.spec.ts` | [`databases.md`](../backend/databases.md) |
-| Docker | `docker/` | `docker/` | `/docker` → `handlers_docker*.go`, `docker_*.go` | `dockerx`, `imagescan` | `docker-*.spec.ts`, `stacks-ui.spec.ts`, `stack-detail.spec.ts`, `container-page.spec.ts` | [`docker-files-logs.md`](../backend/docker-files-logs.md) |
-| **Workspace** | | | | | | |
-| Excalidraw | `excalidraw/` | `boards/` | `/boards` → `handlers_boards.go`, `boards_*.go` | none: lives in `api/` | `boards-ui.spec.ts` | [`boards.md`](../boards.md) |
-| Terminal | `terminal/` | `terminal/` | `/terminal` → `handlers_terminal*.go` | `term`, `ptyhold` | `terminal-*.spec.ts` | [`processes-terminal-github.md`](../backend/processes-terminal-github.md), [`../frontend/features/`](../frontend/features/README.md) |
-| Files | `files/` | `files/` | `/files` → `handlers_files*.go` | `files`, `filecontext`, `fileversions`, `thumbnail`, `safepath`, `contentguard` | `files-ui.spec.ts`, `files-context.spec.ts`, `files-transfer.spec.ts`, `files-trash.spec.ts`, `files-versions.spec.ts`, `files-viewing.spec.ts` | [`docker-files-logs.md`](../backend/docker-files-logs.md) |
 | Local Git | `git/` | `git/` | `/git` → `handlers_git*.go`, `handlers_github*.go` | `gitx`, `ghx`, `forgex` | `git-*.spec.ts` | [`git-backups-users.md`](../backend/git-backups-users.md), [`git-workspace-expansion.md`](../backend/git-workspace-expansion.md) |
 | GitHub | `github/`, `github/[owner]/[repo]/`, `github/callback/` | `github/` | `/github` → `handlers_githubrepos*.go` | `githubrepos` (stand-in GitHub for tests: `githubrepos/githubfake`), `gitx` for the clone, tables in `store/schema_github_page.go` | `github-ui.spec.ts`, `github-repo.spec.ts` | [`github-page.md`](../backend/github-page.md), [`github-page-repository.md`](../backend/github-page-repository.md) |
+| **Workspace** | | | | | | |
+| Terminal | `terminal/` | `terminal/` | `/terminal` → `handlers_terminal*.go` | `term`, `ptyhold` | `terminal-*.spec.ts` | [`processes-terminal-github.md`](../backend/processes-terminal-github.md), [`../frontend/features/`](../frontend/features/README.md) |
+| Files | `files/` | `files/` | `/files` → `handlers_files*.go` | `files`, `filecontext`, `fileversions`, `thumbnail`, `safepath`, `contentguard` | `files-ui.spec.ts`, `files-context.spec.ts`, `files-transfer.spec.ts`, `files-trash.spec.ts`, `files-versions.spec.ts`, `files-viewing.spec.ts` | [`docker-files-logs.md`](../backend/docker-files-logs.md) |
 | Remote Desktop | `remote-desktop/` | `remote-desktop/` | `/remote-desktop` → `handlers_remote_desktop*.go` | `remotedesk` | `remote-desktop.spec.ts` | [`remote-desktop.md`](../backend/remote-desktop.md) |
-| **Network** | | | | | | |
-| Network (19 pages) | `network/` | `network/` | `/network` → `handlers_network*.go` | `netx`, and the ones below | `network-*.spec.ts` | [`network.md`](../backend/network.md) |
+| Assistant | `assistant/` | `assistant/` | `/assistant` → `handlers_assistant*.go` | `assistant` | `assistant.spec.ts`, `assistant-settings.spec.ts` | [`operator.md`](../deployments/operator.md) |
+| Excalidraw | `excalidraw/` | `boards/` | `/boards` → `handlers_boards.go`, `boards_*.go` | none: lives in `api/` | `boards-ui.spec.ts` | [`boards.md`](../boards.md) |
+| **Networking** | | | | | | |
+| Network (18 pages) | `network/` | `network/` | `/network` → `handlers_network*.go` | `netx`, and the ones below | `network-*.spec.ts` | [`network.md`](../backend/network.md) |
 | … Firewall, Connections | `network/firewall/`, `network/connections/` | `network/`, `security/` | `/firewall` → `handlers_netsec.go`, `handlers_firewall.go`; `/connections` → `handlers_security.go`, `handlers_connections.go` | `netsec` | `network-routing-firewall.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
 | Proxy & TLS | `proxy/` | `proxy/` | `/proxy`, `/certificates`, `/ports` → `handlers_proxy*.go`, `handlers_certificates*.go`, `handlers_tls*.go`, `handlers_ports*.go` | `proxysvc`, `cftunnel`, `accesslog` | `proxy-*.spec.ts` | [`proxy.md`](../backend/proxy.md) |
-| **Protection** | | | | | | |
-| Security | `security/` | `security/` | `/security`, `/ssh`, `/ssh-sessions`, `/fail2ban`, `/logins` → `handlers_security*.go`, `handlers_netsec.go` | `netsec` | `security-*.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
+| **Management** | | | | | | |
+| Server security | `security/` | `security/` | `/security`, `/ssh`, `/ssh-sessions`, `/fail2ban`, `/logins` → `handlers_security*.go`, `handlers_netsec.go` | `netsec` | `security-*.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
 | Backups | `backups/` | `backups/` | `/backups` → `handlers_backups.go`, `backup_*.go` | `backups` | `backups-ui.spec.ts`, `backup-*.spec.ts` | [`git-backups-users.md`](../backend/git-backups-users.md) |
-| **Advanced** | | | | | | |
-| Packages | `packages/` | `packages/` | `/packages` → `handlers_packages.go` | `updates` | `packages-ui.spec.ts`, `package-page.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
-| System users | `system-users/` | `system-users/` | `/system-users`, `/system-accounts` → `handlers_linuxusers.go` | `linuxusers` | `system-users.spec.ts` | [`git-backups-users.md`](../backend/git-backups-users.md) |
-| Audit log | `audit/` | `audit/` | `/audit` → mounted in `routes.go`, handled in `handlers_auth.go` | `audit` | `audit-ui.spec.ts`, `system-ui.spec.ts` | [`runtime-boundaries.md`](../architecture/runtime-boundaries.md) |
-| **System** | | | | | | |
-| Settings → Version | `dashboard/` | `update/` | `/dashboard` → `handlers_selfupdate.go`, which mounts everything under `/dashboard` | `selfupdate`, `version` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
-| Settings → Features | `dashboard/features/` | `lib/features.ts` | `/dashboard/features` → `handlers_features.go`, `/account/workspace` → `handlers_account.go` | `config`, `auth` | `onboarding.spec.ts` | [Shell](../frontend/shell.md) |
-| Settings → Server migration | `dashboard/migration/` | `migration/`, `hooks/use-server-discovery.ts` | Reads Docker, database inventory, proxy sites and ports through their existing routes | See Docker, Databases and Proxy & TLS | `server-migration.spec.ts` | [Workspace](../frontend/features/workspace.md#dashboardmigration) |
-| Settings → Configuration | `dashboard/configuration/` | `config/` | `/dashboard` → `handlers_selfconfig.go`, `handlers_uninstall.go` | `selfcfg`, `uninstall`, `stackports` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
-| Settings → Connect | `dashboard/link/` | `account-link/` | `/dashboard/link` → `handlers_accountlink.go` | `accountlink` | `account-link.spec.ts`, `app-domain-link.spec.ts` | [`account-link.md`](../backend/account-link.md) |
-| Settings → Connect → just-dashboard.com address | `dashboard/link/` | `account-link/` | `/dashboard/link/domain` → `handlers_appdomain.go`; `/deploy/app-domain` | `appdomain`, `accountlink/domain.go`, `proxysvc/app_domain*.go` | `app-domain-link.spec.ts`, `app-domain-deploy.spec.ts` | [`app-domains.md`](../backend/app-domains.md) |
-| Settings → Hub | `dashboard/hub/` | `hub-link/` | `/dashboard/hub` → `handlers_hublink.go`, `handlers_hubsignin.go`, `handlers_hub_scripts.go`, `hub_scripts.go`, `hub_kinds.go`, `hub_ssh.go`, `hub_patch.go`, `hub_backup_verify.go`, the kinds' hosts `hub_<feature>*.go` (`hub_apps*.go`, `hub_site_check.go`) | `hublink` (public site checks in `kind_site_check.go` and `site_check.go`), `hostpower`, `backups` (`kept.go`) | `hub-link.spec.ts`, `hub-signin.spec.ts` | [`hub-link.md`](../backend/hub-link.md) |
+| Host admin → Packages | `packages/` | `packages/` | `/packages` → `handlers_packages.go` | `updates` | `packages-ui.spec.ts`, `package-page.spec.ts` | [`observability-security.md`](../backend/observability-security.md) |
+| Host admin → System users | `system-users/` | `system-users/` | `/system-users`, `/system-accounts` → `handlers_linuxusers.go` | `linuxusers` | `system-users.spec.ts` | [`git-backups-users.md`](../backend/git-backups-users.md) |
+| Host admin → Audit log | `audit/` | `audit/` | `/audit` → mounted in `routes.go`, handled in `handlers_auth.go` | `audit` | `audit-ui.spec.ts`, `system-ui.spec.ts` | [`runtime-boundaries.md`](../architecture/runtime-boundaries.md) |
+| Dashboard settings → Version | `dashboard/` | `update/` | `/dashboard` → `handlers_selfupdate.go`, which mounts everything under `/dashboard` | `selfupdate`, `version` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
+| Dashboard settings → Features | `dashboard/features/` | `lib/features.ts` | `/dashboard/features` → `handlers_features.go`, `/account/workspace` → `handlers_account.go` | `config`, `auth` | `onboarding.spec.ts` | [Shell](../frontend/shell.md) |
+| Dashboard settings → Configuration | `dashboard/configuration/` | `config/` | `/dashboard` → `handlers_selfconfig.go`, `handlers_uninstall.go` | `selfcfg`, `uninstall`, `stackports` | `dashboard-ui.spec.ts` | [`platform.md`](../backend/platform.md) |
+| Dashboard settings → Server migration | `dashboard/migration/` | `migration/`, `hooks/use-server-discovery.ts` | Reads Docker, database inventory, proxy sites and ports through their existing routes | See Docker, Databases and Proxy & TLS | `server-migration.spec.ts` | [Workspace](../frontend/features/workspace.md#dashboardmigration) |
+| Dashboard settings → Connect | `dashboard/link/` | `account-link/` | `/dashboard/link` → `handlers_accountlink.go` | `accountlink` | `account-link.spec.ts`, `app-domain-link.spec.ts` | [`account-link.md`](../backend/account-link.md) |
+| Dashboard settings → Connect → just-dashboard.com address | `dashboard/link/` | `account-link/` | `/dashboard/link/domain` → `handlers_appdomain.go`; `/deploy/app-domain` | `appdomain`, `accountlink/domain.go`, `proxysvc/app_domain*.go` | `app-domain-link.spec.ts`, `app-domain-deploy.spec.ts` | [`app-domains.md`](../backend/app-domains.md) |
+| Dashboard settings → Hub | `dashboard/hub/` | `hub-link/` | `/dashboard/hub` → `handlers_hublink.go`, `handlers_hubsignin.go`, `handlers_hub_scripts.go`, `hub_scripts.go`, `hub_kinds.go`, `hub_ssh.go`, `hub_patch.go`, `hub_backup_verify.go`, the kinds' hosts `hub_<feature>*.go` (`hub_apps*.go`, `hub_site_check.go`) | `hublink` (public site checks in `kind_site_check.go` and `site_check.go`), `hostpower`, `backups` (`kept.go`) | `hub-link.spec.ts`, `hub-signin.spec.ts` | [`hub-link.md`](../backend/hub-link.md) |
 | **Account** (footer menu) | | | | | | |
-| Profile, Security, Sessions, Workspace, Users | `account/` | `account/` | `/account`, `/auth`, `/dashboard-users` → mounted in `routes.go`; `handlers_auth.go`, `handlers_account.go`, `handlers_passkeys.go` | `auth` | `account-ui.spec.ts`, `account-passkeys.spec.ts` | [`runtime-boundaries.md`](../architecture/runtime-boundaries.md) |
+| Profile, Account security, Sessions, Workspace, Dashboard users | `account/` | `account/` | `/account`, `/auth`, `/dashboard-users` → mounted in `routes.go`; `handlers_auth.go`, `handlers_account.go`, `handlers_passkeys.go` | `auth` | `account-ui.spec.ts`, `account-passkeys.spec.ts` | [`runtime-boundaries.md`](../architecture/runtime-boundaries.md) |
 | API keys | `account/keys/` | `account/` | `/tokens` → mounted in `routes.go`; `handlers_auth.go`, `handlers_tokens.go`, `handlers_mcp_keys.go`, `deploy_keys.go` | `auth` | `api-keys.spec.ts` | [`invariants.md`](../security/invariants.md) |
 | **Outside the shell** | | | | | | |
 | Sign-in | `frontend/src/app/login/` | the page file itself, with `onboarding/` for the picture beside the form | `/auth` → `handlers_auth.go`, `handlers_passkeys.go` | `auth` | `sign-in.spec.ts`, `auth-recovery.spec.ts` | [`../frontend/shell.md`](../frontend/shell.md) |
@@ -289,7 +287,7 @@ Each is a checklist. The linked document owns the rule; this only says which fil
 1. Read it in `Load` (`backend/internal/config/config.go`) with a default and bounds; the
    restrictive value is the default.
 2. Pass it to the backend service in `docker-compose.yml` and describe it in `.env.example`.
-3. If Settings → Configuration should edit it, add it to `backend/internal/selfcfg/settings.go`.
+3. If Dashboard settings → Configuration should edit it, add it to `backend/internal/selfcfg/settings.go`.
 4. Document it in `docs/guides/configuration.md`.
 
 **Add a store column.** [`../security/invariants.md`](../security/invariants.md)
@@ -359,7 +357,7 @@ Read [`../security/invariants.md`](../security/invariants.md) before changing an
 | Go test support | `testdata/` in a package; `backend/internal/store/storetest/`, `backend/internal/auth/passkeytest/`, `backend/internal/proxysvc/acmetest/` | [`overview.md`](../overview.md) |
 | Browser fixtures | `frontend/tests/browser/*-fixture.ts`, `frontend/tests/browser/fixtures/` | [`overview.md`](../overview.md) |
 | Design-system lint | `frontend/eslint-rules/design-system.mjs`, turned on in `frontend/eslint.config.mjs`; `design-system.spec.ts` checks the rendered pages | [`standard.md`](../frontend/standard.md), [`design-system.md`](../frontend/design-system.md) |
-| Shell and navigation | `components/shell/app-sidebar.tsx`, `components/shell/nav.ts`, `components/shell/command-palette.tsx`, `app/layout.tsx` | [`../frontend/shell.md`](../frontend/shell.md) |
+| Shell and navigation | `components/shell/app-sidebar.tsx`, `components/shell/nav.ts`, `components/shell/command-palette.tsx`, `components/command-search/palette.tsx`, `app/layout.tsx` | [`../frontend/shell.md`](../frontend/shell.md) |
 | Polling and sockets | `hooks/use-poll.ts`, `hooks/use-socket.ts`, `lib/api.ts` | [`../frontend/patterns/data-flow.md`](../frontend/patterns/data-flow.md) |
 
 ## Keeping this page true

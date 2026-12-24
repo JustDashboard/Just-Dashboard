@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import {
@@ -32,7 +33,7 @@ async function openDevice(page: Page, name: string, tab?: string) {
   await page.goto(`/network/interfaces?device=${encodeURIComponent(name)}`)
   await expect(page).toHaveURL(new RegExp(`/network/interfaces/${name}$`))
   await loaded(page)
-  if (tab) await page.getByRole("tab", { name: tab }).click()
+  if (tab) await choosePageView(page, tab)
   return page.locator("[data-slot=page]")
 }
 
@@ -360,9 +361,9 @@ test("a device's page reads its driver, offloads, error counters and address ori
   const errors = device.locator("[data-slot=panel]").filter({ hasText: "Link errors" })
   await expect(errors.getByText("CRC errors (received)")).toBeVisible()
   await expect(errors.getByText("41")).toBeVisible()
-  await page.getByRole("tab", { name: "Addresses" }).click()
+  await choosePageView(page, "Addresses")
   await expect(device.getByText(/from DHCP, valid 23 h 3 min/)).toBeVisible()
-  await page.getByRole("tab", { name: "Settings" }).click()
+  await choosePageView(page, "Settings")
   const driver = device.locator("[data-slot=setting]").filter({ hasText: "Driver" })
   await expect(driver.getByText("virtio_net 1.0.0")).toBeVisible()
   await expect(driver.getByText("0000:00:03.0")).toBeVisible()
@@ -402,7 +403,7 @@ test("namespaces keep a failed item visible and open as their own page", async (
   await expect(about).toContainText("a named namespace")
   await expect(about).toContainText("made here")
   await expect(page.getByText("192.168.50.20/24").first()).toBeVisible()
-  await page.getByRole("tab", { name: /^Routes/ }).click()
+  await choosePageView(page, /^Routes/)
   await expect(page).toHaveURL(/\/namespaces\/named\/lab\?tab=routes$/)
   await expect(page.getByRole("table", { name: "Namespace routes" })).toContainText("default")
   await page.getByLabel("Route to").fill("1.1.1.1")
@@ -441,6 +442,7 @@ test.describe("a namespace's page", () => {
     await page.goto("/network/interfaces/namespaces/container/postgres")
     await expect(page.getByRole("region", { name: "About postgres" })).toBeVisible()
     await expect(page.getByRole("navigation", { name: "Namespaces" })).toBeHidden()
+    await expect(page.locator("[data-slot=page-view-picker]")).toContainText("Overview")
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
       .toBe(true)
@@ -568,7 +570,7 @@ test("a managed bridge reads as a switch and a port's VLAN policy is applied and
   await expect(bridge.getByRole("table", { name: "Forwarding database" })).toContainText(
     "02:42:0a:00:04:02",
   )
-  await page.getByRole("tab", { name: "Settings" }).click()
+  await choosePageView(page, "Settings")
   await expect(bridge.getByText("jd-lab's own VLANs")).toBeVisible()
 
   const port = await openDevice(page, "vlan30", "Settings")
@@ -683,7 +685,7 @@ test("a VXLAN's readiness names its checks and limits and edits its flood ends",
   await expect(away).toContainText("198.51.100.7")
   await expect(away).toContainText("UDP 4789")
   await expect(away).toContainText("198.51.100.8")
-  await page.getByRole("tab", { name: "Settings" }).click()
+  await choosePageView(page, "Settings")
   const ends = device.getByLabel("Further ends", { exact: true })
   await expect(ends).toHaveValue("198.51.100.8")
   await ends.fill("198.51.100.8, 198.51.100.9")
@@ -847,7 +849,7 @@ for (const tunnel of [
     await expect(panel.getByText(tunnel.expect)).toBeVisible()
     await expect(panel.getByText(tunnel.limit)).toBeVisible()
     // Flood ends are a unicast VXLAN's; no other device's settings offer them.
-    await page.getByRole("tab", { name: "Settings" }).click()
+    await choosePageView(page, "Settings")
     await expect(shown.getByRole("heading", { name: "Device", exact: true })).toBeVisible()
     await expect(shown.getByLabel("Further ends", { exact: true })).toHaveCount(0)
   })

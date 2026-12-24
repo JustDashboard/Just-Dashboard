@@ -9,8 +9,8 @@ import { jobs, mockWorkbench, pickName, run } from "./workbench-fixture"
  * wiring picture that stood between the line and the jobs was taken out on
  * 11 Dec 2026, and making or editing a job is a page of its own
  * (`/backups/new`, `/backups/[job]/edit`; their own tests are in
- * backups-new.spec.ts). A job's own page opens on its identity line and what
- * it takes, one line each, with its runs as a rail beside the one it shows.
+ * backups-new.spec.ts). A job opens on its identity, recent runs
+ * and the selected run’s output, with sources and storage below.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -79,6 +79,8 @@ test("the identity line says how the jobs stand and carries the page's commands"
   await page.getByRole("menuitem", { name: "Import from a destination…" }).click()
   await expect(page).toHaveURL(/\/backups\/import$/)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Where are the backups?")
+  await expect(page.locator("[data-slot=flow-header]")).toHaveCSS("width", "896px")
+  await expect(page.locator("[data-slot=flow-panel]")).toHaveCSS("width", "896px")
   await page.goBack()
   await expect(page).toHaveURL(/\/backups$/)
   await command.click()
@@ -186,6 +188,11 @@ test("the page draws no wiring picture, and the coverage narrows to a kind by it
 })
 
 test("each job is its products, its outcome, its destination and its runs", async ({ page }) => {
+  const history: string[] = []
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname
+    if (/^\/api\/v1\/backups\/(runs\/recent|\d+\/runs)$/.test(path)) history.push(path)
+  })
   await page.goto("/backups")
   const cards = jobCards(page)
   // Worst first: the failing job leads.
@@ -195,6 +202,7 @@ test("each job is its products, its outcome, its destination and its runs", asyn
   await expect(cards.first().locator('img[src="/logos/postgresql.svg"]')).toBeAttached()
   await expect(cards.first().getByRole("img", { name: "Last 14 runs: 2 failed" })).toBeVisible()
 
+  expect(history).toEqual(["/api/v1/backups/runs/recent"])
   const nginx = cards.filter({ hasText: "Nginx configuration" })
   await expect(nginx.locator('img[src="/logos/nginx.svg"]')).toBeVisible()
   await expect(nginx).toContainText("backed up")
@@ -225,14 +233,22 @@ test("a job taking a backup is lit on its card and said on the identity line", a
 test("the cover is read in words in the Coverage head, which holds still while it is read", async ({
   page,
 }) => {
-  // At each width this deliberately waits for Hold's four-second escape
-  // hatch. Start that wait after hydration has mounted the panel.
-  test.slow()
+  // The default two dumps are both Postgres. Include Redis so the mark
+  // changes from one fallback tile to two distinct products.
+  await page.route("**/api/v1/backups/", (route) =>
+    route.fulfill({
+      json: jobs.map((job) => (job.id === 2 ? { ...job, databaseDumps: [1, 2, 3] } : job)),
+    }),
+  )
+  // The jobs and coverage head can be read before either enrichment lands.
   let gate: Promise<void> = Promise.resolve()
-  await page.route("**/api/v1/backups/resources", async (route) => {
-    await gate
-    return route.fallback()
-  })
+  await page.route(
+    /\/api\/v1\/(backups\/resources|docker\/containers\/)(?:\?.*)?$/,
+    async (route) => {
+      await gate
+      return route.fallback()
+    },
+  )
   for (const width of [1440, 390]) {
     let release!: () => void
     gate = new Promise<void>((resolve) => {
@@ -242,10 +258,15 @@ test("the cover is read in words in the Coverage head, which holds still while i
     await page.goto("/backups")
     const head = page.locator("#coverage [data-slot=panel-header]")
     await expect(head).toBeAttached()
-    await expect(head).toBeVisible({ timeout: 10000 })
+    await expect(jobCards(page).first()).toBeVisible({ timeout: 3000 })
+    await expect(jobCards(page).first()).toContainText("Databases nightly")
+    await expect(head).toBeVisible()
     await risen(page)
     await page.evaluate(() => document.fonts.ready)
     const before = await head.boundingBox()
+    const card = jobCards(page).first()
+    const title = card.getByRole("link", { name: "Databases nightly", exact: true })
+    const titleBefore = (await title.boundingBox())!
     release()
     const count = head.locator("[data-slot=panel-count]")
     // No bar that grows (BarReading is retiring): the reading is the head's
@@ -255,6 +276,12 @@ test("the cover is read in words in the Coverage head, which holds still while i
     await expect(page.locator("#coverage [class*=meter-track]")).toHaveCount(0)
     await risen(page)
     expect(await head.boundingBox(), `the head at ${width}`).toEqual(before)
+    await expect(card.locator('img[src="/logos/postgresql.svg"]')).toBeVisible()
+    const redis = card.locator('img[src="/logos/redis.svg"]')
+    await expect(redis).toBeVisible()
+    const second = (await redis.boundingBox())!
+    expect(second.x + second.width).toBeLessThan(titleBefore.x)
+    expect((await title.boundingBox())!.x, `the job name at ${width}`).toBe(titleBefore.x)
   }
 })
 
@@ -927,13 +954,13 @@ test("failed run history shows its read error and retries without claiming there
   await expect(page.getByText("No runs yet. Run now takes the first one.")).toHaveCount(0)
   failed = false
   await page.getByRole("button", { name: "Retry run history" }).click()
-  await expect(page.getByRole("button", { name: /^Run 400,/ })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Run 400" })).toBeVisible()
   await expect(page.getByRole("alert").filter({ hasText: "Run history unavailable" })).toHaveCount(
     0,
   )
   failed = true
   await expect(page.getByText("Run history could not refresh")).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByRole("button", { name: /^Run 400,/ })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Run 400" })).toBeVisible()
   await expect(
     page.getByText("Showing the last successful reading.", { exact: false }),
   ).toBeVisible()
@@ -971,7 +998,8 @@ test("a job's page opens on its identity, what it takes and the run it last took
   await expect(holding).toHaveCount(1)
   await expect(holding).toContainText("Holding")
   await expect(holding).toContainText("1.7 GB in 12 archives")
-  await expect(holding).toContainText("Keeps last 14 archives and 30 days · last archive")
+  await expect(holding).toContainText("Keeps last 14 archives and 30 days")
+  await expect(page.getByText("Last archive", { exact: true })).toBeVisible()
   await expect(
     holding.getByRole("img", { name: "Archive size, oldest run to newest" }),
   ).toBeVisible()
@@ -983,15 +1011,19 @@ test("a job's page opens on its identity, what it takes and the run it last took
   const jobUrl = page.url()
   await page.keyboard.press("Alt+ArrowDown")
   await expect(page).toHaveURL(jobUrl)
-  // A run is one line of the rail, its archive's size a figure and no bar.
-  const rail = page.getByRole("list", { name: "Runs" })
-  await expect(rail.locator("[data-slot=run-size]")).toHaveCount(14)
-  await expect(rail.locator("[data-slot=run-size]").nth(1)).toHaveText(/^\d+(\.\d)? (B|KB|MB|GB)$/)
-  await expect(rail.locator("[role=presentation], [class*=bg-meter-track]")).toHaveCount(0)
-  const heights = await rail
-    .getByRole("button")
-    .evaluateAll((runs) => runs.map((run) => Math.round(run.getBoundingClientRect().height)))
-  expect(new Set(heights).size, `rail rows ${heights}`).toBe(1)
+  // The picker occupies one row regardless of how many runs the job keeps.
+  const history = page.getByRole("list", { name: "Runs" })
+  await expect(history.locator("[data-slot=run-size]")).toHaveCount(5)
+  await expect(history.locator("[data-slot=run-size]").nth(1)).toHaveText(
+    /^\d+(\.\d)? (B|KB|MB|GB)$/,
+  )
+  const boxes = await history.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { top, height } = button.getBoundingClientRect()
+      return [top, height].join(",")
+    }),
+  )
+  expect(new Set(boxes).size, `run positions and heights ${boxes}`).toBe(1)
 
   // With none picked the newest run is shown, its failing line washed.
   const inspector = page.getByRole("region", { name: "Run 100" })
@@ -1046,7 +1078,9 @@ test("a read-only account reads a job and is offered none of its verbs", async (
   }
   // The run it shows can be read and browsed, not restored or downloaded.
   await expect(page.getByRole("button", { name: "Browse files" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Run 100" }).getByRole("button")).toHaveCount(1)
+  const run = page.getByRole("region", { name: "Run 100" })
+  await expect(run.getByRole("button", { name: "Copy backup log" })).toBeVisible()
+  await expect(run.getByRole("button")).toHaveCount(2)
 })
 
 for (const width of [1280, 390]) {
@@ -1063,18 +1097,19 @@ for (const width of [1280, 390]) {
     })
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/backups/1")
-    const holding = page.locator("[data-slot=reading-line]")
-    await expect(holding).toContainText("50.3 KB in 7 archives")
+    const identity = page.getByRole("region", { name: "About Nginx configuration" })
+    const heading = page.getByRole("heading", { name: "Runs" })
+    await expect(identity).toBeVisible()
+    await expect(heading).toBeVisible()
     await risen(page)
-    const before = await holding.boundingBox()
-    const runs = await page.getByRole("heading", { name: "Runs" }).boundingBox()
+    const before = await identity.boundingBox()
+    const runs = await heading.boundingBox()
     release()
     await expect(page.getByRole("button", { name: /^Run 100,/ })).toBeVisible()
-    // The last archive's size and the trend land in the line, which keeps its height.
-    await expect(holding).toContainText("last archive")
+    await expect(page.getByText("Last archive", { exact: true })).toBeVisible()
     await risen(page)
-    expect(await holding.boundingBox()).toEqual(before)
-    expect(await page.getByRole("heading", { name: "Runs" }).boundingBox()).toEqual(runs)
+    expect(await identity.boundingBox()).toEqual(before)
+    expect(await heading.boundingBox()).toEqual(runs)
   })
 }
 
@@ -1095,7 +1130,7 @@ for (const width of [1280, 1720]) {
 test("on a phone the keyboard goes with a run: onto it when it opens, back to it on Back", async ({
   page,
 }) => {
-  // A run is a page of its own on a phone, so opening one hid the rail's
+  // A run is a page of its own on a phone, so opening one hid the list’s
   // button that had the keyboard, and Back hid itself: focus fell to the page.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/backups/2")
@@ -1217,4 +1252,174 @@ test("a keeper too full for partners says so, and a folder too big to count says
   await expect(keptHere.getByText("Partners cannot write here now")).toBeVisible()
   await expect(keptHere).toContainText(note)
   await expect(keptHere).toContainText("at least 4.0 KB in 100,000 files")
+})
+
+for (const width of [390, 1024, 1440]) {
+  test(`run history and long output share the page scroll at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const history = Array.from({ length: 30 }, (_, i) =>
+      run(10000 + i, 2, i * 60_000, "success", 1024),
+    )
+    history[0].status = "failed"
+    history[0].log = [
+      "/" + "a".repeat(500),
+      ...Array(70).fill("archiving"),
+      "FAILED: unfinished",
+    ].join("\n")
+    await page.route("**/api/v1/backups/2/runs", (route) =>
+      route.fulfill({ json: { runs: history, running: false } }),
+    )
+    await page.goto("/backups/2")
+    const first = page.getByRole("button", { name: /^Run 10000,/ })
+    await expect(first).toBeInViewport()
+    const scrollbars = () =>
+      page.locator("[data-workspace-shell-scroll]").evaluate((root) =>
+        [root, ...root.querySelectorAll("*")].flatMap((el) => {
+          const { overflowX, overflowY } = getComputedStyle(el)
+          const sideways =
+            (el === root || /auto|scroll/.test(overflowX)) && el.scrollWidth > el.clientWidth
+          const nested =
+            el !== root && /auto|scroll/.test(overflowY) && el.scrollHeight > el.clientHeight
+          return sideways || nested ? [el.className] : []
+        }),
+      )
+    expect(await scrollbars()).toEqual([])
+    if (width < 1024) {
+      await first.click()
+    } else {
+      const history = page.getByRole("list", { name: "Runs" })
+      await expect(history.getByRole("button")).toHaveCount(width < 1280 ? 3 : 5)
+      const number = history.getByText("Run 10001", { exact: true })
+      expect(await number.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      const retention = page.getByText("Keeps last 14 archives and 30 days", { exact: true })
+      expect(await retention.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    const inspector = page.getByRole("region", { name: "Run 10000" })
+    await expect(inspector.getByText("FAILED: unfinished")).toBeVisible()
+    expect(await scrollbars()).toEqual([])
+    expect(await inspector.locator("ol").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    )
+    await inspector.getByText("FAILED: unfinished").scrollIntoViewIfNeeded()
+    await expect(inspector.getByText("FAILED: unfinished")).toBeInViewport()
+    expect(
+      await page.locator("[data-workspace-shell-scroll]").evaluate((el) => el.scrollTop),
+    ).toBeGreaterThan(0)
+    await expect(page.locator("[data-slot=host-identity]")).not.toBeInViewport()
+    const filter = inspector.getByRole("textbox", { name: "Filter backup log" })
+    const errors = inspector.getByRole("button", { name: "1 error" })
+    await errors.click()
+    await expect(inspector.getByRole("listitem")).toHaveCount(1)
+    await expect(inspector.getByText("FAILED: unfinished")).toBeInViewport()
+    await errors.click()
+    await filter.fill("UNFINISHED")
+    await expect(inspector.getByRole("listitem")).toHaveCount(1)
+    await expect(inspector.locator("[data-slot=code-gutter]")).toHaveText("72")
+    await filter.press("Escape")
+    await expect(inspector.getByRole("listitem")).toHaveCount(72)
+  })
+}
+
+test("an active backup waits for output without showing a missing duration", async ({ page }) => {
+  const active = {
+    ...run(171, 2, 2000, "running", 0),
+    duration: undefined,
+    endedAt: undefined,
+    log: "",
+  }
+  // The shared fixture timestamps are relative to when the worker loaded them.
+  const started = Date.parse(active.startedAt)
+  await page.clock.setFixedTime(new Date(started + 59_000))
+  await page.route("**/api/v1/backups/2/runs", (route) =>
+    route.fulfill({ json: { runs: [active], running: true } }),
+  )
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.goto("/backups/2")
+  const inspector = page.getByRole("region", { name: "Run 171" })
+  await expect(inspector.getByText("Waiting for backup output…")).toBeInViewport()
+  await expect(inspector.getByText("59s", { exact: true })).toBeVisible()
+  await page.clock.setFixedTime(new Date(started + 61_000))
+  await expect(inspector.getByText("1m 1s", { exact: true })).toBeVisible()
+  await expect(inspector.locator("[data-slot=sweep]")).toBeVisible()
+  await expect(page.getByRole("list", { name: "Runs" })).toHaveCount(0)
+  await expect(inspector).not.toContainText("Took")
+  await expect(page.getByRole("heading", { name: "Backup sources" })).toBeInViewport()
+})
+
+test("paging an older backup updates the run link and Back restores that selection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto("/backups/2?run=107")
+  const selected = page.getByRole("button", { name: /^Run 107,/ })
+  await expect(selected).toHaveAttribute("aria-current", "true")
+  await expect(page.getByRole("region", { name: "Run 107" })).toBeInViewport()
+  await page.getByRole("button", { name: "Older runs" }).click()
+  await expect(page).toHaveURL(/run=110/)
+  await expect(page.getByRole("button", { name: "Older runs" })).toBeDisabled()
+  await expect(page.getByRole("list", { name: "Runs" }).getByRole("button")).toHaveCount(4)
+  await page.goBack()
+  await expect(selected).toHaveAttribute("aria-current", "true")
+  await page.getByRole("button", { name: "Newer runs" }).click()
+  await expect(page).toHaveURL(/run=100/)
+  await expect(page.getByRole("region", { name: "Run 100" })).toContainText("FAILED")
+})
+
+for (const width of [390, 1280]) {
+  test(`Escape clears an archive filter without leaving the selected run at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 840 })
+    await page.route("**/api/v1/backups/runs/101/contents**", (route) =>
+      route.fulfill({
+        json: [
+          { name: "config.yml", size: 120, isDir: false },
+          { name: "logo.png", size: 2048, isDir: false },
+        ],
+      }),
+    )
+    await page.goto("/backups/2?run=101")
+    const inspector = page.getByRole("region", { name: "Run 101" })
+    await inspector.getByRole("button", { name: "Browse files" }).click()
+    const selected = inspector.getByRole("checkbox", { name: "Select config.yml" })
+    await selected.click()
+    const filter = inspector.getByRole("textbox", { name: "Filter archive entries" })
+    await filter.fill("logo")
+    await expect(selected).toHaveCount(0)
+    await filter.press("Escape")
+    await expect(filter).toHaveValue("")
+    await expect(filter).toBeFocused()
+    await expect(selected).toBeChecked()
+    await expect(page).toHaveURL(/run=101/)
+    await filter.press("Escape")
+    await expect(selected).not.toBeChecked()
+    await expect(filter).toBeFocused()
+    await expect(page).toHaveURL(/run=101/)
+    await filter.press("Escape")
+    await expect(page).not.toHaveURL(/run=/)
+  })
+}
+
+test("a job stays busy after the archive succeeds until the runner releases it", async ({
+  page,
+}) => {
+  let running = true
+  const archive = run(173, 3, 60_000, "success", 1234)
+  await page.route("**/api/v1/backups/3/runs", (route) =>
+    route.fulfill({ json: { runs: [archive], running } }),
+  )
+  await page.setViewportSize({ width: 1280, height: 840 })
+  // A manual run can still be busy on a paused schedule.
+  await page.goto("/backups/3")
+  const identity = page.getByRole("region", { name: "About n8n data" })
+  const start = identity.getByRole("button", { name: "Run now" })
+  const inspector = page.getByRole("region", { name: "Run 173" })
+  await expect(inspector.getByRole("button", { name: "Browse files" })).toBeVisible()
+  await expect(start).toBeDisabled()
+  await expect(identity).toContainText("running now")
+  running = false
+  await page.keyboard.press("F5")
+  await expect(start).toBeEnabled()
+  await expect(identity).not.toContainText("running now")
+  await expect(inspector).toContainText("success")
 })

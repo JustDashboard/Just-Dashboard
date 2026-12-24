@@ -3,6 +3,8 @@ import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixtu
 import { overrides, pressure, protection } from "./network-gateway-fixture"
 import { risen } from "./risen"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
  * The Protection page as the overhaul left it: it opens on its identity line
  * and the connection table's reading rather than on four tiles (a wiring
@@ -219,7 +221,7 @@ for (const width of [1280, 390]) {
       await page.waitForSelector("[data-slot=protection-table][data-loading]")
       const parts = {
         line: identity(page),
-        tabs: page.getByRole("tablist", { name: "Views of protection" }),
+        tabs: page.locator("[data-slot=page-view-controls]"),
         table: table(page),
         lists: section(page, "blocklists").getByRole("heading"),
         firstRow: section(page, "blocklists").locator("li").first(),

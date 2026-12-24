@@ -10,6 +10,7 @@ import {
   user,
 } from "./proxy-fixtures"
 import { fleet, requestResult } from "./fixtures/proxy/tls-views"
+import { openPageViews } from "./page-views"
 import { risen } from "./risen"
 
 /**
@@ -1701,6 +1702,59 @@ async function mockFleet(page: Page, body: object = fleet) {
   await mockProxy(page, { included: true })
   await page.route("**/api/v1/certificates/scans/latest", (route) => json(route, body))
 }
+
+for (const width of [390, 1440]) {
+  test(`the three TLS tools open with their view controls in the same place at ${width}`, async ({
+    page,
+  }) => {
+    await mockFleet(page)
+    await page.setViewportSize({ width, height: 900 })
+    const controls = page.locator("[data-slot=page-view-controls]")
+    let origin
+    for (const query of ["", "?view=fleet", "?tool=request"]) {
+      await page.goto("/proxy/tls" + query)
+      await expect(controls).toBeVisible()
+      await risen(page)
+      const { x, y } = (await controls.boundingBox())!
+      origin ??= { x, y }
+      expect({ x, y }).toEqual(origin)
+    }
+  })
+}
+
+test("TLS tools keep their links and history across the side list and picker", async ({ page }) => {
+  await mockFleet(page)
+  await page.route(/\/api\/v1\/certificates\/scan\?/, (route) => json(route, scan))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/proxy/tls?domain=app.example.com")
+  const tools = page.getByRole("navigation", { name: "TLS tools" })
+  const report = tools.getByRole("link", { name: "Live report" })
+  const request = tools.getByRole("link", { name: "Request tester" })
+  const everySite = tools.getByRole("link", { name: "Every site" })
+  await expect(report).toHaveAttribute("aria-current", "page")
+  await expect(tools.getByRole("link")).toHaveCount(3)
+  await expect(request).toHaveAttribute("href", "/proxy/tls?domain=app.example.com&tool=request")
+  await request.click()
+  await expect(request).toHaveAttribute("aria-current", "page")
+  await expect(page.getByText("Nothing sent yet.")).toBeVisible()
+  await expect(report).toHaveAttribute("href", "/proxy/tls?domain=app.example.com")
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const picker = page.locator("[data-slot=page-view-picker]")
+  await expect(picker).toContainText("Request tester")
+  await expect(tools).toHaveCount(0)
+  await openPageViews(page)
+  await expect(everySite).toHaveAttribute("href", "/proxy/tls?view=fleet")
+  await everySite.click()
+  await expect(picker).toContainText("Every site")
+  await expect(page.getByRole("list", { name: "Every site" })).toBeVisible()
+  await page.goBack()
+  await expect(picker).toContainText("Request tester")
+  await openPageViews(page)
+  await report.click()
+  await expect(picker).toContainText("Live report")
+  await expect(page.getByLabel("Domain to scan")).toHaveValue("app.example.com")
+})
 
 test("every site opens on its figures in words and lists one-line cards", async ({ page }) => {
   await mockFleet(page)

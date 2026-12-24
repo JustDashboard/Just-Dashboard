@@ -213,7 +213,16 @@ test("the server's shared variables name who reads each one and what is not live
   // A new one: the sheet says how it will be read before it is saved.
   await page.getByRole("button", { name: "Add variable" }).click()
   const editor = page.getByRole("dialog", { name: "Add server variable" })
+  // Names are uppercased before the upsert. Even a differently cased name
+  // needs to say that saving it would replace the current value and type.
+  await editor.getByLabel("Variable name").fill("sentry_dsn")
+  await expect(editor.getByText(/Saving replaces its value and type/)).toBeVisible()
+  await expect(editor.getByRole("button", { name: "Replace variable" })).toBeDisabled()
+  await editor.getByLabel("Value", { exact: true }).fill("sample")
+  await expect(editor.getByRole("button", { name: "Replace variable" })).toBeEnabled()
   await editor.getByLabel("Variable name").fill("mailgun_api_key")
+  await expect(editor.getByRole("button", { name: "Replace variable" })).toHaveCount(0)
+  expect(writes).toHaveLength(0)
   await expect(editor.getByText("${{server.MAILGUN_API_KEY}}")).toBeVisible()
   await editor.getByLabel("Value", { exact: true }).fill("key-123")
   // Chrome offers saved sign-ins on any form with a password field, whatever

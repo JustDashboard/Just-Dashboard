@@ -54,10 +54,10 @@ func (s *Server) mountAssistantRoutes(r chi.Router) {
 			// and could answer with what to do.
 			r.Use(httpx.RequireSession)
 			r.Method(http.MethodPost, "/models", s.handle(s.handleAssistantModels))
-			r.Method(http.MethodPut, "/preferences", s.handle(s.handleAssistantPreferences))
+			r.With(httpx.RefuseHubSession).Method(http.MethodPut, "/preferences", s.handle(s.handleAssistantPreferences))
 			r.With(httpx.RefuseHubSession).Method(http.MethodPut, "/providers/{preset}", s.handle(s.handleAssistantProviderSave))
-			r.Method(http.MethodDelete, "/providers/{preset}", s.handle(s.handleAssistantProviderRemove))
-			r.Method(http.MethodPost, "/providers/{preset}/activate", s.handle(s.handleAssistantProviderActivate))
+			r.With(httpx.RefuseHubSession).Method(http.MethodDelete, "/providers/{preset}", s.handle(s.handleAssistantProviderRemove))
+			r.With(httpx.RefuseHubSession).Method(http.MethodPost, "/providers/{preset}/activate", s.handle(s.handleAssistantProviderActivate))
 		})
 	})
 }

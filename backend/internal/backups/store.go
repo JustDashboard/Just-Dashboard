@@ -672,6 +672,43 @@ func scanRun(row interface{ Scan(...any) error }, extra ...any) (*Run, error) {
 	return &r, nil
 }
 
+// RunMark is the part of a run drawn by a job's history strip. Logs, paths,
+// manifests and restore evidence are only needed when opening a run.
+type RunMark struct {
+	ID        int64     `json:"id"`
+	StartedAt time.Time `json:"startedAt,omitzero"`
+	Status    RunStatus `json:"status"`
+	SizeBytes int64     `json:"sizeBytes"`
+}
+
+// RecentRuns reads the strips in one statement. Drive the lookup from the
+// jobs so each indexed scan can stop after fourteen entries even on a host
+// retaining years of hourly backups. Runs orders ties by the larger id too.
+func (s *Store) RecentRuns(ctx context.Context) (map[int64][]RunMark, error) {
+	rows, err := s.st.Reader().QueryContext(ctx, `SELECT j.id, r.id, r.started_at, r.status, r.size_bytes
+        FROM backup_jobs AS j CROSS JOIN backup_runs AS r
+        WHERE r.id IN (
+            SELECT id FROM backup_runs WHERE job_id = j.id
+            ORDER BY started_at DESC, id DESC LIMIT 14
+        )
+        ORDER BY j.id, r.started_at DESC, r.id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[int64][]RunMark)
+	for rows.Next() {
+		var job, started int64
+		var mark RunMark
+		if err := rows.Scan(&job, &mark.ID, &started, &mark.Status, &mark.SizeBytes); err != nil {
+			return nil, err
+		}
+		mark.StartedAt = time.Unix(started, 0).UTC()
+		out[job] = append(out[job], mark)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) Runs(ctx context.Context, jobID int64, limit int) ([]*Run, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 50

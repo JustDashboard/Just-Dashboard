@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -96,7 +97,7 @@ const BACK = { href: "/proxy/sites", label: "Sites" }
  * It opens on the identity line the section's other destinations open on:
  * the engine's mark, the site's name and whether it is serving, what it is,
  * and at the far end whether it is well, the one command that edits it and
- * the rest behind `⋯`. Under it its views, as the view strip with the
+ * the rest behind `⋯`. Under it its views, as the view list with the
  * view in the address (`?tab=`):
  *
  *   **Overview** — how a request reaches it, read as the visitors, the
@@ -320,7 +321,9 @@ function SiteMain({
         command
         menu={false}
       />,
-      <LoadingRows />,
+      <PageViewsWaiting>
+        <LoadingRows />
+      </PageViewsWaiting>,
     )
   }
   if (!vhost || !plan) {
@@ -450,15 +453,14 @@ function SiteMain({
       {/* Chosen by a press, not by focus: Settings ask before they are
           left, and the focus that question hands back to the tab it came
           from would choose that tab again and ask again. */}
-      <Tabs value={tab} onValueChange={setTab} activationMode="manual" className="gap-0">
+      <Tabs pageViews value={tab} onValueChange={setTab} activationMode="manual">
         <ViewTabList
           label={`Views of ${title}`}
           value={tab}
           views={tabs.map((key) => ({ key, label: SITE_TAB_LABEL[key] }))}
-          sticky
         />
 
-        <TabsContent value="overview" className="pt-6">
+        <TabsContent value="overview">
           {tab === "overview" && (
             <div className="flex min-w-0 flex-col gap-8 pb-2">
               {/* A leftover's line comes before the route: removing the
@@ -489,7 +491,7 @@ function SiteMain({
           )}
         </TabsContent>
 
-        <TabsContent value="logs" className="pt-6">
+        <TabsContent value="logs">
           {tab === "logs" &&
             (nginx && !spec && read.error ? (
               // Where an nginx site logs is its file's to say. Unread, the
@@ -540,7 +542,7 @@ function SiteMain({
         </TabsContent>
 
         {editable && (
-          <TabsContent value="settings" className="pt-6">
+          <TabsContent value="settings">
             {tab === "settings" &&
               (owner && !overridden && !anyway ? (
                 <EmptyState

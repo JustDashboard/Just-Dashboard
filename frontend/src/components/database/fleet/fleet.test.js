@@ -10,6 +10,7 @@ import {
   matchesQuery,
   nounFor,
   objectNouns,
+  orderFleet,
   powerOffers,
   reachWord,
   sessionNouns,
@@ -239,8 +240,13 @@ describe("the shelves", () => {
     expect(groups.map((g) => [g.label, g.entries.map((e) => e.name)])).toEqual([
       ["Containers", ["b", "d"]],
       ["Files", ["c"]],
-      ["Elsewhere", ["a"]],
+      ["Remote", ["a"]],
     ])
+  })
+
+  test("none returns a single unlabelled group", () => {
+    expect(groupFleet(list, "none", label)).toEqual([{ key: "all", label: "", entries: list }])
+    expect(groupFleet([], "none", label)).toEqual([])
   })
 
   test("by engine, in name order", () => {
@@ -258,6 +264,46 @@ describe("the shelves", () => {
       ["staging", 1],
       ["No environment", 1],
     ])
+  })
+})
+
+describe("ordering the fleet", () => {
+  const list = [
+    entry({
+      id: 1,
+      name: "small",
+      bytes: 1_000,
+      sessions: 8,
+      lastBackup: new Date(NOW - 3_600_000).toISOString(),
+    }),
+    entry({
+      id: 2,
+      name: "big",
+      bytes: 9_000_000,
+      sessions: 1,
+      lastBackup: undefined,
+    }),
+    entry({
+      id: 3,
+      name: "file",
+      source: "file",
+      bytes: 500_000,
+      sessions: 0,
+      lastBackup: new Date(NOW - 86_400_000).toISOString(),
+    }),
+  ]
+  const opts = {
+    concernsOf: (one) => fleetConcerns(one, { now: NOW }),
+    storedOf: (one) => (one.sizesKnown ? one.bytes : undefined),
+    backups: new Map(),
+    dumps: () => true,
+  }
+
+  test("sorts by name, largest size, most active sessions, or oldest backup", () => {
+    expect(orderFleet(list, "name", opts).map((e) => e.name)).toEqual(["big", "file", "small"])
+    expect(orderFleet(list, "size", opts).map((e) => e.name)).toEqual(["big", "file", "small"])
+    expect(orderFleet(list, "sessions", opts).map((e) => e.name)).toEqual(["small", "big", "file"])
+    expect(orderFleet(list, "backup", opts).map((e) => e.name)).toEqual(["big", "file", "small"])
   })
 })
 
@@ -386,10 +432,20 @@ describe("what the databases feed", () => {
     ],
   }
 
-  test("what each database feeds, with the products for its marks", () => {
+  test("what each database feeds, with the products and names for its marks", () => {
     const feeds = feedsByConnection(topology)
-    expect(feeds.get(1)).toEqual({ products: ["nodejs"], count: 2, sessions: 2 })
-    expect(feeds.get(2)).toEqual({ products: ["nodejs"], count: 2, sessions: 3 })
+    expect(feeds.get(1)).toEqual({
+      products: ["nodejs"],
+      names: ["storefront", "This server"],
+      count: 2,
+      sessions: 2,
+    })
+    expect(feeds.get(2)).toEqual({
+      products: ["nodejs"],
+      names: ["storefront", "worker"],
+      count: 2,
+      sessions: 3,
+    })
     expect(feedsByConnection(undefined).size).toBe(0)
   })
 

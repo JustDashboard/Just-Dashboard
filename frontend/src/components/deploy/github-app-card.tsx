@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { CheckCircle, Copy, External, GitHubMark, Plus, Trash, Warning } from "@/components/icons"
 import { del, errorMessage, post } from "@/lib/api"
@@ -16,9 +16,11 @@ import type {
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Field, FormFact } from "@/components/form"
+import { CopyValue } from "@/components/copy"
 import { ProductLogo } from "@/components/product-logo"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ErrorState, Notice } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ForgeFace } from "@/components/git/marks"
@@ -86,13 +88,56 @@ function takeCallback(): { code: string; state: string } | undefined {
   return { code, state }
 }
 
-function hostOf(url: string | undefined) {
-  if (!url) return undefined
-  try {
-    return new URL(url).host
-  } catch {
-    return undefined
-  }
+/** The redirect's answer belongs above the list, even when setup is below it. */
+export function GitHubAppCallback({
+  refresh,
+  onChange,
+}: {
+  refresh: () => void
+  onChange: () => void
+}) {
+  const [outcome, setOutcome] = useState<CallbackOutcome>()
+
+  // The first pass takes both parameters off the address. StrictMode's
+  // second mount has nothing to exchange.
+  useEffect(() => {
+    const pending = takeCallback()
+    if (!pending) return
+    post<{ slug: string }>("/deploy/github-app/callback", pending)
+      .then((app) => {
+        setOutcome({ tone: "success", text: `${app.slug} is connected.` })
+        refresh()
+        onChange()
+      })
+      .catch((error) => {
+        setOutcome({
+          tone: "warning",
+          text: `GitHub created the App, but the dashboard could not connect it. ${errorMessage(error)}`,
+        })
+      })
+  }, [refresh, onChange])
+
+  if (!outcome) return null
+  const success = outcome.tone === "success"
+  return (
+    <Notice
+      live={success ? "status" : "alert"}
+      tone={outcome.tone}
+      icon={success ? CheckCircle : Warning}
+      title={success ? "Connected" : "Not connected"}
+      className="wrap-anywhere"
+    >
+      {outcome.text}{" "}
+      {success && (
+        <a
+          href="#github-app"
+          className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
+        >
+          Install it on the account that owns your repositories.
+        </a>
+      )}
+    </Notice>
+  )
 }
 
 /**
@@ -102,24 +147,6 @@ function hostOf(url: string | undefined) {
  */
 export function projectsUsing(credential: DeploymentCredential) {
   return credential.usedByProjectIds?.length ?? credential.usedBy
-}
-
-/**
- * A host name that wraps after a dot, never inside a label: a tailnet name is
- * wider than the column, and `break-all` cut it wherever the column ended —
- * `tailed39b` on one line and `a.ts.net` on the next.
- */
-function HostName({ host }: { host: string }) {
-  return (
-    <span className="break-words">
-      {host.split(/(?<=\.)/).map((label, index) => (
-        <Fragment key={index}>
-          {index > 0 && <wbr />}
-          {label}
-        </Fragment>
-      ))}
-    </span>
-  )
 }
 
 /** The credential an installation mints its clone tokens through. */
@@ -168,12 +195,11 @@ function AppFacts({
   credentials?: DeploymentCredential[]
 }) {
   const app = data.app
-  const host = hostOf(data.webhookUrl)
   return (
-    <div className="space-y-4">
-      <DetailList labelWidth="fixed" size="body">
+    <div className="space-y-3">
+      <DetailList size="body">
         {app && (
-          <Detail label="App">
+          <Detail label="App" className="wrap-anywhere">
             <a
               href={app.htmlUrl}
               target="_blank"
@@ -185,28 +211,14 @@ function AppFacts({
             </a>
             {/* A creation date is a date, not an age: "53d 23h ago" asked the
                 reader to do the subtraction back to the day it was. */}
-            <span className="text-muted-foreground">
-              {" "}
-              · owned by {app.owner || "you"} · created {calendarDate(app.createdAt)}
+            <span className="block text-hint text-muted-foreground">
+              Owned by {app.owner || "you"} · created {calendarDate(app.createdAt)}
             </span>
           </Detail>
         )}
         {data.webhookUrl && (
-          <Detail
-            label="Delivers to"
-            after={
-              <button
-                type="button"
-                aria-label="Copy webhook address"
-                onClick={() => void copyText(data.webhookUrl ?? "", "Webhook address copied")}
-                className="shrink-0 rounded-sm p-0.5 text-muted-foreground focus-ring transition-colors hover:text-foreground"
-              >
-                <Copy className="size-3" />
-              </button>
-            }
-          >
-            {host ? <HostName host={host} /> : "this server"}
-            <span className="font-mono text-muted-foreground"> /api/v1/hooks/github-app</span>
+          <Detail label="Webhook">
+            <CopyValue value={data.webhookUrl} label="Copy webhook address" wrap="anywhere" />
           </Detail>
         )}
         <Detail label="Carries">
@@ -224,9 +236,9 @@ function AppFacts({
           ))}
         </RowList>
       )}
-      {stage === "install" && (
+      {stage === "install" && !data.error && (
         <p className="text-hint text-muted-foreground">
-          Install it on the account that owns the repositories; GitHub asks which ones it may read.
+          Choose the account and repositories on GitHub.
         </p>
       )}
     </div>
@@ -255,18 +267,18 @@ function InstallationRow({
           href={installation.htmlUrl}
           target="_blank"
           rel="noreferrer"
-          className="rounded-sm focus-ring hover:underline"
+          className="hit-area rounded-sm font-mono focus-ring hover:underline"
         >
           {installation.account}
         </a>
       }
       subtitle={`${installation.accountType.toLowerCase()} · ${
-        installation.repositorySelection === "all" ? "every repository" : "chosen repositories"
+        installation.repositorySelection === "all" ? "all repositories" : "selected repositories"
       }`}
       trailing={
         credential && (
           <span className="numeric text-hint whitespace-nowrap text-muted-foreground">
-            {projects > 0 ? `${plural(projects, "project")} deploy through it` : "nothing deployed"}
+            {plural(projects, "project")}
           </span>
         )
       }
@@ -297,17 +309,13 @@ const PATH_WORD: Record<PathState, string> = {
  */
 function SetupPath({ stage, deploying }: { stage: GitHubAppStage; deploying: boolean }) {
   const steps = [
-    { key: "create", label: "Create the App" },
-    { key: "install", label: "Install it on an account" },
-    { key: "import", label: deploying ? "Repositories deploy through it" : "Import a repository" },
+    { key: "create", label: "Create" },
+    { key: "install", label: "Install" },
+    { key: "import", label: deploying ? "In use" : "Import" },
   ]
   const at = steps.findIndex((step) => step.key === stage)
   return (
-    <ol
-      aria-label="GitHub App setup"
-      className="grid min-w-0 flex-1 gap-x-3 lg:max-w-xl"
-      style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}
-    >
+    <ol aria-label="GitHub App setup" className="grid min-w-0 grid-cols-3 gap-x-3">
       {steps.map((step, index) => {
         const state: PathState =
           index < at || (index === 2 && deploying)
@@ -328,8 +336,6 @@ function SetupPath({ stage, deploying }: { stage: GitHubAppStage; deploying: boo
             ) : (
               <Segment state={state} />
             )}
-            {/* Wrapped rather than truncated: three steps across a phone are
-                a hundred pixels each, and "Install it on an a…" is not one. */}
             <span className="flex min-w-0 items-start gap-1.5">
               {state === "current" ? (
                 <span
@@ -379,31 +385,7 @@ export function GitHubAppPanel({
 }) {
   const [organization, setOrganization] = useState("")
   const [starting, setStarting] = useState(false)
-  const [outcome, setOutcome] = useState<CallbackOutcome>()
   const { confirm, dialog } = useConfirm()
-
-  // Runs once per arrival: the first pass takes the code and state off the
-  // address, so a re-run (a poll re-render, StrictMode's second mount) finds
-  // nothing and does nothing.
-  useEffect(() => {
-    const pending = takeCallback()
-    if (!pending) return
-    post<{ slug: string }>("/deploy/github-app/callback", pending)
-      .then((app) => {
-        setOutcome({
-          tone: "success",
-          text: `${app.slug} is connected. Install it on the accounts whose repositories deploy here.`,
-        })
-        status.refresh()
-        onChange?.()
-      })
-      .catch((error) => {
-        setOutcome({
-          tone: "warning",
-          text: `GitHub created the App, but the dashboard could not finish connecting it: ${errorMessage(error)}`,
-        })
-      })
-  }, [status, onChange])
 
   const create = async () => {
     setStarting(true)
@@ -427,7 +409,7 @@ export function GitHubAppPanel({
         name: status.data.app.name,
         facts: (
           <FormFact label="Installed on">
-            {plural(status.data.installations.length, "account")}
+            {status.data.error ? "Unknown" : plural(status.data.installations.length, "account")}
           </FormFact>
         ),
       },
@@ -496,7 +478,7 @@ export function GitHubAppPanel({
   }
 
   return (
-    <Panel plain>
+    <Panel plain id="github-app" className="@container scroll-mt-6">
       <PanelHeader
         title="GitHub App"
         actions={
@@ -505,11 +487,13 @@ export function GitHubAppPanel({
               <Status
                 tone={stage === "create" ? "stopped" : stage === "install" ? "warning" : "running"}
                 label={
-                  stage === "create"
-                    ? "Not connected"
-                    : stage === "install"
-                      ? "Connected, not installed"
-                      : `Installed on ${plural(installations.length, "account")}`
+                  data?.error
+                    ? "Installations unknown"
+                    : stage === "create"
+                      ? "Not connected"
+                      : stage === "install"
+                        ? "Connected, not installed"
+                        : `Installed on ${plural(installations.length, "account")}`
                 }
               />
             )}
@@ -520,104 +504,113 @@ export function GitHubAppPanel({
         }
       />
       <PanelBody className="space-y-4">
-        {outcome && (
-          <Notice
-            tone={outcome.tone}
-            icon={outcome.tone === "success" ? CheckCircle : Warning}
-            title={outcome.tone === "success" ? "Connected" : "Not connected"}
-          >
-            {outcome.text}
-          </Notice>
+        {data ? (
+          <Stale
+            form="strip"
+            subject="the GitHub App"
+            error={status.error}
+            onRetry={status.refresh}
+          />
+        ) : status.error ? (
+          <ErrorState what="the GitHub App" error={status.error} onRetry={status.refresh} />
+        ) : (
+          <LoadingRows label="Loading the GitHub App" rows={2} />
         )}
-        {status.error && <ErrorState error={status.error} onRetry={status.refresh} />}
-        {status.loading && !data && <LoadingRows rows={2} />}
         {data?.error && (
-          <Notice tone="warning" icon={Warning} title="GitHub is not answering for this App">
-            {data.error}
+          <Notice tone="warning" icon={Warning} title="Could not read GitHub installations">
+            <p className="wrap-anywhere">{data.error}</p>
+            <Button size="xs" variant="outline" className="mt-2" onClick={status.refresh}>
+              Try again
+            </Button>
           </Notice>
         )}
 
         {stage && data && (
-          <div className="animate-rise space-y-6">
+          <div className="animate-rise space-y-4">
             <AppFacts stage={stage} data={data} credentials={credentials} />
 
-            <div>
-              <div className="flex w-full flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
-                <SetupPath stage={stage} deploying={deploying} />
+            <div className="grid min-w-0 items-center gap-4 @3xl:grid-cols-2 @3xl:gap-8">
+              {/* A failed GitHub read also returns an empty installations list.
+                  It cannot tell us which setup step is next. */}
+              {!data.error && <SetupPath stage={stage} deploying={deploying} />}
 
-                {stage === "create" &&
-                  (admin ? (
-                    <Field
-                      label="Organisation"
-                      htmlFor="github-app-organization"
-                      hint="Leave empty to create it on your account."
-                      className="lg:shrink-0"
-                    >
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        {/* The slug is an account's path on GitHub, so the field
+              {stage === "create" &&
+                (admin ? (
+                  <Field
+                    label="Organisation"
+                    htmlFor="github-app-organization"
+                    hint="Leave blank to use your personal account."
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      {/* The slug is an account's path on GitHub, so the field
                             says so: the prefix and the name read as one address. */}
-                        <InputGroup className="sm:w-64">
-                          <InputGroupAddon className="gap-0 border-r-0 pr-0">
-                            {/* At the field's own size, so the two read as one path. */}
-                            <InputGroupText className="text-base sm:text-body">
-                              github.com/
-                            </InputGroupText>
-                          </InputGroupAddon>
-                          <InputGroupInput
-                            id="github-app-organization"
-                            value={organization}
-                            onChange={(event) => setOrganization(event.target.value)}
-                            placeholder="acme"
-                            autoComplete="off"
-                            spellCheck={false}
-                            className="pl-0"
-                          />
-                        </InputGroup>
-                        <Button
-                          pending={starting}
-                          onClick={() => void create()}
-                          className="max-sm:h-11 max-sm:w-full sm:shrink-0"
-                        >
-                          <GitHubMark className="size-4" />
-                          Create GitHub App
-                        </Button>
-                      </div>
-                    </Field>
-                  ) : (
-                    <p className="text-body text-muted-foreground">
-                      An administrator creates the App from this page.
-                    </p>
-                  ))}
-
-                {stage === "install" && data.installUrl && (
-                  <Button asChild className="max-sm:h-11 sm:shrink-0">
-                    <a href={data.installUrl} target="_blank" rel="noreferrer">
-                      Install on GitHub
-                      <External className="size-3.5" aria-hidden />
-                    </a>
-                  </Button>
-                )}
-
-                {/* Installing and importing are an administrator's. */}
-                {stage === "import" && admin && (
-                  <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-                    {data.installUrl && (
-                      <Button asChild size="sm" variant="outline">
-                        <a href={data.installUrl} target="_blank" rel="noreferrer">
-                          <Plus className="size-3.5" />
-                          Another account
-                        </a>
+                      <InputGroup className="flex-1">
+                        <InputGroupAddon className="gap-0 border-r-0 pr-0">
+                          {/* At the field's own size, so the two read as one path. */}
+                          <InputGroupText className="text-base sm:text-body">
+                            github.com/
+                          </InputGroupText>
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          id="github-app-organization"
+                          value={organization}
+                          onChange={(event) => setOrganization(event.target.value)}
+                          placeholder="acme"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="pl-0"
+                        />
+                      </InputGroup>
+                      <Button
+                        pending={starting}
+                        aria-label="Create GitHub App"
+                        variant="outline"
+                        onClick={() => void create()}
+                        className="max-sm:h-11"
+                      >
+                        <GitHubMark className="size-4" />
+                        Create
                       </Button>
-                    )}
-                    {/* The command face while the last step is still next; once
-                        a project deploys through the App nothing here waits on
-                        the reader, and the page's one command is its own. */}
-                    <Button asChild size="sm" variant={deploying ? "outline" : "default"}>
-                      <Link href="/deploy/new">Import a repository</Link>
+                    </div>
+                  </Field>
+                ) : (
+                  <p className="text-body text-muted-foreground">
+                    An administrator can create the App.
+                  </p>
+                ))}
+
+              {stage === "install" && data.installUrl && (
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start @3xl:justify-self-end"
+                >
+                  <a href={data.installUrl} target="_blank" rel="noreferrer">
+                    Install on GitHub
+                    <External className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+              )}
+
+              {/* Installing and importing are an administrator's. */}
+              {stage === "import" && admin && (
+                <div className="flex flex-wrap items-center gap-2 @3xl:justify-end">
+                  {data.installUrl && (
+                    <Button asChild size="sm" variant="outline">
+                      <a href={data.installUrl} target="_blank" rel="noreferrer">
+                        <Plus className="size-3.5" />
+                        Add account
+                      </a>
                     </Button>
-                  </div>
-                )}
-              </div>
+                  )}
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/deploy/new" aria-label="Import a repository">
+                      Import
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}

@@ -1,5 +1,8 @@
 # Docker, files, and logs
 
+Container bind sources, devices and local volume backing paths are checked against the configured
+file roots in the host mount namespace, where Docker resolves them.
+
 ## Docker
 
 `internal/dockerx` uses the official SDK over the socket. It shells out in exactly three places —
@@ -38,9 +41,19 @@ cache already has them (`WithCachedSizes`) and never waits for a walk: every sta
 prune forgets the cache, and the wait would read as a feed gone quiet. No reader of the stream shows
 those sizes (the frontend's stats type has none, and Just Hub does not read the stream); the recorder
 and `GET /docker/containers/stats` keep waiting for them. The final unsubscribe cancels the sampler
-and drops the snapshot. Direct reads and mutation checks remain fresh. Read-only database discovery
-can separately opt into a request-scoped inventory/inspection snapshot; it never survives that
-request.
+and drops the snapshot.
+
+The full container and stack lists and the backup resource report use `WithInventorySnapshot`.
+Overlapping reads of all containers, including a feed cycle, share one running Engine list with at
+most four concurrent inspections. The last reader leaving cancels that work, which also has a
+30-second deadline. The shared read keeps no completed result for a later request. Ownership and
+redaction apply to copies. Direct reads and mutation checks stay independent. Read-only database
+discovery can separately use `WithReadSnapshot` within one request.
+
+`GET /docker/containers/?view=summary` respects the usual `all` filter and returns only id, name,
+image, state, Compose stack and service, and the masked OCI title and source labels when present.
+This listing and the Logs source picker use `ListContainerSummaries`. Only rows that show an image
+ID get an inspection to recover the configured image name when a tag has moved.
 
 `dockerErr` (`api/handlers_docker.go`) turns a daemon error into a sentence, with the daemon's own text kept as
 `raw`. A daemon that is not reached at all is told apart by type before any text is read
@@ -986,7 +999,9 @@ extractor refuses. `Compress` then streams what was resolved and checks no path 
 without reading it, leaves a socket out (tar has no form for one, and `archive/tar` refused the whole
 download over it), and opens each regular member with `O_NOFOLLOW|O_NONBLOCK`, leaving it out unless
 what opened is still the file the walk found; a member's bytes are its size when opened, so a log
-growing meanwhile no longer overruns its tar header.
+growing meanwhile no longer overruns its tar header. A final flush failure from tar, gzip or zip
+fails the write. Extraction uses the same link checks as backup restore and hands newly created
+parent directories to the destination owner. The links themselves stay owned by root.
 
 `internal/files` used to be a listing, a reader and a writer, with a page that answered every click by
 loading the file into Monaco — right for a config file, wrong for a picture, a tarball, a video and a
@@ -1151,7 +1166,7 @@ skip any folder named `.jd-trash`, and so does a backup run of a parent
 mode, links, containment, expiry and the refusals; `handlers_files_trash_test.go` the routes.
 
 **Find answers from a name index** (`files/index.go`, wired in `handlers_files_index.go`) when
-Settings → Features enables it and `JD_FILES_INDEX` allows it. Full and existing installs start
+Dashboard settings → Features enables it and `JD_FILES_INDEX` allows it. Full and existing installs start
 with indexing on. Essentials and Custom start with it off and use the live walk for each search.
 A failed settings read also uses the walk. Turning indexing off skips scheduled and search-triggered
 refreshes, and a build already underway can finish. The index is `<JD_DATA_DIR>/files-index/names.idx` (0600 in a 0700 folder, with
@@ -1518,6 +1533,10 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   count in opposite directions (`syslog.1` is newer than `syslog.2`; `syslog-20240612` is older than
   `-20240613`), so ordering by name reports an incident running backwards. gzip and bzip2 read
   transparently; xz and zstd are skipped rather than offered and then refused.
+  Source discovery counts rotations and their bytes for every live file in a directory in one
+  archive scan (`countArchives`), using the same suffix checks as `Archives`. `DiscoverFiltered`
+  checks the live file and each rotation against the caller's auth policy in that pass. Cancellation
+  stops both the walk and the count. A single-source search still reads and orders its own generations.
 - **`unknown` is a level.** Most lines carry no level word, so a filter without that chip hid every
   unclassified line — including the continuation lines of the stack trace being hunted.
 - **The journal's numbers and a text log's words are one vocabulary** (`LevelFromPriority`).
@@ -1689,7 +1708,7 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   stream, the search, the export, the retention verdict and `/logs/source` — parses the id through it,
   so there is no second door to the same lines. It refuses, with a 403 for anyone else, `auth.log` and
   `secure` (with their numbered generations, `auth.log.1` and `secure-20240612`, and any file resolving
-  to one of them), the `ssh`/`sshd` units and their `ssh@`/`sshd@` instances, and a `journal-id:` naming
+  to one of them), systemd-logind, the SSH sockets, the `ssh`/`sshd` units and their `ssh@`/`sshd@` instances, and a `journal-id:` naming
   `sshd`, `sshd-session`, `sshd-auth`, `sudo`, `su`, `login` or `systemd-logind`; `/logs/sources` leaves
   those files and units out for a non-admin, so nothing is offered that cannot be opened. A file is also
   gated when one of its rotated generations resolves to auth data, since a search with archives reads
@@ -1960,14 +1979,14 @@ creation); before 0.9.22 it was the first pool's of either family, and the inspe
 ## Container configuration
 
 The Configuration tab (`components/docker/container-configuration.tsx`) reads `/{id}/raw` for its
-Settings and Inspect views and `/docker/stacks/{name}/config` for a compose container's service block;
-its Edit view reads `/{id}/spec`. Compose containers are edited in their owning Compose file.
+settings and **Docker inspect** section and `/docker/stacks/{name}/config` for a Compose
+container's service block. Its Edit view reads `/{id}/spec`. Compose containers are edited in their owning Compose file.
 Standalone specifications are edited only by an administrator, include the supported credentials and
 host settings, and are previewed (`POST /preview`) before a confirmed replacement (`POST
 /{id}/recreate`).
 
 A volume's Configuration view (`components/docker/volume-configuration.tsx`) reads
-`/docker/volumes/{name}/raw` for Inspect — the Engine's `docker volume inspect` document, unmodified
+`/docker/volumes/{name}/raw` when **Docker inspect** first opens — the Engine's `docker volume inspect` document, unmodified
 for an administrator and masked below one as `/docker/volumes/{name}` is (`handleVolumeRaw`,
 `dockerx.VolumeInspectRaw`) — and `/docker/stacks/{name}/config` for the volume's entry under the
 compose file's top-level `volumes:`: its own project's file, or for a volume compose did not make

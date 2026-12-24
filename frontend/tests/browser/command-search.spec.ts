@@ -14,7 +14,7 @@ const scope = (page: Page, name: string) =>
 
 async function open(page: Page, key = "Control+k") {
   const trigger =
-    page.viewportSize()!.width < 768
+    page.viewportSize()!.width < 1280
       ? page.getByRole("button", { name: "Toggle the sidebar", exact: true })
       : page.locator('[data-slot="sidebar-header"]').getByRole("button", { name: /Search/ })
   await trigger.focus()
@@ -41,7 +41,7 @@ test("find a domain, inspect its container and return to the previous site entir
   await input(page).press("Enter")
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${CONTAINER_ID}$`))
   await expect(page.getByRole("heading", { name: "shop-web", exact: true })).toBeAttached()
-  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toBeVisible()
+  await expect(page.locator('[data-slot="page-view-picker"]')).toContainText("Overview")
   await open(page)
   await expect(selected(page)).toContainText("Back to shop-ingress")
   await input(page).press("Enter")
@@ -50,6 +50,35 @@ test("find a domain, inspect its container and return to the previous site entir
   await open(page)
   await expect(selected(page)).toContainText("Back to shop-web")
   expect(traffic.mutations).toEqual([])
+})
+
+test("the shortcut keeps focus and input while search code is arriving", async ({ page }) => {
+  await mockCommandSearch(page)
+  await page.goto("/account")
+  const trigger = page
+    .locator('[data-slot="sidebar-header"]')
+    .getByRole("button", { name: /Search/ })
+  await trigger.focus()
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/_next\/static\/chunks\/.*\.js(?:\?.*)?$/, async (route) => {
+    await held
+    await route.continue()
+  })
+  const field = palette(page).getByRole("textbox", { name: "Search dashboard" })
+  try {
+    await page.keyboard.press("Control+k")
+    await expect(field).toBeFocused()
+    await page.keyboard.press("Control+k")
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press("Control+k")
+    await field.fill("page: docker")
+  } finally {
+    release()
+  }
+  await expect(input(page)).toBeFocused()
+  await expect(input(page)).toHaveValue("page: docker")
+  await expect(selected(page)).toContainText("Docker")
 })
 
 test("arrows, Home/End, Escape and shortcut toggle retain focus ownership", async ({ page }) => {

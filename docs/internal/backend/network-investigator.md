@@ -135,8 +135,12 @@ interface address; and retained external measurements that can be about this bin
 family, and for a binding on one address only that address (a loopback binding takes none) — labelled
 by whether the measured address is on this host. The comparison line keeps those bases apart.
 
-The container page's Ports table (**Trace**, an administrator's) and the Reach view of a
-Docker-published port's page (`/proxy/ports/tcp-5432`) open it.
+The container page's **Trace** link requires an administrator and a single matching publication
+for the host port, protocol and IP family. The endpoint takes no host address, so the page
+checks that tuple again when following a saved link or refreshing. A loopback publication leads
+with its local binding. The outside source in the request describes the question being investigated
+and cannot establish external access. The Reach view of a Docker-published port's page
+(`/proxy/ports/tcp-5432`) embeds the investigator report.
 `published_test.go`, `docker_chains_test.go` and `docker_published_path_test.go` cover the layers and
 the capability; the browser cases are in `docker-ui.spec.ts` and `proxy-ports-reachability.spec.ts`.
 The opt-in read-only host check compiles as the contributor and runs as root, so iptables can be

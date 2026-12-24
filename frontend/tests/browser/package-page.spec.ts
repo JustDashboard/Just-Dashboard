@@ -1,7 +1,10 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { mockHostLogs } from "./host-logs-fixture"
 import { detail, mockHost, installed, inventory, user } from "./packages-fixture"
 import { risen } from "./risen"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * A package's own page, checked in a browser against a mocked host.
@@ -83,6 +86,33 @@ test("the address that opened the sheet lands on the package's page", async ({ p
   await expect(page.getByRole("button", { name: "Copy nginx-debug", exact: true })).toBeVisible()
 })
 
+test("the description and dependencies arrive before the manual and file list", async ({
+  page,
+}) => {
+  await mockHost(page)
+  let identities = 0
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/system/host") identities++
+  })
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/packages/nginx/usage", async (route) => {
+    await gate
+    return route.fallback()
+  })
+  await page.goto("/packages/nginx")
+  await expect(identity(page)).toContainText("small, powerful, scalable web/proxy server")
+  await expect(page.getByRole("link", { name: "Open libc6", exact: true })).toBeVisible()
+  await expect(page.getByText("Reading the file list…")).toBeVisible()
+  expect(identities).toBe(1)
+  const files = page.getByRole("tab", { name: /^Files/ })
+  await expect(files).not.toContainText("0")
+  await files.click()
+  await expect(page.getByRole("tabpanel")).not.toContainText("could not be read")
+  release()
+  await expect(page.getByRole("heading", { name: "Commands", exact: true })).toBeVisible()
+})
+
 test("the views are in the address and hold everything the sheet did", async ({ page }) => {
   await mockHost(page)
   await mockHostLogs(page)
@@ -152,11 +182,8 @@ test("a package's log is the manager's, searched for its name", async ({ page })
   expect(search.get("q")).toBe("openssl")
   // The list's own Log view is another reading: it is not left narrowed.
   await page.goto("/packages")
-  await page
-    .getByRole("navigation", { name: "Package views" })
-    .getByRole("button", { name: "Log", exact: true })
-    .click()
-  await expect(page.getByLabel("Log lines").getByText("install", { exact: true })).toBeVisible()
+  await choosePageView(page, "Log", true)
+  await expect(page.getByLabel("Log lines").getByText("configure", { exact: true })).toBeVisible()
   expect(logs.searches.at(-1)!.get("q")).toBeNull()
 })
 
@@ -429,6 +456,7 @@ test("removing a package still asks first, each way", async ({ page }) => {
     .toEqual([{ path: "/packages/remove", body: { packages: ["nginx"], purge: false } }])
   await expect(identity(page)).toContainText("Removing…")
   await expect(page.getByText("Removing nginx", { exact: true })).toBeVisible()
+  expect(await page.getByText("Remove nginx completed").count()).toBe(0)
 })
 
 test("a manager that keeps configuration whatever it is asked offers no purge", async ({
@@ -549,7 +577,7 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/packages/nginx")
     const line = identity(page)
-    const tabs = page.getByRole("tablist", { name: "Views of nginx" })
+    const tabs = page.locator("[data-slot=page-view-controls]")
     const sits = page.locator("[data-slot='neighbours']")
     await expect(line).toContainText("Reading the package…")
     await expect(sits).toHaveAttribute("data-loading", "true")
@@ -607,7 +635,7 @@ test("on a phone the package keeps its way back and actions in reach", async ({ 
     expect(box!.x + box!.width).toBeLessThanOrEqual(390)
   }
   for (const tab of ["Files", "Manual", "Depends", "Overview"]) {
-    await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click()
+    await choosePageView(page, new RegExp(`^${tab}`))
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

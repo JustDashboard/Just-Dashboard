@@ -7,7 +7,7 @@ import { Box, Clock, Database, GitHubMark, GridMasonry, Monorepo, Trash } from "
 import { ApiError, get } from "@/lib/api"
 import { relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { useMemoryState, useSessionState } from "@/lib/view-state"
+import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentDraftSummary } from "@/lib/types"
 import { Page, PageContext, PageState } from "@/components/page"
@@ -40,7 +40,7 @@ import { SourceImage } from "@/components/deploy/new-project/source-image"
 import { SourceTemplate } from "@/components/deploy/new-project/source-template"
 import { SourceStack } from "@/components/deploy/new-project/source-stack"
 import { SourceDatabase } from "@/components/deploy/new-project/source-database"
-import { Configure } from "@/components/deploy/new-project/configure"
+import { Configure, type CreatedProject } from "@/components/deploy/new-project/configure"
 import { AssistSwitch } from "@/components/deploy/new-project/assist-switch"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
@@ -124,6 +124,14 @@ function expiringSoon(iso: string | undefined) {
 
 const BACK = { href: "/deploy", label: "Deployments" }
 
+// A standalone database has its own outcome. It never opens a project draft.
+const DATABASE_STEPS = [
+  { key: "engine", label: "Engine" },
+  { key: "settings", label: "Settings" },
+  { key: "create", label: "Create" },
+  { key: "ready", label: "Ready" },
+]
+
 /**
  * One page, two states: choose a source, then configure it. The old
  * five-step wizard and quick deploy's separate escape hatch are gone —
@@ -169,6 +177,7 @@ export function NewProject({
   // a source comes back naming it, and a key no button carries is a page with
   // nothing under the strip at all.
   const tab = TABS.some((option) => option.key === lastTab) ? lastTab : "git"
+  const [databaseStep, setDatabaseStep] = useState(0)
   const [savedFlow, setSavedFlow] = useSessionState<ConfigureFlow | null>(
     "deploy.new.configure.flow",
     null,
@@ -178,6 +187,9 @@ export function NewProject({
     null,
   )
   const flow = liveFlow ?? savedFlow
+  // A committed draft is no longer editable, even if Back names an earlier step.
+  const [outcome, setOutcome] = useState<CreatedProject>()
+  const created = outcome?.draftId === flow?.draft.id ? outcome : undefined
   // Handing the settings to the assistant, chosen before there is anything to
   // configure or from the plan beside the form; it stays chosen for the tab.
   const [assist, setAssist] = useSessionState<boolean>("deploy.new.assist", false)
@@ -200,12 +212,19 @@ export function NewProject({
     "project",
   )
   const requestedStep = useSearchParams().get("step")
-  const step =
-    requestedStep && ["project", "runtime", "variables", "review"].includes(requestedStep)
+  const step = created
+    ? "done"
+    : requestedStep && ["project", "runtime", "variables", "review"].includes(requestedStep)
       ? (requestedStep as ConfigureStepKey)
-      : rememberedStep
+      : rememberedStep === "done"
+        ? "review"
+        : rememberedStep
   const setStep = useCallback(
     (next: ConfigureStepKey) => {
+      // The flow's buttons target the next question or a specific field. A
+      // previous visit's scroll offset would keep pulling it out of view.
+      // Browser Back and Forward bypass this handler and restore their place.
+      forgetSessionState(`workspace.deploy.new.${next}.place`)
       rememberStep(next)
       const url = new URL(window.location.href)
       url.searchParams.set("step", next)
@@ -373,7 +392,11 @@ export function NewProject({
               removed from every page in the product. */}
             <FlowHeader
               back={BACK}
-              question="What are you deploying?"
+              question={
+                tab === "database" && databaseStep === 3
+                  ? "Database ready"
+                  : "What are you deploying?"
+              }
               // Unfinished work is a way back, not a step of this one: a button
               // that says how much there is, beside the question, rather than a
               // block pushing the sources down the screen.
@@ -385,33 +408,41 @@ export function NewProject({
                   <WorkspaceHelp />
                 </>
               }
-              steps={<FlowSteps steps={CREATION_STEPS} current={0} />}
+              steps={
+                tab === "database" ? (
+                  <FlowSteps steps={DATABASE_STEPS} current={databaseStep} />
+                ) : (
+                  <FlowSteps steps={CREATION_STEPS} current={0} />
+                )
+              }
             />
-            <ViewTabs
-              mode="buttons"
-              size="lg"
-              label="Project source"
-              className="shrink-0 gap-1 border-b border-hairline max-sm:-mx-5 max-sm:px-5"
-              value={tab}
-              onValueChange={setTab}
-              views={TABS.map((option) => ({
-                key: option.key,
-                label: (
-                  <>
-                    <option.icon
-                      aria-hidden
-                      className={
-                        tab === option.key
-                          ? "size-3.5 text-brand"
-                          : "size-3.5 text-muted-foreground"
-                      }
-                    />
-                    {option.label}
-                  </>
-                ),
-              }))}
-            />
-            {tab !== "database" && <AssistSwitch checked={assist} onCheckedChange={setAssist} />}
+            <div className="flex min-w-0 shrink-0 flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-4 xl:border-b xl:border-hairline">
+              <ViewTabs
+                mode="buttons"
+                size="lg"
+                label="Project source"
+                className="gap-1 max-xl:border-b max-xl:border-hairline max-sm:-mx-5 max-sm:px-5"
+                value={tab}
+                onValueChange={setTab}
+                views={TABS.map((option) => ({
+                  key: option.key,
+                  label: (
+                    <>
+                      <option.icon
+                        aria-hidden
+                        className={
+                          tab === option.key
+                            ? "size-3.5 text-brand"
+                            : "size-3.5 text-muted-foreground"
+                        }
+                      />
+                      {option.label}
+                    </>
+                  ),
+                }))}
+              />
+              {tab !== "database" && <AssistSwitch checked={assist} onCheckedChange={setAssist} />}
+            </div>
             <div className="min-w-0 xl:min-h-0 xl:flex-1">
               {tab === "git" && (
                 <SourceGit
@@ -428,7 +459,7 @@ export function NewProject({
                 <SourceTemplate key="template" onInspected={inspected} initialTemplate={template} />
               )}
               {tab === "stack" && <SourceStack key="stack" onInspected={inspected} />}
-              {tab === "database" && <SourceDatabase key="database" />}
+              {tab === "database" && <SourceDatabase key="database" onStep={setDatabaseStep} />}
             </div>
           </>
         ) : (
@@ -440,13 +471,15 @@ export function NewProject({
               rather than adding a second one inside it. */}
             <FlowHeader
               back={BACK}
-              question={QUESTIONS[step]}
+              question={created?.operation === "save" ? "Project saved" : QUESTIONS[step]}
               actions={<WorkspaceHelp />}
               steps={<FlowSteps steps={CREATION_STEPS} current={creationStepIndex(step)} />}
             />
             <div className="min-w-0 xl:min-h-0 xl:flex-1">
               <Configure
                 flow={flow}
+                created={created}
+                onCreated={setOutcome}
                 onFlowChange={setFlow}
                 onChangeSource={changeSource}
                 initialAdvanced={mode === "advanced"}
@@ -481,9 +514,9 @@ function UnfinishedSetups({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" aria-label={`Unfinished setups ${drafts.length}`}>
           <Clock className="size-4" />
-          Unfinished setups
+          <span className="hidden sm:inline">Unfinished setups</span>
           <ChipCount>{drafts.length}</ChipCount>
         </Button>
       </PopoverTrigger>
@@ -503,7 +536,10 @@ function UnfinishedSetups({
         <h2 className="px-1 text-title leading-tight font-medium tracking-tight">
           Unfinished setups
         </h2>
-        <ChoiceList aria-label="Unfinished setups" className="max-h-80 overflow-y-auto">
+        <ChoiceList
+          aria-label="Unfinished setups"
+          className="max-h-[min(20rem,50dvh)] overflow-y-auto"
+        >
           {drafts.map((entry) => (
             <ChoiceRow
               key={entry.id}
@@ -525,7 +561,9 @@ function UnfinishedSetups({
                       expires {relativeTime(entry.expiresAt)}
                     </span>
                   )}
-                  <Tag>{humanize(entry.currentStep)}</Tag>
+                  <span className="hidden sm:inline">
+                    <Tag>{humanize(entry.currentStep)}</Tag>
+                  </span>
                   <span className="numeric hidden text-hint text-muted-foreground sm:inline">
                     {relativeTime(entry.updatedAt)}
                   </span>

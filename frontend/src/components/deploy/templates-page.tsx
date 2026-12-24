@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { CloudUpload, Download, Plus, Rocket, Trash } from "@/components/icons"
@@ -20,11 +20,12 @@ import type {
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { SidePanel } from "@/components/side-panel"
 import { Tag } from "@/components/tag"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
-import { Field, FormNote } from "@/components/form"
+import { Disclosure, Field, FormNote } from "@/components/form"
 import { LogoGlyph } from "@/components/logo"
 import { ProductLogo, imageProduct } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
@@ -35,7 +36,7 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ProjectMark } from "@/components/project-mark"
 import { useFleet } from "@/components/deploy/use-fleet"
-import { TemplatePreviewFacts } from "@/components/deploy/template-preview"
+import { TemplatePreviewFacts, TemplateService } from "@/components/deploy/template-preview"
 import {
   templateDeployHref,
   templateFilename,
@@ -45,6 +46,9 @@ import {
   templateUse,
 } from "@/components/deploy/templates"
 import { saveText } from "@/lib/download"
+
+// Reserve room for a stack's full service list and both actions on touch.
+const TEMPLATE_GRID = "grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))]"
 
 /**
  * Templates: the catalogue's own half, the templates added on this dashboard,
@@ -114,11 +118,10 @@ export function TemplatesPage() {
       confirmLabel: "Remove template",
       description: (
         <p>
-          It leaves the catalogue, so nothing new can be made from it.{" "}
           {template.deployments > 0
             ? `${templateUse(template.deployments)}, and each keeps running and redeploying from its own copy.`
             : "No deployment uses it."}{" "}
-          Export it first to keep the file.
+          Export it first to reuse it later.
         </p>
       ),
       action: async () => {
@@ -179,7 +182,7 @@ export function TemplatesPage() {
         }}
       />
       {templates.error && !list ? (
-        <ErrorState error={templates.error} onRetry={templates.refresh} />
+        <ErrorState error={templates.error} what="your templates" onRetry={templates.refresh} />
       ) : (
         <>
           <Panel plain>
@@ -195,42 +198,55 @@ export function TemplatesPage() {
               }
               actions={
                 admin &&
-                list &&
-                list.length > 0 && (
-                  <span className="flex items-center gap-1">
-                    {/* A phone's head has room for the count, one word and
+                (!list ? (
+                  <Skeleton className="h-10 w-24 sm:h-8 sm:w-48" />
+                ) : (
+                  list.length > 0 && (
+                    <span className="flex items-center gap-1">
+                      {/* A phone's head has room for the count, one word and
                         the ⋯: the button keeps its name. */}
-                    <Button
-                      size="sm"
-                      aria-label="Add from Compose file"
-                      onClick={() => setComposeOpen(true)}
-                    >
-                      <Plus className="size-3.5" />
-                      <span className="sm:hidden">Add</span>
-                      <span className="max-sm:hidden">Add from Compose file</span>
-                    </Button>
-                    {/* The section's one Add; a file is the other way in. */}
-                    <VerbActions
-                      verbs={[
-                        {
-                          key: "import",
-                          label: "Import a template file",
-                          icon: CloudUpload,
-                          disabled: importing,
-                          run: chooseFile,
-                        },
-                      ]}
-                      menuLabel="More ways to add a template"
-                    />
-                  </span>
-                )
+                      <Button
+                        size="sm"
+                        aria-label="Add from Compose file"
+                        onClick={() => setComposeOpen(true)}
+                      >
+                        <Plus className="size-3.5" />
+                        <span className="sm:hidden">Add</span>
+                        <span className="max-sm:hidden">Add from Compose file</span>
+                      </Button>
+                      {/* The section's one Add; a file is the other way in. */}
+                      <VerbActions
+                        verbs={[
+                          {
+                            key: "import",
+                            label: "Import a template file",
+                            icon: CloudUpload,
+                            disabled: importing,
+                            run: chooseFile,
+                          },
+                        ]}
+                        menuLabel="More ways to add a template"
+                      />
+                    </span>
+                  )
+                ))
               }
             />
             <PanelBody>
+              <Stale
+                form="strip"
+                error={templates.error}
+                subject="your templates"
+                onRetry={templates.refresh}
+                className="mb-3"
+              />
               {!list ? (
-                <ChoiceGrid columns="fill" aria-hidden>
+                <ChoiceGrid columns="fill" className={TEMPLATE_GRID} aria-hidden>
                   {[0, 1, 2].map((card) => (
-                    <Skeleton key={card} className="h-[5.75rem] rounded-xl" />
+                    <Skeleton
+                      key={card}
+                      className="h-[6.625rem] rounded-xl pointer-coarse:h-[7.125rem]"
+                    />
                   ))}
                 </ChoiceGrid>
               ) : list.length === 0 ? (
@@ -242,7 +258,7 @@ export function TemplatesPage() {
                       logo={<ProductLogo id="docker-compose" />}
                       verb="Add a template from a Compose file"
                       title="From a Compose file"
-                      description="Paste a stack: its passwords become secrets each deployment generates."
+                      description="Paste the YAML for your services."
                       onClick={() => setComposeOpen(true)}
                     />
                     <ChoiceCard
@@ -258,7 +274,7 @@ export function TemplatesPage() {
                       }
                       verb="Save a deployment as a template"
                       title="From a running deployment"
-                      description="Open its Settings → General and press Save as template…"
+                      description="Settings → General → Save as template"
                       href="/deploy"
                     />
                     <ChoiceCard
@@ -270,7 +286,8 @@ export function TemplatesPage() {
                       }
                       verb="Import a template file"
                       title="Import a file"
-                      description="A definition exported from this or another dashboard."
+                      description="Choose an exported JSON template."
+                      disabled={importing}
                       onClick={chooseFile}
                     />
                   </ChoiceGrid>
@@ -282,7 +299,7 @@ export function TemplatesPage() {
                   columns="fill"
                   role="group"
                   aria-label="Your templates"
-                  className="animate-rise"
+                  className={cn(TEMPLATE_GRID, "animate-rise")}
                 >
                   {list.map((template, index) => (
                     <TemplateCard
@@ -357,9 +374,6 @@ function TemplateCard({
   return (
     <ChoiceCard
       index={index}
-      // The unnamed group as well, so the dimmed verbs brighten with the
-      // card the way they do with a row.
-      className="group"
       logo={<ProductLogo id={imageProduct(summary.image)} />}
       title={template.name}
       verb={`Show ${template.name}`}
@@ -372,12 +386,16 @@ function TemplateCard({
         <span className="mt-auto flex w-full min-w-0 items-center gap-2">
           <Tag className={ink}>{summary.sourceKind === "compose" ? "Compose stack" : "Image"}</Tag>
           {usable ? (
-            template.deployments > 0 && <Tag className={ink}>Used by {template.deployments}</Tag>
+            template.deployments > 0 && (
+              <span className="numeric truncate text-hint text-muted-foreground">
+                Used by {template.deployments}
+              </span>
+            )
           ) : (
             <Tag tone="warning">Preview only</Tag>
           )}
           <span className="ml-auto flex shrink-0">
-            <VerbActions dim verbs={verbs} menuLabel={`Actions for ${template.name}`} />
+            <VerbActions verbs={verbs} menuLabel={`Actions for ${template.name}`} />
           </span>
         </span>
       }
@@ -422,12 +440,17 @@ function TemplateFacts({
       className="animate-rise"
     >
       <PanelHeader title={template.name} />
-      <PanelBody>
-        <DetailList size="body" labelWidth="fixed">
-          <Detail label="Template" mono>
+      <PanelBody
+        className={cn(
+          "wrap-anywhere",
+          services.length > 0 && "grid items-start gap-5 lg:grid-cols-2",
+        )}
+      >
+        <DetailList size="body">
+          <Detail label="ID" mono>
             {template.id} · v{template.version}
           </Detail>
-          <Detail label="Made from">
+          <Detail label="Source">
             {template.source === "deployment" && from ? (
               <>
                 Saved from{" "}
@@ -445,26 +468,32 @@ function TemplateFacts({
           <Detail label="Added">
             {template.createdBy || "this dashboard"} · {relativeTime(template.createdAt)}
           </Detail>
-          <Detail label="Used">
+          <Detail label={usable ? "Usage" : "Unavailable"}>
             <span className={cn(!usable && "text-warning")}>
               {usable
                 ? templateUse(template.deployments)
                 : summary.unavailableReason || "This dashboard cannot deploy it"}
             </span>
           </Detail>
-          {services.length > 0 ? (
-            services.map((service) => (
-              <Detail key={service.name} label={<span className="font-mono">{service.name}</span>}>
-                {service.public ? "Public" : ROLE_WORD[service.role]} ·{" "}
-                <span className="font-mono break-all">{service.image}</span>
-              </Detail>
-            ))
-          ) : (
+          {services.length === 0 && (
             <Detail label="Image">
-              <span className="font-mono break-all">{summary.image}</span> · {summary.memoryMb} MB
+              <span className="font-mono">{summary.image}</span> · {summary.memoryMb} MB
             </Detail>
           )}
         </DetailList>
+        {services.length > 0 && (
+          <ul aria-label="Services" className="min-w-0 space-y-3">
+            {services.map((service) => (
+              <TemplateService
+                key={service.name}
+                name={service.name}
+                image={service.image}
+                role={ROLE_WORD[service.role]}
+                isPublic={service.public}
+              />
+            ))}
+          </ul>
+        )}
       </PanelBody>
     </Panel>
   )
@@ -492,8 +521,15 @@ function ComposeTemplateSheet({
   const [preview, setPreview] = useState<TemplatePreview>()
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState<"check" | "save">()
+  const result = useRef<HTMLDivElement>(null)
   const id = templateId(name)
   const ready = Boolean(id) && compose.trim().length > 0
+
+  // Check lives outside the scrolling work area. Even after a long paste,
+  // its answer should appear without taking the keyboard off the command.
+  useEffect(() => {
+    if (preview || problem) result.current?.scrollIntoView({ block: "nearest" })
+  }, [preview, problem])
 
   const body = (dryRun: boolean) => ({
     name: name.trim(),
@@ -547,8 +583,8 @@ function ComposeTemplateSheet({
       open={open}
       onOpenChange={onOpenChange}
       title="Add from Compose file"
-      description="A template made from a pasted Compose file, validated as a built-in template is."
-      size="lg"
+      description="Check the Compose file or add it to your templates."
+      size="md"
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={Boolean(busy)}>
@@ -572,14 +608,17 @@ function ComposeTemplateSheet({
         </>
       }
     >
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-4 wrap-anywhere">
         <Field
           label="Name"
           htmlFor="template-name"
-          hint={id ? `Saved as ${id}` : "Letters or digits; the id is made from it."}
+          hint={id && `Saved as ${id}`}
+          error={name && !id && "Include a letter (a–z) or a number."}
         >
           <Input
             id="template-name"
+            readOnly={Boolean(busy)}
+            required
             value={name}
             onChange={(event) => edit(() => setName(event.target.value))}
             autoComplete="off"
@@ -589,64 +628,81 @@ function ComposeTemplateSheet({
         <Field
           label="Compose file"
           htmlFor="template-compose"
-          hint="Every service needs an image and a healthcheck; one publishes the port the domain is routed to."
+          info="Use published images. For a stack, include a healthcheck on every service. Publish or expose a port for the domain."
         >
           <Textarea
             id="template-compose"
+            readOnly={Boolean(busy)}
+            required
             value={compose}
             onChange={(event) => edit(() => setCompose(event.target.value))}
-            rows={14}
+            rows={8}
             spellCheck={false}
-            className="font-mono text-body"
+            className="max-h-64 min-h-40 font-mono text-body"
             placeholder={'services:\n  web:\n    image: nginx:1.27-alpine\n    ports: ["80:80"]'}
           />
         </Field>
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <Field
-            label="Public service"
-            htmlFor="template-public"
-            hint="When more than one service publishes a port."
-          >
-            <Input
-              id="template-public"
-              value={publicService}
-              onChange={(event) => edit(() => setPublicService(event.target.value))}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono"
-            />
-          </Field>
-          <Field
-            label="Health path"
-            htmlFor="template-health"
-            hint="An HTTP path that answers once it is up; empty checks the port."
-          >
-            <Input
-              id="template-health"
-              value={healthPath}
-              onChange={(event) => edit(() => setHealthPath(event.target.value))}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="/"
-              className="font-mono"
-            />
-          </Field>
-        </div>
-        {problem && (
-          <Notice tone="danger" title="The catalogue refuses this file">
-            {problem}
-          </Notice>
+        <Disclosure
+          quiet
+          summary="Public service and health path"
+          facts={[publicService, healthPath].filter(Boolean).join(" · ")}
+        >
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <Field
+              label="Public service"
+              htmlFor="template-public"
+              hint="Choose which service receives traffic."
+            >
+              <Input
+                id="template-public"
+                readOnly={Boolean(busy)}
+                placeholder="Auto-detect"
+                value={publicService}
+                onChange={(event) => edit(() => setPublicService(event.target.value))}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+              />
+            </Field>
+            <Field
+              label="Health path"
+              htmlFor="template-health"
+              hint="Leave blank to check the port."
+            >
+              <Input
+                id="template-health"
+                readOnly={Boolean(busy)}
+                value={healthPath}
+                onChange={(event) => edit(() => setHealthPath(event.target.value))}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="/health"
+                className="font-mono"
+              />
+            </Field>
+          </div>
+        </Disclosure>
+        {(problem || preview) && (
+          <div ref={result} className="min-w-0 scroll-my-4 space-y-4">
+            {problem && (
+              <Notice tone="danger" live="alert" title="Cannot add this template">
+                {problem}
+              </Notice>
+            )}
+            {preview?.exists && (
+              <Notice tone="warning" live="alert" title={`${preview.definition.id} already exists`}>
+                Choose a different name.
+              </Notice>
+            )}
+            {preview && (
+              <div role="status">
+                <TemplatePreviewFacts definition={preview.definition} />
+              </div>
+            )}
+          </div>
         )}
-        {preview?.exists && (
-          <Notice tone="warning" title={`${preview.definition.id} already exists`}>
-            Give this template another name, or remove the one that has it.
-          </Notice>
-        )}
-        {preview && <TemplatePreviewFacts definition={preview.definition} />}
         {!preview && !problem && (
-          <FormNote>
-            Check reads the file as the template it would make, and stores nothing.
-          </FormNote>
+          <FormNote>Check previews the template without saving it.</FormNote>
         )}
       </div>
     </SidePanel>

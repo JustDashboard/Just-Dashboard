@@ -10,7 +10,6 @@ import { EmptyNote, ErrorState } from "@/components/state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { LabelTag, ShowMore, useOpenParam } from "@/components/github/repo/shared"
 import { useSideColumn } from "@/components/github/repo/side-column"
-import { useBreakpoint } from "@/lib/breakpoints"
 import type { GitHubLabel } from "@/lib/github-types"
 import { cn } from "@/lib/utils"
 
@@ -20,12 +19,10 @@ import { cn } from "@/lib/utils"
  * list (they used to replace the list with the thing opened, and a small
  * back button was the only way to the next).
  *
- * The surface runs to the sheet's edges (the shell's workbench box), draws
- * no frame of its own, and has a hairline between its two panes, whose head
- * strips are one height so the hairlines meet. The list keeps the width the
- * reader dragged it to, per view.
+ * The list keeps the width the reader dragged it to, per view. Its head
+ * lines up with the detail's head so their dividing lines meet.
  *
- * Below `lg` it is one pane at a time, the whole height: the list, and a row
+ * Below the split width the list takes the full pane. Pressing a row
  * opens the thing as a page of its own with a back arrow in its head.
  */
 
@@ -37,7 +34,7 @@ const SIDE = { base: 384, min: 336, max: 560 }
 const DETAIL_MIN = 360
 
 /** One head strip's height, so the list's and the detail's meet as one rule. */
-export const LIST_HEAD = "min-h-11 gap-2 px-3 lg:h-11"
+export const LIST_HEAD = "min-h-11 gap-2 px-3 @split/tool:h-11"
 
 /**
  * Which one is open: `?pull=<n>` or `?issue=<n>` in the address, pushed so
@@ -55,7 +52,7 @@ export function useListPick(param: "pull" | "issue") {
   const [held, setHeld] = useState<number | null>(null)
   if (asked !== null && held !== null) setHeld(null)
   const number = asked ?? held
-  const desk = useBreakpoint("lg")
+  const column = useSideColumn(`github.repo.${param}s.list`, SIDE, DETAIL_MIN)
   // Whether the step under this one in the history is the list itself: then
   // the back arrow is the browser's Back. A row pressed beside another one
   // read (on a desk, before the window narrowed to one pane) has that other
@@ -90,7 +87,7 @@ export function useListPick(param: "pull" | "issue") {
     },
     [param, pathname, router],
   )
-  return { number, desk, open, back, keep }
+  return { number, desk: column.split, column, open, back, keep }
 }
 
 /**
@@ -142,7 +139,7 @@ export function RepoRowLabels({ labels }: { labels: GitHubLabel[] }) {
 /** The two panes, and the handle between them. */
 export function RepoListWorkbench({
   name,
-  sideKey,
+  column,
   opened,
   head,
   list,
@@ -152,8 +149,7 @@ export function RepoListWorkbench({
 }: {
   /** What the list holds ("Pull requests"): the list pane's name. */
   name: string
-  /** Where the list's width is kept. */
-  sideKey: string
+  column: ReturnType<typeof useSideColumn>
   /** The one opened from the list, which a phone shows in place of it; null for the list. */
   opened: number | null
   /** The list's head strip: its filters and its one command. */
@@ -166,7 +162,7 @@ export function RepoListWorkbench({
 }) {
   // The row the two panes share is measured, because the sidebar opens and
   // closes beside them: a list width kept from a wide screen gives way here.
-  const { rowRef, side, most, resize, resetWidth } = useSideColumn(sideKey, SIDE, DETAIL_MIN)
+  const { rowRef, side, most, resize, resetWidth } = column
   const listPane = useRef<HTMLDivElement>(null)
   const detailPane = useRef<HTMLDivElement>(null)
   usePaneFocus(opened, listPane, detailPane)
@@ -179,8 +175,8 @@ export function RepoListWorkbench({
         role="region"
         data-slot="github-list-pane"
         className={cn(
-          "relative shrink-0 max-lg:w-full max-lg:flex-1 lg:w-(--list-side) lg:border-r lg:border-hairline",
-          paneShown(opened === null),
+          "relative shrink-0 @max-split/tool:w-full @max-split/tool:flex-1 @split/tool:w-(--list-side) @split/tool:border-r @split/tool:border-hairline",
+          paneShown(opened === null, "tool"),
         )}
         style={{ "--list-side": `${side}px` } as React.CSSProperties}
       >
@@ -195,14 +191,14 @@ export function RepoListWorkbench({
           max={most}
           onChange={resize}
           onReset={resetWidth}
-          className="absolute inset-y-0 -right-1 z-sticky max-lg:hidden"
+          className="absolute inset-y-0 -right-1 z-sticky lg:hidden @split/tool:block"
         />
       </Pane>
       <Pane
         ref={detailPane}
         flush
         data-slot="github-detail-pane"
-        className={cn("min-w-0 flex-1", paneShown(opened !== null))}
+        className={cn("min-w-0 flex-1", paneShown(opened !== null, "tool"))}
       >
         {detail}
       </Pane>
@@ -211,7 +207,7 @@ export function RepoListWorkbench({
 }
 
 /**
- * Where the keyboard goes when one pane takes the other's place (below `lg`):
+ * Where the keyboard goes when one pane takes the other's place:
  * a row pressed is hidden with its list, so the keyboard would be left on
  * nothing. Opening one puts it on the back arrow at the head of what opened;
  * the back arrow puts it on the row of the one just read.
@@ -433,7 +429,7 @@ export function RepoDetailHead({
 }) {
   return (
     <PaneHeader className={LIST_HEAD}>
-      <PaneBack label={backLabel} onClick={back} />
+      <PaneBack until="tool" label={backLabel} onClick={back} />
       {state}
       <h2
         className="min-w-0 flex-1 truncate text-body font-semibold"

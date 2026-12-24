@@ -11,9 +11,12 @@ navigation steps back (Just Hub's frame, 0.9.1). On a phone the sheet is the scr
 window (a workbench: the maps, the terminal, Files, Git, a board, the network tools, a database's
 Data, Query, Schema and Diagram, a Remote Desktop session) runs its working surface to the sheet's
 edges, `bg-card` with no border and no radius, and divides its panes with hairlines (`Pane flush`).
+An [embedded Docker tool](../recipes/workbench.md#embedded-workbenches) shares its detail
+page's background. Hairlines separate its controls and panes. The controls, code wells and
+editor keep their own surfaces.
 A pane on a reading page stands on the page's gutter at its sides and its foot (32px from `md`).
 A Security page's Log is that pane on a page held to the window: `WorkbenchView`
-(`security/view-frame.tsx`) draws it as a framed `Pane` on the views' 1440px column, as tall as the
+(`security/view-frame.tsx`) draws it as a framed `Pane` on the views' shared content column, as tall as the
 window leaves it, with the gutter at its sides and foot, and edge to edge on a phone, so a tab does
 not move the page sideways (*A page's views share one frame* in [`../standard.md`](../standard.md)).
 `design-system.spec.ts` holds `/security/ssh?tab=log` to it.
@@ -235,13 +238,10 @@ taking a frame:
   sign-in passes, like the profile's, Sessions' and the keys', went on 14 Dec 2026, issue #721), and Workspace as the first-run purposes'
   lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
   sidebar's ground with a switch on each row it may hide; and the four views on
-  Packages — the installed and updates tables, the software search and the package Log (its `Pane`
-  on the page's ground, no panel around it), under one strip of quiet tabs
-  (`ViewTabs`) rather than a segmented tab list, beneath the host's identity and the band of software
-  size and updates waiting — each a toolbar and a hairline over a framed table or, for the
-  catalogue, lit choices on the page's own edge. Security updates carry their command at the end of
-  the Updates waiting block's strip;
-  a reboot owed and a stale index remain notices, and the Git page's repository list under its four readings (its workspace is one framed
+  Packages in the shared view list or picker. Installed uses the page as its table's frame.
+  Updates and Add software use choice rows. Log fills the remaining height with its own
+  `Pane`, edge to edge on a phone. Reboot details open from the status on the identity line,
+  which also flags a stale index. The Git page has its repository list under its four readings (its workspace is one framed
   workbench of three `Pane flush` columns with a strip across the top, the way the terminal page is
   drawn);
   the Databases workbenches — Data, Query, Schema, Diagram and Logs on a SQL engine, Keys and Console

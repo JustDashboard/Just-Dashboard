@@ -1,4 +1,6 @@
+import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page } from "@playwright/test"
+import { choosePageView } from "./page-views"
 import { N8N, STANDALONE, mockContainerPage } from "./container-page-fixture"
 
 /**
@@ -8,7 +10,8 @@ import { N8N, STANDALONE, mockContainerPage } from "./container-page-fixture"
  * previewed and replaced.
  */
 
-const strip = (page: Page) => page.getByRole("radiogroup", { name: "Configuration view" })
+const inspectSection = (page: Page) => page.locator("[data-slot=docker-inspect-section]")
+const inspectPanel = (page: Page) => page.locator("[data-slot=docker-inspect]")
 
 /** What the code editor holds; Monaco draws only the lines in view. */
 function editorValue(page: Page) {
@@ -33,7 +36,7 @@ test("a compose container reads its settings beside its service's block, with th
 }) => {
   await mockContainerPage(page)
   await page.goto(`/docker/containers/${N8N}?tab=configure`)
-  await expect(strip(page).getByRole("radio", { name: "Settings" })).toBeChecked()
+  await expect(page.getByRole("radiogroup", { name: "Configuration view" })).toHaveCount(0)
 
   const block = page.getByLabel("The n8n service in compose.yaml")
   await expect(block).toContainText("image: docker.n8n.io/n8nio/n8n:1.98.2")
@@ -45,6 +48,20 @@ test("a compose container reads its settings beside its service's block, with th
   await expect(block).not.toContainText("correct-horse-battery")
   await page.getByRole("button", { name: "Reveal 1" }).click()
   await expect(block).toContainText("correct-horse-battery")
+
+  // Docker inspect sits at the foot with its own independent credential reveal.
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await expect(inspectPanel(page).getByText(/correct-horse-battery/)).toHaveCount(0)
+  await inspectPanel(page).getByRole("button", { name: "Reveal 4" }).click()
+  await expect(inspectPanel(page).getByText(/correct-horse-battery/)).toBeVisible()
+  await inspectSection(page).getByRole("button", { name: "Close" }).click()
+  await expect(inspectPanel(page)).toHaveCount(0)
+  // Closing inspect resets its reveal when opened again.
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await expect(inspectPanel(page).getByText(/correct-horse-battery/)).toHaveCount(0)
+  await inspectSection(page).getByRole("button", { name: "Close" }).click()
 
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
   await expect(page.getByText("tini -- /docker-entrypoint.sh")).toBeVisible()
@@ -269,15 +286,21 @@ test("a credential on the command line or in a label is masked on Settings and I
   await page.getByRole("button", { name: "Hide", exact: true }).click()
   await expect(runs).not.toContainText("flag-pass")
 
-  await strip(page).getByRole("radio", { name: "Inspect" }).click()
-  await page.getByRole("button", { name: /^Everything/ }).click()
-  await expect(page.getByText(/redis-server/).first()).toBeVisible()
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await inspectPanel(page)
+    .getByRole("button", { name: /^Everything/ })
+    .click()
+  await expect(
+    inspectPanel(page)
+      .getByText(/redis-server/)
+      .first(),
+  ).toBeVisible()
   for (const secret of ["flag-pass", "url-pass", "label-hash"])
-    await expect(page.getByText(new RegExp(secret))).toHaveCount(0)
+    await expect(inspectPanel(page).getByText(new RegExp(secret))).toHaveCount(0)
   // Args, the environment, the command and the label.
-  await expect(page.getByRole("button", { name: "Reveal 4" })).toBeVisible()
-  await page.getByLabel("Filter the inspect document").fill("url-pass")
-  await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await inspectPanel(page).getByLabel("Filter the inspect document").fill("url-pass")
+  await expect(inspectPanel(page).getByText(/Nothing in .* matches/)).toBeVisible()
 })
 
 test("a read-only reader sees the settings and the document, with nothing to edit", async ({
@@ -289,34 +312,53 @@ test("a read-only reader sees the settings and the document, with nothing to edi
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0)
 })
 
-test("inspect is a view of the tab, masked until revealed, and its old address opens it", async ({
+test("inspect is integrated at the foot, masked until revealed, and its old address opens it", async ({
   page,
 }) => {
   await mockContainerPage(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/docker/containers/${N8N}?tab=inspect`)
-  await expect(strip(page).getByRole("radio", { name: "Inspect" })).toBeChecked()
   await expect(page.getByRole("tab", { name: "Configuration" })).toHaveAttribute(
     "aria-selected",
     "true",
   )
   await expect(page.getByRole("tab", { name: "Inspect" })).toHaveCount(0)
-  await expect(page.getByText(/N8N_HOST=automations\.example\.test/)).toBeVisible()
-  await expect(page.getByText(/correct-horse-battery/)).toHaveCount(0)
-  await page.getByRole("button", { name: "Reveal 4" }).click()
-  await expect(page.getByText(/correct-horse-battery/)).toBeVisible()
-  await page.getByRole("button", { name: "Hide", exact: true }).click()
-  await expect(page.getByText(/correct-horse-battery/)).toHaveCount(0)
+  await expect(inspectPanel(page)).toBeVisible()
+  await expect(inspectPanel(page).getByText(/N8N_HOST=automations\.example\.test/)).toBeVisible()
+  await expect(inspectPanel(page).getByText(/correct-horse-battery/)).toHaveCount(0)
+  await inspectPanel(page).getByRole("button", { name: "Reveal 4" }).click()
+  await expect(inspectPanel(page).getByText(/correct-horse-battery/)).toBeVisible()
+  await inspectPanel(page).getByRole("button", { name: "Hide", exact: true }).click()
+  await expect(inspectPanel(page).getByText(/correct-horse-battery/)).toHaveCount(0)
 
-  await page.getByRole("button", { name: /^State/ }).click()
-  await expect(page.getByText('"running"').first()).toBeVisible()
+  await inspectPanel(page)
+    .getByRole("navigation", { name: "Sections of the inspect document" })
+    .getByRole("button", { name: /^State/ })
+    .click()
+  await expect(inspectPanel(page).getByText('"running"').first()).toBeVisible()
   // The filter reads what is drawn, so a masked value is not found by searching for it.
-  await page.getByLabel("Filter the inspect document").fill("correct-horse")
-  await expect(page.getByText(/Nothing in .* matches/)).toBeVisible()
-  await strip(page).getByRole("radio", { name: "Settings" }).click()
+  await inspectPanel(page).getByLabel("Filter the inspect document").fill("correct-horse")
+  await expect(inspectPanel(page).getByText(/Nothing in .* matches/)).toBeVisible()
+  await expect(inspectPanel(page).getByRole("button", { name: "Copy", exact: true })).toBeDisabled()
+  await inspectSection(page).getByRole("button", { name: "Close" }).click()
+  await expect(inspectPanel(page)).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
 })
 
-test("the tab draws no frame inside the sheet", async ({ page }) => {
+test("leaving inspect through history masks the container on return", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.goto(`/docker/containers/${N8N}?tab=inspect`)
+  await inspectPanel(page).getByRole("button", { name: "Reveal 4" }).click()
+  await expect(inspectPanel(page)).toContainText("correct-horse-battery")
+  await page.evaluate(() => history.pushState(null, "", "?tab=configure"))
+  await expect(inspectPanel(page)).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+  await page.goBack()
+  await expect(inspectPanel(page).getByRole("button", { name: "Reveal 4" })).toBeVisible()
+  await expect(inspectPanel(page)).not.toContainText("correct-horse-battery")
+})
+
+test("Configuration centres settings cleanly without a top switcher bar", async ({ page }) => {
   await mockContainerPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
@@ -327,6 +369,23 @@ test("the tab draws no frame inside the sheet", async ({ page }) => {
     return [style.borderTopWidth, style.borderLeftWidth, style.borderRadius]
   })
   expect(frame).toEqual(["0px", "0px", "0px"])
+
+  const sheet = await page
+    .locator("[data-slot=sidebar-inset]")
+    .evaluate((el) => getComputedStyle(el).backgroundColor)
+  await expect(page.getByRole("tabpanel", { name: "Configuration" })).toHaveCSS(
+    "background-color",
+    sheet,
+  )
+  await expect(tab.locator("[data-slot=pane-header]")).toHaveCount(0)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+    await expectSettingsColumn(tab.locator("[data-slot=settings-column]"), tab)
+  }
+
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  await expect(inspectPanel(page)).toBeVisible()
 })
 
 test("on a phone each view is one pane, and nothing scrolls sideways", async ({ page }) => {
@@ -339,14 +398,14 @@ test("on a phone each view is one pane, and nothing scrolls sideways", async ({ 
   await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
   expect(await sideways()).toBe(true)
 
-  await strip(page).getByRole("radio", { name: "Inspect" }).click()
-  // The sections are a picker in the section's head, not a rail beside it.
+  await inspectSection(page).getByRole("button", { name: "Inspect" }).click()
+  // The sections are a picker in the inspector's head, not a rail beside it.
   await expect(
-    page.getByRole("navigation", { name: "Sections of the inspect document" }),
+    inspectPanel(page).getByRole("navigation", { name: "Sections of the inspect document" }),
   ).toBeHidden()
-  await page.getByRole("combobox", { name: "Section" }).click()
+  await inspectPanel(page).getByRole("combobox", { name: "Section" }).click()
   await page.getByRole("option", { name: "State" }).click()
-  await expect(page.getByText('"running"').first()).toBeVisible()
+  await expect(inspectPanel(page).getByText('"running"').first()).toBeVisible()
   expect(await sideways()).toBe(true)
 
   await page.getByRole("button", { name: "Edit", exact: true }).click()
@@ -357,4 +416,58 @@ test("on a phone each view is one pane, and nothing scrolls sideways", async ({ 
   await expect(page.locator(".monaco-editor")).toBeHidden()
   await expect(page.getByText("Change a field to preview.")).toBeVisible()
   expect(await sideways()).toBe(true)
+  await page.getByRole("button", { name: "Back to configuration" }).click()
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+})
+
+for (const width of [390, 1440]) {
+  test(`the specification survives a tab switch and only a confirmed discard clears it at ${width}px`, async ({
+    page,
+  }) => {
+    await mockContainerPage(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/docker/containers/${STANDALONE}?tab=configure`)
+    const button = (name: string) => page.getByRole("button", { name, exact: true })
+    await button("Edit").click()
+    await expect(page.locator(".monaco-editor")).toContainText("uptime-kuma:1", { timeout: 20000 })
+    const original = await editorValue(page)
+    const draft = original.replace("uptime-kuma:1", "uptime-kuma:2")
+    await setEditorValue(page, draft)
+    await expect(button("Preview")).toBeEnabled()
+    await choosePageView(page, "Usage")
+    await expect(page.getByTestId("container-usage")).toBeVisible()
+    await choosePageView(page, "Configuration")
+    await button("Resume edit").click()
+    await expect.poll(() => editorValue(page)).toBe(draft)
+    await expect(page.getByText("Unsaved", { exact: true })).toBeVisible()
+    await setEditorValue(page, "{")
+    await expect(button("Preview")).toBeDisabled()
+    await button("Discard").click()
+    const dialog = page.getByRole("dialog", { name: "Discard changes?" })
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    expect(await editorValue(page)).toBe("{")
+    await button("Discard").click()
+    await dialog.getByRole("button", { name: "Discard", exact: true }).click()
+    await expect.poll(async () => (await editorValue(page)).replaceAll("\r\n", "\n")).toBe(original)
+    await expect(button("Discard")).toHaveCount(0)
+  })
+}
+
+test("a failed Compose read can recover beside the other settings", async ({ page }) => {
+  await mockContainerPage(page)
+  await page.route(
+    "**/api/v1/docker/stacks/automations/config",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "File unavailable" } },
+      }),
+    { times: 1 },
+  )
+  await page.goto(`/docker/containers/${N8N}?tab=configure`)
+  await expect(page.getByRole("heading", { name: "Runs" })).toBeVisible()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByLabel("The n8n service in compose.yaml")).toContainText(
+    "image: docker.n8n.io/n8nio/n8n:1.98.2",
+  )
 })

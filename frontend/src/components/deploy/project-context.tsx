@@ -430,7 +430,7 @@ export function ProjectProvider({
 function ShellSkeleton({ projectId }: { projectId: number }) {
   const overview = usePathname() === `/deploy/${projectId}`
   return (
-    <Page aria-busy="true" className="pt-4 md:pt-5">
+    <Page aria-busy="true">
       <h1 className="sr-only">Loading deployment</h1>
       <IdentityHeader loading slot="project-header" state command />
       {overview ? <OverviewSkeleton /> : <LoadingPanel plain />}

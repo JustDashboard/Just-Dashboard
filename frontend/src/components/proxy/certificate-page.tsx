@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
 import { ShieldCheck, ShieldOff, Warning } from "@/components/icons"
@@ -63,7 +64,7 @@ const BACK = { href: "/proxy/certificates", label: "Certificates" }
  * list. It is a destination now, on the detail frame every item page shares
  * (`DetailPage`): the way back, the identity line with the
  * certificate's verbs on it (`IdentityVerbs`), then its views as the
- * view strip, with `?tab=` in the address.
+ * view list, with `?tab=` in the address.
  */
 export function CertificatePage() {
   const params = useParams<{ name: string }>()
@@ -146,7 +147,9 @@ function CertificateMain({
       />,
       <>
         <Skeleton className="h-10 w-full" />
-        <LoadingRows />
+        <PageViewsWaiting>
+          <LoadingRows />
+        </PageViewsWaiting>
       </>,
     )
   }
@@ -173,17 +176,17 @@ function CertificateMain({
       {busy && <CertbotBusy onOpen={work.openCertbotJob} />}
       <CertificateRun />
     </>,
-    <Tabs value={shown} onValueChange={setTab} className="gap-0">
-      <ViewTabList label={`Views of ${cert.name}`} value={shown} views={views} sticky />
+    <Tabs pageViews value={shown} onValueChange={setTab}>
+      <ViewTabList label={`Views of ${cert.name}`} value={shown} views={views} />
 
-      <TabsContent value="overview" className="space-y-8 pt-6">
+      <TabsContent value="overview" className="space-y-8">
         <CertificateOverview
           cert={cert}
           detail={detail}
           replace={verbs.find((verb) => verb.key === "replace")}
         />
       </TabsContent>
-      <TabsContent value="key" className="pt-6">
+      <TabsContent value="key">
         {shown === "key" && (
           <DetailView detail={detail}>
             {(data) =>
@@ -196,12 +199,12 @@ function CertificateMain({
           </DetailView>
         )}
       </TabsContent>
-      <TabsContent value="chain" className="pt-6">
+      <TabsContent value="chain">
         {shown === "chain" && (
           <DetailView detail={detail}>{(data) => <ChainView chain={data.chain} />}</DetailView>
         )}
       </TabsContent>
-      <TabsContent value="files" className="pt-6">
+      <TabsContent value="files">
         {shown === "files" && (
           <DetailView detail={detail}>
             {(data) => (
@@ -214,7 +217,7 @@ function CertificateMain({
           </DetailView>
         )}
       </TabsContent>
-      <TabsContent value="timeline" className="pt-6">
+      <TabsContent value="timeline">
         {shown === "timeline" && admin && <CertificateTimeline name={cert.name} />}
       </TabsContent>
     </Tabs>,

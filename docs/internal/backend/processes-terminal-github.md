@@ -19,8 +19,8 @@ membership identifies systemd services, containers and login sessions; an empty 
 alone is also a zombie's, or a process's caught mid-exit, which stay `unmanaged`; a table whose `stat`
 cannot be read keeps the old reading); PM2's own PID list is overlaid by the handler because a PM2 child
 otherwise inherits its daemon's systemd cgroup. The handler names a container owner by the container's
-name (`managerLabel`, from a Docker listing kept for ten seconds; a Docker that does not answer leaves
-the id). **Names are not used to guess ownership** — the same executable started by a
+name (`managerLabel`, from `ListRunning` kept for ten seconds, without inspecting each container).
+If Docker does not answer, the last known names remain available and an unknown id stays an id. **Names are not used to guess ownership** — the same executable started by a
 service and by a shell has a different remedy. Unknowns stay `unmanaged`, which is information rather than
 a failed detection. `ManagerOf` is the same reading under a given process table, which the ports
 listing uses with `HOST_PROC`; `Systemd.Sockets` is `systemctl list-sockets --all --show-types
@@ -187,6 +187,9 @@ socket-activated service's port.
   (`/run/systemd/system`, `procs.SystemdRunDir`). Without one the two lists answer `available: false`
   and every other route answers 503 `systemd_not_running` with a reason, having run nothing
   ([runtime boundaries](../architecture/runtime-boundaries.md#server-modules-degradation)).
+- `GET /systemd/?view=summary` returns `available` and just `name` and `activeState` per unit. It
+  accepts the same `state` filter. The Overview gets its counts from `Systemd.List` without
+  `systemctl show`, a manager query or a new sample of CPU usage.
 - `GET /systemd/` carries each unit's live readings and the manager (`Systemd.Inventory`, additive:
   `units` keeps its shape). One `systemctl show -p … --` over every loaded unit reads its type, main
   PID, cgroup memory (page cache included) and tasks, automatic restarts (`NRestarts`), result and
@@ -314,7 +317,9 @@ socket-activated service's port.
 A dashboard session is a workspace grouping independent PTYs as windows; each window keeps native terminal
 capability negotiation. Each new PTY must be held on the host rather than by this
 process, so it outlives the dashboard (below). Closing a session ends all of its windows, while closing
-one window leaves its siblings running.
+one window leaves its siblings running. Opening a shell as another host account requires an
+administrator session. Attaching to such a shell or opening another window in that workspace
+checks the same permission against the account running the shell.
 
 **`su -l` cannot open a shell in a chosen directory**, because login *is* chdir-to-home; tmux's `-c` is
 not enough, since su walks straight back out. `loginArgv(shell, keepCWD)` moves the chdir off su onto the

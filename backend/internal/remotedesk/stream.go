@@ -494,7 +494,7 @@ type bridgeAPI struct {
 func (s *Service) bridgeAPI(address string) bridgeAPI {
 	return bridgeAPI{
 		base:   "http://" + address + BridgePrefix + "/api",
-		client: &http.Client{Transport: &http.Transport{DialContext: s.dial}},
+		client: &http.Client{Transport: &http.Transport{DialContext: s.dial, DisableKeepAlives: true}},
 	}
 }
 

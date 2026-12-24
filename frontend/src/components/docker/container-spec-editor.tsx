@@ -7,6 +7,7 @@ import { get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { ContainerDetail, ContainerSpec, CreateResult, SpecPreview } from "@/lib/types"
+import { createEditorDraftStore } from "@/lib/editor-drafts"
 import { changedSpecFields } from "@/lib/container-configuration"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -20,8 +21,12 @@ import { PaneBar, paneShown } from "@/components/phone-panes"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { readDraft, stopWaitLine } from "@/components/docker/container-settings"
-import { YamlLines } from "@/components/docker/container-config-settings"
+import { YamlLines } from "@/components/docker/docker-configuration"
 import type { ConfirmFn } from "./shared"
+
+// A specification can contain cleartext credentials. This store lives in the tab,
+// warns on reload and clears along with the account's other working state.
+const drafts = createEditorDraftStore<string>()
 
 type Reviewed = { spec: ContainerSpec; content: string; rendered: SpecPreview }
 
@@ -64,13 +69,18 @@ export function useSpecEditor({
     [detail.id],
     { enabled },
   )
-  const [draft, setDraft] = useState<string>()
+  const [owner] = useState(() => drafts.generation())
+  const [draft, setDraft] = useState(() =>
+    can("system.admin") && !detail.composeStack ? drafts.get(detail.id) : undefined,
+  )
   const [reviewed, setReviewed] = useState<Reviewed>()
   const [busy, setBusy] = useState(false)
   const [replacing, setReplacing] = useState(false)
   const [failure, setFailure] = useState("")
   const original = source.data
-  const content = draft ?? (original ? JSON.stringify(original, null, 2) : "")
+  const saved = useMemo(() => (original ? JSON.stringify(original, null, 2) : ""), [original])
+  const content = draft ?? saved
+  const dirty = draft !== undefined && draft !== saved
   const read = useMemo(
     () => (original ? readDraft(content, original) : undefined),
     [content, original],
@@ -84,10 +94,25 @@ export function useSpecEditor({
       ? "Replacing needs the destructive permission."
       : undefined
 
-  const edit = (next: string) => {
-    setDraft(next)
+  const edit = (text: string) => {
+    // Monaco can adopt CRLF after an empty draft. Compare like line endings.
+    const next = text.replaceAll("\r\n", "\n")
+    if (next === saved) drafts.forget(detail.id, owner)
+    else drafts.set(detail.id, next, owner)
+    setDraft(next === saved ? undefined : next)
     setFailure("")
   }
+  const discard = () =>
+    confirm({
+      title: "Discard changes?",
+      description: `Restore the current specification of ${detail.name}.`,
+      confirmLabel: "Discard",
+      action: async () => {
+        edit(saved)
+        setReviewed(undefined)
+        return "reported"
+      },
+    })
   const review = async () => {
     if (!read?.spec) return
     setBusy(true)
@@ -149,8 +174,13 @@ export function useSpecEditor({
           // The replacement has an id of its own and the old one is gone: a
           // read of the old one now answers 404, and the page sends a 404 to
           // the list, racing this move to the replacement.
-          if (result.id === detail.id) onChanged()
-          else moved = true
+          drafts.forget(detail.id, owner)
+          setDraft(undefined)
+          setReviewed(undefined)
+          if (result.id === detail.id) {
+            source.refresh()
+            onChanged()
+          } else moved = true
           router.push(`/docker/containers/${encodeURIComponent(result.id)}?tab=configure`)
           return "reported"
         } finally {
@@ -164,6 +194,8 @@ export function useSpecEditor({
     detail,
     source,
     content,
+    dirty,
+    discard,
     edit,
     problem: draft !== undefined ? read?.error : undefined,
     failure,
@@ -231,19 +263,29 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
   return (
     <>
       <div className="flex min-h-0 flex-1">
-        <Pane flush className={cn("flex-1", paneShown(shown === "spec"))}>
+        <Pane flush className={cn("flex-1", paneShown(shown === "spec", "tool"))}>
           <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-4 py-1.5">
             <span id="spec-title" className="text-body font-medium">
               Specification
             </span>
-            {editor.changed.length > 0 ? (
-              editor.changed.map((field) => (
-                <Tag key={field} mono hue="var(--git-modified)">
-                  {field}
-                </Tag>
-              ))
-            ) : (
-              <span className="text-hint text-faint">as it runs</span>
+            {editor.dirty && <span className="text-hint text-warning">Unsaved</span>}
+            {editor.changed.length > 0
+              ? editor.changed.map((field) => (
+                  <Tag key={field} mono hue="var(--git-modified)">
+                    {field}
+                  </Tag>
+                ))
+              : !editor.dirty && <span className="text-hint text-faint">as it runs</span>}
+            {editor.dirty && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="ml-auto"
+                disabled={editor.busy || editor.replacing}
+                onClick={editor.discard}
+              >
+                Discard
+              </Button>
             )}
           </div>
           {(editor.problem || editor.failure) && (
@@ -268,14 +310,15 @@ export function SpecEditor({ editor }: { editor: SpecEditorState }) {
         <Pane
           flush
           className={cn(
-            "max-lg:flex-1 lg:w-[26rem] lg:shrink-0 lg:border-l lg:border-hairline",
-            paneShown(shown === "review"),
+            "@max-split/tool:flex-1 @split/tool:w-[min(26rem,45cqw)] @split/tool:shrink-0 @split/tool:border-l @split/tool:border-hairline",
+            paneShown(shown === "review", "tool"),
           )}
         >
           <Review editor={editor} />
         </Pane>
       </div>
       <PaneBar
+        until="tool"
         label="Edit"
         stops={[
           { key: "spec", label: "Specification", icon: <CodeBracket /> },

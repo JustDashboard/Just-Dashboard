@@ -274,17 +274,16 @@ func (s *Server) handleDBStatsHistory(w http.ResponseWriter, r *http.Request) er
 	// The winners are picked on timestamps alone: a 90-day window would
 	// otherwise carry every snapshot through the window functions.
 	now := time.Now()
-	rows, err := s.Store.DB.QueryContext(r.Context(), `WITH intervals AS (
+	rows, err := s.Store.Reader().QueryContext(r.Context(), `WITH intervals AS (
 		SELECT at, at - LAG(at) OVER (ORDER BY at) > CASE WHEN LAG(at) OVER (ORDER BY at) < ? THEN ? ELSE ? END AS gap
 		FROM db_metric_samples WHERE connection_id=? AND identity=? AND at>=?
 	), buckets AS (
-		SELECT at, MAX(COALESCE(gap, 0)) OVER (PARTITION BY at / ?) AS gap,
-		ROW_NUMBER() OVER (PARTITION BY at / ? ORDER BY at DESC) AS position FROM intervals
+		SELECT MAX(at) AS at, MAX(COALESCE(gap, 0)) AS gap FROM intervals GROUP BY at / ?
 	) SELECT b.at, s.snapshot, b.gap FROM buckets b
 	JOIN db_metric_samples s ON s.connection_id=? AND s.identity=? AND s.at=b.at
-	WHERE b.position=1 ORDER BY b.at`,
+	ORDER BY b.at`,
 		now.Add(-databaseMetricRawWindow).UnixMilli(), 3*databaseMetricCoarseEvery.Milliseconds(), 3*databaseMetricEvery.Milliseconds(),
-		id, databaseMetricIdentity(rec), now.Add(-window).UnixMilli(), bucket, bucket,
+		id, databaseMetricIdentity(rec), now.Add(-window).UnixMilli(), bucket,
 		id, databaseMetricIdentity(rec))
 	if err != nil {
 		return httpx.Internal(err)

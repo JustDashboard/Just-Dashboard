@@ -75,6 +75,7 @@ export function ContainerShellTab({
         // Keyed on the account, so switching it opens a new exec rather than
         // leaving you in the previous one with a stale label above it.
         key={account}
+        reconnectLabel="Open new shell"
         flush
         path={`/docker/containers/${detail.id}/exec`}
         // No user at all when the image's own is wanted: naming it would

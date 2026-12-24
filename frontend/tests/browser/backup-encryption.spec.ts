@@ -6,7 +6,7 @@ import { jobs, mockWorkbench, run } from "./workbench-fixture"
 /**
  * Encrypted backups: a job seals what it writes to the server's backup key,
  * which the Backups page draws with what depends on it and offers to export
- * behind a confirmation; a sealed run says so on the rail, in its inspector
+ * behind a confirmation; a sealed run says so in the history, in its inspector
  * and on its download; and a new backup encrypts what leaves the server
  * unless the operator says otherwise.
  */
@@ -193,7 +193,9 @@ test("exporting the key asks first, then saves the file and records when", async
   await expect(keyPanel(page)).not.toContainText("Keep a copy of the key off this server")
 })
 
-test("a sealed run says so on the rail, in its inspector and on its download", async ({ page }) => {
+test("a sealed run says so in the history, in its inspector and on its download", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 1100 })
   await mockEncryption(page)
   await page.goto("/backups/2")
@@ -203,9 +205,6 @@ test("a sealed run says so on the rail, in its inspector and on its download", a
   await expect(
     page.getByRole("button", { name: /^Run 100, success, .*, encrypted$/ }),
   ).toBeVisible()
-  // The run from before the job encrypted is listed as it was written.
-  await expect(page.getByRole("button", { name: /^Run 107, success, .*\d$/ })).toBeVisible()
-
   const inspector = page.getByRole("region", { name: "Run 100" })
   await expect(inspector).toContainText("encrypted")
   const sealed = inspector.getByRole("region", { name: "Encryption" })
@@ -215,6 +214,10 @@ test("a sealed run says so on the rail, in its inspector and on its download", a
   await inspector.getByRole("button", { name: "More actions for run 100" }).click()
   await expect(page.getByRole("menuitem", { name: "Download decrypted archive" })).toBeVisible()
   await page.keyboard.press("Escape")
+
+  await page.getByRole("button", { name: "Older runs" }).click()
+  // The run from before the job encrypted is listed as it was written.
+  await expect(page.getByRole("button", { name: /^Run 107, success, .*\d$/ })).toBeVisible()
 
   await page.getByRole("button", { name: /^Run 107,/ }).click()
   const clear = page.getByRole("region", { name: "Run 107" })
@@ -420,9 +423,6 @@ test("encrypted backups, for the pull request @shots", async ({ page }) => {
   const sealed = page.getByRole("region", { name: "Encryption" })
   await expect(sealed).toContainText(RECIPIENT)
   const inspector = page.getByRole("region", { name: "Run 100" })
-  await inspector.evaluate((el) =>
-    el.closest(".overflow-y-auto")?.parentElement?.scrollIntoView({ block: "center" }),
-  )
   await inspector.getByRole("button", { name: "More actions for run 100" }).click()
   const menu = page.getByRole("menu")
   await expect(menu.getByRole("menuitem", { name: "Download decrypted archive" })).toBeVisible()
@@ -430,13 +430,7 @@ test("encrypted backups, for the pull request @shots", async ({ page }) => {
   await shot("download-decrypted-1440.png")
   await page.keyboard.press("Escape")
   await expect(menu).toHaveCount(0)
-  // The rail and the run it shows are one frame with a scroll of its own:
-  // the frame stands whole in the window and only the inspector scrolls.
-  await sealed.evaluate((el) => {
-    const pane = el.closest(".overflow-y-auto") as HTMLElement
-    pane.parentElement?.scrollIntoView({ block: "center" })
-    pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 24
-  })
+  await sealed.evaluate((el) => el.scrollIntoView({ block: "center" }))
   await shot("sealed-run-1440.png")
 
   await page

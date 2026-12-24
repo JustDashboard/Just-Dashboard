@@ -1,5 +1,6 @@
 "use client"
 
+import { PageViewsWaiting } from "@/components/page-views"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { External, Slash, Warning } from "@/components/icons"
@@ -40,6 +41,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { Page, PageContext, PageState } from "@/components/page"
 import { Notice } from "@/components/state"
+import { Stale } from "@/components/stale"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -123,6 +125,11 @@ export default function HubLinkPage() {
     }
   }, [state, name, refreshAuth, shell])
 
+  function retry() {
+    hub.refresh()
+    shell?.refresh()
+  }
+
   if (!status) {
     // A linked server's line ends in its verbs for an administrator, and the session already says
     // whether it is linked, so the loading line keeps their row on a phone and the page does not
@@ -132,8 +139,18 @@ export default function HubLinkPage() {
       <PageState
         title="Hub"
         error={hub.error}
+        onRetry={retry}
         skeleton={
-          <IdentityHeader loading logo={<HubTile />} state menu={verbs ? false : undefined} />
+          <>
+            <IdentityHeader
+              loading
+              logo={<HubTile />}
+              state
+              menu={verbs ? false : undefined}
+              className={auth?.hub?.linked ? "border-b-0 pb-0" : undefined}
+            />
+            {auth?.hub?.linked && <PageViewsWaiting />}
+          </>
         }
       />
     )
@@ -166,6 +183,7 @@ export default function HubLinkPage() {
       <PageContext title="Hub" />
 
       <IdentityHeader
+        className={linked ? "border-b-0 pb-0" : undefined}
         logo={<HubTile />}
         title={
           // Only a hub this server is connected to, or asking to be, is a destination; an idle
@@ -191,10 +209,14 @@ export default function HubLinkPage() {
         // The link's state stands beside the hub's name, as a project's does, and the two
         // things done to a link that exists are the line's far end.
         state={
-          <Status
-            tone={reading.tone}
-            label={pending ? <TextShimmer>{reading.label}</TextShimmer> : reading.label}
-          />
+          hub.error && !stopped ? (
+            <Status tone="unknown" label="Status unknown" />
+          ) : (
+            <Status
+              tone={reading.tone}
+              label={pending ? <TextShimmer>{reading.label}</TextShimmer> : reading.label}
+            />
+          )
         }
         facts={hubFacts(status)}
         command={
@@ -209,6 +231,8 @@ export default function HubLinkPage() {
           ) : undefined
         }
       />
+
+      <Stale form="strip" error={hub.error} subject="Hub status" onRetry={retry} />
 
       {!status.enabled ? (
         <Notice icon={Slash} title="Connecting to a hub is turned off">
@@ -256,7 +280,13 @@ export default function HubLinkPage() {
           )}
           <div className="flex min-w-0 flex-col divide-y divide-hairline">
             {linked ? (
-              <ViewTabs label="Hub settings" views={views} value={view} onValueChange={choose}>
+              <ViewTabs
+                pageViews
+                label="Hub settings"
+                views={views}
+                value={view}
+                onValueChange={choose}
+              >
                 <TabsContent value="activity" className={PANES}>
                   {link && (
                     <HubActivity
@@ -264,6 +294,7 @@ export default function HubLinkPage() {
                       link={link}
                       host={host}
                       idle={stopped}
+                      stale={Boolean(hub.error)}
                       className={BLOCK}
                     />
                   )}
@@ -394,7 +425,7 @@ export default function HubLinkPage() {
 
 /** Each section stands alone under a hairline, at the deploy settings pages' rhythm. */
 const PANES = "min-w-0 divide-y divide-hairline"
-const BLOCK = "py-8 first:pt-4 last:pb-2"
+const BLOCK = "py-8 first:pt-0 last:pb-2"
 
 /**
  * The identity line's facts: what the link is, never its state, which the line's far end says

@@ -16,7 +16,7 @@ import {
   Terminal,
 } from "@/components/icons"
 import {
-  NEVER_SENT,
+  neverSent,
   scopeName,
   sharedGroups,
   sharedItems,
@@ -42,6 +42,10 @@ const ITEM_MARK: Record<string, Mark> = {
   names: { product: "docker-compose" },
   packages: { product: "linux" },
   signins: { glyph: Fingerprint, hue: "var(--tag-slate)" },
+  signIn: { glyph: Fingerprint, hue: "var(--tag-blue)" },
+  ssh: { glyph: Terminal, hue: "var(--tag-violet)" },
+  backupPeers: { glyph: Archive, hue: "var(--tag-blue)" },
+  apps: { glyph: Rocket, hue: "var(--tag-violet)" },
   certificates: { glyph: LockClosed, hue: "var(--tag-green)" },
   scans: { glyph: Bug, hue: "var(--tag-amber)" },
   jobs: { glyph: Clock, hue: "var(--tag-violet)" },
@@ -75,6 +79,11 @@ function groupMark(key: string, snapshot?: Record<string, unknown>): Mark {
       return ITEM_MARK.alerts
     case "os":
       return ITEM_MARK.packages
+    case "signIn":
+    case "ssh":
+    case "backupPeers":
+    case "apps":
+      return ITEM_MARK[key]
     case "signins":
       return ITEM_MARK.signins
     case "certificates":
@@ -157,6 +166,17 @@ export function SharedFields({
           <Group key={group.key} group={group} mark={groupMark(group.key, snapshot)} />
         ))}
       </div>
+      {peer === "hub" && (snapshot?.signIn != null || snapshot?.ssh != null) && (
+        <div className="space-y-1 text-body text-muted-foreground">
+          {snapshot?.signIn != null && <p>Only accounts that opt in share their sign-in grants.</p>}
+          {snapshot?.ssh != null && (
+            <p>
+              Linux usernames and public key fingerprints are shared at Maintain with SSH key
+              management enabled.
+            </p>
+          )}
+        </div>
+      )}
       <Withheld peer={peer} />
     </Section>
   )
@@ -174,7 +194,7 @@ function Withheld({ peer }: { peer: "site" | "hub" }) {
         aria-labelledby={heading}
         className="grid min-w-0 gap-x-8 gap-y-2 text-body text-muted-foreground sm:grid-cols-3 xl:grid-cols-5"
       >
-        {NEVER_SENT.map((item) => (
+        {neverSent(peer).map((item) => (
           <li key={item} className="flex min-w-0 items-center gap-2">
             <Slash aria-hidden className="size-3.5 shrink-0 text-muted-foreground/60" />
             <span className="min-w-0 truncate">{item}</span>
@@ -199,7 +219,12 @@ function Group({ group, mark }: { group: SharedGroup; mark: Mark }) {
         {group.rows.map((row, i) => (
           <Detail key={`${row.label}-${i}`} label={row.label} className="break-words">
             {row.time ? timestamp(row.time) : row.value}
-            {row.records && <Records records={row.records} />}
+            {row.records && (
+              <Records
+                records={row.records}
+                identities={group.key === "signIn" || group.key === "ssh"}
+              />
+            )}
           </Detail>
         ))}
       </DetailList>
@@ -215,24 +240,37 @@ const LISTED = 5
  * truncates rather than wraps — an image digest had made every container three lines — and the
  * whole record is the line's title, so nothing that was sent is out of reach.
  */
-function Records({ records }: { records: SharedRecord[] }) {
+function Records({ records, identities }: { records: SharedRecord[]; identities: boolean }) {
   const [all, setAll] = useState(false)
   const shown = all ? records : records.slice(0, LISTED)
   return (
     <div className="pt-1.5 pb-0.5">
       <ul className="grid grid-cols-start-main gap-x-3 gap-y-1">
-        {shown.map((record, n) => (
-          <li
-            key={n}
-            title={[record.title, record.detail].filter(Boolean).join(" · ")}
-            className="col-span-2 grid grid-cols-subgrid items-baseline"
-          >
-            <span className="max-w-44 truncate">{record.title}</span>
-            <span className="min-w-0 truncate text-hint text-muted-foreground">
-              {record.detail}
-            </span>
-          </li>
-        ))}
+        {shown.map((record, n) =>
+          identities ? (
+            // A phone has no hover to reveal which identities and keys left the server.
+            <li key={n} className="col-span-2 min-w-0 [overflow-wrap:anywhere]">
+              <span>{record.title}</span>
+              <span className="block text-hint text-muted-foreground">{record.detail}</span>
+              {record.fingerprints?.map((value, i) => (
+                <code key={i} className="block text-hint">
+                  {value}
+                </code>
+              ))}
+            </li>
+          ) : (
+            <li
+              key={n}
+              title={[record.title, record.detail].filter(Boolean).join(" · ")}
+              className="col-span-2 grid grid-cols-subgrid items-baseline"
+            >
+              <span className="max-w-44 truncate">{record.title}</span>
+              <span className="min-w-0 truncate text-hint text-muted-foreground">
+                {record.detail}
+              </span>
+            </li>
+          ),
+        )}
       </ul>
       {records.length > LISTED && (
         <Button

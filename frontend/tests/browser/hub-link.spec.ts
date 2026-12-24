@@ -1,8 +1,11 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
 
+test.use({ viewport: { width: 1440, height: 900 } })
+
 /**
- * The hub-aware dashboard against a mocked API: Settings → Hub not connected, waiting for
+ * The hub-aware dashboard against a mocked API: Dashboard settings → Hub not connected, waiting for
  * approval and connected, and the shell a connected server grows — the server switcher in the
  * rail and the phone's strip, the palette's Servers, the server's name in the tab's title and the
  * hub's notice card. The JSON is hub-link-protocol.md §8.2 and §8.3, field for field.
@@ -526,16 +529,16 @@ test("unlinked: the rail, the palette and the tab are what they were, and nothin
     "aria-pressed",
     "true",
   )
-  // A Settings page's neighbours are the rail's: no Hub beside Connect.
+  // A Dashboard settings page's neighbours are the rail's: no Hub beside Connect.
   await palette(page).getByRole("combobox").fill("connect")
   const preview = palette(page).locator("aside[aria-label='Selected result']")
-  await expect(preview).toContainText("In Settings")
+  await expect(preview).toContainText("In Dashboard settings")
   await expect(preview.getByText("Configuration", { exact: true })).toBeVisible()
   await expect(preview.getByText("Hub", { exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await page.keyboard.press("Escape")
 
-  // Settings keeps its three pages; Hub is drawn only on a linked server.
+  // Under Dashboard settings, Hub is drawn only on a linked server.
   await page.goto("/dashboard/configuration")
   await expect(rail(page).locator("a[href='/dashboard/link']")).toHaveText("Connect")
   await expect(rail(page).locator("a[href='/dashboard/hub']")).toHaveCount(0)
@@ -582,7 +585,7 @@ test("?connect= fills in the hub, says so, shows its machine, chooses no scope, 
   await readTip(
     page,
     page.getByRole("button", { name: "What no scope allows" }),
-    /No scope gives the hub a shell, files or accounts/,
+    /A scope alone gives the hub no shell, file access or account sign-in/,
   )
   // The tip is one line with its link, and why behind its own ⓘ.
   await expect(page.getByRole("link", { name: "in the Tailscale admin console" })).toHaveAttribute(
@@ -606,11 +609,15 @@ test("?connect= fills in the hub, says so, shows its machine, chooses no scope, 
   // A hub is also told what each server needs: names from operate up, counts at every scope.
   await expect(sends.getByText("Certificate names, days left and issuers")).toBeVisible()
   await expect(sends.getByText("Log drain status when its switch is on")).toBeVisible()
+  await expect(sends.getByText(/Linux usernames and public key fingerprints/)).toBeVisible()
   await scopeCard(page, "Observe").click()
   await expect(sends.getByText("At Observe")).toBeVisible()
   await expect(sends.getByText(/project names/)).toHaveCount(0)
   await expect(sends.getByText("Certificate names, days left and issuers")).toHaveCount(0)
-  await expect(sends.getByText("Sign-in counts for the last day, never who")).toBeVisible()
+  await expect(sends.getByText("Sign-in counts for the last day")).toBeVisible()
+  await expect(sends.getByText(/Dashboard user ID, username and chosen Hub user/)).toBeVisible()
+  await expect(sends.getByText(/Linux usernames/)).toHaveCount(0)
+  await expect(sends.getByText("Accounts", { exact: true })).toHaveCount(0)
   await expect(sends.getByText("Log drain status when its switch is on")).toHaveCount(0)
   await expect(sends.getByText("Never sent in the heartbeat")).toBeVisible()
   await expect(
@@ -1142,10 +1149,10 @@ test("linked: the palette's Servers open another server in a new tab", async ({ 
   expect(await tab.evaluate(() => window.opener)).toBeNull()
   await expect(page).toHaveURL(/\/account$/)
 
-  // Linked, Hub is a Settings page like the others, beside Connect.
+  // Linked, Hub is a Dashboard settings page like the others, beside Connect.
   await page.keyboard.press("Control+k")
   await dialog.getByRole("combobox").fill("connect")
-  await expect(selected).toContainText("In Settings")
+  await expect(selected).toContainText("In Dashboard settings")
   await expect(selected.getByText("Hub", { exact: true })).toBeVisible()
 })
 
@@ -1236,7 +1243,7 @@ test("linked: the hub's notices, newest first, as text, dismissed per browser", 
   await card.getByRole("button", { name: "Dismiss atlas is offline" }).click()
   await expect(card).toHaveCount(0)
 
-  // Settings → Hub lists them all, whatever this browser dismissed.
+  // Dashboard settings → Hub lists them all, whatever this browser dismissed.
   await page.goto("/dashboard/hub#notices")
   const listed = page.locator("#notices")
   await expect(listed.getByText("Update ready on 1 server")).toBeVisible()
@@ -1306,6 +1313,49 @@ test("a notice that reads like the dashboard's own prompt is drawn as the hub's"
   expect(listed.indexOf("Just Hub (hub) says")).toBeGreaterThanOrEqual(0)
   expect(listed.indexOf("Just Hub (hub) says")).toBeLessThan(listed.indexOf("Your session expired"))
 })
+
+for (const width of [390, 1440]) {
+  test(`a failed status refresh marks the last Hub reading stale and retries at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page, linked("maintain"))
+    await page.goto("/dashboard/hub")
+    const main = page.getByRole("main")
+    await expect(main.getByText("Sending", { exact: true })).toBeVisible()
+    // Wait for the shell's independent read as well as the page's.
+    await switcher(page).click()
+    await expect(servers(page).getByRole("menuitem", { name: /vmi3690758/ })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(servers(page)).toHaveCount(0)
+
+    const endpoint = "**/api/v1/dashboard/hub"
+    await page.route(endpoint, (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "unavailable", message: "Status unavailable" } },
+      }),
+    )
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+    await expect(main.getByText("Not updating")).toBeVisible()
+    await expect(main.getByText("Status unknown")).toBeVisible()
+    await expect(main.getByText("Sending", { exact: true })).toHaveCount(0)
+    await expect(main.getByText(/Last sent/)).toBeVisible()
+    await expect(switcher(page)).toContainText("Not updating")
+    await switcher(page).click()
+    await expect(
+      servers(page).getByRole("menuitem", { name: /vmi3690758\s*, Unknown/ }),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(servers(page)).toHaveCount(0)
+    await page.unroute(endpoint)
+    await main.getByRole("button", { name: "Try again" }).click()
+    await expect(main.getByText("Sending", { exact: true })).toBeVisible()
+    await expect(main.getByText("Connected", { exact: true })).toBeVisible()
+    await expect(main.getByText("Not updating")).toHaveCount(0)
+    await expect(switcher(page)).not.toContainText("Not updating")
+  })
+}
 
 test("linked, hub unreachable: the switcher says so and the others read unknown", async ({
   page,
@@ -1554,6 +1604,34 @@ test("linked: the page reads the link, changes its scope and disconnects after a
   })
 })
 
+test("Shared data names the accounts and fingerprints in the last heartbeat", async ({ page }) => {
+  const base = linked("maintain")
+  const admin = base.admin as { link: object }
+  const fingerprint = "SHA256:" + "a".repeat(43)
+  const snapshot = {
+    ...lastSnapshot(),
+    capabilities: ["ssh.keys"],
+    signIn: { grants: [{ username: "maria", userId: 7, hubUser: "owner" }] },
+    ssh: { users: [{ name: "linux-user", keys: [fingerprint] }], more: 0 },
+  }
+  await mock(page, {
+    ...base,
+    admin: { ...admin, link: { ...admin.link, lastSnapshot: snapshot } },
+  })
+  await page.goto("/dashboard/hub?tab=shared")
+  const main = page.getByRole("main")
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(main.getByText("maria", { exact: true })).toBeVisible()
+    await expect(main.getByText("Dashboard user ID 7 · Hub user owner")).toBeVisible()
+    await expect(main.getByText("linux-user", { exact: true })).toBeVisible()
+    await expect(main.getByText(fingerprint, { exact: true })).toBeVisible()
+    await expect(main.getByText("Account passwords")).toBeVisible()
+    await expect(main.getByText("Accounts", { exact: true })).toHaveCount(0)
+    expect(await scrollsSideways(page)).toBe(false)
+  }
+})
+
 test("linked: each capability the build offers is a switch, said in its own words", async ({
   page,
 }) => {
@@ -1645,9 +1723,9 @@ test("on a phone an idle link keeps its warning across all four views", async ({
   await mock(page, { ...withCapabilities(linked("maintain"), CAPABILITIES), idle: true })
   await page.goto("/dashboard/hub")
   for (const name of ["Permissions", "My sign-in", "Shared data", "Activity"]) {
-    const tab = page.getByRole("tab", { name, exact: true })
-    await tab.click()
-    await expect(tab).toHaveAttribute("aria-selected", "true")
+    await choosePageView(page, name, true)
+    await expect(page.locator("[data-slot=page-view-picker]")).toContainText(name)
+
     await expect(page.locator("[data-slot=hub-link-idle]")).toBeVisible()
     await expect(page.getByRole("button", { name: "Sync now" })).toHaveCount(0)
     expect(await scrollsSideways(page)).toBe(false)

@@ -22,6 +22,7 @@ import { mockImages } from "./docker-images-fixture"
 import { mockNetworkPage } from "./docker-network-page-fixture"
 import { mockNetworks } from "./docker-networks-fixture"
 import { mockJobs } from "./docker-volume-page-fixture"
+import { mockVolumeFiles } from "./docker-volume-files-fixture"
 import { mockVolumes } from "./docker-volumes-fixture"
 import { mockPanel } from "./git-panel-fixture"
 import { mockHost } from "./host-fixture"
@@ -368,8 +369,9 @@ const ROUTES: [name: string, url: string, mock: Mock][] = [
     "docker__volumes__name",
     "/docker/volumes/shop_uploads",
     async (page) => {
-      await mockJobs(page)
       await mockVolumes(page)
+      await mockJobs(page)
+      await mockVolumeFiles(page)
     },
   ],
 

@@ -22,7 +22,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useAuth } from "@/hooks/use-auth"
 import { useNow } from "@/hooks/use-now"
 import { useBreakpoint } from "@/lib/breakpoints"
-import { useMetrics } from "@/hooks/use-metrics"
+import { useHost } from "@/hooks/use-metrics"
 import { useConfirm } from "@/components/confirm-dialog"
 import { platformName } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
@@ -112,7 +112,7 @@ export default function ContainersPage() {
   const router = useRouter()
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
-  const { host } = useMetrics()
+  const host = useHost()
   const [containers, setContainers] = useState<Container[]>([])
   // Whether a list has arrived at all. The socket opens a moment before it
   // sends one, and "open" alone drew "Nothing running yet" over a full host.

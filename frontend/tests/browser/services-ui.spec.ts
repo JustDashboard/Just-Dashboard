@@ -1,7 +1,10 @@
+import { choosePageView } from "./page-views"
 import { expect, test } from "@playwright/test"
 import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
 import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
+
+test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The Services page against a host whose services carry their live readings:
@@ -135,6 +138,36 @@ test("the chips count and narrow, the verdict narrows to the failed, and Escape 
   // A link from elsewhere that asks for the failed opens on them.
   await page.goto("/processes/services?state=failed")
   await expect.poll(() => rowNames(page)).toEqual(["postgresql.service", "certbot.service"])
+})
+
+test("a long list keeps every name reachable while only nearby actions mount", async ({ page }) => {
+  const unit = UNITS.find((entry) => entry.name === "nginx.service")!
+  const units = Array.from({ length: 400 }, (_, i) => ({
+    ...unit,
+    name: `sample-${String(i).padStart(3, "0")}.service`,
+  }))
+  await mockServices(page, { ...SYSTEMD_LIST, units })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes/services")
+  const rows = page.locator("tr[data-workspace-item]")
+  const narrow = page.locator("li[data-workspace-item]")
+  await expect(rows).toHaveCount(400)
+  await expect(narrow).toHaveCount(0)
+  await expect(rows.first().getByRole("button", { name: "More actions" })).toBeVisible()
+  expect(await rows.getByRole("button", { name: "More actions" }).count()).toBeLessThan(60)
+  await rows.first().locator("[data-workspace-primary]").focus()
+  await page.keyboard.press("End")
+  await expect(rows.last().locator("[data-workspace-primary]")).toBeFocused()
+  await rows.last().getByRole("button", { name: "More actions" }).click()
+  await expect(page.getByRole("menuitem", { name: /Open unit file/ })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(narrow).toHaveCount(400)
+  await expect(rows).toHaveCount(0)
+  await page.getByPlaceholder("Name or description").fill("sample-327")
+  await expect(narrow).toHaveCount(1)
+  await expect(narrow).toContainText("sample-327.service")
+  await expect(narrow.getByRole("button", { name: "More actions" })).toBeVisible()
 })
 
 test("a service's row is one Tab stop, its name, and Tab goes straight on to its next control", async ({
@@ -557,9 +590,9 @@ test.describe("on a phone", () => {
       "Limits and security",
       "Control",
     ]) {
-      const chosen = page.getByRole("tab", { name: new RegExp(`^${tab}`) })
-      await chosen.click()
-      await expect(chosen).toHaveAttribute("aria-selected", "true")
+      await choosePageView(page, new RegExp("^" + tab))
+      await expect(page.locator("[data-slot=page-view-picker]")).toContainText(tab)
+
       await stillFrame(page)
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

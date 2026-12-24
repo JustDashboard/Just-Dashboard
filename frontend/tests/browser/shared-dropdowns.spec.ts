@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { expectSaved, json, mockProject, saveSettings, user } from "./deploy-fixture"
+import { stillFrame } from "./risen"
 
 async function fitsViewport(page: Page, menu: Locator) {
   const bounds = await menu.boundingBox()
@@ -184,6 +185,9 @@ test("credential metadata is below its name and never copied into the trigger", 
   await trigger.click()
   const menu = page.getByRole("listbox")
   const option = menu.getByRole("option", { name: "Production Git", exact: true })
+  // Reading the two boxes on separate frames of the menu's slide skews their shared edge.
+  await expect(option).toBeVisible()
+  await stillFrame(page)
   const name = (await option.locator("[data-slot=select-item-text]").boundingBox())!
   const hint = (await option.locator("[data-slot=menu-item-hint]").boundingBox())!
   expect(name.height).toBeLessThanOrEqual(24)

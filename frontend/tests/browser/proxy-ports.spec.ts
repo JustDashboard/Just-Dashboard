@@ -1,3 +1,4 @@
+import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
 import {
@@ -1018,7 +1019,7 @@ test("owners are whole on a phone, the dashboard's own marked", async ({ page })
   await list.locator("li").filter({ hasText: "epgjauto-db-1" }).getByRole("link").first().click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-5432/)
   await expect(page.getByText("Container · postgres:16-alpine · stack epgjauto")).toBeVisible()
-  await page.getByRole("tab", { name: "Owner" }).click()
+  await choosePageView(page, "Owner")
   await expect(page.getByText("Forwarded by Docker's NAT rules; no process listens.")).toBeVisible()
   expect(
     await page.evaluate(

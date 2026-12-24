@@ -85,7 +85,12 @@ Playwright at phone width the pointer has to move to it in steps, or Radix close
 
 The ellipsis is named (`label`, "More actions" by default; `menuLabel` names it after its row where a
 surface draws several). Items are Radix menu items: arrows move, Enter chooses, Escape closes and
-the keyboard goes back to the trigger. A link item is handed the item's role and keys through
+the keyboard goes back to the trigger. If the reader has already moved focus during the exit
+animation, the closing dropdown leaves it there. Dropdowns and popovers share
+`keepMovedFocus` for this handoff. The Packages browser spec checks both ordinary Escape
+and opening the view picker while the actions menu is closing.
+
+A link item is handed the item's role and keys through
 `asChild`. A checked verb is `menuitemcheckbox` with `aria-checked`.
 
 ```tsx

@@ -49,10 +49,7 @@ export function AccountSettings() {
   const { user } = useAccount()
   return (
     <SaveBarProvider>
-      <div
-        data-slot="account-settings"
-        className="mx-auto w-full max-w-3xl min-w-0 animate-rise pb-20"
-      >
+      <div data-slot="account-settings" className="settings-column animate-rise pb-20">
         <FormSections>
           <ProfileForm
             key={JSON.stringify([

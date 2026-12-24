@@ -2,7 +2,6 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowRight } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { duration, plural, relativeTime, timestamp } from "@/lib/format"
 import {
@@ -16,7 +15,6 @@ import {
 import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerEvent } from "@/lib/types"
 import { useArrivals } from "@/hooks/use-arrivals"
-import { rowReveal } from "@/components/icon-action"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -412,8 +410,10 @@ export function ActivityTable({
             </div>
             <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 pl-11 text-hint">
               <StateNow row={row} container={live(row)} loaded={containers !== undefined} inline />
-              {row.failures > 0 && (
-                <span className="numeric text-destructive">{plural(row.failures, "failure")}</span>
+              {row.failures + row.unhealthy > 0 && (
+                <span className="numeric text-destructive">
+                  {plural(row.failures + row.unhealthy, "failure")}
+                </span>
               )}
               {row.restarts > 0 && (
                 <span className={cn("numeric", row.restarts >= 3 && "text-warning")}>
@@ -460,10 +460,6 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
             title={`Open ${row.name}`}
           >
             <span className="truncate">{row.name}</span>
-            <ArrowRight
-              aria-hidden
-              className={cn("size-3 shrink-0 text-muted-foreground", rowReveal())}
-            />
           </Link>
         ) : (
           <p
@@ -477,13 +473,21 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
         )}
         <p className="flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
           {row.stack && (
-            <span className="shrink-0" style={{ color: hueFor(row.stack, LANES) }}>
+            <span
+              className="truncate"
+              title={[row.stack, row.service].filter(Boolean).join("/")}
+              style={{ color: hueFor(row.stack, LANES) }}
+            >
               {row.stack}
               {row.service && <span className="text-muted-foreground">/{row.service}</span>}
             </span>
           )}
           {row.stack && row.image && <span aria-hidden>·</span>}
-          {row.image && <span className="truncate font-mono">{row.image}</span>}
+          {row.image && (
+            <span className="truncate font-mono" title={row.image}>
+              {row.image}
+            </span>
+          )}
         </p>
       </div>
     </div>
@@ -517,7 +521,7 @@ function StateNow({
     status = <Status tone="danger" label={<TextShimmer>Restart loop</TextShimmer>} />
     if (loop?.kind === "loop") {
       detail = (
-        <span className="text-destructive/80">
+        <span className="text-destructive">
           ×{loop.times} in {spanWords(Date.parse(loop.until) - Date.parse(loop.since))}
           {loop.exitCode ? ` · exit ${loop.exitCode}` : ""}
         </span>
@@ -545,7 +549,7 @@ function StateNow({
       )
     } else if (exit) {
       detail = (
-        <span className={cn(failedExit && "text-destructive/80")}>
+        <span className={cn(failedExit && "text-destructive")}>
           {row.oom ? "out of memory" : `exit ${exit.exitCode || "0"}`} · {relativeTime(exit.time)}
         </span>
       )
@@ -576,10 +580,11 @@ function StateNow({
 }
 
 function Failures({ row }: { row: ContainerActivity }) {
-  if (row.failures === 0) return <span className="font-mono text-faint">0</span>
+  const count = row.failures + row.unhealthy
+  if (count === 0) return <span className="font-mono text-faint">0</span>
   return (
     <div className="flex flex-col items-end">
-      <span className="numeric font-mono font-medium text-destructive">{row.failures}</span>
+      <span className="numeric font-mono font-medium text-destructive">{count}</span>
       {row.oom && <Tag tone="danger">oom</Tag>}
     </div>
   )

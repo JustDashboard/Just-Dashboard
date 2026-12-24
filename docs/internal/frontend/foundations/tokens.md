@@ -437,6 +437,7 @@ The grids, widths and heights that recur, named so the layout that recurs is a w
 | `--height-workbench` | `min(75svh, 40rem)` | `h-workbench` |  |
 | `--max-height-rail` | `calc(100svh - 13rem)` | `max-h-rail` |  |
 | `--container-stack` | `38rem` | `@stack:` |  |
+| `--container-split` | `696px` | `@split:` |  |
 
 ### Breakpoints
 
@@ -445,14 +446,14 @@ Tailwind's own, written out because `lib/breakpoints.ts` mirrors them for script
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
 | `--breakpoint-sm` | `40rem` | `sm:` | 640 — a field row stops stacking |
-| `--breakpoint-md` | `48rem` | `md:` | 768 — the sidebar appears |
-| `--breakpoint-lg` | `64rem` | `lg:` | 1024 — a workbench shows its side column |
-| `--breakpoint-xl` | `80rem` | `xl:` | 1280 — a detail page holds the identity above the scrolling body |
+| `--breakpoint-md` | `48rem` | `md:` | 768 — the sheet gains its edge and the page gutter becomes 32px |
+| `--breakpoint-lg` | `64rem` | `lg:` | 1024 — a workbench may show a side column when it fits |
+| `--breakpoint-xl` | `80rem` | `xl:` | 1280 — the sidebar appears and a detail can pin its identity |
 | `--breakpoint-2xl` | `96rem` | `2xl:` | 1536 — a second readings column |
 
 ## Classes
 
-The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `hit-area`, `transition-fill`, `glyph-inline`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.eyebrow`, `.caps`, `.numeric`.
+The stylesheet's own utilities: `focus-ring`, `focus-ring-within`, `focus-ring-inset`, `hit-area`, `transition-fill`, `glyph-inline`, `code-inline`, `pt-safe`, `pb-safe`, `pl-safe`, `pr-safe`, `px-safe`, `mb-safe`, `row-dim`, `flow-rule`, `checkerboard`. The component classes: `.settings-column`, `.eyebrow`, `.caps`, `.numeric`.
 The safe-area utilities pad by the device's insets ([`layout-phone.md`](layout-phone.md)).
 
 Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monaco-host`, `.terminal-history`, `.map-swatch`, `.agent-streaming`, `.agent-attention`.

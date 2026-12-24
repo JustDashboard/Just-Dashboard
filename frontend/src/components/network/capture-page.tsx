@@ -17,6 +17,7 @@ import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { PageViewsWaiting } from "@/components/page-views"
 import { Status } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -120,7 +121,9 @@ function CaptureMain({ id }: { id: string }) {
         ) : poll.error ? (
           <ErrorState error={poll.error} onRetry={poll.refresh} retryable />
         ) : (
-          <LoadingRows rows={4} />
+          <PageViewsWaiting>
+            <LoadingRows rows={4} />
+          </PageViewsWaiting>
         )}
       </DetailPage>
     )
@@ -146,10 +149,8 @@ function CaptureMain({ id }: { id: string }) {
           </>
         }
       >
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
+        <Tabs pageViews value={tab} onValueChange={setTab}>
           <ViewTabList
-            sticky
-            className="max-xl:static"
             label={`Views of ${run.name}`}
             views={[
               { key: "overview", label: "Overview" },
@@ -157,12 +158,10 @@ function CaptureMain({ id }: { id: string }) {
             ]}
             value={tab}
           />
-          <TabsContent value="overview" className="pt-6">
+          <TabsContent value="overview">
             {tab === "overview" && <CaptureOverview run={run} links={links} />}
           </TabsContent>
-          <TabsContent value="facts" className="pt-6">
-            {tab === "facts" && <CaptureFacts run={run} />}
-          </TabsContent>
+          <TabsContent value="facts">{tab === "facts" && <CaptureFacts run={run} />}</TabsContent>
         </Tabs>
       </DetailPage>
     </section>
