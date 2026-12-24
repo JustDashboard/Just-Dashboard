@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"slices"
@@ -419,6 +420,10 @@ func (s *Server) handleProcessInventory(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
+	limit, err := httpx.QueryInt(r, "limit", 200, 0, math.MaxInt)
+	if err != nil {
+		return procs.ProcessList{}, err
+	}
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	rows, err := s.modules.table.Snapshot(ctx)
@@ -435,7 +440,6 @@ func (s *Server) processInventory(r *http.Request) (procs.ProcessList, error) {
 		withholdCmdlines(rows)
 	}
 	q := r.URL.Query()
-	limit := atoiDefault(q.Get("limit"), 200)
 	if limit < 50 {
 		limit = 50
 	}

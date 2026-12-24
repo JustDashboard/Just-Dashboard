@@ -317,7 +317,7 @@ func remoteAddr(r *http.Request) netip.Addr {
 // The gate's proxies remove all three before they ask.
 func forwarded(r *http.Request) bool {
 	for _, name := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
-		if strings.TrimSpace(r.Header.Get(name)) != "" {
+		if len(r.Header.Values(name)) != 0 {
 			return true
 		}
 	}

@@ -1,7 +1,6 @@
 package httpx
 
 import (
-	"context"
 	"math"
 	"net/http"
 	"strconv"
@@ -9,18 +8,17 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
-
-	"github.com/Wayy01/Just-Dashboard/backend/internal/safego"
 )
 
 // Limiter keeps a token bucket per key (client IP, or principal for
 // authenticated routes) and evicts buckets that fall idle.
 type Limiter struct {
-	mu      sync.Mutex
-	buckets map[string]*bucket
-	rate    rate.Limit
-	burst   int
-	ttl     time.Duration
+	mu        sync.Mutex
+	buckets   map[string]*bucket
+	rate      rate.Limit
+	burst     int
+	ttl       time.Duration
+	nextSweep time.Time
 	// perCredential is ByPrincipal keyed by the credential rather than the
 	// person (PerCredential).
 	perCredential bool
@@ -38,7 +36,6 @@ func NewLimiter(perMinute, burst int) *Limiter {
 		burst:   burst,
 		ttl:     10 * time.Minute,
 	}
-	safego.Go(context.Background(), nil, "rate limit sweep", func(context.Context) { l.sweep() })
 	return l
 }
 
@@ -62,20 +59,6 @@ func (l *Limiter) PerCredential() *Limiter {
 	return l
 }
 
-func (l *Limiter) sweep() {
-	t := time.NewTicker(time.Minute)
-	for range t.C {
-		cutoff := time.Now().Add(-l.ttl)
-		l.mu.Lock()
-		for k, b := range l.buckets {
-			if b.seen.Before(cutoff) {
-				delete(l.buckets, k)
-			}
-		}
-		l.mu.Unlock()
-	}
-}
-
 func (l *Limiter) Allow(key string) bool {
 	ok, _, _ := l.take(key)
 	return ok
@@ -87,12 +70,22 @@ func (l *Limiter) Allow(key string) bool {
 func (l *Limiter) take(key string) (ok bool, wait time.Duration, left int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// Evict at most once a minute, without a permanent goroutine per limiter.
+	now := time.Now()
+	if !now.Before(l.nextSweep) {
+		cutoff := now.Add(-l.ttl)
+		for k, b := range l.buckets {
+			if b.seen.Before(cutoff) {
+				delete(l.buckets, k)
+			}
+		}
+		l.nextSweep = now.Add(time.Minute)
+	}
 	b, found := l.buckets[key]
 	if !found {
 		b = &bucket{lim: rate.NewLimiter(l.rate, l.burst)}
 		l.buckets[key] = b
 	}
-	now := time.Now()
 	b.seen = now
 	reservation := b.lim.ReserveN(now, 1)
 	if !reservation.OK() {
@@ -150,16 +143,25 @@ func (l *Limiter) Middleware(next http.Handler) http.Handler {
 // credential's.
 func (l *Limiter) ByPrincipal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := MustPrincipal(r)
-		key := p.Username() + "|" + ClientIP(r)
-		if l.perCredential {
-			key = credentialKey(p, key)
-		}
-		if !l.admit(w, r, key) {
+		if !l.admit(w, r, l.principalKey(r)) {
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (l *Limiter) principalKey(r *http.Request) string {
+	p := MustPrincipal(r)
+	key := p.Username() + "|" + ClientIP(r)
+	if l.perCredential {
+		return credentialKey(p, key)
+	}
+	return key
+}
+
+// SpendPrincipal charges a content-dependent action to the same bucket as ByPrincipal.
+func (l *Limiter) SpendPrincipal(r *http.Request) error {
+	return l.Spend(l.principalKey(r), "too many destructive requests, slow down")
 }
 
 // credentialKey names the bucket of the credential behind a request: an API

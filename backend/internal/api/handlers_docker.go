@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -671,9 +672,13 @@ func (s *Server) containerLifecycle(action dockerx.LifecycleAction) httpx.Handle
 	return func(w http.ResponseWriter, r *http.Request) error {
 		id := httpx.URLParam(r, "id")
 		var timeout *int
-		if v := r.URL.Query().Get("timeout"); v != "" {
-			t := atoiDefault(v, 10)
-			timeout = &t
+		params := httpx.Query(r)
+		seconds := params.Int("timeout", 10, -1, math.MaxInt32)
+		if err := params.Err(); err != nil {
+			return err
+		}
+		if params.String("timeout") != "" {
+			timeout = &seconds
 		}
 		detail, err := s.runContainerAction(r.Context(), id, action, timeout)
 		if err != nil {
@@ -746,6 +751,12 @@ func (s *Server) handleContainerPrune(w http.ResponseWriter, r *http.Request) er
 // session is logged the moment it opens rather than at close, when a crashed
 // process might have swallowed the record.
 func (s *Server) handleContainerExec(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	rowsParam := params.Int("rows", 24, 0, 65535)
+	colsParam := params.Int("cols", 80, 0, 65535)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	id := httpx.URLParam(r, "id")
 	detail, err := s.modules.docker.Inspect(r.Context(), id)
 	if err != nil {
@@ -773,7 +784,7 @@ func (s *Server) handleContainerExec(w http.ResponseWriter, r *http.Request) err
 		cmd = strings.Fields(c)
 	}
 	sess, err := s.modules.docker.Exec(ctx, id, cmd, q.Get("user"),
-		uint(atoiDefault(q.Get("rows"), 24)), uint(atoiDefault(q.Get("cols"), 80)))
+		uint(rowsParam), uint(colsParam))
 	if err != nil {
 		conn.SendError(err.Error())
 		return nil

@@ -318,7 +318,7 @@ func (s *Server) handleWireGuardExit(w http.ResponseWriter, r *http.Request) err
 	// sends its traffic through this server, so that body asks for the
 	// destructive capability and its budget.
 	if !req.On || (req.IPv6 != nil && !*req.IPv6) {
-		if err := s.requireDestructive(r, "wgexit", "turning an exit node off"); err != nil {
+		if err := s.requireDestructive(r, "turning an exit node off"); err != nil {
 			return err
 		}
 	}
@@ -540,7 +540,7 @@ func (s *Server) handleTailscaleSet(w http.ResponseWriter, r *http.Request) erro
 	// The module checks the current offers under its mutation lock, so another
 	// request cannot add a route between authorization and its replacement.
 	res, err := s.modules.network.SetTailscaleChecked(ctx, req, s.networkClient(r), func() error {
-		return s.requireDestructive(r, "tsoffer", "withdrawing an exit node or subnet route")
+		return s.requireDestructive(r, "withdrawing an exit node or subnet route")
 	})
 	if errors.Is(err, netx.ErrForwardingOff) {
 		return httpx.Err(http.StatusConflict, "forwarding_off",

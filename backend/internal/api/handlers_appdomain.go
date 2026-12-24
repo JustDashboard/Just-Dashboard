@@ -320,7 +320,7 @@ func directLoopback(r *http.Request) bool {
 		return false
 	}
 	for _, header := range []string{"X-Forwarded-For", "X-Real-IP", "Forwarded"} {
-		if r.Header.Get(header) != "" {
+		if len(r.Header.Values(header)) != 0 {
 			return false
 		}
 	}

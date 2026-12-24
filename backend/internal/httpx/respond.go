@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -208,12 +209,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	if p, ok := PrincipalFrom(r.Context()); ok {
 		p.FailureReason = apiErr.Message
 	}
-	if apiErr.Status == http.StatusTooManyRequests && apiErr.retryAfter > 0 {
-		// The real wait. It used to be a flat 30 seconds for a bucket that
-		// refills in a tenth of one.
-		w.Header().Set("Retry-After", retryAfterSeconds(apiErr.retryAfter))
-		w.Header().Set("RateLimit-Remaining", "0")
-	}
+	SetRateLimitHeaders(w, apiErr)
 	// A refusal is often written before the body was read. What is left of
 	// it is read here, within the client's allowance, so the server does not
 	// wait on it without one (drainBody).
@@ -226,6 +222,25 @@ const maxJSONBody = 4 << 20
 
 func DecodeJSON(r *http.Request, dst any) error {
 	return decodeJSON(r, dst, false, maxJSONBody)
+}
+
+// DecodeOptionalJSON accepts an empty stream even without a media type.
+// Once a byte arrives, all the normal decoder checks apply.
+func DecodeOptionalJSON(r *http.Request, dst any) error {
+	if r.Body == nil || r.Body == http.NoBody {
+		return nil
+	}
+	reader := bufio.NewReader(r.Body)
+	if _, err := reader.Peek(1); err == io.EOF {
+		return nil
+	} else if err != nil {
+		return decodeRefusal(err, maxJSONBody)
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{reader, r.Body}
+	return DecodeJSON(r, dst)
 }
 
 // DecodeJSONWithin is DecodeJSON for a route whose body may be larger, such as a
@@ -373,4 +388,19 @@ func byteLimit(n int64) string {
 		return strconv.FormatInt(n>>10, 10) + " KB"
 	}
 	return strconv.FormatInt(n, 10) + " bytes"
+}
+
+// SetRateLimitHeaders also carries the wait on an MCP tool refusal, which
+// has a JSON-RPC envelope of its own.
+func SetRateLimitHeaders(w http.ResponseWriter, err error) {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return
+	}
+	if apiErr.Status == http.StatusTooManyRequests && apiErr.retryAfter > 0 {
+		// The real wait. It used to be a flat 30 seconds for a bucket that
+		// refills in a tenth of one.
+		w.Header().Set("Retry-After", retryAfterSeconds(apiErr.retryAfter))
+		w.Header().Set("RateLimit-Remaining", "0")
+	}
 }

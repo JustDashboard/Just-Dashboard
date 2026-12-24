@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -251,10 +252,8 @@ func (s *Server) handleContainerRecreate(w http.ResponseWriter, r *http.Request)
 	// The old container is renamed aside and put back if anything after that
 	// point fails, and it is only removed once the replacement is running.
 	var opts dockerx.RecreateOptions
-	if r.ContentLength > 0 {
-		if err := httpx.DecodeJSON(r, &opts); err != nil {
-			return err
-		}
+	if err := httpx.DecodeOptionalJSON(r, &opts); err != nil {
+		return err
 	}
 	edited := opts.Spec != nil
 	// The mask the spec route shows below system.admin is never a value: a
@@ -1272,7 +1271,7 @@ func (s *Server) handleStackRun(w http.ResponseWriter, r *http.Request) error {
 			s.refusedRunAudit(r, who.Action, name, http.StatusForbidden, "destructive capability required")
 			return httpx.ErrForbidden
 		}
-		if err := s.destrLim.Spend(p.Username(), "too many destructive actions; try again shortly"); err != nil {
+		if err := s.destrLim.SpendPrincipal(r); err != nil {
 			s.refusedRunAudit(r, who.Action, name, http.StatusTooManyRequests, "destructive action limit")
 			return err
 		}
@@ -1434,13 +1433,17 @@ func withholdEvents(r *http.Request, events []dockerx.Event) []dockerx.Event {
 var eventContainer = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 
 func (s *Server) handleDockerEvents(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 200, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	filter, err := eventFilterFrom(q)
 	if err != nil {
 		return err
 	}
 	running, _, buffered := s.modules.dockerEvents.Status()
-	events := s.modules.dockerEvents.Find(atoiDefault(q.Get("limit"), 200), filter)
+	events := s.modules.dockerEvents.Find(limitParam, filter)
 	s.correlateEvents(r, events)
 	withholdEvents(r, events)
 	// Where the record shown starts, which is later than when the stream was

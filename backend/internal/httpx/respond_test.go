@@ -134,3 +134,22 @@ func TestABodyPastTheLimitIs413(t *testing.T) {
 		t.Errorf("a body past a route's own limit refused as %v", err)
 	}
 }
+
+func TestOptionalJSONReadsUnknownLengths(t *testing.T) {
+	for _, tc := range []struct {
+		body           string
+		valid, rebuild bool
+	}{
+		{"", true, false}, {`{"rebuild":true}`, true, true}, {`{"extra":1}`, false, false}, {"{", false, false}, {"{} {}", false, false},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+		r.ContentLength = -1
+		if tc.body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		var opts struct{ Rebuild bool }
+		if err := DecodeOptionalJSON(r, &opts); (err == nil) != tc.valid || opts.Rebuild != tc.rebuild {
+			t.Errorf("%q: %+v %v", tc.body, opts, err)
+		}
+	}
+}

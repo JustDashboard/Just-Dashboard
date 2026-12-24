@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -41,23 +42,26 @@ const (
 )
 
 // redisFeedBounds reads the two limits a feed runs under.
-func redisFeedBounds(r *http.Request, defSeconds, maxSeconds, defEvents, maxEvents int) (time.Duration, int) {
-	q := r.URL.Query()
-	seconds := atoiDefault(q.Get("seconds"), defSeconds)
+func redisFeedBounds(r *http.Request, defSeconds, maxSeconds, defEvents, maxEvents int) (time.Duration, int, error) {
+	params := httpx.Query(r)
+	seconds := params.Int("seconds", defSeconds, 0, math.MaxInt)
+	events := params.Int("max", defEvents, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return 0, 0, err
+	}
 	if seconds < 1 {
 		seconds = defSeconds
 	}
 	if seconds > maxSeconds {
 		seconds = maxSeconds
 	}
-	events := atoiDefault(q.Get("max"), defEvents)
 	if events < 1 {
 		events = defEvents
 	}
 	if events > maxEvents {
 		events = maxEvents
 	}
-	return time.Duration(seconds) * time.Second, events
+	return time.Duration(seconds) * time.Second, events, nil
 }
 
 // redisFeedEnd is the last frame of a feed.
@@ -136,8 +140,11 @@ func (s *Server) handleRedisMonitor(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	duration, limit := redisFeedBounds(r, redisMonitorDefaultSeconds, redisMonitorMaxSeconds,
+	duration, limit, err := redisFeedBounds(r, redisMonitorDefaultSeconds, redisMonitorMaxSeconds,
 		redisMonitorDefaultEvents, redisMonitorMaxEvents)
+	if err != nil {
+		return err
+	}
 	// Asked before the upgrade, so a server that is down or has no MONITOR is
 	// an error the page can show rather than a socket that opens and ends.
 	probeCtx, cancelProbe := timeoutCtx(r, 15*time.Second)
@@ -235,8 +242,11 @@ func (s *Server) handleRedisSubscribe(w http.ResponseWriter, r *http.Request) er
 	if len(channels) == 0 && len(patterns) == 0 {
 		return httpx.BadRequest("name at least one channel or pattern to listen on")
 	}
-	duration, limit := redisFeedBounds(r, redisSubscribeDefaultSeconds, redisSubscribeMaxSeconds,
+	duration, limit, err := redisFeedBounds(r, redisSubscribeDefaultSeconds, redisSubscribeMaxSeconds,
 		redisSubscribeDefaultEvents, redisSubscribeMaxEvents)
+	if err != nil {
+		return err
+	}
 	// Asked before the upgrade, for the reason MONITOR is: a server that is
 	// down is an error the page can show.
 	client, err := dbx.RedisOpen(r.Context(), dsn, dbx.RedisOpenOptions{DB: dbx.RedisDSNDatabase})

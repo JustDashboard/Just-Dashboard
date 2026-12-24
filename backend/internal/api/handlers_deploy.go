@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -756,11 +757,14 @@ func (s *Server) handleDeployRollback(w http.ResponseWriter, r *http.Request) er
 }
 
 func (s *Server) handleDeployRuns(w http.ResponseWriter, r *http.Request) error {
+	limit, err := httpx.QueryInt(r, "limit", 30, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
 	}
-	limit := atoiDefault(r.URL.Query().Get("limit"), 30)
 	if r.URL.Query().Get("view") == "engine" {
 		query := r.URL.Query()
 		filter := deploy.RunListFilter{Limit: limit}
@@ -841,6 +845,10 @@ type deploymentRollbackRequest struct {
 }
 
 func (s *Server) handleDeploymentReleases(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 30, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	projectID, err := parseID(r)
 	if err != nil {
 		return err
@@ -850,7 +858,7 @@ func (s *Server) handleDeploymentReleases(w http.ResponseWriter, r *http.Request
 		return httpx.BadRequest("environment id must be a positive integer")
 	}
 	releases, err := s.modules.deployRuns.EnvironmentReleases(
-		r.Context(), projectID, environmentID, atoiDefault(r.URL.Query().Get("limit"), 30),
+		r.Context(), projectID, environmentID, limitParam,
 	)
 	if err != nil {
 		return mapDeployError(err)
@@ -932,7 +940,7 @@ func (s *Server) handleDeploymentRunCreate(w http.ResponseWriter, r *http.Reques
 			return httpx.Err(http.StatusForbidden, "forbidden",
 				"your role does not permit this action ("+string(auth.CapDestructive)+")")
 		}
-		if err := s.destrLim.Spend(p.Username(), "too many destructive actions; try again shortly"); err != nil {
+		if err := s.destrLim.SpendPrincipal(r); err != nil {
 			return err
 		}
 	}
@@ -1236,6 +1244,10 @@ func (s *Server) enqueueNormalizedDeploymentAtSource(
 // handleDeploymentInsights answers the delivery figures for one project over
 // a window of days (7..365, default 30), computed from persisted runs only.
 func (s *Server) handleDeploymentInsights(w http.ResponseWriter, r *http.Request) error {
+	days, err := httpx.QueryInt(r, "days", 30, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	projectID, err := parseID(r)
 	if err != nil {
 		return err
@@ -1247,7 +1259,6 @@ func (s *Server) handleDeploymentInsights(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		return err
 	}
-	days := atoiDefault(r.URL.Query().Get("days"), 30)
 	var insights *deploy.DeploymentInsights
 	if environmentID > 0 {
 		insights, err = s.modules.deployRuns.EnvironmentInsights(r.Context(), projectID, environmentID, days)
@@ -1495,6 +1506,10 @@ func deploymentRunIDs(r *http.Request) (projectID, runID int64, err error) {
 }
 
 func (s *Server) handleDeployCommits(w http.ResponseWriter, r *http.Request) error {
+	limitParam, err := httpx.QueryInt(r, "limit", 30, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id, err := parseID(r)
 	if err != nil {
 		return err
@@ -1504,7 +1519,7 @@ func (s *Server) handleDeployCommits(w http.ResponseWriter, r *http.Request) err
 		return mapDeployError(err)
 	}
 	commits, err := s.modules.deployer.History(r.Context(), project,
-		atoiDefault(r.URL.Query().Get("limit"), 30))
+		limitParam)
 	if err != nil {
 		return httpx.Refused(err)
 	}

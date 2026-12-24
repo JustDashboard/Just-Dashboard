@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -670,7 +671,10 @@ func (s *Server) handleJailUnbanAll(w http.ResponseWriter, r *http.Request) erro
 // list cannot: a ban expires, so the address banned eleven times this week is
 // invisible the moment its eleventh ban lapses.
 func (s *Server) handleBanOffenders(w http.ResponseWriter, r *http.Request) error {
-	top := atoiDefault(r.URL.Query().Get("top"), 10)
+	top, err := httpx.QueryInt(r, "top", 10, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	if top < 1 || top > 100 {
 		top = 10
 	}

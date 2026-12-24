@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -123,8 +124,11 @@ func jobStopCapability(job jobs.Job) auth.Capability {
 // `after` is what makes reconnecting cheap and correct: a client that saw up
 // to sequence 400 gets everything after 400 and nothing it already has.
 func (s *Server) handleJobStream(w http.ResponseWriter, r *http.Request) error {
+	after, err := httpx.QueryInt(r, "after", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	id := chi.URLParam(r, "id")
-	after := atoiDefault(r.URL.Query().Get("after"), 0)
 
 	return s.streamJob(w, r, id, after, nil)
 }

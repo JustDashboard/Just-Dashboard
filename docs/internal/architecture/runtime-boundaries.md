@@ -704,7 +704,8 @@ it was registered under and the name its owner gave it; `ON DELETE CASCADE` with
 - **Relying party and origin.** The RP ID is the host name the browser reached the dashboard at, read
   from the request's `Origin` (`auth.PasskeyParty`): it must be the request's own host or one of
   `JD_ALLOWED_ORIGINS`, over https or plain http on `localhost`, and never an IP address, which
-  WebAuthn refuses. A credential is bound by the browser to the name it was made at, so one made at
+  WebAuthn refuses. The comparison ignores case and the scheme’s default port. Other ports must
+  match. A credential is bound by the browser to the name it was made at, so one made at
   `dash.example.com` does not sign in at the tailnet name; each is stored with its RP ID and the
   security page says where a passkey made elsewhere works. At an IP address the sign-in and security
   pages say why no passkey is offered instead of offering one that fails.

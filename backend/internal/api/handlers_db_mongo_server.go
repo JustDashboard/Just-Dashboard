@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -94,6 +95,12 @@ func (s *Server) handleMongoKillOp(w http.ResponseWriter, r *http.Request) error
 }
 
 func (s *Server) handleMongoProfiler(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	limitParam := params.Int("limit", 0, 0, math.MaxInt)
+	minMillisParam := params.Int("minMillis", 0, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	client, conn, err := s.mongoClient(r)
 	if err != nil {
 		return err
@@ -107,7 +114,7 @@ func (s *Server) handleMongoProfiler(w http.ResponseWriter, r *http.Request) err
 	ctx, cancel := timeoutCtx(r, 45*time.Second)
 	defer cancel()
 	profile, err := dbx.MongoProfileRead(ctx, client, db,
-		atoiDefault(q.Get("limit"), 0), int64(atoiDefault(q.Get("minMillis"), 0)))
+		limitParam, int64(minMillisParam))
 	if err != nil {
 		return mongoReadFailure(err)
 	}

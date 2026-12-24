@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
@@ -272,6 +273,13 @@ func (s *Server) handleRemoteDesktopDelete(w http.ResponseWriter, r *http.Reques
 // when it opens, as a terminal's is, so a crash mid-session still leaves the
 // record of who was connected to what.
 func (s *Server) handleRemoteDesktopSession(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	widthParam := params.Int("width", 0, 0, math.MaxInt)
+	heightParam := params.Int("height", 0, 0, math.MaxInt)
+	dpiParam := params.Int("dpi", 0, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	id, err := remoteDesktopID(r)
 	if err != nil {
 		return err
@@ -293,8 +301,8 @@ func (s *Server) handleRemoteDesktopSession(w http.ResponseWriter, r *http.Reque
 
 	q := r.URL.Query()
 	display := remotedesk.Display{
-		Width: atoiDefault(q.Get("width"), 0), Height: atoiDefault(q.Get("height"), 0),
-		DPI: atoiDefault(q.Get("dpi"), 0), Timezone: q.Get("timezone"),
+		Width: widthParam, Height: heightParam,
+		DPI: dpiParam, Timezone: q.Get("timezone"),
 	}
 	sess, err := s.modules.remoteDesktop.Connect(ctx, id, display, httpx.MustPrincipal(r).Username())
 	if err != nil {

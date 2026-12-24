@@ -284,7 +284,7 @@ func (s *Server) handleNetworkPortVLANs(w http.ResponseWriter, r *http.Request) 
 	}
 	httpx.SetAudit(r, "network.link.vlans", name, req)
 	if sp, err := s.modules.network.Spec(); err == nil && netx.RemovesPortVLAN(sp, name, req.VLANs) {
-		if err := s.requireDestructive(r, "netvlan", "taking a VLAN off a port"); err != nil {
+		if err := s.requireDestructive(r, "taking a VLAN off a port"); err != nil {
 			return err
 		}
 	}
@@ -310,7 +310,7 @@ func (s *Server) handleNetworkVXLANRemotes(w http.ResponseWriter, r *http.Reques
 	}
 	httpx.SetAudit(r, "network.link.remotes", name, req)
 	if sp, err := s.modules.network.Spec(); err == nil && netx.RemovesVXLANRemote(sp, name, req.Remotes) {
-		if err := s.requireDestructive(r, "netvxlan", "removing a VXLAN's other end"); err != nil {
+		if err := s.requireDestructive(r, "removing a VXLAN's other end"); err != nil {
 			return err
 		}
 	}

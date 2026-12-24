@@ -335,7 +335,7 @@ func (s *Server) handleDBResourcesUpdate(w http.ResponseWriter, r *http.Request)
 			return httpx.Err(http.StatusForbidden, "forbidden",
 				"lifting a limit replaces the container, which drops every session to it, and your role does not permit it")
 		}
-		if err := s.destrLim.Spend(p.Username()+"|dbresources", "too many replacements, slow down"); err != nil {
+		if err := s.destrLim.SpendPrincipal(r); err != nil {
 			return err
 		}
 	}

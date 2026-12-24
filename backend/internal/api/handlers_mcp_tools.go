@@ -31,6 +31,7 @@ const (
 // mcpCall is one tool call: who made it, what its key reaches, and what its
 // audit entry will say.
 type mcpCall struct {
+	w      http.ResponseWriter
 	s      *Server
 	r      *http.Request
 	p      *httpx.Principal
@@ -47,8 +48,8 @@ type mcpDatabase struct {
 	pool   *sql.DB
 }
 
-func (s *Server) callMCPTool(r *http.Request, p *httpx.Principal, req *mcp.Request) map[string]any {
-	c := &mcpCall{s: s, r: r, p: p, detail: map[string]any{"key": p.Token.Name, "prefix": p.Token.Prefix}}
+func (s *Server) callMCPTool(w http.ResponseWriter, r *http.Request, p *httpx.Principal, req *mcp.Request) map[string]any {
+	c := &mcpCall{w: w, s: s, r: r, p: p, detail: map[string]any{"key": p.Token.Name, "prefix": p.Token.Prefix}}
 	result := c.run(req.Name, req.Arguments)
 	if c.failed {
 		httpx.AuditFailed(r)
@@ -459,7 +460,8 @@ func (c *mcpCall) runWrite(args mcp.Arguments) map[string]any {
 	if err := c.s.authoriseSQL(c.r, st.Risk); err != nil {
 		var apiErr *httpx.APIError
 		if errors.As(err, &apiErr) && apiErr.Code == "rate_limited" {
-			return c.refuse("rate_limited", "Too many destructive statements in a short time; wait a minute.")
+			httpx.SetRateLimitHeaders(c.w, err)
+			return c.refuse("rate_limited", "Too many destructive statements in a short time. Try again shortly.")
 		}
 		return c.refuse("role", fmt.Sprintf("This statement is destructive (%s), and the key owner's role does not run destructive statements.",
 			strings.Join(st.Risk.Reasons, "; ")))

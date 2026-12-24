@@ -452,7 +452,8 @@ func (c *mcpCall) rollback(args mcp.Arguments) map[string]any {
 	}
 	// The rollback route spends the destructive budget per account and
 	// address, and so does this.
-	if !c.s.destrLim.Allow(c.p.Username() + "|" + httpx.ClientIP(c.r)) {
+	if err := c.s.destrLim.SpendPrincipal(c.r); err != nil {
+		httpx.SetRateLimitHeaders(c.w, err)
 		return c.refuse("rate_limited", "Too many destructive actions from this account; try again shortly.")
 	}
 	project, err := c.s.modules.deployStore.Get(ctx, d.ID)

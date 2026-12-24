@@ -255,7 +255,7 @@ func (s *Server) handleTrustedUpdate(w http.ResponseWriter, r *http.Request) err
 	// An expiry ends trust at a fixed time, which can refuse the address
 	// after it passes; a reason or a review gives nothing away.
 	if req.ExpiresAt != "" {
-		if err := s.requireDestructive(r, "nettrusted", "setting a trusted address to expire"); err != nil {
+		if err := s.requireDestructive(r, "setting a trusted address to expire"); err != nil {
 			return err
 		}
 	}
@@ -305,12 +305,12 @@ func auditChange(r *http.Request, action, target string, detail any, err error) 
 
 // requireDestructive is s.destructive for a request that is only sometimes the
 // destructive kind: the capability, and the destructive limiter's budget.
-func (s *Server) requireDestructive(r *http.Request, bucket, why string) error {
+func (s *Server) requireDestructive(r *http.Request, why string) error {
 	p := httpx.MustPrincipal(r)
 	if !p.Can(auth.CapDestructive) {
 		return httpx.Err(http.StatusForbidden, "forbidden", why+" needs the destructive capability, which your role does not have")
 	}
-	if err := s.destrLim.Spend(p.Username()+"|"+bucket, "too many destructive actions; try again shortly"); err != nil {
+	if err := s.destrLim.SpendPrincipal(r); err != nil {
 		return err
 	}
 	return nil
@@ -400,7 +400,7 @@ func (s *Server) handleForwardSave(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	if id != 0 && req.Enabled != nil && !*req.Enabled {
-		if err := s.requireDestructive(r, "netforward", "turning a port forward off"); err != nil {
+		if err := s.requireDestructive(r, "turning a port forward off"); err != nil {
 			return err
 		}
 	}
@@ -449,7 +449,7 @@ func (s *Server) handleNATSave(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if id != 0 && req.Enabled != nil && !*req.Enabled {
-		if err := s.requireDestructive(r, "netnat", "turning NAT off for a network"); err != nil {
+		if err := s.requireDestructive(r, "turning NAT off for a network"); err != nil {
 			return err
 		}
 	}
@@ -498,7 +498,7 @@ func (s *Server) handleLimitSave(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if id != 0 && req.Enabled != nil && !*req.Enabled {
-		if err := s.requireDestructive(r, "netlimit", "turning a limit off"); err != nil {
+		if err := s.requireDestructive(r, "turning a limit off"); err != nil {
 			return err
 		}
 	}
@@ -547,7 +547,7 @@ func (s *Server) handleBlocklistSave(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	if id != 0 && req.Enabled != nil && !*req.Enabled {
-		if err := s.requireDestructive(r, "netblocklist", "turning a blocklist off"); err != nil {
+		if err := s.requireDestructive(r, "turning a blocklist off"); err != nil {
 			return err
 		}
 	}
@@ -622,7 +622,7 @@ func (s *Server) handleProtectionSettings(w http.ResponseWriter, r *http.Request
 	// does is judged by the module, which knows each setting's direction, and a
 	// value it cannot read is judged the worse way.
 	if s.modules.network.WeakensProtection(req.Values) {
-		if err := s.requireDestructive(r, "netsettings", "weakening a kernel protection"); err != nil {
+		if err := s.requireDestructive(r, "weakening a kernel protection"); err != nil {
 			return err
 		}
 	}

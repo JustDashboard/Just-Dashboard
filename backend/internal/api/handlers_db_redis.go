@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -269,13 +270,17 @@ func (s *Server) redisDestructive(r *http.Request, what string) error {
 		return httpx.Err(http.StatusForbidden, "forbidden",
 			what+", and your role does not permit that (destructive)")
 	}
-	if err := s.destrLim.Spend(p.Username()+"|redis", "too many destructive requests, slow down"); err != nil {
+	if err := s.destrLim.SpendPrincipal(r); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (s *Server) handleRedisScan(w http.ResponseWriter, r *http.Request) error {
+	countParam, err := httpx.QueryInt(r, "count", 100, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	cursor, err := parseRedisCursor(q.Get("cursor"))
 	if err != nil {
@@ -293,7 +298,7 @@ func (s *Server) handleRedisScan(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	page, err := dbx.RedisScanKeys(ctx, client, nil, dbx.RedisScanOptions{
-		Pattern: q.Get("pattern"), Cursor: cursor, Count: atoiDefault(q.Get("count"), 100),
+		Pattern: q.Get("pattern"), Cursor: cursor, Count: countParam,
 		Type: q.Get("type"), Memory: memory,
 	})
 	if err != nil {
@@ -327,6 +332,13 @@ func (s *Server) handleRedisGet(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) handleRedisTree(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	limitParam := params.Int("limit", 0, 0, math.MaxInt)
+	depthParam := params.Int("depth", 0, 0, math.MaxInt)
+	leavesParam := params.Int("leaves", 0, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	cursor, err := parseRedisCursor(q.Get("cursor"))
 	if err != nil {
@@ -349,8 +361,8 @@ func (s *Server) handleRedisTree(w http.ResponseWriter, r *http.Request) error {
 	defer cancel()
 	tree, err := dbx.RedisKeyTree(ctx, client, nil, dbx.RedisTreeOptions{
 		Delimiter: q.Get("delimiter"), Prefix: prefix, Pattern: q.Get("pattern"),
-		Type: q.Get("type"), Limit: atoiDefault(q.Get("limit"), 0), Cursor: cursor,
-		Depth: atoiDefault(q.Get("depth"), 0), Leaves: atoiDefault(q.Get("leaves"), 0),
+		Type: q.Get("type"), Limit: limitParam, Cursor: cursor,
+		Depth: depthParam, Leaves: leavesParam,
 	})
 	if err != nil {
 		return redisFail(err, false)
@@ -380,6 +392,10 @@ func (s *Server) handleRedisMeta(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) handleRedisMembers(w http.ResponseWriter, r *http.Request) error {
+	countParam, err := httpx.QueryInt(r, "count", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	key, err := redisKeyParam(q)
 	if err != nil {
@@ -397,7 +413,7 @@ func (s *Server) handleRedisMembers(w http.ResponseWriter, r *http.Request) erro
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
 	page, err := dbx.RedisReadMembers(ctx, client, nil, dbx.RedisMembersOptions{
-		Key: key, Cursor: q.Get("cursor"), Count: atoiDefault(q.Get("count"), 0),
+		Key: key, Cursor: q.Get("cursor"), Count: countParam,
 		Match: q.Get("match"), Desc: order == "desc", Min: q.Get("min"), Max: q.Get("max"),
 		From: q.Get("from"), To: q.Get("to"), Path: q.Get("path"),
 	})
@@ -981,6 +997,10 @@ func (s *Server) handleRedisStream(w http.ResponseWriter, r *http.Request) error
 }
 
 func (s *Server) handleRedisStreamPending(w http.ResponseWriter, r *http.Request) error {
+	countParam, err := httpx.QueryInt(r, "count", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	key, err := redisKeyParam(q)
 	if err != nil {
@@ -998,7 +1018,7 @@ func (s *Server) handleRedisStreamPending(w http.ResponseWriter, r *http.Request
 	defer cancel()
 	page, err := dbx.RedisStreamPendingEntries(ctx, client, dbx.RedisStreamPendingOptions{
 		Key: key, Group: dbx.RedisBytes(q.Get("group")), Consumer: dbx.RedisBytes(q.Get("consumer")),
-		Cursor: q.Get("cursor"), Count: atoiDefault(q.Get("count"), 0),
+		Cursor: q.Get("cursor"), Count: countParam,
 	})
 	if err != nil {
 		return redisFail(err, false)

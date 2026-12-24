@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"net/url"
 	"time"
@@ -178,6 +179,10 @@ func (s *Server) handleRedisConfigSet(w http.ResponseWriter, r *http.Request) er
 }
 
 func (s *Server) handleRedisSlowlog(w http.ResponseWriter, r *http.Request) error {
+	countParam, err := httpx.QueryInt(r, "count", 0, 0, math.MaxInt)
+	if err != nil {
+		return err
+	}
 	client, _, err := s.redisClient(r)
 	if err != nil {
 		return err
@@ -185,7 +190,7 @@ func (s *Server) handleRedisSlowlog(w http.ResponseWriter, r *http.Request) erro
 	defer client.Close()
 	ctx, cancel := timeoutCtx(r, 30*time.Second)
 	defer cancel()
-	out, err := dbx.RedisSlowlogRead(ctx, client, nil, atoiDefault(r.URL.Query().Get("count"), 0))
+	out, err := dbx.RedisSlowlogRead(ctx, client, nil, countParam)
 	if err != nil {
 		return redisFail(err, false)
 	}
@@ -247,6 +252,12 @@ func (s *Server) handleRedisSave(w http.ResponseWriter, r *http.Request) error {
 // memory. It is a read, and a heavy one: up to fifty thousand keys measured
 // with four commands each, bounded by its own clock and by the request's.
 func (s *Server) handleRedisAnalysis(w http.ResponseWriter, r *http.Request) error {
+	params := httpx.Query(r)
+	sampleParam := params.Int("sample", 0, 0, math.MaxInt)
+	topParam := params.Int("top", 0, 0, math.MaxInt)
+	if err := params.Err(); err != nil {
+		return err
+	}
 	q := r.URL.Query()
 	client, _, err := s.redisReader(r)
 	if err != nil {
@@ -256,8 +267,8 @@ func (s *Server) handleRedisAnalysis(w http.ResponseWriter, r *http.Request) err
 	ctx, cancel := timeoutCtx(r, 60*time.Second)
 	defer cancel()
 	out, err := dbx.RedisAnalyze(ctx, client, nil, dbx.RedisAnalysisOptions{
-		Sample: atoiDefault(q.Get("sample"), 0), Delimiter: q.Get("delimiter"),
-		Top: atoiDefault(q.Get("top"), 0),
+		Sample: sampleParam, Delimiter: q.Get("delimiter"),
+		Top: topParam,
 	})
 	if err != nil {
 		return redisFail(err, false)
