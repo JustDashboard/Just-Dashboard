@@ -60,8 +60,8 @@ instead, unless they chose full access. What still holds it is below, and
   (`agentDraftAsks`, the conditions the old guard refused) waits unless the mode is full.
 - **The mode is the server's to hold.** Each press says one (below), and a call the mode holds runs only once
   the person answers it.
-- **What it reads is masked before the provider sees it, in every mode.** A secret's value is the one thing kept
-  — from the provider, not the person, who can read every value on its page. Every string of every answer goes
+- **Tool results are masked before the provider sees them, in every mode.** The dashboard masks known
+  secrets and recognisable credentials. Other sensitive text can reach the provider. Every string of every answer goes
   through three layers (`api/handlers_assistant_mask.go`): the master key, assistant provider keys, database
   passwords and connection strings, backup credentials, DNS tokens, the tunnel token, Remote Desktop
   passwords and every deployment's secret values, read once per

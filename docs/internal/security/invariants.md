@@ -526,10 +526,11 @@ A change that weakens any of these has to say so explicitly.
     that makes or changes something waits; a draft's own saves never wait, but committing it, discarding
     it, or a save that changes its source, points a variable at a saved secret or reaches the host waits unless
     the mode is full. Text the model reads can try to talk it into a change, which is why "changes" stays the
-    default and who answers takes a session. **What is kept from the provider is every secret's value**: every
-    string of every answer is masked before it is sent, in every mode and scope (the master key, saved server credentials, every deployment's secret
-    values, credential shapes, fields named for a secret, key material; `api/handlers_assistant_mask.go`), a
-    shell line's output included, and an answer that cannot be masked whole is not sent. What the person sends
+    default and who answers takes a session. **Every tool response must be masked before it reaches the
+    provider**, in every mode and scope, including shell output. `api/handlers_assistant_mask.go` masks the
+    master key, saved server credentials, every deployment's secret values, credential patterns, fields
+    named for a secret and key material. An answer that cannot be masked whole is never sent. Other
+    sensitive text that these checks cannot recognise may reach the provider. What the person sends
     is theirs and goes as it is: a question's words, what they attach from the SQL editor, and the images pasted
     with it, which masking cannot read (the box says so while one waits). A malformed call never refuses the answer: it is answered
     with what was wrong (`assistant.CheckCalls`). Its saved chats, and the images pasted into them, are their
@@ -821,8 +822,10 @@ six routes that reveal, generate or rotate a deployment's secret variable, `POST
 project's webhook secret, which starts its commands from anywhere), NPM's import and its preview (an NPM
 database's access-list users and passwords, written as basic-auth password files), and Remote Desktop's
 computer routes and stream pairing (a remote machine's saved sign-in, and a client certificate that
-machine trusts). `TestEveryRefusedRouteAnswersAHubSessionWith403` sends a hub session to each of them. A
-route added later that the rule covers joins the list, the test, the protocol's table and this table in
+machine trusts). `TestEveryRefusedRouteAnswersAHubSessionWith403` sends a hub session to each of them.
+The test budgets one API request per route and one to confirm the session still works. This keeps the
+general rate limit from hiding a missing refusal when the list exceeds one burst.
+A route added later that the rule covers joins the list, the test, the protocol's table and this table in
 the same change. Every second-factor route is refused, `POST /auth/2fa/verify` with the rest, which the
 end-to-end run of hub sign-in found still open: a hub session is made complete and never owes a code, and a
 code given from one would turn it into an ordinary session that none of these limits reach. The
