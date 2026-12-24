@@ -76,7 +76,9 @@ func removeStaleWake(dir *os.File, previous *wakeIdentity, mode os.FileMode) err
 		return err
 	}
 	stat := info.Sys().(*syscall.Stat_t)
-	ownedMode := info.Mode() == os.ModeSocket|0o666 || info.Mode() == os.ModeSocket|mode
+	// A recorded nginx socket may outlive the worker group in nginx.conf.
+	ownedMode := info.Mode() == os.ModeSocket|0o666 || info.Mode() == os.ModeSocket|mode ||
+		(previous != nil && mode == 0o666 && info.Mode() == os.ModeSocket|0o660)
 	if previous != nil && wakeID(info) != *previous || !ownedMode || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
 		return errors.New("another file occupies the wake socket path")
 	}
@@ -128,14 +130,15 @@ type wakeListener struct {
 	inode os.FileInfo
 }
 
-func (l *wakeListener) current(path string) bool {
+func (l *wakeListener) current(path string, gid *int, mode os.FileMode) bool {
 	dir, err := openWakeDir(path, false)
 	if err != nil {
 		return false
 	}
 	defer dir.Close()
 	info, err := os.Lstat(wakeAddress(dir))
-	return err == nil && os.SameFile(info, l.inode)
+	return err == nil && os.SameFile(info, l.inode) && info.Mode().Perm() == mode &&
+		(gid == nil || int(info.Sys().(*syscall.Stat_t).Gid) == *gid)
 }
 
 func (l *wakeListener) retire(path string) {

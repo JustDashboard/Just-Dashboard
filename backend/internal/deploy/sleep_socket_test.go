@@ -398,3 +398,28 @@ func TestWakeLeavesTheOldSocketWhenWorkersCannotTraverseTheNewDirectory(t *testi
 		t.Fatal("changed the operator's directory")
 	}
 }
+
+func TestWakeFollowsNginxGroupChanges(t *testing.T) {
+	f := newSleepFixture(t, &SleepPlan{Enabled: true})
+	socket := &f.sleepProxy.sockets[0]
+	check := func(want os.FileMode) {
+		t.Helper()
+		f.sleeper.Listen(t.Context())
+		requireWakeListener(t, socket.Path)
+		if info, err := os.Stat(socket.Path); err != nil || info.Mode().Perm() != want {
+			t.Errorf("want %o, got %v %v", want, info, err)
+		}
+	}
+	group := os.Getegid()
+	socket.WorkerGID = &group
+	check(0o660)
+	// A crash can leave a group-only socket when the next nginx
+	// configuration no longer names a worker group.
+	if err := f.sleeper.sockets.open[socket.Path].Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.sleeper = NewSleeper(f.executor, f.record, nil, nil)
+	t.Cleanup(f.sleeper.Close)
+	socket.WorkerGID = nil
+	check(0o666)
+}

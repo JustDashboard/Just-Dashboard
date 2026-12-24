@@ -193,13 +193,6 @@ func (w *wakeSockets) ensure(ctx context.Context, routes []SleepEnvironment, com
 }
 
 func (w *wakeSockets) listen(ctx context.Context, proxy SleepProxy, socket proxysvc.WakeSocket, previous *wakeIdentity) bool {
-	if current := w.open[socket.Path]; current != nil {
-		if current.current(socket.Path) {
-			return socket.Proxy != "nginx" || proxy.WakeSocketReached(ctx, socket)
-		}
-		current.retire(socket.Path)
-		delete(w.open, socket.Path)
-	}
 	mode := os.FileMode(0o600)
 	if socket.Proxy == "nginx" {
 		// Even when the worker group is unknown, check the executable on every connection.
@@ -207,6 +200,15 @@ func (w *wakeSockets) listen(ctx context.Context, proxy SleepProxy, socket proxy
 		if socket.WorkerGID != nil {
 			mode = 0o660
 		}
+	}
+	// The listener captures the peer policy when it starts. Rebind if
+	// nginx now uses a different worker group at the same socket path.
+	if current := w.open[socket.Path]; current != nil {
+		if current.current(socket.Path, socket.WorkerGID, mode) {
+			return socket.Proxy != "nginx" || proxy.WakeSocketReached(ctx, socket)
+		}
+		current.retire(socket.Path)
+		delete(w.open, socket.Path)
 	}
 	listener, err := listenWakeFor(socket.Path, previous, socket.WorkerGID, mode)
 	if err != nil {

@@ -170,10 +170,12 @@ The proxy asks over a Unix socket. The wake binds no network address
 The listener walks the directory without following links and binds through a directory descriptor
 (`/proc/self/fd/<n>/wake.sock`), which also handles long Docker volume paths. A new directory is
 created with mode `0755`. The Caddy socket is owner-only (0600). A configured nginx worker group
-gets a 0660 socket. If the group is unknown, nginx keeps the old 0666 mode. On each connection
+gets a 0660 socket. If the group is unknown, nginx keeps the old 0666 mode. The next pass
+reopens the listener when the configured group changes. After a crash it can also reclaim a
+recorded 0660 socket if nginx no longer names a group. On each connection
 the dashboard reads `SO_PEERCRED` and checks `/proc/<pid>/exe` in the shared PID namespace.
-Caddy must run as root. An nginx worker must run the host's installed nginx binary and
-match the configured group when known. A process name alone grants no access. A wake starts an application
+Caddy must run as root. An nginx worker must run the host's installed nginx binary. A non-root
+worker must also match the configured group when known. A process name alone grants no access. A wake starts an application
 asleep by design, the same action a visitor triggers through its domain.
 
 **Upgrades and path changes.** The pass reads each affected live deployment's managed nginx
