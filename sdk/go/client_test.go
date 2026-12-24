@@ -238,3 +238,12 @@ func TestOnlyAShortRateLimitIsWaitedOut(t *testing.T) {
 		t.Errorf("a cancelled wait: %d requests, error %v", calls.Load(), err)
 	}
 }
+
+func TestRawLimit(t *testing.T) {
+	if got, err := readRaw(strings.NewReader("abc"), 3); err != nil || string(got) != "abc" {
+		t.Fatalf("at limit: %q, %v", got, err)
+	}
+	if got, err := readRaw(strings.NewReader("abcd"), 3); err == nil || got != nil {
+		t.Fatalf("over limit: %q, %v", got, err)
+	}
+}

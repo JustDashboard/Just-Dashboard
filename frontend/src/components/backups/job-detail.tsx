@@ -270,7 +270,12 @@ export function JobPage() {
         // The download is the archive inside, so it opens without the key.
         label: run.manifest?.encryption ? "Download decrypted archive" : "Download archive",
         icon: Download,
-        run: () => window.open(downloadUrl(`/backups/runs/${run.id}/download`), "_blank"),
+        run: () =>
+          window.open(
+            downloadUrl(`/backups/runs/${run.id}/download`),
+            "_blank",
+            "noopener,noreferrer",
+          ),
       })
     }
     return out

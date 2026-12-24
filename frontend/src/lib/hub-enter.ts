@@ -55,7 +55,10 @@ export function ticketUserId(ticket: string): number {
 
 /** A `next` the page may navigate to: a path on this server, never another origin. */
 export function safeNext(next: unknown): string {
-  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//")
+  return typeof next === "string" &&
+    next.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.includes("\\")
     ? next
     : "/dashboard"
 }
@@ -159,7 +162,7 @@ export const HUB_ENTER_SCRIPT = `(function () {
       var answer = result.answer || {};
       if (result.ok) {
         var next = typeof answer.next === "string" && answer.next.charAt(0) === "/" &&
-          answer.next.charAt(1) !== "/" ? answer.next : "/dashboard";
+          answer.next.charAt(1) !== "/" && !answer.next.includes("\\\\") ? answer.next : "/dashboard";
         location.replace(next);
         return;
       }
