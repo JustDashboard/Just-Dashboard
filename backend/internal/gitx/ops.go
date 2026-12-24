@@ -5,9 +5,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -579,27 +581,26 @@ func validateRemoteName(name string) error {
 // could be a local path or an option. `file://` and bare paths are refused
 // deliberately: a clone from a path would copy any repository this process
 // can read into the roots, and `ext::` is a shell by another name.
-func ValidateRemoteURL(url string) error {
-	url = strings.TrimSpace(url)
-	if url == "" || len(url) > 2048 || strings.HasPrefix(url, "-") ||
-		strings.ContainsAny(url, " \t\r\n\x00'\"`") {
-		return fmt.Errorf("%w: %q is not a remote URL", ErrInvalidRef, url)
+func ValidateRemoteURL(raw string) error {
+	if raw == "" || strings.TrimSpace(raw) != raw || len(raw) > 2048 || strings.HasPrefix(raw, "-") ||
+		strings.ContainsAny(raw, " \t\r\n\x00'\"`") {
+		return fmt.Errorf("%w: not a network remote URL", ErrInvalidRef)
 	}
-	for _, scheme := range []string{"https://", "http://", "ssh://", "git://"} {
-		if strings.HasPrefix(url, scheme) && len(url) > len(scheme) {
+	if scpRemote.MatchString(raw) {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err == nil && u.Hostname() != "" && !strings.HasPrefix(u.Hostname(), "-") && !strings.HasPrefix(u.User.Username(), "-") {
+		switch u.Scheme {
+		case "https", "http", "ssh", "git":
 			return nil
 		}
 	}
-	// git@github.com:owner/repo.git — an scp-style address has a user, a
-	// host and a colon before any slash.
-	if at := strings.Index(url, "@"); at > 0 {
-		rest := url[at+1:]
-		if colon := strings.Index(rest, ":"); colon > 0 && !strings.Contains(rest[:colon], "/") && colon+1 < len(rest) {
-			return nil
-		}
-	}
-	return fmt.Errorf("%w: %q is not a remote URL", ErrInvalidRef, url)
+	return fmt.Errorf("%w: not a network remote URL", ErrInvalidRef)
 }
+
+// The user and host must end before the first colon or slash.
+var scpRemote = regexp.MustCompile(`^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s:]\S*$`)
 
 // AddRemote registers a remote. The name is validated as a ref and the URL as
 // a network address; both come after the subcommand as positionals, and

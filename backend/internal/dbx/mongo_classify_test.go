@@ -92,7 +92,7 @@ func TestCommandClassification(t *testing.T) {
 		{`{ serverStatus: 1 }`, MongoClassRead, false},
 		{`{ buildInfo: 1 }`, MongoClassRead, false},
 		{`{ hello: 1 }`, MongoClassRead, false},
-		{`{ getParameter: "*" }`, MongoClassRead, false},
+		{`{ getParameter: "*" }`, MongoClassRead, true},
 		{`{ connectionStatus: 1 }`, MongoClassRead, false},
 		{`{ usersInfo: 1 }`, MongoClassRead, false},
 		{`{ rolesInfo: 1, showBuiltinRoles: true }`, MongoClassRead, false},
@@ -775,5 +775,32 @@ func TestSchemaAnalysisIsBounded(t *testing.T) {
 	nested.document(rawDeep)
 	if !nested.truncated {
 		t.Error("a document nested past the limit was not reported as truncated")
+	}
+}
+
+func TestMongoNestedOperators(t *testing.T) {
+	for _, text := range []string{
+		`{ find: "c", filter: { $or: [ { $where: "x" } ] } }`,
+		`{ aggregate: "c", pipeline: [ { $project: { x: { $function: {} } } } ] }`,
+	} {
+		_, v, err := MongoClassifyCommand(text)
+		if err != nil || v.Class != MongoClassBlocked || v.Reason != mongoWhyScript {
+			t.Errorf("%s: %+v %v", text, v, err)
+		}
+	}
+	if _, err := MongoClassifyPipeline(`[{ $group: { value: { $accumulator: {} } } }]`); err == nil {
+		t.Error("allowed script")
+	}
+	if _, err := mongoParseDocument("filter", `{ $where: "x" }`); err == nil {
+		t.Error("allowed filter script")
+	}
+	if info, err := MongoClassifyPipeline(`[{ $currentOp: {} }]`); err != nil || !info.Admin {
+		t.Error(info, err)
+	}
+	if _, v, err := MongoClassifyCommand(`{ aggregate: 1, pipeline: [ { $listSessions: {} } ] }`); err != nil || !v.Admin {
+		t.Error(v, err)
+	}
+	if _, v, err := MongoClassifyCommand(`{ find: "c", filter: { name: "$where" } }`); err != nil || v.Class != MongoClassRead {
+		t.Error(v, err)
 	}
 }

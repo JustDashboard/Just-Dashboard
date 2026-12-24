@@ -236,6 +236,11 @@ func mongoParseDocument(what, text string) (bson.Raw, error) {
 	if err := bson.UnmarshalExtJSON([]byte(ext), false, &raw); err != nil {
 		return nil, fmt.Errorf("%s is not valid Extended JSON: %w", what, err)
 	}
+	if what != "command" && what != "document" && what != "expected" {
+		if script, _ := mongoOperators(raw, 0); script {
+			return nil, fmt.Errorf("%s is refused because %s", what, mongoWhyScript)
+		}
+	}
 	return raw, nil
 }
 
@@ -308,6 +313,11 @@ func mongoParseArray(what, text string) ([]bson.Raw, error) {
 		doc, ok := v.DocumentOK()
 		if !ok {
 			return nil, fmt.Errorf("%s entry %d is not a document", what, i+1)
+		}
+		if what != "documents" {
+			if script, _ := mongoOperators(doc, 0); script {
+				return nil, fmt.Errorf("%s is refused because %s", what, mongoWhyScript)
+			}
 		}
 		out = append(out, bson.Raw(doc))
 	}

@@ -127,11 +127,11 @@ func openMember(path string, walked os.FileInfo) (*os.File, os.FileInfo) {
 // A member's bytes are its size when it was opened and no more: a log that
 // grows meanwhile no longer overruns its tar header (which failed the whole
 // download), and a file that never ends is read no further than it said.
-func writeTarGz(w io.Writer, baseDir string, paths []string) error {
+func writeTarGz(w io.Writer, baseDir string, paths []string) (err error) {
 	gz := gzip.NewWriter(w)
-	defer gz.Close()
+	defer func() { err = errors.Join(err, gz.Close()) }()
 	tw := tar.NewWriter(gz)
-	defer tw.Close()
+	defer func() { err = errors.Join(err, tw.Close()) }()
 
 	for _, root := range paths {
 		if err := walkArchive(root, func(path string, info os.FileInfo) error {
@@ -176,9 +176,9 @@ func writeTarGz(w io.Writer, baseDir string, paths []string) error {
 	return nil
 }
 
-func writeZip(w io.Writer, baseDir string, paths []string) error {
+func writeZip(w io.Writer, baseDir string, paths []string) (err error) {
 	zw := zip.NewWriter(w)
-	defer zw.Close()
+	defer func() { err = errors.Join(err, zw.Close()) }()
 
 	for _, root := range paths {
 		if err := walkArchive(root, func(path string, info os.FileInfo) error {
@@ -367,6 +367,9 @@ func extractTar(src, dest string, compressed bool, budget *extractBudget, made *
 		if err != nil {
 			return written, err
 		}
+		if path == filepath.Clean(dest) && hdr.Typeflag != tar.TypeDir {
+			return written, errors.New("a non-directory entry cannot replace the extraction root")
+		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			*made = append(*made, unmade(path)...)
@@ -379,6 +382,9 @@ func extractTar(src, dest string, compressed bool, budget *extractBudget, made *
 			if err := safepath.CheckLinkTarget(dest, hdr.Name, hdr.Linkname); err != nil {
 				return written, err
 			}
+			// GiveBack opens entries without following links. Only their
+			// newly created parents participate in ownership handoff.
+			*made = append(*made, unmade(filepath.Dir(path))...)
 			if err := safepath.Symlink(hdr.Linkname, path); err != nil {
 				return written, err
 			}

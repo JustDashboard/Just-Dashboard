@@ -1,5 +1,8 @@
 # Proxy
 
+- Public probes and the hub site check share the special-use exclusions in publicnet. IPv6 must
+  be in 2000::/3 and outside reserved and translation ranges. The site form rejects nginx metacharacters
+  in unquoted upstream and redirect arguments, and backslashes and line breaks in password prompts.
 - Public-address discovery excludes CGNAT (`100.64.0.0/10`) as well as private, loopback and link-local
   addresses, so Tailscale interfaces cannot produce a public deployment hostname or a false public DNS
   match. Deployment HTTP-01 issuance checks DNS destinations before ordering; existing certificates

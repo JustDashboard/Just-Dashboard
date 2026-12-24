@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,5 +91,17 @@ func TestZipExtractionHonoursCancellation(t *testing.T) {
 	budget := &extractBudget{ctx: ctx, maxBytes: 1024, maxEntries: 10}
 	if _, err := extractZip(archive, root, budget, new([]string)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("extract error = %v, want context.Canceled", err)
+	}
+}
+
+type failedArchiveSink struct{}
+
+func (failedArchiveSink) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestArchiveReportsFinalFlushFailure(t *testing.T) {
+	for _, write := range []func(io.Writer, string, []string) error{writeTarGz, writeZip} {
+		if err := write(failedArchiveSink{}, t.TempDir(), nil); !errors.Is(err, io.ErrClosedPipe) {
+			t.Errorf("lost flush error: %v", err)
+		}
 	}
 }

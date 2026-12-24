@@ -93,7 +93,7 @@ type dnsRecordBench struct {
 
 func newDNSRecordBench(t *testing.T, domains ...deploy.PlannedDomain) *dnsRecordBench {
 	t.Helper()
-	b := &dnsRecordBench{keyBench: newKeyBench(t), addresses: []string{"203.0.113.7", "2001:db8::7", "10.0.0.4"}}
+	b := &dnsRecordBench{keyBench: newKeyBench(t), addresses: []string{"8.8.8.8", "2606:4700::1111", "10.0.0.4"}}
 	b.projectID, b.environmentID, _ = insertDeploymentConfigurationAPI(t, b.s)
 	for _, domain := range domains {
 		config, _ := json.Marshal(domain)
@@ -153,10 +153,10 @@ func TestDeploymentDNSRecordIsPlannedWrittenAndRemembered(t *testing.T) {
 	plan, code, body := b.plan(http.MethodGet, "app.example.com", nil)
 	if code != http.StatusOK || plan.Provider != "Fake cloudflare" || plan.ProviderKey != "cloudflare" || plan.Zone != "example.com" ||
 		!plan.Writable || plan.Ready || plan.Foreign || changeActions(plan) != "A:create AAAA:create" || plan.EnvironmentID != b.environmentID ||
-		!strings.Contains(plan.Summary, "Writes into example.com at Fake cloudflare with the Fake cloudflare credentials saved under Certificates: Create A app.example.com → 203.0.113.7") {
+		!strings.Contains(plan.Summary, "Writes into example.com at Fake cloudflare with the Fake cloudflare credentials saved under Certificates: Create A app.example.com → 8.8.8.8") {
 		t.Fatalf("dry run = %d %s", code, body)
 	}
-	if len(plan.Candidates) != 2 || plan.Want[0].TTL != dnsrecords.DefaultTTL || len(plan.Want) != 2 || plan.Want[1].Values[0] != "2001:db8::7" {
+	if len(plan.Candidates) != 2 || plan.Want[0].TTL != dnsrecords.DefaultTTL || len(plan.Want) != 2 || plan.Want[1].Values[0] != "2606:4700::1111" {
 		t.Fatalf("dry run's candidates and records = %+v %+v", plan.Candidates, plan.Want)
 	}
 	if cloudflare.writes != 0 {
@@ -168,12 +168,12 @@ func TestDeploymentDNSRecordIsPlannedWrittenAndRemembered(t *testing.T) {
 		len(plan.Managed) != 2 || plan.Managed[0].CreatedBy != "tester" || !plan.Managed[0].Current {
 		t.Fatalf("write = %d %s", code, body)
 	}
-	if got := cloudflare.values("app.example.com", dnsrecords.TypeA); !slices.Equal(got, []string{"203.0.113.7"}) {
+	if got := cloudflare.values("app.example.com", dnsrecords.TypeA); !slices.Equal(got, []string{"8.8.8.8"}) {
 		t.Fatalf("the zone holds A %v", got)
 	}
 	entry := b.lastAudit("deploy.domain.record")
 	if entry.Target != "app.example.com" || !entry.Success || !strings.Contains(entry.Detail, `"result":"written"`) ||
-		!strings.Contains(entry.Detail, `"provider":"cloudflare"`) || !strings.Contains(entry.Detail, "created A app.example.com → 203.0.113.7") {
+		!strings.Contains(entry.Detail, `"provider":"cloudflare"`) || !strings.Contains(entry.Detail, "created A app.example.com → 8.8.8.8") {
 		t.Fatalf("audited as %+v", entry)
 	}
 
@@ -204,7 +204,7 @@ func TestDeploymentDNSRecordIsPlannedWrittenAndRemembered(t *testing.T) {
 		t.Fatalf("a refused write was audited as %+v", entry)
 	}
 	if plan, code, body = b.plan(http.MethodPost, "app.example.com", map[string]any{"replace": true, "ttl": 600}); code != http.StatusOK ||
-		!slices.Equal(cloudflare.values("app.example.com", dnsrecords.TypeA), []string{"203.0.113.7"}) || plan.Managed[0].TTL != 600 {
+		!slices.Equal(cloudflare.values("app.example.com", dnsrecords.TypeA), []string{"8.8.8.8"}) || plan.Managed[0].TTL != 600 {
 		t.Fatalf("a write with replace = %d %s", code, body)
 	}
 
@@ -271,7 +271,7 @@ func TestDeploymentDNSRecordRefusals(t *testing.T) {
 		t.Fatalf("a write no credential reaches = %d %s", w.Code, w.Body.String())
 	}
 
-	b.addresses = []string{"10.0.0.4", "100.89.1.2"}
+	b.addresses = []string{"10.0.0.4", "100.89.1.2", "203.0.113.7", "2001:db8::7"}
 	plan, _, body = b.plan(http.MethodGet, "app.example.com", nil)
 	if plan.RefusalCode != "no_public_address" || len(plan.Want) != 0 {
 		t.Fatalf("no public address = %s", body)
@@ -352,7 +352,7 @@ func TestDNSRecordObserverAnswersPreflightFromThePlan(t *testing.T) {
 	b.providers = []dnsrecords.Provider{cloudflare}
 	observed, ok := observe(context.Background(), domain)
 	if !ok || !observed.Writable || !observed.Missing || observed.Provider != "Fake cloudflare" || observed.Zone != "example.com" ||
-		!slices.Equal(observed.Records, []string{"A app.example.com → 203.0.113.7", "AAAA app.example.com → 2001:db8::7"}) {
+		!slices.Equal(observed.Records, []string{"A app.example.com → 8.8.8.8", "AAAA app.example.com → 2606:4700::1111"}) {
 		t.Fatalf("writable = %+v %v", observed, ok)
 	}
 	cloudflare.put("app.example.com", dnsrecords.TypeA, "198.51.100.9")

@@ -399,9 +399,9 @@ func (s *Server) handleMongoAggregate(w http.ResponseWriter, r *http.Request) er
 	if strings.TrimSpace(req.Pipeline) == "" {
 		return httpx.BadRequest("a pipeline is required")
 	}
-	info, err := dbx.MongoClassifyPipeline(req.Pipeline)
+	info, err := authoriseMongoPipeline(r, req.Pipeline)
 	if err != nil {
-		return httpx.Refused(err)
+		return err
 	}
 	if info.Destructive() {
 		why := "this pipeline writes a collection"
@@ -495,4 +495,15 @@ func (s *Server) handleMongoDropCollection(w http.ResponseWriter, r *http.Reques
 		map[string]any{"database": db, "collection": collection})
 	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
+}
+
+func authoriseMongoPipeline(r *http.Request, text string) (dbx.MongoPipelineInfo, error) {
+	info, err := dbx.MongoClassifyPipeline(text)
+	if err != nil {
+		return info, httpx.Refused(err)
+	}
+	if info.Admin && !httpx.MustPrincipal(r).Can(auth.CapSystemAdmin) {
+		return info, httpx.Err(http.StatusForbidden, "forbidden", "reading MongoDB operations and sessions needs an administrator")
+	}
+	return info, nil
 }

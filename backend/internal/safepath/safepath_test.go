@@ -129,3 +129,34 @@ func TestMkdirReplacesASymlink(t *testing.T) {
 		t.Fatal("the entry is still a symlink; a later write would follow it")
 	}
 }
+
+func TestLinkEntriesRespectTheRootAndCreateParents(t *testing.T) {
+	dest := t.TempDir()
+	for _, name := range []string{".", "folder/.."} {
+		if CheckLinkTarget(dest, name, "file") == nil {
+			t.Errorf("accepted root %q", name)
+		}
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(dest, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	if CheckLinkTarget(dest, "shortcut", "outside") == nil {
+		t.Error("accepted an existing outward link")
+	}
+	if Symlink("file", dest) == nil {
+		t.Fatal("replaced destination")
+	}
+	if CheckLinkTarget(dest, "a/b/link", "up/../file") == nil {
+		t.Fatal("cleaned through an unresolved component")
+	}
+	path := filepath.Join(dest, "a", "b", "link")
+	if err := CheckLinkTarget(dest, "a/b/link", "../../file"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Symlink("../../file", path); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.Readlink(path); err != nil || got != "../../file" {
+		t.Fatal(got, err)
+	}
+}

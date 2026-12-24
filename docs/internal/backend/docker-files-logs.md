@@ -1,5 +1,8 @@
 # Docker, files, and logs
 
+Container bind sources, devices and local volume backing paths are checked against the configured
+file roots in the host mount namespace, where Docker resolves them.
+
 ## Docker
 
 `internal/dockerx` uses the official SDK over the socket. It shells out in exactly three places —
@@ -996,7 +999,9 @@ extractor refuses. `Compress` then streams what was resolved and checks no path 
 without reading it, leaves a socket out (tar has no form for one, and `archive/tar` refused the whole
 download over it), and opens each regular member with `O_NOFOLLOW|O_NONBLOCK`, leaving it out unless
 what opened is still the file the walk found; a member's bytes are its size when opened, so a log
-growing meanwhile no longer overruns its tar header.
+growing meanwhile no longer overruns its tar header. A final flush failure from tar, gzip or zip
+fails the write. Extraction uses the same link checks as backup restore and hands newly created
+parent directories to the destination owner. The links themselves stay owned by root.
 
 `internal/files` used to be a listing, a reader and a writer, with a page that answered every click by
 loading the file into Monaco — right for a config file, wrong for a picture, a tarball, a video and a

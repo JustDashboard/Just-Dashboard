@@ -125,7 +125,7 @@ func (s *Server) authoriseSpec(r *http.Request, spec *dockerx.ContainerSpec) err
 		if !filepath.IsAbs(device.Host) {
 			return httpx.BadRequest("a host device path must be absolute")
 		}
-		resolved, err := s.modules.files.Resolve(device.Host)
+		resolved, err := s.modules.hostFiles.Resolve(device.Host)
 		if err != nil {
 			return httpx.Err(http.StatusForbidden, "outside_roots", "host device is outside the configured file roots")
 		}
@@ -176,7 +176,7 @@ func (s *Server) authoriseSpec(r *http.Request, spec *dockerx.ContainerSpec) err
 		if !strings.HasPrefix(strings.TrimSpace(m.Source), "/") {
 			return httpx.BadRequest("a folder to mount has to be an absolute path on the server")
 		}
-		resolved, err := s.modules.files.Resolve(m.Source)
+		resolved, err := s.modules.hostFiles.Resolve(m.Source)
 		if err != nil {
 			return httpx.BadRequest("%s is outside the paths this dashboard may reach", m.Source)
 		}
@@ -2093,7 +2093,7 @@ func (s *Server) authoriseVolumeOptions(r *http.Request, driver string, options 
 		if !filepath.IsAbs(device) {
 			return httpx.Err(http.StatusBadRequest, "invalid_device", "local volume backing paths must be absolute")
 		}
-		resolved, err := s.modules.files.Resolve(device)
+		resolved, err := s.modules.hostFiles.Resolve(device)
 		if err != nil {
 			return httpx.Err(http.StatusForbidden, "outside_roots", "volume backing path is outside the configured file roots")
 		}

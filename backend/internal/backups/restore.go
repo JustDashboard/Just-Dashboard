@@ -295,7 +295,7 @@ func extractArchiveBounded(ctx context.Context, archive ArchiveFile, dest string
 			base, name = filepath.Dir(base), filepath.Base(base)
 		}
 		target, err := safepath.Join(base, name)
-		if err != nil {
+		if err != nil || (target == filepath.Clean(base) && hdr.Typeflag != tar.TypeDir) {
 			// A tampered or hand-built archive could carry ../ entries; the
 			// restore refuses them rather than writing outside the target.
 			res.Skipped = append(res.Skipped, hdr.Name)

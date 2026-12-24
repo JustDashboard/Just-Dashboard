@@ -84,7 +84,8 @@ path is judged by segment, so `v1..v2.diff` is an ordinary file, and rejects abs
 option-shaped values behind an explicit `--`. A stash is addressed by integer index and the `stash@{N}`
 form is built server-side, because the braces are exactly what the ref validator refuses. Remote URLs
 accept `https://`, `http://`, `ssh://`, `git://` and the scp-like `user@host:path` and nothing that could be
-a local path or an option; a clone's directory name is one path segment that is neither hidden nor
+a local path or an option. A clone also restricts Git's transport list to these protocols.
+A clone's directory name is one path segment that is neither hidden nor
 option-shaped. Pull is fast-forward-only and preserves a configured upstream, including one that is
 gone or has not been fetched. Without a merge ref, it checks the remotes for the current branch's exact
 name and establishes tracking with `pull --ff-only --set-upstream`. A configured branch remote takes
@@ -429,7 +430,9 @@ Archive listing is bounded and does not extract. Restore requires a successful a
 objects into private staging (an imported run's from the destination it was imported from, or from the
 copy the import kept here while that still proves its digest), refuses `/`, and uses ordinary confirmation. The API resolves the
 destination through `files.Resolve`; extraction uses `safepath` for every directory, regular file, and
-symlink, refusing traversal and unsafe link targets. `restoreRequest` also takes `paths` — archive
+symlink. The extraction root must remain a directory. A relative target may start with parent
+steps within the root, but a parent step after a named component is refused because that name might
+be a link. Missing parents are created even when a link is the first entry. `restoreRequest` also takes `paths` — archive
 entries (`source-0001/etc`, one file) that narrow the restore to themselves and what lies under them —
 and `inPlace`, which `Runner.RestoreInPlace` answers by mapping each recorded `source-NNNN` root back
 onto the path the manifest says it came from, resolving every original path through `files.Resolve`

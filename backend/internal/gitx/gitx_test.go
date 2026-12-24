@@ -881,7 +881,8 @@ func TestValidateRemoteURL(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"", "-x", "--upload-pack=x", "/srv/other", "file:///srv/other", "ext::sh -c x",
-		"https://h/r with space", "github.com/o/r", "host:path", "https://",
+		"https://h/r with space", "github.com/o/r", "host:path", "https://", "file:///repo@a:b", "helper::repo@a:b",
+		"git@-host:repo", "ssh://-host/repo", "git@host::repo", "ssh:///no-host",
 	} {
 		if err := ValidateRemoteURL(bad); err == nil {
 			t.Errorf("accepted %q", bad)

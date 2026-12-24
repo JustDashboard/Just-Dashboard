@@ -20,10 +20,10 @@ with its words in the unit-tested `dns-record-model.ts`.
 
 - **A name served at this server** wants an `A` to the first public IPv4 address and an `AAAA` to the
   first public IPv6 address the host's interfaces carry (`proxysvc.PublicAddresses`, the list preflight's
-  comparison reads, sorted): private, loopback, link-local and CGNAT addresses, Tailscale's among them,
-  never count. A family the host has no public address of gets no record. A host with no public address
-  at all — every VPS behind provider NAT — gets nothing: the address the record should name is the one
-  the provider maps in front of the instance, which cannot be read from here (`no_public_address`).
+  comparison reads, sorted). The shared public-address check excludes private, loopback, link-local,
+  CGNAT (including Tailscale), documentation and other special-use ranges. A family without a
+  public address gets no record. A host with no public address at all, as on a VPS behind provider
+  NAT, gets `no_public_address` because the provider’s address cannot be read from the instance.
 - **A name served through Cloudflare Tunnel** (`domains[i].tunnel`) wants a proxied `CNAME` to
   `<tunnel-id>.cfargotunnel.com` with Cloudflare's automatic TTL, carrying the comment
   `Just Dashboard: routed through Cloudflare Tunnel` (`cftunnel.RecordComment`), the mark the tunnel's own

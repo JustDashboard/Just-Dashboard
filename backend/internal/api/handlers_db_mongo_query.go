@@ -28,6 +28,11 @@ func (s *Server) handleMongoPreview(w http.ResponseWriter, r *http.Request) erro
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
+	if req.Pipeline != "" {
+		if _, err := authoriseMongoPipeline(r, req.Pipeline); err != nil {
+			return err
+		}
+	}
 	client, conn, err := s.mongoClient(r)
 	if err != nil {
 		return err
@@ -60,6 +65,11 @@ func (s *Server) handleMongoExplain(w http.ResponseWriter, r *http.Request) erro
 	var req mongoExplainRequest
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
+	}
+	if req.Pipeline != "" {
+		if _, err := authoriseMongoPipeline(r, req.Pipeline); err != nil {
+			return err
+		}
 	}
 	client, conn, err := s.mongoClient(r)
 	if err != nil {

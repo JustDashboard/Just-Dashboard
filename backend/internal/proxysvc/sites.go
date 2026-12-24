@@ -544,8 +544,8 @@ func ValidateSpec(spec *SiteSpec) error {
 	if spec.BasicAuthFile != "" && !absPathRe.MatchString(spec.BasicAuthFile) {
 		return fmt.Errorf("the password file must be an absolute path")
 	}
-	if spec.BasicAuthRealm != "" && strings.ContainsAny(spec.BasicAuthRealm, "\"\n;{}") {
-		return fmt.Errorf("the password prompt may not contain quotes, semicolons or braces")
+	if spec.BasicAuthRealm != "" && strings.ContainsAny(spec.BasicAuthRealm, "\"\\\r\n;{}") {
+		return fmt.Errorf("the password prompt may not contain double quotes, backslashes, line breaks, semicolons or braces")
 	}
 	for _, list := range [][]string{spec.AllowFrom, spec.DenyFrom} {
 		for _, entry := range list {
@@ -768,7 +768,7 @@ func validUpstream(raw string) error {
 	if raw == "" {
 		return fmt.Errorf("an upstream address is required, for example http://127.0.0.1:3000")
 	}
-	if strings.ContainsAny(raw, " \t\n;{}") {
+	if strings.ContainsAny(raw, " \t\r\n;{}\"'\\#") {
 		return fmt.Errorf("the upstream address contains characters that are not allowed")
 	}
 	if strings.HasPrefix(raw, "unix:") {
@@ -788,7 +788,7 @@ func validUpstream(raw string) error {
 
 func validRedirect(raw string) error {
 	raw = strings.TrimSpace(raw)
-	if strings.ContainsAny(raw, " \t\n;{}\"") {
+	if strings.ContainsAny(raw, " \t\r\n;{}\"'\\#") {
 		return fmt.Errorf("the redirect target contains characters that are not allowed")
 	}
 	u, err := url.Parse(raw)

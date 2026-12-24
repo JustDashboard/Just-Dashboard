@@ -41,7 +41,7 @@ it opens, and tries each.
 
 ## Where copies of the key are
 
-`.env`; `.env.backup.<epoch>`, which `install.sh` writes and never removes; up to five
+`.env`; `.env.backup.<epoch>`, which `install.sh` writes with mode 0600 and never removes; up to five
 `.env.jd-port-previous-*` (`internal/stackports`); `JD_DATA_DIR/install.env` after an uninstall that
 kept the data, until the first start under the same key removes it; and the backend container's
 environment, which `docker inspect` prints. Every role reads all but the last through the Files page

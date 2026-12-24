@@ -1106,6 +1106,10 @@ func gitEnvironment(extra map[string]string, args ...string) []string {
 	if verb == "--no-pager" && len(args) > 1 {
 		verb = args[1]
 	}
+	// A clone can be rewritten by the account's Git configuration.
+	if verb == "clone" {
+		env = append(env, "GIT_ALLOW_PROTOCOL=http:https:git:ssh")
+	}
 	// Git stash invokes its own commands with special pathspecs (including
 	// :/). Making those literal prevents it from cleaning the work it saved.
 	// Only commands receiving caller-selected paths need literal pathspecs.
