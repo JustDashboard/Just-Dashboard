@@ -8,8 +8,9 @@ public port 80. Issuing a certificate alone also leaves deployment activation un
 
 Proxy now resolves Docker's published port mappings and reuses a supported public Caddy container for
 both certificate automation and deployment routing. When TCP 80 and 443 are unclaimed, the first
-authorized deployment provisions `just-dashboard-ingress` using the same `caddy:2-alpine` image family
-as the dashboard. Readiness/preflight only observes; it never installs or starts a service. The installer
+authorized deployment provisions `just-dashboard-ingress` using the same `caddy:2-alpine` digest
+as the dashboard. New ingress and tailnet gate containers drop all capabilities except NET_BIND_SERVICE
+and enable no-new-privileges. Existing containers keep their settings until replaced. Readiness/preflight only observes; it never installs or starts a service. The installer
 also provisions missing Certbot dependencies for the existing host nginx/standalone certificate paths.
 
 The dashboard's own private Caddy, network allowlist, authentication and private backend/frontend

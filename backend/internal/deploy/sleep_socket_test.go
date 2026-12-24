@@ -14,6 +14,28 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
 
+// Model a socket left by a release before group-scoped access.
+func listenWake(path string, previous *wakeIdentity) (*wakeListener, error) {
+	return listenWakeFor(path, previous, nil, 0o666)
+}
+
+func TestWakeSocketRestrictedModesSurviveRestart(t *testing.T) {
+	group := os.Getegid()
+	for _, mode := range []os.FileMode{0o600, 0o660} {
+		path := filepath.Join(t.TempDir(), "run", "wake.sock")
+		for range 2 {
+			listener, err := listenWakeFor(path, nil, &group, mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listener.Close()
+			if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
+				t.Fatalf("want %o, got %v %v", mode, info, err)
+			}
+		}
+	}
+}
+
 func requireNoWakeFile(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
@@ -375,4 +397,29 @@ func TestWakeLeavesTheOldSocketWhenWorkersCannotTraverseTheNewDirectory(t *testi
 	if info, err := os.Stat(filepath.Dir(next)); err != nil || info.Mode().Perm() != 0o700 {
 		t.Fatal("changed the operator's directory")
 	}
+}
+
+func TestWakeFollowsNginxGroupChanges(t *testing.T) {
+	f := newSleepFixture(t, &SleepPlan{Enabled: true})
+	socket := &f.sleepProxy.sockets[0]
+	check := func(want os.FileMode) {
+		t.Helper()
+		f.sleeper.Listen(t.Context())
+		requireWakeListener(t, socket.Path)
+		if info, err := os.Stat(socket.Path); err != nil || info.Mode().Perm() != want {
+			t.Errorf("want %o, got %v %v", want, info, err)
+		}
+	}
+	group := os.Getegid()
+	socket.WorkerGID = &group
+	check(0o660)
+	// A crash can leave a group-only socket when the next nginx
+	// configuration no longer names a worker group.
+	if err := f.sleeper.sockets.open[socket.Path].Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.sleeper = NewSleeper(f.executor, f.record, nil, nil)
+	t.Cleanup(f.sleeper.Close)
+	socket.WorkerGID = nil
+	check(0o666)
 }

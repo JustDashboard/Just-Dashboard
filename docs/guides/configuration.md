@@ -111,7 +111,7 @@ printed once in `docker compose logs backend`.
 | `scripts/test-changed.sh` | Runs exactly the checks, Go tests and browser specs your diff can reach — run it before a pull request |
 | `scripts/go-test-race.sh` | Runs Go packages under the race detector, split across processes |
 | `scripts/deps-check.sh` | Checks the dependencies with the release compiler and `bun audit`. Reports outdated dependencies and identifies the host Engine advisory separately when the Docker imports are client-only |
-| `scripts/pin-images.py` | Rewrites the digest of every base image and of Caddy to what its tag names today; `--check` fails, offline, if one has no digest |
+| `scripts/pin-images.py` | Rewrites the digest of every base image and of Caddy in Compose and the managed proxy launcher to what its tag names today; `--check` fails, offline, if one has no digest |
 | `scripts/release.sh <version>` | Cuts a release: bumps the version everywhere and regenerates the changelog from `backend/internal/selfupdate/changelog.json`. Needs origin in reach, and refuses while a version already on `main` has no release tag |
 
 See [CONTRIBUTING.md](../../CONTRIBUTING.md) before opening a pull request.

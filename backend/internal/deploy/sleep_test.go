@@ -452,7 +452,7 @@ func TestWakeSocketAnswersOnlyTheProxy(t *testing.T) {
 	if response.StatusCode != http.StatusForbidden || !strings.Contains(string(body), "only the proxy") {
 		t.Fatalf("a wake from another process = %d %q", response.StatusCode, body)
 	}
-	if !wakePeerAllowed("nginx") || !wakePeerAllowed("caddy") || wakePeerAllowed("") || wakePeerAllowed("curl") {
+	if !wakePeerAllowed("nginx") || !wakePeerAllowed("caddy") || wakePeerAllowed("") || wakePeerAllowed("curl") || wakePeerAllowed("nginx-worker") {
 		t.Fatal("peer names")
 	}
 	// A request that is not a wake is not one.

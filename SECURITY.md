@@ -143,9 +143,10 @@ machine, so it is built to sit behind a VPN or an SSH tunnel — and that is enf
   request. Upgrading signs nobody out.
 - **Sleep when idle** opens a Unix socket only while a live release can sleep or an app is asleep.
   Host nginx uses `/run/just-dashboard/wake.sock` by default. Docker Caddy uses its own volume.
-  The socket allows local connections so an unprivileged worker can use it. The dashboard checks
-  the peer process name for nginx or Caddy. A wake can only start an app asleep by design, the
-  same action a visit to its domain triggers.
+  The dashboard checks the connecting process's kernel credentials and executable. Only root can
+  use the Caddy socket. The nginx socket allows the configured worker group. If the group is unknown,
+  other local processes can connect, but the dashboard still requires the host's installed nginx
+  executable. A wake can only start an app asleep by design, the same action a visit to its domain triggers.
 - A container port bound to `127.0.0.1` stays on this server unless an administrator shares it on the
   tailnet from the Docker pages. A share is served by Tailscale on this server's tailnet name alone,
   never funnelled to the internet, is audited, and is withdrawn while the container it follows is not

@@ -189,9 +189,9 @@ image and by `compose up` for Caddy, and one that is there is not asked about, s
 needs Docker Hub at all unless the release moved an image. Run it, then `docker compose build`, before
 the release is merged. Release builds both architectures after Verify, so this local build is
 the first place a moved base is tried. A release cut without it keeps the previous release's images, which is
-safe and is how base images age: nothing forces the step. Not covered: the Caddy containers
-`internal/proxysvc` starts by name for the deployments' ingress and the tailnet gate
-(`docker run ... caddy:2-alpine`), which keep the image they were created from until they are removed.
+safe and is how base images age. The same pinning step writes the Caddy digest to
+`internal/proxysvc/managed_image.go` for newly provisioned deployment ingress and tailnet gate
+containers. Existing containers keep their original image until they are replaced.
 
 A note added to a release whose version is already bumped — every change merged into an open patch
 branch after its release was cut — is in `changelog.json`, and so in every install's notice, but not
