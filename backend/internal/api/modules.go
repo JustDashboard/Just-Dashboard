@@ -835,6 +835,7 @@ func (s *Server) listSiblings(ctx context.Context) ([]selfupdate.Sibling, error)
 		sib := selfupdate.Sibling{
 			ID: c.ID, Name: c.Name, Image: c.Image, State: c.State,
 			Project: c.ComposeStack, Service: c.ComposeSvc,
+			Role:    c.Labels["com.just-dashboard.role"],
 			WorkDir: c.Labels["com.docker.compose.project.working_dir"],
 		}
 		for _, f := range strings.Split(c.Labels["com.docker.compose.project.config_files"], ",") {
