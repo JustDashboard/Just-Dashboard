@@ -252,13 +252,8 @@ func (s *Server) handleTerminalCreate(w http.ResponseWriter, r *http.Request) er
 	}
 	p := httpx.MustPrincipal(r)
 	if req.AsUser != "" {
-		if !p.Can(auth.CapSystemAdmin) {
-			return httpx.ErrForbidden
-		}
-		// A shell as a chosen account, root among them, is a person's to open. A
-		// long-lived key that leaks should not be able to.
-		if p.KeyID() != 0 {
-			return httpx.Err(http.StatusForbidden, "session_required", "opening a shell as another account needs a browser session")
+		if err := requireChosenAccount(p); err != nil {
+			return err
 		}
 		if err := linuxusers.ValidateUsername(req.AsUser); err != nil {
 			return httpx.Err(http.StatusBadRequest, "invalid_username", err.Error())
@@ -306,6 +301,9 @@ func (s *Server) handleTerminalAttach(w http.ResponseWriter, r *http.Request) er
 	}
 	if sess.TmuxName != "" {
 		return httpx.ErrNotFound
+	}
+	if err := s.authoriseTerminalAccount(r, sess); err != nil {
+		return err
 	}
 	s.recordAudit(r, "terminal.attach", id,
 		map[string]any{"shell": sess.Shell, "user": sess.User})
@@ -655,6 +653,13 @@ func (s *Server) handleTerminalWindowCreate(w http.ResponseWriter, r *http.Reque
 		return err
 	}
 	id := chi.URLParam(r, "id")
+	windows := s.modules.term.Workspace(id)
+	if len(windows) == 0 {
+		return mapTermError(term.ErrNotFound)
+	}
+	if err := s.authoriseTerminalAccount(r, windows[0]); err != nil {
+		return err
+	}
 	sess, err := s.modules.term.NewDirectWindowWithOptions(r.Context(), id, term.DirectWindowOptions{
 		Name: req.Name, CWD: req.CWD, SourceWindowID: req.SourceWindowID, Agent: req.Agent,
 		Rows: 30, Cols: 110,
@@ -712,5 +717,26 @@ func (s *Server) handleTerminalWindowKill(w http.ResponseWriter, r *http.Request
 	}
 	httpx.SetAudit(r, "terminal.window.kill", id, map[string]any{"window": windowID})
 	httpx.NoContent(w)
+	return nil
+}
+
+func requireChosenAccount(p *httpx.Principal) error {
+	if !p.Can(auth.CapSystemAdmin) {
+		return httpx.ErrForbidden
+	}
+	// A shell as a chosen account, root among them, is a person's to open. A
+	// long-lived key that leaks should not be able to.
+	if p.KeyID() != 0 {
+		return httpx.Err(http.StatusForbidden, "session_required", "opening a shell as another account needs a browser session")
+	}
+	return nil
+}
+
+// Windows inherit their workspace's account, including on a later attach.
+func (s *Server) authoriseTerminalAccount(r *http.Request, sess *term.Session) error {
+	account, err := s.modules.term.Account()
+	if sess.User != "" && (err != nil || sess.User != account.Name) {
+		return requireChosenAccount(httpx.MustPrincipal(r))
+	}
 	return nil
 }

@@ -185,6 +185,27 @@ func TestScopedGenericHookAndAPIIdempotencyCreateOneRun(t *testing.T) {
 	headers := map[string]string{"Idempotency-Key": "ci-44", "X-JD-Signature-256": signProviderPayload(payload, result.Secret)}
 	path := fmt.Sprintf("/api/v1/deploy/%d/hooks/%d", projectID, result.Trigger.ID)
 	guest := &client{t: t, h: routes}
+	setEnabled := func(enabled bool) {
+		t.Helper()
+		if _, err := s.Store.DB.Exec("UPDATE deploy_triggers SET enabled=? WHERE id=?", enabled, result.Trigger.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setEnabled(false)
+	checkUnsigned := func(target string) {
+		t.Helper()
+		response := guest.do(http.MethodPost, target, string(payload), map[string]string{"Idempotency-Key": "ci-44"})
+		if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "unknown or unauthorised deploy hook") {
+			t.Fatalf("unsigned=%d %s", response.Code, response.Body.String())
+		}
+	}
+	checkUnsigned(path)
+	checkUnsigned(path + "0")
+	if response := guest.do(http.MethodPost, path, string(payload), headers); response.Code != http.StatusForbidden {
+		t.Fatalf("disabled=%d", response.Code)
+	}
+	setEnabled(true)
+	checkUnsigned(path)
 	if response := guest.do(http.MethodPost, path, string(payload), headers); response.Code != http.StatusAccepted {
 		t.Fatalf("generic=%d %s", response.Code, response.Body.String())
 	}

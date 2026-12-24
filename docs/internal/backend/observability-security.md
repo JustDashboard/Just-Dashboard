@@ -790,6 +790,9 @@ fingerprint, comment and options, never the key. An account whose shell refuses 
 `NoShell`; one whose every key carries `command=` or `cert-authority` is `confined`. Homes that cannot be read are counted, not fatal. Accounts that exist only in LDAP or SSSD
 are not seen.
 
+SSH apply and boundary preview both validate and canonicalize the submitted directives before
+checking the operator's access. Two names for one directive in the same change are refused.
+
 `sshd_apply.go` writes in the proxy editor's order: refuse certain lockouts → simulate → write →
 `sshd -t` → check `sshd -T` took the value → label the port for SELinux → move the socket → reload.
 

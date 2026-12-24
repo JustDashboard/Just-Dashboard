@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"regexp"
 	"strings"
 	"sync"
 	"unicode"
 
+	"github.com/Wayy01/Just-Dashboard/backend/internal/backups"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/dbx"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/deploy"
+	"github.com/Wayy01/Just-Dashboard/backend/internal/proxysvc"
 )
 
 // What the assistant reads is masked before it is sent: the model belongs to a
@@ -18,7 +22,7 @@ import (
 //
 // Three layers, in order, over every string of every answer:
 //
-//   - the values: every deployment's secret values (PlanningStore.DeploymentSecrets,
+//   - the values: the master key, saved server credentials and every deployment's secret values (PlanningStore.DeploymentSecrets,
 //     including ones since rotated, what references point at, shared variables,
 //     saved credentials and trigger secrets), read once per press when first needed;
 //   - the shapes deploy.DiagnosisMasker knows: a private key, a URL's password,
@@ -58,6 +62,8 @@ var (
 	agentKeyBlock = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*(?:PRIVATE|SECRET|ENCRYPTED)[A-Z0-9 ]*-----.*?(?:-----END [A-Z0-9 ]*-----|$)`)
 	// agentJWT is a signed token's three parts.
 	agentJWT = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`)
+	// Match assignments, leaving ordinary image digests and commit IDs readable.
+	agentHexAssignment = regexp.MustCompile(`(?i)(\b[A-Z_][A-Z0-9_]*\s*=\s*["']?)[0-9a-f]{64,}\b`)
 	// agentLongToken is a run of what a random token is made of, long enough to
 	// be one; agentRandom decides whether it is.
 	agentLongToken = regexp.MustCompile(`[A-Za-z0-9_\-+/=]{32,}`)
@@ -100,6 +106,7 @@ func agentRandom(token string) bool {
 func agentMaskShapes(text string) string {
 	text = agentKeyBlock.ReplaceAllString(text, "[REDACTED PRIVATE KEY]")
 	text = agentJWT.ReplaceAllString(text, deploy.DiagnosisMasked)
+	text = agentHexAssignment.ReplaceAllString(text, "${1}"+deploy.DiagnosisMasked)
 	return agentLongToken.ReplaceAllStringFunc(text, func(token string) string {
 		if agentRandom(token) {
 			return deploy.DiagnosisMasked
@@ -149,7 +156,7 @@ func agentMask(value any, masker *deploy.DiagnosisMasker, secret bool) any {
 	return value
 }
 
-// agentSecrets is a press's mask of every deployment's secret values, read
+// agentSecrets holds a press's mask of server and deployment secrets, read
 // once, the first time an answer needs it.
 type agentSecrets struct {
 	once   sync.Once
@@ -157,8 +164,7 @@ type agentSecrets struct {
 	err    error
 }
 
-// masker reads every deployment's secret values. A value that cannot be opened
-// to mask is an error, and nothing is read or changed without it.
+// A failed secret read stops the turn before any answer reaches the provider.
 func (a *agentSecrets) get(ctx context.Context, s *Server) (*deploy.DiagnosisMasker, error) {
 	a.once.Do(func() {
 		values, err := s.everySecret(ctx)
@@ -171,8 +177,7 @@ func (a *agentSecrets) get(ctx context.Context, s *Server) (*deploy.DiagnosisMas
 	return a.masker, a.err
 }
 
-// everySecret is every deployment's secret values, as each one's own masker
-// reads them.
+// everySecret builds one set of server and deployment credentials per turn.
 func (s *Server) everySecret(ctx context.Context) ([]string, error) {
 	rows, err := s.Store.DB.QueryContext(ctx, `SELECT id FROM deploy_projects`)
 	if err != nil {
@@ -190,7 +195,13 @@ func (s *Server) everySecret(ctx context.Context) ([]string, error) {
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	values := []string{}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	values, err := s.serverMaskValues(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if s.modules.deployPlanning == nil {
 		return values, nil
 	}
@@ -211,4 +222,71 @@ func (s *Server) everySecret(ctx context.Context) ([]string, error) {
 		values = append(values, more...)
 	}
 	return values, nil
+}
+
+// Keep secrets local to the turn. A failed read must stop dispatch before a
+// provider sees a response with only part of the mask applied.
+func (s *Server) serverMaskValues(ctx context.Context) ([]string, error) {
+	values := []string{s.Cfg.MasterKeyHex, strings.ToLower(s.Cfg.MasterKeyHex), strings.ToUpper(s.Cfg.MasterKeyHex)}
+	ring, err := s.assistantRing(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, profile := range ring.Profiles {
+		values = append(values, profile.Key)
+	}
+	addSettings := func(text string) {
+		for line := range strings.SplitSeq(text, "\n") {
+			key, value, ok := strings.Cut(line, "=")
+			if ok && !strings.HasPrefix(strings.TrimSpace(key), "#") {
+				values = append(values, strings.Trim(strings.TrimSpace(value), "\"'"))
+			}
+		}
+	}
+	for _, key := range proxysvc.SavedDNSProviderKeys() {
+		text, err := proxysvc.SavedDNSCredentials(key)
+		if err != nil {
+			return nil, err
+		}
+		addSettings(text)
+	}
+	rows, err := s.Store.DB.QueryContext(ctx, `
+		SELECT 'database', driver, dsn_enc FROM db_connections WHERE driver <> 'sqlite'
+		UNION ALL SELECT 'backup', '', secrets_enc FROM backup_jobs
+		UNION ALL SELECT 'tunnel', '', token_enc FROM proxy_cloudflare_tunnel
+		UNION ALL SELECT 'desktop', '', password_enc FROM remote_desktop_computers`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var source, driver, sealed string
+		if err := rows.Scan(&source, &driver, &sealed); err != nil {
+			return nil, err
+		}
+		if sealed == "" {
+			continue
+		}
+		plain, err := s.Sealer.Open(sealed)
+		if err != nil {
+			return nil, err
+		}
+		switch source {
+		case "database":
+			values = append(values, plain)
+			if info, err := dbx.ParseDSN(dbx.Driver(driver), plain); err == nil {
+				values = append(values, info.Password)
+			}
+		case "backup":
+			var target backups.TargetSecrets
+			if err := json.Unmarshal([]byte(plain), &target); err != nil {
+				return nil, err
+			}
+			values = append(values, target.AccessKeyID, target.SecretAccessKey, target.Password, target.PrivateKey, target.Passphrase, target.RcloneConfig)
+			addSettings(target.RcloneConfig)
+		default:
+			values = append(values, plain)
+		}
+	}
+	return values, rows.Err()
 }

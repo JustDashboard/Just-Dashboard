@@ -317,7 +317,9 @@ socket-activated service's port.
 A dashboard session is a workspace grouping independent PTYs as windows; each window keeps native terminal
 capability negotiation. Each new PTY must be held on the host rather than by this
 process, so it outlives the dashboard (below). Closing a session ends all of its windows, while closing
-one window leaves its siblings running.
+one window leaves its siblings running. Opening a shell as another host account requires an
+administrator session. Attaching to such a shell or opening another window in that workspace
+checks the same permission against the account running the shell.
 
 **`su -l` cannot open a shell in a chosen directory**, because login *is* chdir-to-home; tmux's `-c` is
 not enough, since su walks straight back out. `loginArgv(shell, keepCWD)` moves the chdir off su onto the

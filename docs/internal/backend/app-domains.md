@@ -130,8 +130,8 @@ Under the account link's routes, inside the admin-only `/dashboard` group.
 | `GET /dashboard/link/domain` | | The view below. Asks the site first, at most once a minute |
 | `PUT /dashboard/link/domain` `{handle}` | session; audited `app.domain.claim` | Claim, repair (same handle), or change the handle. `409 domain_in_use` (the message lists the deployments) when the handle changes while any deployment uses the address. Then issues the wildcard in a job; the answer shows `certificate.state = "issuing"` |
 | `DELETE /dashboard/link/domain` | session, `s.destructive`; `app.domain.release` | Release (`204`), and remove the lineage. `409 domain_in_use` while `usedBy` is not empty. A detached handle is cleared here without asking the site |
-| `POST /dashboard/link/domain/certificate` `{dryRun?, force?}` | `app.domain.certificate.start` | Issue or renew the wildcard now, as job `app-domain.certificate` (`202`). `dryRun` runs against the staging authority and saves nothing |
-| `PUT /dashboard/link/domain/settings` `{autoAssign}` | `app.domain.settings` | Whether new deployments get the address by default |
+| `POST /dashboard/link/domain/certificate` `{dryRun?, force?}` | Local administrator session, `app.domain.certificate.start` | Issue or renew the wildcard now, as job `app-domain.certificate` (`202`). `dryRun` runs against the staging authority and saves nothing |
+| `PUT /dashboard/link/domain/settings` `{autoAssign}` | Local administrator session, `app.domain.settings` | Whether new deployments get the address by default |
 | `GET /deploy/app-domain` | any account that reads deployments; a deploy key | `{enabled, zone, base, status, autoAssign}`, for a deployment page to place a name |
 
 `GET` answers `enabled`, `linked`, `available` (`null` when unknown, with `reason` saying why: not linked, or the

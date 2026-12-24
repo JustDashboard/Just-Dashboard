@@ -806,6 +806,10 @@ func TestAHubSessionIsRefusedTheCodeRouteBeforeAGuessIsSpent(t *testing.T) {
 func TestEveryRefusedRouteAnswersAHubSessionWith403(t *testing.T) {
 	e := newSignInEnv(t)
 	hubSession := e.enter()
+	// The route list outgrew one API burst. Budget one request per route
+	// and the final session check without depending on how fast the list runs.
+	e.s.apiLim = httpx.NewLimiter(0, len(hubSessionRefused)+1).PerCredential()
+	hubSession.h = e.s.Routes()
 	params := regexp.MustCompile(`\{[^}]+\}`)
 	for _, rt := range hubSessionRefused {
 		method, pattern, _ := strings.Cut(rt, " ")

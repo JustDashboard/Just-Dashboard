@@ -87,6 +87,10 @@ func (s *Server) mountRemoteDesktopBridge(r chi.Router) {
 					return
 				}
 			}
+			if !bridgePlaybackRequest(r) {
+				httpx.WriteError(w, r, httpx.ErrForbidden)
+				return
+			}
 			target, err := s.modules.remoteDesktop.BridgeAddress(r.Context())
 			if err != nil {
 				httpx.WriteError(w, r, httpx.Err(http.StatusServiceUnavailable, "stream_bridge_stopped",
@@ -113,6 +117,34 @@ func (s *Server) mountRemoteDesktopBridge(r chi.Router) {
 			proxy.ServeHTTP(w, r)
 		}))
 	})
+}
+
+// The pinned player authenticates, reads its own role and opens the stream.
+// Dashboard handlers alone manage hosts, pairing and bridge accounts.
+func bridgePlaybackRequest(r *http.Request) bool {
+	name, ok := strings.CutPrefix(r.URL.Path, remotedesk.BridgePrefix+"/")
+	if !ok || name == "" || strings.ContainsAny(name, "\\%") {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	if isUpgrade(r) {
+		return r.Method == http.MethodGet && name == "api/host/stream"
+	}
+	if r.Method == http.MethodPost {
+		return name == "api/host/cancel" && !httpx.MustPrincipal(r).HubSession
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	switch name {
+	case "api/authenticate", "api/role":
+		return true
+	}
+	return !strings.HasPrefix(name, "api/") && name != "api"
 }
 
 type bridgeTargetKey struct{}

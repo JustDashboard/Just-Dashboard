@@ -206,7 +206,7 @@ type SSHApplyResult struct {
 // would go on deciding — is one the caller should hear about in the response
 // to its own request.
 func (s *Service) PlanSSHSettings(ctx context.Context, changes map[string]string) (*SSHApplyPlan, error) {
-	clean, err := cleanSSHChanges(changes)
+	clean, err := CleanSSHChanges(changes)
 	if err != nil {
 		return nil, err
 	}
@@ -217,9 +217,9 @@ func (s *Service) PlanSSHSettings(ctx context.Context, changes map[string]string
 	return s.planAgainst(ctx, sshdHost, current, clean)
 }
 
-// cleanSSHChanges validates each directive and puts its value in the one form
+// CleanSSHChanges validates each directive and puts its value in the one form
 // that is written.
-func cleanSSHChanges(changes map[string]string) (map[string]string, error) {
+func CleanSSHChanges(changes map[string]string) (map[string]string, error) {
 	if len(changes) == 0 {
 		return nil, fmt.Errorf("no settings given")
 	}
@@ -249,6 +249,9 @@ func cleanSSHChanges(changes map[string]string) (map[string]string, error) {
 		}
 		if err := validateSSHValue(def, value); err != nil {
 			return nil, err
+		}
+		if _, duplicate := clean[def.Key]; duplicate {
+			return nil, fmt.Errorf("%s was specified more than once", def.Label)
 		}
 		clean[def.Key] = value
 	}

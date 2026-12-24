@@ -1708,7 +1708,7 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
   stream, the search, the export, the retention verdict and `/logs/source` — parses the id through it,
   so there is no second door to the same lines. It refuses, with a 403 for anyone else, `auth.log` and
   `secure` (with their numbered generations, `auth.log.1` and `secure-20240612`, and any file resolving
-  to one of them), the `ssh`/`sshd` units and their `ssh@`/`sshd@` instances, and a `journal-id:` naming
+  to one of them), systemd-logind, the SSH sockets, the `ssh`/`sshd` units and their `ssh@`/`sshd@` instances, and a `journal-id:` naming
   `sshd`, `sshd-session`, `sshd-auth`, `sudo`, `su`, `login` or `systemd-logind`; `/logs/sources` leaves
   those files and units out for a non-admin, so nothing is offered that cannot be opened. A file is also
   gated when one of its rotated generations resolves to auth data, since a search with archives reads

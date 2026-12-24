@@ -124,6 +124,11 @@ func (s *Server) handleSSHApply(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		return err
 	}
+	settings, err := netsec.CleanSSHChanges(req.Settings)
+	if err != nil {
+		return httpx.Refused(err)
+	}
+	req.Settings = settings
 	// A browser on loopback reached the dashboard through an SSH tunnel, the
 	// one way in that rides on sshd's TCP forwarding: turning it off leaves
 	// the current tunnel up and refuses the next one. The jump-host
