@@ -7,10 +7,44 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate"
 	"github.com/Wayy01/Just-Dashboard/backend/internal/selfupdate/selfupdatetest"
 )
+
+func TestReportRequiresKnownSettingsForDrift(t *testing.T) {
+	dir := t.TempDir()
+	var loc *selfupdate.Location
+	s := New(Options{DataDir: t.TempDir(), Locate: func(context.Context) (*selfupdate.Location, error) {
+		if loc == nil {
+			return nil, errors.New("ambiguous installation")
+		}
+		return loc, nil
+	}, Observed: func() Observed { return Observed{Site: "example.test", BackendPort: 50753} }})
+	s.tailnetAt = time.Now()
+	checkUnavailable := func() {
+		t.Helper()
+		rep := s.Report(t.Context())
+		if rep.Supported || rep.Reason == "" || len(rep.Drift) != 0 {
+			t.Fatalf("unsupported report: reason %q, drift %+v", rep.Reason, rep.Drift)
+		}
+	}
+	checkUnavailable()
+	loc = &selfupdate.Location{Dir: dir}
+	path := filepath.Join(dir, ".env")
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	checkUnavailable()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	// A missing file is valid and really does select the defaults.
+	if rep := s.Report(t.Context()); !rep.Supported || len(rep.Drift) == 0 {
+		t.Fatal("expected drift against the defaults for a missing .env")
+	}
+}
 
 func TestConfigurationRestoredWhenRestartCannotBeRecorded(t *testing.T) {
 	for _, existed := range []bool{false, true} {

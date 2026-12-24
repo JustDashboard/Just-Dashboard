@@ -555,7 +555,11 @@ same reason: applying a port change recreates the container serving the request 
 work runs in a sibling container (`just-dashboard-reconfigure`, this image, `-self-restart`) writing
 `self-config.json` and `self-config.log` into `JD_DATA_DIR`. It shares `selfupdate`'s answer to "where is
 this install" rather than asking Docker the same question twice — `Options.Locate` is
-`selfupdate.Service.Location`.
+`selfupdate.Service.Location`. Discovery skips containers with the `com.just-dashboard.role` label
+set to `reconfigure`, `updater` or `uninstall`. These helpers share the data mount and can carry
+the backend's Compose labels. Configuration reports compare running settings with disk only after
+loading `.env` successfully. A missing file selects defaults. Failed discovery or an unreadable file
+returns the reason without reporting pending changes.
 
 Update, apply, restart, rebuild and uninstall admission share `JD_DATA_DIR/lifecycle.lock`, held before
 any run record, transcript or `.env` backup can be replaced. All three durable run records
