@@ -3740,7 +3740,7 @@ test("the restore dialog and the settings forms mid-edit keep the rules", async 
   await dumpRow(page, "shop_main-new.dump")
     .getByRole("button", { name: /^Restore/ })
     .click()
-  await expect(dialog(page).getByRole("button", { name: /This database/ })).toBeVisible()
+  await expect(dialog(page).getByRole("radio", { name: "Restore to shop_main" })).toBeChecked()
   await keepsTheRules(page, "the restore dialog", true)
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Back up now" }).click()
