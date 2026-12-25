@@ -37,8 +37,8 @@ function Input({ className, type, ...rest }: React.ComponentProps<"input">) {
       type={type}
       data-slot="input"
       className={cn(
-        "h-11 w-full min-w-0 rounded-md border border-border bg-control px-3 py-1 text-base shadow-edge focus-ring transition-[background-color,border-color,color] duration-fast selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground hover:border-border-strong disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:text-body",
-        "aria-invalid:border-destructive aria-invalid:ring-destructive/40 aria-invalid:hover:border-destructive pointer-coarse:h-11",
+        "h-11 w-full min-w-0 rounded-lg border border-border bg-control px-3 py-1 text-base text-foreground shadow-edge focus-ring transition-[background-color,border-color,color] duration-fast selection:bg-signal selection:text-signal-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-body file:font-medium file:text-foreground placeholder:text-faint hover:border-border-strong disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 sm:h-9 sm:text-body",
+        "aria-invalid:border-destructive aria-invalid:hover:border-destructive pointer-coarse:h-11",
         className,
         // The zoom guard goes after the caller's classes, so even a prefixed
         // size cannot take it away. The height above stays before them: an

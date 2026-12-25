@@ -46,7 +46,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         // theirs inset: the group says "focus is in this field", the inset
         // ring says which control has it.
         // Same control face, hairline border and lit top catch `Input` uses.
-        "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-md border border-border bg-control shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong sm:h-9 pointer-coarse:h-11",
+        "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-border bg-control shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong sm:h-9 pointer-coarse:h-11",
         "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive",
         className,
       )}

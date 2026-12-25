@@ -32,7 +32,7 @@ function Checkbox({ className, ...rest }: React.ComponentProps<typeof CheckboxPr
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer group/checkbox size-4 shrink-0 rounded-sm border border-border-strong bg-control focus-ring transition-[background-color,border-color] duration-fast hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground",
+        "peer group/checkbox size-4 shrink-0 rounded-sm border border-border-strong bg-control focus-ring transition-[background-color,border-color] duration-fast hover:bg-control-hover disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 data-[state=checked]:border-signal data-[state=checked]:bg-signal data-[state=checked]:text-signal-foreground data-[state=indeterminate]:border-signal data-[state=indeterminate]:bg-signal data-[state=indeterminate]:text-signal-foreground",
         hitAreaClasses,
         className,
       )}

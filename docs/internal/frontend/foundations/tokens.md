@@ -24,7 +24,7 @@ The window under the page, then the ladder a surface steps up: page, block, floa
 | `--canvas` | `oklch(0.16 0 0)` | `bg-canvas` |  |
 | `--background` | `var(--canvas)` | `bg-background` |  |
 | `--card` | `oklch(0.183 0 0)` | `bg-card` |  |
-| `--popover` | `oklch(0.2 0 0)` | `bg-popover` |  |
+| `--popover` | `oklch(0.21 0 0)` | `bg-popover` | #181818 |
 | `--secondary` | `oklch(0.23 0 0)` | `bg-secondary` |  |
 | `--muted` | `oklch(0.215 0 0)` | `bg-muted` |  |
 | `--surface-header` | `color-mix(in oklab, var(--muted) 22%, var(--card))` | `bg-surface-header` |  |
@@ -66,13 +66,14 @@ The three white lines, a frame, a field or control, where a header meets a body,
 
 ### Brand
 
-A command's face, where you are, a location mark, the focus ring. Rules: [`colour.md`](colour.md).
+A command's face, where you are, a location mark, the focus ring and checked switches and checkboxes. Rules: [`colour.md`](colour.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
 | `--brand` | `oklch(0.9185 0.0444 238.9)` | `bg-brand` | #CAE9FF — the mark's own blue |
 | `--brand-foreground` | `oklch(0.2 0.03 240)` | `text-brand-foreground` | #0b1620 |
 | `--signal` | `oklch(0.78 0.13 238.9)` | `bg-signal` |  |
+| `--signal-foreground` | `oklch(0.16 0.04 238.9)` | `text-signal-foreground` |  |
 | `--brand-hover` | `color-mix(in oklab, var(--brand) 78%, var(--signal) 22%)` | `bg-brand-hover` |  |
 | `--brand-active` | `color-mix(in oklab, var(--brand) 94%, #000 6%)` | `bg-brand-active` |  |
 | `--ring` | `var(--signal)` | `ring-ring` |  |
@@ -143,7 +144,7 @@ Hover's three answers, press feedback, selection. Rules: [`states.md`](states.md
 | --- | --- | --- | --- |
 | `--row-hover` | `color-mix(in oklab, var(--muted) 55%, transparent)` | `bg-row-hover` |  |
 | `--accent` | `oklch(0.22 0 0)` | `bg-accent` |  |
-| `--menu-hover` | `color-mix(in oklab, var(--muted) 75%, transparent)` | `bg-menu-hover` |  |
+| `--menu-hover` | `oklch(1 0 0 / 0.06)` | `bg-menu-hover` |  |
 | `--chosen` | `oklch(1 0 0 / 0.07)` | `bg-chosen` |  |
 | `--control-hover` | `oklch(0.25 0 0)` | `bg-control-hover` | #222222 |
 | `--control-active` | `oklch(0.205 0 0)` | `bg-control-active` | #171717 |
@@ -366,7 +367,7 @@ One radius per role, outer to inner: a swatch, a mark, a control, a well, a bloc
 
 ### Shadow
 
-Only for what floats: a popover, a dropdown, a dialog. The three `edge` steps are insets, a control face's lit top pixel, and cast nothing. Rules: [`surfaces.md`](surfaces.md).
+Only for what floats: `float` (menus, selects, popovers), dialogs and docks. The three `edge` steps are insets, a control face's lit top pixel, and cast nothing. Rules: [`surfaces.md`](surfaces.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
@@ -375,6 +376,7 @@ Only for what floats: a popover, a dropdown, a dialog. The three `edge` steps ar
 | `--shadow-md` | `0 6px 16px -6px oklch(0 0 0 / 0.6)` | `shadow-md` |  |
 | `--shadow-lg` | `0 12px 28px -10px oklch(0 0 0 / 0.68)` | `shadow-lg` |  |
 | `--shadow-xl` | `0 20px 44px -16px oklch(0 0 0 / 0.72)` | `shadow-xl` |  |
+| `--shadow-float` | `0 1px 0 0 oklch(1 0 0 / 0.04) inset, 0 24px 56px -20px oklch(0 0 0 / 0.75), 0 8px 20px -12px oklch(0 0 0 / 0.6)` | `shadow-float` |  |
 | `--shadow-edge` | `inset 0 1px 0 0 var(--edge)` | `shadow-edge` |  |
 | `--shadow-edge-brand` | `inset 0 1px 0 0 oklch(1 0 0 / 0.4)` | `shadow-edge-brand` |  |
 | `--shadow-edge-danger` | `inset 0 1px 0 0 oklch(1 0 0 / 0.16)` | `shadow-edge-danger` |  |
@@ -459,7 +461,8 @@ Classes one feature's markup carries: `.auth-art`, `.scroll-affordance`, `.monac
 
 ## Removed in 0.9.0
 
-Nothing read them: `--warning-foreground`, `--signal-foreground`, `--sidebar-primary`,
+Nothing read them: `--warning-foreground`, `--sidebar-primary`,
 `--sidebar-primary-foreground`, `--sidebar-ring`, `--plot-signal`, `--plot-primary-hover`,
 `--shadow-color`, `--shadow-2xs`, `--shadow` and `--shadow-2xl`, and the phantom `mark-*` names
-`cn` had been told about. `--destructive-foreground` stays: the danger face's label reads it.
+`cn` had been told about. `--destructive-foreground` stays for the danger face's label, and
+`--signal-foreground` returned in 0.10.3 for checked switches and checkboxes.

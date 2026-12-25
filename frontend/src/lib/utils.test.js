@@ -61,6 +61,8 @@ describe("cn knows the theme's own names", () => {
     expect(cn("h-9", "h-control-regular")).toBe("h-control-regular")
     expect(cn("size-8", "size-control-compact")).toBe("size-control-compact")
     expect(cn("pb-2", "pb-safe")).toBe("pb-safe")
+    expect(cn("shadow-edge", "shadow-none")).toBe("shadow-none")
+    expect(cn("shadow-md", "shadow-float")).toBe("shadow-float")
   })
 })
 
@@ -225,6 +227,7 @@ describe("contrast, from the tokens", () => {
     expect(L("control-hover") - L("control")).toBeLessThanOrEqual(0.03)
     expect(L("border-strong")).toBeGreaterThan(L("border"))
     expect(L("border")).toBeGreaterThan(L("line-subtle"))
+    expect(contrast("signal-foreground", "signal")).toBeGreaterThanOrEqual(7)
   })
 
   // The received half of every in/out pair: off the success hue, and a

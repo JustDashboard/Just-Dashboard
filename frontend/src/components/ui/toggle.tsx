@@ -11,7 +11,7 @@ const toggleVariants = cva(
   // `Button`'s rules: a body-size label, and the height as `--control-h` with
   // a coarse step per size, so a caller's own `h-*` still wins at every
   // pointer. The compact size takes the hit area the compact button does.
-  "inline-flex h-(--control-h) min-w-(--control-h) items-center justify-center gap-2 rounded-md text-body font-medium whitespace-nowrap focus-ring transition-[color,box-shadow] hover:bg-muted hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex h-(--control-h) min-w-(--control-h) items-center justify-center gap-2 rounded-lg text-body font-medium whitespace-nowrap focus-ring transition-[background-color,border-color,color,box-shadow] duration-fast hover:bg-muted hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

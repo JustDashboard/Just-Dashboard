@@ -58,10 +58,10 @@ const FAMILIES = [
   {
     part: "Colour",
     name: "Brand",
-    match: /^--(brand(-[a-z]+)?|signal|ring)$/,
+    match: /^--(brand(-[a-z]+)?|signal(-[a-z]+)?|ring)$/,
     use: "bg",
     page: "colour.md",
-    for: "A command's face, where you are, a location mark, the focus ring.",
+    for: "A command's face, where you are, a location mark, the focus ring and checked switches and checkboxes.",
   },
   {
     part: "Colour",
@@ -215,8 +215,9 @@ const FAMILIES = [
     part: "Scales",
     name: "Shadow",
     match: /^--shadow-[a-z0-9]+(-[a-z]+)*$/,
+    use: "shadow",
     page: "surfaces.md",
-    for: "Only for what floats: a popover, a dropdown, a dialog. The three `edge` steps are insets, a control face's lit top pixel, and cast nothing.",
+    for: "Only for what floats: `float` (menus, selects, popovers), dialogs and docks. The three `edge` steps are insets, a control face's lit top pixel, and cast nothing.",
   },
   {
     part: "Scales",
@@ -484,10 +485,11 @@ layer, a radius, a duration), or tailwind-merge drops it ([\`type.md\`](type.md)
 
 const TAIL = `## Removed in 0.9.0
 
-Nothing read them: \`--warning-foreground\`, \`--signal-foreground\`, \`--sidebar-primary\`,
+Nothing read them: \`--warning-foreground\`, \`--sidebar-primary\`,
 \`--sidebar-primary-foreground\`, \`--sidebar-ring\`, \`--plot-signal\`, \`--plot-primary-hover\`,
 \`--shadow-color\`, \`--shadow-2xs\`, \`--shadow\` and \`--shadow-2xl\`, and the phantom \`mark-*\` names
-\`cn\` had been told about. \`--destructive-foreground\` stays: the danger face's label reads it.`
+\`cn\` had been told about. \`--destructive-foreground\` stays for the danger face's label, and
+\`--signal-foreground\` returned in 0.10.3 for checked switches and checkboxes.`
 
 export function tokensDoc(css) {
   const { rows, utilities, components, classes } = rowsOf(css)

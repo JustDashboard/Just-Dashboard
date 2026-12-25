@@ -63,7 +63,7 @@
   --foreground: oklch(0.985 0 0); /* #fafafa */
   --card: oklch(0.183 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.2 0 0);
+  --popover: oklch(0.21 0 0); /* #181818 */
   --popover-foreground: var(--foreground);
 
   /* Primary is the neutral ink mark: a *reading* drawn as a fill rather than
@@ -134,6 +134,7 @@
      read as one colour rather than as a black stamp on a blue one (15:1). */
   --brand-foreground: oklch(0.2 0.03 240); /* #0b1620 */
   --signal: oklch(0.78 0.13 238.9);
+  --signal-foreground: oklch(0.16 0.04 238.9);
 
   /* The command face's three steps, named once rather than re-mixed at every
      call site the way a `/90`, `/80` opacity pair leaves them. At rest it is
@@ -237,6 +238,12 @@
   --shadow-md: 0 6px 16px -6px oklch(0 0 0 / 0.6);
   --shadow-lg: 0 12px 28px -10px oklch(0 0 0 / 0.68);
   --shadow-xl: 0 20px 44px -16px oklch(0 0 0 / 0.72);
+  /* Floating menu and popover elevation (Just Hub's Spoke shadow): a 1px white
+     top inner catch paired with a two-layer deep shadow so floating sheets sit
+     cleanly over near-black panels without looking flat. */
+  --shadow-float:
+    0 1px 0 0 oklch(1 0 0 / 0.04) inset, 0 24px 56px -20px oklch(0 0 0 / 0.75),
+    0 8px 20px -12px oklch(0 0 0 / 0.6);
 
   /* ---- Motion -------------------------------------------------------------
    *
@@ -321,9 +328,9 @@
   --accent: oklch(0.22 0 0);
   --accent-foreground: var(--foreground);
 
-  /* The lighter wash for surfaces where `--accent` is too heavy — a menu that
-     opens under the pointer, a select's option list, a command row. */
-  --menu-hover: color-mix(in oklab, var(--muted) 75%, transparent);
+  /* The translucent highlight wash for floating lists — dropdown menus, select
+     option lists, context menus and command rows (Just Hub's 6% white alpha). */
+  --menu-hover: oklch(1 0 0 / 0.06);
 
   /* The chosen face of a switcher: a segment, a filter chip. White at a low
      alpha, so it is one soft step up from whatever it sits on (a control
@@ -600,6 +607,7 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-active: var(--brand-active);
   --color-signal: var(--signal);
+  --color-signal-foreground: var(--signal-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
@@ -716,6 +724,7 @@
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
+  --shadow-float: var(--shadow-float);
   /* A control face's lit top edge, for a face with no border box to carry it
      (see `--edge`). The coloured faces are pale or saturated, so their edge
      is a brighter white to show at all. */

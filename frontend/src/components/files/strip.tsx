@@ -17,7 +17,7 @@ export function StripGroup({ className, ...props }: React.ComponentProps<"div">)
     <div
       role="group"
       className={cn(
-        "flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-input bg-control [&>*+*]:border-l [&>*+*]:border-input",
+        "flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-border bg-control shadow-edge [&>*+*]:border-l [&>*+*]:border-hairline",
         className,
       )}
       {...props}

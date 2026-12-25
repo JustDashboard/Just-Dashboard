@@ -10,6 +10,7 @@ import {
   menuIndicatorClasses,
   menuItemClasses,
   menuLabelClasses,
+  menuSeparatorClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
 import { usePortalContainer } from "@/lib/portal-container"
@@ -71,7 +72,7 @@ function ContextMenuSubTrigger({
       data-inset={inset}
       className={cn(
         menuItemClasses,
-        "data-[inset]:pl-8 data-[state=open]:bg-menu-hover",
+        "data-[inset]:pl-8 data-[state=open]:bg-menu-hover data-[state=open]:text-foreground",
         className,
       )}
       {...props}
@@ -215,7 +216,7 @@ function ContextMenuSeparator({
   return (
     <ContextMenuPrimitive.Separator
       data-slot="context-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      className={cn(menuSeparatorClasses, className)}
       {...props}
     />
   )
@@ -225,7 +226,7 @@ function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span
   return (
     <span
       data-slot="context-menu-shortcut"
-      className={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)}
+      className={cn("numeric ml-auto pl-4 text-hint text-muted-foreground", className)}
       {...props}
     />
   )

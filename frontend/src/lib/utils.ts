@@ -38,6 +38,7 @@ const twMerge = extendTailwindMerge({
       radius: ["tile-md", "tile-lg"],
       ease: ["arrive", "standard"],
       tracking: ["code"],
+      shadow: ["edge", "edge-brand", "edge-danger", "float"],
     },
     classGroups: {
       "font-size": [{ text: ["micro", "hint", "body", "title"] }],

@@ -47,7 +47,7 @@ top (D7, 30 Nov 2026).
 | --- | --- | --- |
 | none | — | every control and every block on the page |
 | flow focus | `shadow-sm` | register B's one focused surface |
-| float | `shadow-md` | menu, select, popover, hover card, chart tooltip |
+| float | `shadow-float` / `shadow-md` | menu, select, popover (`shadow-float`, with a 4% white top catch), hover card, chart tooltip |
 | dock | `shadow-lg` | the floating save bar, a dock, a floating toolbar, a sheet |
 | modal | `shadow-xl` | a dialog |
 
@@ -56,10 +56,10 @@ top (D7, 30 Nov 2026).
 | Role | Utility | px | For |
 | --- | --- | --- | --- |
 | swatch | `rounded-xs` | 2 | a legend key, a bar cap, a tooltip arrow |
-| mark | `rounded-sm` | 4 | a mono `Tag` ground, a menu row, a checkbox, inline code |
-| control | `rounded-md` | 6 | `Button`, `Input`, `Select`, `Toggle`, a tab trigger, a skeleton line |
-| fence, well, floating surface | `rounded-lg` | 8 | a well, a code block, dialog, popover, menu, hover card, tooltip |
-| block | `rounded-xl` | 12 | the page's sheet, `Panel`, `Pane`, a `ChoiceRow` card, the save bar, a dock |
+| mark | `rounded-sm` | 4 | a mono `Tag` ground, a checkbox, inline code |
+| compact control | `rounded-md` | 6 | `xs` buttons, a tab trigger, a skeleton line |
+| control, menu item, well | `rounded-lg` | 8 | `Button`, `Input`, `Select`, `Textarea`, `InputGroup`, `Toggle`, `FilterChip`, a menu row, a well, a code block |
+| block, floating menu | `rounded-xl` | 12 | the page's sheet, `Panel`, `Pane`, a `ChoiceRow` card, floating menus/selects/popovers (concentric around `p-1` + `rounded-lg` items), the save bar, a dock |
 | tile mark | `rounded-tile-md`, `rounded-tile-lg` | 10, 14 | `WireMark` tiles |
 | round | `rounded-full` | full | a status dot, an avatar, a switch, a progress track |
 
@@ -358,9 +358,10 @@ pressed.
 
 ## 9. Radius
 
-`rounded-sm` (4) for a mark, `rounded-md` (6) for a control, `rounded-lg` (8) for a fence or a well,
-`rounded-xl` (12) for a block. Nesting runs outer → inner in that order. Bare `rounded` and the steps
-outside this ladder are lint errors.
+`rounded-sm` (4) for a mark, `rounded-md` (6) for a compact control (`xs` button, tab trigger),
+`rounded-lg` (8) for a control (`Button`, `Input`, `Select`, `Textarea`, `InputGroup`, `Toggle`,
+`FilterChip`), a menu row or a well, `rounded-xl` (12) for a block or floating menu/popover. Nesting
+runs outer → inner in that order. Bare `rounded` and the steps outside this ladder are lint errors.
 
 Account avatars use `rounded-full` at every size (§4); their silhouette identifies a person rather
 than a control or a surface. `InitialsMark` and forge faces retain their compact mark radii.

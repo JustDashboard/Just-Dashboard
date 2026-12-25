@@ -14,8 +14,8 @@ import { hitAreaClasses } from "@/components/ui/button"
  * toggle) is as easy to hit as one inside a row that takes the tap.
  *
  * No drop shadow; an unchecked switch uses `--control` under
- * `--border-strong`, stepping to `--control-hover` under the pointer, as Just
- * Hub draws it.
+ * `--border-strong` with a muted knob, and a checked switch takes Just Hub's
+ * `--signal` track with a dark `--signal-foreground` knob.
  *
  * Inside a `Field` it is the field's control, as an `Input` is: named by the
  * label, described by the hint and the error, and invalid with the error.
@@ -33,7 +33,7 @@ function Switch({
       data-slot="switch"
       data-size={size}
       className={cn(
-        "peer group/switch inline-flex shrink-0 items-center rounded-full border focus-ring transition-all disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-[1.15rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=unchecked]:border-border-strong data-[state=unchecked]:bg-control data-[state=unchecked]:hover:bg-control-hover",
+        "peer group/switch inline-flex shrink-0 items-center rounded-full border focus-ring transition-[background-color,border-color] duration-fast disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-[1.15rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 data-[state=checked]:border-signal data-[state=checked]:bg-signal data-[state=unchecked]:border-border-strong data-[state=unchecked]:bg-control data-[state=unchecked]:hover:bg-control-hover",
         hitAreaClasses,
         className,
       )}
@@ -42,7 +42,7 @@ function Switch({
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
         className={cn(
-          "pointer-events-none block rounded-full ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 data-[state=checked]:translate-x-[calc(100%-2px)] data-[state=checked]:bg-primary-foreground data-[state=unchecked]:translate-x-0 data-[state=unchecked]:bg-foreground",
+          "pointer-events-none block rounded-full ring-0 transition-[transform,background-color] duration-base ease-arrive group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 data-[state=checked]:translate-x-[calc(100%-2px)] data-[state=checked]:bg-signal-foreground data-[state=unchecked]:translate-x-0 data-[state=unchecked]:bg-muted-foreground",
         )}
       />
     </SwitchPrimitive.Root>

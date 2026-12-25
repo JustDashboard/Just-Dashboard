@@ -6,6 +6,7 @@ import { Checkbox } from "./checkbox"
 import { Input } from "./input"
 import { InputGroup, InputGroupInput } from "./input-group"
 import { Select, SelectTrigger, SelectValue } from "./select"
+import { menuItemClasses, menuSeparatorClasses, menuSurfaceClasses } from "./menu-styles"
 import { Switch } from "./switch"
 import { Textarea } from "./textarea"
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group"
@@ -110,6 +111,7 @@ describe("control surfaces follow Just Hub's hairline edge", () => {
     ]
     for (const [slot, html] of samples) {
       const classes = attr(tagOf(html, slot), "class") ?? ""
+      expect(classes).toContain("rounded-lg")
       expect(classes).toContain("border-border")
       expect(classes).toContain("bg-control")
       expect(classes).toContain("shadow-edge")
@@ -117,17 +119,47 @@ describe("control surfaces follow Just Hub's hairline edge", () => {
       expect(classes).not.toContain("border-control-edge")
       expect(classes).not.toContain("bg-input/30")
     }
+
+    const inputClasses = attr(tagOf(samples[0][1], "input"), "class") ?? ""
+    const textareaClasses = attr(tagOf(samples[1][1], "textarea"), "class") ?? ""
+    const selectClasses = attr(tagOf(samples[3][1], "select-trigger"), "class") ?? ""
+    expect(inputClasses).toContain("placeholder:text-faint")
+    expect(inputClasses).toContain("selection:bg-signal")
+    expect(inputClasses).toContain("selection:text-signal-foreground")
+    expect(textareaClasses).toContain("placeholder:text-faint")
+    expect(textareaClasses).toContain("selection:bg-signal")
+    expect(selectClasses).toContain("data-[placeholder]:text-faint")
   })
 
-  test("checkbox and unchecked switch use border-border-strong on bg-control", () => {
+  test("checkbox and switch use border-border-strong unchecked and signal blue when checked", () => {
     const checkbox = attr(tagOf(renderToStaticMarkup(h(Checkbox)), "checkbox"), "class") ?? ""
     expect(checkbox).toContain("border-border-strong")
     expect(checkbox).toContain("bg-control")
+    expect(checkbox).toContain("data-[state=checked]:bg-signal")
+    expect(checkbox).toContain("data-[state=checked]:text-signal-foreground")
     expect(checkbox).not.toContain("border-control-edge")
 
-    const sw = attr(tagOf(renderToStaticMarkup(h(Switch)), "switch"), "class") ?? ""
+    const swHtml = renderToStaticMarkup(h(Switch))
+    const sw = attr(tagOf(swHtml, "switch"), "class") ?? ""
     expect(sw).toContain("data-[state=unchecked]:border-border-strong")
     expect(sw).toContain("data-[state=unchecked]:bg-control")
+    expect(sw).toContain("data-[state=checked]:border-signal")
+    expect(sw).toContain("data-[state=checked]:bg-signal")
     expect(sw).not.toContain("border-control-edge")
+    const thumb = attr(tagOf(swHtml, "switch-thumb"), "class") ?? ""
+    expect(thumb).toContain("data-[state=checked]:bg-signal-foreground")
+    expect(thumb).toContain("data-[state=unchecked]:bg-muted-foreground")
+  })
+
+  test("menus share Just Hub's concentric floating sheet, secondary rest ink and hairline separators", () => {
+    expect(menuSurfaceClasses).toContain("rounded-xl")
+    expect(menuSurfaceClasses).toContain("border-border")
+    expect(menuSurfaceClasses).toContain("bg-popover")
+    expect(menuSurfaceClasses).toContain("shadow-float")
+    expect(menuItemClasses).toContain("rounded-lg")
+    expect(menuItemClasses).toContain("text-secondary-foreground")
+    expect(menuItemClasses).toContain("data-[highlighted]:text-foreground")
+    expect(menuItemClasses).toContain("px-2.5")
+    expect(menuSeparatorClasses).toContain("bg-hairline")
   })
 })
