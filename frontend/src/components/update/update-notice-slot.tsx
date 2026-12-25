@@ -7,8 +7,8 @@ import { updateHasNews, useSelfUpdate } from "@/hooks/use-self-update"
  * The notice's place in the rail, without the notice.
  *
  * The notice says nothing on almost every page view, and when it does speak it
- * draws with the deployment pipeline's segments, the run transcript, motion and
- * confetti. Imported outright by the sidebar, all of that (the 1,680-line
+ * draws with the deployment pipeline's segments, the run transcript and motion.
+ * Imported outright by the sidebar, all of that (the 1,680-line
  * deployment vocabulary among it) rode in the shell's chunks on every route
  * and after every release, to draw nothing. So the rail holds this instead:
  * it reads the one poll the shell already runs, and fetches the notice only

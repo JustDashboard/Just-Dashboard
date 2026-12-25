@@ -494,6 +494,21 @@ test("the sidebar's update notice leads to the Version page and installs through
   await expect(page.getByRole("dialog", { name: "Update to 0.7.0" })).toBeVisible()
 })
 
+test("a successful update shows the installed version until dismissed", async ({ page }) => {
+  await mockApi(page, { ...update, available: false, releases: [], run: finishedUpdate })
+  await page.goto("/dashboard/configuration")
+
+  const notice = page.getByRole("region", { name: "Dashboard update" })
+  await expect(notice.getByText("Updated to 0.6.7", { exact: true })).toBeVisible()
+  await expect(notice.getByRole("link", { name: "See what's new" })).toHaveAttribute(
+    "href",
+    "/dashboard",
+  )
+  await expect(notice).not.toContainText("Flatten the surfaces")
+  await notice.getByRole("button", { name: "Dismiss dashboard update" }).click()
+  await expect(notice).toHaveCount(0)
+})
+
 test("an update in flight lights the notice and points at its progress", async ({ page }) => {
   await mockApi(page, {
     ...update,

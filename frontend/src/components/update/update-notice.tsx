@@ -1,12 +1,10 @@
 "use client"
 
-import { useEffect, useRef } from "react"
 import Link from "next/link"
-import { ArrowCircleUp, ArrowRight, CrossCircle, Sparkles } from "@/components/icons"
+import { ArrowCircleUp, ArrowRight, CheckCircle, CrossCircle } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
 import { phaseLabel, updateHasNews, useSelfUpdate } from "@/hooks/use-self-update"
-import { useUpdateHistory } from "@/hooks/use-update-history"
 import { LogoGlyph } from "@/components/logo"
 import { Segment } from "@/components/deploy/run-pipeline"
 import { KindBand } from "@/components/update/update-art"
@@ -15,7 +13,6 @@ import { updatePhases } from "@/components/update/update-progress"
 import { RAIL_NOTICE_LINK, RailNotice } from "@/components/rail-notice"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { Button } from "@/components/ui/button"
-import { Confetti, type ConfettiRef } from "@/components/ui/confetti"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Spinner } from "@/components/loading"
 
@@ -35,14 +32,8 @@ import { Spinner } from "@/components/loading"
  * wordmark at the top of the same rail — or, on a server linked to a Just
  * Hub, on this server's row of the switcher that takes the wordmark's place.
  *
- * When it does speak it is the account card's container — the same edge and
- * ground as the card under it, tinted green or red only once a run has
- * finished — and the life is in what it says, not behind it: the installed
- * version and the newest in words ("0.9.21 to 0.9.22"), and a band of
- * everything the releases between them bring, in the kinds' own colours.
- * While it installs, the beam runs round the card and the stage is lit; when
- * an install watched here succeeds, paper. The coloured washes the sign-in
- * screens had then were tried here and read as out of place in the shell.
+ * Only an available update needs a preview. Once installed, the run itself
+ * tells us the version, so the rail can leave release history to the Version page.
  *
  * The notes are the Version page's (`/dashboard`), not a panel of their own:
  * that page already is the history, searchable, with the update in its
@@ -53,34 +44,36 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
   const { can } = useAuth()
   const { report, restarting, dismiss, outcome } = useSelfUpdate()
   const { openUpdate, dialog } = useUpdateDialog()
-  const confetti = useRef<ConfettiRef>(null)
-  // Only an outcome is headed by a release that may no longer be in the report: the notes of
-  // the version just installed are in the new build's own history.
-  const history = useUpdateHistory(report?.version, Boolean(outcome))
-
   const run = report?.run
   const running = run?.status === "running" || run?.status === "pending"
-
-  // An update that finishes while somebody is watching it is §11's *once*.
-  // Arriving at a page after it already succeeded is not the moment.
-  const status = run?.status
-  const wasRunning = useRef(running)
-  useEffect(() => {
-    if (wasRunning.current && !running && status === "success") confetti.current?.fire()
-    wasRunning.current = running
-  }, [running, status])
 
   // Nothing to say: no update, nothing running, and no outcome left unread.
   if (!updateHasNews(report, outcome)) return null
 
-  const mode = running
-    ? "running"
-    : outcome?.status === "failed"
-      ? "failed"
-      : outcome?.status === "success"
-        ? "success"
-        : "available"
-  const tone = mode === "failed" ? "danger" : mode === "success" ? "success" : "brand"
+  if (!running && outcome?.status === "success") {
+    const label = `Updated to ${outcome.toVersion}`
+    return (
+      <RailNotice
+        tone="success"
+        collapsed={collapsed}
+        label={label}
+        href="/dashboard"
+        glyph={<CheckCircle className="size-4" />}
+        section="Dashboard update"
+        onDismiss={() => dismiss().catch(() => {})}
+        dismissLabel="Dismiss dashboard update"
+        head={<p className="numeric text-xs leading-4 font-medium break-words">{label}</p>}
+      >
+        <Link href="/dashboard" className={RAIL_NOTICE_LINK}>
+          {"See what's new"}
+          <ArrowRight aria-hidden />
+        </Link>
+      </RailNotice>
+    )
+  }
+
+  const mode = running ? "running" : outcome?.status === "failed" ? "failed" : "available"
+  const tone = mode === "failed" ? "danger" : "brand"
   const target = report.latest
   const canInstall = can("system.admin") && report.install.supported && !running
 
@@ -91,51 +84,35 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
         : phaseLabel(run!)
       : mode === "failed"
         ? `Update to ${outcome!.toVersion} failed`
-        : mode === "success"
-          ? `Updated to ${outcome!.toVersion}`
-          : `Version ${target} is available`
-
-  const celebrate = (
-    <Confetti ref={confetti} className="pointer-events-none fixed inset-0 z-overlay size-full" />
-  )
+        : `Version ${target} is available`
 
   const glyph =
     mode === "running" ? (
       <Spinner className="size-4" />
     ) : mode === "failed" ? (
       <CrossCircle className="size-4" />
-    ) : mode === "success" ? (
-      <Sparkles className="size-4" />
     ) : (
       <ArrowCircleUp className="size-4" />
     )
 
   if (collapsed) {
     return (
-      <>
-        {celebrate}
-        <RailNotice
-          tone={tone}
-          collapsed
-          label={label}
-          href="/dashboard"
-          glyph={glyph}
-          section="Dashboard update"
-          beam={mode === "running"}
-        />
-      </>
+      <RailNotice
+        tone={tone}
+        collapsed
+        label={label}
+        href="/dashboard"
+        glyph={glyph}
+        section="Dashboard update"
+        beam={mode === "running"}
+      />
     )
   }
 
-  const headline =
-    mode === "success" || mode === "failed"
-      ? [...report.releases, ...(history ?? [])].find((r) => r.version === outcome!.toVersion)
-      : report.releases[0]
-  const delivered = mode === "available" ? report.releases : headline ? [headline] : []
+  const headline = report.releases[0]
 
   return (
     <>
-      {celebrate}
       <RailNotice
         tone={tone}
         collapsed={false}
@@ -153,16 +130,13 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
         // that is merely available has nothing to dismiss — it is still
         // available tomorrow, and a notice that can be silenced is one an
         // install is silently three versions behind on.
-        onDismiss={
-          mode === "success" || mode === "failed" ? () => dismiss().catch(() => {}) : undefined
-        }
+        onDismiss={mode === "failed" ? () => dismiss().catch(() => {}) : undefined}
         head={
           <BlurFade className="space-y-1.5">
             <p
               className={cn(
                 "eyebrow leading-none",
                 tone === "brand" && "text-signal",
-                tone === "success" && "text-success",
                 tone === "danger" && "text-destructive",
               )}
             >
@@ -170,9 +144,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
                 ? "Updating"
                 : mode === "failed"
                   ? "Update failed"
-                  : mode === "success"
-                    ? "Updated"
-                    : "New version"}
+                  : "New version"}
             </p>
             {/* The two versions said, "0.9.21 to 0.9.22": no line joins them
                 (no diagrams, #721). The stage of a run is said below. */}
@@ -212,7 +184,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
               <p className="line-clamp-2 text-xs leading-snug font-medium">{headline.title}</p>
             )
           )}
-          {mode !== "running" && mode !== "failed" && <KindBand releases={delivered} />}
+          {mode === "available" && <KindBand releases={report.releases} />}
         </BlurFade>
 
         <BlurFade delay={0.12} className="flex flex-col gap-2">
@@ -236,9 +208,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
               ? "View progress"
               : mode === "failed"
                 ? "See what went wrong"
-                : mode === "success"
-                  ? "See what's new"
-                  : "View patch notes"}
+                : "View patch notes"}
             <ArrowRight aria-hidden />
           </Link>
         </BlurFade>
@@ -249,8 +219,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
 }
 
 /** The notice's mark: the dashboard's own J while it is on its way, the outcome once it lands. */
-function Mark({ mode }: { mode: "available" | "running" | "success" | "failed" }) {
-  if (mode === "success") return <Sparkles />
+function Mark({ mode }: { mode: "available" | "running" | "failed" }) {
   if (mode === "failed") return <CrossCircle />
   return <LogoGlyph small />
 }

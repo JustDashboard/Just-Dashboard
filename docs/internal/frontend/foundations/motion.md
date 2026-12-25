@@ -156,9 +156,8 @@ above:
   light's own box clips it (`ui/border-beam.tsx`), so a busy `ChoiceRow` and a working
   `ProductCard` need nothing of their holder;
 - *once* — `Confetti` fires only when a release goes live in front of the reader — on the run page,
-  on the Overview when a run watched there from start to finish ends in success, and from the
-  sidebar's update notice when an update of the dashboard itself finishes while the tab is open —
-  never on arrival, and never for a Stop, which takes the release down.
+  and on the Overview when a run watched there from start to finish ends in success.
+  Never on arrival or for a Stop, which takes the release down.
 
 `animate-sweep` is spent the same way, on the three waits in the section that cannot say how far
 along they are: a credential's test while the server tries it, the website preview while the site
@@ -191,13 +190,10 @@ consoles cannot drift into two answers to what a live log looks like. The versio
 timeline took its layout from Aceternity's and Magic UI's timelines — the sticky label, the rail —
 and not their scroll-driven gradient beam, which is a motion this section does not have.
 
-The sidebar's update notice (`components/update/update-notice.tsx`) says the same things at the
-rail's scale. Its two versions are said in words, "0.9.21 to 0.9.22": the wire with a pulse that
-once joined them went with the other diagrams (#721), so nothing on it moves for the versions. Under it, what
-the releases bring is a band of the change kinds' own hues whose spans draw out one after another
-as the notice lands (*arrived*, once). While an update runs, `BorderBeam` runs round the notice, the
-stage it is at is the update's own three `Segment`s with its name in `TextShimmer`, and an update
-that succeeds while the tab watches fires the confetti above.
+The sidebar's update notice (`components/update/update-notice.tsx`) draws the change kinds' band
+once when an available update arrives. While an update runs, `BorderBeam` runs round the notice and
+three `Segment`s show the stage with its name in `TextShimmer`. Success ends the motion. The check
+and installed version appear together, without a stagger or confetti.
 
 Magic UI's `animated-circular-progress-bar` was tried beside the release path and removed: a ring
 saying "100%" next to a header saying "Ready" was the same fact twice, and the timeline now shows how

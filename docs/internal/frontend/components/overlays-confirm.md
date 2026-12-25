@@ -239,3 +239,15 @@ diagram use it.
 **Related:** [`menus.md`](menus.md) (the verbs a confirmation follows), [`forms.md`](forms.md)
 (fields, `SaveBarProvider`, the settings column), [`../foundations/layout-phone.md`](../foundations/layout-phone.md)
 (the layers).
+
+## Rail notices
+
+Use `RailNotice` for news that stays above the sidebar account across pages. A transient
+confirmation belongs in a toast. The first line pairs a 16px glyph with `head` and an optional
+named dismiss action. Put the next step below it using `RAIL_NOTICE_LINK`. Keep brand and success
+on the account card's neutral surface. For success, pair a green check with the result in words.
+Reserve tinted surfaces for warning and danger.
+
+The drawer uses the expanded layout. On the collapsed rail the glyph links to `href`, with
+`label` as both accessible name and tooltip. Give the expanded section a name with `section`.
+See `components/update/update-notice.tsx` and its coverage in `tests/browser/dashboard-ui.spec.ts`.
