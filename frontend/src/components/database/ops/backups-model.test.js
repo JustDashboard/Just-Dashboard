@@ -210,7 +210,9 @@ describe("names the server would refuse", () => {
 
 describe("what a restore does, by what the dump is", () => {
   test("each format has its own sentence", () => {
-    expect(restoreEffect(file("a", { format: "pg_dump archive" }))).toContain("dropped and created")
+    expect(restoreEffect(file("a", { format: "pg_dump archive" }))).toContain(
+      "dropped and recreated",
+    )
     expect(restoreEffect(file("a", { format: "SQLite file" }))).toContain(".bak")
     expect(restoreEffect(file("a", { format: "JSON Lines" }))).toContain("left as it is")
     expect(restoreEffect(file("a", { format: "archive" }))).toContain("collection")

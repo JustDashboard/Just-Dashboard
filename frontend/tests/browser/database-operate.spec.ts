@@ -972,15 +972,19 @@ test("a restore says where it goes, takes a safety dump first, and is confirmed 
     .getByRole("button", { name: "Restore shop_main-new.dump" })
     .click()
 
-  // The target is the first thing the dialog says.
-  await expect(dialog(page).getByRole("button", { name: /This database/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await expect(dialog(page)).toContainText("What shop_main holds now is replaced")
-  await expect(
-    dialog(page).getByRole("switch", { name: /Take a dump of shop_main as it is now/ }),
-  ).toBeChecked()
+  const destinations = dialog(page).getByRole("radiogroup", { name: "Restore destination" })
+  const current = destinations.getByRole("radio", { name: "Restore to shop_main" })
+  await expect(current).toBeChecked()
+  await expect(dialog(page)).toContainText("Restore over shop_main")
+  await expect(dialog(page)).toContainText("Only objects in the dump are dropped and recreated")
+  const safety = dialog(page).getByRole("switch", { name: "Take a safety dump first" })
+  await expect(safety).toBeChecked()
+  await current.press("ArrowRight")
+  await expect(destinations.getByRole("radio", { name: "Create a new database" })).toBeChecked()
+  await expect(safety).toHaveCount(0)
+  await page.keyboard.press("ArrowLeft")
+  await expect(current).toBeChecked()
+  await expect(safety).toBeChecked()
   await dialog(page).getByRole("button", { name: "Restore…" }).click()
 
   // The ordinary confirmation, with the database named and no phrase to type.
@@ -1018,12 +1022,10 @@ test("a restore into a new database touches nothing that exists, and ends on the
   await dumpRow(page, "shop_main-new.dump")
     .getByRole("button", { name: "Restore shop_main-new.dump" })
     .click()
-  await dialog(page)
-    .getByRole("button", { name: /A new database/ })
-    .click()
+  await dialog(page).getByRole("radio", { name: "Create a new database" }).click()
 
-  const name = dialog(page).getByLabel("Name of the new database")
-  const run = dialog(page).getByRole("button", { name: "Restore into it" })
+  const name = dialog(page).getByLabel("Database name")
+  const run = dialog(page).getByRole("button", { name: "Restore", exact: true })
   await expect(run).toBeDisabled()
   await name.fill("shop-copy")
   await expect(dialog(page)).toContainText("Letters, digits and underscores")
@@ -1224,8 +1226,8 @@ test("an engine that keeps one database per connection offers no copy and no new
   await dumpRow(page, "notes.sqlite")
     .getByRole("button", { name: /^Restore/ })
     .click()
-  await expect(dialog(page)).toContainText("Restores into /srv/notes/notes.db")
-  await expect(dialog(page).getByRole("button", { name: /A new database/ })).toHaveCount(0)
+  await expect(dialog(page)).toContainText("Restore over /srv/notes/notes.db")
+  await expect(dialog(page).getByRole("radio", { name: "Create a new database" })).toHaveCount(0)
   await expect(dialog(page)).toContainText(".bak")
 })
 
@@ -1334,21 +1336,17 @@ test("a dump that reaches other numbered databases is restored only by a press t
   await dumpRow(page, "cache-all.jsonl.gz")
     .getByRole("button", { name: /^Restore/ })
     .click()
-  const back = dialog(page).getByRole("button", { name: /Back where it came from/ })
+  const back = dialog(page).getByRole("radio", { name: "Restore to databases 0, 1, 3" })
   const run = dialog(page).getByRole("button", { name: "Restore…" })
   // Nothing is chosen for the reader, and nothing runs until they choose.
-  await expect(back).toHaveAttribute("aria-pressed", "false")
+  await expect(back).not.toBeChecked()
   await expect(run).toBeDisabled()
-  await expect(dialog(page)).toContainText(
-    "This dump reaches past db 0, the database this connection is on",
-  )
+  await expect(dialog(page)).toContainText("This dump extends beyond db 0")
   await expect(dialog(page)).toContainText("It also holds databases 1, 3")
   // Several numbers cannot be loaded into one other number.
-  await expect(dialog(page).getByRole("button", { name: /Another numbered database/ })).toHaveCount(
-    0,
-  )
+  await expect(dialog(page).getByRole("radio", { name: "Choose an empty database" })).toHaveCount(0)
   await back.click()
-  await expect(dialog(page)).toContainText("What databases 0, 1, 3 hold now is replaced")
+  await expect(dialog(page)).toContainText("Restore over databases 0, 1, 3")
   await run.click()
 
   const confirm = page.getByRole("dialog", { name: "Restore over databases 0, 1, 3" })
@@ -1365,13 +1363,9 @@ test("a dump that reaches other numbered databases is restored only by a press t
   await dumpRow(page, "cache-own.jsonl.gz")
     .getByRole("button", { name: /^Restore/ })
     .click()
-  await expect(
-    dialog(page).getByRole("button", { name: /Back where it came from/ }),
-  ).toHaveAttribute("aria-pressed", "true")
-  await expect(dialog(page)).toContainText("What db 0 holds now is replaced")
-  await expect(
-    dialog(page).getByRole("button", { name: /Another numbered database/ }),
-  ).toBeVisible()
+  await expect(dialog(page).getByRole("radio", { name: "Restore to db 0" })).toBeChecked()
+  await expect(dialog(page)).toContainText("Restore over db 0")
+  await expect(dialog(page).getByRole("radio", { name: "Choose an empty database" })).toBeVisible()
 })
 
 test("a transfer of another connection named in the address is not shown as this one's", async ({
@@ -3746,7 +3740,7 @@ test("the restore dialog and the settings forms mid-edit keep the rules", async 
   await dumpRow(page, "shop_main-new.dump")
     .getByRole("button", { name: /^Restore/ })
     .click()
-  await expect(dialog(page).getByRole("button", { name: /This database/ })).toBeVisible()
+  await expect(dialog(page).getByRole("radio", { name: "Restore to shop_main" })).toBeChecked()
   await keepsTheRules(page, "the restore dialog", true)
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "Back up now" }).click()

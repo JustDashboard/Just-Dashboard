@@ -275,7 +275,10 @@ not on a phone, nor while the layout is locked).
 
 Backups' dumps are one line each in a framed table (a card of two lines on a phone): when, the
 file's name with its tag and note, what it holds, its size, and Download, Restore and Delete. The
-name opens who took it, the tool that wrote it and how long that took. *Back up now* is the one
+name opens who took it, the tool that wrote it and how long that took. *Restore a dump* shows the
+source above a single-choice grid of destinations when there is a choice. Restoring over existing
+data shows the affected database and the safety dump switch, on by default. A new destination
+asks for a name or number instead. *Back up now* is the one
 command on the title line; *Upload a dump* and *Copy database* are in the menu beside it. Where a
 server's log is not archived, point-in-time recovery says so in one sentence, with where the log
 could be kept (a directory on this server, S3 or Backblaze B2), and *Set up point-in-time

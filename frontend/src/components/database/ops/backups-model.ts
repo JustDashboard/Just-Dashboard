@@ -265,21 +265,21 @@ export function restoreReach(
 export function restoreEffect(file: Pick<DbBackupFile, "format" | "origin" | "tool">): string {
   const format = file.format.toLowerCase()
   if (format.includes("sqlite")) {
-    return "The file's contents are replaced with the dump's. What was there is kept beside the file as a .bak copy."
+    return "The dump replaces the file. The original is saved alongside it as a .bak copy."
   }
   if (format.includes("json lines")) {
-    return "Every key or document the dump holds is written back over the one that is there. What the dump does not hold is left as it is."
+    return "Matching keys or documents are overwritten. Everything else is left as it is."
   }
   if (format.includes("pg_dump")) {
-    return "Everything the dump holds is dropped and created again from it. Objects the dump does not hold are left as they are."
+    return "Only objects in the dump are dropped and recreated."
   }
   if (format === "archive") {
-    return "Every collection the dump holds is replaced with the dump's copy. Collections it does not hold are left as they are."
+    return "Only collections in the dump are replaced."
   }
   if (file.origin === "upload") {
     return "The script is run statement by statement, as written: what it drops or creates is whatever it says, and a statement that names another database reaches it with this connection's account."
   }
-  return "Every table the dump holds is dropped and created again from it. Tables the dump does not hold are left as they are."
+  return "Every table in the dump is dropped and recreated. Other tables stay intact."
 }
 
 /** A scheduled backup job that dumps this connection: the one that runs next. */

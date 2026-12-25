@@ -1,12 +1,12 @@
 "use client"
 
 import { useId, useState } from "react"
-import { RotateCounterClockwise, Warning } from "@/components/icons"
+import { Database, Plus, RotateCounterClockwise, Warning } from "@/components/icons"
 import { ApiError, errorMessage, post } from "@/lib/api"
 import { bytes, relativeTime } from "@/lib/format"
 import type { Job } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { Field, FormFact, OptionList, OptionRow } from "@/components/form"
 import { Notice } from "@/components/state"
@@ -31,14 +31,14 @@ import { agree } from "@/components/database/kit/figures"
 type Target = "this" | "new"
 
 /** What a dump is, as the facts under its name. */
-export function DumpFacts({ file }: { file: DbBackupFile }) {
+export function DumpFacts({ file, compact = false }: { file: DbBackupFile; compact?: boolean }) {
   const { engine } = useDatabase()
   const contents = holdsWords(file, engine.nouns, engine.can("dumpDatabases"))
   return (
     <>
       <FormFact label="Taken">{relativeTime(file.takenAt)}</FormFact>
       <FormFact label="Size">{bytes(file.size)}</FormFact>
-      <FormFact label="Written by">{file.tool ?? file.format}</FormFact>
+      {!compact && <FormFact label="Written by">{file.tool ?? file.format}</FormFact>}
       {contents && <FormFact label="Holds">{contents}</FormFact>}
     </>
   )
@@ -191,14 +191,14 @@ export function RestoreDump({
   return (
     <TaskDialog
       title="Restore a dump"
-      description={`Restore ${file.file} into ${conn.name} or into a new database`}
+      description={`Restore ${file.file} on ${conn.name}`}
       size="lg"
       subject={{
         mark: <EngineMark engine={engine} size="sm" />,
         name: <span className="font-mono">{file.file}</span>,
         facts: (
           <>
-            <DumpFacts file={file} />
+            <DumpFacts file={file} compact />
             {originWord(file.origin) && (
               <FormFact label="Origin">{originWord(file.origin)}</FormFact>
             )}
@@ -208,42 +208,34 @@ export function RestoreDump({
       dirty={name.trim() !== "" || target !== (wide ? undefined : "this") || !dumpFirst}
       busy={busy}
       refusal={refusal}
-      note="It runs on the server; this page shows it."
-      command={target === "new" ? "Restore into it" : "Restore…"}
+      command={target === "new" ? "Restore" : "Restore…"}
       commandIcon={RotateCounterClockwise}
       destructive={target === "this"}
       disabled={target === undefined || Boolean(problem)}
       onRun={() => void run()}
       onClose={onClose}
     >
-      {canNew || wide ? (
-        <ChoiceGrid columns={2} role="group" aria-label="Where the dump is restored">
-          <ChoiceCard selected={target === "this"} onClick={() => setTarget("this")}>
-            <ChoiceCardTitle>
-              {numbered ? "Back where it came from" : "This database"}
-            </ChoiceCardTitle>
-            <ChoiceCardHint>
-              <span className="font-mono text-foreground">{here}</span> — what{" "}
-              {numbered && reach.several ? "they hold" : "it holds"} now is replaced.
-            </ChoiceCardHint>
-          </ChoiceCard>
+      {(canNew || wide) && (
+        <ChoiceGrid columns={canNew ? 2 : "fill"} mode="single" label="Restore destination">
+          <ChoiceCard
+            selected={target === "this"}
+            onClick={() => setTarget("this")}
+            mark={Database}
+            verb={`Restore to ${here}`}
+            title={numbered ? "Original location" : "Current database"}
+            description={<span className="font-mono wrap-anywhere">{here}</span>}
+          />
           {canNew && (
-            <ChoiceCard selected={target === "new"} onClick={() => setTarget("new")}>
-              <ChoiceCardTitle>
-                {numbered ? "Another numbered database" : "A new database"}
-              </ChoiceCardTitle>
-              <ChoiceCardHint>
-                {numbered
-                  ? "One that holds no key yet. Nothing that exists is touched."
-                  : "Created on the same server. Nothing that exists is touched."}
-              </ChoiceCardHint>
-            </ChoiceCard>
+            <ChoiceCard
+              selected={target === "new"}
+              onClick={() => setTarget("new")}
+              mark={Plus}
+              verb={numbered ? "Choose an empty database" : "Create a new database"}
+              title={numbered ? "Empty database" : "New database"}
+              description={numbered ? "Use an unused number" : "Create on this server"}
+            />
           )}
         </ChoiceGrid>
-      ) : (
-        <p className="text-body">
-          Restores into <span className="font-mono">{here}</span>, replacing what it holds now.
-        </p>
       )}
 
       {wide && target !== "this" && (
@@ -254,23 +246,22 @@ export function RestoreDump({
             !beyond
               ? "This dump does not say which numbered databases it holds"
               : holdsOwn
-                ? `This dump reaches past db ${own}, the database this connection is on`
-                : `This dump is not of db ${own}, the database this connection is on`
+                ? `This dump extends beyond db ${own}`
+                : `This dump comes from outside db ${own}`
           }
         >
           {reachWords}
-          {target === undefined && " Press where it goes to go on."}
         </Notice>
       )}
 
       {target === "new" ? (
         <Field
-          label={numbered ? "Database number" : "Name of the new database"}
+          label={numbered ? "Database number" : "Database name"}
           htmlFor={field}
           hint={
             numbered
-              ? "The restore fails, and changes nothing, if that database already holds keys."
-              : "Letters, digits and underscores. The restore fails, and changes nothing, if a database of that name exists."
+              ? "Choose a number with no existing keys."
+              : "Use an unused name with letters, digits and underscores."
           }
           error={name.trim() ? problem : undefined}
         >
@@ -286,14 +277,18 @@ export function RestoreDump({
         </Field>
       ) : target === "this" ? (
         <>
-          <Notice tone="warning" icon={Warning} title={`What ${here} ${hold} now is replaced`}>
+          <Notice tone="warning" icon={Warning} title={`Restore over ${here}`}>
             {wide && `${reachWords} `}
             {restoreEffect(file)}
           </Notice>
           <OptionList>
             <OptionRow
-              title={`Take a dump of ${numbered ? (reach.several ? "them as they are" : "it as it is") : `${here} as it is`} now, first`}
-              hint="Kept with the other dumps as a safety dump. If it cannot be taken, nothing is restored."
+              title="Take a safety dump first"
+              hint={
+                dumpFirst
+                  ? "If the dump fails, the restore stops."
+                  : "No backup will be taken before restoring."
+              }
               checked={dumpFirst}
               onCheckedChange={setDumpFirst}
             />
