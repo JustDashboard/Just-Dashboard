@@ -210,6 +210,9 @@ func TestManagedComposeStackRemovalRequiresItsName(t *testing.T) {
 func TestRemoveManagedReportsAnUnavailableOwnerWithThePartialExecution(t *testing.T) {
 	s := testServer(t)
 	projectID, _, backupID := insertDeploymentConfigurationAPI(t, s)
+	// Archiving starts a background Hub report that reads the backup store.
+	// Make the owner unavailable before that reader can start.
+	s.modules.backupStore = nil
 	admin := &client{t: t, h: s.Routes(), cookie: signInAs(t, s, "remove-fail-admin", auth.RoleAdmin)}
 	archivePath := fmt.Sprintf("/api/v1/deploy/%d/archive", projectID)
 	if response := admin.do(http.MethodPost, archivePath, `{}`, nil); response.Code != http.StatusOK {
@@ -234,7 +237,6 @@ func TestRemoveManagedReportsAnUnavailableOwnerWithThePartialExecution(t *testin
 		t.Fatalf("no backup_job target in plan: %#v", plan.Targets)
 	}
 
-	s.modules.backupStore = nil // the owner this removal needs is unavailable
 	removePath := fmt.Sprintf("/api/v1/deploy/%d/remove-managed", projectID)
 	body, _ := json.Marshal(deploy.RemoveManagedRequest{PlanDigest: plan.Digest, TargetIDs: []string{backup.ID}})
 	response := admin.do(http.MethodPost, removePath, string(body), nil)
