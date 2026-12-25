@@ -212,6 +212,19 @@ describe("contrast, from the tokens", () => {
     expect(contrast("accent", "card")).toBeGreaterThan(1.05)
   })
 
+  test("higher contrast keeps control edges visible at rest and on hover", () => {
+    const rule = css.match(/@media \(prefers-contrast: more\)\s*{([^}]+)/)?.[1] ?? ""
+    expect(rule).toContain(".bg-control")
+    expect(rule).toContain('[data-slot="switch"]')
+    for (const edge of ["border", "border-strong"]) {
+      const ink = rule.match(new RegExp(`--${edge}: var\\(--([a-z-]+)\\)`))?.[1]
+      expect(ink).toBeDefined()
+      for (const ground of ["background", "card", "popover", "control", "control-hover"]) {
+        expect(contrast(ink, ground)).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
   // Just Hub's Spoke surface ladder: each resting surface steps gently upward
   // in lightness, controls stay dark at rest and on hover, and hover edges
   // step up cleanly from the resting hairline without a solid grey outline.

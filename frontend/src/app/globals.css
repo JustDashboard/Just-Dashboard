@@ -556,6 +556,16 @@
   }
 }
 
+/* Keep the field boundary visible when the reader asks for more contrast.
+   Change the neutral tokens so error and checked colours still win. */
+@media (prefers-contrast: more) {
+  .bg-control,
+  [data-slot="switch"] {
+    --border: var(--faint);
+    --border-strong: var(--muted-foreground);
+  }
+}
+
 [data-folder] {
   --folder-back: color-mix(in oklab, var(--folder) 80%, #000);
   --folder-mark: color-mix(in oklab, var(--folder) 64%, #000);

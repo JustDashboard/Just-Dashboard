@@ -83,8 +83,9 @@ and the treatment spent five CSS properties saying what a one-pixel border alrea
 **A control's face sits a hair above the page** (0.9.1; unified with Just Hub's hairline controls
 in 0.10.3). Outline buttons, select triggers, inputs, textareas, input groups and outline toggles
 share `--control` (`#1c1c1c`), a 9% white hairline (`border-border`), and one subtle 4% white inset
-pixel along their top (`shadow-edge`), stepping to `border-border-strong` (16% white) and
-`--control-hover` (`#222222`) under the pointer, as Just Hub draws every control. Coloured faces
+pixel along their top (`shadow-edge`). On hover the border steps to `border-border-strong`
+(16% white). Buttons, select triggers and outline toggles also change fill to `--control-hover`
+(`#222222`). Text fields keep their resting fill. Coloured faces
 carry the brighter `shadow-edge-brand` and `shadow-edge-danger`; faces without an outer border (such
 as the rail's search trigger) carry `border-t-edge`. It is an inset, not a drop shadow: it casts
 nothing and moves nothing, and a press is still colour (`--control-active`, `#171717`). Keycaps go

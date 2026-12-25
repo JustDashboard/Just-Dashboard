@@ -196,6 +196,9 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
   was retired in 0.10.3 at the operator's request): inputs, selects and outline buttons use
   `--border` on `--control` (stepping to `--border-strong` on hover), checkboxes and unchecked
   switches use `--border-strong`, and a glyph that carries meaning keeps 3:1.
+  The default hairlines fall below 3:1. With `prefers-contrast: more`, controls use
+  `--faint` and `--muted-foreground` for those borders to keep at least 3:1 on the field
+  and its surroundings. Checked and invalid states retain their own colours.
 - **A state is a word as well as a colour.** A dot stands beside its word, a failed line is washed
   and says so, in and out are named as well as coloured (1.4.1).
 - **Small text grows under a finger** (T1): 12px and 11px where a desk has 11 and 10.
