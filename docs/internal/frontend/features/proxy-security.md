@@ -458,7 +458,7 @@ that route returning (see the decisions page).
   Overview opens on findings, then **Banned now** as a table
   (since, until, times banned; Release and Never ban in each row's menu) with its **Policy** (the
   rule as a sentence, each value and what a restart would load, the allowlist) beside it when the panel has
-  at least 72rem after navigation, the two heads' rules on one line. Below that width the two stand one above the other and the
+  at least 72rem after navigation, the two headings aligned. Below that width the two stand one above the other and the
   table keeps the column's width, so Since, times banned and the "your address" mark beside the
   address stay at a laptop's width. Until fail2ban's status, the jail's policy and the reader's own
   address have answered the Overview is one waiting block ("Reading <jail>"): they decide the

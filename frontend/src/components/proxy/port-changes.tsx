@@ -237,9 +237,7 @@ export function PortChanges({
       <div className="space-y-5 pt-3">
         {days.map(([day, lines]) => (
           <section key={day} aria-label={day}>
-            <h3 className="border-b border-hairline pb-1.5 text-hint font-medium text-muted-foreground">
-              {day}
-            </h3>
+            <h3 className="pb-1.5 text-hint font-medium text-muted-foreground">{day}</h3>
             <ul className="divide-y divide-hairline">
               {lines.map((change) => (
                 <ChangeRow

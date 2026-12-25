@@ -42,10 +42,10 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `FactLine`, `Fact`, `facts`, `hasFacts` | [Facts lines](values-facts.md) | `components/fact-line.tsx` | A line of facts with the dot between them drawn once, in the faint ink; `facts` makes one from data, and `hasFacts` says whether children are written as facts. | keep |
 | `FactsLine` | [Facts lines](values-facts.md) | `components/settings/facts-line.tsx` | A settings section's facts line, with the paragraph it used to print behind a mark. | keep |
 | `SectionLink` | [Section head](section-head.md) | `components/section-link.tsx` | The way on to the page a block stands for, at the end of its head. | keep |
-| `Section` | [Section head](section-head.md) | `components/section.tsx` | A titled group of blocks inside a page: the title and a hairline. | keep |
+| `Section` | [Section head](section-head.md) | `components/section.tsx` | A titled group of blocks inside a page: the title and content. | keep |
 | `Page` | [Surfaces](surfaces.md) | `components/page.tsx` | The frame every page renders into: one measure, gutter and rhythm; `fill` for a page whose content is the viewport. | keep |
 | `WORKBENCH_WAITING` | [Workbench](workbench.md) | `components/page.tsx` | A workbench page's loading state, as the class list of a `LoadingPanel plain`: the surface's ground with rows, no frame against the sheet's edge. | keep |
-| `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | The content block: a header on its own ground and a hairline; `plain` drops the frame. `PanelHeader` takes a `count`, a heading `level` and a `link` slot. | keep |
+| `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | The content block: a header on its own ground; `plain` drops the frame. `PanelHeader` takes a `count`, a heading `level` and a `link` slot. | keep |
 | `Pane`, `PaneHeader`, `PaneFooter` | [Surfaces](surfaces.md) | `components/panel.tsx` | The framed working region of a page (a rail, a tree, a console), its strips tinted. | keep |
 | `PaneSection` | [Surfaces](surfaces.md) | `components/panel.tsx` | An eyebrow-titled section inside a pane, a hairline under each. | keep |
 | `Well` | [Surfaces](surfaces.md) | `components/panel.tsx` | A recessed ground inside a body, for a value set apart. | keep |
@@ -285,7 +285,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `TranscriptRow`, `useTranscriptDrip`, `dripRemaining`, `DRIP_LAG_MS` | [Feedback](feedback.md) | `components/transcript-line.tsx` | One line of a transcript (`gutter` takes `gutterCh` of the last number; `inBlock` inside a build console's block), and the drip that lets lines arrive readably, each within 300 ms. | keep |
 | `jobLineToTranscript`, `streamKind` | [Feedback](feedback.md) | `components/transcript-line.tsx` | A console stream's line as a transcript line: status a heading, stderr a washed warning, the number the job's own sequence. | keep |
 | `EmbeddedLog`, `logsPageHref`, `sourceSummary`, `EmbeddedLogProps` (type) | [Feedback](feedback.md) | `components/logs/embedded-log.tsx` | A service's log at a page's foot; on a phone a card per source that opens the Logs page on it, never a console inside the page. | keep |
-| `LogSection` | [Feedback](feedback.md) | `components/logs/log-section.tsx` | A page-foot log's title, hairline and held skeleton. | keep |
+| `LogSection` | [Feedback](feedback.md) | `components/logs/log-section.tsx` | A page-foot log's title and held skeleton. | keep |
 | `LOG_PANE_SIZE`, `LogPaneSize` (type) | [Feedback](feedback.md) | `components/logs/service-logs.tsx` | The three heights of a service's log: section, sheet and fill. | keep |
 | `Toaster` | [Feedback](feedback.md) | `components/ui/sonner.tsx` | The one place a toast is drawn; raise one with `notify` from `lib/toast.ts`. | keep |
 | `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`, `stickyTableHeader`, `ROW_NAME`, `SECONDARY_COLUMN` | [Table](table.md) | `components/ui/table.tsx` | Tables, for readings only: hairlines, a row wash, a header that can stay put. `ROW_NAME` marks a row's name control, so the row is no tab stop; `SECONDARY_COLUMN` (`secondary` on `TableHead` and `TableCell`) drops a column below `sm`. | keep |
@@ -434,8 +434,7 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   `description`** — see rule 5 in [`design-system.md`](../design-system.md).
 - `components/panel.tsx` — `Panel`, `PanelHeader`, `PanelToolbar`, `PanelBody`, `PanelFooter`; `Pane`,
   `PaneHeader`, `PaneFooter`; `Well`. A **panel** is *the* content block: a framed surface with a header
-  on its own ground and a hairline under it, so a toolbar or full-bleed table sits flush beneath
-  without a second edge. `Panel plain` is the same anatomy with no frame, for a list that is the
+  on its own ground, with space below the title. `Panel plain` is the same anatomy with no frame, for a list that is the
   whole of a section — but **not for a table**, whose panel keeps its frame because the grid owns a
   scroll region and a boundary you cannot see is one that lies about where the data ends (§2);
   `interactive` is the hover a panel-as-link takes. A **pane** is the same frame,
@@ -508,7 +507,7 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   `components/chips.tsx` holds `FilterChip`, `ChipCount` and `ChipStrip`, the run every
   set of chips sits in (sideways-scrolling on a phone, wrapping from `sm`).
 - `components/form.tsx` — what goes inside a task surface: `Field` (a label, a control, one line under
-  it — a hint, or the error while there is one), `FieldRow`, `FormSection` (a title and a hairline
+  it — a hint, or the error while there is one), `FieldRow`, `FormSection` (a title with space below it
   opening part of a longer form), `FormSections` (a run of `FormSection aside`s, each head over its
   fields, held with the hairlines between them to the fields' 48rem),
   `FieldCheck` (one rule a value has to meet, lit as it is met and saying "met" or "not yet" to a
@@ -583,7 +582,7 @@ a gradient gloss, a light hairline on the top edge, a dark lip below, a drop sha
 foreground, and five CSS properties were saying what a one-pixel border already says.
 
 A surface separates by a step of ground (`--background` → `--card` → `--control`), a border, and a
-`--hairline` where a header meets a body. `shadow-*` is reserved for the three things that genuinely
+`--hairline` between adjacent rows. `shadow-*` is reserved for the three things that genuinely
 float above the page: popover, dropdown, dialog. Press feedback is colour — `active:bg-control-active`
 on a control with a face, the accent wash on a ghost — so nothing translates and nothing casts a shadow
 to say it was pressed. Since 0.9.1 a control's face carries one lit pixel along its top (`--edge`) in

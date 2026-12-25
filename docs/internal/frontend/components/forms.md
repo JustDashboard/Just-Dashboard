@@ -170,7 +170,7 @@ page and a webhook's sheet.
 
 **What goes inside a task surface is `components/form.tsx`.** A `Field` is a label at `text-body`,
 a control, and one line under it — a hint, or the error while there is one; `FieldRow` puts two or
-three side by side; `FormSection` opens a part of a longer form with a title and a hairline;
+three side by side; `FormSection` opens each part of a longer form with a title;
 `OptionRow` is a switch with its sentence, because "Stop on error" as a checkbox label asks the reader
 to guess what an error stops; `FormFacts` states what the form operates on as data under the title;
 `Disclosure` is the part of a form that is folded away; and `Statement` shows the SQL a
@@ -360,7 +360,7 @@ that thing, its mark, its name and its `FormFacts`, so the subject is recognised
 read; a choice between kinds — a credential kind, a channel's service, a webhook's provider, an
 alert's measure, a schedule's action — is a `ChoiceGrid` of cards carrying their marks (a
 service's own logo where it has one), never a `Select`, because a kind is picked by its mark;
-groups of fields are `FormSection`s, a title and a hairline, never a legend quieter than the labels
+groups of fields use `FormSection` with a clear title, never a legend quieter than the labels
 it heads (§8); options are an `OptionList`; and the footer is Cancel, then the one command,
 right-aligned, with a line about what the command will do first and pushed to the left. A body that brings its own command — the traffic-alert form,
 which opens both on Automation and on Logs — hands it to the sheet's footer through

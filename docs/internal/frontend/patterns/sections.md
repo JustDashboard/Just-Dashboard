@@ -1,10 +1,10 @@
 # Sections
 
-A section is a title and a hairline, never a box (D6).
+Use title weight and space to group content. Leave the gap below the title clear (D6).
 
 ```
 Title                  4  Verb
-───────────────────────────────
+
 body
 ```
 

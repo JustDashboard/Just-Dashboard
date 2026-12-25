@@ -100,7 +100,7 @@ export function CatalogueView({
           aria-label={originTitle(origin)}
           className="space-y-3"
         >
-          <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-hairline pb-1.5">
+          <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 pb-1.5">
             <h2 className="text-title font-semibold tracking-tight wrap-anywhere">
               {originTitle(origin)}
             </h2>

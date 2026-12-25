@@ -678,7 +678,7 @@ function Result({
   if (!result) return null
   return (
     <>
-      <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-body font-medium">Result</h3>
         <ViewTabs
           mode="buttons"

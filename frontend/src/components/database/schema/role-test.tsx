@@ -98,7 +98,7 @@ export function RoleTester({
 
   return (
     <section aria-label="Try it as a role" className="space-y-4 border-t border-hairline px-4 py-4">
-      <PanelHeader plain level={3} title="Try it as a role" className="border-b-0 pb-0" />
+      <PanelHeader plain level={3} title="Try it as a role" className="pb-0" />
       <div className="grid gap-4 md:grid-cols-[14rem_minmax(0,1fr)]">
         <Field label="Role" htmlFor={`${ids}-role`}>
           {roles.length > 0 ? (

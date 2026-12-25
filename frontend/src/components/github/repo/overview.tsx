@@ -50,7 +50,7 @@ const SHOWN = 5
  * worktrees until 11 Dec 2026, and the README sat in a framed card headed by
  * the last commit. The operator asked for it "clean" and without the
  * picture, as the container page's Overview was redrawn (#696): sections
- * that are a title and a hairline, rows of one height, every reading in
+ * with plain headings, rows of one height, every reading in
  * words. What you may do here, which closed the main column, is the Access
  * view's.
  *

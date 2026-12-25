@@ -41,7 +41,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
  * Everything here is live-only: per-core load, how memory is split, sensor
  * temperatures, mounts and interfaces are all in the socket's snapshot and
  * none of them survive a downsampled chart, so these are readings rather than
- * series. Plain panels, every one — a title and a hairline on the page's own
+ * series. Plain panels, every one — a title on the page's own
  * ground — each set beside the chart of the same resource, so the newest frame
  * and its history are read side by side.
  */

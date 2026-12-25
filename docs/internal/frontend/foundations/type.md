@@ -12,7 +12,7 @@ an ancestor.
 | xs | `text-xs` | 13 / 16 | 400 | foreground or muted | a table cell, a status word, a tooltip |
 | body | `text-body` | 14 / 20 | 400 reading, 500 a name | foreground | a row title, a field, a select, a menu item, a button label |
 | sm | `text-sm` | 15 / 20 | 500 | foreground | an option row's title, and nothing else |
-| title | `text-title` | 16 / 22 | 600 | foreground | a surface's title and a page section's head (with its hairline) |
+| title | `text-title` | 16 / 22 | 600 | foreground | a surface's title and a page section's head |
 | identity | `text-lg/6` | 18 / 24 | 600 | foreground | the identity header's name |
 | display | `text-2xl` | 24 / 32 | 600 | foreground | a flow page's question, a stat figure, a one-time code |
 
@@ -83,7 +83,7 @@ underneath it — legible only because a tinted icon square was sitting in front
 separating. With the square gone (§14) the title has to be the thing that reads as a heading, and two
 pixels is the whole of what that takes: `text-title` is a step the ladder already had, so the visible
 ranks run a flow question (24, `text-2xl`) or a reading (24) → section and surface (15,
-`text-title` 600, a section with a hairline) → body (13) with nothing invented in between. The reading page title went from 20 to 24 in
+`text-title` 600, a section title) → body (13) with nothing invented in between. The reading page title went from 20 to 24 in
 0.6.7, then left the visual layout when the rail became the visible page location. A `StatTile`'s
 figure stays at 24 because a headline number is what a reader finds without reading.
 
@@ -180,7 +180,7 @@ name. It is opaque, so rows scroll *under* a sticky header rather than through i
 is opaque with is `--panel-ground` — declared by the panel (`--card` framed, `--background` plain),
 never assumed by the table. A card that frames a table without being a `Panel` (the Files browser)
 declares `--panel-ground` itself; left undeclared, the header is transparent. Reading `--card` there put a faint unexplained band across every table on
-a plain panel, overhanging the header hairline by the table's own `-mx-4` bleed.
+a plain panel, overhanging the title by the table's own `-mx-4` bleed.
 
 **A row's text shares one centre line.** A bare `span`, `div` or `Link` placed in a flex row is a
 block, and a block keeps the line box it inherits — the page's 16px, 24px-tall one where nothing

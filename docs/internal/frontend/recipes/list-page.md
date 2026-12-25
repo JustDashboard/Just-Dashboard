@@ -44,7 +44,7 @@ adopted).
    its heading held to the sheet's top as the page scrolls (D7, `/docker/containers`). Its count is
    in the section's head or on the All chip, or, where the identity line already counts them,
    only "3 of 14 shown" while a filter narrows it.
-6. **Related lists** as titled sections under it, each a title and a hairline.
+6. **Related lists** as titled sections under it, each a title with space below it.
 
 ## Skeleton
 

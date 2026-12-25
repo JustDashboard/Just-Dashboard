@@ -215,7 +215,7 @@ export function FlowPanelHeader({
     <div
       data-slot="flow-panel-header"
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline px-4 py-3",
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3",
         className,
       )}
     >

@@ -59,7 +59,7 @@ A sheet is a column the height of the window, so each of its steps is the wider 
   (outline or ghost) and then the one command on the right. `progress` draws the action in flight
   in the footer: its words beside the buttons and its track along the footer's top edge.
 - **Body, in order.** The subject first (`DialogSubject`), kinds as `ChoiceCard`s, groups as
-  `FormSection`s under hairlines, options as an `OptionList`. The order is written once, at
+  `FormSection`s, options as an `OptionList`. The order is written once, at
   `SidePanel`'s doc comment, and holds for both.
 - **Props.** `open`, `onOpenChange`, `title`, `description` (read to a screen reader, never
   drawn), `size`, `variant` (`form` or `alert`), `actions`, `footer`, `progress`, `initialFocus`

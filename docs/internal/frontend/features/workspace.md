@@ -288,7 +288,7 @@ linked Sync now and Unlink at its far end. The two Activity sections share their
 (`account-link/marks.tsx`: `commandMark`, `COMMAND_STATUS`, `ACTIVITY_ROW`); the keys, the policy
 and the shared fields are `DetailList`s. What this server reads is said in words under *What this
 server shares* (or *will send*); a picture of it wired to the site stood under the line until
-14 Dec 2026 (issue #721). Then one section at a time under hairlines with 64px between heads,
+14 Dec 2026 (issue #721). Then one section at a time with 64px between heads,
 the deploy settings rhythm. Not linked: **Choose what the site can do**, three `ChoiceCard` scopes
 each with a mark of what it touches (an eye in its lane hue, Docker, the J) and the one line of what
 the site may then do, Observe chosen, then **Link this server** at `size="lg"` with `sudo

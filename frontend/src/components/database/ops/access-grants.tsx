@@ -106,7 +106,7 @@ const PRIVILEGE_CHIP = "h-9 px-2.5 font-mono text-micro sm:h-6 sm:px-2"
  * list of memberships.
  *
  * It is the whole of the account page's Grants view: the roles it is in and
- * what it holds are two sections, each a title and a hairline, and the
+ * what it holds are two titled sections, and the
  * changes staged across both wait in one bar at the view's foot.
  *
  * `onPending` is told how many changes are staged, so that the page around

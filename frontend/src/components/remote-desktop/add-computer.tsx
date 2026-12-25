@@ -339,7 +339,7 @@ function ChooseComputer({
       {/* A section, not a framed panel: the rows are the cards you open, and
           a card inside a box is one frame too many (PGW-24). */}
       <section aria-labelledby="tailnet-title" className="flex min-w-0 flex-col">
-        <div className="flex min-w-0 items-center justify-between gap-4 border-b border-hairline pb-3">
+        <div className="flex min-w-0 items-center justify-between gap-4 pb-3">
           <h2
             id="tailnet-title"
             className="min-w-0 truncate text-title font-semibold tracking-tight"

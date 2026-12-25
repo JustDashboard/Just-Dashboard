@@ -8,7 +8,7 @@ import type { EngineId } from "@/components/security/intrusion-model"
  * identity line (PGP-22): the section head's anatomy with the engine's mark
  * at 32px before its name, its state and its facts on the one line —
  * "fail2ban · running · 1 jail · 41 bans" — and its one command at the far
- * end, over a hairline. A full identity line here, under the engine tabs,
+ * end. A full identity line here, under the engine tabs,
  * matched the page's own header in size, and the page read as two headers.
  * Suricata has no mark in the logo collection and keeps a glyph on the tile,
  * never a guessed logo.
@@ -33,7 +33,7 @@ export function EngineHead({
     <section
       aria-label={`About ${name}`}
       data-slot="engine-head"
-      className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline pb-3"
+      className="flex min-h-12 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pb-3"
     >
       <ProductLogo
         id={id === "suricata" ? undefined : id}

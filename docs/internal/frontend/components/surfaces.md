@@ -18,8 +18,8 @@ an optional footer. The props decide what a panel holds, not how it is drawn.
 ```
 Panel plain                      Panel framed
 Title                  4  Verb   ┌──────────────────────────────┐
-───────────────────────────────  │ Title               4  Verb  │
-[toolbar]                        ├──────────────────────────────┤
+                                 │ Title               4  Verb  │
+[toolbar]                        │                              │
 ───────────────────────────────  │ [toolbar]                    │
 body                             ├──────────────────────────────┤
 ───────────────────────────────  │ body                         │
@@ -28,7 +28,7 @@ footer                           ├──────────────�
                                  └──────────────────────────────┘
 ```
 
-A plain panel's head sits on the page's own edge, and the hairline is the only rule under it. A
+A plain panel's head sits on the page's own edge, with no divider below it. A
 framed panel is the same anatomy inside a border on the card ground (`rounded-xl`, 20px gutters).
 Nothing lifts, and neither has a shadow.
 
@@ -39,13 +39,13 @@ is a card. Everything else is plain.
 
 | Prop | What it does |
 | --- | --- |
-| `plain` | No frame: the title, the hairline, the content. 400 of 424 panels pass it. |
+| `plain` | No frame: the title and content. 400 of 424 panels pass it. |
 | `framed` | The frame, said out loud. Framed is still the default, so a panel without `plain` is framed. A framed caller passes `framed` with the reason in a comment; once every one does, the default flips to plain and `plain` retires (WP-39, PRM-08). `framed={false}` is plain. |
 | `interactive` | The panel is a link or a button. Its border steps up under the pointer, and nothing else moves. |
 | `…section props` | `aria-label`, `id`, `className` and the rest of a `<section>`'s props. |
 
 `PanelBody` takes `flush` for a body that is one full-bleed table or list. A plain panel keeps 8px
-under the hairline even when flush, so a row's hover wash does not butt into the rule. It takes
+of top padding even when flush. It takes
 `scroll` for a body that owns its scrolling. `PanelToolbar` is the row of filters under the head on
 the panel's own ground, with a hairline under it. In it, a list's search, sort and chips are a
 `ListToolbar` ([`search-toolbar.md`](search-toolbar.md)). `PanelFooter` closes the panel, and it

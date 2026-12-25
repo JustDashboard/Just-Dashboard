@@ -393,7 +393,7 @@ function ChartGhost({ lead, recorded }: { lead: boolean; recorded: boolean }) {
       className={cn("flex min-w-0 flex-col", blockHeight(lead, recorded))}
       style={plot(lead)}
     >
-      <div className="flex items-center justify-between border-b border-hairline pb-3">
+      <div className="flex items-center justify-between pb-3">
         <Skeleton className="h-4 w-28" />
         <Skeleton className="h-3.5 w-16" />
       </div>

@@ -12,19 +12,9 @@ import { SectionLink } from "@/components/section-link"
  * as fourteen products. A panel has exactly one look, and the props decide
  * what it contains rather than how it is drawn.
  *
- * The header is no longer a tinted strip. It was a shade off the body so a
- * panel read as "chrome, then content" — and on a page of six panels that was
- * six two-tone boxes, each one announcing itself twice. The header now sits on
- * the panel's own ground with a hairline under it: the title is the chrome,
- * and the frame is the only thing saying where the block begins and ends.
- *
- * `plain` removes the frame as well. A list that is the whole of a section —
- * recent activity, the compose projects on the Docker overview, a run of
- * findings — does not need a box around it to be legible as one thing; the
- * title and a hairline do that, and the box was the reason every page felt
- * like a page of containers. A plain panel keeps the same anatomy (header,
- * toolbar, body, footer) so a block can move between framed and plain without
- * its contents changing.
+ * A title and spacing identify a section (D6). Neither a plain nor a framed
+ * panel draws a line between its title and its content. Both keep the same
+ * header, toolbar, body and footer when the frame changes.
  *
  * It does not lift. A framed panel separates from the page by a border and by
  * its ground being one step above it — the gloss, shine, lip and drop shadow
@@ -41,7 +31,7 @@ export function Panel({
   children,
   ...props
 }: React.ComponentProps<"section"> & {
-  /** No frame: title, hairline, content — for a block that is its own section. */
+  /** No frame: title and content — for a block that is its own section. */
   plain?: boolean
   /**
    * A frame, said out loud. A block is plain unless it can say why it needs
@@ -93,20 +83,8 @@ const HEAD_TITLE =
 /**
  * A panel's header: what this block is, and what you can do to it.
  *
- * **No icon.** Every header used to open with a brand-tinted plot and a glyph
- * inside it, which on a page of six panels is six brand marks competing with
- * the one control the reader is meant to press — and none of them said anything
- * the title beside them did not already say. The title is the panel's name,
- * drawn one step up the ladder now that it stands alone, and the hairline under
- * it does the separating.
- *
- * Icons still carry meaning elsewhere — a `Status`'s verdict, a `Notice`'s
- * severity, a verb on a button — because there the glyph *is* the message.
- *
- * **The one section head.** In a plain panel this is what a section is: a
- * title and a hairline (D6). `Section` and `FormSection` draw it too, so the
- * Overview's Resources and its Top processes are one head rather than two,
- * and the count, the way on and the verbs have one place each at the end.
+ * Section and FormSection share this head. Its weight and spacing separate
+ * the title from the body without an icon or divider (D6).
  */
 export function PanelHeader({
   title,
@@ -173,9 +151,7 @@ export function PanelHeader({
     <header
       data-slot="panel-header"
       className={cn(
-        "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline px-5 py-3",
-        // Plain: the title sits on the page's own edge, and the hairline is
-        // the only rule between it and the rows beneath.
+        "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3",
         plain
           ? "min-h-0 px-0 pt-0 pb-3"
           : "group-data-[plain]/panel:min-h-0 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pt-0 group-data-[plain]/panel:pb-3",
@@ -245,12 +221,8 @@ export function PanelToolbar({ className, ...props }: React.ComponentProps<"div"
  * and is also what the alignment rule in globals.css keys off so those tables
  * still line their outer columns up with the header's text.
  *
- * A plain panel keeps a step under the header's hairline even when flush. The
- * rule is the only thing marking where a section begins, and with nothing
- * below it the first surface the body draws — a row's hover wash, a table
- * header — butted straight into it, so the rule read as an edge *of* that
- * surface rather than as the line under the title. Twelve pixels above it,
- * eight below: enough that the hairline belongs to neither side.
+ * A flush plain body keeps a little space before the first row's hover
+ * background or table header.
  */
 export function PanelBody({
   className,

@@ -715,7 +715,7 @@ function Groups({
                 ]
                 return (
                   <section key={bytesId(group.name)} className="space-y-2">
-                    <div className="flex min-w-0 items-center gap-2 border-b border-hairline pb-1.5">
+                    <div className="flex min-w-0 items-center gap-2 pb-1.5">
                       <h3 className="min-w-0 truncate font-mono text-xs font-medium">{label}</h3>
                       <span className="min-w-0 flex-1" />
                       {verbs.length > 0 && (
