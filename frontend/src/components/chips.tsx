@@ -52,7 +52,7 @@ export function FilterChip({
               "border-transparent bg-chosen text-foreground [--count-ink:currentColor]",
               CHOSEN_FORCED,
             )
-          : "border-input text-muted-foreground hover:bg-row-hover hover:text-foreground",
+          : "border-input text-muted-foreground hover:border-border-strong hover:bg-row-hover hover:text-foreground",
         className,
       )}
       {...props}

@@ -80,14 +80,15 @@ hairline on the top edge, a dark lip below, a drop shadow, and an inversion on `
 removed. Forty-nine surfaces all claiming to stand in front of the page is a page with no foreground,
 and the treatment spent five CSS properties saying what a one-pixel border already says.
 
-**A control's face sits a hair above the page** (0.9.1). A button, a toggle and a chosen tab carry
-one pixel of white along their top edge (`--edge`, white at 6%) and no border round them, as light
-catches the top of a key: `border-t-edge` on a face with a border box (the side and foot borders are
-transparent, so the control is the size it was), `shadow-edge` on one without, and the brighter
-`shadow-edge-brand` and `shadow-edge-danger` on the coloured faces. It is an inset, not a shadow: it
-casts nothing and moves nothing, and a press is still colour. Just Hub's search field is where it
-came from. Keycaps go the other way, set a step into whatever holds them (`bg-ground/50`, a `--line`
-edge).
+**A control's face sits a hair above the page** (0.9.1; unified with Just Hub's hairline controls
+in 0.10.3). Outline buttons, select triggers, inputs, textareas, input groups and outline toggles
+share `--control` (`#1c1c1c`), a 9% white hairline (`border-border`), and one subtle 4% white inset
+pixel along their top (`shadow-edge`), stepping to `border-border-strong` (16% white) and
+`--control-hover` (`#222222`) under the pointer, as Just Hub draws every control. Coloured faces
+carry the brighter `shadow-edge-brand` and `shadow-edge-danger`; faces without an outer border (such
+as the rail's search trigger) carry `border-t-edge`. It is an inset, not a drop shadow: it casts
+nothing and moves nothing, and a press is still colour (`--control-active`, `#171717`). Keycaps go
+the other way, set a step into whatever holds them (`bg-ground/50`, a `--line` edge).
 
 What separates a surface now:
 

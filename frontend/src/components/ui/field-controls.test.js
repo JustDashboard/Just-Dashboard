@@ -3,7 +3,11 @@ import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { Field } from "../form"
 import { Checkbox } from "./checkbox"
+import { Input } from "./input"
+import { InputGroup, InputGroupInput } from "./input-group"
+import { Select, SelectTrigger, SelectValue } from "./select"
 import { Switch } from "./switch"
+import { Textarea } from "./textarea"
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group"
 
 // Switch, Checkbox and ToggleGroup read the Field they sit in, as Input does.
@@ -84,5 +88,46 @@ describe("ToggleGroup in a Field", () => {
     const tag = tagOf(html, "toggle-group")
     expect(attr(tag, "aria-labelledby")).toBeUndefined()
     expect(attr(tag, "aria-label")).toBe("Mine")
+  })
+})
+
+describe("control surfaces follow Just Hub's hairline edge", () => {
+  test("fields and selects share bg-control, border-border and shadow-edge", () => {
+    const samples = [
+      ["input", renderToStaticMarkup(h(Input))],
+      ["textarea", renderToStaticMarkup(h(Textarea))],
+      ["input-group", renderToStaticMarkup(h(InputGroup, null, h(InputGroupInput)))],
+      [
+        "select-trigger",
+        renderToStaticMarkup(
+          h(
+            Select,
+            { value: "a" },
+            h(SelectTrigger, null, h(SelectValue, { placeholder: "Pick" })),
+          ),
+        ),
+      ],
+    ]
+    for (const [slot, html] of samples) {
+      const classes = attr(tagOf(html, slot), "class") ?? ""
+      expect(classes).toContain("border-border")
+      expect(classes).toContain("bg-control")
+      expect(classes).toContain("shadow-edge")
+      expect(classes).toContain("hover:border-border-strong")
+      expect(classes).not.toContain("border-control-edge")
+      expect(classes).not.toContain("bg-input/30")
+    }
+  })
+
+  test("checkbox and unchecked switch use border-border-strong on bg-control", () => {
+    const checkbox = attr(tagOf(renderToStaticMarkup(h(Checkbox)), "checkbox"), "class") ?? ""
+    expect(checkbox).toContain("border-border-strong")
+    expect(checkbox).toContain("bg-control")
+    expect(checkbox).not.toContain("border-control-edge")
+
+    const sw = attr(tagOf(renderToStaticMarkup(h(Switch)), "switch"), "class") ?? ""
+    expect(sw).toContain("data-[state=unchecked]:border-border-strong")
+    expect(sw).toContain("data-[state=unchecked]:bg-control")
+    expect(sw).not.toContain("border-control-edge")
   })
 })

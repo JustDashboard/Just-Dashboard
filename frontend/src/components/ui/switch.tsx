@@ -13,8 +13,9 @@ import { hitAreaClasses } from "@/components/ui/button"
  * switch standing alone (the Users page's "can sign in", a gateway card's
  * toggle) is as easy to hit as one inside a row that takes the tap.
  *
- * No shadow, and the track's edge is the control edge, so an unchecked switch
- * reads as a control on the card rather than a dent in it.
+ * No drop shadow; an unchecked switch uses `--control` under
+ * `--border-strong`, stepping to `--control-hover` under the pointer, as Just
+ * Hub draws it.
  *
  * Inside a `Field` it is the field's control, as an `Input` is: named by the
  * label, described by the hint and the error, and invalid with the error.
@@ -32,7 +33,7 @@ function Switch({
       data-slot="switch"
       data-size={size}
       className={cn(
-        "peer group/switch inline-flex shrink-0 items-center rounded-full border border-control-edge focus-ring transition-all disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-[1.15rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=unchecked]:bg-input/80",
+        "peer group/switch inline-flex shrink-0 items-center rounded-full border focus-ring transition-all disabled:cursor-not-allowed disabled:opacity-50 data-[size=default]:h-[1.15rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=unchecked]:border-border-strong data-[state=unchecked]:bg-control data-[state=unchecked]:hover:bg-control-hover",
         hitAreaClasses,
         className,
       )}

@@ -192,8 +192,10 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
 
 - **Three inks, none faded.** `--faint` keeps 4.5:1 on every ground, and text is never dimmed with
   opacity (1.4.3). A disabled control is the exception the standard allows.
-- **A control's edge is 3:1** (T3): inputs, selects, checkboxes and switches (1.4.11). A glyph
-  that carries meaning keeps 3:1.
+- **Controls share Just Hub's hairline edge and dark control face** (T3's solid `--control-edge`
+  was retired in 0.10.3 at the operator's request): inputs, selects and outline buttons use
+  `--border` on `--control` (stepping to `--border-strong` on hover), checkboxes and unchecked
+  switches use `--border-strong`, and a glyph that carries meaning keeps 3:1.
 - **A state is a word as well as a colour.** A dot stands beside its word, a failed line is washed
   and says so, in and out are named as well as coloured (1.4.1).
 - **Small text grows under a finger** (T1): 12px and 11px where a desk has 11 and 10.

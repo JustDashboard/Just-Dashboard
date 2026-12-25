@@ -29,7 +29,7 @@ The window under the page, then the ladder a surface steps up: page, block, floa
 | `--muted` | `oklch(0.215 0 0)` | `bg-muted` |  |
 | `--surface-header` | `color-mix(in oklab, var(--muted) 22%, var(--card))` | `bg-surface-header` |  |
 | `--surface-sunken` | `color-mix(in oklab, var(--background) 55%, var(--card))` | `bg-surface-sunken` |  |
-| `--control` | `color-mix(in oklab, var(--card) 92%, var(--foreground) 8%)` | `bg-control` |  |
+| `--control` | `oklch(0.225 0 0)` | `bg-control` | #1c1c1c |
 | `--panel-ground` | `var(--card)` |  | set on `[data-slot="panel"]` |
 | `--panel-ground` | `var(--background)` |  | set on `[data-slot="panel"][data-plain]` |
 
@@ -49,7 +49,7 @@ The three inks, and the foreground each ground pairs with; faint keeps 4.5:1. Ru
 
 ### Edges
 
-The three white lines, a frame, a field, where a header meets a body, a destination's hover, a control's 3:1 edge (T3), a control face's lit top, a canvas's dots. Rules: [`surfaces.md`](surfaces.md).
+The three white lines, a frame, a field or control, where a header meets a body, a destination's or control's hover, a control face's lit top catch, a canvas's dots. Rules: [`surfaces.md`](surfaces.md).
 
 | Token | Value | Utility | Note |
 | --- | --- | --- | --- |
@@ -58,12 +58,11 @@ The three white lines, a frame, a field, where a header meets a body, a destinat
 | `--line-strong` | `oklch(1 0 0 / 0.16)` | `border-line-strong` |  |
 | `--border` | `var(--line)` | `border-border` |  |
 | `--input` | `var(--line)` | `border-input` |  |
-| `--control-edge` | `oklch(0.54 0 0)` | `border-control-edge` |  |
 | `--hairline` | `var(--line-subtle)` | `border-hairline` |  |
 | `--grid-dot` | `oklch(1 0 0 / 0.05)` |  |  |
-| `--border-strong` | `color-mix(in oklab, var(--foreground) 22%, transparent)` | `border-border-strong` |  |
+| `--border-strong` | `var(--line-strong)` | `border-border-strong` |  |
 | `--wire` | `color-mix(in oklab, var(--foreground) 22%, var(--background))` | `border-wire` |  |
-| `--edge` | `oklch(1 0 0 / 0.06)` | `border-edge` |  |
+| `--edge` | `oklch(1 0 0 / 0.04)` | `border-edge` |  |
 
 ### Brand
 
@@ -146,8 +145,8 @@ Hover's three answers, press feedback, selection. Rules: [`states.md`](states.md
 | `--accent` | `oklch(0.22 0 0)` | `bg-accent` |  |
 | `--menu-hover` | `color-mix(in oklab, var(--muted) 75%, transparent)` | `bg-menu-hover` |  |
 | `--chosen` | `oklch(1 0 0 / 0.07)` | `bg-chosen` |  |
-| `--control-hover` | `color-mix(in oklab, var(--control) 86%, var(--foreground) 14%)` | `bg-control-hover` |  |
-| `--control-active` | `color-mix(in oklab, var(--control) 90%, #000 10%)` | `bg-control-active` |  |
+| `--control-hover` | `oklch(0.25 0 0)` | `bg-control-hover` | #222222 |
+| `--control-active` | `oklch(0.205 0 0)` | `bg-control-active` | #171717 |
 
 ### Flow
 

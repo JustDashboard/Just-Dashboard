@@ -221,10 +221,10 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `NoticeLines`, `NoticeLine` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | One-line notices under a page's identity line, ruled apart. | keep |
 | `Accordion`, `AccordionItem`, `AccordionTrigger`, `AccordionContent` | [Forms and settings](forms.md) | `components/ui/accordion.tsx` | Folding sections; a form's fold is a `Disclosure`, and a finding's evidence a popover. | retired (0.9.0) |
 | `Button`, `buttonVariants`, `hitAreaClasses` | [Forms and settings](forms.md) | `components/ui/button.tsx` | The button: faces and sizes, touch heights, and the 24px hit area for a small one. | keep |
-| `Checkbox` | [Forms and settings](forms.md) | `components/ui/checkbox.tsx` | A 16px box with a 24px press box (44px under a finger) and the control edge. | keep |
+| `Checkbox` | [Forms and settings](forms.md) | `components/ui/checkbox.tsx` | A 16px box with a 24px press box (44px under a finger) and a `--border-strong` edge on `--control`. | keep |
 | `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` | [Forms and settings](forms.md) | `components/ui/collapsible.tsx` | A part that folds away; the primitive under `Disclosure`. | keep |
 | `InputGroup`, `InputGroupAddon`, `InputGroupButton`, `InputGroupInput`, `InputGroupText`, `InputGroupToggle` | [Forms and settings](forms.md) | `components/ui/input-group.tsx` | A field with things inside its edge: a unit, a prefix, a button. | keep |
-| `Input` | [Forms and settings](forms.md) | `components/ui/input.tsx` | A text field, 44px under a finger and 36px under a pointer, with the control edge. | keep |
+| `Input` | [Forms and settings](forms.md) | `components/ui/input.tsx` | A text field, 44px under a finger and 36px under a pointer, with the shared control face and hairline border. | keep |
 | `Label` | [Forms and settings](forms.md) | `components/ui/label.tsx` | A field's label. | keep |
 | `Slider` | [Forms and settings](forms.md) | `components/ui/slider.tsx` | A range slider. | keep |
 | `Switch` | [Forms and settings](forms.md) | `components/ui/switch.tsx` | An on/off switch; in a form it sits in an `OptionRow` or `SwitchRow`. | keep |

@@ -50,10 +50,10 @@ const FAMILIES = [
     part: "Colour",
     name: "Edges",
     match:
-      /^--(line|line-subtle|line-strong|border|input|hairline|border-strong|control-edge|edge|grid-dot|wire)$/,
+      /^--(line|line-subtle|line-strong|border|input|hairline|border-strong|edge|grid-dot|wire)$/,
     use: "border",
     page: "surfaces.md",
-    for: "The three white lines, a frame, a field, where a header meets a body, a destination's hover, a control's 3:1 edge (T3), a control face's lit top, a canvas's dots.",
+    for: "The three white lines, a frame, a field or control, where a header meets a body, a destination's or control's hover, a control face's lit top catch, a canvas's dots.",
   },
   {
     part: "Colour",

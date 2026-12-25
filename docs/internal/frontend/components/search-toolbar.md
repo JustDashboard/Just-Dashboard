@@ -12,7 +12,7 @@ The filter box over a list, and the row of controls it stands in.
 The one filter box: a magnifying glass, a field, and controls pinned inside its end.
 
 **Anatomy.** The glass sits 10px in, and the text starts after it (`pl-8`). The field is `Input`
-with its control edge and focus ring. A clear button and any `trailing` controls sit at the right
+with its hairline border, control face and focus ring. A clear button and any `trailing` controls sit at the right
 end, inside the box.
 
 **Sizes.** The page's box and the pane's box:
