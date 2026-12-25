@@ -9,10 +9,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 export type RailNoticeTone = "brand" | "success" | "warning" | "danger"
 
-/** The card: the account card's own ground for news in the brand's tone, a wash for the rest. */
+/** Reserve tinted surfaces for notices that need attention. */
 const CARD: Record<RailNoticeTone, string> = {
   brand: "border-sidebar-border bg-card",
-  success: "border-rule-success bg-wash-success",
+  success: "border-sidebar-border bg-card",
   warning: "border-rule-warning bg-wash-warning",
   danger: "border-rule-danger bg-wash-danger",
 }

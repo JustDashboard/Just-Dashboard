@@ -378,20 +378,20 @@ Account security and Dashboard users stay in the footer menu. System users lives
 Above the account card sits the update notice (`components/update/update-notice.tsx`), and only when
 there is something to say: a newer version, an update running, or one that finished and has not been
 dismissed. The rail imports only its slot (`update-notice-slot.tsx`), which reads the shell's one update
-poll and fetches the notice's code when `updateHasNews` says there is something to draw, so the notice,
-its progress and its confetti are in no route's chunks until then. The deployment vocabulary it draws
-with still loads with the shell, through the command palette's inventory
-(`command-search/inventory.ts`). It is the account card's container (the same edge and ground, tinted green or red only
-once a run has finished) with a 16px glyph in the notice's ink at its first line (the dashboard's J while an
-update is available or running, sparkles once it has succeeded, the crossed circle once it has failed),
-an eyebrow in the notice's tone, the installed version and the newest in words ("0.9.21 to 0.9.22";
-no line joins them, #721), the newest release's title and a band of what the releases bring by kind. An admin on
-an install that updates in place gets *Update now*, which opens the update's own dialog
-(`update-dialog.tsx`: the two versions in words, *Installed* and *Latest*, *Not now* and *Update*, nothing else); everyone gets a text line to the Version page (`/dashboard`) for the notes. While an
-update runs the card carries the border beam, the stage it is at and *View progress*; afterwards it
-turns green with *See what's new*, or red with the updater's error and *See what went wrong*, and only
-then can it be dismissed. In the icon rail it is one tile in the same tone that links to the Version
-page.
+poll and fetches the notice's code when `updateHasNews` says there is something to draw, so the notice
+and its progress load on demand. The deployment vocabulary still loads with the shell through the
+command palette's inventory (`command-search/inventory.ts`).
+
+The notice uses [RailNotice](components/overlays-confirm.md#rail-notices). An available update shows
+the dashboard's J, the installed and offered versions in words ("0.9.21 to 0.9.22"), the title and a
+band of changes by kind. An admin on an install that updates in place gets *Update now*, which opens
+the update dialog (`update-dialog.tsx`, *Installed* and *Latest*, *Not now* and *Update*). While the
+update runs, the card shows the border beam, current stage and *View progress*.
+
+Success leaves a green check beside *Updated to* and the installed version, with *See what's new*
+underneath. The run supplies the version, so the notice needs no history request. Failure keeps the
+red surface, the updater's error and *See what went wrong*. Only a finished run can be dismissed.
+All four states link to the Version page (`/dashboard`). The phone drawer shows the same notice.
 
 ### A server linked to a Just Hub
 

@@ -284,9 +284,9 @@ glow, a gradient fill or a pattern beyond that one pool.
 
 The update notice above the account card was tried on `.auth-art`'s old light at card scale and taken
 back off at the operator's request: in the shell the washes read as the sign-in screen pasted into a
-dashboard. It is the account card's own container (`border-sidebar-border`, `bg-card`), tinted with
-`bg-wash-success` or `bg-wash-danger` only once a run has finished, and its life is the wire, the
-kind band and the beam (§11) rather than a ground. Arrival's light stays on arrival's screens.
+dashboard. It uses the account card's edge and ground
+(`border-sidebar-border`, `bg-card`) even after success. A green check carries the result beside
+the installed version. Only a failed update takes the danger wash.
 The hub notice beside it (`hub-link/hub-notice.tsx`) is the same container, tinted with
 `bg-wash-warning` or `bg-wash-danger` only for a notice the hub marked as a warning or critical, and
 has no motion of its own beyond arriving: it reports what another machine said.
