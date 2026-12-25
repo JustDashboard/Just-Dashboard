@@ -1,6 +1,25 @@
 {
-  "latest": "0.10.2",
+  "latest": "0.10.3",
   "releases": [
+    {
+      "version": "0.10.3",
+      "date": "2026-12-25",
+      "title": "Updated controls and menus",
+      "summary": "Buttons, fields and menus now match Just Hub. Selected checkboxes and switches turn blue, and controls show stronger borders when you request more contrast in your system settings.",
+      "breaking": false,
+      "changes": [
+        {
+          "kind": "changed",
+          "text": "Use consistent controls across the dashboard",
+          "detail": "Buttons, search boxes, text fields and dropdowns share a darker background and finer borders. Menus have more rounded corners and highlight the current item as you move through the list."
+        },
+        {
+          "kind": "changed",
+          "text": "Show selection and contrast preferences more clearly",
+          "detail": "Checked boxes and switches use a blue fill with a dark mark. With higher contrast enabled, field borders stay visible both at rest and under the pointer."
+        }
+      ]
+    },
     {
       "version": "0.10.2",
       "date": "2026-12-24",
