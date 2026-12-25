@@ -189,7 +189,7 @@ function SearchBox({
     <div className={cn("relative flex items-center", BOX, !dense && BOX_PAGE, containerClassName)}>
       <MagnifyingGlass
         className={cn(
-          "pointer-events-none absolute top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground",
+          "pointer-events-none absolute top-1/2 size-3.5 -translate-y-1/2 text-faint",
           dense ? "left-2 pointer-coarse:left-2.5" : "left-2.5",
         )}
       />
@@ -249,7 +249,7 @@ export function SearchInputSkeleton({ dense, className }: { dense?: boolean; cla
   return (
     <Skeleton
       aria-hidden
-      className={cn("rounded-md", BOX, dense ? FIELD_DENSE : [BOX_PAGE, FIELD_PAGE], className)}
+      className={cn("rounded-lg", BOX, dense ? FIELD_DENSE : [BOX_PAGE, FIELD_PAGE], className)}
     />
   )
 }

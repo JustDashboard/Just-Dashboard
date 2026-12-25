@@ -68,6 +68,25 @@ test("a caller's height replaces the one height class, so the coarse step cannot
   expect(square).not.toContain("size-(--control-h)")
 })
 
+test("outline buttons carry Just Hub's hairline edge, control face, 8px corners and lit top catch", () => {
+  const classes = buttonVariants({ variant: "outline" }).split(" ")
+  for (const token of [
+    "rounded-lg",
+    "border",
+    "border-border",
+    "bg-control",
+    "shadow-edge",
+    "hover:border-border-strong",
+    "hover:bg-control-hover",
+    "active:bg-control-active",
+  ]) {
+    expect(classes).toContain(token)
+  }
+  expect(buttonVariants({ variant: "outline", size: "xs" }).split(" ")).toContain("rounded-md")
+  expect(classes).not.toContain("border-control-edge")
+  expect(classes).not.toContain("border-transparent")
+})
+
 test("no face hand-mixes an opacity step or keeps a dark: pair", () => {
   for (const variant of ["default", "destructive", "outline", "secondary", "ghost", "link"]) {
     const classes = buttonVariants({ variant })

@@ -12,7 +12,7 @@
 | Status hues (`--success`, `--warning`, `--destructive`) arrive only attached to a reading: a figure's `tone`, a `Status` dot and word, a `Notice`. | convention |
 | Selection is `bg-accent`, a neutral ground, never a hue. | spec `design-system.spec.ts` (*hover, selection and focus are three different marks*) |
 | Tints come from `bg-plot-*`, `bg-wash-*` and `border-rule-*`. | lint `tone-tint` |
-| A control (input, select, checkbox, switch) draws its edge in `--control-edge`, at 3:1 against the field and the page ground. Hairlines and card borders keep their tokens (T3). | unit `lib/utils.test.js` (3:1 on the page, a card, a popover and a control face); `border-control-edge` in `Input`, `Textarea`, `SelectTrigger`, `InputGroup`, `Checkbox` and the `Switch` track |
+| Controls (`Button` outline, `SelectTrigger`, `Input`, `Textarea`, `InputGroup`, `Toggle` outline) share Just Hub's control face (`--control`, `--control-hover`, `--control-active`), a white-alpha hairline (`--border`, stepping to `--border-strong` on hover) and `shadow-edge`. `Checkbox` and unchecked `Switch` draw `--border-strong` on `--control`. T3's solid `--control-edge` was retired in 0.10.3. | unit `lib/utils.test.js` (monotonic surface ladder, 4.5:1 inks on `--control`), `ui/button.test.js`, `ui/field-controls.test.js` |
 | `--chart-5`, the RX colour of every in/out pair, sits near hue 200, off the success hue (T9). | unit `lib/utils.test.js` (more than 25° from `--success`, 3:1 on the page and a card) |
 | The danger button has three opaque steps: `--destructive-face` at rest, `--destructive` on hover, `--destructive-active` pressed, with `--destructive-foreground` on them. White on the bare token is 3.8:1, so the token is never the resting face. | unit `ui/button.test.js` (no face keeps an opacity step) |
 | A kind is coloured from the categorical ramp (`--tag-*`); git and pull-request states alias onto it. | convention |
@@ -30,8 +30,8 @@ shadcn primitives' `dark:` variants resolve, sets `color-scheme`, and clears the
 from anyone upgrading. The theme hook and `/appearance` are gone.
 
 **Text has three inks, and the third has a floor.** `text-foreground`, `text-muted-foreground` for
-secondary text (7.6:1 on the page), and `text-faint` (`--faint`) for what sits behind that: a count, a
-timestamp, a line number, a unit. `--faint` is the dimmest lightness of the muted hue that keeps WCAG
+secondary text (7.6:1 on the page), and `text-faint` (`--faint`) for what sits behind that: a
+placeholder, a count, a timestamp, a line number, a unit. `--faint` is the dimmest lightness of the muted hue that keeps WCAG
 AA's 4.5:1 on every ground text is set on: 5.3:1 on the page, 5.1 on a card, 4.9 on a popover, 4.8 on
 `--muted`. On `--accent` (a chosen row) it is 4.7:1, and red 4.6:1: 0.9.0 moved the selection
 ground from L 0.278 to 0.22, the current nav entry's step, because faint text measured 4.0:1 and
@@ -63,11 +63,11 @@ never at rest.
 | --- | --- | --- |
 | Command | `--brand` (`#CAE9FF`), black `--brand-foreground` | The face of the one action on a surface: `bg-brand` at rest, `bg-brand-hover` under the pointer, `bg-brand-active` on press. Never a state, never a selection. |
 | Location | `--brand` (`#CAE9FF`, oklch 0.919/0.044/239°) | The mark, the current nav entry, a module tile's mark on the overview, the active section tab, `--chart-1`. |
-| Attention | `--signal` (the same blue saturated, L 0.78 C 0.13) | The focus ring, a search hit in the log console, the terminal bell. |
+| Attention | `--signal` (the same blue saturated, L 0.78 C 0.13) with `--signal-foreground` | The focus ring, checked switches and checkboxes, field text selection (matching Just Hub, 0.10.3), a search hit in the log console, the terminal bell. |
 
 White is still a fill, but it is no longer the command face. `--primary` is the neutral ink a
-*reading* draws as a solid mark — the checked state of a checkbox or a switch, a meter's bar — so a
-filled state can never be mistaken for the one thing you press.
+*reading* draws as a solid mark (such as a meter's bar), while checked `Switch` and `Checkbox`
+controls take `--signal` with `--signal-foreground` as Just Hub does.
 
 The two blue tokens are one hue, because the product has a mark and the mark is one colour:
 `#CAE9FF`, the brand blue of the files in `public/brand-logo/` (inlined in `components/logo.tsx`).

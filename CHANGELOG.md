@@ -4,6 +4,19 @@ Every release of Just Dashboard, newest first.
 
 **This file is generated.** The source is [`backend/internal/selfupdate/changelog.json`](backend/internal/selfupdate/changelog.json), which is the same file the dashboard reads — both the copy compiled into your build and the one it fetches to find out whether a newer version exists. Edit that, then run `scripts/release.sh <version>`.
 
+## 0.10.3 — 25 December 2026
+
+**Updated controls and menus**
+
+Buttons, fields and menus now match Just Hub. Selected checkboxes and switches turn blue, and controls show stronger borders when you request more contrast in your system settings.
+
+### Changed
+
+- Use consistent controls across the dashboard
+  - Buttons, search boxes, text fields and dropdowns share a darker background and finer borders. Menus have more rounded corners and highlight the current item as you move through the list.
+- Show selection and contrast preferences more clearly
+  - Checked boxes and switches use a blue fill with a dark mark. With higher contrast enabled, field borders stay visible both at rest and under the pointer.
+
 ## 0.10.2 — 24 December 2026
 
 **Faster pages, Docker tools and tighter access controls**

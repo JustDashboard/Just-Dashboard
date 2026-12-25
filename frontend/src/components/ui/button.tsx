@@ -26,20 +26,21 @@ const buttonVariants = cva(
   // would survive a caller's `h-auto` and stand an inline text button 40px tall
   // on a phone. Each size sets `--control-h` and its coarse step; `h-*`,
   // `size-*` or `h-auto` from a caller replaces the one height class.
-  "inline-flex h-(--control-h) shrink-0 items-center justify-center gap-2 rounded-md text-body font-medium whitespace-nowrap focus-ring transition-all disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex h-(--control-h) shrink-0 items-center justify-center gap-2 rounded-lg text-body font-medium whitespace-nowrap focus-ring transition-[background-color,border-color,color,box-shadow] duration-fast disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
-      // A button is a face a hair above the page: its fill and one lit pixel
-      // along its top edge (`--edge`), as light catches the top of a key, and
-      // no border round it. The lift it once carried — a gloss, a shine, a
-      // lip, a drop shadow and a one-pixel translate on press — stays gone:
-      // 553 controls all standing off the page is a page with no foreground.
-      // The edge is the whole of the height it takes.
+      // A button is a control face on the page: its dark `--control` fill, a
+      // subtle white-alpha hairline border (`border-border`), and one lit pixel
+      // along its top inner edge (`shadow-edge`), as Just Hub draws every
+      // control. The lift it once carried — a gloss, a shine, a lip, a drop
+      // shadow and a one-pixel translate on press — stays gone: 553 controls
+      // all standing off the page is a page with no foreground.
       //
-      // Feedback is colour, in two steps. Hover moves the face *away* from the
-      // card it sits on; press moves it back past its resting value, so the
-      // gesture still has a beginning and an end without anything moving.
-      // Ghost and link have no face to move, so they borrow the accent wash.
+      // Feedback is colour, in two steps. Hover steps the face and edge up
+      // (`bg-control-hover`, `border-border-strong`); press settles the face
+      // past rest (`bg-control-active`), so the gesture still has a beginning
+      // and an end without anything moving. Ghost and link have no face to
+      // move, so they borrow the accent wash.
       variant: {
         // The command face is the brand blue, not ink: the product's one
         // pressable action wears its one colour, and the token carries the
@@ -54,10 +55,11 @@ const buttonVariants = cva(
         // globals.css (`--destructive-face`, `--destructive-active`).
         destructive:
           "bg-destructive-face text-destructive-foreground shadow-edge-danger hover:bg-destructive active:bg-destructive-active",
-        // The border box stays, transparent at the sides and the foot, so the
-        // button is the size it was and its top border is the lit edge.
+        // Control fill, a subtle 9% white hairline (`border-border`) and the
+        // lit top inner catch (`shadow-edge`), stepping to `border-border-strong`
+        // and `bg-control-hover` under the pointer, as Just Hub draws it.
         outline:
-          "border border-transparent border-t-edge bg-control hover:bg-control-hover hover:text-accent-foreground active:bg-control-active",
+          "border border-border bg-control shadow-edge hover:border-border-strong hover:bg-control-hover hover:text-accent-foreground active:bg-control-active",
         /**
          * @deprecated one caller (xterm-pane.tsx); use `outline`. Kept on the
          * control steps until it moves.
@@ -79,8 +81,8 @@ const buttonVariants = cva(
         default:
           "px-4 py-2 [--control-h:2.25rem] has-[>svg]:px-3 pointer-coarse:[--control-h:2.75rem]",
         xs: `gap-1 rounded-md px-2 text-xs [--control-h:1.5rem] has-[>svg]:px-1.5 pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
-        sm: `gap-1.5 rounded-md px-3 [--control-h:2rem] has-[>svg]:px-2.5 pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
-        lg: "rounded-md px-6 [--control-h:2.5rem] has-[>svg]:px-4 pointer-coarse:[--control-h:3rem]",
+        sm: `gap-1.5 rounded-lg px-3 [--control-h:2rem] has-[>svg]:px-2.5 pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,
+        lg: "rounded-lg px-6 [--control-h:2.5rem] has-[>svg]:px-4 pointer-coarse:[--control-h:3rem]",
         icon: "size-(--control-h) [--control-h:2.25rem] pointer-coarse:[--control-h:2.75rem]",
         "icon-xs": `size-(--control-h) rounded-md [--control-h:1.5rem] pointer-coarse:[--control-h:2rem] [&_svg:not([class*='size-'])]:size-3 ${hitAreaClasses}`,
         "icon-sm": `size-(--control-h) [--control-h:2rem] pointer-coarse:[--control-h:2.5rem] [&_svg:not([class*='size-'])]:size-3.5 ${hitAreaClasses}`,

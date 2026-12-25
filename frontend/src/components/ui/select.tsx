@@ -11,6 +11,8 @@ import { MenuItemText } from "@/components/ui/menu-item-text"
 import {
   menuIndicatorClasses,
   menuItemClasses,
+  menuLabelClasses,
+  menuSeparatorClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
 import { usePortalContainer } from "@/lib/portal-container"
@@ -53,8 +55,10 @@ function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.V
  * that a toolbar's compact select, which passes `text-xs`, keeps it from `sm`
  * up under a mouse.
  *
- * Its edge is the control edge, as a field's is: the trigger is the field of
- * a choice, and the outline button's hairline is for a command.
+ * The trigger takes the outline button's face — Control fill, a subtle
+ * hairline border (`border-border`) and the lit top catch (`shadow-edge`),
+ * stepping to `border-border-strong` on hover — the same face Just Hub gives
+ * its selects, inputs and outline buttons.
  */
 function SelectTrigger({
   className,
@@ -73,7 +77,7 @@ function SelectTrigger({
         variant="outline"
         size={size === "sm" ? "sm" : "default"}
         className={cn(
-          "w-fit min-w-0 justify-between border-control-edge text-body font-normal data-[placeholder]:text-muted-foreground *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
+          "w-fit min-w-0 justify-between text-body font-normal data-[placeholder]:text-faint *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
           size === "sm" && "max-sm:h-10",
           className,
         )}
@@ -132,7 +136,7 @@ function SelectLabel({ className, ...props }: React.ComponentProps<typeof Select
   return (
     <SelectPrimitive.Label
       data-slot="select-label"
-      className={cn("eyebrow px-2 pt-2 pb-1", className)}
+      className={cn(menuLabelClasses, className)}
       {...props}
     />
   )
@@ -174,7 +178,7 @@ function SelectSeparator({
   return (
     <SelectPrimitive.Separator
       data-slot="select-separator"
-      className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
+      className={cn(menuSeparatorClasses, className)}
       {...props}
     />
   )
