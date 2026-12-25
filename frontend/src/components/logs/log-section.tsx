@@ -4,7 +4,7 @@ import { LOG_PANE_SIZE } from "@/components/logs/service-logs"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 
 /**
- * A log at the foot of a page, as a section: a title and a hairline over the
+ * A log at the foot of a page, as a section: a title over the
  * pane, the way every other block on the page is drawn — the pane is the one
  * frame, because it owns its scroll (§7).
  *

@@ -32,11 +32,11 @@ it with no frame either.
 the same on every ground. `--border` and `--input` are `--line`; `--hairline` is `--line-subtle`.
 
 **Grounds.** A surface steps up the ladder `--background` → `--card` → `--control`. A header strip
-is `--surface-header`, a well `--surface-sunken`. A hairline (`--hairline`) is where a header meets
-a body or two things meet.
+is `--surface-header`, a well `--surface-sunken`. A hairline (`--hairline`) is where rows or
+workspace panes meet.
 
 **Which blocks are framed.** A table, a `Pane`, a `Well`, a `Group`, and the danger zone. Everything
-else on a page is plain: a section is a title and a hairline (D6). A framed block that is none of
+else on a page is plain: a section is a title with space below it (D6). A framed block that is none of
 these carries a comment saying why. A table that is the whole page (`/docker/containers`) is the
 exception: it draws no frame, because the sheet is its frame, and its heading holds to the sheet's
 top (D7, 30 Nov 2026).
@@ -94,7 +94,7 @@ the other way, set a step into whatever holds them (`bg-ground/50`, a `--line` e
 What separates a surface now:
 
 - a step of ground — `--background` → `--card` → `--control`;
-- a border, and a `--hairline` where a header meets a body;
+- a border, and a `--hairline` between adjacent rows;
 - `shadow-*` **only** for the three things that genuinely float above the page: popover, dropdown,
   dialog.
 
@@ -118,7 +118,7 @@ taking a frame:
   a module's headline figure is a reading, and eight framed cards under a page that had just stopped
   drawing boxes were eight boxes. They are rows you open now, a sentence each (§15, §16);
 - a list that is the whole of a section — `Panel plain` keeps the panel's anatomy (header, toolbar,
-  body, footer) and drops the border and ground, so a title and a hairline mark the block. Recent
+  body, footer) and drops the border and ground, so the title and spacing mark the block. Recent
   activity on the Overview, every chart, list and hardware reading on the
   metrics page, every block on the Docker pages (the
   overview's containers and activity, compose projects, cleanup and disk; the containers, stacks,
@@ -208,7 +208,7 @@ taking a frame:
   and every block on the four Processes pages — the live table under its picture of workloads over time, the
   PM2 applications under their band of what PM2 takes of the machine, the systemd units
   under their band of busy services and recent changes, and the cron jobs, timers and
-  system cron files on Scheduled, each a title, a toolbar and a hairline, Scheduled's
+  system cron files on Scheduled, each a title and a toolbar, Scheduled's
   under its next day drawn as one plain band, an hour chart over the schedules in the order they
   run (what fires next counting down
   at the end of its identity line), whose Cron log is a plain panel holding the log's
@@ -256,12 +256,9 @@ taking a frame:
   inside a plain panel bleeds by its cells' own padding (`-mx-4` around the `Table`) so its first
   column starts where the title does; a row laid out by hand takes `ROW_BLEED` from `row-list.tsx`,
   which is the same three classes `Row` applies to itself;
-- a panel's header — it is no longer a tinted strip. The title sits on the panel's own ground with a
-  hairline under it. `--surface-header` survives at a fainter mix for the two places a strip is still
-  chrome: a `Pane`'s header and footer. On a plain panel that hairline keeps a step under it even when
-  the body is `flush` (12px above, 8px below): it is the only thing marking where the section begins,
-  and with nothing below it the first surface the body draws — a row's hover wash, a table header —
-  butted into it and the rule read as an edge of that surface rather than as the line under the title.
+- a panel's header sits on the panel's own ground. Space separates it from the body.
+  A plain head has 12px of bottom padding and a flush plain body adds 8px above its rows.
+  A pane's header and footer still use `--surface-header`.
 
 **A database's workbench has one head, and it is the frame's.** Data, Query, Schema and the Diagram
 stood under the database's strip and each opened on a toolbar of its own: two bars before the work,

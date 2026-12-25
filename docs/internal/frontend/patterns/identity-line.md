@@ -80,8 +80,8 @@ the transcript that failed, washed where it sits. A state is a `Status`
 beside the thing it is a state of; what will happen by itself is a line of hint; a tinted box is for
 the third case.
 
-What the header has instead: the title at `text-title` (§8), the header's own ground and hairline
-doing the separating, and — where there is something to say about state — a `Status` in the actions.
+A panel header uses `text-title` (§8) and spacing to set the title apart. When the reader needs
+to know its state, put a `Status` in the actions.
 That was always the honest mark, because its colour is a reading rather than a decoration.
 
 **Icons did not go away; decorative icons did.** A glyph stays wherever it *is* the message:

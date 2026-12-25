@@ -73,7 +73,7 @@ export type EmbeddedLogProps = Omit<
 
 /**
  * A service's log at the foot of the page about it: the engine's, the cron
- * log, a firewall's, the links'. One section — a title and a hairline over
+ * log, a firewall's, the links'. One section — a title over
  * the workbench well (`ServiceLogs size="section"`) — where five files each
  * drew the same frame at a height of their own.
  *

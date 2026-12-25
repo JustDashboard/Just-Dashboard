@@ -209,7 +209,7 @@ function Group({ group, mark }: { group: SharedGroup; mark: Mark }) {
   const heading = useId()
   return (
     <section aria-labelledby={heading} className="mb-8 min-w-0 break-inside-avoid">
-      <div className="flex min-w-0 items-center gap-2.5 border-b border-hairline pb-2.5">
+      <div className="flex min-w-0 items-center gap-2.5 pb-2.5">
         <MarkTile mark={mark} />
         <h3 id={heading} className="truncate text-body font-semibold">
           {group.label}

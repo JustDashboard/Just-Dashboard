@@ -26,7 +26,7 @@ import { dnsDraftLines, dnsStageProblem } from "./service-form"
 import { DNSServicePolicyForm, type DNSPolicyAction } from "./service-policy-form"
 
 /**
- * A section of the inventory: a title and a hairline, its count at the far
+ * A section of the inventory: a title, its count at the far
  * end where it counts rows (design-system §5).
  */
 function InventorySection({

@@ -29,7 +29,7 @@ and `RowList` for what the sections hold.
 5. **Readings in words**: `ReadingLines`, or a section head's count and a card's columns
    ([`../patterns/readings-in-words.md`](../patterns/readings-in-words.md)). No row of tiles, and
    no band (the standard's *BarReading is gone*).
-6. **Sections**, each a title and a hairline ([`../patterns/sections.md`](../patterns/sections.md)):
+6. **Sections**, each a title with space below it ([`../patterns/sections.md`](../patterns/sections.md)):
    lists of things you open as cards, a table only for readings, a chart with its summary line.
 7. **A log at the page's foot**, where the thing has one (`EmbeddedLog` in a `LogSection`).
 
@@ -97,7 +97,7 @@ A log at the foot is a card per source into the Logs page. Nothing scrolls sidew
 - [ ] No row of tiles opens the page. Every figure is a fact, a reading line, a rank or a
       chart.
 - [ ] Latency is in words, and every value goes through its one helper.
-- [ ] Every section is a title and a hairline. A framed block says why.
+- [ ] Every section title has clear space below it. A framed block says why.
 - [ ] Things you open are `ChoiceRow`s, one height in every state. Nothing expands under a row.
 - [ ] No sentence under a title. A verb is one word.
 - [ ] Loading, empty, unavailable and failed are designed, and the page holds still through all
@@ -170,7 +170,7 @@ The passes, in order. Each one is a diff you can review on its own.
    a `Pane` (a working region with its own scrolling), a **table** (a region with its own scrolling
    that happens to sit in the page's flow — §2), a `Well` (output you read), a `Group` (a fence
    inside a body), or something that genuinely floats (popover, dropdown, dialog). "It is a card" is
-   not a reason. A block that is the whole of a section is a title and a hairline. Two blocks side by
+   not a reason. A block that is the whole of a section is a title with space below it. Two blocks side by
    side are both plain; the gap between them is the separation. A framed block that survives this pass
    has a sentence in a comment saying why.
 2. **Figures are readings.** A figure the reader opens the page for is said, not tiled: a fact on

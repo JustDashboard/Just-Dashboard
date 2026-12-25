@@ -115,7 +115,7 @@ function isExternal(event: DockerEvent) {
  * red band, its failures and comebacks, and who last acted on it. A row
  * narrows the feed to that container.
  *
- * Last, the feed itself, under a title and a hairline — restart loops
+ * Last, the feed itself, under a title — restart loops
  * folded, every row on a hairline as the thing it happened to and who did
  * it, a new one rising as the socket delivers it.
  *

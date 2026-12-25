@@ -25,7 +25,7 @@ import { StatButton, StatGrid, StatTile, TileBand } from "@/components/stat-tile
  * Every state is the tile's one height: a reading that has not landed is a
  * dash over an empty band, so a figure arriving moves nothing.
  *
- * A section, a title and a hairline over the tiles, with no box around them
+ * A section, a title over the tiles, with no box around them
  * (D6): a frame is a table's, and `StatGrid`'s own rule is that a run of
  * figures reads as readings on the page, not as a box of them.
  */

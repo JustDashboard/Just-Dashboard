@@ -89,7 +89,7 @@ export function ContainerCompany({
   return (
     <Panel
       // Framed around a table: the frame is the edge of its scroll (§2). A
-      // list of rows on a phone is a section, a title and a hairline.
+      // phone list needs only its section title.
       framed={!phone}
       className="animate-rise"
       aria-label="Containers beside it"

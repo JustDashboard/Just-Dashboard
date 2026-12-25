@@ -24,6 +24,7 @@ describe("PanelHeader", () => {
     expect(classOf(html, "h2")).toContain("text-title")
     expect(classOf(html, "h2")).toContain("font-semibold")
     expect(classOf(html, "h2")).not.toContain("font-medium")
+    expect(html).not.toContain("border-b")
   })
 
   test("the count is numeric hint text at the end, before the actions, outside the heading", () => {
@@ -65,7 +66,7 @@ describe("PanelHeader", () => {
     const html = renderToStaticMarkup(h(PanelHeader, { title: "Facts", plain: true }))
     expect(html).toContain("px-0")
     expect(html).toContain("pb-3")
-    expect(html).toContain("border-hairline")
+    expect(html).not.toContain("border-b")
   })
 })
 
@@ -75,7 +76,7 @@ describe("Section and FormSection draw the one head", () => {
     expect(html).toContain('data-slot="panel-header"')
     expect(classOf(html, "h2")).toContain("font-semibold")
     expect(classOf(html, "h2")).toContain("text-title")
-    expect(html).toContain("border-b border-hairline")
+    expect(html).not.toContain("border-b")
     expect(html).toContain('data-slot="panel-count"')
   })
 
@@ -83,6 +84,8 @@ describe("Section and FormSection draw the one head", () => {
     const part = renderToStaticMarkup(h(FormSection, { title: "Ports" }, "fields"))
     const page = renderToStaticMarkup(h(FormSection, { title: "Build", aside: true }, "fields"))
     expect(part).toContain('data-slot="panel-header"')
+    expect(part).not.toContain("border-b")
+    expect(page).not.toContain("border-b")
     expect(part).toContain("<h3")
     expect(page).toContain("<h2")
     expect(classOf(part, "h3")).toBe(classOf(page, "h2"))

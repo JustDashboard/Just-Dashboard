@@ -1,7 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton"
 
 /**
- * The Overview's silhouette: the environment's title and hairline, the
+ * The Overview's silhouette: the environment's title, the
  * preview's sixteen-by-ten tile beside the four nodes of the wiring, and the
  * four reading lines under them — so the first paint lands where the page
  * will, rather than as a framed table that the page then replaces. The
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 export function OverviewSkeleton() {
   return (
     <div aria-hidden className="space-y-4">
-      <div className="flex min-h-12 items-center border-b border-hairline py-3">
+      <div className="flex min-h-12 items-center py-3">
         <Skeleton className="h-4 w-28" />
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-2 xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">

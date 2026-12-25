@@ -76,7 +76,7 @@ export const ChartPanel = memo(function ChartPanel({
   /** What to say when there is nothing to draw. */
   note?: string
   legend?: boolean
-  /** No frame: title, hairline, plot — for a chart that is its own block on the page. */
+  /** No frame: title and plot — for a chart that is its own block on the page. */
   plain?: boolean
   className?: string
   footer?: React.ReactNode

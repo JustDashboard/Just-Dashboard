@@ -184,7 +184,7 @@ export function RunDiagnosis({
       aria-label="What the assistant read in this run"
       className="min-w-0 animate-rise overflow-hidden rounded-lg border border-hairline"
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline bg-surface-header px-4 py-2.5">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 bg-surface-header px-4 py-2.5">
         <span className="flex min-w-0 items-center gap-2">
           <Sparkles aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <h2 className="text-body font-medium">Likely cause</h2>

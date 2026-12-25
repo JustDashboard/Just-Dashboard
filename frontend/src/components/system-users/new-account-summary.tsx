@@ -72,9 +72,7 @@ export function NewAccountSummary({
 
   return (
     <section aria-label="What it makes" data-slot="new-account-summary" className="min-w-0">
-      <h2 className="border-b border-hairline pb-3 text-title font-semibold tracking-tight">
-        What it makes
-      </h2>
+      <h2 className="pb-3 text-title font-semibold tracking-tight">What it makes</h2>
       <DetailList ruled size="body" className="pt-2">
         <Detail label="Signs in with">
           {service ? "Nobody" : WAY[way].title}

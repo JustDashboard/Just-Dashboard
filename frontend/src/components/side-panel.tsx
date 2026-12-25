@@ -58,7 +58,7 @@ const WIDTHS = {
  *   2. A choice between kinds — a credential kind, a channel kind, a webhook's
  *      provider — is a `ChoiceGrid columns={2}` of `ChoiceCard`s with their
  *      `logo`, never a `Select`: a kind is picked by its mark (§16).
- *   3. Groups of fields are stacked `FormSection`s, a title and a hairline,
+ *   3. Groups of fields are stacked `FormSection`s with a title,
  *      never an eyebrow `<legend>` quieter than the labels it heads (§8).
  *   4. Options are an `OptionList` of `OptionRow`s.
  *   5. The footer is Cancel (outline) and then the one command (brand),

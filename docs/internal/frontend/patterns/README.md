@@ -10,7 +10,7 @@ Rules that span components. A pattern says what a page does; the components that
 | [`facts-first.md`](facts-first.md) | A page opens on its identity and its facts (D2) |
 | [`drawn-as-itself.md`](drawn-as-itself.md) | A product, a host, a person and a file are drawn as themselves (D3, §14) |
 | [`readings-in-words.md`](readings-in-words.md) | A reading is a sentence beside a mark (D4) |
-| [`sections.md`](sections.md) | A section is a title and a hairline (D6) |
+| [`sections.md`](sections.md) | Section titles have no divider (D6) |
 | [`page-holds-still.md`](page-holds-still.md) | The page has its final shape while loading (D11) |
 | [`rows-never-grow.md`](rows-never-grow.md) | One height in every state; nothing grows under a row |
 | [`settings-save-and-pending.md`](settings-save-and-pending.md) | One column, one save bar, what is pending (D8) |

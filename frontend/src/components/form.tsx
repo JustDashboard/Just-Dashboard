@@ -24,7 +24,7 @@ import { Switch } from "@/components/ui/switch"
  *
  * One vocabulary: a `Field` is a label, a control and one line under it; a
  * `FieldRow` puts two or three side by side; a `FormSection` opens a part of a
- * longer form with a title and a hairline, and a `Disclosure` is the same head
+ * longer form with a title, and a `Disclosure` is the same head
  * with the part folded away behind it; an `OptionRow` is a switch with
  * its sentence, because a checkbox labelled "Stop on error" asks the reader to
  * guess what an error stops; `FormFacts` states what the form operates on; and
@@ -315,7 +315,7 @@ export function FieldRow({
  * A titled part of a longer form.
  *
  * Its head is the section head, `PanelHeader` plain: `text-title` at 600 in
- * the foreground over a hairline, not the eyebrow's 10px muted small caps. §8
+ * the foreground, not the eyebrow's 10px muted small caps. §8
  * makes this argument once already, about a panel's name: a heading set at
  * the size of the rows underneath it is legible but is not a heading. The
  * eyebrow was worse than that — a Configure screen of nine sections put every
@@ -330,7 +330,7 @@ export function FieldRow({
  * option (14) → field (13) → hint (11) with four visible steps and nothing
  * invented for any of them. It meets a `Modal`'s own title at the same size in
  * a dialog, which is correct and not a collision: that one sits in a bordered
- * header strip above the body, and these are inside it under hairlines.
+ * header strip above the body, and these are inside the body.
  */
 export function FormSection({
   id,
@@ -389,10 +389,10 @@ export function FormSection({
       level={level ?? (aside ? 2 : 3)}
       title={title}
       actions={actions}
-      className={aside ? "border-b-0 pb-0" : undefined}
+      className={aside ? "pb-0" : undefined}
       hint={
         hint && (
-          // Under the title in its own column, still above the rule, so the
+          // Under the title in its own column, so the
           // actions landing beside the title move neither it nor the fields.
           <div
             className={cn(
@@ -463,18 +463,6 @@ export function FormSections({ className, ...props }: React.ComponentProps<"div"
  * the Configuration page's `Detail` and the restart transcript already draw —
  * a `ChevronDown` that turns on open — rather than the platform triangle,
  * which is the only mark on those screens not drawn by this design system.
- *
- * **A fold has to look like one.** Unifying the three spellings left a left
- * chevron in front of a 13px word, floating in a column of sections that all
- * began with a title and a rule — so the two largest parts of the Configure
- * screen, the build settings and Advanced, read as stray lines of text rather
- * than as the halves of the form they hold. What answers "there is more here"
- * is the same anatomy a section already uses: the title at a section's rank,
- * a rule under it once it is open, and the chevron at the far end of a
- * full-width row that washes under the pointer, which is how everything else
- * in this product says *press me*. The rule is drawn above the body rather
- * than under the head so a closed fold is a head and nothing else — a
- * hairline hanging under a collapsed row is an edge belonging to no surface.
  *
  * `facts` is what is inside, said while it is shut. A fold whose name is
  * "Advanced" tells the reader nothing about whether their answer is in there,

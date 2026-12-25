@@ -110,7 +110,7 @@ it), a process's readings, a project's Runtime, a log's Insights, a run's Railpa
 job's and a timer's page and a service's exposure (*No row of tiles on a reading page* in the
 standard). The Docker overview's tiles went earlier, to facts on its identity line (2026-10-08).
 The day counts are sshd's and fail2ban's last 24 hours, a plain
-section, its title and hairline over four `StatButton`s in a `StatGrid` with no frame round them
+section, its title over four `StatButton`s in a `StatGrid` with no frame round them
 (D6), each figure in its count's hue over the day's trend and each a press that opens the log
 narrowed to its lines. A count of nothing is a plain 0 with no hue and no trend, and a quiet day
 keeps its four tiles at the height they have when they count something: they are the figures the

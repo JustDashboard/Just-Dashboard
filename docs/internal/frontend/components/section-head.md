@@ -1,7 +1,6 @@
 # Section head
 
-A section is a title and a hairline (D6). This page is the head: the title, the hairline, and what
-sits at the end of its line (a count, the section's verbs, the way on to its page).
+Use title weight and spacing to group content (D6). Never draw a divider beneath a section title.
 
 **Members:** `PanelHeader` (`components/panel.tsx`), `Section` (`components/section.tsx`),
 `SectionLink` (`components/section-link.tsx`). `FormSection` (`components/form.tsx`) draws the same
@@ -10,19 +9,15 @@ inspector pane, is in [`surfaces.md`](surfaces.md#panesection).
 
 ## One head
 
-There is one section head: `PanelHeader` in a plain panel. The title is `text-title`, 15/22 at
-600, `tracking-tight`, in the foreground, with a hairline 12px under it (`pb-3`) and 12 to 16px
-more before the body.
-
-Before 0.9.0 there were two. `Section` was 16px semibold with no rule, and `Panel plain` with
-`PanelHeader` was 15px medium over a hairline. The host Overview put them side by side, so half its
-heads were ruled and half were not. A service's page and a container's page, one click apart, were
-headed two ways (HST-01). Now `Section` and `FormSection` render `PanelHeader plain`, and the weight
-is 600 everywhere a surface names itself (FND-03).
+Use `PanelHeader` for plain and framed panels. `Section` and `FormSection` reuse it.
+The title uses `text-title`, weight 600 and `tracking-tight`. Keep the 12px bottom padding
+and the body's own spacing. A flush plain body adds 8px and a `Section` adds 16px.
+Leave the gap clear, including in loading states and custom heads. Row dividers belong
+between rows.
 
 ```
 Resources                                    4   [Refresh]   All metrics →
-─────────────────────────────────────────────────────────────────────────
+
 rows…
 ```
 
@@ -77,7 +72,7 @@ A head carries no description (§5, `standard.md`) and no icon (§14).
 ## Section
 
 `Section({ title, count?, link?, actions?, level?, className?, children })` is a `<section>`
-holding `PanelHeader plain` and its children 16px under the hairline. It is not a panel. It carries
+holding `PanelHeader plain` and its children with a 16px gap. It is not a panel. It carries
 no `data-slot="panel"`, so a spec that finds a panel by its heading finds the panel and not the
 group around it.
 
@@ -118,7 +113,7 @@ finger.
 
 ## What enforces it
 
-- `src/components/panel.test.js` holds the contract: same classes at both levels, the count's
+- `src/components/panel.test.js` holds the contract: no divider, same classes at both levels, the count's
   place and look, the link, and `Section` and `FormSection` on the one head.
 - `tests/browser/metrics-ui.spec.ts` reads the Metrics sections' heads as
   `[data-slot=page] > section > [data-slot=panel-header] h2`.

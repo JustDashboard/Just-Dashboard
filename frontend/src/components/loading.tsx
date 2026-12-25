@@ -215,7 +215,7 @@ export function LoadingPanel({
         className={cn("min-w-0 overflow-hidden", !plain && "rounded-xl border bg-card", className)}
       >
         {label && <Said label={label} />}
-        <div className={cn("flex min-h-12 items-center border-b border-hairline py-3", gutter)}>
+        <div className={cn("flex min-h-12 items-center py-3", gutter)}>
           <Skeleton className="h-4 w-40" />
         </div>
         <div className="divide-y divide-hairline">

@@ -491,7 +491,7 @@ export function PipelineInput({
       aria-label="Documents entering the pipeline"
       className="min-w-0 overflow-hidden rounded-lg border border-hairline"
     >
-      <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hairline px-3 py-1">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1">
         <h3 className="eyebrow">Input</h3>
         <span className="font-mono text-xs">{collection}</span>
         <span className="numeric min-w-0 flex-1 truncate text-hint text-muted-foreground">

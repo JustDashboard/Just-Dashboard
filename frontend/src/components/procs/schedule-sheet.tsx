@@ -27,7 +27,7 @@ const DAY = 24 * HOUR
  *   3. when it runs: the next few times as a list beside the week as a
  *      picture (`WhenItRuns`);
  *   4. what it runs, the details, and the runs it left in a log, each a
- *      `SheetSection` — a title and a hairline, on one 24px gutter.
+ *      `SheetSection` — a title, on one 24px gutter.
  *
  * The sheets were three tiles, a week strip, a command and a log stacked at
  * 20px with nothing louder than another, and the schedule itself — the one

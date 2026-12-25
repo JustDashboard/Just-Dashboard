@@ -100,7 +100,7 @@ A table has one phone answer, chosen by what its rows are (MOB-11):
    It never scrolls sideways for its main reading.
 2. **A table whose rows open something** becomes rows below `sm`: the name over one line of its
    state and one or two readings, the way the containers list draws its phone rows. The section
-   around it loses its frame (`Panel framed={!phone}`), a title and a hairline, because a frame
+   around it loses its frame (`Panel framed={!phone}`), keeping only the title, because a frame
    around a list of rows on a phone is padding that cuts the rows short. Audit's trail and a
    container's compose neighbours are the references.
 3. Which shape is drawn is chosen once with `useBreakpoint`, never as a hidden twin (§12 below).
