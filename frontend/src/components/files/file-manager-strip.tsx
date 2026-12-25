@@ -177,7 +177,7 @@ export function FileManagerStrip(props: StripProps) {
           end, because starring is a fact about this path. */}
       <div
         className={cn(
-          "flex h-8 min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-md border border-input bg-input/30 pr-0.5 pl-0.5 focus-ring-within",
+          "flex h-8 min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg border border-border bg-control pr-0.5 pl-0.5 shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong",
           !compact && "basis-64",
         )}
       >
@@ -227,7 +227,7 @@ export function FileManagerStrip(props: StripProps) {
         )}
       </div>
 
-      <StripGroup aria-label="Search" className="bg-input/30">
+      <StripGroup aria-label="Search">
         <Tooltip>
           <TooltipTrigger asChild>
             <button

@@ -63,7 +63,7 @@
   --foreground: oklch(0.985 0 0); /* #fafafa */
   --card: oklch(0.183 0 0);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.2 0 0);
+  --popover: oklch(0.21 0 0); /* #181818 */
   --popover-foreground: var(--foreground);
 
   /* Primary is the neutral ink mark: a *reading* drawn as a fill rather than
@@ -134,6 +134,7 @@
      read as one colour rather than as a black stamp on a blue one (15:1). */
   --brand-foreground: oklch(0.2 0.03 240); /* #0b1620 */
   --signal: oklch(0.78 0.13 238.9);
+  --signal-foreground: oklch(0.16 0.04 238.9);
 
   /* The command face's three steps, named once rather than re-mixed at every
      call site the way a `/90`, `/80` opacity pair leaves them. At rest it is
@@ -157,14 +158,6 @@
   --line-strong: oklch(1 0 0 / 0.16);
   --border: var(--line);
   --input: var(--line);
-  /* The edge that says "this is a field": an input, a select, a checkbox, a
-     switch's track. WCAG 1.4.11 asks 3:1 of the boundary that identifies a
-     control, and `--input` is a hairline at 1.3:1 — decoration, which is right
-     for a card and wrong for the one thing on the page you type into. This is
-     the lowest neutral that holds 3:1 on every ground a field sits on: 3.8:1 on
-     the page, 3.7 on a card, 3.6 on a popover and 3.2 on the control face a
-     checkbox is filled with. Controls only; borders and hairlines keep theirs. */
-  --control-edge: oklch(0.54 0 0);
   /* Focus is the vivid blue. It is the one mark that has to be found
      instantly, and at this chroma nothing else on the ground competes with
      it — the pale brand sits on faces and marks, never around a control. */
@@ -245,6 +238,12 @@
   --shadow-md: 0 6px 16px -6px oklch(0 0 0 / 0.6);
   --shadow-lg: 0 12px 28px -10px oklch(0 0 0 / 0.68);
   --shadow-xl: 0 20px 44px -16px oklch(0 0 0 / 0.72);
+  /* Floating menu and popover elevation (Just Hub's Spoke shadow): a 1px white
+     top inner catch paired with a two-layer deep shadow so floating sheets sit
+     cleanly over near-black panels without looking flat. */
+  --shadow-float:
+    0 1px 0 0 oklch(1 0 0 / 0.04) inset, 0 24px 56px -20px oklch(0 0 0 / 0.75),
+    0 8px 20px -12px oklch(0 0 0 / 0.6);
 
   /* ---- Motion -------------------------------------------------------------
    *
@@ -299,10 +298,11 @@
      share of `--border`, which is itself translucent now. */
   --grid-dot: oklch(1 0 0 / 0.05);
 
-  /* The border an interactive card takes under the pointer: a step up from
-     `--border`, so a card that leads somewhere answers the hover the way a
-     link does — by getting a little more present, not by lifting. */
-  --border-strong: color-mix(in oklab, var(--foreground) 22%, transparent);
+  /* The border an interactive card or a hovered control takes under the
+     pointer: Just Hub's `--line-strong` (white at 16%), a step up from
+     `--border`, so a card or control answers the pointer by getting a little
+     more present rather than by lifting. */
+  --border-strong: var(--line-strong);
 
   /* A wiring picture's line at rest: the strong border's grey laid on the
      page's ground rather than on nothing. The lines of one row lie on each
@@ -328,9 +328,9 @@
   --accent: oklch(0.22 0 0);
   --accent-foreground: var(--foreground);
 
-  /* The lighter wash for surfaces where `--accent` is too heavy — a menu that
-     opens under the pointer, a select's option list, a command row. */
-  --menu-hover: color-mix(in oklab, var(--muted) 75%, transparent);
+  /* The translucent highlight wash for floating lists — dropdown menus, select
+     option lists, context menus and command rows (Just Hub's 6% white alpha). */
+  --menu-hover: oklch(1 0 0 / 0.06);
 
   /* The chosen face of a switcher: a segment, a filter chip. White at a low
      alpha, so it is one soft step up from whatever it sits on (a control
@@ -340,25 +340,22 @@
      answer was louder than the answer. Just Hub's `--chosen`, the same 7%. */
   --chosen: oklch(1 0 0 / 0.07);
 
-  /* The resting face of a control: outline and secondary buttons, select
-     triggers, toggles. One answer to "how light is a button", moved with the
-     palette rather than matched by eye.
-     Hover goes *up* rather than down. That was the other way round while
-     controls were drawn with a lift and a shadow to separate them from the
-     card; with the lift gone, settling a button towards the card's own value
-     reads as it disappearing rather than as it responding. */
-  --control: color-mix(in oklab, var(--card) 92%, var(--foreground) 8%);
-  --control-hover: color-mix(in oklab, var(--control) 86%, var(--foreground) 14%);
-  --control-active: color-mix(in oklab, var(--control) 90%, #000 10%);
+  /* The resting face of a control: outline buttons, select triggers, inputs,
+     toggles. Just Hub's Spoke control steps: one tight rung above `--popover`
+     at rest (`#1c1c1c`), stepping cleanly to `#222222` on hover and settling
+     back to `#171717` on press, so controls stay dark and crisp on near-black
+     grounds rather than turning chalky grey. */
+  --control: oklch(0.225 0 0); /* #1c1c1c */
+  --control-hover: oklch(0.25 0 0); /* #222222 */
+  --control-active: oklch(0.205 0 0); /* #171717 */
 
-  /* The lit top edge of a control's face: one pixel of white along the top,
-     and nothing at the sides or the foot, as light catches the top of a key.
-     It is what makes a button sit a hair above the page without a shadow or
-     a border round it (Just Hub's search field draws it so). A face with a
-     border box carries it as its top border's colour (`border-t-edge`); a
-     face with none as an inset shadow (`shadow-edge`, and the brighter
-     `shadow-edge-brand` and `shadow-edge-danger` on the coloured faces). */
-  --edge: oklch(1 0 0 / 0.06);
+  /* The lit top edge of a control's face: one pixel of white at 4% along the
+     top inside its hairline border, as light catches the top of a key (Just
+     Hub's `--edge-light`). A face carries it as an inset shadow
+     (`shadow-edge`, and the brighter `shadow-edge-brand` and
+     `shadow-edge-danger` on the coloured faces), or as `border-t-edge` where
+     a face draws no outer border. */
+  --edge: oklch(1 0 0 / 0.04);
 
   /* The tinted surfaces a *tone* takes. Three roles, so that each is decided
      once instead of by eye at every call site:
@@ -559,6 +556,16 @@
   }
 }
 
+/* Keep the field boundary visible when the reader asks for more contrast.
+   Change the neutral tokens so error and checked colours still win. */
+@media (prefers-contrast: more) {
+  .bg-control,
+  [data-slot="switch"] {
+    --border: var(--faint);
+    --border-strong: var(--muted-foreground);
+  }
+}
+
 [data-folder] {
   --folder-back: color-mix(in oklab, var(--folder) 80%, #000);
   --folder-mark: color-mix(in oklab, var(--folder) 64%, #000);
@@ -610,12 +617,12 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-active: var(--brand-active);
   --color-signal: var(--signal);
+  --color-signal-foreground: var(--signal-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
-  --color-control-edge: var(--control-edge);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -727,6 +734,7 @@
   --shadow-md: var(--shadow-md);
   --shadow-lg: var(--shadow-lg);
   --shadow-xl: var(--shadow-xl);
+  --shadow-float: var(--shadow-float);
   /* A control face's lit top edge, for a face with no border box to carry it
      (see `--edge`). The coloured faces are pale or saturated, so their edge
      is a brighter white to show at all. */

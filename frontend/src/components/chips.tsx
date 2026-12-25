@@ -44,7 +44,7 @@ export function FilterChip({
       aria-pressed={selected}
       data-selected={selected || undefined}
       className={cn(
-        "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-hint font-medium whitespace-nowrap transition-colors",
+        "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-hint font-medium whitespace-nowrap transition-colors duration-fast",
         "focus-ring",
         selected
           ? // A count inside the chosen chip takes the label's ink.
@@ -52,7 +52,7 @@ export function FilterChip({
               "border-transparent bg-chosen text-foreground [--count-ink:currentColor]",
               CHOSEN_FORCED,
             )
-          : "border-input text-muted-foreground hover:bg-row-hover hover:text-foreground",
+          : "border-input text-muted-foreground hover:border-border-strong hover:bg-row-hover hover:text-foreground",
         className,
       )}
       {...props}

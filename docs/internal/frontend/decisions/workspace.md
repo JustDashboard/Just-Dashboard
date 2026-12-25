@@ -57,7 +57,7 @@ print; the path is the row's tooltip. Every control in the strip has a face and 
 faces come in groups rather than as a row of bare glyphs with three boxed buttons among them: the
 sidebar toggle; Back, Forward, Parent and Refresh as one box (`StripGroup`, the Git workspace's fetch,
 pull and push shape: the group draws the edge, each segment only its hover); where you are as a
-field — the colour button, the crumbs and the star inside one `bg-input/30` edge, which is what it
+field — the colour button, the crumbs and the star inside one `bg-control` edge, which is what it
 becomes on Ctrl+L; Find and content search as a second field-shaped box; the view toggle and Arrange;
 then the account, New, Upload and the details toggle. Upload keeps the brand face as the page's one
 command. Name and content search share a compact keyboard palette with

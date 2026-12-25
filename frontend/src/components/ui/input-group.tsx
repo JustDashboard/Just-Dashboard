@@ -45,8 +45,8 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         // the button below and whatever a caller puts in an addon — draw
         // theirs inset: the group says "focus is in this field", the inset
         // ring says which control has it.
-        // No shadow, and the control edge, for the reasons `Input` gives.
-        "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-md border border-control-edge bg-input/30 focus-ring-within transition-colors sm:h-9 pointer-coarse:h-11",
+        // Same control face, hairline border and lit top catch `Input` uses.
+        "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-border bg-control shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong sm:h-9 pointer-coarse:h-11",
         "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive",
         className,
       )}
@@ -117,7 +117,7 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<"input">)
     <Input
       data-slot="input-group-control"
       className={cn(
-        "h-full min-w-0 flex-1 rounded-none border-0 bg-transparent outline-none sm:h-full pointer-coarse:h-full",
+        "h-full min-w-0 flex-1 rounded-none border-0 bg-transparent shadow-none outline-none hover:border-0 sm:h-full pointer-coarse:h-full",
         className,
       )}
       {...props}

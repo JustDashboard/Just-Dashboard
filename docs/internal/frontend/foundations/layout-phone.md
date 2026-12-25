@@ -60,8 +60,10 @@ call site never writes `h-11 sm:h-9`.
 and draw `h-(--control-h)`, so a caller's `h-*`, `size-*` or `h-auto` still wins at every pointer.
 Dense and compact sizes, `Switch`, `Checkbox` and the `Slider` thumb carry `hit-area`: a 24px
 press box under a mouse and 44px under a finger, drawn by an `::after` so the row does not grow.
-`Input` and `InputGroup` are `h-11 sm:h-9 pointer-coarse:h-11`. No control carries a shadow.
-Fields, select triggers, checkboxes and the switch track draw the control edge (3:1, T3).
+`Input` and `InputGroup` are `h-11 sm:h-9 pointer-coarse:h-11`. No control carries a drop shadow.
+Fields, select triggers and outline buttons share `--control` with a `--border` hairline and
+`shadow-edge`, stepping to `--border-strong` on hover; checkboxes and unchecked switches draw
+`--border-strong` on `--control`.
 
 `hit-area` gives an inline text button or a link in a row the same press box without growing
 the row. The utility comes before the position utilities in the stylesheet, so a caller's

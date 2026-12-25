@@ -10,6 +10,7 @@ import {
   menuIndicatorClasses,
   menuItemClasses,
   menuLabelClasses,
+  menuSeparatorClasses,
   menuSurfaceClasses,
 } from "@/components/ui/menu-styles"
 import { keepMovedFocus } from "@/components/ui/popover"
@@ -175,7 +176,7 @@ function DropdownMenuSeparator({
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      className={cn(menuSeparatorClasses, className)}
       {...props}
     />
   )
@@ -185,7 +186,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("ml-auto text-xs tracking-widest text-muted-foreground", className)}
+      className={cn("numeric ml-auto pl-4 text-hint text-muted-foreground", className)}
       {...props}
     />
   )
@@ -209,7 +210,7 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={cn(
         menuItemClasses,
-        "data-[inset]:pl-8 data-[state=open]:bg-menu-hover",
+        "data-[inset]:pl-8 data-[state=open]:bg-menu-hover data-[state=open]:text-foreground",
         className,
       )}
       {...props}

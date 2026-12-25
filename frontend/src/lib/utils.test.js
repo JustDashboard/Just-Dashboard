@@ -61,6 +61,8 @@ describe("cn knows the theme's own names", () => {
     expect(cn("h-9", "h-control-regular")).toBe("h-control-regular")
     expect(cn("size-8", "size-control-compact")).toBe("size-control-compact")
     expect(cn("pb-2", "pb-safe")).toBe("pb-safe")
+    expect(cn("shadow-edge", "shadow-none")).toBe("shadow-none")
+    expect(cn("shadow-md", "shadow-float")).toBe("shadow-float")
   })
 })
 
@@ -184,9 +186,10 @@ const MAP_GROUNDS = [
 )
 
 describe("contrast, from the tokens", () => {
-  // The selection ground is in the list: a selected rail row or ChoiceCard is
-  // where the faint ink and the red of a failure fell to 4.0 and 3.9 (A11Y-01).
-  const grounds = ["background", "card", "popover", "muted", "accent"]
+  // The selection ground and the control face are in the list: a selected rail
+  // row or ChoiceCard is where the faint ink and the red of a failure fell to
+  // 4.0 and 3.9 (A11Y-01), and fields and buttons sit on `--control`.
+  const grounds = ["background", "card", "popover", "muted", "accent", "control"]
 
   test("the faint ink, the red and the muted ink keep 4.5:1 on every text ground", () => {
     const low = []
@@ -209,17 +212,35 @@ describe("contrast, from the tokens", () => {
     expect(contrast("accent", "card")).toBeGreaterThan(1.05)
   })
 
-  // WCAG 1.4.11: the edge that says "this is a field" holds 3:1 against the
-  // page and against the grounds a field sits on, including the control face
-  // a checkbox is filled with. The hairline beside it is decoration and is not.
-  test("a control's edge holds 3:1 on the page and on every field ground", () => {
-    const ratios = Object.fromEntries(
-      ["background", "card", "popover", "control"].map((g) => [g, contrast("control-edge", g)]),
-    )
-    for (const [ground, ratio] of Object.entries(ratios)) {
-      expect(`${ground} ${ratio >= 3}`).toBe(`${ground} true`)
+  test("higher contrast keeps control edges visible at rest and on hover", () => {
+    const rule = css.match(/@media \(prefers-contrast: more\)\s*{([^}]+)/)?.[1] ?? ""
+    expect(rule).toContain(".bg-control")
+    expect(rule).toContain('[data-slot="switch"]')
+    for (const edge of ["border", "border-strong"]) {
+      const ink = rule.match(new RegExp(`--${edge}: var\\(--([a-z-]+)\\)`))?.[1]
+      expect(ink).toBeDefined()
+      for (const ground of ["background", "card", "popover", "control", "control-hover"]) {
+        expect(contrast(ink, ground)).toBeGreaterThanOrEqual(3)
+      }
     }
-    expect(contrast("border", "background")).toBeLessThan(3)
+  })
+
+  // Just Hub's Spoke surface ladder: each resting surface steps gently upward
+  // in lightness, controls stay dark at rest and on hover, and hover edges
+  // step up cleanly from the resting hairline without a solid grey outline.
+  test("surfaces and controls keep Just Hub's tight dark elevation ladder", () => {
+    expect(tokens["control-edge"]).toBeUndefined()
+    const L = (name) => oklab(`var(--${name})`)[0]
+    expect(L("ground")).toBeLessThan(L("background"))
+    expect(L("background")).toBeLessThan(L("card"))
+    expect(L("card")).toBeLessThan(L("popover"))
+    expect(L("popover")).toBeLessThan(L("control"))
+    expect(L("control")).toBeLessThan(L("control-hover"))
+    expect(L("control-active")).toBeLessThan(L("control"))
+    expect(L("control-hover") - L("control")).toBeLessThanOrEqual(0.03)
+    expect(L("border-strong")).toBeGreaterThan(L("border"))
+    expect(L("border")).toBeGreaterThan(L("line-subtle"))
+    expect(contrast("signal-foreground", "signal")).toBeGreaterThanOrEqual(7)
   })
 
   // The received half of every in/out pair: off the success hue, and a
