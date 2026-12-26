@@ -11,7 +11,7 @@ import { ProductLogo } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { EmptyNote, ErrorState } from "@/components/state"
 import { DatabaseQuickDeploy } from "@/components/deploy/quick-database"
 import { DATABASE_ENGINE_LABELS } from "@/components/deploy/vocabulary"
@@ -169,26 +169,14 @@ export function ProjectDatabase({
               aria-invalid={!valid}
               className="font-mono"
             />
-            <ToggleGroup
-              type="single"
-              size="sm"
-              spacing={1}
-              aria-label="Common keys"
-              value={VARIABLES.includes(variable) ? variable : ""}
-              onValueChange={(next) => next && setVariable(next)}
+            <Segments
+              presets
+              label="Common keys"
+              value={variable}
+              onChange={setVariable}
+              options={VARIABLES.map((name) => ({ value: name, label: name, mono: true }))}
               disabled={connecting !== undefined}
-              className="flex-wrap justify-start"
-            >
-              {VARIABLES.map((name) => (
-                <ToggleGroupItem
-                  key={name}
-                  value={name}
-                  className="h-6 px-2 font-mono text-hint text-muted-foreground max-sm:h-8"
-                >
-                  {name}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            />
           </Field>
 
           <ChoiceGrid columns={2} role="group" aria-label="Database source">

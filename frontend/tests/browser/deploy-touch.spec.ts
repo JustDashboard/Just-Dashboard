@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { json, mockNewProject, mockProject } from "./deploy-fixture"
 import { mockSections } from "./deploy-section-fixture"
-import { expectPressBox } from "./press-box"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 
 const PHONE = { width: 390, height: 844 }
 const SETTINGS_SIZES = [{ width: 360, height: 780 }, PHONE, { width: 844, height: 390 }]
@@ -113,6 +113,30 @@ test("a linked database's variable stays clear of Test connection after scrollin
   const box = (await variable.boundingBox())!
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 - 21)
   await expect(page).toHaveURL(/\/deploy\/7\/settings\/variables$/)
+})
+
+test("wrapped database key presets keep custom text and can be pressed independently", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto("/deploy/7/settings/databases")
+  await page.getByRole("button", { name: "Add database", exact: true }).tap()
+  const panel = page.getByRole("dialog")
+  const key = panel.getByRole("textbox", { name: "Environment variable" })
+  const presets = panel.getByRole("radiogroup", { name: "Common keys" })
+  await expect(presets.getByRole("radio")).toHaveCount(3)
+  await key.fill("ANALYTICS_URL")
+  await key.blur()
+  await expect(presets.getByRole("radio", { checked: true })).toHaveCount(0)
+  await presets.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+  await expectPressBoxes(presets.getByRole("radio"))
+  await expect(key).toHaveValue("ANALYTICS_URL")
+  const redis = presets.getByRole("radio", { name: "REDIS_URL" })
+  await redis.tap()
+  await redis.tap()
+  await expect(redis).toBeChecked()
+  await expect(key).toHaveValue("REDIS_URL")
 })
 
 test("database cards wrap full variable names in a single link", async ({ page }) => {

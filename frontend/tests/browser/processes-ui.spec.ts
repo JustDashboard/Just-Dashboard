@@ -2,7 +2,7 @@ import { choosePageView } from "./page-views"
 import { createHash } from "node:crypto"
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
 import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixture"
-import { expectPressBox } from "./press-box"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
@@ -2401,6 +2401,23 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
 
 test.describe("with no hover available", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("every schedule preset keeps its own target when the grid wraps", async ({ page }) => {
+    await mockHost(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/processes/scheduled")
+    await page.getByRole("button", { name: "Add job" }).tap()
+    const editor = page.getByRole("dialog", { name: "Add cron job" })
+    const presets = editor.getByRole("radiogroup", { name: "Runs" })
+    await expect(presets.getByRole("radio")).toHaveCount(9)
+    await presets.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBoxes(presets.getByRole("radio"))
+    const hourly = presets.getByRole("radio", { name: "Hourly" })
+    await hourly.tap()
+    await hourly.tap()
+    await expect(hourly).toBeChecked()
+    await expect(editor.getByText("0 * * * *", { exact: true })).toBeVisible()
+  })
 
   test("stacked owner and job filters leave room for a finger", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 })

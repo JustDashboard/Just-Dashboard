@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockFleet } from "./database-fleet-fixture"
+import { mockProject } from "./deploy-fixture"
 import { PG, mockLensLogs } from "./logs-lens-fixture"
 import { mockProxy } from "./proxy-fixtures"
 import { mockServerMap } from "./server-map-fixture"
@@ -91,6 +92,24 @@ test("under forced colours the chosen segment is the system's selection", async 
   await expect(face).toBeVisible({ timeout: 60_000 })
   await expectChosenMark(page, chosen, group.locator("[data-state=off]").first(), face)
   await expectRingSeen(page, chosen, face)
+})
+
+test("a wrapping preset keeps its selection and outside focus ring under forced colours", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7/settings/databases")
+  await page.getByRole("button", { name: "Add database", exact: true }).click()
+  const group = page.getByRole("radiogroup", { name: "Common keys" })
+  const first = group.getByRole("radio", { name: "DATABASE_URL" })
+  const next = group.getByRole("radio", { name: "REDIS_URL" })
+  await first.press("ArrowRight")
+  await expect(next).toBeFocused()
+  await page.keyboard.press("Space")
+  await expect(next).toBeChecked()
+  await expectChosenMark(page, next, first)
+  await expectRingSeen(page, next, "page")
 })
 
 test("under forced colours the chosen tab of the shared kit is the system's selection", async ({

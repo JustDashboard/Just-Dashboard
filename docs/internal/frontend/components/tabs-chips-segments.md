@@ -321,12 +321,13 @@ A closed choice of two to five short words as one segmented control, the only si
 | --- | --- |
 | `label` | The group's name. Inside a `Field` it may be left out: the field's visible label names the group (`aria-labelledby`), because a `<label for>` cannot name a group. One or the other is required. |
 | `value` | The choice; a value that is none of the options (a dragged chart span) shows none chosen. |
-| `options` | `{ value, label, ariaLabel?, icon?, mono?, disabled? }[]`. Use `ariaLabel` to spell out a short time range or name an icon. A disabled option stays visible. |
+| `options` | `{ value, label, ariaLabel?, title?, icon?, mono?, disabled? }[]`. Use `ariaLabel` to spell out a short time range or name an icon. Use `title` for a longer preset description on hover. A disabled option stays visible. |
 | `onChange` | Hears a new choice only. |
 | `onReselect` | Hears the chosen segment pressed again, for one that opens something (a typed range). |
 | `size` | `inline`, 24px (32 under a finger, pressing as 44), in a toolbar or a row; `sm`, 32/40, beside a section title or over a chart (the default); `field`, 36/44, on a form's line beside an input. |
 | `fill` | Shares the whole width equally. With `fill="auto"` on phones each label takes the space it needs first, then the choices share the remaining width. |
 | `scrollable` | Keeps the track on one line with edge fades and brings the active option back into view after rotation. |
+| `presets` | Draws separate buttons that can wrap. Use this for starting values the reader can also type, such as a schedule or a database variable name. |
 
 Inside a `Field` it is also described by the field's hint and error. Labels are `text-xs`; the
 segments not chosen step back to the muted ink, and the choice is the chosen fill that slides (*The
@@ -337,8 +338,10 @@ control keeps the height it had.
 On touch screens each choice reserves at least 44px of width. Certbot methods and the site's
 auth servers use `fill="auto"` to keep every choice visible in a narrow form. Larger text can
 move choices to a second row, with room for a full press on both rows. Use a scrollable track when
-one line of choices can be wider than its header. The scheduling and database variable
-presets wrap as separate buttons with spacing and keep their own `ToggleGroup`.
+one line of choices can be wider than its header. For presets, the group keeps the same
+keyboard navigation and selection behavior across rows. A custom value can leave all
+presets unselected. In forced colours a selected preset takes the system selection colours,
+with the focus ring outside its face. A joined segment keeps the ring inside.
 
 ```tsx
 <Field label="Python version" hint="The release the build image runs.">
@@ -346,10 +349,9 @@ presets wrap as separate buttons with spacing and keep their own `ToggleGroup`.
 </Field>
 ```
 
-**Not this.** A group that may be emptied on purpose is a raw `ToggleGroup` with a lint exemption.
-A multi-select is chips. More than five or long words is a `Select`. A grid of presets that wraps
-onto a second row on a phone (a scheduled job's "When it runs") is a `ToggleGroup` with `spacing`: a
-track cannot wrap.
+Use `FilterChip` for a filter that can be cleared by pressing it again. Use `Select` for a long
+list of answers. A group of independent, related toggles uses `ToggleGroup type="multiple"`.
+Only `Segments` owns a single-choice `ToggleGroup`.
 
 ## WindowPicker
 

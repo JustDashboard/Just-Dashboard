@@ -25,6 +25,28 @@ describe("under forced colours the chosen one is the system's selection", () => 
     expect(normalOutlines(html(true))).toEqual([])
   })
 
+  test("a preset can wrap and keeps its focus ring outside its selected face", () => {
+    const html = renderToStaticMarkup(
+      h(Segments, {
+        presets: true,
+        label: "Runs",
+        value: "hourly",
+        onChange: () => {},
+        options: [
+          { value: "hourly", label: "Hourly", title: "Every hour" },
+          { value: "boot", label: "At boot" },
+        ],
+      }),
+    )
+    expect(html).toContain('data-spacing="1"')
+    expect(html).toContain('title="Every hour"')
+    expect(html).toContain("flex-wrap")
+    expect(html).toContain('data-state="on"')
+    for (const one of [...KEPT, "forced-colors:bg-[Highlight]", "forced-colors:[--ring:Highlight]"])
+      expect(html).toContain(`data-[state=on]:${one}`)
+    expect(html).not.toContain("forced-colors:[--ring:HighlightText]")
+  })
+
   test("a segment, its ring inside its face", () => {
     const html = renderToStaticMarkup(
       h(Segments, {

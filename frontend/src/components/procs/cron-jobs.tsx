@@ -29,7 +29,7 @@ import { ProductLogo, programProduct } from "@/components/product-logo"
 import { SidePanel, SidePanelFooter } from "@/components/side-panel"
 import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { Status } from "@/components/status-dot"
+import { Status, StatusDot } from "@/components/status-dot"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
@@ -47,7 +47,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { Countdown } from "@/components/procs/schedule-band"
 import { WeekStrip } from "@/components/procs/schedule-sheet"
 import { RunAt } from "@/components/procs/timers"
@@ -186,14 +186,14 @@ export function CronJobsPanel({
                     selected={shown === "enabled"}
                     onClick={() => setShown(shown === "enabled" ? "" : "enabled")}
                   >
-                    <span aria-hidden className="size-1.5 rounded-full bg-success" />
+                    <StatusDot tone="running" />
                     Enabled <ChipCount>{jobs.length - disabled}</ChipCount>
                   </FilterChip>
                   <FilterChip
                     selected={shown === "disabled"}
                     onClick={() => setShown(shown === "disabled" ? "" : "disabled")}
                   >
-                    <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground/50" />
+                    <StatusDot tone="stopped" className="opacity-50" />
                     Disabled <ChipCount>{disabled}</ChipCount>
                   </FilterChip>
                 </>
@@ -810,29 +810,18 @@ function CronJobForm({
       </FormSection>
 
       <FormSection title="When it runs">
-        {/* Five presets in a grid of their own buttons, not a segmented track:
-            on a phone they take two rows, which a track cannot. */}
-        <ToggleGroup
-          type="single"
+        <Segments
+          presets
+          label="Runs"
           value={preset}
-          onValueChange={(next) => next && setPreset(next as CronPreset)}
-          variant="outline"
-          size="sm"
-          spacing={1}
-          aria-label="Runs"
-          className="grid w-full grid-cols-3 gap-1.5 *:w-full sm:grid-cols-5"
-        >
-          {CRON_PRESETS.map((p) => (
-            <ToggleGroupItem
-              key={p.key}
-              value={p.key}
-              title={p.label}
-              className="h-8 px-2 text-xs text-muted-foreground data-[state=on]:border-brand data-[state=on]:bg-row-hover data-[state=on]:text-foreground"
-            >
-              {PRESET_WORDS[p.key]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          onChange={setPreset}
+          options={CRON_PRESETS.map(({ key, label }) => ({
+            value: key,
+            title: label,
+            label: PRESET_WORDS[key],
+          }))}
+          className="grid w-full grid-cols-3 *:w-full sm:grid-cols-5"
+        />
         {(preset === "daily" || preset === "weekly" || preset === "monthly") && (
           <FieldRow>
             <Field

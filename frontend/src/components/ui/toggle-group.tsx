@@ -201,11 +201,11 @@ function ToggleGroup({
 // takes the system's own selection, Highlight under HighlightText, kept from
 // that repaint, as the chosen tab does (`components/tabs.tsx`): its own face
 // until the sliding one is measured, then the face's, which is Highlight too.
-// Its ring is inset, inside that face, so there it is HighlightText: a
-// Highlight ring on a Highlight face would not be seen. Whole class names,
-// for Tailwind.
-const SEGMENT_FORCED =
-  "data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:forced-colors:forced-color-adjust-none data-[state=on]:forced-colors:[--ring:HighlightText]"
+// A preset's ring sits outside the face. A segment's is inset, where a
+// Highlight ring would disappear against the selection.
+const CHOSEN_FORCED =
+  "data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:forced-colors:forced-color-adjust-none"
+const SEGMENT_FORCED = `${CHOSEN_FORCED} data-[state=on]:forced-colors:[--ring:HighlightText]`
 
 function ToggleGroupItem({
   className,
@@ -256,6 +256,8 @@ function ToggleGroupItem({
         }),
         "w-auto min-w-0 shrink-0 px-3 focus:z-raised focus-visible:z-raised",
         "data-[spacing=0]:rounded-none data-[spacing=0]:first:rounded-l-md data-[spacing=0]:last:rounded-r-md",
+        CHOSEN_FORCED,
+        "data-[state=on]:forced-colors:[--ring:Highlight]",
         className,
       )}
       {...props}
