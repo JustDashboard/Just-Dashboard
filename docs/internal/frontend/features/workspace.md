@@ -631,7 +631,8 @@ unit-tested); checked by `tests/browser/audit-ui.spec.ts` (fixture in `audit-fix
 A chat about the whole server beside every chat the person has had, grouped by what each is about
 (the server, each deployment, each connection). Chat and Settings use the shared view list or
 picker with native links. During a phone chat the pane bar includes Settings. Until a provider
-is configured, or without permission to chat, Settings opens directly. Its centred column
+is configured, or without permission to chat, Settings opens directly. Only the chat takes
+the viewport. Settings scrolls with the page down to the last link. Its centred column
 controls who the assistant asks for every page (`SettingSection`s on hairlines): Model (the provider, the model
 and who set it up as a line of facts, the picker at its end), Providers (a `ChoiceGrid` of cards
 with their real logos, the one in use lit), Default mode (three cards; written the moment one is

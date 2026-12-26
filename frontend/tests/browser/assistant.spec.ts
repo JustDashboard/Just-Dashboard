@@ -893,6 +893,20 @@ test("on a phone the conversation, the chats and what it read are one pane at a 
   await expect(box).toBeInViewport()
 })
 
+test("when chat is off the last setup link scrolls into reach in landscape", async ({ page }) => {
+  await mockAssistant(page, [], { settings: off })
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.goto("/assistant")
+  const places = page.getByRole("list", { name: "Where it works" })
+  await expect(places).toBeVisible()
+  const last = places.getByRole("link").last()
+  await expect(last).not.toBeInViewport()
+  await page
+    .locator("[data-workspace-shell-scroll]")
+    .evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await expect(last).toBeInViewport({ ratio: 1 })
+})
+
 test("on a phone the assistant's page has one strip: its bar, edge to edge, ending in Settings", async ({
   page,
 }) => {

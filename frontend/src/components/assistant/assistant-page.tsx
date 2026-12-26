@@ -211,11 +211,6 @@ export function AssistantPage() {
   const settings = useAssistantSettings(true)
   const searchParams = useSearchParams()
   const view = settings.data
-  // The chat needs a provider and the role that acts; until then the settings are
-  // the page.
-  const chatting =
-    searchParams.get("view") !== "settings" && can("service.control") && view?.configured !== false
-
   if (!view) {
     return (
       <Page>
@@ -228,10 +223,13 @@ export function AssistantPage() {
       </Page>
     )
   }
+  // Only the mounted chat owns the viewport. Setup and settings scroll with the page.
+  const canChat = can("service.control") && view.configured
+  const chatting = canChat && searchParams.get("view") !== "settings"
   return (
     <Page fill={chatting} className={chatting ? "pb-0 max-lg:pt-0 md:pb-0" : undefined}>
       <PageContext title="Assistant" />
-      {can("service.control") && view.configured ? (
+      {canChat ? (
         <PageViewLinks
           label="The assistant's views"
           links={[

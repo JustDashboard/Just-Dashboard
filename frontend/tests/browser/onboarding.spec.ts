@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { mockOnboarding } from "./onboarding-fixture"
+import { expectPressBox } from "./press-box"
 
 /**
  * The first-run question and what its answer does.
@@ -268,6 +269,32 @@ test("Full and Select all expose all permitted sections", async ({ page }) => {
   for (const name of ["Network", "Proxy & TLS", "Server map", "Assistant", "Terminal"]) {
     await expect(rail(page).getByRole("link", { name, exact: true })).toBeVisible()
   }
+})
+
+test.describe("First launch from a home screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("Welcome clears the top cutout and home indicator", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "the insets use Chromium's emulation protocol")
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34 } })
+    await mockOnboarding(page)
+    await page.goto("/welcome")
+    const leave = page.getByRole("button", { name: "Sign out" })
+    const proceed = page.getByRole("button", { name: "Continue" })
+    await expectPressBox(leave)
+    await expect.poll(async () => (await leave.boundingBox())!.y).toBeGreaterThanOrEqual(59)
+    await expect(proceed).toBeVisible()
+    await page.getByRole("main").evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expectPressBox(proceed)
+    await expect
+      .poll(() =>
+        page
+          .getByText(/Only your workspace changes/)
+          .evaluate((el) => innerHeight - el.getBoundingClientRect().bottom),
+      )
+      .toBeGreaterThanOrEqual(34)
+  })
 })
 
 test("Custom on a phone keeps each feature independent", async ({ page }) => {

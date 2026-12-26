@@ -262,7 +262,9 @@ are on purpose — wrapping them in "can I go here?" checks would make every mis
 ### The first-run question
 
 After password and second-factor requirements the shell sends a new account to `/welcome`.
-The question is a single flow page outside the shell. `WelcomeFlow` reads the server defaults
+The question is a single flow page outside the shell. Its own scroll container clears the
+top cutout and home indicator so Sign out and Continue stay reachable on a phone.
+`WelcomeFlow` reads the server defaults
 from `GET /dashboard/features` before showing the choices. A failed read can be retried. An
 account reopening the page starts with its saved choices. A new account starts with the
 installation profile or a local administrator's override. `lib/features.ts` maps the choice to
