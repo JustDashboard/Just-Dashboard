@@ -581,6 +581,35 @@ async function pasteScreenshot(page: Page, width = 2400, height = 1200) {
     )
 }
 
+test.describe("the phone's image attachments", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("opening and removing a picture have separate targets and keep the draft", async ({
+    page,
+  }) => {
+    await mockAssistant(page, [])
+    await page.goto("/deploy/7/assistant")
+    const frame = chat(page).locator("[data-slot=prompt-frame]")
+    const draft = frame.locator("textarea")
+    await draft.fill("Compare these")
+    for (let i = 0; i < 4; i++) await pasteScreenshot(page, 120, 80)
+    const buttons = frame.locator("[data-slot=prompt-images] button")
+    await expect(buttons).toHaveCount(8)
+    await expectPressBoxes(buttons)
+    expect(await frame.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await frame.getByRole("button", { name: "Open image 1" }).tap()
+    const lightbox = page.locator("[data-slot=lightbox]")
+    await expect(lightbox).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(lightbox).toHaveCount(0)
+    await expect(buttons).toHaveCount(8)
+    await frame.getByRole("button", { name: "Remove image 1" }).press("Enter")
+    await expect(buttons).toHaveCount(6)
+    await expect(draft).toBeFocused()
+    await expect(draft).toHaveValue("Compare these")
+  })
+})
+
 test("a screenshot pasted into the box goes with the question, and alone is one", async ({
   page,
 }) => {

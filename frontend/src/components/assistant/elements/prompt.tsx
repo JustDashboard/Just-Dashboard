@@ -202,7 +202,7 @@ export function PromptInput({
                   key={image.id}
                   layout
                   data-slot="prompt-image"
-                  className="relative"
+                  className="flex items-center gap-1"
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
@@ -223,14 +223,20 @@ export function PromptInput({
                       className="block size-14 object-cover transition-[filter] duration-150 hover:brightness-90"
                     />
                   </button>
-                  <button
+                  <IconAction
                     type="button"
-                    aria-label={`Remove image ${at + 1}`}
-                    className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm focus-ring transition-colors hover:text-foreground"
-                    onClick={() => setImages((held) => held.filter((one) => one.id !== image.id))}
+                    size="icon-xs"
+                    label={`Remove image ${at + 1}`}
+                    className="text-muted-foreground pointer-coarse:size-11"
+                    onClick={(event) => {
+                      setImages((held) => held.filter((one) => one.id !== image.id))
+                      // The focused control is leaving. Return keyboard users to the
+                      // draft without summoning a phone keyboard on a tap.
+                      if (event.detail === 0) box.current?.focus({ preventScroll: true })
+                    }}
                   >
-                    <Cross aria-hidden className="size-3" />
-                  </button>
+                    <Cross />
+                  </IconAction>
                 </motion.li>
               ))}
               {Array.from({ length: reading }, (_, at) => (

@@ -840,6 +840,26 @@ test("a paired Mac's card menu opens it in Control by name", async ({ page }) =>
   await expect(page).toHaveURL(new RegExp(`/remote-desktop/${MAC}\\?mode=control$`))
 })
 
+test.describe("saved passwords on a narrow touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  test("Forget and Keep are reachable without changing the password field", async ({ page }) => {
+    const { calls } = await mockRemoteDesktop(page)
+    await page.goto("/remote-desktop")
+    await page.getByRole("button", { name: "Actions for gaming-pc" }).tap()
+    await page.getByRole("menuitem", { name: "Edit" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Edit gaming-pc" })
+    for (const name of ["Forget it", "Keep it"]) {
+      const toggle = dialog.getByRole("button", { name })
+      await toggle.scrollIntoViewIfNeeded()
+      await expectPressBox(toggle)
+      await toggle.tap()
+    }
+    await expect(dialog.getByRole("button", { name: "Forget it" })).toBeVisible()
+    expect(calls.updated).toHaveLength(0)
+  })
+})
+
 test("a saved password can be forgotten from Edit, and is kept unless asked", async ({ page }) => {
   const { calls } = await mockRemoteDesktop(page)
   await page.goto("/remote-desktop")

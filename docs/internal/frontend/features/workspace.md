@@ -116,8 +116,9 @@ yet as rows with Add, or, on a server off the tailnet or without Tailscale, that
 missing-thing screen with its step; with neither, the computers take the width. An account that is
 not an administrator is told so and asks nothing, here and at a session's or the add flow's address
 (`remote-desktop/needs-admin.tsx`): the session's socket takes only `terminal`, but every read a
-session makes is the administrator's. Edit can forget the saved password (sessions then
-ask for it), and refuses an empty name or address. A server without the engine opens on its install,
+session makes is the administrator's. In Edit, **Forget it** clears the saved password on save
+(sessions then ask for it). **Keep it** cancels that choice before saving. Each has its own
+44px touch target. Edit refuses an empty name or address. A server without the engine opens on its install,
 run as a job.
 An engine that is stopped, removed, shadowed by another container or unread is the missing-thing
 screen as a block with its step (Start, Install, Open Containers, Check again), and Docker not
@@ -1187,6 +1188,10 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   and editor, because a read-only list is opened once and a hidden settings page never. Split creation
   defaults to Ctrl+Alt+Shift plus a direction arrow; pane focus defaults to Ctrl+Alt+H/L/I/K
   (left/right/up/down), and Ctrl+Alt+P cycles visible panes. These appear in that same editable dialog.
+  Each action names its shortcut, **Unbind** and, for a custom binding, **Reset**. The controls wrap
+  together when the row runs out of room. Keyboard focus returns to the shortcut when the
+  action disappears. Closing the dialog with **Done** also stops recording so the next keystroke
+  reaches the terminal. `terminal-ui.spec.ts` checks both paths and restores a default at 320px.
   Ctrl/Cmd+K remains the shell's global command search: the window capture listener opens it before
   xterm receives the keystroke, so opening search does not also alter the shell's current line.
 

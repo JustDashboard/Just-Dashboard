@@ -512,7 +512,10 @@ that route returning (see the decisions page).
   rule as a sentence, each value and what a restart would load, the allowlist) beside it when the panel has
   at least 72rem after navigation, the two headings aligned. Below that width the two stand one above the other and the
   table keeps the column's width, so Since, times banned and the "your address" mark beside the
-  address stay at a laptop's width. Until fail2ban's status, the jail's policy and the reader's own
+  address stay at a laptop's width. In **Tune**, a long IPv6 range wraps inside its tag, leaving
+  44px for its own remove button on touch screens. Removing a range from the keyboard returns
+  focus to the address field unless the reader moved on while waiting. `security-ui.spec.ts`
+  checks focus and the address sent. Until fail2ban's status, the jail's policy and the reader's own
   address have answered the Overview is one waiting block ("Reading <jail>"): they decide the
   findings, which stand over every section, and drawn before them the findings landing moved the
   page down. As any hold does, the block lets go four seconds after the jail arrives in the status

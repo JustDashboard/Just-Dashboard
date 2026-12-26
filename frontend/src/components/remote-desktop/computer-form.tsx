@@ -1,9 +1,12 @@
 "use client"
 
 import { Disclosure, Field, FieldRow } from "@/components/form"
+import { INLINE_LINK } from "@/components/inline-link"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
+import { cn } from "@/lib/utils"
 import {
   defaultPort,
   type RdComputer,
@@ -285,12 +288,16 @@ export function ComputerFields({
 /** The link-faced press in the password's hint that forgets or keeps the saved one. */
 function ForgetToggle({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="link"
       onClick={onClick}
-      className="rounded-sm font-medium text-foreground underline-offset-2 focus-ring hover:underline"
+      className={cn(
+        INLINE_LINK,
+        "h-6 px-0 py-0 text-hint text-foreground pointer-coarse:h-12 pointer-coarse:min-w-12",
+      )}
     >
       {children}
-    </button>
+    </Button>
   )
 }

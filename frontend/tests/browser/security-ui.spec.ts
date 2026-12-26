@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { HOST_LOG_SOURCES, mockHostLogs } from "./host-logs-fixture"
 import { loaded } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { risen, stillFrame } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -1808,4 +1809,50 @@ test("empty merged blocks describe only listed evidence when an engine is unread
   ).toBeVisible()
   await expect(page.getByText(/4 community decisions/)).toBeVisible()
   await expect(page.getByText("No engine is refusing an address right now.")).toHaveCount(0)
+})
+
+test.describe("jail tuning on a narrow phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("each allowlisted address keeps its own remove target", async ({ page }) => {
+    const mutations: Mutation[] = []
+    const address = "2001:0db8:0011:2233:4455:6677:8899:aabb/128"
+    const ignore = "/fail2ban/sshd/ignore"
+    await mockSecurity(page, mutations, {
+      overrides: {
+        "/fail2ban/sshd/config": {
+          name: "sshd",
+          banTime: 600,
+          findTime: 600,
+          maxRetry: 5,
+          get ignoreIp() {
+            return ["127.0.0.0/8", address].filter(
+              (ip) =>
+                !mutations.some((m) => m.path === ignore && (m.body as { ip: string }).ip === ip),
+            )
+          },
+          actions: ["iptables-multiport"],
+        },
+      },
+    })
+    await page.goto("/security/intrusion/jails/sshd")
+    await loaded(page)
+    await page.getByRole("button", { name: "More actions for sshd" }).tap()
+    await page.getByRole("menuitem", { name: "Tune" }).tap()
+    const dialog = page.getByRole("dialog", { name: "Tune sshd" })
+    const remove = dialog.getByRole("button", { name: `Stop allowlisting ${address}` })
+    await remove.scrollIntoViewIfNeeded()
+    await expectPressBox(remove)
+    const body = dialog.locator(".overflow-y-auto").first()
+    expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await remove.tap()
+    await expect
+      .poll(() => mutations.filter((m) => m.path === ignore).map((m) => m.body))
+      .toEqual([{ ip: address, add: false }])
+    await expect(remove).toHaveCount(0)
+    const loopback = dialog.getByRole("button", { name: "Stop allowlisting 127.0.0.0/8" })
+    await loopback.press("Enter")
+    await expect(loopback).toHaveCount(0)
+    await expect(dialog.getByLabel("Address or range to never ban")).toBeFocused()
+  })
 })

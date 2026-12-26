@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import {
   Cross,
@@ -38,6 +38,7 @@ import { ProductLogo } from "@/components/product-logo"
 import { jailProduct } from "@/components/security/marks"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { IconAction } from "@/components/icon-action"
 import { Modal } from "@/components/modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -419,6 +420,7 @@ export function JailTuning({
   )
   const [pending, setPending] = useState<Record<string, string>>({})
   const [ignore, setIgnore] = useState("")
+  const addressInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
 
   const value = (key: keyof JailConfig, fallback: number) =>
@@ -541,27 +543,38 @@ export function JailTuning({
           </div>
           <div className="flex flex-wrap gap-1.5">
             {data?.ignoreIp.map((ip) => (
-              <Tag key={ip} mono>
-                {ip}
-                {ip === clientIp && <span className="text-faint">(you)</span>}
-                <button
+              <Tag key={ip} mono className="max-w-full whitespace-normal">
+                <span className="min-w-0 wrap-anywhere">
+                  {ip}
+                  {ip === clientIp && <span className="text-faint"> (you)</span>}
+                </span>
+                <IconAction
                   type="button"
-                  aria-label={`Stop allowlisting ${ip}`}
-                  className="text-muted-foreground hover:text-destructive"
-                  onClick={async () => {
+                  size="icon-xs"
+                  label={`Stop allowlisting ${ip}`}
+                  tooltip="Stop allowlisting"
+                  className="text-muted-foreground hover:text-destructive pointer-coarse:size-11"
+                  onClick={async (event) => {
+                    const trigger = event.currentTarget
+                    const byKeyboard = event.detail === 0
                     try {
                       await post(`/fail2ban/${encodeURIComponent(jail)}/ignore`, {
                         ip,
                         add: false,
                       })
+                      // The refresh removes this button. Keep keyboard focus here
+                      // unless the user moved on while the request was in flight.
+                      if (byKeyboard && document.activeElement === trigger) {
+                        addressInput.current?.focus()
+                      }
                       refresh()
                     } catch (err) {
                       notify.error("Could not remove", err)
                     }
                   }}
                 >
-                  <Cross className="size-3" />
-                </button>
+                  <Cross />
+                </IconAction>
               </Tag>
             ))}
             {data?.ignoreIp.length === 0 && (
@@ -570,6 +583,7 @@ export function JailTuning({
           </div>
           <div className="flex items-center gap-2">
             <Input
+              ref={addressInput}
               value={ignore}
               onChange={(e) => setIgnore(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && ignore && allowlist(ignore)}

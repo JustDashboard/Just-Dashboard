@@ -231,6 +231,9 @@ question, is a thumbnail that opens large on a press (`ImageLightbox`, `componen
 and pull request pictures open in too): the picture as large as the window allows over a dark ground, room made for it
 from its size with the thumbnail drawn there until it lands, so nothing jumps; arrows, keys or a swipe for the rest, a
 click for pixel for pixel, Escape back to the thumbnail. A tile pops in when an image is pasted and out when removed.
+In the draft, **Remove image** is a separate `IconAction` beside the thumbnail. Neither press area covers
+the other. Removing an image with the keyboard returns focus to the draft. A tap leaves the phone keyboard
+as it was. `assistant.spec.ts` checks all four attachments together at 320px.
 
 The rail holds the chats and what the open one has done. **Chats** are the person's saved chats (`agent/chats.ts`,
 `agent/chat-list.tsx`), newest first, each a row of one height in every state: its title, how long ago it moved, a
