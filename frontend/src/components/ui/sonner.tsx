@@ -11,7 +11,7 @@ import {
   Warning,
 } from "@/components/icons"
 import { buttonVariants } from "@/components/ui/button"
-import { OVERLAY_CLOSE } from "@/components/ui/dialog"
+import { OVERLAY_CLOSE } from "@/components/ui/overlay-styles"
 import { usePortalContainer } from "@/lib/portal-container"
 import { cn } from "@/lib/utils"
 

@@ -34,7 +34,8 @@ a small add or edit form, a question, a name, a picture.
 
 Pages use `Modal`, `PaletteModal`, `StageModal` and `SidePanel`. `eslint.config.mjs` keeps raw
 `Dialog` and `Sheet` imports out of features. The dialog and sheet share `OVERLAY_GROUND` for
-the dim ground and `OVERLAY_CLOSE` for the cross. The toaster uses the same close button.
+the dim ground and `OVERLAY_CLOSE` for the cross. Both live in `ui/overlay-styles.ts` so the
+toaster can use the same close button without loading the dialog implementation.
 
 ## Size: one vocabulary
 
