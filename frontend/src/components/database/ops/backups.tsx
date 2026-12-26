@@ -73,6 +73,11 @@ import { Detail, DetailList } from "@/components/detail-list"
 /** Allow for the filename's suffix beside a safety tag and two touch controls. */
 const TABLE_FROM = 700
 
+// Each missing line of height is repeated four times above recovery. Keep
+// the loading cards on the same two rows as a dump with actions and a tag.
+const DUMP_NAME_ROW = "flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-11"
+const DUMP_DETAILS_ROW = "flex min-h-5 min-w-0 items-center gap-2 text-hint text-muted-foreground"
+
 /** The key of the address that names the transfer on screen. */
 const JOB_KEY = ["job"] as const
 
@@ -515,7 +520,7 @@ export function Backups() {
                     data-slot="dump-card"
                     className="group min-w-0 rounded-xl border bg-choice-surface px-3 py-2 text-xs"
                   >
-                    <div className="flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-11">
+                    <div className={DUMP_NAME_ROW}>
                       <div className="min-w-0 flex-1">
                         <DumpName file={file} bare />
                       </div>
@@ -525,7 +530,7 @@ export function Backups() {
                         menuLabel={`Actions for ${file.file}`}
                       />
                     </div>
-                    <p className="flex min-h-5 min-w-0 items-center gap-2 text-hint text-muted-foreground">
+                    <p className={DUMP_DETAILS_ROW}>
                       <span className="numeric shrink-0" title={timestamp(file.takenAt)}>
                         {relativeTime(file.takenAt)} · {bytes(file.size)}
                       </span>
@@ -617,10 +622,10 @@ function DumpsSilhouette({ table }: { table: boolean }) {
         <ul aria-hidden className="space-y-2">
           {rows.map((row) => (
             <li key={row} className="rounded-xl border bg-choice-surface px-3 py-2 text-xs">
-              <div className="flex h-8 items-center pointer-coarse:h-10">
+              <div className={DUMP_NAME_ROW}>
                 <Skeleton className={row % 2 ? "h-3 w-40" : "h-3 w-52"} />
               </div>
-              <p className="text-hint">&nbsp;</p>
+              <p className={DUMP_DETAILS_ROW}>&nbsp;</p>
             </li>
           ))}
         </ul>

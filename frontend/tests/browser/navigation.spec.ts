@@ -665,6 +665,37 @@ test("folds survive reload and yield to a deep link without losing the preferenc
   await expect(group).toHaveAttribute("aria-expanded", "false")
 })
 
+test.describe("an icon action on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } })
+
+  test("tapping Pin leaves its tip closed and tabbing back describes the button", async ({
+    page,
+  }) => {
+    await mockShell(page)
+    await page.goto("/docker/containers")
+    const pin = page.getByRole("button", { name: "Pin current page", exact: true })
+    // A click closes the tip. Inspect it before that handler runs so a flash
+    // between pointerup and click cannot go unnoticed.
+    await pin.evaluate((button) => {
+      button.addEventListener(
+        "click",
+        () =>
+          button.setAttribute("data-tip-on-click", String(button.hasAttribute("aria-describedby"))),
+        { once: true },
+      )
+    })
+    await pin.tap()
+    const unpin = page.getByRole("button", { name: "Unpin current page", exact: true })
+    await expect(unpin).toHaveAttribute("data-tip-on-click", "false")
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+
+    await unpin.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(unpin).toBeFocused()
+    await expect(page.getByRole("tooltip", { name: "Unpin current page" })).toBeVisible()
+  })
+})
+
 test("pin a nested page, follow its shortcut and unpin it from the root", async ({ page }) => {
   await mockShell(page)
   await page.goto("/docker/containers?filter=test")

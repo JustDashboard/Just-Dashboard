@@ -273,6 +273,7 @@ type MenuEntries = { verbs: (MenuVerb | VerbSpec)[] } | { groups: MenuVerb[][] }
 /** The overflow menu, where a verb is a word rather than a glyph. */
 export function VerbMenu({
   align,
+  side,
   label = "More actions",
   modal,
   trigger,
@@ -281,6 +282,8 @@ export function VerbMenu({
   ...entries
 }: MenuEntries & {
   align?: "start" | "end"
+  /** A short toolbar can leave more room beside its trigger than above or below it. */
+  side?: "top" | "right" | "bottom" | "left"
   label?: string
   /** Set false when a verb opens an inline field that takes focus during the press. */
   modal?: boolean
@@ -305,7 +308,11 @@ export function VerbMenu({
           </Button>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align ?? "end"} className={cn("min-w-44", contentClassName)}>
+      <DropdownMenuContent
+        align={align ?? "end"}
+        side={side}
+        className={cn("min-w-44", contentClassName)}
+      >
         <VerbItems {...entries} kind="dropdown" />
         {note && (
           <DropdownMenuLabel className="max-w-64 text-hint leading-snug font-normal whitespace-normal text-muted-foreground">

@@ -200,8 +200,11 @@ handles the handoff.
 
 ## Tooltips, hover cards and explanations
 
-A `Tooltip` is the name of an icon control, and it is hoverable (WCAG 1.4.13): the pointer can move
-onto the bubble. A strip the pointer scrubs, such as the deploy insights day strip, passes
+A `Tooltip` gives an icon control its name. A pointer can move onto the bubble (WCAG 1.4.13).
+Keyboard focus opens the tip via `:focus-visible`. A tap can focus the control after the finger
+lifts in WebKit. Opening the tip then can intercept the click, especially above a short keyboard.
+`navigation.spec.ts` checks Pin at the moment the tap becomes a click, then tabs back to read its tip.
+A strip the pointer scrubs, such as the deploy insights day strip, passes
 `disableHoverableContent`, or the last bar's bubble holds while the pointer crosses to the next. A
 `HoverCard` is a decorative preview only. Neither opens for a finger, so anything a reader needs
 explained is an `Explain` ([`forms.md`](forms.md)): opened by hover or focus it is a `tooltip`

@@ -368,6 +368,9 @@ editor without staging a change.
 
 Backups lists dumps in a table, switching to two-line cards below 700px of available width.
 Each shows the filename, age, size and contents. A card puts the origin on the second line.
+The four loading cards and the loaded dumps share the same row heights. The filename and
+actions take at least 32px with a mouse and 44px on touch. The details take at least 20px
+even without an origin tag. `database-operate.spec.ts` checks that recovery stays in place.
 Long names keep their suffix. The name opens the full filename and note, who took the dump,
 the tool and duration. *Download* stays on the row for roles with `service.control`. The `⋯`
 menu offers *Restore* and *Delete* when permitted. Protected connections

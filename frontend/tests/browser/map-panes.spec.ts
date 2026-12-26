@@ -7,22 +7,28 @@ import { busyMap, mockServerMap } from "./server-map-fixture"
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
 /** Zoom about the database itself so it stays under the fingers on both maps. */
-async function pinch(page: Page, node: Locator) {
+async function pinch(page: Page, node: Locator, browserName: string) {
   const box = (await node.boundingBox())!
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
-  const cdp = await page.context().newCDPSession(page)
-  for (const distance of [18, 22, 26, 30, 34, 38, 42]) {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: distance === 18 ? "touchStart" : "touchMove",
-      touchPoints: [
-        { x: x - distance, y, id: 1 },
-        { x: x + distance, y, id: 2 },
-      ],
-    })
+  if (browserName === "chromium") {
+    const cdp = await page.context().newCDPSession(page)
+    for (const distance of [18, 22, 26, 30, 34, 38, 42]) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: distance === 18 ? "touchStart" : "touchMove",
+        touchPoints: [
+          { x: x - distance, y, id: 1 },
+          { x: x + distance, y, id: 2 },
+        ],
+      })
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await cdp.detach()
+  } else {
+    // Only Chromium exposes two-finger input. Exercise the map's trackpad
+    // pinch at the same point before testing the same touch navigation.
+    await node.dispatchEvent("wheel", { clientX: x, clientY: y, ctrlKey: true, deltaY: -65 })
   }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-  await cdp.detach()
   await expect
     .poll(async () => (await node.boundingBox())?.width ?? 0)
     .toBeGreaterThan(box.width * 1.5)
@@ -92,7 +98,10 @@ for (const [path, query, id, name, mock] of [
     await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
   })
 
-  test(`Map and Back leave Inspector at the same box and zoom on ${path}`, async ({ page }) => {
+  test(`Map and Back leave Inspector at the same box and zoom on ${path}`, async ({
+    page,
+    browserName,
+  }) => {
     await mock(page)
     // A real entry before the addressed map, to catch a second, stale pane step.
     await page.goto(path)
@@ -100,7 +109,7 @@ for (const [path, query, id, name, mock] of [
     const address = page.url()
     const box = page.locator(`.react-flow__node[data-id="${id}"]`)
     await expect(box).toBeInViewport({ ratio: 1 })
-    await pinch(page, box)
+    await pinch(page, box, browserName)
     await box.tap()
     const open = page.getByRole("link", { name: `Open ${name}`, exact: true })
     await expect(open).toHaveAttribute("href", "/databases/1")

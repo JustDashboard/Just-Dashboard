@@ -760,36 +760,40 @@ for (const width of [1280, 390]) {
   })
 }
 
+async function expectDumpsToHoldTheirPlace(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await mockOperate(page, {
+    answers: {
+      "GET 1/backups": async () => {
+        await held
+        return BACKUPS
+      },
+    },
+  })
+  await visit(page, "/databases/1/backups")
+  const head = dumps(page).locator("[data-slot=panel-header]").first()
+  // The section under the dumps: it is what moved when the list landed at another height.
+  const under = page.getByRole("region", { name: "Point-in-time recovery", exact: true })
+  await expect(dumps(page).getByRole("status", { name: "Reading the dumps" })).toBeVisible()
+  await expect(under).toBeVisible()
+  await risen(page)
+  const before = [await head.boundingBox(), await under.boundingBox()]
+  release()
+  await expect(dumpEntry(page, "shop_main-new.dump")).toBeVisible()
+  await risen(page)
+  const after = [await head.boundingBox(), await under.boundingBox()]
+  expect(Math.round(after[0]!.y)).toBe(Math.round(before[0]!.y))
+  // Four dumps are kept, which is what the silhouette draws.
+  expect(Math.abs(after[1]!.y - before[1]!.y)).toBeLessThanOrEqual(1)
+}
+
 for (const width of [1280, 390]) {
   test(`at ${width} px the dumps and what is under them hold their place from loading to loaded`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await mockOperate(page, {
-      answers: {
-        "GET 1/backups": async () => {
-          await held
-          return BACKUPS
-        },
-      },
-    })
-    await visit(page, "/databases/1/backups")
-    const head = dumps(page).locator("[data-slot=panel-header]").first()
-    // The section under the dumps: it is what moved when the list landed at another height.
-    const under = page.getByRole("region", { name: "Point-in-time recovery", exact: true })
-    await expect(dumps(page).getByRole("status", { name: "Reading the dumps" })).toBeVisible()
-    await expect(under).toBeVisible()
-    await risen(page)
-    const before = [await head.boundingBox(), await under.boundingBox()]
-    release()
-    await expect(dumpEntry(page, "shop_main-new.dump")).toBeVisible()
-    await risen(page)
-    const after = [await head.boundingBox(), await under.boundingBox()]
-    expect(Math.round(after[0]!.y)).toBe(Math.round(before[0]!.y))
-    // Four dumps are kept, which is what the silhouette draws.
-    expect(Math.abs(after[1]!.y - before[1]!.y)).toBeLessThanOrEqual(1)
+    await expectDumpsToHoldTheirPlace(page)
   })
 }
 
@@ -2815,6 +2819,13 @@ test("grants are pressed on a matrix, read as the server's statements, and only 
 
 test.describe("touch database controls", () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  for (const width of [1024, 390]) {
+    test(`at ${width} px touch controls keep the dumps and recovery in place`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await expectDumpsToHoldTheirPlace(page)
+    })
+  }
 
   test("a privilege press stays on its database at the bottom edge", async ({ page }) => {
     const server = await mockOperate(page)

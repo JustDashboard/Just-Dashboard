@@ -1132,7 +1132,8 @@ split matters — the pane is reused by the compose runner and knows nothing abo
   Search, snippets and terminal behaviour buttons are absent from the terminal page; search remains
   available through its shortcut. The workspace and standalone panes use one `TerminalActionsMenu`
   (`terminal/actions-menu.tsx`, a `VerbMenu`). Copy selection, Save scrollback, Keyboard shortcuts and
-  Clear screen act on the focused pane in the workspace or the console's own pane. Clear returns
+  Clear screen act on the focused pane in the workspace or the console's own pane. On a short
+  touch screen the menu opens beside its button to leave room for every command. Clear returns
   keyboard focus to the terminal. Escape returns focus to the menu button. **Open working
   folder** links to the focused directory in Files when known. A standalone pane offers it only when
   given a directory and a handler. Docker consoles keep their own emulator controls. Deployment

@@ -101,6 +101,8 @@ tab, copied, and middle-clicked.
   so the field can take focus. A single `note` under the list explains a restriction shared by
   several actions, such as the reason a network interface must stay up. Use `contentClassName`
   for a menu that needs room for a command. Alignment defaults to the end of the trigger.
+  Set `side` when the toolbar leaves more room in one direction. Terminal actions opens to the
+  left on short touch screens so Clear screen stays within reach.
 - **`VerbItems({ verbs, kind })`** — the items alone, for a menu whose root is the caller's:
   `kind="dropdown"` or `kind="context"` (one right-click root for a whole listing, say).
   `VerbItemList({ verbs, parts })` is the same with parts of the caller's.

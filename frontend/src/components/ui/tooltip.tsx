@@ -124,6 +124,13 @@ function TooltipTrigger({
       data-slot="tooltip-trigger"
       onFocus={(event) => {
         onFocus?.(event)
+        // WebKit can focus a tapped button after pointerup. Opening the bubble
+        // then can put it under the finger in time to take the button's click.
+        // Keep focus on the button and let only visible focus open the tip.
+        if (!event.currentTarget.matches(":focus-visible")) {
+          event.preventDefault()
+          return
+        }
         noteFocus?.(event.currentTarget)
       }}
       {...props}

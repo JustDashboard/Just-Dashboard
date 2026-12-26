@@ -612,6 +612,8 @@ center's own copy of that picture went at the same time.
   arrangement meanwhile, what could not be read, and a phone's three panes.
 - `components/map/pane-navigation.test.js` checks the single history entry and direct links.
   `components/map/viewport.test.js` checks how a system fits below source notices.
-  `tests/browser/map-panes.spec.ts` pinches and selects a box on each map, checks its position
-  and zoom after *Map*, Back and Forward, and checks that the next Back reaches the previous page.
+  `tests/browser/map-panes.spec.ts` zooms about a box on each map using a two-finger pinch in
+  Chromium and the equivalent trackpad event in other engines. It taps the box, checks its
+  position and zoom after *Map*, Back and Forward, and checks that the next Back reaches the
+  previous page.
   In landscape it checks linked systems, the clearance above *Open* and access to long reports.
