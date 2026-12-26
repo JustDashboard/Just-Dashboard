@@ -188,6 +188,36 @@ for (const width of [1280, 390]) {
   })
 }
 
+test("route tags stay in their cells and a clipped destination opens from the keyboard", async ({
+  page,
+}) => {
+  await mockNetwork(page, [], { overrides: { "/network/routing": varied } })
+  await page.goto("/network/routing")
+  await loaded(page)
+  await risen(page)
+  const rows = page.locator('tr[data-routing-row="route"]')
+  for (const width of [1440, 1280, 1720]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(rows.first()).toBeVisible()
+    const over = await rows.locator('[data-slot="tag"]').evaluateAll((tags) =>
+      tags.flatMap((tag) => {
+        const box = tag.getBoundingClientRect()
+        const cell = tag.closest("td")!.getBoundingClientRect()
+        return box.left < cell.left - 1 || box.right > cell.right + 1 ? [tag.textContent] : []
+      }),
+    )
+    expect(over, `at ${width}px`).toEqual([])
+  }
+  const reading = rows.getByRole("button", { name: /^2001:db8:60::/ })
+  await reading.press("Enter")
+  const details = page.getByRole("dialog", { name: "Route to 2001:db8:60::/64" })
+  await expect(details.getByText("unreachable")).toBeVisible()
+  await expect(details.getByText(/Keep the lab's old prefix/)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(details).toBeHidden()
+  await expect(reading).toBeFocused()
+})
+
 test("the tables are one table, narrowed by a chip", async ({ page }) => {
   await mockNetwork(page)
   await page.goto("/network/routing")

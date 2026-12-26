@@ -75,8 +75,8 @@ function OverviewWaiting({ shape }: { shape: Shape }) {
   return (
     <>
       <DecisionMapWaiting />
-      <TableWaiting title="Routes" rows={shape.routes} wideFrom="1100px" chips />
-      <TableWaiting title="Policy rules" rows={shape.allRules} wideFrom="768px" />
+      <TableWaiting kind="routes" rows={shape.routes} />
+      <TableWaiting kind="rules" rows={shape.allRules} />
     </>
   )
 }

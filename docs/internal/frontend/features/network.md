@@ -403,8 +403,11 @@ keyboard reaches. **Policy rules** lists both families in priority order, the se
 including the local rule at priority zero. A lookup marks the table the kernel named and identifies
 a specific rule only when just one looks there (`policyRows` in `route-reading.ts`). Press a rule's
 lookup text for its selectors, route count, default route and lookup answer where available.
-Below 1100px a route is two lines of one height, and a rule below 768px. Press the compact
-route to read its complete addresses, device, source and comment. Editing and removing a
+Routes and BGP neighbours use a table when their panel has 768px of space. Policy rules need
+640px. The loading rows and the results measure the same panel. With less space, each route
+or rule takes two lines. Press a table's destination or either line of a compact route
+to read the complete addresses, device, source and comment. The table keeps multipath
+and unreachable labels under Via, clear of long addresses. Editing and removing a
 route remain separate actions. The phone header keeps the default gateway and device
 together when they fit. History
 (`route-history.tsx`) is a line a change with the observer's limits behind an `ⓘ`; BGP (`bgp.tsx`)

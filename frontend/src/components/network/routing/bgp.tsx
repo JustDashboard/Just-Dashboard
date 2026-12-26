@@ -8,7 +8,7 @@ import { get } from "@/lib/api"
 import { duration } from "@/lib/format"
 import type { BGPPolicy, BGPRoutesView, BGPView } from "@/lib/types"
 import type { PollState } from "@/hooks/use-poll"
-import { useMediaQuery } from "@/hooks/use-mobile"
+import { useColumnWidth } from "@/hooks/use-column-width"
 
 import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { BREAKPOINTS, useBreakpoint } from "@/lib/breakpoints"
 
 type Peer = BGPView["families"][number]["peers"][number] & { family: string; localAs: number }
 
@@ -168,13 +168,16 @@ function peerTone(state: string) {
 }
 
 function Neighbours({ peers }: { peers: Peer[] }) {
-  const wide = useMediaQuery("(min-width: 1100px)")
+  const [body, width] = useColumnWidth()
   return (
     <Panel framed aria-label="BGP neighbours">
       <PanelHeader title="Neighbours" count={peers.length} />
-      <PanelBody flush>
-        {wide ? (
-          <Table className="table-fixed">
+      <PanelBody ref={body} flush>
+        {width >= BREAKPOINTS.md ? (
+          <Table
+            className="table-fixed @max-4xl/neighbours:[&_td]:px-2 @max-4xl/neighbours:[&_th]:px-2"
+            containerClassName="@container/neighbours"
+          >
             <TableHeader>
               <TableRow>
                 <TableHead className="w-[26%]">Neighbour</TableHead>

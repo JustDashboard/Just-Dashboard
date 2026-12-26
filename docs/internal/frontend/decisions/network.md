@@ -331,7 +331,7 @@ family facts and a paragraph. Where each went (`components/network/vpn/`):
   that page's command while its file is in the archive.
 - **Machines are cards of one height** (`tailnet-machines.tsx`): the system's mark, the name over
   its address in mono, how it is reached, what it moved and its state in columns that line up; under
-  1180px the readings take a second line on every card alike. The list's count and its All, Online
+  768px of list width the readings take a second line on every card alike. The list's count and its All, Online
   and Offline chips say what the "4 / 6" tile said. Headscale's nodes are the same card.
 - **What this server offers the tailnet is a settings form** (`tailscale-offers.tsx`):
   `SettingSection`s in the fields' column, the exit node as `Segments`, the subnet routes as a list
