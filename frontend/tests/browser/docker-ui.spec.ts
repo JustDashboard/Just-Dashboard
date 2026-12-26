@@ -747,6 +747,19 @@ test("on a phone the containers are a list rather than a table with columns remo
   // Each container's findings are a count beside its name.
   const db = list.getByRole("listitem").filter({ hasText: "postgres:16" })
   await expect(db.getByText("1", { exact: true })).toHaveCount(0)
+  const health = db.getByText("no health check")
+  await expect(health).toBeVisible()
+  expect(
+    await health.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
+  ).toBe(true)
+  await expect(db.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
+  await db.getByRole("button", { name: "More actions for db" }).click()
+  await expect(page.getByRole("menuitem", { name: "Restart", exact: true })).toBeVisible()
+  await page.getByRole("menuitem", { name: "Stop", exact: true }).click()
+  const confirm = page.getByRole("dialog")
+  await expect(confirm).toContainText("Stop container")
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await expect(db.getByText("Running")).toBeVisible()
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -1472,6 +1485,12 @@ test("the containers sort by a heading and say so", async ({ page }) => {
     page.getByRole("columnheader", { name: "State" }).locator("[data-sort-glyph]"),
   ).toHaveCount(0)
   await expect(page.getByText(/by processor|readings every/)).toHaveCount(0)
+  const memory = page.getByRole("columnheader", { name: "Memory", exact: true })
+  await memory.getByRole("button").click()
+  await expect(memory).toHaveAttribute("aria-sort", "descending")
+  await memory.getByRole("button").click()
+  await expect(memory).toHaveAttribute("aria-sort", "ascending")
+  await expect.poll(names).toEqual(["db", "web"])
 })
 
 /**
@@ -2130,7 +2149,7 @@ test("an administrator inspects a published port layer by layer", async ({ page 
           ownerPath: "/docker",
           checkedAt: now,
           summary: "Docker's rule translates host port 443 to 172.17.0.2:443.",
-          facts: [],
+          facts: [{ label: "Translates to", value: "172.17.0.2:443" }],
           limitations: [],
         },
         {
@@ -2170,6 +2189,7 @@ test("an administrator inspects a published port layer by layer", async ({ page 
   const layer = page.getByRole("dialog", { name: "Docker NAT" })
   await expect(layer.getByRole("link", { name: "Open Docker" })).toHaveAttribute("href", "/docker")
   await expect(layer).toContainText("nat table, DOCKER chain")
+  await expect(layer).toContainText("Docker's rule translates host port 443 to 172.17.0.2:443.")
   await page.keyboard.press("Escape")
   await expect(nat).toBeFocused()
   expect(asked?.searchParams.get("family")).toBe("inet")
@@ -2192,6 +2212,13 @@ test("an administrator inspects a published port layer by layer", async ({ page 
   // One pane on a phone: the report wraps rather than scrolling sideways.
   const wide = page.viewportSize()
   await page.setViewportSize({ width: 390, height: 844 })
+  const target = path.getByText("443 → 172.17.0.2:443", { exact: true })
+  await expect(target).toBeVisible()
+  expect(
+    await target.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
+  ).toBe(true)
+  await expect(path).toContainText("Provider policy: unknown. External measurement: none retained.")
+  await expect(path.getByText(/cannot confirm access from outside/)).toBeVisible()
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true)

@@ -54,10 +54,10 @@ import {
  */
 type Held = { opened: BackupJob; first: JobDraft; draft: JobDraft }
 
-/** The settings that differ between two bodies, counted for the save bar. */
-function differences(a: JobBody, b: JobBody): number {
+/** The same changes drive the save bar's count and the section that owns each edit. */
+function differences(a: JobBody, b: JobBody) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof JobBody>
-  return [...keys].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key])).length
+  return [...keys].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]))
 }
 
 /**
@@ -162,7 +162,13 @@ export function EditBackup() {
   const expression = scheduleExpression(draft.schedule)
   const body = draftBody(draft, expression, opened)
   const changes = differences(body, draftBody(first, scheduleExpression(first.schedule), opened))
-  const dirty = changes > 0
+  const dirty = changes.length > 0
+  const sectionStatus = (...fields: (keyof JobBody)[]) => {
+    const edited = fields.some((field) => changes.includes(field))
+    return settingStatus({ dirty: edited, refused: edited && Boolean(refusal) })
+  }
+  // A conflict means the original values may differ from the server's current ones.
+  const saved = conflict ? "Saved when opened" : "Saved"
   const problems = {
     what: whatProblem(draft),
     where: whereProblem(draft, opened),
@@ -257,7 +263,7 @@ export function EditBackup() {
             name="Backup"
             canEdit
             dirty={dirty}
-            changes={changes}
+            changes={changes.length}
             invalid={invalid}
             // While the job has changed under the draft the bar's Save would
             // only be refused again: the notice's two choices are the way on.
@@ -273,8 +279,14 @@ export function EditBackup() {
           >
             <SettingSection
               title="What it backs up"
-              state={contentsLabel(opened)}
-              status={settingStatus({ dirty, refused: Boolean(refusal) })}
+              state={`${saved} · ${contentsLabel(opened)}`}
+              status={sectionStatus(
+                "sources",
+                "excludes",
+                "sqlitePaths",
+                "databaseDumps",
+                "pauseContainers",
+              )}
             >
               <WhatFields
                 draft={draft}
@@ -292,7 +304,25 @@ export function EditBackup() {
               />
               {problemNote(problems.what)}
             </SettingSection>
-            <SettingSection title="Where the copies go" state={targetLabel(opened)}>
+            <SettingSection
+              title="Where the copies go"
+              state={
+                <span className="wrap-anywhere">
+                  {saved} ·{" "}
+                  <span className={opened.targetKind === "local" ? "font-mono" : undefined}>
+                    {targetLabel(opened, { includePrefix: true })}
+                  </span>
+                </span>
+              }
+              status={sectionStatus(
+                "targetKind",
+                "target",
+                "destinationFrom",
+                "forgetHostKey",
+                "secrets",
+                "encrypt",
+              )}
+            >
               <WhereFields
                 draft={draft}
                 onChange={change}
@@ -303,7 +333,16 @@ export function EditBackup() {
             </SettingSection>
             <SettingSection
               title="When it runs"
-              state={`${scheduleLabel(opened.schedule)} · ${retentionLabel(opened)}`}
+              state={`${saved} · ${scheduleLabel(opened.schedule)} · ${retentionLabel(opened)}`}
+              status={sectionStatus(
+                "schedule",
+                "retention",
+                "retentionDays",
+                "enabled",
+                "name",
+                "recovery",
+                "expectedRecoveryOutput",
+              )}
             >
               <WhenFields
                 draft={draft}

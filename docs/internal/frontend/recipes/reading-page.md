@@ -216,9 +216,10 @@ The passes, in order. Each one is a diff you can review on its own.
    stay are wayfinding — the sidebar entry and a module tile's mark, drawn as a 12px `text-brand`
    glyph inline before the tile's eyebrow — and the ones that *are* the message: a `Status`, a
    `Notice`, an `EmptyState`, a verb on a button.
-5. **Type on the ladder.** A flow question or headline figure 24 → identity name 16 → section head
-   and surface title 15 → body 13 → hint 11 → micro 10 ([`../foundations/type.md`](../foundations/type.md)). Reading page names are accessible but not drawn. Anything in between is
-   deleted, not rounded to the nearest.
+5. **Type on the ladder.** A flow question or headline figure 24 → identity name 18 → section head
+   and surface title 16 → body 14 → hint 12 → micro 11. The [type ladder](../foundations/type.md)
+   reserves 15 for an option row's title and 13 for table cells, status words and tooltips.
+   Reading page names stay available to screen readers. Remove invented sizes.
 6. **Colour by role.** Brand blue is a command's face or a location mark. Amber, red and green arrive
    only attached to a reading — a figure's `tone`, a `Status` dot and word, a `Notice`. Selection is
    `bg-accent`; hover is `bg-row-hover` on a row or tile and a border step on a framed destination;

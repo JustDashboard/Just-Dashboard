@@ -60,7 +60,7 @@ export const GIT_GLOSSARY: Record<string, { title: string; body: string }> = {
   },
   discard: {
     title: "Discard",
-    body: "Throw away the uncommitted edits to a file and put it back the way it was at the last commit — or, for a file git has never seen, delete it. There is no undo, which is why it always asks first.",
+    body: "Discard throws away a file's unstaged edits and keeps any changes you already staged. For an untracked file, Delete removes the file. Both ask first because there is no undo.",
   },
   head: {
     title: "HEAD",

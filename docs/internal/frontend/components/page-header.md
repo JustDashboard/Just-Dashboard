@@ -106,10 +106,10 @@ whatever its shape, and each recipe's checklist carries them.
 
 `PageContext({ title, back?, actions?, className? })`: `back` is `{ href, label }`.
 
-`BackLink({ href, children })`: the 12px `ArrowLeft` link, for a way back outside `PageContext`; a
-long list name ends in an ellipsis. It is the one way back: `PageContext`, `PageState`, `FlowHeader`
-and `DetailPage` all draw it. The `BackLink` export of `components/detail-page.tsx` is a deprecated
-name for this one, so import it from `components/page.tsx`.
+Import `BackLink({ href, children })` from `components/page.tsx` for a way back outside
+`PageContext`. `PageContext`, `PageState`, `FlowHeader` and `DetailPage` all use it. A 12px
+`ArrowLeft` leads the label, which truncates inside the link. `hit-area` gives it a 24px press
+box, 44px on touch, without making the line taller.
 
 `PageState({ title, back?, error?, onRetry?, skeleton? })`: a page that has not got its data, or
 cannot get it. Give it `skeleton` in the page's final shape. A page that opens on an identity line
@@ -133,7 +133,7 @@ dropped (0.9.1).
 | `aside` | the far end of a line with no state: a health verdict |
 | `bar` | the compact framed bar (Proxy overview) |
 | `foot` | the command on a row of its own, at the line's foot, wherever the line is narrower than 42rem from `sm` up: for a line beside a rail. On a phone the verbs keep the name's row |
-| `oneLine` | in the project layout, the facts one line at every width, as on a phone: what has no room is left off whole from the end, and no fact wraps inside itself (one wider than the line is cut at its end). For a line whose facts land at different moments, where a wrap that came with the last of them moved the page (the Docker section's overview and list pages, `DockerIdentity`). Write the facts in the order they matter |
+| `oneLine` | Keep the facts on one line at every width. A phone omits even the first fact if the state leaves too little room. On a desk a single fact wider than the line clips at its end. Use this when facts arrive at different times, as in `DockerIdentity`, so a later fact cannot move the page. Write the facts in the order they matter. |
 | `label` | the landmark name ("About api"); set, the line is a region |
 | `slot` | the `data-slot`, default `host-identity`, for specs that know a header by another name |
 | `loading` | bones in the final boxes (below) |
@@ -169,6 +169,10 @@ shape while it loads and nothing under the line moves when the words land (D11).
   eleven characters on every deploy project page).
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
   measures that before it paints, so it never shows the state in one place and then the other.
+- Touch phones get a wider gap between the two rows (`identity-rows`). Address links and
+  controls in the state or facts keep a 44px press box. Both the header and its
+  `FactLine` clip horizontally so a tap above or below the words reaches the right control.
+  `phone-actions.spec.ts` checks the receiver at the edges of each target.
 - The facts are one line that never wraps. A fact that does not fit is left off whole, at a fact's
   edge, never cut inside a word, and it is left off for the keyboard and a screen reader too: while
   the line has no room for it the fact is `inert`, so a link in it (Remote Desktop's "over

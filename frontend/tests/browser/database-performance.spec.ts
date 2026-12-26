@@ -1621,6 +1621,8 @@ test("statements are ranked by their share, ordered by the server, and one opens
   await expect(detailView(page).locator("[data-slot=reading-line]")).toHaveCount(4)
   await expect(detailView(page)).toContainText("60% of all statement time")
   await expect(detailView(page)).toContainText("24 ms at its slowest")
+  await expect(detailView(page)).toContainText("50.0% of its reads came from cache")
+  await expect(detailView(page)).not.toContainText("the rest were read from disk")
   await expect(page.locator("[data-slot=metric-strip], [data-slot=stat-grid]")).toHaveCount(0)
 
   // A shape is planned with values put where its placeholders stand: one
@@ -3559,7 +3561,9 @@ test("a session that ends while its page is open is said to have ended, and offe
   await expect(detailView(page)).toContainText("SELECT count(*) FROM order_items")
 
   // Its statement is cancelled from the page, behind the same question the list asks.
-  await session.getByRole("button", { name: "Cancel statement" }).click()
+  await session.getByRole("button", { name: "More for session 52" }).click()
+  await page.getByRole("menuitem", { name: "Cancel statement" }).click()
+  await expect(dialog(page)).toContainText("Cancel statement")
   await expect(dialog(page)).toContainText("Session 52")
   gone = true
   await dialog(page).getByRole("button", { name: "Stop the statement" }).click()
@@ -3572,6 +3576,9 @@ test("a session that ends while its page is open is said to have ended, and offe
   await expect(
     page.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
   ).toHaveCount(0)
+  await session.getByRole("button", { name: "More for session 52" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Open in Query", "Copy statement"])
+  await page.keyboard.press("Escape")
   // It is a state of the page, not a failure of it.
   await expect(page.getByText(/could not/i)).toHaveCount(0)
   await expect(rail(page, "Sessions")).toHaveCount(0)
@@ -3585,29 +3592,23 @@ test("terminating is in the page's menu, never its command, and asks first", asy
     page.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
   ).toHaveCount(0)
   await page.getByRole("button", { name: "More for session 12,3301" }).click()
+  await expect(page.getByRole("menuitem", { name: "Cancel statement" })).toHaveCount(0)
   await page.getByRole("menuitem", { name: "Terminate session" }).click()
+  await expect(dialog(page)).toContainText("Session 12,3301")
   await expect(dialog(page)).toContainText("its open transaction is rolled back")
   await dialog(page).getByRole("button", { name: "Terminate session" }).click()
   await expect
     .poll(() => ops.sent.at(-1))
     .toMatchObject({ request: "POST 1/activity/kill", body: { pid: "12,3301" } })
 
-  await visit(page, "/databases/1/performance/sessions/52")
-  await page.getByRole("button", { name: "More for session 52" }).click()
-  await expect(page.getByRole("menuitem")).toHaveText([
-    "Open in Query",
-    "Copy statement",
-    "Terminate session",
-  ])
-  await page.getByRole("menuitem", { name: "Terminate session" }).click()
-  await expect(dialog(page)).toContainText("Session 52")
-  await page.keyboard.press("Escape")
   // The dashboard's own session is offered neither.
   await visit(page, "/databases/1/performance/sessions/60")
   await expect(about(page, "About session 60")).toContainText("this dashboard")
   await expect(
     page.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
   ).toHaveCount(0)
+  await page.getByRole("button", { name: "More for session 60" }).click()
+  await expect(page.getByRole("menuitem")).toHaveText(["Open in Query", "Copy statement"])
 })
 
 test("an account that may only read sees no control it cannot use on the three pages", async ({
@@ -3645,6 +3646,37 @@ test("an account that may only read sees no control it cannot use on the three p
 })
 
 for (const width of [1280, 390]) {
+  test(`a session's menu asks separately before stopping its statement or the session at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const ops = await mockOps(page)
+    await visit(page, "/databases/1/performance/sessions/52")
+    const session = about(page, "About session 52")
+    await expect(session).toContainText("Active")
+    await expect(
+      session.getByRole("button", { name: /^(Cancel statement|Terminate session)$/ }),
+    ).toHaveCount(0)
+    for (const [action, confirm] of [
+      ["Cancel statement", "Stop the statement"],
+      ["Terminate session", "Terminate session"],
+    ] as const) {
+      await session.getByRole("button", { name: "More for session 52" }).click()
+      await expect(page.getByRole("menuitem")).toHaveText([
+        "Open in Query",
+        "Copy statement",
+        "Cancel statement",
+        "Terminate session",
+      ])
+      await page.getByRole("menuitem", { name: action }).click()
+      await expect(dialog(page)).toContainText("Session 52")
+      await expect(dialog(page).getByRole("button", { name: confirm })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(dialog(page)).toBeHidden()
+    }
+    expect(ops.sent).toHaveLength(0)
+  })
+
   test(`a list's rows are one height with and without what only some of them have, at ${width}`, async ({
     page,
   }) => {
@@ -3723,6 +3755,11 @@ for (const width of [1280, 390]) {
     await expect(aboutStatement(page)).toContainText("30% of runtime")
     expect(await topOf(page, line)).toBe(statementLine)
     const statementStrip = await topOf(page, strip)
+    await expect(detailView(page)).toContainText("100.0% of its reads came from cache")
+    await expect(detailView(page)).not.toContainText(
+      "it reads what the server already holds in memory",
+    )
+    await openedStatement(page, "UPDATE carts SET total = $1 WHERE id = $2")
     await visit(page, "/databases/1/performance/statements/s1")
     await expect(aboutStatement(page)).toContainText("miss the cache")
     if (width >= 1280) expect(await topOf(page, strip)).toBe(statementStrip)

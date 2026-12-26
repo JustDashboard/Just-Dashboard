@@ -3,7 +3,7 @@
 A thing's verbs, declared once as data and drawn as icons, buttons or menu items; the dropdown and
 context menus they are drawn into; and the selects, from the same menu styles.
 
-**Members:** `Verb`, `VerbSpec`, `VerbActions`, `VerbBar`, `VerbMenu`, `VerbItems`, `VerbItemList`,
+**Members:** `MenuVerb`, `Verb`, `VerbSpec`, `VerbActions`, `VerbBar`, `VerbMenu`, `VerbItems`, `VerbItemList`,
 `DANGER_AT_REST` (`components/verbs.tsx`); `ui/dropdown-menu`, `ui/context-menu`, `ui/select`,
 `ui/menu-styles.ts`, `MenuItemText`.
 
@@ -27,10 +27,42 @@ own mark. `components/ui/menu-words.test.js` reads every `.tsx` in `src` and fai
 right-click item whose content starts with a glyph; a mark that is the thing itself is named there
 with its reason.
 
+## Select
+
+Use `Select` for one value from a long list or a list of long names. For two to five short words,
+use [`Segments`](tabs-chips-segments.md). A command belongs in a verb menu.
+
+```tsx
+<Field label="Credential">
+  <Select value={value} onValueChange={setValue} className="w-full">
+    <SelectItem value="none">Server default</SelectItem>
+    {credentials.map((item) => (
+      <SelectItem key={item.id} value={String(item.id)} hint={item.target}>
+        {item.name}
+      </SelectItem>
+    ))}
+  </Select>
+</Field>
+```
+
+- Give `Select` the choices directly. Use `SelectGroup` with a `SelectLabel` for a named group
+  and `SelectSeparator` for a break. `hint` stays under the option in the menu. Only the item's
+  name and mark reach the closed button.
+- `placeholder` stands for no selection yet. Give an explicit choice of none a nonempty value
+  such as `"none"`. A hidden native select can report `""` when a saved value is missing, so
+  `onValueChange` ignores it. `displayValue` can name that missing value, as `CredentialSelect`
+  does. `leading` stays beside the value as the choice changes.
+- `Select` owns the outline button and menu. Pass `disabled`, `id`, `autoFocus`, `size`
+  (`default` or `sm`), `className`, `style` and ARIA attributes on `Select`. The button takes
+  its label, descriptions and invalid state from [`Field`](forms.md). Outside a field, or in
+  `Field group`, name each control. `align` (`start` by default, or `end`) and
+  `contentClassName` apply to the menu.
+
 ## The verb
 
-`VerbSpec` is a verb as data. `Verb` is a `VerbSpec` with `run`, the form a caller holds when it
-presses a verb itself (`verb.run()`); every component takes the wider `VerbSpec`.
+`MenuVerb` holds what a menu needs, including any submenu. `VerbSpec` adds the icon a row or
+bar draws and its optional shorter label, position and progress text. `Verb` is a `VerbSpec`
+with `run`, the form a caller holds when it presses a verb itself (`verb.run()`).
 
 | Field | What it is |
 | --- | --- |
@@ -41,7 +73,7 @@ presses a verb itself (`verb.run()`); every component takes the wider `VerbSpec`
 | `onNavigate` | remember a return position when the router follows an internal link in this tab. Copying the link and opening it in a new tab leave the current page alone. |
 | `inline` | drawn as a control of its own in a row or bar; the rest go behind the menu |
 | `progressive` | the word a row says while it runs: "Restarting" |
-| `danger`, `disabled` | |
+| `danger`, `disabled`, `reason` | the destructive ink, a held verb and why it is held. A disabled item with a reason stays focusable so the keyboard can reach the explanation. |
 | `group` | the part of a long menu it belongs to; a group opens under its name |
 | `shortcut` | the key that does the same, said at the item's end |
 | `checked` | the current one of a set of choices: a tick, and `menuitemcheckbox` to a screen reader |
@@ -67,6 +99,10 @@ tab, copied, and middle-clicked.
   `kind="dropdown"` or `kind="context"` (one right-click root for a whole listing, say).
   `VerbItemList({ verbs, parts })` is the same with parts of the caller's.
 
+For groups separated only by rules, pass `groups: MenuVerb[][]` in place of `verbs` to
+`VerbMenu`, `VerbItems` or `VerbItemList`. A group left empty by a capability check adds no
+separator. Use the flat list with `group` for named sections.
+
 ## Danger
 
 A danger verb in a menu is the destructive item, under a hairline from the rest. A danger verb drawn
@@ -77,9 +113,15 @@ the confirmation that follows ([`overlays-confirm.md`](overlays-confirm.md)).
 
 ## The phone
 
-Inline verbs keep their 44px press box under a coarse pointer (`IconAction`'s `hit-area`). Reveal
-rows show their controls at rest, since there is no hover. A submenu opens beside its item; under
-Playwright at phone width the pointer has to move to it in steps, or Radix closes it on the jump.
+Select, dropdown and context-menu rows are at least 44px tall, including in landscape. Only a fine
+pointer from `sm` up gets the 32px minimum. Inline verbs keep their 44px press box under a coarse
+pointer (`IconAction`'s `hit-area`). Reveal rows show their controls at rest.
+
+Selects and dropdowns scroll within the space Radix finds above or below the trigger. To cap a
+long list, set `[--menu-limit:--spacing(72)]` on `Select`'s `contentClassName` or
+`DropdownMenuContent`'s `className`. The menu uses the smaller of that limit and the available
+height. A `max-h-*` class would replace the available-height check and could put the last choices
+off screen in landscape.
 
 ## Accessibility
 
@@ -89,6 +131,10 @@ the keyboard goes back to the trigger. If the reader has already moved focus dur
 animation, the closing dropdown leaves it there. Dropdowns and popovers share
 `keepMovedFocus` for this handoff. The Packages browser spec checks both ordinary Escape
 and opening the view picker while the actions menu is closing.
+
+`PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
+measures the room on the chosen side of the trigger. The surface fits that width and height
+and scrolls inside when needed. Callers set the width they want and leave the limits there.
 
 A link item is handed the item's role and keys through
 `asChild`. A checked verb is `menuitemcheckbox` with `aria-checked`.
@@ -102,13 +148,10 @@ const verbs: VerbSpec[] = [
 <VerbActions verbs={verbs} mode="reveal" menuLabel={`Actions for ${name}`} />
 ```
 
-## Not yet on it
-
-`docker/container-actions.tsx` still carries its own copy of the verb and the menu (whose items do
-not close the menu on a choice), and Files has a second model of a verb with its own renderer
-(`files/file-actions.tsx`, whose `Verb` carries no glyph at all, being drawn only into menus);
-seventeen pages still assemble a `DropdownMenu` and an ellipsis by hand.
-They are the copies still to move onto `VerbSpec` and `VerbItems`; a new page starts there.
+`docker/container-list.tsx` draws the same container verbs through `VerbActions` in a table row and
+`VerbMenu` on a phone card. Files supplies action groups in `files/file-actions.tsx` and
+`files/file-manager-verbs.ts`. The listing's right-click and long-press menus and the compact
+strip's More menu share `VerbItems`. Colour, view and sort choices announce their checked state.
 
 ## What enforces it
 
@@ -116,7 +159,12 @@ They are the copies still to move onto `VerbSpec` and `VerbItems`; a new page st
   danger ink at rest.
 - `components/ui/menu-words.test.js`: no menu item in `src` starts with a glyph, except the marks it
   names.
+- `components/form.test.js` and `components/ui/field-controls.test.js` cover field wiring and
+  the select's control face.
 - `tests/browser/shared-dropdowns.spec.ts`: the open menus.
+- `tests/browser/files-ui.spec.ts` checks the file language menu's cap. It and
+  `tests/browser/packages-ui.spec.ts` check that the last choice in a long select or dropdown
+  stays reachable on a phone in landscape.
 
 **Related:** [`overlays-confirm.md`](overlays-confirm.md), [`list-row.md`](list-row.md) (where a
 row's verbs sit), [`../foundations/type.md`](../foundations/type.md#8-type) (menus and selects).

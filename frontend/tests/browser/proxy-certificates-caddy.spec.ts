@@ -121,7 +121,7 @@ test("a Caddy-only server says Caddy renews, and keeps certbot's views out of th
   await expect(renewedRows).toHaveCount(caddyInventory.length)
   await expect(renewedRows.filter({ hasText: "shop.example.com" })).toContainText("renews about")
   await expect(renewedRows.filter({ hasText: "old.example.com" })).toContainText(
-    "no route serves it",
+    "Unused · no renewal",
   )
   const install = page.getByRole("button", { name: "Install certbot" })
   await expect(install).toBeVisible()
@@ -190,6 +190,26 @@ for (const width of [1280, 800]) {
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
       ),
     ).toBe(true)
+  })
+}
+
+for (const width of [390, 1440]) {
+  test(`certificate rows at ${width} show unused status, expiry and only additional domains`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockCaddyOnly(page, [
+      unused,
+      held("shop.example.com", { domains: ["shop.example.com", "www.shop.example.com"] }),
+    ])
+    await page.goto("/proxy/certificates")
+    const old = row(page, "old.example.com")
+    await expect(old.getByText("Unused", { exact: true })).toBeVisible()
+    await expect(old.getByText("70d left", { exact: true })).toBeVisible()
+    await expect(old.getByText("old.example.com", { exact: true })).toHaveCount(1)
+    const shop = row(page, "shop.example.com")
+    await expect(shop.getByText("www.shop.example.com", { exact: true })).toBeVisible()
+    await expect(shop.getByText("shop.example.com", { exact: true })).toHaveCount(1)
   })
 }
 

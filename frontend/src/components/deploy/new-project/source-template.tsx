@@ -27,13 +27,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { AccessPromise, AccessTag } from "@/components/deploy/first-sign-in"
 import { deploymentName } from "@/components/deploy/vocabulary"
 import { ProductLogo, ProductLogos, hasProductLogo, imageProduct } from "@/components/product-logo"
@@ -932,21 +926,22 @@ function GameVersionField({
       }
     >
       {usable ? (
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger id="blueprint-version" className="w-full">
-            <SelectValue placeholder="Choose a version" />
-          </SelectTrigger>
-          <SelectContent>
-            {offered.map((version) => (
-              <SelectItem key={version.id} value={version.id}>
-                {version.id}
-                {version.recommended ? " · recommended" : ""}
-                {!list.versions.some((known) => known.id === version.id)
-                  ? " · not in the upstream list"
-                  : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={value}
+          onValueChange={onChange}
+          id="blueprint-version"
+          className="w-full"
+          placeholder="Choose a version"
+        >
+          {offered.map((version) => (
+            <SelectItem key={version.id} value={version.id}>
+              {version.id}
+              {version.recommended ? " · recommended" : ""}
+              {!list.versions.some((known) => known.id === version.id)
+                ? " · not in the upstream list"
+                : ""}
+            </SelectItem>
+          ))}
         </Select>
       ) : (
         <Input

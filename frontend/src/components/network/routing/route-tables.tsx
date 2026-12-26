@@ -1,12 +1,14 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import { useState } from "react"
+import { Detail, DetailList } from "@/components/detail-list"
+import { useMemo, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { useMediaQuery } from "@/hooks/use-mobile"
 import { IconAction } from "@/components/icon-action"
 import { Pencil, Plus, Trash } from "@/components/icons"
 import { del } from "@/lib/api"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { NetworkRoute, NetworkRouting, NetworkRule } from "@/lib/types"
 import { breakpointQuery } from "@/lib/breakpoints"
@@ -31,7 +33,15 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Cidr } from "@/components/address"
-import { routeRows, routeVia, ruleSelectors, ruleThen, type RouteRow } from "./route-reading"
+import {
+  policyRows,
+  routeRows,
+  routeVia,
+  ruleSelectors,
+  ruleThen,
+  type RouteRow,
+} from "./route-reading"
+import type { RouteFamily } from "./decision-reading"
 
 const OWNER_PRODUCT: Partial<Record<NetworkRoute["owner"], string>> = {
   tailscale: "tailscale",
@@ -152,7 +162,7 @@ export function RoutesTable({
     <Panel framed aria-label="Routes" data-routing="routes">
       <PanelHeader
         title="Routes"
-        count={target ? `${covering.length} of ${all.length} cover ${target.text}` : all.length}
+        count={target && `${covering.length} of ${all.length} cover ${target.text}`}
         actions={
           hiddenLocal > 0 && (
             <Explain label="What is not listed">
@@ -209,7 +219,7 @@ export function RoutesTable({
                 <TableHead className="w-[10%]">Table</TableHead>
                 <TableHead className="w-[16%]">From</TableHead>
                 <TableHead className="w-16 text-right">Metric</TableHead>
-                <TableHead className="w-[4.5rem]">
+                <TableHead className="w-[4.5rem] pointer-coarse:w-28">
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
@@ -253,22 +263,12 @@ export function RoutesTable({
                 data-routing-row="route"
                 data-selected={answers(row) ? "" : undefined}
                 className={cn(
-                  "grid h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto_3.25rem] items-center gap-x-3 px-4 text-xs",
+                  "flex h-14 min-w-0 items-center gap-x-3 px-4 text-xs",
                   answers(row) && "bg-wash-brand",
                 )}
               >
-                <div className="min-w-0 space-y-1">
-                  <Destination row={row} selected={selected(row)} lit={answers(row)} />
-                  <p className="flex min-w-0 items-center gap-x-2 font-mono">
-                    {/* A phone's line has room for the hop or for "on-link", not both
-                        beside a device and its source; the hop is the reading. */}
-                    {routeVia(row.route) && (
-                      <span className="max-w-[45%] shrink-0 truncate">{routeVia(row.route)}</span>
-                    )}
-                    <Device route={row.route} />
-                  </p>
-                </div>
-                <div className="flex min-w-0 flex-col items-end gap-1">
+                <CompactRoute row={row} selected={selected(row)} lit={answers(row)} />
+                <div className="flex max-w-1/3 min-w-0 flex-col items-end gap-1">
                   <TableName table={row.table} />
                   <Owner route={row.route} short />
                 </div>
@@ -283,21 +283,87 @@ export function RoutesTable({
   )
 }
 
-function Destination({ row, selected, lit }: { row: RouteRow; selected: boolean; lit: boolean }) {
-  const route = row.route
+type DestinationProps = { row: RouteRow; selected: boolean; lit: boolean }
+
+/** Both lines open the full reading. Long addresses stay reachable without
+ * growing the row or requiring a pointer to hover over a clipped value. */
+function CompactRoute(props: DestinationProps) {
+  const { route, table } = props.row
+  const via = routeVia(route)
   return (
-    <span className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+    <Explain
+      face="term"
+      className="flex h-11 min-w-0 flex-1 flex-col justify-center gap-1 text-left no-underline"
+      label={`Route to ${route.destination}`}
+      entry={{
+        title: <span className="font-mono">{route.destination}</span>,
+        body: (
+          <DetailList>
+            {route.type !== "unicast" && <Detail label="Type">{route.type}</Detail>}
+            {via && (
+              <Detail label="Via" mono>
+                {via}
+              </Detail>
+            )}
+            {route.device && (
+              <Detail label="Device" mono>
+                {route.device}
+              </Detail>
+            )}
+            {route.source && (
+              <Detail label="Source" mono>
+                {route.source}
+              </Detail>
+            )}
+            <Detail label="Table" mono>
+              {table.name} ({table.id})
+            </Detail>
+            <Detail label="Protocol" mono>
+              {route.protocol}
+            </Detail>
+            {route.metric > 0 && (
+              <Detail label="Metric" mono>
+                {route.metric}
+              </Detail>
+            )}
+            {route.comment && <Detail label="Comment">{route.comment}</Detail>}
+          </DetailList>
+        ),
+      }}
+    >
+      <Destination {...props} compact />
+      <span className="flex min-w-0 items-center gap-x-2 overflow-hidden font-mono">
+        {via && <span className="max-w-1/2 shrink-0 truncate">{via}</span>}
+        <Device route={route} />
+      </span>
+    </Explain>
+  )
+}
+
+function Destination({ row, selected, lit, compact }: DestinationProps & { compact?: boolean }) {
+  const route = row.route
+  const term = compact ? "truncate underline decoration-dotted underline-offset-2" : undefined
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-2 whitespace-nowrap",
+        compact && "overflow-hidden",
+      )}
+    >
       {route.destination === "default" ? (
-        <span className="font-mono font-medium">default</span>
+        <span className={cn("font-mono font-medium", term)}>default</span>
       ) : (
-        <Cidr cidr={route.destination} />
+        <Cidr cidr={route.destination} className={term} />
       )}
       {route.type !== "unicast" && <Tag tone="danger">{route.type}</Tag>}
       {route.family === "inet6" && <Tag>IPv6</Tag>}
       {route.nexthops.length > 0 && <Tag>multipath</Tag>}
       {selected && <Tag className={lit ? "text-brand" : undefined}>selected</Tag>}
       {route.comment && (
-        <span className="min-w-0 truncate text-hint text-muted-foreground" title={route.comment}>
+        <span
+          className={cn("min-w-0 truncate text-hint text-muted-foreground", compact && "flex-1")}
+          title={route.comment}
+        >
           {route.comment}
         </span>
       )}
@@ -332,7 +398,7 @@ function Device({ route }: { route: NetworkRoute }) {
 function TableName({ table }: { table: { id: number; name: string } }) {
   return (
     <span
-      className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground"
+      className="flex max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground"
       title={`table ${table.id}`}
     >
       {table.id === 52 && <ProductGlyph id="tailscale" className="size-3.5" />}
@@ -359,8 +425,7 @@ function Owner({ route, short }: { route: NetworkRoute; short?: boolean }) {
 /**
  * The end of a row: Edit and Remove where the row is the dashboard's and the
  * account may change it, or why the row stays, behind an ⓘ a keyboard and a
- * phone can reach (it was a `title` on the cell). One box in every state, so
- * a row with verbs and a row with none are the same row.
+ * phone can reach. The compact list gives an empty slot back to the address.
  */
 function RowVerbs({
   guard,
@@ -373,8 +438,9 @@ function RowVerbs({
   edit?: { label: string; run: () => void }
   remove?: { label: string; run: () => void }
 }) {
+  if (!edit && !remove && !guard) return null
   return (
-    <span className="flex h-6 items-center justify-end gap-0.5">
+    <span className="flex h-6 shrink-0 items-center justify-end gap-0.5 pointer-coarse:gap-3">
       {edit && (
         <IconAction
           size="icon-xs"
@@ -407,23 +473,32 @@ function RowVerbs({
 }
 
 /**
- * The policy rules, framed as a table, in the order the kernel asks them:
- * both families and the kernel's own rule 0, which the decision above leaves
- * out.
+ * The policy rules in the order the kernel asks them, including its own rule
+ * zero. A single list carries both the reply evidence and the commands.
  * Only the dashboard's own (priorities 10000–19999) can be removed.
  */
 export function RulesTable({
-  rules,
+  routing,
+  family,
+  asked,
+  answered,
   onChanged,
   onAdd,
 }: {
-  rules: NetworkRule[]
+  routing: NetworkRouting
+  family: RouteFamily
+  asked: string
+  answered?: number
   onChanged: () => void
   /** Absent for an account that cannot add one. */
   onAdd?: () => void
 }) {
   const { can } = useAuth()
   const wide = useMediaQuery(RULES_WIDE)
+  const rows = useMemo(
+    () => policyRows(routing, family, asked, answered),
+    [routing, family, asked, answered],
+  )
   const removable = can("system.admin") && can("destructive")
   const { confirm, dialog } = useConfirm()
   const remove = (rule: NetworkRule) =>
@@ -450,10 +525,17 @@ export function RulesTable({
     />
   )
   return (
-    <Panel framed aria-label="Policy rules" data-routing="rules">
+    <Panel
+      framed
+      id="policy-rules"
+      tabIndex={-1}
+      className="scroll-mt-4 focus-ring"
+      aria-label="Policy rules"
+      data-routing="rules"
+    >
       <PanelHeader
         title="Policy rules"
-        count={rules.length}
+        count={rows.length}
         actions={
           onAdd && (
             <Button size="xs" variant="outline" onClick={onAdd}>
@@ -464,6 +546,9 @@ export function RulesTable({
         }
       />
       <PanelBody flush>
+        {!rows.some(({ rule }) => rule.family === family) && (
+          <EmptyNote>No visible {family === "inet6" ? "IPv6" : "IPv4"} policy rules.</EmptyNote>
+        )}
         {wide ? (
           <Table className="table-fixed">
             <TableHeader className={stickyTableHeader}>
@@ -478,8 +563,13 @@ export function RulesTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rules.map((rule) => (
-                <TableRow key={ruleKey(rule)} data-routing-row="rule" className="h-11">
+              {rows.map(({ rule, table, answer }) => (
+                <TableRow
+                  key={ruleKey(rule)}
+                  data-routing-row="rule"
+                  data-answers={answer ? "" : undefined}
+                  className={cn("h-11", answer && "bg-wash-brand")}
+                >
                   <TableCell className="numeric py-0 text-right font-mono">
                     {rule.priority}
                   </TableCell>
@@ -487,7 +577,10 @@ export function RulesTable({
                     <Matches rule={rule} />
                   </TableCell>
                   <TableCell className="py-0">
-                    <Then rule={rule} />
+                    <Then rule={rule} table={table} answer={answer} />
+                    {answer && (
+                      <span className="block truncate text-hint text-brand">{answer}</span>
+                    )}
                   </TableCell>
                   <TableCell className="py-0">
                     <Whose rule={rule} />
@@ -499,18 +592,30 @@ export function RulesTable({
           </Table>
         ) : (
           <ul aria-label="Policy rules" className="divide-y divide-hairline">
-            {rules.map((rule) => (
+            {rows.map(({ rule, table, answer }) => (
               <li
                 key={ruleKey(rule)}
                 data-routing-row="rule"
-                className="grid h-14 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_auto_1.5rem] items-center gap-x-3 px-4 text-xs"
+                data-answers={answer ? "" : undefined}
+                className={cn(
+                  "grid h-14 min-w-0 grid-cols-[2.75rem_minmax(0,1fr)_auto_1.5rem] items-center gap-x-3 px-4 text-xs",
+                  answer && "bg-wash-brand",
+                )}
               >
                 <span className="numeric text-right font-mono">{rule.priority}</span>
                 <div className="min-w-0 space-y-1">
                   <Matches rule={rule} />
-                  <Then rule={rule} />
+                  <Then rule={rule} table={table} answer={answer} />
                 </div>
-                <Whose rule={rule} />
+                <div className="flex flex-col items-end gap-1">
+                  <Whose rule={rule} />
+                  {answer && (
+                    <span className="text-hint text-brand">
+                      <span aria-hidden>{asked ? "Target" : "Your replies"}</span>
+                      <span className="sr-only">{answer}</span>
+                    </span>
+                  )}
+                </div>
                 {verbs(rule)}
               </li>
             ))}
@@ -537,13 +642,15 @@ function Matches({ rule }: { rule: NetworkRule }) {
   )
 }
 
-function Then({ rule }: { rule: NetworkRule }) {
+function Then({ rule, table, answer }: ReturnType<typeof policyRows>[number]) {
   const then = ruleThen(rule)
+  const gateway = table?.routes.find((route) => route.destination === "default")
   return (
     <span
-      title={then}
+      title={table ? undefined : then}
       className={cn(
-        "block min-w-0 truncate",
+        "block min-w-0",
+        !table && "truncate",
         rule.action !== "lookup" &&
           rule.action !== "goto" &&
           rule.action !== "nop" &&
@@ -551,7 +658,25 @@ function Then({ rule }: { rule: NetworkRule }) {
         rule.unresolved && "text-warning",
       )}
     >
-      {then}
+      {table ? (
+        <Explain
+          face="term"
+          className="block max-w-full"
+          label={`Rule ${rule.priority}`}
+          tip={
+            <>
+              {ruleSelectors(rule).join(" ") || "Everything"} · {then} ·{" "}
+              {plural(table.routes.length, "route")}
+              {gateway && ` · default via ${gateway.gateway ?? gateway.device ?? "—"}`}
+              {answer && ` · ${answer}`}
+            </>
+          }
+        >
+          <span className="block truncate">{then}</span>
+        </Explain>
+      ) : (
+        then
+      )}
     </span>
   )
 }

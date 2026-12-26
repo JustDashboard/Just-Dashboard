@@ -88,7 +88,8 @@ test("an image's page is the image alone: its line, three views, and the Overvie
   // Where it comes from, and what the registry last said.
   const source = section(page, "Source")
   await expect(source).toContainText("Docker Hub")
-  await expect(source).toContainText("Update available")
+  await expect(page.getByText("Update available", { exact: true })).toHaveCount(1)
+  await expect(source.locator("time")).toHaveText(/ago|just now/)
   await expect(source).toContainText("1.27-alpine moves")
   await expect(source.getByRole("button", { name: "Check Docker Hub again" })).toBeVisible()
 
@@ -827,6 +828,16 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
   for (const tab of ["", "?tab=layers", "?tab=configuration"]) {
     await page.goto(`/docker/images/${NGINX}${tab}`)
     await expect(identity(page).getByText("nginx:1.27-alpine")).toBeVisible()
+    if (!tab) {
+      await expect(page.getByText("Update available", { exact: true })).toHaveCount(1)
+      await expect(identity(page).getByRole("button", { name: "Pull", exact: true })).toBeVisible()
+      const source = section(page, "Source")
+      await expect(source.getByRole("button", { name: "Check Docker Hub again" })).toBeVisible()
+      await expect(source.locator("time")).toBeVisible()
+      await expect(source).toContainText("1.27-alpine moves")
+      const users = page.getByRole("region", { name: "Containers made from it" })
+      await expect(users.getByRole("link", { name: /^Open (web|docs)$/ })).toHaveCount(2)
+    }
     await expect(page.locator("[data-slot=page-view-picker]")).toContainText(
       tab.includes("layers")
         ? "Layers"

@@ -284,11 +284,15 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-svh flex-col bg-ground">
-      <main className="mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-10">
+      <main className="mx-auto flex w-full max-w-[60rem] flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-10 [@media(max-height:32rem)]:py-3">
         <FlowPanel className="animate-rise lg:grid lg:min-h-[36rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9">
+          <div className="flex min-w-0 flex-col gap-7 p-5 sm:gap-8 sm:p-9 [@media(max-height:32rem)]:gap-4">
             <Logo size="md" />
-            <ProductOrbit layout="row" className="-mx-1 lg:hidden" />
+            {/* Make room for Continue when the keyboard shortens the viewport. */}
+            <ProductOrbit
+              layout="row"
+              className="-mx-1 lg:hidden [@media(max-height:32rem)]:hidden"
+            />
 
             <div className="flex flex-1 flex-col justify-center gap-6">
               <header className="space-y-4">

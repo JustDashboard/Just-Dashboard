@@ -70,8 +70,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Stale } from "@/components/database/kit/read"
 import { Detail, DetailList } from "@/components/detail-list"
 
-/** The width of the list itself from which a dump is a row of a table rather than a block of lines. */
-const TABLE_FROM = 600
+/** Allow for the filename's suffix beside a safety tag and two touch controls. */
+const TABLE_FROM = 700
 
 /** The key of the address that names the transfer on screen. */
 const JOB_KEY = ["job"] as const
@@ -82,8 +82,8 @@ type Asking =
 /**
  * A database's dumps: when it was last backed up and what is kept, the dump,
  * restore or copy running now with its own output, and every dump on one
- * line with the three things done to one — download it, restore it, delete
- * it. A dump's name opens the rest of what is known about it.
+ * line with Download in reach and Restore and Delete in its menu. A dump's
+ * name opens the rest of what is known about it.
  *
  * The page reads files and jobs, never the database: it is the same page for
  * a server that is stopped, minus the command that needs it to answer. A
@@ -259,9 +259,8 @@ export function Backups() {
       ? [
           {
             key: "restore",
-            label: `Restore ${file.file}`,
+            label: "Restore",
             icon: RotateCounterClockwise,
-            inline: true,
             disabled: !idle || !answering,
             run: () => setAsking({ kind: "restore", file }),
           },
@@ -271,9 +270,8 @@ export function Backups() {
       ? [
           {
             key: "delete",
-            label: `Delete ${file.file}`,
+            label: "Delete",
             icon: Trash,
-            inline: true,
             danger: true,
             run: () => remove(file),
           },
@@ -465,7 +463,7 @@ export function Backups() {
                     <col />
                     <col className="w-[24%]" />
                     <col className="w-24" />
-                    <col className="w-28" />
+                    <col className="w-24 pointer-coarse:w-28" />
                   </colgroup>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
@@ -494,7 +492,12 @@ export function Backups() {
                           {bytes(file.size)}
                         </TableCell>
                         <TableCell className="px-2 py-0">
-                          <VerbActions dim verbs={verbsFor(file)} className="justify-end" />
+                          <VerbActions
+                            mode="dim"
+                            verbs={verbsFor(file)}
+                            menuLabel={`Actions for ${file.file}`}
+                            className="justify-end"
+                          />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -512,21 +515,23 @@ export function Backups() {
                     data-slot="dump-card"
                     className="group min-w-0 rounded-xl border bg-choice-surface px-3 py-2 text-xs"
                   >
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-10">
                       <div className="min-w-0 flex-1">
                         <DumpName file={file} bare />
                       </div>
-                      <VerbActions dim verbs={verbsFor(file)} />
+                      <VerbActions
+                        mode="dim"
+                        verbs={verbsFor(file)}
+                        menuLabel={`Actions for ${file.file}`}
+                      />
                     </div>
-                    <p className="numeric truncate text-hint text-muted-foreground">
-                      <span title={timestamp(file.takenAt)}>{relativeTime(file.takenAt)}</span>
-                      {" · "}
-                      {bytes(file.size)}
+                    <p className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+                      <span className="numeric shrink-0" title={timestamp(file.takenAt)}>
+                        {relativeTime(file.takenAt)} · {bytes(file.size)}
+                      </span>
+                      {originWord(file.origin) && <Tag>{originWord(file.origin)}</Tag>}
                       {holdsLine(file, engine) && (
-                        <>
-                          {" · "}
-                          <span className="text-foreground">{holdsLine(file, engine)}</span>
-                        </>
+                        <span className="truncate text-foreground">{holdsLine(file, engine)}</span>
                       )}
                     </p>
                   </li>
@@ -612,7 +617,7 @@ function DumpsSilhouette({ table }: { table: boolean }) {
         <ul aria-hidden className="space-y-2">
           {rows.map((row) => (
             <li key={row} className="rounded-xl border bg-choice-surface px-3 py-2 text-xs">
-              <div className="flex h-8 items-center">
+              <div className="flex h-8 items-center pointer-coarse:h-10">
                 <Skeleton className={row % 2 ? "h-3 w-40" : "h-3 w-52"} />
               </div>
               <p className="text-hint">&nbsp;</p>
@@ -713,7 +718,7 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
         <PopoverTrigger
           aria-label={`About ${file.file}`}
           title={file.file}
-          className="flex min-w-0 rounded-sm font-mono underline-offset-2 focus-ring hover:underline"
+          className="hit-area flex min-w-0 rounded-sm font-mono underline-offset-2 focus-ring hover:underline"
         >
           <span className="min-w-0 truncate">{head}</span>
           {tail && <span className="shrink-0">{tail}</span>}
@@ -738,7 +743,7 @@ function DumpName({ file, bare }: { file: DbBackupFile; bare?: boolean }) {
           </DetailList>
         </PopoverContent>
       </Popover>
-      {origin && <Tag className="shrink-0">{origin}</Tag>}
+      {!bare && origin && <Tag>{origin}</Tag>}
       {!bare && file.note && (
         <span className="min-w-0 flex-1 truncate text-hint text-muted-foreground">{file.note}</span>
       )}

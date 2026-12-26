@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useState } from "react"
 import { post, put } from "@/lib/api"
-import { relativeTime } from "@/lib/format"
+import { bytes, calendarDate, compactCount, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ForwardCheck, GatewayForward } from "@/lib/types"
 import { Warning } from "@/components/icons"
@@ -12,12 +12,14 @@ import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import {
+  addressWord,
   checkTone,
   checkWord,
   externalWord,
   forwardRequest,
   forwardTitle,
   readinessWord,
+  totalWord,
 } from "@/components/network/gateway/reading"
 import { useAuth } from "@/hooks/use-auth"
 
@@ -102,6 +104,18 @@ export function ForwardReadiness({
         </DetailList>
       )}
       {r?.reason && <p className="text-hint text-muted-foreground">{r.reason}</p>}
+
+      <DetailList>
+        <Detail label="Source address">{addressWord(forward)}</Detail>
+        <Detail label="Since load">
+          {compactCount(forward.packets)} packets · {bytes(forward.bytes)}
+        </Detail>
+        {forward.total && (
+          <Detail label="History">
+            {totalWord(forward.total, calendarDate)} · {bytes(forward.total.bytes)}
+          </Detail>
+        )}
+      </DetailList>
 
       {forward.decision?.drift && (
         <Notice

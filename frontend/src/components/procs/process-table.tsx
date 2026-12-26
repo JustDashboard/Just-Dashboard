@@ -327,7 +327,7 @@ export function LiveProcesses() {
   const known = !!(host && snapshot?.cpu && snapshot.memory)
   const chosenGroup = data?.groups?.find((g) => g.key === group)
   const controls = (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex items-center gap-3 sm:gap-1">
       <ProcessTableSettings
         limit={limit}
         setLimit={setLimit}
@@ -388,10 +388,12 @@ export function LiveProcesses() {
         {/* Held open before the metrics socket lands, so the picture under it
             does not move when it does. */}
         <IdentityHeader
+          loading={!known}
           mark={host && platformProduct(host.platform)}
           title={host?.hostname ?? <TextShimmer>Reading this host…</TextShimmer>}
-          facts={known ? hostFacts(host, snapshot, data) : <span>&nbsp;</span>}
-          aside={controls}
+          facts={known ? hostFacts(host, snapshot, data) : undefined}
+          command={controls}
+          oneLine
         />
 
         <ActivityPicture
@@ -422,20 +424,8 @@ export function LiveProcesses() {
         ) : (
           /* Framed, because it is a table: the grid owns a scroll region and
              the edge is what says so (§2). Everything above it stays plain. */
-          <Panel>
-            <PanelHeader
-              actions={!known && controls}
-              title={
-                <>
-                  Processes
-                  {data && (
-                    <span className="numeric ml-2 text-body leading-none font-normal text-muted-foreground">
-                      {data.available}
-                    </span>
-                  )}
-                </>
-              }
-            >
+          <Panel framed>
+            <PanelHeader title="Processes">
               {data && <StateChips data={data} value={state} onChange={setState} />}
             </PanelHeader>
             <PanelToolbar>
@@ -631,7 +621,7 @@ function StateChips({
   onChange: (value: string) => void
 }) {
   return (
-    <ChipStrip aria-label="State" className="mr-auto">
+    <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
       {STATES.map(({ value: option, label, tone }) => {
         const count = data.states.find((f) => f.value === option)?.count ?? 0
         if (count === 0 && value !== option && option !== "running") return null
@@ -976,7 +966,8 @@ function ProcessNarrowRow({
         arrived && "animate-rise",
       )}
       onClick={(event) => {
-        if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
+        const target = event.target as HTMLElement
+        if (!event.currentTarget.contains(target) || target.closest("a, button")) return
         onOpen(process)
       }}
     >
@@ -1200,7 +1191,7 @@ function UserChips({
           <DropdownMenuTrigger asChild>
             <FilterChip aria-label={`${rest.length} more users`}>+{rest.length}</FilterChip>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-h-80 w-52 overflow-y-auto">
+          <DropdownMenuContent align="start" className="w-52 [--menu-limit:--spacing(80)]">
             <DropdownMenuLabel>User</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={value}
@@ -1238,7 +1229,12 @@ function ProcessTableSettings({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" className="text-muted-foreground">
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={`Refresh settings · Every ${refreshSeconds}s · ${limit} rows`}
+          className="text-muted-foreground"
+        >
           <SettingsSliders className="size-3.5" />
           Every {refreshSeconds}s · {limit} rows
         </Button>

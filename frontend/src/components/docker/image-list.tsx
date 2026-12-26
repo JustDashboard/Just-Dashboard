@@ -4,11 +4,12 @@ import Link from "next/link"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { SortHeading } from "@/components/docker/sort-heading"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { ImageLogo, ReferenceWords, RegistryState } from "@/components/docker/image-marks"
 import {
   imageHref,
@@ -199,32 +200,11 @@ function Heading({
         <SortHeading label="Containers" {...by("containers")} />
         <SortHeading label="Registry" {...by("registry")} />
         <SortHeading label="Created" {...by("created")} />
-        <SortHeading label="Size" {...by("size")} right />
+        <SortHeading label="Size" {...by("size")} align="right" />
         <div role="columnheader">
           <span className="sr-only">Actions</span>
         </div>
       </div>
-    </div>
-  )
-}
-
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
-    >
-      <SortButton {...sort} align={right ? "right" : "left"} />
     </div>
   )
 }
@@ -304,7 +284,7 @@ function WideRow({ image, columns, arrived, ...rest }: RowProps & { columns: str
       </div>
       <div role="cell" className="flex justify-end">
         <VerbActions
-          dim
+          mode="dim"
           className="justify-end"
           verbs={rest.verbs(image)}
           menuLabel={`More actions for ${tag ?? shortId(image.id)}`}
@@ -338,11 +318,7 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
       <div className="col-span-2 min-w-0">
         <Identity image={image} />
       </div>
-      <VerbActions
-        className="shrink-0"
-        verbs={rest.verbs(image).map((verb) => ({ ...verb, inline: false }))}
-        menuLabel={`More actions for ${tag ?? shortId(image.id)}`}
-      />
+      <VerbMenu verbs={rest.verbs(image)} label={`More actions for ${tag ?? shortId(image.id)}`} />
       <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1 text-hint">
         {/* Who runs it and what its registry says, on a line that is always
             there, so an image nobody uses is as tall as one in use. */}

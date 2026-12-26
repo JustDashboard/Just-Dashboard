@@ -63,13 +63,7 @@ import { Button } from "@/components/ui/button"
 import { MissingThing } from "@/components/missing-thing"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
@@ -1387,17 +1381,14 @@ function IssueDialogBody({
                 setSite(name)
                 setDomains(siteNames(picked).join(" "))
               }}
+              className="w-full"
+              placeholder="Choose a site"
             >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Choose a site" />
-              </SelectTrigger>
-              <SelectContent>
-                {nginxSites.map((v) => (
-                  <SelectItem key={v.name} value={v.name} hint={siteNames(v).join(" ")}>
-                    {v.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {nginxSites.map((v) => (
+                <SelectItem key={v.name} value={v.name} hint={siteNames(v).join(" ")}>
+                  {v.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         )}
@@ -1416,28 +1407,25 @@ function IssueDialogBody({
             <Select
               value={ca || DEFAULT_CA}
               onValueChange={(v) => setCa(v === DEFAULT_CA ? "" : v)}
+              id="issue-ca"
+              className="w-full"
             >
-              <SelectTrigger id="issue-ca" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={DEFAULT_CA} hint={authorities.data?.default.server}>
-                  {directory
-                    ? `As configured · ${authorityName(directory)}`
-                    : testAuthority
-                      ? "Let's Encrypt staging · as configured"
-                      : "Let's Encrypt · the default"}
-                </SelectItem>
-                {(authorities.data?.authorities ?? [])
-                  .filter((a) => a.key !== "letsencrypt" || directory || testAuthority)
-                  .map((a) => (
-                    <SelectItem key={a.key} value={a.key} hint={a.directory}>
-                      {a.name}
-                      {a.eabRequired && !a.account && !a.eabSaved && " · needs EAB"}
-                    </SelectItem>
-                  ))}
-                <SelectItem value="custom">Another ACME directory</SelectItem>
-              </SelectContent>
+              <SelectItem value={DEFAULT_CA} hint={authorities.data?.default.server}>
+                {directory
+                  ? `As configured · ${authorityName(directory)}`
+                  : testAuthority
+                    ? "Let's Encrypt staging · as configured"
+                    : "Let's Encrypt · the default"}
+              </SelectItem>
+              {(authorities.data?.authorities ?? [])
+                .filter((a) => a.key !== "letsencrypt" || directory || testAuthority)
+                .map((a) => (
+                  <SelectItem key={a.key} value={a.key} hint={a.directory}>
+                    {a.name}
+                    {a.eabRequired && !a.account && !a.eabSaved && " · needs EAB"}
+                  </SelectItem>
+                ))}
+              <SelectItem value="custom">Another ACME directory</SelectItem>
             </Select>
             {ca === "custom" && (
               <Input
@@ -1513,6 +1501,7 @@ function IssueDialogBody({
         </Field>
         <Field
           label="Certificate"
+          group={certs.length > 0}
           htmlFor="issue-cert-name"
           hint={
             target
@@ -1520,41 +1509,36 @@ function IssueDialogBody({
               : "certbot's name for the new certificate, its folder under /etc/letsencrypt/live. The first domain when empty."
           }
         >
-          <div className="grid gap-2">
-            {certs.length > 0 && (
-              <Select
-                value={target || NEW_CERT}
-                onValueChange={(name) => {
-                  const cert = certs.find((c) => c.name === name)
-                  setTarget(cert ? cert.name : "")
-                  if (cert) {
-                    setDomains([...new Set([...cert.domains, ...parseDomains(domains)])].join(" "))
-                  }
-                }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NEW_CERT}>A new certificate</SelectItem>
-                  {certs.map((c) => (
-                    <SelectItem key={c.name} value={c.name} hint={c.domains.join(" ")}>
-                      Add these names to {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {!target && (
-              <Input
-                id="issue-cert-name"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={parseDomains(domains)[0]?.replace(/^\*\./, "") ?? "app.example.com"}
-                className="font-mono text-xs"
-              />
-            )}
-          </div>
+          {certs.length > 0 && (
+            <Select
+              aria-label="Certificate target"
+              value={target || NEW_CERT}
+              onValueChange={(name) => {
+                const cert = certs.find((c) => c.name === name)
+                setTarget(cert?.name ?? "")
+                if (!cert) return
+                setDomains([...new Set([...cert.domains, ...parseDomains(domains)])].join(" "))
+              }}
+              className="w-full"
+            >
+              <SelectItem value={NEW_CERT}>A new certificate</SelectItem>
+              {certs.map((c) => (
+                <SelectItem key={c.name} value={c.name} hint={c.domains.join(" ")}>
+                  Add these names to {c.name}
+                </SelectItem>
+              ))}
+            </Select>
+          )}
+          {!target && (
+            <Input
+              id="issue-cert-name"
+              aria-label="New certificate name"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={parseDomains(domains)[0]?.replace(/^\*\./, "") ?? "app.example.com"}
+              className="font-mono text-xs"
+            />
+          )}
         </Field>
         <Field
           label="Key"
@@ -1584,17 +1568,18 @@ function IssueDialogBody({
               </ToggleGroupItem>
             </ToggleGroup>
             {keyType === "rsa" && (
-              <Select value={rsaKeySize} onValueChange={setRsaKeySize}>
-                <SelectTrigger size="sm" className="w-32" aria-label="RSA key size">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {["2048", "3072", "4096"].map((bits) => (
-                    <SelectItem key={bits} value={bits}>
-                      {bits} bits
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={rsaKeySize}
+                onValueChange={setRsaKeySize}
+                size="sm"
+                className="w-32"
+                aria-label="RSA key size"
+              >
+                {["2048", "3072", "4096"].map((bits) => (
+                  <SelectItem key={bits} value={bits}>
+                    {bits} bits
+                  </SelectItem>
+                ))}
               </Select>
             )}
           </div>
@@ -1676,18 +1661,19 @@ function IssueDialogBody({
         {method === "dns" && (
           <Well plain className="space-y-3">
             <Field label="DNS provider" htmlFor="issue-dns-provider">
-              <Select value={dnsProvider} onValueChange={setDnsProvider}>
-                <SelectTrigger id="issue-dns-provider" className="w-full">
-                  <SelectValue placeholder="Where this domain's DNS lives" />
-                </SelectTrigger>
-                <SelectContent>
-                  {providers.map((p) => (
-                    <SelectItem key={p.key} value={p.key} disabled={!p.installed}>
-                      {p.name}
-                      {!p.installed && " · plugin not installed"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={dnsProvider}
+                onValueChange={setDnsProvider}
+                id="issue-dns-provider"
+                className="w-full"
+                placeholder="Where this domain's DNS lives"
+              >
+                {providers.map((p) => (
+                  <SelectItem key={p.key} value={p.key} disabled={!p.installed}>
+                    {p.name}
+                    {!p.installed && " · plugin not installed"}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             {fileProvider && (

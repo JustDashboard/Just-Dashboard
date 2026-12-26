@@ -27,12 +27,14 @@ export const SeriesLegend = memo(function SeriesLegend({
   series,
   format,
   unit,
+  lastLabel = "Now",
   className,
 }: {
   rows: ChartRowLike[]
   series: Series[]
   format?: (value: number) => string
   unit?: string
+  lastLabel?: string
   className?: string
 }) {
   const { ts: hovered } = useSyncExternalStore(subscribeCrosshair, getCrosshair, getServerCrosshair)
@@ -66,7 +68,7 @@ export const SeriesLegend = memo(function SeriesLegend({
                 appearing and disappearing, which would shift the other three
                 sideways every time the mouse crossed a chart. */}
             <th className={cn("pb-1 pl-3 text-right font-normal", cursor && "text-foreground")}>
-              {cursor ? "At cursor" : "Now"}
+              {cursor ? "At cursor" : lastLabel}
             </th>
           </tr>
         </thead>

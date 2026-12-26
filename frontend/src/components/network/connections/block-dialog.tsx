@@ -11,13 +11,7 @@ import { Field, FormNote } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /** The incident choice: none, a new saved run, or an existing one by id. */
 const NONE = "none"
@@ -158,19 +152,19 @@ export function BlockDialog({
           htmlFor="block-incident"
           hint="A saved diagnostic run the block belongs to; a new one records who owns the address."
         >
-          <Select value={incident} onValueChange={setIncident}>
-            <SelectTrigger id="block-incident" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NEW}>Open an incident: save who owns {address}</SelectItem>
-              <SelectItem value={NONE}>No incident</SelectItem>
-              {(runs.data ?? []).map((run) => (
-                <SelectItem key={run.id} value={run.id}>
-                  {run.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={incident}
+            onValueChange={setIncident}
+            id="block-incident"
+            className="w-full"
+          >
+            <SelectItem value={NEW}>Open an incident: save who owns {address}</SelectItem>
+            <SelectItem value={NONE}>No incident</SelectItem>
+            {(runs.data ?? []).map((run) => (
+              <SelectItem key={run.id} value={run.id}>
+                {run.name}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         {error && (

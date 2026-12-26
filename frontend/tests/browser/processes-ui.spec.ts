@@ -996,6 +996,11 @@ test("the live table reads the host and every process verb is a word", async ({ 
   const states = page.locator("[aria-label='State']")
   await expect(states.getByRole("button", { name: /Zombie/ })).toContainText("1")
   await expect(states.getByRole("button", { name: /Blocked/ })).toContainText("1")
+  const head = page.locator("[data-slot=panel-header]").filter({ has: states })
+  await expect(head.locator("[data-slot=panel-count]")).toHaveCount(0)
+  await expect(
+    page.locator("[aria-label='Owner']").getByRole("button", { name: /^All\s*143$/ }),
+  ).toBeVisible()
 
   // A row is its product: nginx's mark on the nginx row, Node's on node, and
   // a glyph rather than a guess on a kernel thread — which says what it is
@@ -1354,6 +1359,14 @@ test("every view of a process reads what the kernel keeps about it", async ({ pa
   await page.goto("/processes/4021")
   await expect(page.getByText("Holding a deleted file open")).toBeVisible()
   await expect(page.getByText("Almost out of file descriptors")).toBeVisible()
+  await expect(page.getByText(/1020 of 1024 are open.*cannot accept new connections/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Show the files" })).toBeVisible()
+  await expect(page.getByText(/too many open files|log rotation/i)).toHaveCount(0)
+  await page.getByRole("button", { name: "File descriptor errors" }).click()
+  await expect(page.getByRole("dialog", { name: "File descriptor errors" })).toContainText(
+    "too many open files",
+  )
+  await page.keyboard.press("Escape")
 
   await page.getByRole("tab", { name: /Threads/ }).click()
   await expect(page.getByRole("cell", { name: "V8 Worker" })).toBeVisible()
@@ -1826,15 +1839,47 @@ test("services list failed units first and the sheet offers reload where it appl
     expect.arrayContaining(["Journal", "Clear failed state", "Disable on boot"]),
   )
 
-  // The list stays on screen until the unit's page can draw, and its rows
-  // carry a Stop and a More actions of their own: waiting for those opened a
-  // row's menu on the list the page then replaced. The unit's own ⋯ is named
-  // for it and is drawn once the unit is read.
-  await page.getByRole("button", { name: "nginx.service" }).click()
+  // The row and the unit's own page both name their menus after the unit.
+  await page.getByRole("button", { name: "nginx.service", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/services\/nginx\.service$/, { timeout: 15_000 })
-  await page.getByRole("button", { name: "More actions for nginx.service" }).click()
+  await page
+    .locator("[data-slot=host-identity]")
+    .getByRole("button", { name: "More actions for nginx.service" })
+    .click()
   await expect(page.getByRole("menuitem", { name: /Reload configuration/ })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: /Open unit file/ })).toBeVisible()
+})
+
+test("at 05:55 the first tick gives Now room without dropping the next hour's runs", async ({
+  page,
+}) => {
+  await mockHost(page)
+  await page.clock.setFixedTime(new Date("2026-12-26T05:55:00Z"))
+  await page.route("**/api/v1/systemd/timers", (route) =>
+    json(route, { available: true, timers: [] }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/processes/scheduled")
+  const chart = page.getByRole("img", { name: /from 2 schedules over the next 24 hours/ })
+  const axis = page.locator("[data-slot=schedule-hours]")
+  const nowLabel = axis.getByText("Now", { exact: true })
+  const six = axis.getByText("06:00", { exact: true })
+  await expect(nowLabel).toBeVisible()
+  await expect(six).toBeVisible()
+  const marks = chart.locator("[data-hour] > span[aria-hidden]")
+  const nextHour = chart.locator("[data-hour='6'] > span[aria-hidden]")
+  await expect(nextHour).toHaveCount(1)
+  const count = await marks.count()
+  const left = (await nowLabel.boundingBox())!
+  const right = (await six.boundingBox())!
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(nowLabel).toBeVisible()
+  await expect(six).toBeHidden()
+  await expect(axis.getByText("12:00", { exact: true })).toBeVisible()
+  await expect(chart.locator("[data-hour]")).toHaveCount(24)
+  await expect(nextHour).toHaveCount(1)
+  await expect(marks).toHaveCount(count)
 })
 
 test("scheduled says what each schedule means and builds a new one in words", async ({ page }) => {
@@ -1930,10 +1975,36 @@ test("scheduled says what each schedule means and builds a new one in words", as
   await expect(page.locator("[data-slot='stat-tile']")).toHaveCount(0)
   const line = page.locator("[data-slot='host-identity']")
   await expect(line.getByRole("button", { name: "Disable" })).toBeVisible()
+  const facts = line.locator("[data-slot=fact-line]")
+  await expect(facts).toContainText(/root's crontab · next in /)
+  await expect(facts.locator("[data-slot=fact]")).toHaveCount(2)
+  await expect(line).not.toContainText("Every day at 03:00")
+  await expect(page.getByText("Every day at 03:00", { exact: true })).toHaveCount(1)
+  await expect(page.getByText("UTC time", { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(facts.getByText("root's crontab", { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(facts.getByText(/^next in /)).toBeInViewport({ ratio: 1 })
   await choosePageView(page, "Runs")
   await expect(page).toHaveURL(/\?tab=runs$/)
   await page.getByRole("main").getByRole("link", { name: "Scheduled", exact: true }).click()
   await expect(page).toHaveURL(/\/processes\/scheduled$/)
+})
+
+test("a cron line keeps its own clock when the crontab changes zone", async ({ page }) => {
+  await mockHost(page)
+  await page.clock.setFixedTime(new Date("2026-12-26T05:55:00Z"))
+  await page.route("**/api/v1/cron/user/root", (route) =>
+    json(route, {
+      ...guardedCrontab,
+      jobs: guardedCrontab.jobs.map((job) => ({ ...job, timeZone: "Asia/Tokyo" })),
+    }),
+  )
+  await page.goto("/processes/scheduled/cron/root%3A3")
+  await expect(page.getByText("Asia/Tokyo time", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("schedule-readings")).toContainText("03:00")
+  await expect(
+    page.getByRole("list", { name: "Upcoming" }).getByRole("listitem").first(),
+  ).toContainText("03:00")
 })
 
 test("scheduled says what systemd runs instead and when each timer fires", async ({ page }) => {
@@ -2037,9 +2108,46 @@ test("scheduled says what systemd runs instead and when each timer fires", async
   await expect(page.getByText("systemd does this work here")).toBeVisible()
   await page.getByRole("main").getByRole("link", { name: "certbot.timer" }).click()
   await expect(page).toHaveURL(/\/processes\/scheduled\/timers\/certbot\.timer$/)
-  await expect(page.getByRole("main")).toContainText(
-    "Twice a day, at 00:00 and 12:00, up to 12 hours later",
+  const schedule = "Twice a day, at 00:00 and 12:00, up to 12 hours later"
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity.locator("[data-slot=fact-line]")).toContainText(
+    /runs certbot.service · next in /,
   )
+  await expect(identity.getByRole("link", { name: "certbot.service" })).toHaveAttribute(
+    "href",
+    "/processes/services/certbot.service",
+  )
+  await expect(identity).not.toContainText(schedule)
+  await expect(page.getByText(schedule, { exact: true })).toHaveCount(1)
+  await expect(page.getByText("UTC time", { exact: true })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Upcoming" }).getByRole("listitem")).toHaveCount(1)
+  await expect(page.getByText(/Only the next run has a confirmed start time/)).toContainText(
+    "Shading shows when each run could start",
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(identity.getByRole("link", { name: "certbot.service" })).toBeInViewport({ ratio: 1 })
+  await expect(identity.getByText(/^next in /)).toBeInViewport({ ratio: 1 })
+})
+
+test("a delay known only from the timer's unit leaves just one exact time", async ({ page }) => {
+  await mockHost(page)
+  await page.clock.setFixedTime(new Date("2026-12-26T05:55:00Z"))
+  await page.route("**/api/v1/systemd/timers", (route) =>
+    json(route, {
+      ...timers,
+      timers: [
+        { ...timers.timers[0], calendar: ["*-*-* 06,18:00:00"], next: "2026-12-26T06:00:00Z" },
+      ],
+    }),
+  )
+  await page.route("**/api/v1/systemd/certbot.timer", (route) =>
+    json(route, { properties: { RandomizedDelayUSec: "1h" } }),
+  )
+  await page.goto("/processes/scheduled/timers/certbot.timer")
+  await expect(page.getByText(/Only the next run has a confirmed start time/)).toBeVisible()
+  const upcoming = page.getByRole("list", { name: "Upcoming" }).getByRole("listitem")
+  await expect(upcoming).toHaveCount(1)
+  await expect(upcoming).toContainText("06:00")
 })
 
 const RUN_PREDICATES = [
@@ -2292,6 +2400,48 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
 
 test.describe("with no hover available", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("refresh and pause share the host row and leave the first PID in view", async ({ page }) => {
+    await mockHost(page)
+    await page.goto("/processes")
+    const line = page.locator("[data-slot=host-identity]")
+    const settings = line.getByRole("button", { name: /Refresh settings/ })
+    const pause = line.getByRole("button", { name: "Pause updates" })
+    const first = page.locator("li[data-workspace-item]").first()
+    await expect(first.getByText(/^\d+$/, { exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(settings).toBeInViewport()
+    await expect(pause).toBeInViewport()
+    const host = (await line.getByText("srv-1", { exact: true }).boundingBox())!
+    for (const button of [settings, pause]) {
+      const box = (await button.boundingBox())!
+      expect(Math.abs(box.y + box.height / 2 - (host.y + host.height / 2))).toBeLessThan(3)
+    }
+    await settings.tap()
+    await page.getByRole("menuitemradio", { name: "10 seconds" }).tap()
+    await expect(settings).toHaveAccessibleName(/Every 10s/)
+    await pause.tap()
+    await expect(line.getByRole("button", { name: "Resume updates" })).toBeVisible()
+  })
+
+  test("file warnings offer help and the files before the CPU readings", async ({ page }) => {
+    await mockHost(page)
+    await page.goto("/processes/4021")
+    await expect(
+      page.getByText(/1020 of 1024 are open.*cannot accept new connections/),
+    ).toBeVisible()
+    const files = page.getByRole("button", { name: "Show the files" })
+    await expect(files).toBeVisible()
+    const button = (await files.boundingBox())!
+    expect(button.y + button.height).toBeLessThan(
+      (await page.getByTestId("process-readings").boundingBox())!.y,
+    )
+    const why = "Why deleted files still take up space"
+    await page.getByRole("button", { name: why }).tap()
+    await expect(page.getByRole("dialog", { name: why })).toContainText("log rotation")
+    await page.keyboard.press("Escape")
+    await files.tap()
+    await expect(page).toHaveURL(/\/processes\/4021\?tab=files$/)
+  })
 
   test("every row's verbs are reachable on a phone", async ({ page }) => {
     // Six cold loads, each waited out to a quiet network.
@@ -2795,8 +2945,17 @@ for (const surface of ["pm2", "services"] as const) {
     await expect(row).toContainText(isPM2 ? "online" : "running")
     expect(await node.evaluate((element) => element.isConnected)).toBe(true)
     expect(await table.evaluate((element) => element.isConnected)).toBe(true)
-    await row.getByRole("button", { name: "Stop", exact: true }).click()
-    await page.getByRole("dialog").getByRole("button", { name: "Stop", exact: true }).click()
+    await expect(row.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
+    await row.getByRole("button", { name: /More actions for/ }).click()
+    for (const name of ["Restart", "Stop"]) {
+      const item = page.getByRole("menuitem", { name, exact: true })
+      await expect(item).toHaveAttribute("data-variant", "destructive")
+      await expect(item.locator("svg")).toHaveCount(0)
+    }
+    await page.getByRole("menuitem", { name: "Stop", exact: true }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText(isPM2 ? "worker #1 (deploy)" : "apt-daily.service")
+    await dialog.getByRole("button", { name: "Stop", exact: true }).click()
     await expect(row).toContainText(isPM2 ? "stopped" : "inactive")
     expect(await node.evaluate((element) => element.isConnected)).toBe(true)
     expect(await table.evaluate((element) => element.isConnected)).toBe(true)

@@ -28,31 +28,13 @@ import type { GitPreview } from "@/components/git/preview-panel"
 import type { GitRun } from "@/components/git/run"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import { RowActions } from "@/components/icon-action"
+import { DimActions, IconAction } from "@/components/icon-action"
+import { VerbMenu } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 
-/**
- * The staging-and-commit half of the workspace, written to be legible to
- * someone who has never staged anything: two labelled lists — what is about to
- * be committed, and what is not yet chosen — and a commit box that spells the
- * step out. Each file carries the one or two actions that make sense for where
- * it is, and clicking its name shows the diff in the preview column.
- *
- * A file staged and then edited again appears in both lists, once per side,
- * with the letter for that side: it used to appear once, under "ready to
- * commit", and the second edit was invisible until the commit went out
- * without it. Stashes sit at the top, because "where did my changes go" is
- * answered here or nowhere.
- */
 /**
  * Who the commit is recorded as, a line of hint text that opens the identity
  * dialog. The press box is 24px under a mouse and 44 under a finger
@@ -62,6 +44,16 @@ import {
 const IDENTITY =
   "hit-area flex min-w-0 rounded-sm text-left text-hint text-muted-foreground focus-ring hover:text-foreground hover:underline"
 
+// Give each action its own full touch target. Expanding a small icon over
+// its neighbours would put a file's menu under the same thumb as Stage.
+const ROW_ACTION =
+  "text-muted-foreground hover:text-foreground max-sm:size-11 pointer-coarse:size-control-regular"
+
+/**
+ * A file staged and then edited again appears in both lists, once per side,
+ * so the second edit stays visible. The file opens its diff, Stage and
+ * Unstage work inline, and only the file menu offers Discard or Delete.
+ */
 export function ChangesPanel({
   repoPath,
   status,
@@ -158,8 +150,9 @@ export function ChangesPanel({
             </>
           ) : (
             <>
-              Puts <span className="font-mono break-all">{file.path}</span> back the way it was at
-              the last commit. The current edits are not recoverable.
+              Restores <span className="font-mono break-all">{file.path}</span> to{" "}
+              {file.staged ? "the version you staged" : "the last committed version"}. The unstaged
+              edits are not recoverable.
             </>
           )}
         </p>
@@ -217,7 +210,9 @@ export function ChangesPanel({
                 onClick={() => onSelect({ kind: "stash", stash: s })}
                 actions={
                   canControl && (
-                    <RowAction
+                    <IconAction
+                      size="icon-xs"
+                      className={ROW_ACTION}
                       label="Pop this stash"
                       disabled={!!busy}
                       onClick={() =>
@@ -231,7 +226,7 @@ export function ChangesPanel({
                       }
                     >
                       <RotateCounterClockwise className="size-3.5" />
-                    </RowAction>
+                    </IconAction>
                   )
                 }
               />
@@ -275,13 +270,15 @@ export function ChangesPanel({
                     onClick={() => showDiff(f, "staged")}
                     actions={
                       canControl && (
-                        <RowAction
+                        <IconAction
+                          size="icon-xs"
+                          className={ROW_ACTION}
                           label="Unstage"
                           disabled={!!busy}
                           onClick={() => unstage([f.path])}
                         >
                           <Minus className="size-3.5" />
-                        </RowAction>
+                        </IconAction>
                       )
                     }
                   />
@@ -297,8 +294,8 @@ export function ChangesPanel({
                 action={
                   <>
                     {canDestruct && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
+                      <VerbMenu
+                        trigger={
                           <Button
                             size="xs"
                             variant="ghost"
@@ -307,16 +304,23 @@ export function ChangesPanel({
                           >
                             Discard all
                           </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="min-w-44">
-                          <DropdownMenuItem onSelect={() => discardAll(false)}>
-                            Discard tracked changes
-                          </DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" onSelect={() => discardAll(true)}>
-                            Discard everything
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                        }
+                        verbs={[
+                          {
+                            key: "tracked",
+                            icon: RotateCounterClockwise,
+                            label: "Discard tracked changes",
+                            run: () => discardAll(false),
+                          },
+                          {
+                            key: "everything",
+                            icon: Trash,
+                            label: "Discard everything",
+                            danger: true,
+                            run: () => discardAll(true),
+                          },
+                        ]}
+                      />
                     )}
                     {canControl && (
                       <GroupAction
@@ -338,31 +342,36 @@ export function ChangesPanel({
                     active={active === `unstaged:${f.path}`}
                     onClick={() => showDiff(f, "unstaged")}
                     actions={
-                      <>
-                        {canDestruct && f.label !== "conflicted" && (
-                          <RowAction
-                            label={f.label === "untracked" ? "Delete" : "Discard"}
-                            className="text-destructive"
-                            disabled={!!busy}
-                            onClick={() => discard(f)}
-                          >
-                            {f.label === "untracked" ? (
-                              <Trash className="size-3.5" />
-                            ) : (
-                              <RotateCounterClockwise className="size-3.5" />
-                            )}
-                          </RowAction>
-                        )}
-                        {canControl && f.label !== "conflicted" && (
-                          <RowAction
-                            label="Stage"
-                            disabled={!!busy}
-                            onClick={() => stage([f.path])}
-                          >
-                            <Plus className="size-3.5" />
-                          </RowAction>
-                        )}
-                      </>
+                      f.label !== "conflicted" && (
+                        <>
+                          {canControl && (
+                            <IconAction
+                              size="icon-xs"
+                              className={ROW_ACTION}
+                              label="Stage"
+                              disabled={!!busy}
+                              onClick={() => stage([f.path])}
+                            >
+                              <Plus className="size-3.5" />
+                            </IconAction>
+                          )}
+                          {canDestruct && (
+                            <VerbMenu
+                              label={`Actions for ${f.path}`}
+                              verbs={[
+                                {
+                                  key: "discard",
+                                  icon: f.label === "untracked" ? Trash : RotateCounterClockwise,
+                                  label: f.label === "untracked" ? "Delete" : "Discard",
+                                  danger: true,
+                                  disabled: !!busy,
+                                  run: () => discard(f),
+                                },
+                              ]}
+                            />
+                          )}
+                        </>
+                      )
                     }
                   />
                 ))}
@@ -497,7 +506,7 @@ function Group({
 }) {
   return (
     <div>
-      <div className="sticky top-0 z-raised flex h-8 items-center gap-1.5 border-b border-hairline bg-card px-3">
+      <div className="sticky top-0 z-raised flex h-8 items-center gap-1.5 bg-card px-3 max-sm:h-11 pointer-coarse:h-control-regular">
         <span className="eyebrow">{label}</span>
         <span className="numeric text-hint text-muted-foreground">{count}</span>
         <GitExplain name={explain} />
@@ -532,7 +541,7 @@ function FileRow({
   return (
     <div
       className={cn(
-        "group flex min-w-0 items-center gap-2 py-1 pr-1.5 pl-3 transition-colors hover:bg-row-hover max-lg:py-2",
+        "group flex min-w-0 items-center gap-2 pr-1.5 pl-3 transition-colors hover:bg-row-hover",
         active && "bg-accent",
       )}
       style={gitStyle(tone)}
@@ -554,7 +563,7 @@ function FileRow({
         onClick={onClick}
         aria-pressed={active}
         title={file.path}
-        className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5 text-left focus-ring-inset"
+        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left focus-ring-inset max-sm:min-h-11 pointer-coarse:min-h-11"
       >
         {/* The name, then where it lives: cut from the end, a whole path keeps
             the part every file has in common and loses the part that differs. */}
@@ -571,7 +580,7 @@ function FileRow({
           {file.path.split("/").slice(0, -1).join("/")}
         </span>
       </button>
-      <RowActions className="gap-0">{actions}</RowActions>
+      <DimActions className="gap-1">{actions}</DimActions>
     </div>
   )
 }
@@ -599,7 +608,7 @@ function StashRow({
         type="button"
         onClick={onClick}
         aria-pressed={active}
-        className="min-w-0 flex-1 truncate py-1 text-left text-xs focus-ring-inset hover:underline max-lg:py-2"
+        className="min-h-8 min-w-0 flex-1 truncate text-left text-xs focus-ring-inset hover:underline max-sm:min-h-11 pointer-coarse:min-h-11"
       >
         {stash.message}
         <span className="text-muted-foreground">
@@ -607,47 +616,8 @@ function StashRow({
           {stash.at ? ` · ${relativeTime(stash.at)}` : ""}
         </span>
       </button>
-      <RowActions className="gap-0">{actions}</RowActions>
+      <DimActions>{actions}</DimActions>
     </div>
-  )
-}
-
-function RowAction({
-  label,
-  disabled,
-  className,
-  onClick,
-  children,
-}: {
-  label: string
-  disabled?: boolean
-  className?: string
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={label}
-          disabled={disabled}
-          // Its press box grows up and down to 44 under a finger but not
-          // sideways: at the row's end it reached 4px past the list and made
-          // the list scroll sideways under a thumb.
-          className={cn(
-            "size-6 shrink-0 p-0 text-muted-foreground after:inset-x-0 hover:text-foreground",
-            className,
-          )}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   )
 }
 

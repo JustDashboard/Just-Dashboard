@@ -110,8 +110,8 @@ export function DrawingList() {
   }
 
   const newDrawing = canWrite && (
-    <Button onClick={() => void create()} pending={creating}>
-      <Plus /> New drawing
+    <Button size="sm" aria-label="New drawing" onClick={() => void create()} pending={creating}>
+      <Plus /> New
     </Button>
   )
 
@@ -120,12 +120,19 @@ export function DrawingList() {
       <PageContext title="Excalidraw" />
       {error && !boards ? (
         <ErrorState error={error} />
-      ) : !boards ? (
-        <ListSkeleton />
       ) : (
         <>
-          <Identity boards={boards} actions={newDrawing} />
-          {boards.length === 0 ? (
+          <IdentityHeader
+            label="About Excalidraw"
+            mark="excalidraw"
+            title="Excalidraw"
+            loading={!boards}
+            facts={boards ? drawingFacts(boards) : undefined}
+            command={boards ? newDrawing : canWrite}
+          />
+          {!boards ? (
+            <ListSkeleton />
+          ) : boards.length === 0 ? (
             <EmptyState
               mark={
                 <DrawingPreview
@@ -135,13 +142,6 @@ export function DrawingList() {
               }
               title="Start your first drawing"
               description="An endless canvas in Excalidraw’s hand: sketch how this server fits together, drop in cards that open its projects and databases, paste in screenshots. Everything is saved here, on this server."
-              action={
-                canWrite ? (
-                  <Button onClick={() => void create()} pending={creating}>
-                    New drawing
-                  </Button>
-                ) : undefined
-              }
               className="py-10"
             />
           ) : (
@@ -200,43 +200,25 @@ export function DrawingList() {
   )
 }
 
-/**
- * The product the page is, and what it holds, in the line the Overview gives
- * the machine.
- */
-function Identity({ boards, actions }: { boards: BoardSummary[]; actions: React.ReactNode }) {
+/** The list's totals. Each drawing's name and edit time belong on its own card. */
+function drawingFacts(boards: BoardSummary[]) {
   const shapes = boards.reduce((sum, b) => sum + (b.preview?.count ?? 0), 0)
   const links = new Set(
     boards.flatMap((b) => (b.preview?.resources ?? []).map((r) => `${r.kind}:${r.id ?? ""}`)),
   ).size
-  const latest = boards[0]
   return (
-    <IdentityHeader
-      mark="excalidraw"
-      title="Excalidraw"
-      aside={actions}
-      facts={
-        <>
-          <Fact className="numeric">{plural(boards.length, "drawing")}</Fact>
-          {shapes > 0 && <Fact className="numeric">{plural(shapes, "shape")}</Fact>}
-          {links > 0 && <Fact className="numeric">{plural(links, "server item")} linked</Fact>}
-          {latest && (
-            <Fact className="min-w-0 truncate">
-              <span className="font-medium text-foreground">{latest.name}</span> edited{" "}
-              {relativeTime(latest.updatedAt)}
-            </Fact>
-          )}
-          <Fact>Saved on this server</Fact>
-        </>
-      }
-    />
+    <>
+      <Fact className="numeric">{plural(boards.length, "drawing")}</Fact>
+      {shapes > 0 && <Fact className="numeric">{plural(shapes, "shape")}</Fact>}
+      {links > 0 && <Fact className="numeric">{plural(links, "server item")} linked</Fact>}
+      <Fact>Saved on this server</Fact>
+    </>
   )
 }
 
 function ListSkeleton() {
   return (
-    <>
-      <Skeleton aria-hidden className="h-18 w-full rounded-xl" />
+    <Section title="Drawings">
       <ul aria-hidden className={GRID}>
         {[0, 1, 2].map((index) => (
           <li key={index}>
@@ -244,7 +226,7 @@ function ListSkeleton() {
           </li>
         ))}
       </ul>
-    </>
+    </Section>
   )
 }
 

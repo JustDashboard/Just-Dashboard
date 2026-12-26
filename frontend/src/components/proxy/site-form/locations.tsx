@@ -8,13 +8,7 @@ import { Group } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { nothingListening } from "@/components/proxy/upstream-options"
 import { UpstreamPicker } from "@/components/proxy/upstream-picker"
 import {
@@ -126,17 +120,14 @@ function LocationCard({
         <Select
           value={match || "prefix"}
           onValueChange={(v) => setMatch(v === "prefix" ? "" : (v as LocationMatch))}
+          aria-label="Match"
+          className="w-44 shrink-0"
         >
-          <SelectTrigger aria-label="Match" className="w-44 shrink-0">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {MATCHES.map((m) => (
-              <SelectItem key={m || "prefix"} value={m || "prefix"}>
-                {MATCH_LABEL[m]}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {MATCHES.map((m) => (
+            <SelectItem key={m || "prefix"} value={m || "prefix"}>
+              {MATCH_LABEL[m]}
+            </SelectItem>
+          ))}
         </Select>
         <Input
           value={loc.path}
@@ -401,14 +392,14 @@ export function RequestLimitFields({
               onChange={(e) => patch({ rate: `${e.target.value.trim()}r/${unit}` })}
               className="font-mono text-xs"
             />
-            <Select value={unit} onValueChange={(u) => patch({ rate: `${count}r/${u}` })}>
-              <SelectTrigger aria-label="Per" className="w-36 shrink-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="s">per second</SelectItem>
-                <SelectItem value="m">per minute</SelectItem>
-              </SelectContent>
+            <Select
+              value={unit}
+              onValueChange={(u) => patch({ rate: `${count}r/${u}` })}
+              aria-label="Per"
+              className="w-36 shrink-0"
+            >
+              <SelectItem value="s">per second</SelectItem>
+              <SelectItem value="m">per minute</SelectItem>
             </Select>
           </div>
         </Field>
@@ -430,14 +421,11 @@ export function RequestLimitFields({
         <Select
           value={value.key ?? "ip"}
           onValueChange={(k) => patch({ key: k === "ip_path" ? "ip_path" : undefined })}
+          id={`${id}-key`}
+          className="w-full"
         >
-          <SelectTrigger id={`${id}-key`} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ip">Per address</SelectItem>
-            <SelectItem value="ip_path">Per address and path</SelectItem>
-          </SelectContent>
+          <SelectItem value="ip">Per address</SelectItem>
+          <SelectItem value="ip_path">Per address and path</SelectItem>
         </Select>
       </Field>
       <label className="flex items-center gap-2 text-hint text-muted-foreground">

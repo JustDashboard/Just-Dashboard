@@ -50,6 +50,24 @@ test("log navigation keeps the nav element the phone layout replaces", () => {
   expect(html).toMatch(/<nav [^>]*aria-label="Log mode"/)
 })
 
+test("compact scrolling strips make room for a finger without growing standalone toolbar controls", () => {
+  const props = {
+    label: "Document views",
+    views: VIEWS,
+    size: "sm",
+    value: "traffic",
+    onValueChange: () => {},
+  }
+  const tabs = renderToStaticMarkup(h(ViewTabs, props))
+  const modes = renderToStaticMarkup(h(ViewTabs, { ...props, mode: "buttons", className: "h-9" }))
+  for (const html of [tabs, modes]) {
+    expect(html.match(/pointer-coarse:h-11/g)).toHaveLength(VIEWS.length)
+    expect(html.match(/pointer-coarse:min-w-11/g)).toHaveLength(VIEWS.length)
+  }
+  expect(modes).toContain("pointer-coarse:min-h-11")
+  expect(control(true)).not.toContain("pointer-coarse:h-11")
+})
+
 describe("a quiet tab", () => {
   test("the chosen one is a control face, with no underline", () => {
     const chosen = control(true)

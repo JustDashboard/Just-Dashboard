@@ -357,7 +357,9 @@ test("the page reads the release, checks the newer one and lists what the checks
   )
   // The console has said its lines; the report says them as checks.
   await expect(progress(page)).toHaveCount(0)
-  await expect(upgrade.getByRole("button", { name: "Upgrade to PostgreSQL 17" })).toBeEnabled()
+  const upgradeButton = upgrade.getByRole("button", { name: "Upgrade to PostgreSQL 17" })
+  await expect(upgradeButton).toBeEnabled()
+  await expect(upgradeButton).toHaveAttribute("data-variant", "outline")
   expect(server.sent).toEqual([
     { request: "POST /databases/1/upgrade/check", body: { version: "17" } },
   ])
@@ -596,6 +598,13 @@ test("every step is on the screen with its words, wide and on a phone", async ({
     await mockUpgrade(page, { "GET /databases/1/upgrade": OFFERED })
     await visit(page, PAGE)
     const facts = section(page, "version").locator("[data-slot=version-facts]")
+    await expect(facts).toContainText("Runs now")
+    await expect(facts).toContainText("PostgreSQL 16.4")
+    await expect(section(page, "version").getByText(/PostgreSQL 16\.4/)).toHaveCount(1)
+    await expect(facts).toContainText("Newer release")
+    await expect(facts).toContainText("PostgreSQL 17")
+    await expect(facts.locator("[data-step=copy]")).toContainText("reads only meanwhile")
+    await expect(page.getByRole("button", { name: /^Check/ })).toHaveText("Check PostgreSQL 17")
     await expect(facts.locator("[data-step]")).toHaveCount(4)
     // Every step is on the screen, with its words.
     for (const step of await facts.locator("[data-step]").all()) {
@@ -617,6 +626,8 @@ test("a server the page cannot move says why, and offers nothing to run", async 
   })
   await visit(page, PAGE)
   await expect(section(page, "version")).toContainText("compose project shop")
+  await expect(section(page, "version")).toContainText("Runs now")
+  await expect(section(page, "version")).toContainText("PostgreSQL 16.4")
   await expect(section(page, "upgrade")).toHaveCount(0)
   await expect(page.getByRole("button", { name: /^Check/ })).toHaveCount(0)
 })
@@ -655,9 +666,11 @@ test("a reading that fails says so and is tried again", async ({ page }) => {
   })
   await visit(page, PAGE)
   const version = section(page, "version")
-  await expect(version).toContainText("Could not read which release it runs")
+  await expect(version).toContainText("Could not read upgrade options")
+  await expect(version).toContainText("PostgreSQL 16.4")
   await version.getByRole("button", { name: /Try again|Retry/ }).click()
   await expect(section(page, "upgrade")).toContainText("Not checked yet")
+  await expect(version.getByText(/PostgreSQL 16\.4/)).toHaveCount(1)
 })
 
 test("a protected connection is checked and not upgraded", async ({ page }) => {

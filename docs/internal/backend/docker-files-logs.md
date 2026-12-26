@@ -1301,9 +1301,12 @@ terminal's for a folder's *Open a shell here*, which an account without it is no
 `/files`, a container's Storage tab and a stack's Files alike (the terminal refuses it anyway).
 `dnd.ts` makes folder rows, sidebar places, crumbs and starred folders drop targets for paths dragged from
 the listing (Ctrl or Alt copies) and for files from the desktop. The listing itself has no overflow
-dots: right-click, Shift+F10 on an entry's name or touch long-press opens its menu. A plain click
-inspects, double-click or Enter opens, and after the first checkbox/modifier selection a plain click
-anywhere on an entry toggles it. Checkbox clicks also establish the Shift-range anchor.
+dots. Right-click, Shift+F10 on an entry's name or touch long-press opens its menu. In the wider
+layouts a plain click inspects and a double-click or Enter opens. In the single pane, one tap
+opens a folder or makes a file current for Details, in both list and grid. Once a checkbox or a
+modifier starts a selection, a plain press toggles an entry, folders included. Checkbox clicks
+also establish the Shift-range anchor. `entryPress` in `selection.ts` ignores a second tap on a
+folder just unchecked. Back restores the folder's scroll position and selection.
 `selection.ts` holds range and rectangle hit testing; `use-marquee.ts` captures background mouse
 gestures in scroll-content coordinates, selects intersecting entries in either direction, preserves
 the initial selection with Ctrl/Cmd/Shift and scrolls at the listing's edges. Release commits; Escape,
@@ -1334,7 +1337,8 @@ Space in the listing opens it, the arrows walk the folder's files. Text and imag
 that listing. **Open full editor** transfers the current draft and its opened content/revision
 in memory to `/files/editor`, which
 shares the same editor controls beside a collapsible `FileTree`, which unfolds the current file's
-ancestors; on a phone the tree opens over the editor. Contents are never put in browser storage. Monaco exposes Find, Replace, commands, undo/redo,
+ancestors. On a phone, Files and Editor switch between the two panes without losing the draft.
+Contents are never put in browser storage. Monaco exposes Find, Replace, commands, undo/redo,
 formatting, language, indentation, wrap, minimap and font size, with a cursor/UTF-8 size status and a
 diff review (`diff.ts`, a prefix/suffix-trimmed LCS capped at a few million cells) drawn by `DiffView`.
 Ordinary review compares the draft with the opened version. After a save conflict, **Review current
@@ -1722,31 +1726,33 @@ logrotate run, which is the question that sent people back to ssh and zgrep.
 
 Frontend `components/logs/`: the page is a workbench like the terminal — one frame, the source rail
 (`source-rail.tsx`, hideable and resizable, remembered through `view-state` and `panel-size`) beside
-`log-workspace.tsx`, a hairline between them. Below `md` the two are one full-height pane at a time, the
-log first, with a bar at the foot to reach the sources (`components/phone-panes.tsx`); from `md` to `lg`
-the rail stacks over the lines and the page scrolls. A request record's Requests view leaves its chart to
-Insights on a phone, where the pane is the window's height and the rows are what it is for. Over the frame the page reads as a deployment's Logs page
-does: the chosen source as an identity line (`SourceIdentity` in `source-facts.tsx`, the Overview's
-`IdentityHeader` shape: the source drawn as its product, its name, and its kind, state, path, size and
-rotated set as facts), with Export and the shortcuts key at its end — a request record takes the same
-line (`RecordIdentity`). No readings stand over the frame: the lens's readings are the counts on the
-lens row's chips at every width, so the console keeps the height. The workspace is one pane, and its chrome is at most three
-rows above the lines: a strip of the views as `ViewTabs` buttons with `aria-pressed` — **Live**,
-**History**, **Insights**, then the page's own views — which on the logs page (`name={null}`) is the
-rail toggle and the views from its leading edge, and on a service page names the source with its facts
-beside the name (`SourceFacts`, giving way by the strip's own width rather than the window's), the
-views, and after them the page's actions as glyphs at the strip's end — Export as an `IconAction`,
-never an outlined box between the facts and the tabs; `filter-bar.tsx`, one row of controls that share
-one face: the search field with its `.*` (regular expression) and `Aa` (match case) switches and, in
-History and Insights, Search inside the field's own edge; the journal unit; the window
-(`time-window.tsx`); and **Options**, a popover holding the exclusion, the lines around each match, a
-**Read as** select (Auto, naming the detected lens; each lens; None), the rotated files and This boot
-only, its count lit while any is set. The window is one control in every reading: its trigger names
-what is on screen — **Live** with the socket's dot on the stream, a preset, or the span — and its
-popover holds the live tail (where the pane offers one), the six presets one press each, and a span
-typed as two times with one Apply. A preset or a span picked on the stream opens History over it,
-because a window is a question about the past. Then `lens-bar.tsx`, the pane's one filter row: what
-Options has set, as chips that clear it (hiding "…", ±N lines, with rotated files, this boot, read as
+`log-workspace.tsx`, a hairline between them. Below `md` a bar at the foot switches between two
+full-height panes, **Log** and **Sources** (`components/phone-panes.tsx`). In **Log**, the source
+name opens its details and Export stays in reach. A mode picker beside the time window holds
+every view. Search stays visible and **Filters** counts the active choices and opens a sheet for
+levels, lens shortcuts, fields, the journal unit and search options. A request record's Requests
+view leaves its chart to Insights on a phone. From `md` to `lg` the rail stacks over the lines and
+the page scrolls.
+
+From `md` up, the chosen source sits above the frame as on a deployment's Logs page.
+`SourceIdentity` in `source-facts.tsx` follows the Overview's `IdentityHeader` shape. It shows the
+product, name, kind, state, path, size and rotated set, with Export and the shortcuts key at the
+end. A request record uses `RecordIdentity`. The lens row's chips hold the readings as counts,
+so the console keeps the height. The workspace has at most three rows above the lines.
+The first is a strip of `ViewTabs` buttons with `aria-pressed`. On `/logs` the rail
+toggle precedes **Stream**, **History**, **Insights** and the source's own views. A service page
+calls the first view **Live**. Its strip starts with the source's name and `SourceFacts`, which
+adapt to the strip's width, and ends with the page's actions, including Export as an `IconAction`.
+
+`filter-bar.tsx` puts the search field, journal unit, time window and **Options** on one row.
+The field holds the `.*` (regular expression) and `Aa` (match case) switches and, in History and
+Insights, Search. The **Options** popover counts active choices for the exclusion, lines around
+each match, **Read as** (Auto with the detected lens, each lens or None), rotated files and This
+boot only. The window (`time-window.tsx`) shows **Latest lines** with a clock on the stream,
+or the chosen preset or span. Its popover offers the live tail where available, six presets and
+two times with one Apply. Choosing a preset or a span on the stream opens History for that window.
+`lens-bar.tsx` gathers the filters in one row. It shows active Options as chips that clear them
+(hiding "…", ±N lines, with rotated files, this boot, read as
 …), the field predicates and the lens's defaults, the **level chips** with their counts (an error or
 critical count red, a warning amber), Fields, the quick views and the readings, and **Clear filters** at
 its end outside the scroll whenever anything narrows the lines. A field chip with one exact value draws
@@ -1757,19 +1763,22 @@ record's class chips are; a log whose lines carry no level at all gets none, sin
 narrows nothing there. Their counts are of the lines the filter lets through, so choosing one leaves it,
 and the chosen chip is the way back. The levels used to sit on the strip above
 the lines with the chart between the two rows, so the narrowings were in two places. The histogram sits
-over History's lines; the strip above the lines starts with the reading's state — **Live** with the last
-minute's pace (`live-pulse.tsx`: thirty two-second columns by each line's own timestamp, errors red at
-their tops, "N a minute"), or History's matches, scanned lines and time — and a footer carries the counts,
-the search's notes and the retention verdict. One
-filter, because "these errors are scrolling past, when did they start" is one thought. Live applies as
-you type (debounced; the socket restarts, which is what makes the prefill meaningful); History re-runs
-when a chip, a field, the lens or the regex switch changes, and the words in the box wait for Enter,
-because a keystroke-triggered full scan would queue a pass over gigabytes per character. A `key:value`
+over History's lines. On phones the logs page and stack logs fold it under **Timeline** and wrap
+lines by default unless the reader has chosen a **Wrap** setting. The strip above the lines shows
+History's matches, scanned lines and time, or the stream's state. A stream shows **Connecting**
+until the open socket receives metadata or lines. Only a running, unpaused stream shows **Live**
+and the last minute's pace (`live-pulse.tsx`, thirty two-second columns by each line's own timestamp,
+errors red at their tops, "N a minute"). A footer carries the counts, the search's notes and the
+retention verdict. One filter, because "these errors are scrolling past, when did they start" is
+one thought. The stream applies it as you type, restarting the socket after a debounce so the
+prefill matches. History re-runs when a chip, a field, the lens or the regex switch changes.
+Search text waits for Enter because a full scan can read gigabytes per keystroke. A `key:value`
 word typed in the box, for a key the lens reads, becomes a field chip on Enter (`12:30` stays text). `/`
-focuses the filter of the pane last pressed or focused, not the first on the page. A reconnect drops the
-lines the server replays that are already on screen rather than appending them again, and an `eof` frame
-stops the reconnecting: "Stopped", with a Reconnect button, since a container that exited would otherwise
-replay its last lines once a second.
+focuses the filter of the pane last pressed or focused.
+
+A dropped connection retries automatically. A reconnect to the same query skips lines already
+seen in the replay. An `eof` frame stops retries. Even if paused, `tailBuffer` appends the held lines once.
+The console keeps the output, shows **Stopped** and replaces Pause or Resume with **Reconnect**.
 
 `log-console.tsx` draws each line as columns — a level edge, the line number, the time (`lib/log/view.ts`:
 off, clock, date, UTC, or the delta since the line above), then the **event word the lens named** in the
@@ -1798,7 +1807,7 @@ over the raw JSON. A record's continuation lines stay under their head, three in
 an "N more lines" fold that a search hit inside forces open; a run's start (`divider`: a unit started,
 an application came up) draws a rule across the pane of one service's stream — a container, a process,
 a stack, an application's file, a unit's journal (`oneService`) — and never across a whole host's, where
-it ruled off every timer that fired; and in Live, consecutive repeats — same source, level, event and
+it ruled off every timer that fired. On the stream, consecutive repeats — same source, level, event and
 words, the leading time aside — are one row with `×N` (the Repeats toggle), keeping the first line's key
 so an opened row stays open as the run grows.
 Tokens are cached by text, because a server's log repeats itself, and each row is memoised and keyed by
@@ -1809,9 +1818,11 @@ identical messages from separate arrivals keep separate keys. A "Colour" toggle,
 written. Those four are one group with one edge, each a segment filled while it is on, their words
 shown from a 48rem console; Pause, Copy and Clear after it are glyphs with no ground of their own,
 where a row of loose buttons, some on a ground and some not, read as four kinds of control. Below a
-console width of 28rem the group is one **View** menu. A press on a line — only when nothing is selected, so a drag still copies — opens it **in place**
-(`line-detail.tsx`, the request row's shape): the event as its title, its values as facts drawn as what
-they are, each with "Only lines where …" and "Hide lines where …", the raw text in a `Well` (indented
+console width of 28rem the group is one **View** menu. In the phone's **Log** pane, **View**
+also holds **Copy all lines** and, on the stream, **Clear lines**. Pause and the search arrows
+stay on the strip. A press on a line opens it **in place** only when nothing is selected, so a
+drag still copies. `line-detail.tsx` follows the request row's shape with the event as its title,
+its values as facts, each with "Only lines where …" and "Hide lines where …", the raw text in a `Well` (indented
 when it is JSON), and "Lines around this", two searches either side of the line's instant with nothing
 narrowing them, fetched only on the press. `j`/`k` walk the lines and Enter opens one while the
 console (`aria-label="Log lines"`) has focus. The source rail draws each source as its product (a
@@ -1838,11 +1849,11 @@ predicates, with a sample and a measure: slow statements by their shape with the
 attackers by address with the usernames they tried), its facets, measure, columns and **defaults** (the
 auth log's scans hidden), applied on first open as chips the reader can press away. `lib/log/lenses.test.js`
 reads the Go golden (`testdata/lenses.golden.json`) and holds the registry to what the parsers emit, both
-ways. `lens-bar.tsx` is the lens's one row, scrolling sideways: what is narrowed first, as chips that go
-on a press; one **Fields** chip opening a popover of each facet's top values (a press includes, an icon
-excludes); then the quick views with their counts — from History's facets, or tallied over the lines on
-screen in Live — except a view a tile the page draws already answers (`answered`), which carries no
-count of its own under the tile's. A unit's journal adds systemd's Failures to its own lens's views,
+ways. `lens-bar.tsx` scrolls sideways on the strip and wraps in the phone's **Filters** sheet.
+Active filters come first as chips that clear on a press. **Fields** opens a popover of each
+facet's top values (a press includes, an icon excludes). Quick views follow, with counts from
+History's facets or the lines in the stream. A view a tile already answers (`answered`) carries
+no count of its own under the tile's. A unit's journal adds systemd's Failures to its own lens's views,
 since most of a failing unit's journal is the manager's lines about it. Applying a view replaces the
 question's fields and levels; pressing it again lets them go. A lens whose defaults are levels alone
 (ClickHouse's "Info and above") shows them as the defaults chip too, and they go with it when the pane
@@ -1860,9 +1871,9 @@ is never held over a change of source.
 `lens-readings.tsx` is the readings: those on one key share a search, those on levels another, and a
 distinct count asks on its own (`lib/log/insights.ts`), read again each minute over the lens's window
 and independent of the filter on screen and of the view, so they hold still while the reader moves
-between Live, History and Insights; each figure counts up as it lands (`NumberTicker`) and glides to the
-next minute's. Insights draws none of the lens's readings, which would be a second answer over another
-window; it opens instead on what its own window adds up to (`Readings` in `insights.tsx`): the lines,
+between the stream, History and Insights. Each figure counts up as it lands (`NumberTicker`) and
+glides to the next minute's. Insights computes its own readings for the chosen window.
+`Readings` in `insights.tsx` opens with the lines,
 the errors and the warnings among them (each narrowing to its levels on a press, with its line across
 the window — counted by level, or by the events the lens marks in that tone when the chart is split by
 event, and a flat line when there were none), the busiest minute (a strip of the chart's columns with the

@@ -7,7 +7,7 @@ import { Fact } from "@/components/fact-line"
 import { LockClosed, RefreshClockwise } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural } from "@/lib/format"
-import type { VPNView, WGInterface, WGPeer, WireGuardView } from "@/lib/types"
+import type { VPNView, WGInterface, WireGuardView } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -162,7 +162,13 @@ function NetworkVPNContent() {
       <Page rise>
         <PageContext eyebrow="Network" title="VPN" />
         <div className="flex min-w-0 flex-col gap-6">
-          <Identity vpn={data} failed={failed} headscale={headscale} onRefresh={vpn.refresh} />
+          <Identity
+            vpn={data}
+            view={view}
+            failed={failed}
+            headscale={headscale}
+            onRefresh={vpn.refresh}
+          />
           {data && (
             <StaleNotice
               reading="network state"
@@ -251,11 +257,13 @@ function NetworkVPNContent() {
  */
 function Identity({
   vpn,
+  view,
   failed,
   headscale,
   onRefresh,
 }: {
   vpn?: VPNView
+  view: VPNViewKey
   failed: boolean
   /** This server runs a Headscale, as far as the last visit knew. */
   headscale: boolean
@@ -285,6 +293,8 @@ function Identity({
     )
   const reading = vpnReading(vpn)
   const tunnels = vpn.wireguard.interfaces
+  // A single live tunnel already puts this count beside its name in its own view.
+  const countOnTunnel = view === "wireguard" && tunnels.length === 1 && tunnels[0].up
   const peers = tunnels.flatMap((tunnel) => tunnel.peers)
   const tailnet = tailnetState(vpn.tailscale)
   return (
@@ -296,13 +306,15 @@ function Identity({
       state={<Status tone={reading.tone} label={reading.label} />}
       facts={
         <IdentityFacts>
-          <Fact product="wireguard">
-            {!vpn.wireguard.installed
-              ? "not installed"
-              : tunnels.length === 0
-                ? "no tunnel yet"
-                : `${plural(tunnels.length, "tunnel")} · ${peers.filter((p) => p.online).length} of ${plural(peers.length, "peer")} online`}
-          </Fact>
+          {!countOnTunnel && (
+            <Fact product="wireguard">
+              {!vpn.wireguard.installed
+                ? "not installed"
+                : tunnels.length === 0
+                  ? "no tunnel yet"
+                  : `${plural(tunnels.length, "tunnel")} · ${peers.filter((p) => p.online).length} of ${plural(peers.length, "peer")} online`}
+            </Fact>
+          )}
           <Fact product="tailscale">
             {!vpn.tailscale.installed
               ? "not installed"
@@ -404,7 +416,6 @@ function WireGuard({ wireguard, onChanged }: { wireguard: WireGuardView; onChang
             first={index === 0}
             onChanged={onChanged}
             onAdd={peers.add}
-            onPeer={peers.open}
             onCreate={create}
           />
         ))
@@ -435,7 +446,6 @@ function TunnelBlock({
   first,
   onChanged,
   onAdd,
-  onPeer,
   onCreate,
 }: {
   tunnel: WGInterface
@@ -444,7 +454,6 @@ function TunnelBlock({
   onChanged: () => void
   /** Undefined for a session that may not add a peer. */
   onAdd?: (tunnel: string, kind: "device" | "site") => void
-  onPeer: (tunnel: string, peer: WGPeer) => void
   onCreate: () => void
 }) {
   const control = useTunnelControl(tunnel, onChanged)
@@ -452,7 +461,6 @@ function TunnelBlock({
     (kind: "device" | "site") => onAdd?.(tunnel.name, kind),
     [onAdd, tunnel.name],
   )
-  const open = useCallback((peer: WGPeer) => onPeer(tunnel.name, peer), [onPeer, tunnel.name])
   return (
     <div data-slot="tunnel" className="flex min-w-0 flex-col gap-6">
       <TunnelIdentity
@@ -462,7 +470,7 @@ function TunnelBlock({
         onCreate={onCreate}
         linked
       />
-      <TunnelPeers tunnel={tunnel} onPeer={open} max={PEERS_DRAWN} remember={first} />
+      <TunnelPeers tunnel={tunnel} max={PEERS_DRAWN} remember={first} />
       <TunnelExit tunnel={tunnel} control={control} />
       {control.dialog}
     </div>

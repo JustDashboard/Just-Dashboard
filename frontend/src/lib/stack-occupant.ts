@@ -12,15 +12,26 @@
  * watch alone kept the reach it had before the lift and the stack's top fell
  * short by the bar under it. Returns the way to stop watching.
  */
-export function watchOccupant(element: HTMLElement, layer: "bar" | "dock", measure: () => void) {
+export function watchOccupant(
+  element: HTMLElement,
+  layer: "bar" | "dock",
+  measure: () => void,
+  nested = false,
+) {
   const sized = new ResizeObserver(measure)
   sized.observe(element)
   const styled = layer === "bar" ? new MutationObserver(measure) : null
   styled?.observe(element, { attributes: true, attributeFilter: ["style"] })
   window.addEventListener("resize", measure)
+  // A keyboard can move the whole pane without resizing its embedded bar.
+  const viewport = nested ? window.visualViewport : null
+  viewport?.addEventListener("resize", measure)
+  viewport?.addEventListener("scroll", measure)
   return () => {
     sized.disconnect()
     styled?.disconnect()
     window.removeEventListener("resize", measure)
+    viewport?.removeEventListener("resize", measure)
+    viewport?.removeEventListener("scroll", measure)
   }
 }

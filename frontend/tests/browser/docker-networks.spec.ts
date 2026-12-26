@@ -215,11 +215,20 @@ test("the containers table answers which network each container is on, at what a
   await expect(portainer.getByText("no names on the default bridge")).toBeVisible()
 
   // A network's chip narrows the table to the containers on it.
+  const footer = page
+    .locator("[data-slot=panel]")
+    .filter({
+      has: page.getByRole("heading", { name: "Containers", exact: true }),
+    })
+    .locator("[data-slot=panel-footer]")
+  await expect(footer).not.toContainText("16 containers")
   await api.getByRole("button", { name: "Show the containers on shop_default" }).click()
   await expect(table.getByRole("row")).toHaveCount(4)
+  await expect(footer).toContainText("3 of 16 shown")
   await expect(page.getByRole("button", { name: /only shop_default/ })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(table.getByRole("row")).toHaveCount(17)
+  await expect(footer).not.toContainText("shown")
 
   // Rates arrive with the socket's second frame.
   await expect(api.getByText(/↓ .*\/s/)).toBeVisible({ timeout: 10_000 })
@@ -250,11 +259,13 @@ test("Remove unused prunes the networks nothing is attached to, after reading th
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks")
 
-  await page.getByRole("button", { name: "Remove unused" }).click()
+  await page.getByRole("button", { name: "More actions for networks" }).click()
+  await page.getByRole("menuitem", { name: "Remove unused" }).click()
   const dialog = page.getByRole("dialog", { name: "Remove unused networks" })
   const removed = dialog.getByRole("list", { name: "Networks removed" })
   await expect(removed.getByText("old-staging", { exact: true })).toBeVisible()
   await expect(removed.getByText("wiki_default", { exact: true })).toBeVisible()
+  expect(mocks.writes.some((write) => write.path === "/docker/networks/prune")).toBe(false)
   await dialog.getByRole("button", { name: "Remove 2", exact: true }).click()
   await expect
     .poll(() => mocks.writes.map((w) => `${w.method} ${w.path}`))
@@ -272,6 +283,12 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   await expect(page.getByRole("columnheader")).toHaveCount(0)
   const networks = page.getByRole("list", { name: "Networks", exact: true })
   await expect(networks.getByRole("link", { name: "shop_backend", exact: true })).toBeVisible()
+  await expect(page.getByLabel("Find networks and containers")).toBeInViewport()
+  await expect(networks.locator(":scope > li").nth(2)).toBeInViewport({ ratio: 1 })
+  await expect(
+    page.locator("[data-slot=panel-header]").getByText("Networks", { exact: true }),
+  ).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "More actions for networks" })).toBeInViewport()
   const containers = page.getByRole("list", { name: "Containers", exact: true })
   await expect(containers.getByRole("button", { name: "shop-db-1" })).toBeVisible()
 
@@ -336,7 +353,7 @@ test("a reader sees every network and is offered no change", async ({ page }) =>
   const table = page.getByRole("table").first()
   await expect(table.getByRole("link", { name: "shop_backend", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Create network" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Remove unused" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "More actions for networks" })).toHaveCount(0)
   await expect(table.getByRole("button")).toHaveCount(0)
 })
 

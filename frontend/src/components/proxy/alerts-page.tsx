@@ -35,10 +35,10 @@ import { useAuth } from "@/hooks/use-auth"
 import { Page, PageContext } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
-import { Field, FieldRow, FormNote } from "@/components/form"
+import { Disclosure, Field, FieldRow, FormNote } from "@/components/form"
 import { ProductLogo } from "@/components/product-logo"
 import { ChannelNames } from "@/components/deploy/settings/traffic-alerts"
-import { ErrorState, Notice } from "@/components/state"
+import { EmptyNote, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { IdentityHeader } from "@/components/identity-header"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -51,7 +51,6 @@ import {
 } from "@/components/alerts/alert-parts"
 import {
   AlertsWatched,
-  KindCards,
   KindTile,
   PAIRED_HEAD,
   RuleForm,
@@ -85,16 +84,8 @@ import { engineProduct } from "@/components/proxy/marks"
  * deployments' notification channels once when a subject starts firing and
  * once when it comes back.
  *
- * It was a sheet over the overview, grey rows under five headings, and the
- * operator asked for a page of its own drawn the way Notifications is. It
- * opens on a line saying what it is — how many rules are on, what is firing
- * and who is told — with Add rule as its command, then what the rules watch,
- * a reading line an area — certificates as Let's Encrypt, the engine as
- * itself, upstreams, sites and watched endpoints — each in the colour of what
- * it carries (a wiring picture until 0.9.22, #721). Under it what is firing now, because
- * that is what a reader comes for, then the rules as cards that open their
- * form; beside them what was told lately and a test per channel. A rule is
- * edited in a sheet, so the page behind it stays as it was.
+ * What is firing leads, with its mute. Coverage belongs to the rules,
+ * and Add rule holds the catalogue of targets this host can watch.
  */
 
 /** A kind as the kit draws it, and how its parameters read as a sentence. */
@@ -245,7 +236,7 @@ export function AlertsPage() {
     { enabled: admin },
   )
   const { confirm, dialog } = useConfirm()
-  const [editing, setEditing] = useState<{ rule?: ProxyAlertRule; kind?: ProxyAlertKind }>()
+  const [editing, setEditing] = useState<{ rule?: ProxyAlertRule }>()
   // A counter keyed into the form, so a New form never inherits a stale draft.
   const [session, setSession] = useState(0)
   const [checking, setChecking] = useState(false)
@@ -264,7 +255,7 @@ export function AlertsPage() {
   const firingOf = (rule: ProxyAlertRule) =>
     subjects.filter((s) => s.ruleId === rule.id && isFiring(s)).length
 
-  const edit = (next: { rule?: ProxyAlertRule; kind?: ProxyAlertKind }) => {
+  const edit = (next: { rule?: ProxyAlertRule }) => {
     setSession((n) => n + 1)
     setEditing(next)
   }
@@ -384,6 +375,7 @@ export function AlertsPage() {
   // A rule whose kind reads nothing here is on and can never fire: it is not
   // counted as watching, and the watched lines, the cards and the form say why.
   const absent = new Set<string>(data?.absent ?? [])
+  const available = KIND_ORDER.filter((kind) => !absent.has(kind)).length
   const on = judging(rules, absent).length
   const idle = rules.length - paused - on
   const told = channelList.filter((channel) => reaches(rules, channel)).length
@@ -440,7 +432,7 @@ export function AlertsPage() {
         }
         command={
           admin && (
-            <Button size="sm" onClick={() => edit({})} disabled={!data}>
+            <Button size="sm" onClick={() => edit({})} disabled={!data || available === 0}>
               <Plus className="size-3.5" />
               Add rule
             </Button>
@@ -458,15 +450,6 @@ export function AlertsPage() {
         <LoadingPanel plain rows={4} />
       ) : (
         <>
-          <AlertsWatched
-            kinds={PROXY_KINDS}
-            rules={rules}
-            subjects={subjects}
-            engine={engine}
-            absent={absent}
-            onAdd={admin ? (kind) => edit({ kind }) : undefined}
-          />
-
           <div className="grid min-w-0 items-start gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 2xl:gap-x-10 [&>*]:min-w-0">
             <div className="min-w-0 space-y-8">
               <Panel plain aria-label="Firing">
@@ -491,7 +474,17 @@ export function AlertsPage() {
                 />
                 <PanelBody>
                   {active.length === 0 ? (
-                    <AllClear rules={on} idle={idle} cadence={`every ${every} minutes`} />
+                    on === 0 && idle === 0 ? (
+                      <EmptyNote>
+                        {paused > 0
+                          ? "All rules are paused."
+                          : available
+                            ? "Checks start when you add a rule."
+                            : "No alert targets on this server."}
+                      </EmptyNote>
+                    ) : (
+                      <AllClear rules={on} idle={idle} cadence={`every ${every} minutes`} />
+                    )
                   ) : (
                     <ul aria-label="Firing" className="animate-rise space-y-2">
                       {active.map((subject) => (
@@ -524,18 +517,11 @@ export function AlertsPage() {
                   count={
                     rules.length > 0
                       ? `${plural(rules.length, "rule")}${paused > 0 ? ` · ${paused} paused` : ""}`
-                      : `${KIND_ORDER.length - absent.size} to choose from`
+                      : `${available} available`
                   }
                 />
-                <PanelBody>
-                  {rules.length === 0 ? (
-                    <KindCards
-                      kinds={PROXY_KINDS}
-                      engine={engine}
-                      absent={absent}
-                      onAdd={admin ? (kind) => edit({ kind }) : undefined}
-                    />
-                  ) : (
+                <PanelBody className="space-y-3">
+                  {rules.length > 0 && (
                     <ChoiceList aria-label="Alert rules" className="animate-rise">
                       {rules.map((rule) => {
                         const fires = firingOf(rule)
@@ -587,6 +573,15 @@ export function AlertsPage() {
                       })}
                     </ChoiceList>
                   )}
+                  <Disclosure quiet summary="Rule coverage">
+                    <AlertsWatched
+                      kinds={PROXY_KINDS}
+                      rules={rules}
+                      subjects={subjects}
+                      engine={engine}
+                      absent={absent}
+                    />
+                  </Disclosure>
                 </PanelBody>
               </Panel>
 
@@ -692,7 +687,6 @@ export function AlertsPage() {
           <ProxyRuleForm
             key={session}
             rule={editing.rule}
-            kind={editing.kind}
             absent={absent}
             engine={engine}
             channels={channelList}
@@ -712,7 +706,6 @@ export function AlertsPage() {
 /** One proxy rule as a form: the kit's shape, with each kind's own fields. */
 function ProxyRuleForm({
   rule,
-  kind: preset,
   absent,
   engine,
   channels,
@@ -720,7 +713,6 @@ function ProxyRuleForm({
   onCancel,
 }: {
   rule?: ProxyAlertRule
-  kind?: ProxyAlertKind
   absent: ReadonlySet<string>
   engine?: string
   channels: NotificationChannel[]
@@ -728,8 +720,7 @@ function ProxyRuleForm({
   onCancel: () => void
 }) {
   // A new rule opens on the first kind this server has something to read for.
-  const start =
-    rule?.kind ?? preset ?? KIND_ORDER.find((option) => !absent.has(option)) ?? "cert_expiring"
+  const start = rule?.kind ?? KIND_ORDER.find((option) => !absent.has(option)) ?? "cert_expiring"
   const [kind, setKind] = useState<ProxyAlertKind>(start)
   const initial = { ...DEFAULT_PARAMS[start], ...rule?.params }
   const [days, setDays] = useState<string[]>((initial.days ?? EXPIRY_DAYS).map(String))

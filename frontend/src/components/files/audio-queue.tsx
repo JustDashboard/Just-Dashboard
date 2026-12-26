@@ -172,7 +172,7 @@ export function AudioQueueHost({ entries }: { entries: FileEntry[] }) {
  * the foot the listing already has, so it never moves a row; on a phone it is
  * the whole foot while it plays.
  */
-export function PlayerLine({ className }: { className?: string }) {
+export function PlayerLine({ className, landscape }: { className?: string; landscape?: boolean }) {
   const queue = useAudioQueue()
   const track = queue?.tracks[queue.index]
   if (!queue || !track) return null
@@ -184,11 +184,13 @@ export function PlayerLine({ className }: { className?: string }) {
       className={cn(
         "flex h-6 min-w-0 flex-1 items-center gap-1.5 text-hint text-muted-foreground",
         // A phone's foot has room for one thing: while music plays, it is this.
-        "max-sm:absolute max-sm:inset-0 max-sm:z-raised max-sm:h-auto max-sm:bg-surface-header max-sm:px-2",
+        landscape
+          ? "absolute inset-0 z-raised h-auto bg-surface-header px-2"
+          : "max-sm:absolute max-sm:inset-0 max-sm:z-raised max-sm:h-auto max-sm:bg-surface-header max-sm:px-2",
         className,
       )}
     >
-      <Music aria-hidden className="size-3.5 shrink-0" />
+      <Music aria-hidden className="size-3.5 shrink-0 max-sm:pointer-coarse:hidden" />
       <PlayerControls queue={queue} />
       <span className="min-w-0 truncate text-foreground" title={track.path}>
         {track.name}
@@ -202,7 +204,11 @@ export function PlayerLine({ className }: { className?: string }) {
           · {queue.index + 1} of {queue.tracks.length}
         </span>
       )}
-      <IconAction label="Stop playing" className="ml-auto size-6 shrink-0" onClick={queue.stop}>
+      <IconAction
+        label="Stop playing"
+        className="ml-auto size-6 shrink-0 pointer-coarse:size-11"
+        onClick={queue.stop}
+      >
         <Cross />
       </IconAction>
     </div>
@@ -211,7 +217,7 @@ export function PlayerLine({ className }: { className?: string }) {
 
 /** Back, play or pause, on: the same three in the foot and on the viewer's stage. */
 export function PlayerControls({ queue, large }: { queue: Queue; large?: boolean }) {
-  const size = large ? "size-9" : "size-6"
+  const size = cn(large ? "size-9" : "size-6", "pointer-coarse:size-11")
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       <IconAction

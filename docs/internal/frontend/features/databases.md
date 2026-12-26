@@ -26,17 +26,22 @@ below the facts when the header has less than 42rem of space and at the end of t
 otherwise. At a 768px window the sidebar is in a drawer, leaving room for the commands at
 the end (`database-shell.spec.ts`). The reading header and the page beneath it share a 1640px
 outer limit and 20px side insets (32px from `md`). The header starts 24px below the top.
+On Assistant and Search the page has the primary action, so *Open data* keeps its place
+with an outline. On phones the state keeps the environment and protection labels ahead of
+the engine version. The latency stays on the desk. An unsupported release leads the facts
+with *End of life*, with its date on the connection page and in the wider header.
 
 The exceptions are decided in `shell/header-rule.ts`. Data, Query, Schema and the Diagram carry that
 line in their own frame. A statement, table, session or account keeps a compact copy of the header
 over its own identity line, with the state beside the name, the Open command, Connect and the menu.
-Import opens on its own question.
+Import opens on its own question. A missing page names the database and links to its Home.
 
 Performance across all engines, MongoDB Access (Users and Roles), and the account, statement,
 session and table detail pages use `ViewTabs pageViews`. The view list stands beside the content
 when the desktop has room for both. A View picker replaces it on narrower pages. A single view
 needs neither control. The address keeps the same `?view=` or `?tab=` and account edits in another
-view remain staged. Settings forms are centred in the available space.
+view remain staged. A link or dashboard Search result that leaves an account or table editor with
+staged changes asks first. Settings forms are centred in the available space.
 
 While the fleet is first being read, the unfiltered control center holds its final vertical shape
 with the protection block's loading lines, a disabled filter bar and full-height saved connection
@@ -63,9 +68,12 @@ The map (`/databases/map`) is the server map's canvas with one diagram for each 
 — what reads it, the database, the container it runs in, the volume that keeps it and the backups
 that take it — its rail by engine, its arrangement kept per account under its own name,
 `?database=<id>` opening on one ([server map](../../server-map.md#the-databases-map);
-`lib/database-systems.ts`, unit-tested). On a phone the map is one pane at a time, the databases, the
-canvas and the inspector, picked from a bar at the foot (`MapCanvas panes`; the server map keeps the
-canvas alone). The control center opens on the databases' line (*Databases* and its verdict) with
+`lib/database-systems.ts`, unit-tested). Both maps use the same phone bar. Opening the list or
+Inspector adds one history entry (`?pane=list` or `?pane=inspector`). Switching between them
+replaces it. Back or *Map* returns to the same selection, position and zoom. On a direct link
+to a pane, *Map* closes it in place (`map/pane-navigation.ts`, `tests/browser/map-panes.spec.ts`).
+
+The control center opens on the databases' line (*Databases* and its verdict) with
 *Add a database* as its one command; a card reads what it holds and who is connected as figures,
 what uses it as their marks, and what needs a hand at its foot; and the `⋯` menu at the line's
 end opens a Metrics export dialog (the
@@ -88,13 +96,17 @@ and the generator filling it (changed there; a choice for a column the table has
 aside, said once and left on screen until the next change), and the statement a row is inserted with — and inserts
 them behind `SqlReview` for a role that may change data on an unprotected connection; the preview is
 every role's, and what was written, refused or left out is said table by table with a link to each
-table's Data. Add a database (`/databases/new`) says what is about to be made beside its catalogue
-until an engine is picked, as three steps in words (`connect/engine-steps.tsx`), at the width that
-draws two columns only. Home opens on one line each
-for what it runs as, where it is reachable from and its dumps, what reads it (each deployment,
-container or machine linked or seen connected, worst link first, `home/readers.tsx`), every activity view as a line of
-words with the chosen window's shape (the charts are Performance's; a stopped server keeps them),
-and its server log followed live. Performance opens on who is connected
+table's Data. Add a database (`/databases/new`) gives the engine catalogue the full width until
+an engine is chosen. Its settings open beside the catalogue on a wide screen and come into
+focus on a phone (`connect/start.tsx`, `connect/connect-form.tsx`). The creation form, also
+used on `/deploy/new?source=database`, shows that access defaults to this server only.
+
+Home shows what the database runs as and where it is reachable from. Its Backups line gives
+the dump count and total size, the newest dump's age and size, and *Back up now*. The directory
+and tool are on Backups. *Read by* lists each deployment, container or machine linked or seen
+connected, worst link first (`home/readers.tsx`). Activity shows each reading with the chosen
+window's trend, followed by the live server log. Performance keeps the full charts even for a
+stopped server. It opens on who is connected
 right now (`ops/performance-now.tsx`: the four things a session can be doing, each counted and a
 way to the sessions in it, over each client as its program's logo) over the
 recorded activity charts; Redis and MongoDB charts open on the recorder's last hour. Where
@@ -102,8 +114,9 @@ PostgreSQL never loaded pg_stat_statements, *Turn on statement statistics* (Perf
 Statements, and Home's busiest statements) is one dialog of three asked-for steps — the library
 added to what the server loads at start, the restart, the extension — and a PostgreSQL server made
 on `/databases/new` counts its statements from its first start, with slow-statement plans
-(auto_explain) as an option. Logs' Queries view (`ops/queries-view.tsx`) says when the server
-records no slow statements — Postgres's `log_min_duration_statement` off, MySQL's slow log off or
+(auto_explain) as an option. An empty Queries view names the selected window and keeps the
+time filters and log availability visible. Logs' Queries view (`ops/queries-view.tsx`) says when
+the server records no slow statements — Postgres's `log_min_duration_statement` off, MySQL's slow log off or
 kept only in a file — with the statement that changes it to copy, and for an administrator a *Turn
 on* that sets the same parameters through `PUT /databases/{id}/settings` (Postgres's reload
 included) and reads the log again; a Postgres role that is not a superuser is told so rather than
@@ -112,7 +125,9 @@ offered a change it would be refused. Performance's Statement history view
 its time drawn across it and ordered by the column pressed, and opens that statement's page on its
 History: its time, calls, time per call (how long half, 19 in 20 and 99 in 100 took, where the
 engine keeps run times) and rows. Access
-opens on the accounts with counted filters, one card to an account and one height in every state. **An account
+opens on the accounts with counted filters, one card to an account and one height in every state.
+On a phone, SQL Access puts *New account* beside *Accounts* and *Filter by name* on its own
+line above the filters. **An account
 is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.tsx` and
 `account-frame.tsx`; the sheet's `?account=` address redirects there). The account uses
 `DetailPage` (`components/detail-page.tsx`). Back returns to the engine's Access list,
@@ -143,8 +158,11 @@ connection of the same engine. Alerts opens on the rules
 as cards of one height, with when this server last read the database and the channels they tell on
 the head's line (`ops/alerts-rows.tsx`: the kind's tile, the rule's name over its condition, and
 where it stands in a column of its own with the reading against its line as a small mark; the status
-opens what the server read, the card opens the rule's form) and what was
-told lately, with channels reached, pending and failed. An administrator adds a rule for this database or every database from a sheet of the
+opens what the server read, the card opens the rule's form). *Recent alerts* shows each rule,
+whether it fired or resolved, when and how many channels were reached, are pending or failed.
+Long names and removed rules wrap beside the status. When a message exists, the details button
+opens it in full, including errors. An administrator adds a rule for
+this database or every database from a sheet of the
 kinds its engine can be watched for (server down, disk, connections, replication, a backup failed or
 missed), with its line, how long it must hold, a cooldown and whether its recovery is told, and
 sends a test from the rule's menu. Settings is a group of pages in the rail, as a project's are
@@ -156,14 +174,17 @@ and never make it arrive): General (the address as facts — the account it sign
 does, the database it opens — then its
 fields in place — host, port, account, password, database, or the whole string — the sealed string
 read only once a field changes, every option it carries kept, and Save dialling the new string
-before it writes it, `ops/settings-address.tsx`; the labels and protection), Network (who can reach
+before it writes it, `ops/settings-address.tsx` — plus labels and a single Protection switch.
+Protection applies to every dashboard role and allows dumps. Enforcing read-only access in
+the engine requires a read-only account), Network (who can reach
 the port, as facts read down the way in — this machine's programs, the outside, everyone a list
 refuses, what the firewall does, the container that publishes it, where the server listens — amber
 for a port only a password guards, and the four answers a container the dashboard owns takes — this
 server, one of this machine's tailnet, VPN or local-network addresses, a list of allowed addresses
 the gateway table keeps it to, anywhere — as segments with the chosen one's value under them, saved
 by the bar and asked for first, the two that take a value with what the server says it will run,
-the gateway's rules among it; whether the server speaks TLS with a certificate from the dashboard's
+the gateway's rules among it. Help for *Reachable from* explains when *One address* is unavailable.
+The page shows whether the server speaks TLS with a certificate from the dashboard's
 own authority, said in three facts (whether this dashboard checks the certificate, how long it has
 left, what the port accepts), plain text allowed or refused as a field of
 the same bar, with the CA download, a client connection string and the renewal;
@@ -172,20 +193,22 @@ and processor limits beside their peaks, the machine and the engine's own buffer
 or — to lift one — by replacing the container after asking), Pooling (PostgreSQL's PgBouncer: its
 settings, its figures as four facts — the pooler and where it listens, its clients and the work
 they send, the server connections it holds, how long a client waits for one — where it is
-reached, and its pools one a line; Connect shows the pooled string beside the direct one),
+reached, and its pools one a line. *Pools* keeps the total query count even after the last pool
+closes. Connect shows the pooled string beside the direct one),
 Parameters (every one under the engine's headings, changed in its row — a yes/no and a closed set
 as their words, the rest a field — several at once by the one Save, one request each, with what ran
 shown afterwards; `ops/settings-parameters-edit.ts`), Extensions or Modules (each drawn as the
 product it belongs to, on one line of one height with Update as its button and Disable behind its
-menu; a SQL engine's extensions by category with what each needs, searched and filtered, and on
+menu, a SQL engine's extensions grouped by category with search and counts on the filters, and on
 PostgreSQL enabled with a version, a schema and CASCADE, updated along a shipped path, disabled
 after listing what depends on it, and — for one whose library has to be loaded at start — load,
 restart and create in one dialog, `ops/extension-preload.tsx`), Version (an administrator's, for a
-PostgreSQL server Databases started: the release it runs with its image, container and volume as
-facts, the newer release and its image, the four steps of an upgrade in a few words each, ticked
+PostgreSQL server Databases started, with the current version under *Runs now* alongside its
+image, container and volume, the target under *Newer release*, the four steps of an upgrade ticked
 once behind and marked while taken, a check of the newer one listed line by line, the upgrade
-followed as a job, and the old server kept until it is finished or reverted) and Danger zone; what
-else the server holds is Home's *Databases on this server* block, not a Settings page. A page the
+followed as a job, and the old server kept until it is finished or reverted) and Danger zone.
+If the upgrade options cannot be read, Version still shows the current release when known.
+Home's *Databases on this server* block lists what else the server holds. A page the
 engine lacks is not listed, and an address from the one-page Settings (`#danger`, `?q=`) is sent on
 to the page that holds it, `#databases` to Home. Every connection has an Assistant beside its Home
 (`database/assistant.tsx`, the deployment's page through the shared
@@ -227,8 +250,9 @@ answers, Figures shows its own loading, failure and retry states. A failed refre
 previous figures with their age. A table (`ops/performance-table.tsx`) has its size as one strip,
 its rows and how it is read, and its housekeeping and maintenance. A session
 (`ops/performance-session.tsx`) reads the session list at the list's cadence, has its statement,
-its timing and who it waits on or holds up, and its stop verbs; one that ends while open is said to
-have ended and stays as last seen. The address is one path segment with no percent sign
+its timing and who it waits on or holds up. When available, *Cancel statement* and *Terminate
+session* are in the session's `⋯` menu. Each confirmation names the session. An ended session stays
+as last seen with its stop actions removed. The address is one path segment with no percent sign
 (`ops/performance-address.ts`, unit-tested): what would be escaped is written with `~`, and a dot
 inside a name is escaped so the dot left is the one between schema and name. A statement's key is
 the engine's id with the row's `variant` after a `~` where the engine gives one
@@ -256,7 +280,10 @@ MongoDB Aggregations (Pipeline and Command), MongoDB Schema (Analysis, Indexes a
 and Redis Console (Console, Pub/Sub and Monitor) use `pageViews="workbench"`. Their View picker
 stays in the 40px toolbar even on a wide screen, preserving the space for the collection browser,
 command reference and editor. Local controls such as open SQL statements, result sets and table
-structure still belong to the individual tool.
+structure still belong to the individual tool. In SQL Schema, a table's tabs become a single
+View picker when the pane is narrower than `sm`. Both use the same `?view=` and stay under one
+tabs root so resizing preserves an open form's draft (`schema/table-view.tsx`,
+`tests/browser/database-schema.spec.ts`).
 
 The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,
@@ -265,17 +292,21 @@ The four workbenches share one head
 and one container picker and mark (`kit/container-picker.tsx`, `kit/marks.tsx`; a menu, and past a
 dozen containers a combobox whose find box has the keyboard as it opens): the database's identity and the open thing's verbs in
 the frame's own bar, the glyph-only controls as words in its one menu, and on a phone one pane with
-a bar at the foot — Tables, Rows and Details on Data, where a row is a card and its full row the
-Details pane (`data/row-cards.tsx`); Editor, Results and Saved on Query, where Run's menu holds the
+a bar at the foot — Tables, Rows and Details on Data, where tapping anywhere on a row opens
+Details (`data/row-cards.tsx`), and Editor, Results and Saved on Query, where Run's menu holds the
 row limit and the head's menu Format and Save. A schema's and a table's figures are one line of
 facts, a table's Statistics are sentences, and the Diagram is zoomed and fitted from the maps' bar
-at the foot of its canvas (no minimap). A table the Diagram's inspector reads moves by the four Move
+at the foot of its canvas (no minimap). An empty Diagram names the schema and offers *Show every
+schema* when filtered. A table the Diagram's inspector reads moves by the four Move
 buttons in its foot as well as by a drag or the arrows, for a pointer that cannot drag (`MoveBar`;
 not on a phone, nor while the layout is locked).
 
-Backups' dumps are one line each in a framed table (a card of two lines on a phone): when, the
-file's name with its tag and note, what it holds, its size, and Download, Restore and Delete. The
-name opens who took it, the tool that wrote it and how long that took. *Restore a dump* shows the
+Backups lists dumps in a table, switching to two-line cards below 700px of available width.
+Each shows the filename, age, size and contents. A card puts the origin on the second line.
+Long names keep their suffix. The name opens the full filename and note, who took the dump,
+the tool and duration. *Download* stays on the row for roles with `service.control`. The `⋯`
+menu offers *Restore* and *Delete* when permitted. Protected connections
+allow dumps but hide *Restore* and *Copy database*. *Restore a dump* shows the
 source above a single-choice grid of destinations when there is a choice. Restoring over existing
 data shows the affected database and the safety dump switch, on by default. A new destination
 asks for a name or number instead. *Back up now* is the one
@@ -291,8 +322,11 @@ keeps its height when a subscription appears. Generate draws each generator as t
 project it writes for (`generate/options.ts` `logoKeys`; its language's mark where the project has
 none), with its language as a tag only where the language is not the name; before anything is
 written its place is that mark, "Nothing written yet" and the one Generate.
-Search says a limit only when one was hit, as the tail of its summary sentence, and each table's
-*Every match* is a small verb on its title line.
+SQL Search keeps the scan and row limits in *Search limits* beside the table picker. The summary
+counts the rows shown and the tables it could not read, with their names in a popover.
+A truncated search says *Partial results* for a broad scan or *More matches available* when
+only the displayed rows of selected tables were capped. Each table's *Every match* opens the
+full results.
 
 **Implementation:** `components/database/`; backend in
 [`../backend/databases.md`](../../backend/databases.md) Adding a database can limit its container from

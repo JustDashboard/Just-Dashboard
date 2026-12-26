@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, Monorepo, RotateClockwise, Wrench } from "@/components/icons"
+import { ArrowRight, Monorepo, Wrench } from "@/components/icons"
 import { ApiError, post } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -35,7 +35,6 @@ import {
   STEP_STATUS,
   canConfigure,
   configureRefusal,
-  configureVerb,
   failedSteps,
   isSourceAction,
   listWords,
@@ -62,12 +61,9 @@ import { useStackState } from "@/components/deploy/stack/use-stack"
  * play) each said on its own, because a stack that is installed and healthy
  * with nothing connected is not ready and must not read as if it were.
  *
- * Then the one next step when something is left (a media source to add,
- * the apps' addresses to give) and what failed, with its whole error. Then
- * it is a launcher: the one login every app takes, and each app with what
- * it is for, its address and Open. Under those, the setup as a checklist,
- * each step's record behind its line. A list here keeps one height in every
- * row, and the steps a preset has no use for are one line.
+ * Failed checks come before any other steps. The apps open straight from
+ * the list, with their shared login beside or below them. Setup counts
+ * successes but keeps their records behind Details.
  *
  * It follows a pass every two seconds and rests at fifteen (`usePoll`).
  */
@@ -155,21 +151,15 @@ export function StackPage() {
         }}
         onChanged={stack.refresh}
       />
-      {/* The one login every app takes and the apps. Side by side only where
-          the apps' rows keep room for what each is for (2xl); narrower, the
-          login is one compact panel over them, read before an app is opened. */}
+      {/* Give apps the full width until their purpose fits beside the login. */}
       <div className="grid min-w-0 items-start gap-x-6 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 2xl:col-start-2 2xl:row-start-1">
-          <StackLogin
-            state={state}
-            projectId={project.projectId}
-            canReveal={admin && !project.archived}
-            onChanged={stack.refresh}
-          />
-        </div>
-        <div className="min-w-0 2xl:col-start-1 2xl:row-start-1">
-          <StackApps state={state} runtime={project.detail.runtime?.services ?? []} />
-        </div>
+        <StackApps state={state} runtime={project.detail.runtime?.services ?? []} />
+        <StackLogin
+          state={state}
+          projectId={project.projectId}
+          canReveal={admin && !project.archived}
+          onChanged={stack.refresh}
+        />
       </div>
       <Setup state={state} />
       <Limits limitations={state.limitations} />
@@ -242,7 +232,6 @@ function Lead({
   // Words on the page: the press was a question and this is its answer.
   const [refusal, setRefusal] = useState<{ words: string; at: string }>()
   const tone = STACK_STATUS[state.status]
-  const verb = configureVerb(state.status)
   const lines = readinessLines(state.readiness)
 
   const configure = async () => {
@@ -277,8 +266,8 @@ function Lead({
             {stale}
             {canControl && canConfigure(state) && (
               <Button size="sm" variant="outline" pending={busy} onClick={() => void configure()}>
-                {state.status === "failed" ? <RotateClockwise /> : <Wrench />}
-                {busy ? verb.progressive : verb.label}
+                <Wrench />
+                {busy ? "Repairing…" : "Repair"}
               </Button>
             )}
           </>
@@ -347,9 +336,8 @@ function PassAge({ state }: { state: SmartStackState }) {
 
 /**
  * What is left for the person, when something is: that the release is still
- * coming up, then the next steps in the order they matter (what holds the
- * stack from ready, the apps with no address, what is optional), and what
- * failed, each failure with its whole error. The first step's command wears
+ * coming up, each failure with its whole error, then the next steps (what
+ * holds the stack from ready, apps with no address, optional work). The first step's command wears
  * the brand, because it is the page's one next step. Nothing is drawn when
  * all is done.
  */
@@ -411,6 +399,16 @@ function NextSteps({
           </p>
         </Notice>
       )}
+      {failures.map((step) => (
+        <Notice key={step.id} data-slot="stack-failure" tone="danger" title={step.title}>
+          <p className="font-mono text-hint leading-relaxed break-words">{stepDetail(step)}</p>
+          <p className="text-hint text-muted-foreground">
+            {serviceTitle(state, step.service)} · failed after{" "}
+            {plural(Math.max(step.attempts, 1), "attempt")}. Repair runs setup again without
+            reinstalling anything.
+          </p>
+        </Notice>
+      ))}
       {upgradeRun && (
         <UpgradeStarted started={upgradeRun} titles={upgradeRun.titles} projectId={projectId} />
       )}
@@ -493,16 +491,6 @@ function NextSteps({
           </Notice>
         )
       })}
-      {failures.map((step) => (
-        <Notice key={step.id} data-slot="stack-failure" tone="danger" title={step.title}>
-          <p className="font-mono text-hint leading-relaxed break-words">{stepDetail(step)}</p>
-          <p className="text-hint text-muted-foreground">
-            {serviceTitle(state, step.service)} · failed after{" "}
-            {plural(Math.max(step.attempts, 1), "attempt")}. Retry runs the setup again without
-            reinstalling anything.
-          </p>
-        </Notice>
-      ))}
     </section>
   )
 }
@@ -512,16 +500,12 @@ function serviceTitle(state: SmartStackState, name: string) {
 }
 
 /**
- * The setup, stage by stage, as a checklist: each step one line of its mark
- * and what it is, in two columns from `md`, so a pass of twenty-seven steps
- * is a block the eye takes in rather than a page of text. What a step did,
- * its error and its report are behind the line, in a popover: on the line
- * they were a second sentence on every row, and a done step's "Done" said
- * twenty-six times what its tick says once. A step that is not done says
- * its state in a word; the failures' whole errors are over the apps already.
- * The steps a preset has no use for are one quiet line at the foot, with why.
+ * Show outstanding checks even with Details closed. Opening it puts the
+ * completed steps back in the order the pass ran them, with their reports.
  */
 function Setup({ state }: { state: SmartStackState }) {
+  const [details, setDetails] = useState(false)
+  const checklist = useId()
   const groups = stageGroups(state.steps)
   const skipped = skippedLine(state.steps)
   if (groups.length === 0 && !skipped) return null
@@ -529,26 +513,46 @@ function Setup({ state }: { state: SmartStackState }) {
   const done = groups.reduce((total, group) => total + group.done, 0)
   return (
     <Panel plain data-slot="stack-setup">
-      <PanelHeader title="Setup" count={shown > 0 ? `${done} of ${shown} done` : undefined} />
-      <PanelBody className="space-y-5 pt-3">
-        {groups.map((group) => (
-          <section key={group.stage} aria-label={group.title} className="min-w-0">
-            <p className="eyebrow flex items-baseline justify-between gap-3">
-              <span>{group.title}</span>
-              <span className="numeric font-normal tracking-normal normal-case">
-                {group.done} of {group.steps.length}
-              </span>
-            </p>
-            {/* Down the first column and then the second, in the order the
+      <PanelHeader
+        title="Setup"
+        count={shown > 0 ? `${done} of ${shown} done` : undefined}
+        actions={
+          done > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              aria-controls={checklist}
+              aria-expanded={details}
+              onClick={() => setDetails(!details)}
+            >
+              Details
+            </Button>
+          )
+        }
+      />
+      <PanelBody id={checklist} className="space-y-5 pt-3 empty:hidden">
+        {groups.map((group) => {
+          const steps = details ? group.steps : group.steps.filter((step) => step.status !== "done")
+          if (!steps.length) return null
+          return (
+            <section key={group.stage} aria-label={group.title} className="min-w-0">
+              <p className="eyebrow flex items-baseline justify-between gap-3">
+                <span>{group.title}</span>
+                <span className="numeric font-normal tracking-normal normal-case">
+                  {group.done} of {group.steps.length}
+                </span>
+              </p>
+              {/* Down the first column and then the second, in the order the
                 pass runs them. The lines bleed by their wash's inset, so the
                 marks stand under the stage's name. */}
-            <ul aria-label={group.title} className="-mx-2 mt-1.5 gap-x-6 md:columns-2">
-              {group.steps.map((step) => (
-                <StepLine key={step.id} step={step} />
-              ))}
-            </ul>
-          </section>
-        ))}
+              <ul aria-label={group.title} className="-mx-2 mt-1.5 gap-x-6 md:columns-2">
+                {steps.map((step) => (
+                  <StepLine key={step.id} step={step} />
+                ))}
+              </ul>
+            </section>
+          )
+        })}
         {skipped && (
           <p data-slot="stack-skipped" className="text-hint leading-relaxed text-muted-foreground">
             {skipped}
@@ -614,7 +618,10 @@ function StepLine({ step }: { step: SmartStackStep }) {
   if (!stepHasRecord(step))
     return (
       <li data-status={step.status} className="break-inside-avoid">
-        <div title={step.title} className="flex h-8 w-full min-w-0 items-center gap-2.5 px-2">
+        <div
+          title={step.title}
+          className="flex h-8 w-full min-w-0 items-center gap-2.5 px-2 pointer-coarse:h-11"
+        >
           {line}
         </div>
       </li>
@@ -625,7 +632,7 @@ function StepLine({ step }: { step: SmartStackStep }) {
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left focus-ring transition-colors hover:bg-row-hover aria-expanded:bg-row-hover"
+            className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left focus-ring transition-colors hover:bg-row-hover aria-expanded:bg-row-hover pointer-coarse:h-11"
           >
             {line}
           </button>

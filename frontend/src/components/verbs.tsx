@@ -41,26 +41,14 @@ import {
  * needs a sentence to be understood needs a better word, or a confirmation
  * that carries the sentence.
  *
- * `components/docker/container-actions.tsx` is where the pattern was worked
- * out and still carries its own copy, and Files has a second model of a verb
- * (`files/file-actions.tsx`); both move onto this one in their page passes.
- * The process, PM2, unit and cron rows draw theirs through this file so that
- * four kinds of row do not arrive at four menus.
- *
  * A verb that opens something rather than doing it has an `href` and is drawn
  * as a link; a choice among several is `checked`; a verb with more under it
  * has a `submenu`. `VerbItems` draws a list of them into either kind of menu.
  */
-export type VerbSpec = {
+export type MenuVerb = {
   key: string
   /** The word on the button and in the menu. */
   label: string
-  /**
-   * A shorter word for a bar with little room — "Logs" for "Open logs" —
-   * where the verb is drawn as a named button. The menu always says `label`.
-   */
-  short?: string
-  icon: React.ComponentType<{ className?: string }>
   /** What pressing it does. A verb with `href` or `submenu` leaves it out. */
   run?: () => void
   /**
@@ -75,10 +63,6 @@ export type VerbSpec = {
   onNavigate?: () => void
   /** The link is a file to save, under this name when one is given. */
   download?: boolean | string
-  /** Drawn inline in a row; the rest go behind the overflow menu. */
-  inline?: boolean
-  /** The present participle a row reports while this is in flight. */
-  progressive?: string
   danger?: boolean
   disabled?: boolean
   /**
@@ -103,14 +87,24 @@ export type VerbSpec = {
    */
   mark?: React.ReactNode
   /** Verbs one level down, behind this one. */
-  submenu?: VerbSpec[]
+  submenu?: MenuVerb[]
+}
+
+/** Only verbs a row or a bar can draw as controls need a glyph. */
+export type VerbSpec = MenuVerb & {
+  icon: React.ComponentType<{ className?: string }>
+  /** A narrow bar can say "Logs" for "Open logs". The menu always says `label`. */
+  short?: string
+  /** Drawn inline in a row. The rest go behind the overflow menu. */
+  inline?: boolean
+  /** The present participle a row reports while this is in flight. */
+  progressive?: string
 }
 
 /**
  * A verb that does something when pressed: the form every row declared
  * before verbs could be links, and the one a caller that presses a verb
- * itself (`verb.run()`) holds. Every component here takes the wider
- * `VerbSpec`, which this is one of.
+ * itself (`verb.run()`) holds.
  */
 export type Verb = VerbSpec & { run: () => void }
 
@@ -198,7 +192,7 @@ export function VerbActions({
  * it is handed the item's role, keys and focus, and a link that dropped them
  * would be a menu item the arrow keys skip.
  */
-function VerbLink({ verb, children, ...props }: { verb: VerbSpec } & React.ComponentProps<"a">) {
+function VerbLink({ verb, children, ...props }: { verb: MenuVerb } & React.ComponentProps<"a">) {
   if (verb.internal && !verb.download)
     return (
       <Link href={verb.href!} onNavigate={verb.onNavigate} {...props}>
@@ -274,14 +268,16 @@ export function VerbBar({
   )
 }
 
+/** Files groups commands with separators alone. Named sections use a flat list and `group`. */
+type MenuEntries = { verbs: (MenuVerb | VerbSpec)[] } | { groups: MenuVerb[][] }
+
 /** The overflow menu, where a verb is a word rather than a glyph. */
 export function VerbMenu({
-  verbs,
   align,
   label = "More actions",
   trigger,
-}: {
-  verbs: VerbSpec[]
+  ...entries
+}: MenuEntries & {
   align?: "start" | "end"
   label?: string
   /** A named trigger instead of the ellipsis, for a menu that stands alone in a header. */
@@ -303,7 +299,7 @@ export function VerbMenu({
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align ?? "end"} className="min-w-44">
-        <VerbItems verbs={verbs} kind="dropdown" />
+        <VerbItems {...entries} kind="dropdown" />
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -348,13 +344,27 @@ export type VerbMenuParts = {
  * a link, a `checked` one carries a tick, and a `submenu` opens one level
  * down.
  */
-export function VerbItems({ verbs, kind }: { verbs: VerbSpec[]; kind: "dropdown" | "context" }) {
-  return <VerbItemList verbs={verbs} parts={PARTS[kind]} />
+export function VerbItems({ kind, ...entries }: MenuEntries & { kind: "dropdown" | "context" }) {
+  return <VerbItemList {...entries} parts={PARTS[kind]} />
 }
 
 /** `VerbItems` drawn with parts of the caller's. */
-export function VerbItemList({ verbs, parts }: { verbs: VerbSpec[]; parts: VerbMenuParts }) {
-  return verbs.map((verb, i) => {
+export function VerbItemList({
+  parts,
+  ...entries
+}: MenuEntries & { parts: VerbMenuParts }): React.ReactNode {
+  if ("groups" in entries) {
+    // Capability checks can leave whole groups empty, including the first.
+    return entries.groups
+      .filter((group) => group.length > 0)
+      .map((group, i) => (
+        <Fragment key={group[0].key}>
+          {i > 0 && <parts.Separator />}
+          <VerbItemList verbs={group} parts={parts} />
+        </Fragment>
+      ))
+  }
+  return entries.verbs.map((verb, i, verbs) => {
     const previous = verbs[i - 1]
     const regroups = i > 0 && verb.group !== previous.group
     return (
@@ -374,7 +384,7 @@ export function VerbItemList({ verbs, parts }: { verbs: VerbSpec[]; parts: VerbM
  * A `mark` is still drawn, being what the item says (a colour's swatch), and
  * so is the tick on the current choice.
  */
-function VerbItem({ verb, parts }: { verb: VerbSpec; parts: VerbMenuParts }) {
+function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
   const { Item, Shortcut, Sub, SubTrigger, SubContent } = parts
   if (verb.submenu) {
     return (
@@ -384,9 +394,7 @@ function VerbItem({ verb, parts }: { verb: VerbSpec; parts: VerbMenuParts }) {
           <span className="min-w-0 flex-1 truncate">{verb.label}</span>
         </SubTrigger>
         <SubContent className="min-w-44">
-          {verb.submenu.map((inner) => (
-            <VerbItem key={inner.key} verb={inner} parts={parts} />
-          ))}
+          <VerbItemList verbs={verb.submenu} parts={parts} />
         </SubContent>
       </Sub>
     )
@@ -432,9 +440,7 @@ function VerbItem({ verb, parts }: { verb: VerbSpec; parts: VerbMenuParts }) {
       </Tooltip>
     )
   }
-  // A choice closes the menu. Preventing the item's default, which the
-  // Docker copy of this menu still does, kept every menu drawn through here
-  // open after a choice until 0.6.7.
+  // Let the menu close and return focus after a choice.
   return (
     <Item
       {...choice}

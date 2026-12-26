@@ -355,22 +355,12 @@ function PM2Applications() {
         {/* Framed, because it is a table: the grid owns a scroll region and the
           edge is what says so (§2). Everything above it stays plain. */}
         <Panel framed>
-          <PanelHeader
-            title={
-              <>
-                Applications
-                <span className="numeric ml-2 text-body leading-none font-normal text-muted-foreground">
-                  {apps.length}
-                </span>
-              </>
-            }
-            actions={<WorkspaceHelp compact />}
-          >
+          <PanelHeader title="Applications" actions={<WorkspaceHelp />}>
             {/* The states sit beside the title as what it counts and as
               filters: Online and Not running were two of the four tiles, and
               a chip says the number and narrows the table to it. */}
             {processes.length > 0 && (
-              <ChipStrip aria-label="State" className="mr-auto">
+              <ChipStrip aria-label="State" className="mr-auto max-sm:order-last">
                 {STATES.map(({ value, label }) => {
                   const count = counts[value]
                   if (count === 0 && state !== value && value !== "online") return null
@@ -467,15 +457,10 @@ function PM2Applications() {
           {processes.length > 0 && (
             <PanelFooter className="text-hint text-muted-foreground">
               <span className="numeric">
-                {plural(processes.length, "process", "processes")} · {counts.online} online ·{" "}
+                {visible.length !== processes.length && `${visible.length} of `}
+                {plural(processes.length, "process", "processes")} ·{" "}
                 {bytes(apps.reduce((s, a) => s + a.memory, 0))}
               </span>
-              {counts.errored > 0 && (
-                <>
-                  <span className="text-faint">·</span>
-                  <span>crashing applications first</span>
-                </>
-              )}
               <span className="text-faint">·</span>
               <span>read from PM2 every {POLL / 1000}s</span>
             </PanelFooter>
@@ -662,7 +647,7 @@ function PM2Rows({
               <TableHead className="w-24 text-right">CPU</TableHead>
               <TableHead className="w-32 text-right">Memory</TableHead>
               <TableHead className="w-28 text-right">Restarts</TableHead>
-              <TableHead className="w-36">
+              <TableHead className="w-28 pointer-coarse:w-32">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -713,8 +698,9 @@ function ApplicationMark({ process }: { process: PM2Process }) {
   return <ProductLogo id={pm2Product(process.interpreter)} size="sm" fallback={ChartActivity} />
 }
 
-function useRowVerbs({ process, confirm, act, onOpen, onChanged }: RowProps) {
-  return usePM2Verbs({
+function WorkerActions({ row, wide }: { row: RowProps; wide?: boolean }) {
+  const { process, confirm, act, onOpen, onChanged } = row
+  const verbs = usePM2Verbs({
     process,
     confirm,
     act,
@@ -722,11 +708,18 @@ function useRowVerbs({ process, confirm, act, onOpen, onChanged }: RowProps) {
     onScale: () => onOpen(process, "scale"),
     onChanged,
   })
+  return (
+    <VerbActions
+      mode={wide ? "dim" : "plain"}
+      verbs={verbs}
+      menuLabel={`More actions for ${process.name} #${process.id} (${process.daemonId})`}
+      className="justify-end pointer-coarse:gap-1"
+    />
+  )
 }
 
 function PM2Row(props: RowProps) {
   const { process, several, unsaved, arrived, pending, onOpen } = props
-  const verbs = useRowVerbs(props)
   return (
     <TableRow
       data-workspace-item={pm2Key(process)}
@@ -793,7 +786,7 @@ function PM2Row(props: RowProps) {
       <TableCell className="py-2">
         {/* Always drawn, quiet until the row is hovered: these own their
             column, and a reserved column left empty reads as a layout bug. */}
-        <VerbActions dim verbs={verbs} />
+        <WorkerActions row={props} wide />
       </TableCell>
     </TableRow>
   )
@@ -805,7 +798,6 @@ function PM2Row(props: RowProps) {
  */
 function PM2NarrowRow(props: RowProps) {
   const { process, several, unsaved, arrived, pending, onOpen } = props
-  const verbs = useRowVerbs(props)
   const limit = memoryLimitShare(process)
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link or button a keyboard opens it by
@@ -813,59 +805,64 @@ function PM2NarrowRow(props: RowProps) {
       data-workspace-item={pm2Key(process)}
       data-workspace-name={process.name}
       className={cn(
-        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover",
+        "group grid min-w-0 grid-cols-start-main-end items-start gap-x-3 gap-y-1.5 py-3 transition-colors hover:bg-row-hover",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
       onClick={(event) => {
-        if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
+        const target = event.target as HTMLElement
+        if (!event.currentTarget.contains(target) || target.closest("a, button")) return
         onOpen(process)
       }}
     >
       <ApplicationMark process={process} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <div className="flex min-w-0 items-baseline gap-2">
           <RowLink data-workspace-primary onClick={() => onOpen(process)}>
             {process.name}
           </RowLink>
-          <span className="numeric font-mono text-hint text-muted-foreground">#{process.id}</span>
-          {several && <span className="text-hint text-muted-foreground">{process.daemonId}</span>}
+          <span className="numeric shrink-0 font-mono text-hint text-muted-foreground">
+            #{process.id}
+          </span>
+          {several && (
+            <span className="truncate text-hint text-muted-foreground">{process.daemonId}</span>
+          )}
           {unsaved && <Tag tone="warning">not saved</Tag>}
         </div>
         <p className="truncate font-mono text-hint text-muted-foreground">{process.scriptPath}</p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-hint">
-          <AppState process={process} busy={pending[pm2Key(process)]} />
-          <Uptime {...props} />
-          {process.status === "online" && (
-            <>
-              <span
-                className={cn(
-                  "numeric font-mono",
-                  cpuTone(process.cpu) === "default" ? "text-muted-foreground" : "text-warning",
-                )}
-              >
-                {percent(process.cpu)} CPU
-              </span>
-              <span
-                className={cn(
-                  "numeric font-mono",
-                  limit !== undefined && limit >= 80 ? "text-warning" : "text-muted-foreground",
-                )}
-              >
-                {bytes(process.memory)}
-                {process.maxMemoryRestart ? ` of ${bytes(process.maxMemoryRestart, 0)}` : ""}
-              </span>
-            </>
-          )}
-          <span className="numeric font-mono text-muted-foreground">
-            {plural(process.restarts, "restart")}
-            {process.unstableRestarts > 0 && (
-              <span className="ml-1 text-destructive">({process.unstableRestarts} unstable)</span>
-            )}
-          </span>
-        </div>
       </div>
-      <VerbActions verbs={verbs} className="shrink-0" />
+      <WorkerActions row={props} />
+      <div className="col-span-2 col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint">
+        <AppState process={process} busy={pending[pm2Key(process)]} />
+        <Uptime {...props} />
+        {process.status === "online" && (
+          <>
+            <span
+              className={cn(
+                "numeric font-mono",
+                cpuTone(process.cpu) === "default" ? "text-muted-foreground" : "text-warning",
+              )}
+            >
+              {percent(process.cpu)} CPU
+            </span>
+            <span
+              className={cn(
+                "numeric font-mono",
+                limit !== undefined && limit >= 80 ? "text-warning" : "text-muted-foreground",
+              )}
+            >
+              {bytes(process.memory)}
+              {process.maxMemoryRestart ? ` of ${bytes(process.maxMemoryRestart, 0)}` : ""}
+            </span>
+          </>
+        )}
+        <span className="numeric font-mono text-muted-foreground">
+          {plural(process.restarts, "restart")}
+          {process.unstableRestarts > 0 && (
+            <span className="ml-1 text-destructive">({process.unstableRestarts} unstable)</span>
+          )}
+        </span>
+      </div>
     </li>
   )
 }

@@ -248,13 +248,17 @@ API's description, `docs/api/deploy-openapi.json`.
   live release can be scanned, before its first scan too, since **Scan now** is the report's verb
   (`reportReachable`).
 - The **report** (`/deploy/[id]/vulnerabilities`, `deploy/vulnerability-report.tsx`): how many were
-  found and whose they are, when and against how old a database, each base with whether it is the newest,
-  and one section per origin — *Your app's packages*, *Tools the start command runs* (naming the tools,
+  found and whose they are, when, against how old a database and at what severity floor.
+  `reportSections` puts origins with listed findings before origins with counts alone, keeping
+  this order within each group — *Your app's packages*, *Tools the start command runs* (naming the tools,
   kept so the start downloads nothing), *Development tools shipped with it* (naming the
   devDependencies that brought them), *The node:22-alpine base image* (which of its bases names a newer
-  image that a rebuild picks up, with the fixed version shown only on a finding whose own base moved) — each with its counts by severity, a sentence on what can be done about it, and its findings at
-  the floor as one row per package copy (`groupFindings`), on the mark of its distribution or ecosystem
-  (Go's for a binary's standard library), each advisory under it. The version that fixes a package is
+  image that a rebuild picks up, with the fixed version shown only on a finding whose own base moved).
+  Each section gives severity counts and groups listed findings at or above the floor by package
+  copy (`groupFindings`), with its distribution or ecosystem mark (Go's for a binary's standard
+  library), advisories and then advice. A counts-only section distinguishes findings below the
+  floor from findings the scan counted but could not list. Base image freshness follows the
+  sections. The version that fixes a package is
   shown where the fix is the reader's to take — their own packages, and a base's once a newer image is
   out — never for a development tool's. Trivy lists every release line with a fix ("6.29.1, 7.30.1,
   8.12.2"), so `nearestFix` takes the one on the line installed, and `cleanTitle` drops the package it

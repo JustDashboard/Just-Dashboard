@@ -107,7 +107,13 @@ main field (PGP-08). Chips press as 44px under a finger through their own `hit-a
 <PanelToolbar>
   <ListToolbar
     search={<SearchInput value={filter} onChange={…} aria-label="Search sites" clearable />}
-    sort={<Select …><SelectTrigger size="sm" className="w-40" aria-label="Sort sites">…</Select>}
+    sort={
+      <Select value={sort} onValueChange={setSort} size="sm" className="w-40" aria-label="Sort sites">
+        {sortOptions.map(({ key, label }) => (
+          <SelectItem key={key} value={key}>{label}</SelectItem>
+        ))}
+      </Select>
+    }
     chips={<ChipStrip aria-label="Filter sites">…</ChipStrip>}
   />
 </PanelToolbar>

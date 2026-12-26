@@ -741,7 +741,7 @@ function GeneratorPicker({
           <ChevronDown className="size-3 shrink-0" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-80 w-56 overflow-y-auto">
+      <DropdownMenuContent align="start" className="w-56 [--menu-limit:--spacing(80)]">
         <DropdownMenuRadioGroup value={column.generator} onValueChange={onChoose}>
           {groups.map((group, index) => (
             <div key={group.group}>

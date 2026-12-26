@@ -344,7 +344,7 @@ export default function AuditPage() {
                 value={action}
                 onChange={(e) => narrow(() => setAction(e.target.value))}
                 data-workspace-search
-                placeholder="Action, e.g. docker.container"
+                placeholder="Action"
                 aria-label="Action"
               />
             </div>
@@ -494,22 +494,7 @@ export default function AuditPage() {
                                     {clock(entry.ts)}
                                   </span>
                                 </span>
-                                <span className="block truncate text-hint text-muted-foreground">
-                                  <span className="text-foreground">{actorName(entry)}</span>
-                                  {(entry.target || entry.detail) && (
-                                    <>
-                                      {" · "}
-                                      {/* Mono sits lower on the line than the sans
-                                          beside it and grew the line a pixel; on
-                                          no line of its own, it cannot. */}
-                                      <span
-                                        className={cn(entry.target && "font-mono leading-none")}
-                                      >
-                                        {entry.target || entry.detail}
-                                      </span>
-                                    </>
-                                  )}
-                                </span>
+                                <CompactActor entry={entry} />
                               </span>
                             </EntryButton>
                             <EntryResult entry={entry} className="shrink-0" />
@@ -751,6 +736,31 @@ function Actor({ entry }: { entry: AuditEntry }) {
         )}
       </span>
     </div>
+  )
+}
+
+/** Reserve room for the source even when the account or target is long. */
+function CompactActor({ entry }: { entry: AuditEntry }) {
+  const source = keyWords(entry)
+  return (
+    <span className="flex min-w-0 gap-1 text-hint text-muted-foreground">
+      <span
+        className={cn("shrink-0 truncate text-foreground", source ? "max-w-1/3" : "max-w-full")}
+      >
+        {actorName(entry)}
+      </span>
+      <span className="min-w-0 truncate">
+        {source && <span title={keyTitle(entry)}>· {source}</span>}
+        {(entry.target || entry.detail) && (
+          <>
+            {" · "}
+            <span className={cn(entry.target && "font-mono leading-none")}>
+              {entry.target || entry.detail}
+            </span>
+          </>
+        )}
+      </span>
+    </span>
   )
 }
 

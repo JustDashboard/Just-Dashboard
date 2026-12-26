@@ -62,13 +62,7 @@ import { Button } from "@/components/ui/button"
 import { Explain } from "@/components/explain"
 import { HoverTip } from "@/components/deploy/settings/hover-tip"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   InputGroup,
   InputGroupAddon,
@@ -427,7 +421,7 @@ function TailnetAddress({
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${host}`}
-            className="flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-sm font-medium focus-ring hover:underline"
+            className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-sm font-medium focus-ring hover:underline"
           >
             <span className="truncate">{host}</span>
             <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -923,16 +917,6 @@ function DomainRow({
     !(liveCertificate.certificate === "unavailable" && liveCertificate.route === "unavailable")
       ? liveCertificate
       : undefined
-  const renewal = certificateRead && certificateTip(certificateRead)
-  // A certificate that wants attention leads the line's facts, because the
-  // line cuts what does not fit: behind a redirect's target, "Certificate
-  // expired" was cut down to its dot.
-  const certificateUrgent =
-    certificateRead !== undefined &&
-    (certificateRead.certificate === "expired" ||
-      certificateRead.certificate === "expiring" ||
-      certificateRead.certificate === "missing")
-
   const issuer = tunnel ? "cloudflare" : issuerProduct(liveCertificate?.certificateIssuer)
 
   const setProtection = (next: Partial<NonNullable<DomainValue["protection"]>>) =>
@@ -967,17 +951,8 @@ function DomainRow({
       (password && typedProblem)),
   )
 
-  const certificateFacts = certificateRead && (
-    <CertificateFacts
-      route={certificateRead}
-      host={host}
-      renewal={renewal}
-      urgent={certificateUrgent}
-    />
-  )
-
   return (
-    <li className="grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 py-3 first:pt-0 @min-[44rem]:grid-cols-[2rem_minmax(0,1fr)_auto_auto_auto]">
+    <li className="grid min-w-0 animate-rise grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 first:pt-0 @3xl:grid-cols-[2rem_minmax(0,1fr)_auto_auto_auto]">
       {/* Keyed on what it draws, so pressing HTTPS swaps the issuer for the
           open lock by rising into it rather than repainting in place. */}
       <ProductLogo
@@ -987,83 +962,29 @@ function DomainRow({
         fallback={domain.https ? LockClosed : LockOpen}
         className="animate-rise"
       />
-      <div className="min-w-0 space-y-1">
-        {/* A wildcard is every name under it and none in particular, so there
+      {/* Password and redirect open editors. Give them room beside the name
+          so neither they nor the certificate's days can disappear off the end
+          of the readings. On a narrow row the readings get the whole width. */}
+      <div className="min-w-0 @max-3xl:contents">
+        <div className="flex h-6 min-w-0 items-center gap-1 pointer-coarse:h-11">
+          {/* A wildcard is every name under it and none in particular, so there
             is no address to open. */}
-        {wildcard ? (
-          <span className="block truncate font-mono text-sm font-medium" title={host}>
-            {host}
-          </span>
-        ) : (
-          <a
-            href={`${scheme}://${host}/`}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Open ${host}`}
-            title={host}
-            className="flex max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-sm font-medium focus-ring hover:underline"
-          >
-            <span className="truncate">{host}</span>
-            <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-          </a>
-        )}
-        {/* One line, one size, in every state: a fact that does not fit is
-            cut at the line's end rather than wrapped onto a second, so the row
-            keeps its height with a password on or a redirect set (PGD-26).
-            What wants a press comes first, as marks that never clip: the
-            sign-in's key, then where a redirecting name sends its visitors.
-            A certificate that wants attention stands between the two, since a
-            danger at the end of a line that cuts is a danger not seen.
-            The days left and who renews it were 11px beside 12px readings,
-            two baselines for one row of facts. */}
-        <div className="flex h-4.5 min-w-0 items-center gap-x-3 overflow-x-clip text-xs whitespace-nowrap">
-          {/* A name under a handle this server no longer holds does not resolve, so it leads
-              the line, and what to do about it is a layer over the row, never a band under it. */}
-          {appDomain === "detached" && (
-            <Popover open={explaining} onOpenChange={setExplaining}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={`${host} is detached`}
-                  className="hit-area -m-1 inline-flex shrink-0 animate-rise items-center gap-1 rounded-sm p-1 font-medium text-warning focus-ring hover:bg-row-hover"
-                >
-                  <Warning aria-hidden className="size-3.5 shrink-0" />
-                  Detached
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-80 space-y-3">
-                <p className="text-body font-medium">Not this server&apos;s address any more</p>
-                <p className="text-xs leading-relaxed whitespace-normal text-muted-foreground">
-                  This server no longer holds the just-dashboard.com address {host} is under, so the
-                  name does not resolve. The next release leaves it out, or fails if it is the only
-                  public name. Claim the address again in Settings › Connect, or remove the name.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {onRemove && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-destructive"
-                      onClick={() => {
-                        setExplaining(false)
-                        onRemove()
-                      }}
-                    >
-                      <Trash />
-                      Remove
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" asChild>
-                    <Link href="/dashboard/link#app-domain">Settings › Connect</Link>
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-          )}
-          <Status key={routeLabel} tone={routeTone} label={routeLabel} className="animate-rise" />
-          {/* Which app the name serves, where it is not the primary one. */}
-          {serviceTitle && (
-            <ServiceRoute title={serviceTitle} className="shrink-0 text-muted-foreground" />
+          {wildcard ? (
+            <span className="mr-auto block truncate font-mono text-sm font-medium" title={host}>
+              {host}
+            </span>
+          ) : (
+            <a
+              href={`${scheme}://${host}/`}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Open ${host}`}
+              title={host}
+              className="mr-auto flex h-full max-w-full min-w-0 items-center gap-1.5 rounded-sm font-mono text-sm font-medium focus-ring hover:underline"
+            >
+              <span className="truncate">{host}</span>
+              <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            </a>
           )}
           {/* The sign-in is a mark on the row and its two fields a layer over
               it, so the list never grows under a row (PGD-26). The mark takes
@@ -1075,8 +996,7 @@ function DomainRow({
                   type="button"
                   title={`Password · ${protection.username || "no user name"}`}
                   className={cn(
-                    // 22px drawn, a finger's 44px pressed (hit-area).
-                    "hit-area -m-1 inline-flex shrink-0 animate-rise items-center rounded-sm p-1 focus-ring hover:bg-row-hover",
+                    "inline-flex size-6 shrink-0 animate-rise items-center justify-center rounded-sm focus-ring hover:bg-row-hover pointer-coarse:size-11",
                     // A user name shared with another password is said in
                     // the popover; the mark carries its ink, or the row
                     // showed nothing of it until the fact was pressed.
@@ -1146,12 +1066,6 @@ function DomainRow({
               </PopoverContent>
             </Popover>
           )}
-          {certificateUrgent && certificateFacts}
-          {/* A redirecting name says where it sends visitors, and the two
-              choices are a layer over the row: they were a band under it,
-              which made the row taller than its siblings. Its target is whole
-              unless a certificate that wants attention stands before it; then
-              the target gives way, with an ellipsis. */}
           {domain.redirectTo && (
             <Popover open={routeOpen} onOpenChange={onRouteOpen}>
               <PopoverTrigger asChild>
@@ -1160,15 +1074,16 @@ function DomainRow({
                   aria-label={`Sends visitors from ${host} to ${domain.redirectTo}`}
                   title={`Sends visitors to ${domain.redirectTo} · ${domain.redirectCode ?? 308}`}
                   className={cn(
-                    "inline-flex max-w-48 min-w-0 animate-rise items-center gap-1 text-muted-foreground",
+                    "inline-flex h-full max-w-48 min-w-11 shrink-0 animate-rise items-center justify-center gap-1 text-xs text-muted-foreground",
                     // A fact that opens something is a link on the line, so
                     // it is underlined at rest (INLINE_LINK), not on hover.
                     INLINE_LINK,
-                    !certificateUrgent && "shrink-0",
                   )}
                 >
                   <CornerUpRight aria-hidden className="size-3 shrink-0" />
-                  <span className="truncate font-mono">{domain.redirectTo}</span>
+                  <span className="hidden truncate font-mono @sm:@max-3xl:block">
+                    {domain.redirectTo}
+                  </span>
                   <span className="numeric shrink-0">· {domain.redirectCode ?? 308}</span>
                 </button>
               </PopoverTrigger>
@@ -1193,19 +1108,16 @@ function DomainRow({
                     value={domain.redirectTo}
                     onValueChange={(redirectTo) => onChange({ redirectTo })}
                     disabled={!canAdmin}
+                    id={`domain-redirect-${index}`}
+                    className="w-full font-mono"
                   >
-                    <SelectTrigger id={`domain-redirect-${index}`} className="w-full font-mono">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {/* The saved target stays listed even once it has stopped
+                    {/* The saved target stays listed even once it has stopped
                           serving, so the field shows what the server refused. */}
-                      {[...new Set([domain.redirectTo, ...targets])].map((name) => (
-                        <SelectItem key={name} value={name} className="font-mono">
-                          {name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    {[...new Set([domain.redirectTo, ...targets])].map((name) => (
+                      <SelectItem key={name} value={name} className="font-mono">
+                        {name}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
                 <Field
@@ -1222,21 +1134,74 @@ function DomainRow({
                       })
                     }
                     disabled={!canAdmin}
+                    id={`domain-redirect-code-${index}`}
+                    className="w-full"
                   >
-                    <SelectTrigger id={`domain-redirect-code-${index}`} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {REDIRECT_CODES.map(([code, label]) => (
-                        <SelectItem key={code} value={String(code)}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    {REDIRECT_CODES.map(([code, label]) => (
+                      <SelectItem key={code} value={String(code)}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               </PopoverContent>
             </Popover>
+          )}
+        </div>
+        <div className="col-span-full flex h-4.5 min-w-0 items-center gap-x-1.5 overflow-x-clip text-xs whitespace-nowrap @sm:@max-3xl:pl-11 pointer-coarse:h-11">
+          {/* A name under a handle this server no longer holds does not resolve, so it leads
+              the line, and what to do about it is a layer over the row, never a band under it. */}
+          {appDomain === "detached" && (
+            <Popover open={explaining} onOpenChange={setExplaining}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`${host} is detached`}
+                  className="hit-area -m-1 inline-flex shrink-0 animate-rise items-center gap-1 rounded-sm p-1 font-medium text-warning focus-ring hover:bg-row-hover"
+                >
+                  <Warning aria-hidden className="size-3.5 shrink-0" />
+                  Detached
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-80 space-y-3">
+                <p className="text-body font-medium">Not this server&apos;s address any more</p>
+                <p className="text-xs leading-relaxed whitespace-normal text-muted-foreground">
+                  This server no longer holds the just-dashboard.com address {host} is under, so the
+                  name does not resolve. The next release leaves it out, or fails if it is the only
+                  public name. Claim the address again in Settings › Connect, or remove the name.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onRemove && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive"
+                      onClick={() => {
+                        setExplaining(false)
+                        onRemove()
+                      }}
+                    >
+                      <Trash />
+                      Remove
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" asChild>
+                    <Link href="/dashboard/link#app-domain">Settings › Connect</Link>
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+          <Status
+            key={routeLabel}
+            tone={routeTone}
+            label={routeLabel}
+            truncate={appDomain === "detached"}
+            className="animate-rise"
+          />
+          {/* Which app the name serves, where it is not the primary one. */}
+          {serviceTitle && (
+            <ServiceRoute title={serviceTitle} className="min-w-0 truncate text-muted-foreground" />
           )}
           {/* Each name is served on its own scheme, so a plain one says so
               whatever the others do. An HTTPS name is the expected answer, and
@@ -1251,15 +1216,13 @@ function DomainRow({
               Plain HTTP, no redirect
             </span>
           )}
-          {/* The issuer is the row's mark, so the line carries the state and the
-              days left and not the issuer's glyph a second time. */}
           {route && !unsaved && httpsChanging && (
             <Status key={nextScheme} tone="notice" label={nextScheme} className="animate-rise" />
           )}
-          {!certificateUrgent && certificateFacts}
+          {certificateRead && <CertificateFacts route={certificateRead} host={host} />}
         </div>
       </div>
-      <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 pl-11 @min-[44rem]:contents">
+      <div className="col-span-full mt-2 flex min-w-0 flex-wrap items-center gap-2 @sm:pl-11 @3xl:contents">
         <ToggleGroup
           type="multiple"
           variant="outline"
@@ -1294,7 +1257,7 @@ function DomainRow({
               // Held on, not greyed out: the name is HTTPS, at Cloudflare's edge.
               aria-disabled={httpsHeld || undefined}
               className={cn(
-                "h-11 gap-1.5 text-body data-[state=off]:text-muted-foreground sm:h-9",
+                "h-11 gap-1.5 px-2 text-body data-[state=off]:text-muted-foreground sm:h-9",
                 httpsHeld && "cursor-default hover:bg-transparent",
               )}
             >
@@ -1313,7 +1276,7 @@ function DomainRow({
               aria-label={`Password on ${host}`}
               aria-disabled={passwordHeld || undefined}
               className={cn(
-                "h-11 gap-1.5 text-body data-[state=off]:text-muted-foreground sm:h-9",
+                "h-11 gap-1.5 px-2 text-body data-[state=off]:text-muted-foreground sm:h-9",
                 passwordHeld && "cursor-not-allowed opacity-50 hover:bg-transparent",
               )}
             >
@@ -1334,7 +1297,7 @@ function DomainRow({
               aria-label={`Cloudflare Tunnel on ${host}`}
               aria-disabled={tunnelHeld || undefined}
               className={cn(
-                "h-11 gap-1.5 text-body data-[state=off]:text-muted-foreground sm:h-9",
+                "h-11 gap-1.5 px-2 text-body data-[state=off]:text-muted-foreground sm:h-9",
                 tunnelHeld && "cursor-not-allowed opacity-50 hover:bg-transparent",
               )}
             >
@@ -1355,7 +1318,7 @@ function DomainRow({
           quiet
         />
       </div>
-      <div className="col-start-3 row-start-1 flex justify-end @min-[44rem]:col-start-5">
+      <div className="col-start-3 row-start-1 flex justify-end @3xl:col-start-5">
         {verbs.length > 0 && <VerbActions dim verbs={verbs} menuLabel={`Actions for ${host}`} />}
       </div>
       {error && (
@@ -1370,23 +1333,14 @@ function DomainRow({
 /**
  * The live certificate's readings on a domain row, as one group, so turning
  * HTTPS back on brings them back together rather than popping in one by one.
- * At the line's end it gives way with an ellipsis ("9 da…"), never a second
- * line, and the whole of it is its explanation, opened by hover, focus or a
- * press. The group's own ring is outside the box it cuts, so the cut never
- * clips it.
+ * Keep a warning and its days left together. The whole reading opens the
+ * explanation by hover, focus or a press, including who renews it.
  */
-function CertificateFacts({
-  route,
-  host,
-  renewal,
-  urgent,
-}: {
-  route: DeploymentDomainRoute
-  host: string
-  renewal?: string
-  /** It leads the line, whole, rather than giving way at its end. */
-  urgent: boolean
-}) {
+function CertificateFacts({ route, host }: { route: DeploymentDomainRoute; host: string }) {
+  const urgent =
+    route.certificate === "expired" ||
+    route.certificate === "expiring" ||
+    route.certificate === "missing"
   const daysLeft =
     typeof route.certificateDaysLeft === "number" && route.certificateDaysLeft > 0
       ? route.certificateDaysLeft
@@ -1397,7 +1351,7 @@ function CertificateFacts({
         ? "Certificate not observed"
         : CERTIFICATE_LABEL[route.certificate]
     }${daysLeft !== undefined ? `, ${plural(daysLeft, "day")} left` : ""}.`,
-    renewal,
+    certificateTip(route),
   ]
     .filter(Boolean)
     .join(" ")
@@ -1407,8 +1361,7 @@ function CertificateFacts({
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- takes the keyboard so that what the line cuts can be read without a pointer
         tabIndex={0}
         className={cn(
-          "block animate-rise truncate rounded-sm focus-ring",
-          // Whole when it leads; at the line's end it gives way.
+          "block animate-rise truncate rounded-sm focus-ring pointer-coarse:h-11 pointer-coarse:content-center",
           urgent ? "shrink-0" : "min-w-0",
         )}
       >
@@ -1416,7 +1369,7 @@ function CertificateFacts({
         {daysLeft !== undefined && (
           <span
             className={cn(
-              "numeric ml-3",
+              "numeric ml-1.5",
               route.certificate === "expiring" ? "text-warning" : "text-muted-foreground",
             )}
           >
@@ -2148,22 +2101,19 @@ function RouteHSTS({
                   })
                 }
                 disabled={disabled}
+                id="route-hsts-max-age"
+                className="w-full"
               >
-                <SelectTrigger id="route-hsts-max-age" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {!listed && <SelectItem value={String(maxAge)}>{`${maxAge} seconds`}</SelectItem>}
-                  {HSTS_MAX_AGES.map((age) => (
-                    <SelectItem
-                      key={age.value}
-                      value={String(age.value)}
-                      disabled={hsts.preload && age.value < HSTS_PRELOAD_MAX_AGE}
-                    >
-                      {age.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {!listed && <SelectItem value={String(maxAge)}>{`${maxAge} seconds`}</SelectItem>}
+                {HSTS_MAX_AGES.map((age) => (
+                  <SelectItem
+                    key={age.value}
+                    value={String(age.value)}
+                    disabled={hsts.preload && age.value < HSTS_PRELOAD_MAX_AGE}
+                  >
+                    {age.label}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <OptionList>
@@ -2401,7 +2351,11 @@ function MaintenanceForm({
         <OptionList>
           <OptionRow
             title="Answer with the maintenance page"
-            hint="On saving, without a deployment; the addresses below are let past"
+            hint={
+              switched && !unready
+                ? "Switches as soon as you save, without a deployment."
+                : undefined
+            }
             tone={draft.value.on ? "warning" : "default"}
             checked={draft.value.on}
             disabled={!canSwitch || (!draft.value.on && !switched?.ready)}
@@ -2432,7 +2386,7 @@ type RoutePages = {
 /** What a page's code is for, under its switch. */
 const ERROR_PAGE_HINT: Record<DeploymentErrorPage, string> = {
   404: "A path with nothing behind it.",
-  502: "The application is down or starting. The page shipped for it retries every 5 seconds.",
+  502: "The app is down or starting. The default page retries every 5 seconds.",
   503: "The application says it cannot take requests.",
   504: "The application took longer than the proxy waits to answer.",
 }
@@ -2557,11 +2511,11 @@ function RoutePagesForm({
         >
           <ListField
             id="route-maintenance-bypass"
-            label="Let these addresses past"
+            label="Bypass maintenance"
             placeholder="203.0.113.7 or 10.0.0.0/8"
             values={pages.bypassFrom}
             onChange={(bypassFrom) => set({ bypassFrom })}
-            hint="They reach the application as usual while maintenance is on, so you can check it before visitors come back."
+            hint="These IP addresses and networks can still reach the app."
             error={refusal?.field === "bypassFrom" ? refusal.message : undefined}
             disabled={!canAdmin}
           />
@@ -2577,15 +2531,16 @@ function RoutePagesForm({
                 Add my address
               </Button>
               <FormNote className="mt-1.5">
-                The address this browser reaches the dashboard from, which is the one the deployment
-                sees only when both are reached the same way.
+                This adds the IP the dashboard sees. The app may see a different IP if you reach it
+                another way.
               </FormNote>
             </div>
           )}
           <Field
-            label="Retry after"
+            label="Retry after (seconds)"
             htmlFor="route-maintenance-retry"
-            hint="Seconds the 503 tells clients and crawlers to wait. Empty or 0 sends no Retry-After."
+            hint="0 or blank omits the header."
+            info="The Retry-After header tells clients and crawlers how long to wait after a 503."
             error={
               retryAfter === null
                 ? "Whole seconds, at most 86400 (a day)."
@@ -2677,8 +2632,8 @@ function RoutePagesForm({
             </div>
           )}
           <FormNote>
-            An edited page is served from the next answer that uses it. Which pages the route
-            answers with, and who is let past, change with the next deployment.
+            Page edits apply on the next matching request. Page selection, bypass addresses and
+            Retry-After change on the next deployment.
           </FormNote>
         </SettingSection>
       </SettingForm>

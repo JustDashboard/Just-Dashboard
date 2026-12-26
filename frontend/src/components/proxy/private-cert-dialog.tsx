@@ -89,7 +89,7 @@ export function IssueCommand({
   }
   return (
     // The two halves are one command, parted by a hairline of the page.
-    <div className="flex items-center gap-px">
+    <div className="flex items-center gap-px pointer-coarse:[&_button]:min-w-11">
       <Button size="sm" className="rounded-r-none" onClick={onLetsEncrypt}>
         <Plus className="size-3.5" />
         Issue certificate

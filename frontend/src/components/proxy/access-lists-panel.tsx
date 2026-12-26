@@ -42,13 +42,7 @@ import {
 } from "@/components/proxy/access-lists"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /**
  * Named access lists: allowed and denied addresses and a password file, kept
@@ -541,7 +535,7 @@ function AccessListSheet({
     <SidePanel
       open={open}
       onOpenChange={(next) => !busy && onOpenChange(next)}
-      width="sm"
+      size="sm"
       // A list that exists opens on what it is; a new one on its name.
       initialFocus={editing ? "body" : "first"}
       title={
@@ -713,23 +707,20 @@ function AccessListSheet({
           <Select
             value={authFile || NO_FILE}
             onValueChange={(v) => setAuthFile(v === NO_FILE ? "" : v)}
+            id="access-auth"
+            className="w-full font-mono text-xs"
           >
-            <SelectTrigger id="access-auth" className="w-full font-mono text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_FILE}>None</SelectItem>
-              {fileNames.map((file) => (
-                <SelectItem key={file} value={file}>
-                  {file}
-                </SelectItem>
-              ))}
-              {authFile && !fileNames.includes(authFile) && (
-                <SelectItem value={authFile} disabled>
-                  {authFile}
-                </SelectItem>
-              )}
-            </SelectContent>
+            <SelectItem value={NO_FILE}>None</SelectItem>
+            {fileNames.map((file) => (
+              <SelectItem key={file} value={file}>
+                {file}
+              </SelectItem>
+            ))}
+            {authFile && !fileNames.includes(authFile) && (
+              <SelectItem value={authFile} disabled>
+                {authFile}
+              </SelectItem>
+            )}
           </Select>
         </Field>
         {authFile && (

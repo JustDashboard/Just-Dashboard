@@ -384,6 +384,43 @@ test.describe("the whole list, and the whole request", () => {
 test.describe("on a phone", () => {
   test.use({ viewport: PHONE })
 
+  test("the active method, path, response codes and first request fit above 300 px", async ({
+    page,
+  }) => {
+    await mockProject(page)
+    const urls = await asked(page)
+    await page.goto("/deploy/7/logs")
+    const path = page.getByLabel("Filter requests by path")
+    const filters = page.getByRole("button", { name: /^Filters/ })
+    const row = page.getByRole("button").filter({ hasText: "/api/checkout" }).first()
+    await expect(row).toBeVisible()
+    await expect(page.getByRole("radiogroup", { name: "Who sent them" })).toHaveCount(0)
+    await filters.click()
+    const choices = page.getByRole("dialog", { name: "Request filters" })
+    await choices.getByRole("radio", { name: "People" }).click()
+    await expect.poll(() => urls.at(-1)?.searchParams.get("who")).toBe("people")
+    await choices.getByRole("button", { name: "POST" }).click()
+    await expect.poll(() => urls.at(-1)?.searchParams.get("methods")).toBe("POST")
+    await choices.getByRole("button", { name: "Done" }).click()
+    await expect(choices).toBeHidden()
+    await expect(filters).toContainText("POST · People")
+    await expect(path).toBeInViewport()
+    await expect(page.getByRole("button", { name: /5xx/ })).toBeInViewport()
+    await expect(row).toBeInViewport()
+    await risen(page)
+    expect((await filters.boundingBox())!.y).toBeLessThan(300)
+    expect((await row.boundingBox())!.y).toBeLessThan(300)
+    await filters.click()
+    await expect(choices.getByRole("button", { name: "POST" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await choices.getByRole("button", { name: "POST" }).click()
+    await expect.poll(() => urls.at(-1)?.searchParams.has("methods")).toBe(false)
+    await page.keyboard.press("Escape")
+    await expect(filters).toContainText("People")
+  })
+
   test("the page is one pane the height of the window, with its views on a bar", async ({
     page,
   }) => {

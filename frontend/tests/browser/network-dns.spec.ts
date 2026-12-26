@@ -120,7 +120,8 @@ test.describe("DNS", () => {
     await expect(identity).toContainText("systemd-resolved")
     await expect(identity).toContainText("Answering")
     await expect(identity).toContainText("127.0.0.53")
-    await expect(identity).toContainText("Cloudflare over opportunistic TLS")
+    await expect(identity).toContainText("Cloudflare")
+    await expect(identity).not.toContainText("opportunistic TLS")
     await expect(identity).toContainText("78% from cache")
     await expect(identity.getByRole("button", { name: "Resolve a name" })).toBeVisible()
     await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
@@ -132,6 +133,11 @@ test.describe("DNS", () => {
     await expect(chain.getByText("Programs on this server")).toBeVisible()
     await expect(chain.getByText("MagicDNS")).toBeVisible()
     await expect(chain.getByText("in use").first()).toBeVisible()
+    const global = chain.getByRole("group", { name: "Global DNS servers" })
+    await expect(global.getByText("Configured opportunistic DoT")).toHaveCount(1)
+    await expect(global.getByRole("listitem").first()).toContainText("in use")
+    await expect(global.getByRole("listitem").last()).not.toContainText("in use")
+    await expect(chain.getByText("Configured classic DNS")).toBeVisible()
     await expect(
       chain.getByRole("region", { name: "Upstream servers" }).getByRole("listitem"),
     ).toHaveCount(4)
@@ -955,6 +961,14 @@ test.describe("DNS", () => {
       }
       const upstreams = page.getByRole("region", { name: "Upstream servers" })
       await expect(upstreams.getByRole("listitem").first()).toBeVisible()
+      const global = upstreams.getByRole("group", { name: "Global DNS servers" })
+      for (const address of ["1.1.1.1", "1.0.0.1"]) {
+        const row = global.getByRole("listitem").filter({ hasText: address })
+        await expect(row.getByText(address, { exact: true })).toBeInViewport()
+        await expect(row.getByText("#cloudflare-dns.com", { exact: true })).toBeVisible()
+      }
+      await expect(global.getByText("in use")).toBeInViewport()
+      await expect(global.getByText("Configured opportunistic DoT")).toHaveCount(1)
       const widest = await upstreams
         .getByRole("listitem")
         .evaluateAll((rows) =>

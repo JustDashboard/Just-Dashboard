@@ -324,7 +324,9 @@ rather than assembling its own recharts tree — adding a measurement should mea
   which puts a chart's plot wherever its widest label ends; `axisWidth` on `ChartPanel` fixes it
   instead, so the four charts of a statement's history (a statement's page under Performance, its
   History view) start their plots on one line. Fitted there, the gutter came out narrower than its
-  labels and clipped them.
+  labels and clipped them. `ChartContainer` waits for the actual frame size before drawing the
+  first SVG. A guessed size scales the first measurement and can leave the widest labels clipped
+  until a resize. `proxy-traffic.spec.ts` checks the first load and refresh at both widths.
 - A chart's `height` is a **floor**, not a fixed size. Panels in a row stretch to the tallest of
   them, and a fixed plot puts the surplus between the chart and its legend as a band of nothing.
 - **A chart is a frame and a plot, and only the plot is recharts.** The frame (`MetricChart`) is in
@@ -413,9 +415,11 @@ series.
 - `chart-panel.tsx` — the header/chart/legend shape and the empty state. A series with no numbers anywhere
   in the window is **dropped rather than drawn flat at zero**, which is what makes a kernel without PSI
   say so instead of reporting three healthy zeroes.
-- `series-legend.tsx` — min/mean/max/last, plus **"At cursor"**: while the pointer is over any chart, every
-  legend shows the value its series held at that instant. Max reads the peak column where a series has
-  one, since the maximum of the *means* is exactly what a downsampled window hides.
+- `series-legend.tsx` — Min, Mean, Max and Now. Max reads the peak column where available so a
+  spike survives averaging. For a recorded interval, pass `lastLabel="Last average"` to
+  `ChartPanel`, as the interface and container traffic charts do. This names the final reading
+  without changing the calculation. While a chart has a cursor, the last column becomes
+  *At cursor* and shows the value at that instant.
 - `components/sparkline.tsx` (shared since 0.9.0) — a bare SVG path for a table cell, not recharts:
   forty containers would otherwise mount forty responsive containers and resize observers. It also
   exports `TileTrend`, the one shape a reading's last hour takes in a `StatTile`'s `trend` slot or at

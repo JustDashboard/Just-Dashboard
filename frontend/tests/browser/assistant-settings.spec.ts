@@ -133,17 +133,30 @@ for (const width of [1440, 1280, 390]) {
     await page.getByRole("button", { name: "What holds in every mode" }).hover()
     await expect(page.getByRole("tooltip")).toContainText("every call it makes is audited")
 
-    // Where it works: rows of one height on the page's own ground.
-    const places = page.getByRole("list", { name: "Where it works" }).getByRole("link")
-    await expect(places).toHaveCount(8)
+    // One leading mark and one named link per destination, with no trailing arrow.
+    const destinations = page.getByRole("list", { name: "Where it works" })
+    const places = destinations.getByRole("listitem")
+    await expect(destinations.getByRole("link")).toHaveCount(8)
+    for (const [name, href] of [
+      ["The whole server", "/assistant"],
+      ["Ask from any page", "/assistant"],
+      ["Deployments", "/deploy"],
+      ["New deployments", "/deploy/new"],
+      ["Databases", "/databases"],
+      ["SQL editor", "/databases"],
+      ["Commands on the host", "/terminal"],
+      ["Excalidraw", "/excalidraw"],
+    ]) {
+      const link = destinations.getByRole("link", { name, exact: true })
+      await expect(link).toHaveAttribute("href", href)
+      await expect(
+        places.filter({ has: page.getByRole("link", { name, exact: true }) }).locator("svg"),
+      ).toHaveCount(1)
+    }
     const placeHeights = await places.evaluateAll((all) =>
       all.map((row) => row.getBoundingClientRect().height),
     )
-    expect(new Set(placeHeights)).toEqual(new Set([56]))
-    await expect(places.filter({ hasText: "Deployments" }).first()).toHaveAttribute(
-      "href",
-      "/deploy",
-    )
+    expect(new Set(placeHeights)).toEqual(new Set([58]))
     // Asking about a page is the palette's since Search stands alone in the
     // rail (0.9.1): the row names where it is, not a button that is gone.
     await expect(places.filter({ hasText: "Ask from any page" })).toContainText(

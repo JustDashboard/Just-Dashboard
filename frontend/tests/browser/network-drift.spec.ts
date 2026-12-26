@@ -298,9 +298,7 @@ const host: DriftReport = {
   ],
 }
 
-test("the page opens on the host rather than tiles, and its verdict and domain chips narrow the comparisons", async ({
-  page,
-}) => {
+test("the managed host's verdict and scope picker narrow the comparisons", async ({ page }) => {
   await mockNetwork(page, [], { overrides: { "/network/drift": host } })
   await page.goto("/network/drift")
   await loaded(page)
@@ -314,6 +312,9 @@ test("the page opens on the host rather than tiles, and its verdict and domain c
 
   // Each thing compared is drawn as what reads it.
   const table = page.getByRole("region", { name: "Comparisons" })
+  const count = table.locator("[data-slot=panel-count]")
+  await expect(table.getByRole("button", { name: /^All\s*9$/ })).toBeVisible()
+  await expect(count).toHaveCount(0)
   for (const logo of ["netfilter.webp", "linux.svg", "spamhaus.svg", "systemd.svg"]) {
     await expect(page.locator(`img[src='/logos/${logo}']`).first()).toBeAttached()
   }
@@ -327,17 +328,21 @@ test("the page opens on the host rather than tiles, and its verdict and domain c
 
   await verdict.click()
   await expect(verdict).toHaveAttribute("aria-pressed", "true")
+  await expect(count).toHaveText("3 of 9")
   await expect(table.getByText("net.ipv4.ip_forward", { exact: true })).toHaveCount(0)
   await expect(table.getByText("links.batch", { exact: true })).toBeVisible()
   await verdict.click()
 
-  // Where the saved configuration goes was a wiring picture until 0.9.22 (#721); the
-  // domains are the table's chips.
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
-  await table.getByRole("button", { name: /^Kernel \d+$/ }).click()
+  const scope = table.getByRole("combobox", { name: "Comparison scope" })
+  await scope.click()
+  await page.getByRole("option", { name: /^Kernel objects\s*3$/ }).click()
   await expect(table.getByText("net.ipv4.ip_forward", { exact: true })).toBeVisible()
   await expect(table.getByText("links.batch", { exact: true })).toHaveCount(0)
-  await expect(table.getByRole("button", { name: "Show every domain" })).toBeVisible()
+  await scope.click()
+  await page.getByRole("option", { name: "All scopes" }).click()
+  await expect(table.getByText("links.batch", { exact: true })).toBeVisible()
+  await expect(count).toHaveCount(0)
 })
 
 test("a second inspection lists what moved since the page opened", async ({ page }) => {
@@ -363,6 +368,25 @@ test("a second inspection lists what moved since the page opened", async ({ page
 
 test.describe("mobile evidence", () => {
   test.use({ viewport: { width: 390, height: 844 } })
+  test("the first conflict and every comparison scope are within reach before history", async ({
+    page,
+  }) => {
+    await mockNetwork(page, [], { overrides: { "/network/drift": host } })
+    await page.goto("/network/drift")
+    await loaded(page)
+    const table = page.getByRole("region", { name: "Comparisons" })
+    const rows = table.getByRole("listitem")
+    await expect(rows.first().getByText("Ownership conflict")).toBeInViewport()
+    const scope = table.getByRole("combobox", { name: "Comparison scope" })
+    await expect(scope).toBeInViewport()
+    await scope.click()
+    const blocklists = page.getByRole("option", { name: /^Blocklists\s*1$/ })
+    await expect(blocklists).toBeInViewport({ ratio: 1 })
+    await blocklists.click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows.first()).toContainText("Spamhaus DROP")
+  })
+
   test("long resource identities stay readable without horizontal overflow", async ({ page }) => {
     const mutations: Mutation[] = []
     await mockNetwork(page, mutations, { overrides: { "/network/drift": executableReport } })

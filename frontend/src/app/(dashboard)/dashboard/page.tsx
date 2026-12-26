@@ -191,7 +191,10 @@ export default function DashboardVersionPage() {
               title={plural(dirty.length, "uncommitted change")}
               detail={
                 <>
-                  in <span className="font-mono">{report.install.dir}</span> · kept by the update
+                  <span className="hidden sm:inline">
+                    in <span className="font-mono wrap-anywhere">{report.install.dir}</span> ·{" "}
+                  </span>
+                  kept by the update
                 </>
               }
             >
@@ -202,9 +205,10 @@ export default function DashboardVersionPage() {
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 space-y-2 text-xs">
+                  <p className="font-mono wrap-anywhere sm:hidden">{report.install.dir}</p>
                   <ul className="space-y-0.5 font-mono text-hint">
                     {dirty.slice(0, 6).map((line) => (
-                      <li key={line} className="truncate">
+                      <li key={line} className="wrap-anywhere">
                         {line}
                       </li>
                     ))}

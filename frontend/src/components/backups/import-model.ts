@@ -1,7 +1,7 @@
 import { plural } from "@/lib/format"
 import type { BackupJob, BackupManifestSource, BackupRun } from "@/lib/types"
 import { cleanPath } from "@/components/backups/exclusions"
-import { rcloneService, sftpPlace } from "@/components/backups/shared"
+import { bucketPlace, rcloneService, sftpPlace } from "@/components/backups/shared"
 
 /**
  * What a destination holds that this server did not write, as
@@ -150,10 +150,8 @@ function placeName(job: BackupJob): string {
       return sftpPlace(job)
     case "rclone":
       return job.target.path || "/"
-    default: {
-      const prefix = (job.target.prefix ?? "").replace(/^\/+|\/+$/g, "")
-      return prefix ? `${job.target.bucket ?? ""}/${prefix}` : (job.target.bucket ?? "")
-    }
+    default:
+      return bucketPlace(job.target)
   }
 }
 

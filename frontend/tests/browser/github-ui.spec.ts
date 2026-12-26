@@ -6,8 +6,8 @@ import { stillFrame } from "./risen"
 /**
  * The GitHub page (`/github`) and the rail's split of Git into Local Git and
  * GitHub, against the shared fixture: the App's setup, both sign-ins, the
- * callback, the identity line, the account's Overview (profile, calendar,
- * recent repositories, pull requests, issues, activity), the Repositories
+ * callback, the identity line, the account's Overview (profile, recent
+ * repositories, calendar, pull requests, issues, activity), the Repositories
  * view's toolbar and cards, the Pull requests and Issues views, and the two
  * dialogs that make something (a repository on GitHub, a clone on this
  * server).
@@ -155,28 +155,47 @@ test.describe("set up, nothing connected", () => {
   })
 })
 
-test.describe("the callback", () => {
-  test("posts the code once, cleans the address and lands on the account", async ({ page }) => {
-    const { calls } = await mockGitHubPage(page)
-    await page.goto("/github/callback?code=c0de&state=st4te")
-    await expect(page).toHaveURL(/\/github\?account=1$/)
-    await expect(identity(page)).toContainText("@mira-dev")
-    const posts = calls.filter((call) => call.path === "/github/callback")
-    expect(posts).toEqual([
-      { method: "POST", path: "/github/callback", body: { code: "c0de", state: "st4te" } },
-    ])
-  })
+for (const width of [1440, 390]) {
+  test.describe(`the callback at ${width}px`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: width === 390 })
 
-  test("a cancel on GitHub explains and posts nothing", async ({ page }) => {
-    const { calls } = await mockGitHubPage(page)
-    await page.goto("/github/callback?error=access_denied&error_description=denied")
-    await expect(page.getByText("The sign-in was cancelled on GitHub")).toBeVisible()
-    await expect(page).toHaveURL(/\/github\/callback$/)
-    expect(calls.filter((call) => call.path === "/github/callback")).toEqual([])
-    await page.getByRole("link", { name: "Back to GitHub" }).click()
-    await expect(page).toHaveURL(/\/github$/)
+    test("posts the code once, cleans the address and lands on the account", async ({ page }) => {
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      const { calls } = await mockGitHubPage(page, {
+        handle: async (_route, path) => {
+          if (path === "/github/callback") await held
+          return false
+        },
+      })
+      await page.goto("/github/callback?code=c0de&state=st4te")
+      // The single-use code is already gone while its exchange is still outstanding.
+      await expect
+        .poll(() => calls.filter((call) => call.path === "/github/callback"))
+        .toHaveLength(1)
+      await expect(page).toHaveURL(/\/github\/callback$/)
+      release()
+      await expect(page).toHaveURL(/\/github\?account=1$/)
+      await expect(identity(page)).toContainText("@mira-dev")
+      const posts = calls.filter((call) => call.path === "/github/callback")
+      expect(posts).toEqual([
+        { method: "POST", path: "/github/callback", body: { code: "c0de", state: "st4te" } },
+      ])
+    })
+
+    test("a cancel on GitHub explains and posts nothing", async ({ page }) => {
+      const { calls } = await mockGitHubPage(page)
+      await page.goto("/github/callback?error=access_denied&error_description=denied")
+      const cancellation = page.getByText("The sign-in was cancelled on GitHub")
+      await expect(cancellation).toHaveCount(1)
+      await expect(cancellation).toBeVisible()
+      await expect(page).toHaveURL(/\/github\/callback$/)
+      expect(calls.filter((call) => call.path === "/github/callback")).toEqual([])
+      await page.getByRole("link", { name: "Back to GitHub" }).click()
+      await expect(page).toHaveURL(/\/github$/)
+    })
   })
-})
+}
 
 test.describe("connected", () => {
   test("the identity line counts in words and the toolbar narrows the list", async ({ page }) => {
@@ -274,13 +293,53 @@ test.describe("connected", () => {
     await expect(page.getByRole("menu").locator("svg")).toHaveCount(0)
   })
 
-  test("a card opens the repository's page on this account", async ({ page }) => {
+  test("a repository card keeps its title link, keyboard, selection and modified presses", async ({
+    page,
+  }) => {
+    const href = "/github/northwind/api?account=1"
+    await page
+      .context()
+      .route(/\/github\/northwind\/api\?account=1$/, (route) =>
+        route.fulfill({ contentType: "text/html", body: "<p>Repository</p>" }),
+      )
     await mockGitHubPage(page)
     await page.goto(REPOSITORIES)
-    await expect(page.getByRole("link", { name: "Open northwind/api" })).toHaveAttribute(
-      "href",
-      "/github/northwind/api?account=1",
+    const first = rows(page).first().locator("[data-slot=open-card]")
+    const title = first.getByRole("link", { name: "Open northwind/api" })
+    await expect(title).toHaveAttribute("href", href)
+    await title.focus()
+    await page.keyboard.press("ArrowDown")
+    await expect(rows(page).nth(1).getByRole("link")).toBeFocused()
+    await page.keyboard.press("ArrowUp")
+    await expect(title).toBeFocused()
+
+    const description = first.getByText("Orders and billing service")
+    await description.selectText()
+    await description.dispatchEvent("click")
+    await stillFrame(page)
+    await expect(page).toHaveURL(REPOSITORIES)
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toContain(
+      "Orders and billing service",
     )
+    await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
+    for (const open of [
+      () => title.click({ button: "middle" }),
+      () => title.click({ modifiers: ["ControlOrMeta"] }),
+      () => description.click({ modifiers: ["ControlOrMeta"] }),
+    ]) {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), open()])
+      await expect(tab).toHaveURL(href)
+      expect(page.context().pages()).toHaveLength(2)
+      await tab.close()
+      await expect(page).toHaveURL(REPOSITORIES)
+    }
+    await description.click()
+    await expect(page).toHaveURL(href)
+    await page.goBack()
+    await expect(page).toHaveURL(REPOSITORIES)
+    await title.press("Enter")
+    await expect(page).toHaveURL(href)
   })
 
   test("an expired account offers Reconnect, and the picker switches back", async ({ page }) => {
@@ -399,8 +458,32 @@ test.describe("connected", () => {
   })
 })
 
+test.describe("the Overview on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("two recently pushed repositories fit and tapping a menu stays on the Overview", async ({
+    page,
+  }) => {
+    await mockGitHubPage(page)
+    await page.goto("/github")
+    const cards = page
+      .getByRole("list", { name: "Recently pushed" })
+      .locator("[data-slot=open-card]")
+    await expect(cards).toHaveCount(4)
+    await stillFrame(page)
+    await expect(cards.first()).toBeInViewport({ ratio: 1 })
+    await expect(cards.nth(1)).toBeInViewport({ ratio: 1 })
+    await cards.first().getByRole("button", { name: "Actions for northwind/api" }).tap()
+    await expect(page.getByRole("menuitem", { name: "Open in Local Git" })).toBeVisible()
+    await expect(page).toHaveURL(/\/github$/)
+    await page.getByRole("menuitem", { name: "Clone to server…" }).tap()
+    await expect(page.getByRole("dialog", { name: "Clone to server" })).toBeVisible()
+    await expect(page).toHaveURL(/\/github$/)
+  })
+})
+
 test.describe("the Overview", () => {
-  test("opens on the account's profile, its year, and the repositories it pushed to last", async ({
+  test("opens on the account's profile and recent repositories before its year", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -453,6 +536,10 @@ test.describe("the Overview", () => {
       }
       const profile = (await page.locator("[data-slot=github-profile]").boundingBox())!
       const box = (await calendar.boundingBox())!
+      const shelf = page.getByRole("list", { name: "Recently pushed" })
+      await expect(shelf).toBeVisible()
+      const recent = (await shelf.boundingBox())!
+      expect(recent.y + recent.height).toBeLessThan(box.y)
       if (width === 1920) expect(profile.x + profile.width).toBeLessThan(box.x)
       else expect(profile.y + profile.height).toBeLessThan(box.y)
       heights.push(Math.round(box.height))

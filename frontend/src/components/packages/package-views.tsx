@@ -246,7 +246,11 @@ export function PackageOverview({
   came?: string
   essential?: boolean
 }) {
-  const about = detail.description || detail.summary
+  // Some managers include the summary as the description's first line.
+  const about =
+    detail.summary && detail.description && !detail.description.startsWith(detail.summary)
+      ? `${detail.summary}\n${detail.description}`
+      : detail.description || detail.summary
   const facts = Boolean(
     came ||
     essential ||

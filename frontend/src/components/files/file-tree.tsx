@@ -343,7 +343,7 @@ export function FileTree({
           menu with a word each: five icon buttons and a checkbox in a strip
           336px wide was the strip. The path keeps its last segments, because
           the leaf is the part that says where you are. */}
-      <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-hairline pr-1.5 pl-3">
+      <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-hairline pr-1.5 pl-3 pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:pr-1">
         <span
           className="min-w-0 flex-1 truncate font-mono text-hint text-muted-foreground"
           title={root}
@@ -373,7 +373,7 @@ export function FileTree({
                   size="sm"
                   variant="ghost"
                   aria-label="More for this folder"
-                  className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                  className={TREE_BUTTON}
                 >
                   <MoreHorizontal className="size-3.5" />
                 </Button>
@@ -533,7 +533,7 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
         data-entry-path={entry.path}
         {...drop.handlers}
         className={cn(
-          "group relative flex items-center gap-1 py-[3px] pr-1 text-body hover:bg-row-hover",
+          "group relative flex items-center gap-1 py-[3px] pr-1 text-body hover:bg-row-hover pointer-coarse:min-h-11 pointer-coarse:py-0",
           // The tint is the same fact as the letter, said in a way that
           // survives being scanned rather than read: a wall of filenames with
           // one green row in it answers "what did I touch" without any of
@@ -547,7 +547,7 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
       >
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1 text-left"
+          className="flex min-w-0 flex-1 items-center gap-1 text-left pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           onClick={() => (entry.isDir ? onFolderClick() : props.onOpenFile(entry.path))}
           onDoubleClick={onDoubleClick}
           title={entry.path}
@@ -585,7 +585,7 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
           ) : null}
         </button>
 
-        <RowActions className="gap-0">
+        <RowActions className="gap-0 pointer-coarse:gap-0.5">
           {entry.isDir && props.canWrite && (
             <>
               <TreeButton
@@ -701,6 +701,14 @@ function StatusMark({ change }: { change: GitFileChange }) {
   )
 }
 
+/**
+ * Dense icon action sizing for the tree's toolbar and rows. On coarse touch
+ * each button takes its own 44px slot with `after:inset-0` so adjacent
+ * controls never overlap press boxes or grow the tree's scroller.
+ */
+const TREE_BUTTON =
+  "size-6 shrink-0 p-0 text-muted-foreground after:inset-0 hover:text-foreground pointer-coarse:size-11"
+
 function TreeButton({
   label,
   onClick,
@@ -723,10 +731,7 @@ function TreeButton({
           variant="ghost"
           asChild={asChild}
           aria-label={label}
-          className={cn(
-            "size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground",
-            className,
-          )}
+          className={cn(TREE_BUTTON, className)}
           onClick={onClick}
         >
           {children}

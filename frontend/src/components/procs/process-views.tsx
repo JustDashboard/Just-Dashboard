@@ -439,7 +439,13 @@ function UnitVerbs({
   onChanged: () => void
 }) {
   const { act, pending } = useUnitControl(onChanged)
-  const verbs = useUnitVerbs({ unit: owner.unit, confirm, act, canReload: owner.canReload })
+  const verbs = useUnitVerbs({
+    unit: owner.unit,
+    confirm,
+    act,
+    canReload: owner.canReload,
+    controlBar: true,
+  })
   const busy = pending[owner.unit.name]
   return (
     <span className="flex flex-wrap items-center gap-3">
@@ -466,7 +472,7 @@ function PM2Verbs({
   onChanged: () => void
 }) {
   const { act, pending } = usePM2Control(onChanged)
-  const verbs = usePM2Verbs({ process: owner.app, confirm, act, onChanged })
+  const verbs = usePM2Verbs({ process: owner.app, confirm, act, onChanged, controlBar: true })
   const busy = Object.values(pending)[0]
   return (
     <span className="flex flex-wrap items-center gap-3">
@@ -525,7 +531,8 @@ export function ProcessThreads({ inspect }: { inspect?: ProcessInspect }) {
     (t) => !needle || t.name.toLowerCase().includes(needle) || String(t.tid).includes(needle),
   )
   return (
-    <Panel className="max-h-full min-h-0 animate-rise">
+    // The thread table scrolls under its own sticky column names.
+    <Panel framed className="max-h-full min-h-0 animate-rise">
       <PanelHeader
         title="Threads"
         actions={
@@ -631,7 +638,8 @@ export function ProcessFiles({ inspect }: { inspect?: ProcessInspect }) {
   const replaced = inspect.libraries.filter((library) => library.deleted).length
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
-      <Panel className="animate-rise">
+      {/* The descriptor table scrolls independently of the libraries below it. */}
+      <Panel framed className="animate-rise">
         <PanelHeader
           title="Open descriptors"
           actions={
@@ -768,7 +776,8 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
   const connections = inspect?.connections ?? []
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-6">
-      <Panel className="animate-rise">
+      {/* Each socket table keeps its own scroll area. Empty sections are plain. */}
+      <Panel framed={listening.length > 0} className="animate-rise">
         <PanelHeader
           title="Listening"
           actions={
@@ -776,7 +785,7 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
           }
         />
         {listening.length === 0 ? (
-          <EmptyNote className="px-5 py-4">It accepts no connections.</EmptyNote>
+          <EmptyNote>It accepts no connections.</EmptyNote>
         ) : (
           <Table className="table-fixed">
             <TableHeader>
@@ -824,7 +833,7 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
         )}
       </Panel>
 
-      <Panel className="animate-rise">
+      <Panel framed={connections.length > 0} className="animate-rise">
         <PanelHeader
           title="Connections"
           actions={
@@ -836,9 +845,9 @@ export function ProcessNetwork({ row, inspect }: { row: ProcessRow; inspect?: Pr
           }
         />
         {!inspect ? (
-          <EmptyNote className="px-5 py-4">Reading its connections…</EmptyNote>
+          <EmptyNote>Reading its connections…</EmptyNote>
         ) : connections.length === 0 ? (
-          <EmptyNote className="px-5 py-4">It holds no connection open.</EmptyNote>
+          <EmptyNote>It holds no connection open.</EmptyNote>
         ) : (
           <Table className="table-fixed" containerClassName="max-h-[32rem]">
             <TableHeader className={stickyTableHeader}>
@@ -938,10 +947,11 @@ export function ProcessLimits({ row, inspect }: { row: ProcessRow; inspect?: Pro
           </DetailList>
         </Section>
       )}
-      <Panel className="animate-rise">
+      {/* The limits table scrolls separately from the surrounding facts. */}
+      <Panel framed={inspect.limits.length > 0} className="animate-rise">
         <PanelHeader title="Resource limits" />
         {inspect.limits.length === 0 ? (
-          <EmptyNote className="px-5 py-4">Not readable as this account.</EmptyNote>
+          <EmptyNote>Not readable as this account.</EmptyNote>
         ) : (
           <Table className="table-fixed">
             <TableHeader>

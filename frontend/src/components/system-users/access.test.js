@@ -115,6 +115,11 @@ describe("accountFindings", () => {
       user({ username: "zoro", rootRoutes: [{ kind: "sudo", via: "sudo", usable: false }] }),
     ])
     expect(findings.map((f) => f.id)).toEqual(["root-password", "sudo-nopassword", "no-way-in"])
+    expect(findings[0]).toMatchObject({
+      detail: "Add a key, then turn password sign-in off.",
+      action: "Add a key",
+      href: "/system-users/user/root",
+    })
     expect(findings[1].title).toBe("ubuntu can become root with no password")
     expect(findings[1].detail).toBe("From /etc/sudoers.d/90-cloud-init-users")
     expect(findings[2].title).toBe("ubuntu and zoro have no way in")
@@ -152,6 +157,16 @@ describe("key restrictions", () => {
       "Expires 2027-01-01",
     ])
     expect(restrictionWords(undefined)).toEqual([])
+    expect(restrictionWords(`${line},no-pty`, "full")).toEqual([
+      "No forwarding",
+      "Only from 10.0.0.0/8,192.168.0.1",
+      "Only runs /bin/backup",
+      "Expires 2027-01-01",
+      "no-pty",
+    ])
+    const timed = 'expiry-time="20270101183000Z"'
+    expect(restrictionWords(timed)).toEqual(["Expires 2027-01-01"])
+    expect(restrictionWords(timed, "full")).toEqual([timed])
   })
 })
 

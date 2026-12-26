@@ -4,6 +4,7 @@ import { createContext, useContext, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 import { useFocusReturn } from "@/hooks/use-focus-return"
+import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import { useWorkspaceFocus } from "@/components/workspace/workspace"
 import type { OverlaySize } from "@/components/modal"
 import {
@@ -73,12 +74,12 @@ const WIDTHS = {
 export function SidePanel({
   open,
   onOpenChange,
+  onBack,
   title,
   description,
   actions,
   footer,
   size,
-  width,
   initialFocus = "first",
   onCloseAutoFocus,
   bodyClassName,
@@ -87,6 +88,8 @@ export function SidePanel({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Phone Back normally dismisses like Escape. A draft can be put aside instead. */
+  onBack?: () => void
   title: React.ReactNode
   /** Read to a screen reader, never drawn. */
   description?: React.ReactNode
@@ -94,8 +97,6 @@ export function SidePanel({
   footer?: React.ReactNode
   /** How much the sheet holds, by the overlays' one vocabulary; `lg` if left out. */
   size?: OverlaySize
-  /** @deprecated use `size`, the name `Modal` has for the same thing. */
-  width?: OverlaySize
   /**
    * Where the keyboard lands when the sheet opens, as `Modal`'s does. A form
    * wants its first field; one whose first field already holds a sensible
@@ -108,14 +109,20 @@ export function SidePanel({
   children: React.ReactNode
 }) {
   const body = useRef<HTMLDivElement>(null)
+  const surface = usePhoneOverlay(open, onBack ?? (() => onOpenChange(false)), body)
   const restoreFocus = useWorkspaceFocus()
   const returnFocus = useFocusReturn(open)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
+        ref={surface}
         side="right"
-        className={cn("flex w-full flex-col gap-0 p-0", WIDTHS[size ?? width ?? "lg"], className)}
+        className={cn(
+          "top-[var(--overlay-top,0px)] right-[env(safe-area-inset-right,0px)] flex h-[var(--overlay-height,100dvh)] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] flex-col gap-0 p-0",
+          WIDTHS[size ?? "lg"],
+          className,
+        )}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
           if (!event.defaultPrevented && restoreFocus?.()) event.preventDefault()
@@ -151,13 +158,17 @@ export function SidePanel({
         <div
           ref={body}
           tabIndex={initialFocus === "body" ? -1 : undefined}
-          // eslint-disable-next-line design-system/tokens -- focus is only ever sent here (tabIndex -1), which a ring would box whole
-          className={cn("min-h-0 flex-1 overflow-y-auto outline-none", bodyClassName ?? "p-4")}
+          className={cn(
+            // eslint-disable-next-line design-system/tokens -- focus is only ever sent here (tabIndex -1), which a ring would box whole
+            "min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain outline-none",
+            bodyClassName ?? "p-4",
+          )}
         >
           <FooterSlot.Provider value={{ node: slot }}>{children}</FooterSlot.Provider>
         </div>
 
         <div
+          data-overlay-footer=""
           className={cn(
             "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline bg-surface-header px-4 py-3",
             // No footer of its own and nothing brought into it: no strip.

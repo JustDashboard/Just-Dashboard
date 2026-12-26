@@ -22,15 +22,10 @@ import type { GitRepo } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 /**
- * The Overview's side column, from `lg` beside the main one and first below
- * it: what the repository is (About), whether it is on this server, and what
- * it is written in.
- *
- * Below `lg` it stands over the main column, so it is one height before its
- * reads land and after, whatever the repository holds: About is the
- * repository's own facts, the checkout is one row, and Languages is drawn
- * only where GitHub gave the repository a language, at one height in every
- * state.
+ * The Overview's side column follows Recent commits in a narrow pane.
+ * Its reads must not move the pull requests below it. About comes from the
+ * repository, the checkout takes one row, and Languages keeps one height
+ * whenever GitHub gave the repository a language.
  */
 export function RepoAbout({
   checkouts,

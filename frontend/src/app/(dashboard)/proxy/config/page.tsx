@@ -11,7 +11,6 @@ import type { ProxyConfigFiles, ProxyEffectiveConfig } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useQuerySelection } from "@/hooks/use-query-selection"
-import { useSessionState } from "@/lib/view-state"
 import { Page, PageContext, PageState } from "@/components/page"
 import { ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -28,7 +27,6 @@ import { useProxy } from "@/components/proxy/proxy-context"
 import { ConfigEditor, type EditorView } from "@/components/proxy/config-editor"
 import { ConfigFilesView } from "@/components/proxy/config-files"
 import { ConfigHistoryView } from "@/components/proxy/config-history"
-import { ConfigReach } from "@/components/proxy/config-reach"
 import { EffectiveConfigView } from "@/components/proxy/config-search"
 import { ConfigSettingsView } from "@/components/proxy/settings-panel"
 import { ConfigLintView } from "@/components/proxy/lint-panel"
@@ -36,7 +34,7 @@ import { EngineSetup } from "@/components/proxy/engine-setup"
 import { MissingThing } from "@/components/missing-thing"
 import type { ConfigTest } from "@/components/proxy/test-result"
 import { warningCount } from "@/components/proxy/config-test"
-import { folderOf, includeMap, readCount, unreadCount } from "@/components/proxy/config-tree"
+import { folderOf, readCount, unreadCount } from "@/components/proxy/config-tree"
 
 const VIEWS = [
   { key: "files", label: "Files" },
@@ -63,11 +61,8 @@ export default function ProxyConfigPage() {
 /**
  * nginx's configuration as files. It opens on what it is about — nginx's
  * directory, what it holds, what nginx reads of it and the last config test,
- * with Test config as the line's command — and then on the directory as
- * nginx walks it: the main file, the folders it includes, the folders their
- * files include, and the folders it reads nothing in, each a row that says
- * where nginx reaches it from (a wiring picture until 0.9.22, #721). Under
- * them is every file by folder.
+ * with Test config as the line's command. Files starts with search, a
+ * folder picker showing include sources, then the main file.
  *
  * An administrator has four more views, each in the address as `?tab=`:
  * what nginx loads (searchable), its server-wide settings as a settings
@@ -165,10 +160,6 @@ function ConfigurationPage() {
     else url.searchParams.delete("view")
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`)
   }
-
-  // The list's search, shared with the folders over it: pressing one narrows
-  // the list to it.
-  const [query, setQuery] = useSessionState("proxy.config.query", "")
 
   // No way back above the line: the rail lists the section's pages, and
   // none of the others draws one.
@@ -291,20 +282,7 @@ function ConfigurationPage() {
           ) : !tree ? (
             <LoadingRows rows={6} />
           ) : (
-            <>
-              <FilesReach
-                tree={tree}
-                onFolder={(folder) => setQuery(folder ? `${folder}/` : "")}
-                onOpenMain={() => openFile(tree.main)}
-              />
-              <ConfigFilesView
-                tree={tree}
-                admin={admin}
-                query={query}
-                onQueryChange={setQuery}
-                onOpen={openFile}
-              />
-            </>
+            <ConfigFilesView tree={tree} admin={admin} onOpen={openFile} />
           )}
         </TabsContent>
         {admin && (
@@ -345,30 +323,6 @@ function ConfigurationPage() {
   )
 }
 
-/** What nginx reads of the directory, worked out once per answer. */
-function FilesReach({
-  tree,
-  onFolder,
-  onOpenMain,
-}: {
-  tree: ProxyConfigFiles
-  onFolder: (folder: string) => void
-  onOpenMain: () => void
-}) {
-  const map = useMemo(() => includeMap(tree.files, tree.root, tree.main), [tree])
-  if (map.reached.length === 0 && map.unread.length === 0) return null
-  return (
-    <ConfigReach
-      map={map}
-      root={tree.root}
-      main={tree.main}
-      hint="the main file"
-      onFolder={onFolder}
-      onOpenMain={onOpenMain}
-    />
-  )
-}
-
 /**
  * What the page is about, as the line every overhauled page opens on: nginx's
  * mark, its directory, then what the directory holds, what nginx reads of
@@ -406,6 +360,8 @@ function ConfigIdentity({
       folders: new Set(tree.files.map((f) => folderOf(f.path, tree.root))).size,
       read: readCount(tree.files),
       unread: unreadCount(tree.files),
+      broken: tree.files.filter((entry) => entry.missing).length,
+      backups: tree.files.filter((entry) => entry.backup && entry.included).length,
     }
   }, [tree])
 
@@ -444,6 +400,12 @@ function ConfigIdentity({
           <>
             {/* What nginx reads first: an include it cannot follow is the
                 fact that wants action, and a phone shows one line. */}
+            {counts.broken > 0 && (
+              <Fact className="text-destructive">{plural(counts.broken, "broken link")}</Fact>
+            )}
+            {counts.backups > 0 && (
+              <Fact className="text-warning">{plural(counts.backups, "backup")} read</Fact>
+            )}
             <Fact product="nginx">
               <span className="numeric font-medium text-foreground">{counts.read}</span> read
               {!tree.includesKnown ? (

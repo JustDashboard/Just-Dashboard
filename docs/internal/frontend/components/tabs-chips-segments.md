@@ -35,10 +35,12 @@ blue strip under the chosen tab was a colour bar, the mark the product draws now
 | A segment (`Segments`, a joined outline `ToggleGroup`, `ui/tabs` `default`) | muted ink on the track | foreground ink | the chosen fill (`--chosen`, white 7%) with the lit edge (`shadow-edge`), no outline | the ring, inset in the segment |
 | A filter chip (`FilterChip`, and the chips drawn by hand on a site's Settings and the log window's presets) | muted ink inside an `--input` line | the row's wash | the chosen fill in place of the line, foreground ink | the ring, outside the chip |
 
-**The quiet tab's face is inside the tab.** A tab keeps its strip's height (40px, 36 in a pane, 44
-in a flow's source picker) as its press box, and draws its face 4px in from every side: a transparent
-4px border with the fill clipped inside it (`bg-clip-padding`). The face is therefore 32px in a page's
-strip. The inset ring (`focus-ring-inset`) lands in that border, 2px clear of the face. That is the
+**The quiet tab's face is inside the tab.** With a fine pointer a tab keeps its strip's height
+(40px, 36 in a pane, 44 in a flow's source picker). Horizontal tabs and mode strips on touch
+need 44px, including the results of a SQL query. Let their parent row grow with them. A
+transparent 4px border with the fill clipped inside it (`bg-clip-padding`) draws the face 4px
+in from every side. On a desk the face in a page's strip is therefore 32px high.
+The inset ring (`focus-ring-inset`) lands in that border, 2px clear of the face. That is the
 Hub's ring, and a scroller cannot clip it, which an outside ring on a scrolling strip would be. The
 face takes the control's corner (`--radius-md`), so the tab's corner is that plus the border. The tab's
 padding is `px-2`, so the label sits 12px from the tab's edge, where the underline left it, and a
@@ -163,7 +165,7 @@ const [view, setView] = useViewTab(VIEWS)
 | `value` | The view on screen. |
 | `pageViews` | Places the chooser alongside the panel or above it when space is tight. Use `"focus"` for an expandable tool and `"workbench"` for a toolbar picker. |
 | `onValueChange` | Given, `ViewTabs` holds the `Tabs` and its `children` are the panels (`TabsContent` from `ui/tabs`). Left out, it is the strip alone and stands inside the caller's `Tabs` (`ViewTabList` is that strip by name). |
-| `size` | `md`, 40px, a page's strip (the default); `sm`, 36px, a pane's or a workbench's. |
+| `size` | `md` for a page (40px by default) or `sm` for a pane or workbench (36px). Both reach 44px on touch. |
 | `mono` | The labels are names a machine wrote: units, keys, files. |
 | `sticky` | Holds the strip at the top of its scroller, on the panel's ground. |
 | `trailing` | Controls at the right end, outside the tab list. |
@@ -229,7 +231,8 @@ rule forbids. A chip that is a legend passes its colour as a class (`text-warnin
 which thirteen. The fleet's rule is the one to copy: a chip whose count is 0 is not drawn, and a
 non-zero failed count wears the danger ink.
 
-`ChipStrip` is the run the chips sit in. On a phone it scrolls sideways and bleeds to the page's
+`ChipStrip` is the run the chips sit in. The links between a proxy site's settings use the same
+strip with their own routes and markers. On a phone it scrolls sideways and bleeds to the page's
 gutter (`--page-inset`, 20px until the page names it), so the chip cut at the edge is cut by the
 screen; from `sm` it wraps. The bleed is sideways only. It used to step out above and below as room
 for the focus ring, and inside a `space-y` stack that negative margin replaced the gap, so the
@@ -350,8 +353,9 @@ console's `TimeWindow` is a popover form, not this.
 ## PaneBar
 
 The bar at the foot of a phone's frame: one 56px stop per pane, the glyph over its word at the hint
-size, a count on the glyph's shoulder, clear of the home indicator, not drawn from the break up. The
-frame and its panes are in [`workbench.md`](workbench.md).
+size, a count on the glyph's shoulder, clear of the home indicator, not drawn from the break up.
+A press shows the menu hover wash immediately. The frame and its panes are in
+[`workbench.md`](workbench.md).
 
 It is a `nav` of buttons, and the stop on screen is `aria-current="page"`: each pane is a page of its
 own on a phone, the way an app's bottom bar moves between them. Each stop is a Tab stop. It is not a

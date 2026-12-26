@@ -33,13 +33,7 @@ import {
 } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   InputGroup,
   InputGroupAddon,
@@ -1257,18 +1251,15 @@ function BuildForm({
                         value === "detect" ? undefined : (value as RailpackProvider),
                     })
                   }
+                  id="build-railpack-provider"
+                  className="w-full"
                 >
-                  <SelectTrigger id="build-railpack-provider" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="detect">Railpack&apos;s detection</SelectItem>
-                    {RAILPACK_PROVIDERS.map(([provider, label]) => (
-                      <SelectItem key={provider} value={provider}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  <SelectItem value="detect">Railpack&apos;s detection</SelectItem>
+                  {RAILPACK_PROVIDERS.map(([provider, label]) => (
+                    <SelectItem key={provider} value={provider}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
               <Field

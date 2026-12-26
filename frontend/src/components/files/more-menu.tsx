@@ -2,23 +2,7 @@
 
 import { MoreHorizontal } from "@/components/icons"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { VerbList, type Verb } from "@/components/files/file-actions"
-
-const SUBMENU: React.ComponentProps<typeof VerbList>["submenu"] = {
-  Sub: DropdownMenuSub,
-  SubTrigger: DropdownMenuSubTrigger,
-  SubContent: DropdownMenuSubContent,
-}
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 
 /**
  * What a strip has no room to draw, behind one button.
@@ -33,25 +17,18 @@ export function MoreMenu({
   label = "More",
   className,
 }: {
-  groups: Verb[][]
+  groups: MenuVerb[][]
   label?: string
   className?: string
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <VerbMenu
+      groups={groups}
+      trigger={
         <Button size="icon-sm" variant="outline" aria-label={label} className={className}>
           <MoreHorizontal className="size-3.5" />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <VerbList
-          groups={groups}
-          Item={DropdownMenuItem}
-          Separator={DropdownMenuSeparator}
-          submenu={SUBMENU}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+    />
   )
 }

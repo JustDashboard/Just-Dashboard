@@ -7,6 +7,7 @@ import "react-image-crop/dist/ReactCrop.css"
 import {
   ArrowLeftRight,
   ArrowUpDown,
+  ChevronDown,
   CornerUpLeft,
   Crop,
   FloppyDisk,
@@ -21,6 +22,8 @@ import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, fetchResponse, postForm } from "@/lib/api"
 import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { useCompactEditor } from "./editor-surface"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { SidePanel } from "@/components/side-panel"
 import { useConfirm } from "@/components/confirm-dialog"
 import { FileIcon } from "@/components/file-icon"
@@ -32,13 +35,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { rawUrl } from "@/components/files/preview-panel"
 import { PaneFooter, PaneHeader } from "@/components/panel"
 
@@ -209,7 +206,7 @@ export function ImageEditor({
   // time, and one more thing to keep in step.
   const [resizeDraft, setResizeDraft] = useState<{ w: string; h: string } | null>(null)
   const [lockRatio, setLockRatio] = useState(true)
-  const [saveAs, setSaveAs] = useState("")
+  const touch = useCompactEditor()
 
   const viewRef = useRef<HTMLCanvasElement>(null)
   const current = history[history.length - 1]
@@ -510,66 +507,86 @@ export function ImageEditor({
     return <p className="p-4 text-body text-destructive">{error}</p>
   }
 
+  const facts = (
+    <>
+      <span className="numeric truncate text-hint text-muted-foreground">
+        {current.width} × {current.height}
+      </span>
+      <span className="text-hint text-muted-foreground">
+        {dirty ? "Unsaved edits" : savedCanvas ? "Saved" : "Original"}
+      </span>
+    </>
+  )
+  const openFull = !destination && (
+    <Button
+      size="sm"
+      variant="outline"
+      className="ml-auto max-lg:pointer-coarse:ml-0 max-lg:pointer-coarse:w-10"
+      onClick={() => {
+        if (!original || !revision) return
+        imageDrafts.set(path, {
+          revision,
+          conflict,
+          history,
+          redo,
+          original,
+          savedCanvas,
+          format,
+          quality,
+          adjust,
+        })
+        router.push(editorHref(path, root))
+      }}
+    >
+      <External className="size-3.5" />
+      <span className="max-lg:pointer-coarse:sr-only">Open full editor</span>
+    </Button>
+  )
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PaneHeader className="flex-wrap gap-2 px-3 py-2">
-        <FileIcon
-          entry={{ name: path.split("/").pop() ?? "", path, isDir: false, isSymlink: false }}
-          className="size-5"
-        />
-        {destination && <h1 className="text-title font-semibold">{path.split("/").pop()}</h1>}
-        <span className="numeric text-hint text-muted-foreground">
-          {current.width} × {current.height}
-        </span>
-        <span className="text-hint text-muted-foreground">
-          {dirty ? "Unsaved edits" : savedCanvas ? "Saved" : "Original"}
-        </span>
-        {!destination && (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:pointer-coarse:overflow-y-auto">
+      {!touch && (
+        <PaneHeader className="flex-wrap gap-2 px-3 py-2">
+          <FileIcon
+            entry={{ name: path.split("/").pop() ?? "", path, isDir: false, isSymlink: false }}
+            className="size-5"
+          />
+          {facts}
+          {openFull}
+        </PaneHeader>
+      )}
+      <PaneHeader className="flex-wrap gap-1.5 px-3 max-lg:pointer-coarse:[scrollbar-width:none] max-lg:pointer-coarse:flex-nowrap max-lg:pointer-coarse:overflow-x-auto">
+        {touch && openFull}
+        <div
+          className={cn(
+            "contents max-lg:pointer-coarse:[&>button]:w-10",
+            cropping && "max-lg:pointer-coarse:hidden",
+          )}
+        >
+          <Button size="sm" variant="ghost" onClick={() => rotate(-90)}>
+            <RotateCounterClockwise className="size-3" />
+            <span className="max-lg:pointer-coarse:sr-only">Left</span>
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => rotate(90)}>
+            <RotateClockwise className="size-3" />
+            <span className="max-lg:pointer-coarse:sr-only">Right</span>
+          </Button>
           <Button
             size="sm"
-            variant="outline"
-            className="ml-auto"
-            onClick={() => {
-              if (!original || !revision) return
-              imageDrafts.set(path, {
-                revision,
-                conflict,
-                history,
-                redo,
-                original,
-                savedCanvas,
-                format,
-                quality,
-                adjust,
-              })
-              router.push(editorHref(path, root))
-            }}
+            variant="ghost"
+            aria-label="Flip horizontally"
+            onClick={() => flip("h")}
           >
-            <External className="size-3.5" />
-            Open full editor
+            <ArrowLeftRight className="size-3" />
+            <span className="max-lg:pointer-coarse:sr-only">Horizontal</span>
           </Button>
-        )}
-      </PaneHeader>
-      <PaneHeader className="flex-wrap gap-1.5 px-3">
-        <Button size="sm" variant="ghost" onClick={() => rotate(-90)}>
-          <RotateCounterClockwise className="size-3" />
-          Left
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => rotate(90)}>
-          <RotateClockwise className="size-3" />
-          Right
-        </Button>
-        <Button size="sm" variant="ghost" aria-label="Flip horizontally" onClick={() => flip("h")}>
-          <ArrowLeftRight className="size-3" />
-          Horizontal
-        </Button>
-        <Button size="sm" variant="ghost" aria-label="Flip vertically" onClick={() => flip("v")}>
-          <ArrowUpDown className="size-3" />
-          Vertical
-        </Button>
+          <Button size="sm" variant="ghost" aria-label="Flip vertically" onClick={() => flip("v")}>
+            <ArrowUpDown className="size-3" />
+            <span className="max-lg:pointer-coarse:sr-only">Vertical</span>
+          </Button>
+        </div>
         <Button
           size="sm"
-          variant={cropping ? "secondary" : "ghost"}
+          variant="ghost"
           aria-pressed={cropping}
           onClick={() => {
             setCropping((v) => !v)
@@ -589,16 +606,14 @@ export function ImageEditor({
                 setAspect(value)
                 selectCrop(value)
               }}
+              size="sm"
+              aria-label="Crop aspect ratio"
+              className="h-8 w-28 max-lg:pointer-coarse:h-(--control-compact)"
             >
-              <SelectTrigger size="sm" aria-label="Crop aspect ratio" className="h-8 w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="free">Free crop</SelectItem>
-                <SelectItem value="1">Square</SelectItem>
-                <SelectItem value="1.7777777777777777">16:9</SelectItem>
-                <SelectItem value="1.3333333333333333">4:3</SelectItem>
-              </SelectContent>
+              <SelectItem value="free">Free crop</SelectItem>
+              <SelectItem value="1">Square</SelectItem>
+              <SelectItem value="1.7777777777777777">16:9</SelectItem>
+              <SelectItem value="1.3333333333333333">4:3</SelectItem>
             </Select>
           </>
         )}
@@ -649,7 +664,7 @@ export function ImageEditor({
         </Button>
         <Button
           size="sm"
-          variant={compare ? "secondary" : "ghost"}
+          variant="ghost"
           aria-pressed={compare}
           onClick={() => {
             setCompare((v) => !v)
@@ -658,22 +673,25 @@ export function ImageEditor({
         >
           Original
         </Button>
-        <Select value={zoom} onValueChange={setZoom}>
-          <SelectTrigger size="sm" aria-label="Image zoom" className="h-8 w-20">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {["fit", "50", "100", "200"].map((value) => (
-              <SelectItem value={value} key={value}>
-                {value === "fit" ? "Fit" : value + "%"}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={zoom}
+          onValueChange={setZoom}
+          size="sm"
+          aria-label="Image zoom"
+          className="h-8 w-20 max-lg:pointer-coarse:h-(--control-compact)"
+        >
+          {["fit", "50", "100", "200"].map((value) => (
+            <SelectItem value={value} key={value}>
+              {value === "fit" ? "Fit" : value + "%"}
+            </SelectItem>
+          ))}
         </Select>
       </PaneHeader>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="relative flex min-h-44 flex-1 items-center justify-center overflow-auto checkerboard p-4">
+      {/* Fit follows the space left by the tool strip and Save. The settings
+           below the picture scroll with it, even while a crop is open. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto max-lg:pointer-coarse:[container-type:size] max-lg:pointer-coarse:min-h-16">
+        <div className="relative flex min-h-44 flex-1 items-center justify-center overflow-auto checkerboard p-4 max-lg:pointer-coarse:min-h-[min(100cqh,calc(45svh+1rem))] max-lg:pointer-coarse:p-2">
           <ReactCrop
             disabled={!cropping || compare}
             crop={cropPercent}
@@ -693,7 +711,9 @@ export function ImageEditor({
               aria-label="Image editing canvas"
               className={cn(
                 "object-contain",
-                zoom === "fit" ? "max-h-[45svh] max-w-full" : "max-w-none",
+                zoom === "fit"
+                  ? "max-h-[45svh] max-w-full max-lg:pointer-coarse:max-h-[min(45svh,calc(100cqh-1rem))]"
+                  : "max-w-none",
               )}
               style={zoom === "fit" ? undefined : { width: (current.width * Number(zoom)) / 100 }}
             />
@@ -767,7 +787,7 @@ export function ImageEditor({
               </Button>
             </div>
             {(["brightness", "contrast", "saturate"] as const).map((key) => (
-              <div key={key} className="flex items-center gap-2">
+              <div key={key} className="flex items-center gap-2 max-lg:pointer-coarse:min-h-11">
                 <span className="w-16 text-hint text-muted-foreground capitalize">{key}</span>
                 <Slider
                   aria-label={key}
@@ -812,48 +832,18 @@ export function ImageEditor({
           </Notice>
         </div>
       )}
-      <PaneFooter className="flex-wrap gap-2 px-3 py-2">
-        <Select value={format} onValueChange={setFormat}>
-          <SelectTrigger size="sm" aria-label="Image format" className="w-24">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="image/png">PNG</SelectItem>
-            <SelectItem value="image/jpeg">JPEG</SelectItem>
-            <SelectItem value="image/webp">WebP</SelectItem>
-          </SelectContent>
-        </Select>
-        {format !== "image/png" && (
-          <div className="flex items-center gap-2">
-            <span className="text-hint text-muted-foreground">Quality</span>
-            <Slider
-              aria-label="Export quality"
-              value={[quality]}
-              min={30}
-              max={100}
-              step={1}
-              className="w-24"
-              onValueChange={([v]) => setQuality(v)}
-            />
-            <span className="numeric w-8 text-hint text-muted-foreground">{quality}</span>
-          </div>
-        )}
-        <Input
-          value={saveAs}
-          aria-label="Save image as"
-          onChange={(e) => setSaveAs(e.target.value)}
-          placeholder={path.split("/").pop()}
-          className="h-8 w-44 font-mono text-xs"
+      <PaneFooter className="flex-wrap gap-2 px-3 py-2 max-lg:pointer-coarse:flex-nowrap">
+        {touch && <div className="flex min-w-0 flex-1 flex-col truncate">{facts}</div>}
+        <ImageExport
+          touch={touch}
+          name={path.split("/").pop() ?? ""}
+          format={format}
+          setFormat={setFormat}
+          quality={quality}
+          setQuality={setQuality}
+          saving={saving}
+          save={save}
         />
-        <span className="flex-1" />
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={saving || !saveAs.trim() || saveAs.includes("/")}
-          onClick={() => save(saveAs)}
-        >
-          Save as
-        </Button>
         <Button
           size="sm"
           onClick={() => save()}
@@ -872,6 +862,90 @@ export function ImageEditor({
       </PaneFooter>
       {dialog}
     </div>
+  )
+}
+
+/** Keep the copy and encoding fields together without wrapping Save over the canvas. */
+function ImageExport({
+  touch,
+  name,
+  format,
+  setFormat,
+  quality,
+  setQuality,
+  saving,
+  save,
+}: {
+  touch: boolean
+  name: string
+  format: string
+  setFormat: (value: string) => void
+  quality: number
+  setQuality: (value: number) => void
+  saving: boolean
+  save: (name: string) => void
+}) {
+  const [saveAs, setSaveAs] = useState("")
+  const fields = (
+    <>
+      <Select
+        value={format}
+        onValueChange={setFormat}
+        size="sm"
+        aria-label="Image format"
+        className="w-24"
+      >
+        <SelectItem value="image/png">PNG</SelectItem>
+        <SelectItem value="image/jpeg">JPEG</SelectItem>
+        <SelectItem value="image/webp">WebP</SelectItem>
+      </Select>
+      {format !== "image/png" && (
+        <div className="flex items-center gap-2 max-lg:pointer-coarse:min-h-11">
+          <span className="text-hint text-muted-foreground">Quality</span>
+          <Slider
+            aria-label="Export quality"
+            value={[quality]}
+            min={30}
+            max={100}
+            step={1}
+            className="w-24"
+            onValueChange={([v]) => setQuality(v)}
+          />
+          <span className="numeric w-8 text-hint text-muted-foreground">{quality}</span>
+        </div>
+      )}
+      <Input
+        value={saveAs}
+        aria-label="Save image as"
+        onChange={(e) => setSaveAs(e.target.value)}
+        placeholder={name}
+        className="h-8 w-44 font-mono text-xs max-lg:pointer-coarse:w-full"
+      />
+      {!touch && <span className="flex-1" />}
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={saving || !saveAs.trim() || saveAs.includes("/")}
+        onClick={() => save(saveAs)}
+      >
+        Save as
+      </Button>
+    </>
+  )
+  if (!touch) return fields
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline">
+          {format.slice(6).toUpperCase()}
+          <span className="sr-only">Image export options</span>
+          <ChevronDown />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="Export image" className="flex flex-col gap-2">
+        {fields}
+      </PopoverContent>
+    </Popover>
   )
 }
 

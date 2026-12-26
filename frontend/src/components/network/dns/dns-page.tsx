@@ -114,6 +114,7 @@ export function DNSPage() {
     const next = shapeOf(data)
     setShape((held) =>
       held.upstreams === next.upstreams &&
+      held.globalGroups?.join() === next.globalGroups.join() &&
       held.port53 === next.port53 &&
       held.links === next.links &&
       held.readings === next.readings
@@ -245,6 +246,7 @@ export function DNSPage() {
       <div className="flex min-w-0 flex-col gap-6">
         <Identity
           view={data}
+          inChain={view === "resolver"}
           failed={Boolean(failed)}
           command={
             // Its icon alone on a phone, as every identity line's command is;
@@ -342,11 +344,13 @@ const FACT_LINE = "max-sm:min-h-9 [&>span]:gap-y-1"
  */
 function Identity({
   view,
+  inChain,
   failed,
   command,
   menu,
 }: {
   view?: DNSView
+  inChain: boolean
   failed: boolean
   command: React.ReactNode
   menu: React.ReactNode
@@ -383,7 +387,7 @@ function Identity({
     )
   }
   const resolver = resolverOf(view)
-  const upstream = upstreamWords(view)
+  const upstream = upstreamWords(view, inChain)
   const stats = view.resolved.statistics
   return (
     <IdentityHeader

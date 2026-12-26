@@ -99,7 +99,7 @@ export function Allowlist({
           <Input
             id="cfg-cidr-add"
             value={adding}
-            placeholder="Add a network, e.g. 192.168.1.0/24"
+            placeholder="192.168.1.0/24"
             onChange={(event) => setAdding(event.target.value)}
             className="font-mono text-body"
           />

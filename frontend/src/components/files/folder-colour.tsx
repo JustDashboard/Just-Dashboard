@@ -1,6 +1,7 @@
 "use client"
 
 import { Check } from "@/components/icons"
+import { ChoiceGrid } from "@/components/choice-card"
 import { get } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { FilePlaces } from "@/lib/types"
@@ -36,22 +37,26 @@ export function FolderColourSwatches({
   className?: string
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label="Folder colour"
-      className={cn("flex flex-wrap items-center gap-0.5", className)}
+    <ChoiceGrid
+      mode="single"
+      label="Folder colour"
+      className={cn(
+        "flex flex-wrap items-center gap-0.5 self-center max-sm:max-w-60 pointer-coarse:max-w-60",
+        className,
+      )}
     >
       {FOLDER_COLOURS.map((colour) => (
         <Tooltip key={colour}>
           <TooltipTrigger asChild>
             <button
               type="button"
+              data-choice-control
               role="radio"
               aria-checked={value === colour}
               aria-label={FOLDER_COLOUR_NAMES[colour]}
-              onClick={() => onPick(colour)}
+              onClick={() => value !== colour && onPick(colour)}
               className={cn(
-                "flex rounded-md p-1 focus-ring transition-colors hover:bg-row-hover",
+                "grid size-7 place-items-center rounded-md focus-ring transition-colors hover:bg-row-hover max-sm:size-11 pointer-coarse:size-11",
                 value === colour && "bg-accent hover:bg-accent",
               )}
             >
@@ -61,7 +66,7 @@ export function FolderColourSwatches({
           <TooltipContent>{FOLDER_COLOUR_NAMES[colour]}</TooltipContent>
         </Tooltip>
       ))}
-    </div>
+    </ChoiceGrid>
   )
 }
 

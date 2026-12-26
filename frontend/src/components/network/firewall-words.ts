@@ -1,4 +1,4 @@
-import type { FirewallStatus } from "@/lib/types"
+import type { FirewallRule, FirewallStatus } from "@/lib/types"
 import { isAnywhere, isInbound } from "@/components/network/firewall-reading"
 
 /**
@@ -24,6 +24,15 @@ export function firewallProduct(backend: string | undefined) {
       return "netfilter"
   }
   return undefined
+}
+
+/** Keep a backend's other chains by name instead of guessing which way a rule runs. */
+export function ruleDirection(rule: FirewallRule) {
+  if (isInbound(rule)) return "Inbound"
+  const direction = rule.direction?.toUpperCase()
+  if (direction === "OUT" || direction === "OUTPUT") return "Outbound"
+  if (direction === "FWD" || direction === "FORWARD") return "Forwarded"
+  return rule.direction
 }
 
 /**

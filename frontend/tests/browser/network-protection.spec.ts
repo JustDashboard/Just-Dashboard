@@ -135,6 +135,51 @@ test("the page says when the table is not loaded and the reader is not trusted",
   await expect(page.getByText("Your own address is not trusted")).toBeVisible()
 })
 
+test.describe("phone blocklists", () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true })
+  test("a failed fetch keeps its size and separate controls, with dropped packets in detail", async ({
+    page,
+  }) => {
+    const mutations: Mutation[] = []
+    await open(page, "/network/protection", { mutations })
+    const row = rows(page, "blocklists").filter({ hasText: "FireHOL level 1" })
+    await row.scrollIntoViewIfNeeded()
+    const failure = row.getByText("Fetch failed", { exact: true }).filter({ visible: true })
+    await expect(failure).toBeVisible()
+    await expect(row).toContainText("Fetch failed · 4,390 networks")
+    await expect(row).not.toContainText("dropped")
+    expect(
+      await failure.evaluate((el) => {
+        const line = el.closest(".truncate")!
+        return line.scrollWidth <= line.clientWidth
+      }),
+    ).toBe(true)
+    const toggle = row.getByRole("switch", { name: "FireHOL level 1 in force" })
+    const menu = row.getByRole("button", { name: "FireHOL level 1 actions" })
+    for (const control of [toggle, menu]) {
+      expect(
+        await control.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect()
+          return [-21, 21].every((dx) =>
+            [-21, 21].every(
+              (dy) =>
+                document
+                  .elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)
+                  ?.closest("button") === button,
+            ),
+          )
+        }),
+      ).toBe(true)
+    }
+    await menu.tap()
+    await page.getByRole("menuitem", { name: "Edit" }).click()
+    const about = page.getByRole("region", { name: "About FireHOL level 1" })
+    await expect(about).toContainText("611 packets dropped since the table was loaded")
+    await expect(about.getByRole("alert")).toContainText("the feed answered 503")
+    expect(mutations).toEqual([])
+  })
+})
+
 for (const width of [1280, 390]) {
   test.describe(`at ${width}`, () => {
     test.use({ viewport: { width, height: 900 } })

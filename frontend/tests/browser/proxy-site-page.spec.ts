@@ -47,6 +47,35 @@ async function inStep(page: Page, read: Record<string, unknown> = {}) {
   )
 }
 
+for (const width of [390, 1024, 1440]) {
+  test(`proxy features at ${width} keep transport protections visible and every label readable`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProxy(page, { included: true })
+    await inStep(page)
+    await page.goto("/proxy/sites/app.example.com")
+    const route = page.getByRole("region", { name: "How a request reaches the site" })
+    await expect(route.getByText("HTTPS only", { exact: true })).toBeVisible()
+    await expect(route.getByText("HSTS", { exact: true })).toBeVisible()
+    const more = route.getByRole("button", { name: "+4 more proxy features" })
+    if (width < 1280) {
+      await expect(route.getByText("exploit filter")).toHaveCount(0)
+      await more.click()
+    } else {
+      await expect(more).toHaveCount(0)
+    }
+    const details = width < 1280 ? page.getByRole("dialog", { name: "More proxy features" }) : route
+    for (const label of ["HTTP/2", "WebSockets", "gzip", "exploit filter"]) {
+      await expect(details.getByText(label, { exact: true })).toBeVisible()
+    }
+    if (width < 1280) {
+      await page.keyboard.press("Escape")
+      await expect(more).toBeFocused()
+    }
+  })
+}
+
 test("a site opens on its Overview, and each view has an address", async ({ page }) => {
   await mockProxy(page, { included: true })
   await page.goto("/proxy/sites/app.example.com")
@@ -338,6 +367,46 @@ test("an edit is named where it is, counted on the bar, and saved from any part"
   await expect(page).toHaveURL(/tab=settings&view=access$/)
 })
 
+test("leaving a site's Settings through the command palette asks before discarding unsaved changes", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await inStep(page)
+  await page.goto("/proxy/sites/app.example.com?tab=settings")
+  const upstream = page.getByLabel("Send it to")
+  await upstream.fill("http://127.0.0.1:4000")
+  await expect(bar(page)).toContainText("1 unsaved change")
+
+  const openDestination = async (query: string, label: string) => {
+    await page.keyboard.press("Control+k")
+    const palette = page.getByRole("dialog", { name: "Command palette" })
+    const search = palette.getByRole("combobox", { name: "Search dashboard" })
+    await expect(search).toBeFocused()
+    await search.fill(query)
+    await expect(
+      palette.getByRole("listbox").getByRole("option", { selected: true }),
+    ).toContainText(label)
+    await search.press("Enter")
+    await expect(palette).toHaveCount(0)
+  }
+
+  const ask = page.getByRole("dialog", { name: "Discard changes?" })
+  await openDestination("page: certificates", "Certificates")
+  await expect(ask).toContainText("What you changed in app.example.com is not saved.")
+  await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=settings$/)
+
+  await ask.getByRole("button", { name: "Keep editing" }).click()
+  await expect(ask).toBeHidden()
+  await expect(page).toHaveURL(/\/proxy\/sites\/app\.example\.com\?tab=settings$/)
+  await expect(upstream).toHaveValue("http://127.0.0.1:4000")
+  await expect(bar(page)).toContainText("1 unsaved change")
+
+  await openDestination("page: certificates", "Certificates")
+  await expect(ask).toBeVisible()
+  await ask.getByRole("button", { name: "Discard" }).click()
+  await expect(page).toHaveURL(/\/proxy\/certificates$/)
+})
+
 test("a failed check holds the save, and the bar leads to where it is allowed", async ({
   page,
 }) => {
@@ -507,11 +576,27 @@ test("a site's Settings and its save bar fit a phone", async ({ page }) => {
   await mockProxy(page, { included: true })
   await inStep(page)
   await page.goto("/proxy/sites/app.example.com?tab=settings")
+  const column = page.locator("[data-slot=site-settings]")
+  await expect(column).toHaveCSS("padding-bottom", "96px")
   await page.getByLabel("Send it to").fill("http://127.0.0.1:4000")
   await expect(bar(page).getByRole("button", { name: "Save and reload" })).toBeInViewport({
     ratio: 1,
   })
   await expect(bar(page).getByRole("button", { name: "Discard" })).toBeInViewport({ ratio: 1 })
+  await expect(bar(page).getByRole("button", { name: "Save and reload" })).toBeEnabled()
+  await risen(page)
+  const top = (await bar(page).boundingBox())!.y
+  expect(844 - top).toBeGreaterThan(96)
+  await expect
+    .poll(() => column.evaluate((el) => Number.parseFloat(getComputedStyle(el).paddingBottom)))
+    .toBeCloseTo(844 - top + 8, 0)
+  await page.locator("[data-workspace-shell-scroll]").evaluate((shell) => {
+    shell.scrollTop = shell.scrollHeight
+  })
+  const last = await column
+    .locator(":scope > fieldset")
+    .evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(last).toBeLessThanOrEqual(top - 8)
   for (const name of ["HTTPS", "Access", "Hardening", "Headers & pages", "Paths", "File"]) {
     await parts(page)
       .getByRole("link", { name: new RegExp(`^${name}`) })

@@ -100,22 +100,24 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
   // `show`; the unit's own read is the fallback, and the source of the rest.
   const triggers = props ? timerTriggers(props) : []
   const delay = timer.randomDelay ?? (props ? randomDelay(props) : undefined)
+  const calendars =
+    timer.calendar ?? triggers.filter((t) => !t.spec.includes("=")).map((t) => t.spec)
   const sentence =
     describeTimer({
-      calendar: timer.calendar ?? triggers.filter((t) => !t.spec.includes("=")).map((t) => t.spec),
+      calendar: calendars,
       monotonic: timer.monotonic ?? triggers.filter((t) => t.spec.includes("=")).map((t) => t.spec),
       randomDelay: delay,
     }) ?? (props ? "Only when started by hand" : undefined)
   const command = run ? execCommand(run) : undefined
-  const calendars =
-    timer.calendar ?? triggers.filter((t) => !t.spec.includes("=")).map((t) => t.spec)
   const weekly = calendars.length === 1 ? calendarToCron(calendars[0]) : undefined
   const spread = delay ? spanMs(delay) : undefined
 
   const minute = Math.floor(now / 60_000) * 60_000
+  // A delay reported only by the unit's own read still rules out extrapolating
+  // exact start times beyond the one systemd has supplied.
   const runs = useMemo(
-    () => timerRuns(timer, minute, minute + 7 * DAY, zone),
-    [timer, minute, zone],
+    () => timerRuns({ ...timer, randomDelay: delay }, minute, minute + 7 * DAY, zone),
+    [timer, delay, minute, zone],
   )
   const next = timer.next ? new Date(timer.next).getTime() : undefined
   const started = micro(run, "ExecMainStartTimestampMonotonic")
@@ -232,9 +234,9 @@ export function TimerOverview({ timer, zone }: { timer: SystemdTimer; zone?: str
         />
         {delay && (
           <p className="mt-4 text-hint leading-relaxed text-muted-foreground">
-            systemd adds a random delay of up to {spanWords(delay)} to every run, so servers with
-            the same package do not all fire at once. The shaded part of each day is when it may
-            really start; only the next run is known for sure.
+            {next !== undefined && !stopped && "Only the next run has a confirmed start time. "}
+            systemd can delay each run by up to {spanWords(delay)} at random.
+            {weekly && Boolean(spread) && " Shading shows when each run could start."}
           </p>
         )}
       </SheetSection>

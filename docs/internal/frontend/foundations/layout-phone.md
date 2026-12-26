@@ -74,7 +74,8 @@ box too: cut the words inside the control (`<span className="truncate">`), not o
 control the line's own height. Inside a scroller, or at the edge of one, a press box must not
 reach past the scroller's content: it makes the scroller scroll. Keep it to the control sideways
 (`after:inset-x-0`) or entirely (`after:inset-0`), and size the control instead. Terminal's tab
-strip does both: 32px arrows in their own slots, and a close button that is the tab's full height.
+strip gives its arrows and New window their own 44px touch slots and keeps the 44px Close
+target within the tab.
 `tests/browser/touch-targets-pages.spec.ts` checks both rules on six pages.
 
 ## Named layout values
@@ -85,6 +86,19 @@ strip does both: 32px arrows in their own slots, and a close button that is the 
 column percentages stay arbitrary: they are layout.
 
 ## The phone
+
+Layout follows width. Target size also follows the pointer. A landscape phone or a tablet still
+needs 44px to press a menu item, go Back or close a panel. A compact face may use `hit-area` if
+the whole target is reachable and clear of its neighbours. A phone's browser can reduce the
+visible height or pan over the page when a keyboard opens. Keep the focused field and the
+panel's actions within that visible area. Back closes the top layer first where supported.
+
+Count the home indicator once. `PaneBar` includes it in the bar's measured height. Without
+a pane bar, the first floating bar or dock clears it directly. `--bottom-stack` reports how
+much of the window the controls cover. Leave enough scroll room to reach the last field and
+put feedback above the controls. Test a wrapped Save bar, a long error, an open keyboard,
+a panned drawer and rotation with a cutout on one edge in `phone-actions.spec.ts`,
+`phone-toasts.spec.ts` and `phone-overlays.spec.ts`.
 
 | Rule | Held by |
 | --- | --- |

@@ -16,7 +16,12 @@ A control center for every database on the server, even the ones nothing has con
 - Key browser and console for Redis, documents and pipelines for MongoDB
   (server-side JavaScript is blocked, and reading server parameters, logs, operations or sessions
   through the console requires an administrator)
-- Protected connections, dump backups, PostgreSQL major-version upgrades with a way back, accounts, grants and a live map
+- Accounts, grants and a live map. On a phone, open **Databases** or **Inspector** and use Back
+  to return to the same selection and zoom.
+- **Settings → General → Protection** blocks changes to data and schema through the dashboard for
+  every role. You can still take dumps. Use a read-only database account to enforce the restriction
+  in the engine.
+- PostgreSQL major-version upgrades with a way back
 - A PgBouncer connection pooler in front of PostgreSQL, started, stopped and removed with its database
 - A new database answers on this server only. Publishing one says when what crosses the network is not encrypted, the string for another machine asks for TLS once the server speaks it, and new PostgreSQL servers log who connects. A published container port is not filtered by the host firewall: limit it to listed addresses instead
 - Import from another server, kept current by logical replication on PostgreSQL until you cut over
@@ -57,6 +62,9 @@ A control center for every database on the server, even the ones nothing has con
 
 ## Recovery
 
+- **Home** shows the dump count, total size and age of the newest dump. On **Backups**, select a
+  filename for details. Where permitted, the row offers **Download** and its **⋯** menu offers
+  **Restore** and **Delete**.
 - Point-in-time recovery for PostgreSQL: the write-ahead log archived with WAL-G, recovered to any second
 
 ## AI clients

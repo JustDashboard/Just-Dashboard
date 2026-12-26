@@ -2,12 +2,10 @@
 
 import { Explain } from "@/components/explain"
 import { useEffect, useRef, useState } from "react"
-import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Fact, FactLine } from "@/components/fact-line"
 import {
   Archive,
-  ArrowRight,
   Bell,
   CodeBracket,
   Database,
@@ -515,32 +513,18 @@ function AssistantSettingsView({
           </SettingSection>
 
           <SettingSection title="Where it works" state={`${PLACES.length} places`}>
-            <ul
-              aria-label="Where it works"
-              className="-mx-2 grid min-w-0 sm:grid-cols-2 sm:gap-x-6"
-            >
+            <ChoiceList aria-label="Where it works" className="grid gap-2 space-y-0 sm:grid-cols-2">
               {PLACES.map((place) => (
-                <li key={place.title} className="min-w-0">
-                  <Link
-                    href={place.href}
-                    title={place.detail}
-                    className="group flex h-14 min-w-0 items-center gap-3 rounded-lg px-2 focus-ring transition-colors hover:bg-row-hover"
-                  >
-                    <place.icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-body font-medium">{place.title}</span>
-                      <span className="block truncate text-hint text-muted-foreground">
-                        {place.detail}
-                      </span>
-                    </span>
-                    <ArrowRight
-                      aria-hidden
-                      className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-                    />
-                  </Link>
-                </li>
+                <ChoiceRow
+                  key={place.title}
+                  href={place.href}
+                  verb={place.title}
+                  leading={<place.icon aria-hidden className="size-4 text-muted-foreground" />}
+                  title={place.title}
+                  description={<span title={place.detail}>{place.detail}</span>}
+                />
               ))}
-            </ul>
+            </ChoiceList>
           </SettingSection>
 
           {view.configured && projects.length > 0 && (

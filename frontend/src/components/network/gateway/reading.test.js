@@ -158,3 +158,12 @@ test("totals, checks and evidence read as sentences", async () => {
   expect(layerTone("restricted")).toBe("default")
   expect(flowWord({ verdict: "unknown" })).toBe("A checked layer may drop it")
 })
+
+test("a phone forward leads with exposure even when its name and source list are long", async () => {
+  const { forwardFacts } = await import("./reading")
+  const f = { name: "Long name", protocol: "tcp", interface: "", sources: [] }
+  expect(forwardFacts(f, true)).toEqual(["TCP", "anyone", "any device", "Long name"])
+  f.sources = ["2001:db8:100::/48", "192.0.2.0/24"]
+  expect(forwardFacts(f, true)[1]).toBe("2 sources")
+  expect(forwardFacts(f, false)[1]).toBe(f.sources.join(", "))
+})

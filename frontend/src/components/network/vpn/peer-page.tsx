@@ -192,8 +192,9 @@ function PeerIdentity({
       confirmLabel: "Remove",
       description: (
         <p>
-          Its key stops working now: the device or site is cut off from {tunnel.name} until it is
+          Its key stops working now. The device or site is cut off from {tunnel.name} until it is
           added again with a new one.
+          {peer.hasConfig && " To delete only the saved configuration, forget the saved copy."}
         </p>
       ),
       action: async () => {
@@ -411,7 +412,7 @@ function PeerOverview({
       </DetailList>
 
       <section aria-label="Configuration" className="flex min-w-0 flex-col gap-2">
-        <p className="text-title font-medium">Configuration</p>
+        <h2 className="text-title font-medium">Configuration</h2>
         {peer.id === 0 ? (
           <p className="text-hint text-muted-foreground">
             This peer is in the tunnel&rsquo;s own file; its configuration was never kept here.
@@ -426,9 +427,21 @@ function PeerOverview({
                 itself.
               </p>
             )}
+            {destructive && (
+              <p className="text-hint text-muted-foreground">
+                Forgetting deletes only the saved copy. Removing {name} revokes its key and
+                disconnects it.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {!hub && (
-                <Button size="sm" onClick={() => void show()} pending={loading} disabled={loading}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void show()}
+                  pending={loading}
+                  disabled={loading}
+                >
                   Show QR code
                 </Button>
               )}
@@ -438,11 +451,6 @@ function PeerOverview({
                 </Button>
               )}
             </div>
-            {destructive && (
-              <p className="text-hint text-muted-foreground">
-                Forgetting keeps {peer.name} connected; removing it revokes its key.
-              </p>
-            )}
           </div>
         ) : (
           <p className="text-hint text-muted-foreground">

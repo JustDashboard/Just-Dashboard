@@ -303,7 +303,7 @@ describe("stateDetail", () => {
     const [search] = read({
       services: [service({ name: "search", container: "", state: "missing", missing: true })],
     })
-    expect(stateDetail(search, NOW)?.text).toBe("in the compose file, never created")
+    expect(stateDetail(search, NOW)?.text).toBe("Compose only")
   })
 })
 

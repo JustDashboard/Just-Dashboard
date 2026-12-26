@@ -37,6 +37,7 @@ import {
   poolingProblems,
   poolingSettings,
   restartsPooler,
+  statTotals,
   type PoolingDraft,
 } from "@/components/database/ops/settings-pooling-model"
 import { usePendingReport } from "@/components/database/ops/settings-pending"
@@ -648,61 +649,64 @@ const POOL_COLUMNS = "sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_5.5rem] 
  * columns from `sm`; on a phone each line says its three readings in words
  * under its name, where a table lost two of its columns off the edge.
  *
- * A server whose pooler fronts more than one database lists what each has
- * done under them. With one, those are the pooler section's figures above.
+ * The lifetime total stays here even if every pool has since closed.
+ * When several databases use the pooler, each has its own count below.
  */
 function PoolsSection({ stats }: { stats: DbPoolerStats }) {
-  if (stats.pools.length === 0) return null
+  const { queries } = statTotals(stats.stats)
+  if (stats.pools.length === 0 && queries === 0) return null
   return (
     <SettingSection
       id="pools"
       title="Pools"
       state={
         <span className="numeric">
-          {plural(stats.pools.length, "pool")}, each a database and an account
+          {plural(stats.pools.length, "pool")} · {plural(queries, "query", "queries")} so far
         </span>
       }
     >
-      <div>
-        <div
-          aria-hidden
-          className={cn("eyebrow hidden border-b border-hairline pb-2 text-right", POOL_COLUMNS)}
-        >
-          <span className="text-left">Pool</span>
-          <span>Clients</span>
-          <span>Servers</span>
-          <span>Longest wait</span>
+      {stats.pools.length > 0 && (
+        <div>
+          <div
+            aria-hidden
+            className={cn("eyebrow hidden border-b border-hairline pb-2 text-right", POOL_COLUMNS)}
+          >
+            <span className="text-left">Database · Account</span>
+            <span>Clients</span>
+            <span>Servers</span>
+            <span>Longest wait</span>
+          </div>
+          <ul aria-label="Pools" className="divide-y divide-hairline">
+            {stats.pools.map((pool) => (
+              <li
+                key={`${pool.database}:${pool.user}`}
+                data-pool={`${pool.database}:${pool.user}`}
+                className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-2.5", POOL_COLUMNS)}
+              >
+                <span className="w-full min-w-0 truncate font-mono text-body sm:w-auto">
+                  {pool.database}
+                  <span className="text-muted-foreground"> · {pool.user}</span>
+                </span>
+                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
+                  {pool.clActive} active
+                  {pool.clWaiting > 0 && (
+                    <span className="text-warning">, {pool.clWaiting} waiting</span>
+                  )}
+                  <span className="sm:hidden"> clients ·</span>
+                </span>
+                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
+                  {pool.svActive} active, {pool.svIdle + pool.svUsed} idle
+                  <span className="sm:hidden"> servers ·</span>
+                </span>
+                <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
+                  <span className="sm:hidden">waited </span>
+                  {pool.maxWaitSec} s
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-        <ul aria-label="Pools" className="divide-y divide-hairline">
-          {stats.pools.map((pool) => (
-            <li
-              key={`${pool.database}:${pool.user}`}
-              data-pool={`${pool.database}:${pool.user}`}
-              className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-2.5", POOL_COLUMNS)}
-            >
-              <span className="w-full min-w-0 truncate font-mono text-body sm:w-auto">
-                {pool.database}
-                <span className="text-muted-foreground"> · {pool.user}</span>
-              </span>
-              <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                {pool.clActive} active
-                {pool.clWaiting > 0 && (
-                  <span className="text-warning">, {pool.clWaiting} waiting</span>
-                )}
-                <span className="sm:hidden"> clients ·</span>
-              </span>
-              <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                {pool.svActive} active, {pool.svIdle + pool.svUsed} idle
-                <span className="sm:hidden"> servers ·</span>
-              </span>
-              <span className="numeric text-hint text-muted-foreground sm:text-right sm:text-body sm:text-foreground">
-                <span className="sm:hidden">waited </span>
-                {pool.maxWaitSec} s
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      )}
       {stats.stats.length > 1 && (
         <ul aria-label="Databases through the pooler" className="divide-y divide-hairline">
           {stats.stats.map((stat) => (
@@ -713,8 +717,8 @@ function PoolsSection({ stats }: { stats: DbPoolerStats }) {
               <span className="min-w-0 truncate font-mono text-body">{stat.database}</span>
               <span className="numeric text-hint text-muted-foreground">
                 {stat.avgQueryCount} queries a second · {micros(stat.avgQueryTime)} a query · waits{" "}
-                {micros(stat.avgWaitTime)} · {stat.totalQueryCount.toLocaleString("en-US")} queries
-                so far
+                {micros(stat.avgWaitTime)} · {plural(stat.totalQueryCount, "query", "queries")} so
+                far
               </span>
             </li>
           ))}

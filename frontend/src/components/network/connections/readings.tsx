@@ -32,7 +32,7 @@ const PROGRAMS = 5
  * machine and is said in the section's head, with what listens.
  *
  * Under the places, the programs they reached, each as the product it is
- * with the ports it answered on; a press narrows the list under them to the
+ * with the ports it answered on; a press narrows the address list to the
  * addresses that reached it. The list is that same peers one address at a
  * time; this is their shape at once, which is what an incident asks first:
  * is this the internet, and what is it hitting?
@@ -70,7 +70,7 @@ export function ConnectionsReadings({
     <div
       data-slot="connections-readings"
       data-loading={waiting || undefined}
-      className="flex min-w-0 flex-col gap-8"
+      className="flex min-w-0 flex-col gap-8 max-sm:order-last"
     >
       <Panel plain aria-label="Where the callers are">
         <PanelHeader

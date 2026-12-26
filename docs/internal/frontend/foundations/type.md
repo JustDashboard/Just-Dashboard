@@ -77,15 +77,9 @@ The ladder is `text-micro` (11) → `text-hint` (12) → `text-xs` (13) → `tex
 `text-sm` (15) → `text-title` (16). It was one pixel smaller at every step until 0.9.1. An arbitrary `text-[Npx]` is a departure from it, and the linter
 says so.
 
-**`text-title` is what a surface calls itself**: a `PanelHeader`, a `Section`, a `Modal`, a
-`SidePanel`. It was `text-body` on the first two, which put a panel's name at the size of the rows
-underneath it — legible only because a tinted icon square was sitting in front of it doing the
-separating. With the square gone (§14) the title has to be the thing that reads as a heading, and two
-pixels is the whole of what that takes: `text-title` is a step the ladder already had, so the visible
-ranks run a flow question (24, `text-2xl`) or a reading (24) → section and surface (15,
-`text-title` 600, a section title) → body (13) with nothing invented in between. The reading page title went from 20 to 24 in
-0.6.7, then left the visual layout when the rail became the visible page location. A `StatTile`'s
-figure stays at 24 because a headline number is what a reader finds without reading.
+**`text-title` is what a surface calls itself.** A `PanelHeader`, `Section`, `Modal` and
+`SidePanel` all use the 16px semibold step above the 14px body. The identity name is 18px.
+A flow question or a headline figure takes the 24px step.
 
 The sidebar, the densest surface, reads in steps of ink rather than of weight, as Just Hub's does
 (0.9.1): group labels in the eyebrow's caps and the faint ink, each row's glyph muted, every row's
@@ -97,19 +91,17 @@ belong to. It is never in caps: a section's name in the eyebrow spoke in its own
 and small caps turned a name the reader typed, `api-production`, into API-PRODUCTION, the corruption
 §4 keeps literal strings out of caps for.
 
-A menu reads the same way at a smaller size: a `DropdownMenuLabel` or `SelectLabel` is an
-eyebrow over the group it names, and every option and action is `text-body`. Selects, action menus,
-right-click menus and form popovers share the surface and opening motion in `ui/menu-styles.ts`;
-menu rows are at least 32px on desktop and 44px on a phone, with the same hover wash, disabled state and
-right-hand check for a selected option. Reduced motion removes the opening animation.
+A `DropdownMenuLabel` or `SelectLabel` is an eyebrow over the group it names. Options and actions
+use `text-body`. Selects, action menus, right-click menus and form popovers share the surface and
+opening motion in `ui/menu-styles.ts`. Menu rows are at least 44px tall, including on a landscape
+touch screen. Only a fine pointer from `sm` up takes the 32px minimum. Reduced motion removes the
+opening animation.
 
-`SelectTrigger` composes the shared outline `Button`, so its border, focus ring and press feedback
-are the button's. Its chevron turns on the trigger's own `data-state`: it keyed off
-`in-data-[state=open]`, which matches any open ancestor, so every select inside a dialog or a sheet
-pointed up while it was shut. A select opens below its trigger with a 4px gap, aligned to its starting edge;
-Radix can flip it above or constrain it to the viewport when space runs out. Its width accommodates
-the trigger and its options, without an ownership-specific minimum width. Arrow keys, typeahead,
-Home/End, Escape, focus restoration and scrolling remain the primitive's responsibility.
+[`Select`](../components/menus.md#select) draws its own outline `Button` with the value in
+`font-normal`. Its chevron follows the trigger's own open state, even inside an open dialog.
+The menu opens 4px below it, aligned to the start by default. Radix can flip it above or constrain
+it to the viewport. Radix also handles the arrows, typeahead, Home, End, Escape, scrolling and
+focus return.
 
 **No option's value is `""`.** A choice of nothing has its own word — `none`, `auto`, `prefix` —
 mapped back to empty by the caller. `Select` never passes `""` to `onValueChange`. Inside a form,
@@ -133,26 +125,18 @@ the height of the rows it was chosen beside.
 
 `OwnershipSelect`, shared by deployment domains, mounts and volume dependencies, offers only
 Managed, Linked and (where supported) Observed in the menu. Its button shows the chosen word;
-the selected removal consequence stays beside it and is connected with `aria-describedby`.
-Search scope and database activity history also use the shared select, rather than native controls.
+the selected removal consequence is connected with `aria-describedby`. In a tight row,
+`quiet` keeps that description for a screen reader and puts the explanation in an `Explain`.
 
-**A field is 16px on a phone and under a finger.** `Input`, `Textarea` and `SelectTrigger` write
-`max-sm:text-base pointer-coarse:text-base` after the caller's classes, so a caller's
-`font-mono text-xs` or `text-body` sizes the field only under a mouse from `sm`: iOS zooms the
-page into any field under 16px that takes focus and does not zoom back out. `SearchInput`
-follows it — the search box had pinned `text-body` over it. From `sm` the select's text is `text-body`, where it
-was 14px throughout, so an `Input` and a `Select` in one `FieldRow` read at one size. The search box
-is 40px on a phone, beside the 40px compact `Select` it usually shares a toolbar with, and takes a
-wrapping toolbar's first line to itself: a call site's `flex-1` had squeezed the projects search to
-95px beside its chips. The same pass sized the rest of a phone for a finger. A dialog's or a sheet's
-close button is 40px below `sm` and 32px from it, and answers the pointer with a wash rather than an
-opacity step; it was a bare 16px glyph, the smallest thing to hit on a surface whose fields are
-44px. A run of figures with their names (`FormFacts`) is two columns on a phone rather than a wrapping row, because wrapped, the first figure of
-each new line kept the rule that belonged beside its neighbour on the line above. And
-`IdentityHeader` sets its tile and title on one row with one line of facts beneath them, where
-they had run down a narrow column beside the tile. These are primitives, so every page that
-draws them — Docker, Security, Audit, the account pages and the rest — changed with the deployment
-section, not only `/deploy`.
+**A field is 16px on a phone and under a finger.** `Input`, `Textarea`, `Select` and
+`SearchInput` use `max-sm:text-base pointer-coarse:text-base` to avoid zoom on focus.
+Command search and Files' Quick Open use the same minimum. A page search takes a line of its
+own below `sm`. In a `ListToolbar`, search and sort both stand 44px tall below `sm` and on
+touch. Elsewhere a compact select keeps its 40px face and a 44px touch target.
+
+Dialogs, sheets and toasts share a close button (`OVERLAY_CLOSE`) with a 44px target, 32px
+from `sm` up under a fine pointer. `FormFacts` uses two columns on a phone. `IdentityHeader`
+keeps its tile and title on one row with one line of facts beneath them.
 
 A **view label** uses `text-body` in the side list, the picker and a pane's inline strip.
 It was `text-xs` while the page title was 20px and the strip sat within two pixels of both
@@ -161,18 +145,10 @@ chrome under it read as an afterthought. The sidebar lists the pages in a sectio
 Within a resource, [page views](../components/tabs-chips-segments.md#page-views) use the same
 type whether they switch panels or follow links.
 
-A **form runs four ranks**: section (15, semibold) → option (14, medium) → field label (13, medium)
-→ hint (11, muted). `FormSection` opened with the eyebrow's 10px muted small caps, so a Configure
-screen of nine sections set every head *quieter than the 13px field labels it opened* and the
-loudest line in each block was a label — the same argument the paragraph above makes about a panel's
-name, one rung down and one degree worse. The head went to 14 first and 14 was not enough: an
-`OptionRow`'s title is 14 so that it outranks the fields it governs, which left "Public address" and
-"Publish on a public hostname" two lines apart at one size with a weight step between them and
-nothing else. At 15 the four steps are visible and every one of them is a rung the ladder already
-had. A `Disclosure` takes the section's rank, because a fold is a section (§7). A page section's
-head names a part of the page rather than of a dialog: it is the same 15/600 head, with no rule
-of its own because `FormSections` draws the one between sections; its state (the deprecated
-`hint`) is 12 (§7).
+A **form runs four ranks**. Section heads are 16px semibold (`text-title`), option titles 15px
+medium (`text-sm`), field labels 14px medium (`text-body`) and hints 12px muted (`text-hint`).
+In a settings column a section's current state takes `text-xs` (13px). `FormSections` draws
+the rule between sections, leaving the space under each head clear.
 
 A **table header** is `text-hint`, medium weight, muted — not the eyebrow's small caps. At 10px
 tracked-out caps a nine-column header was the loudest line in the table, above rows it exists only to

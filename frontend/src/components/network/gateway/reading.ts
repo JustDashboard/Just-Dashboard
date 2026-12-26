@@ -89,14 +89,16 @@ export function sourcesWord(sources: string[]) {
 export const addressWord = (f: Pick<GatewayForward, "masquerade">) =>
   f.masquerade ? "masqueraded" : "keeps the visitor's address"
 
-/** The facts a forward's second line is made of, in the order they are read. */
-export function forwardFacts(f: GatewayForward) {
+/** Lead with exposure so a long name cannot push who is admitted off the row. */
+export function forwardFacts(f: GatewayForward, compact: boolean) {
+  const count = f.sources.length
+  const scope =
+    compact && count ? `${count} ${count === 1 ? "source" : "sources"}` : sourcesWord(f.sources)
   return [
-    f.name,
     PROTOCOL_WORD[f.protocol],
+    scope,
     f.interface ? `on ${f.interface}` : "any device",
-    sourcesWord(f.sources),
-    addressWord(f),
+    f.name,
   ]
 }
 

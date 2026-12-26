@@ -43,13 +43,7 @@ import { ViewTabList } from "@/components/tabs"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { VerbMenu, type Verb } from "@/components/verbs"
@@ -780,18 +774,19 @@ function ErrorsView({
   return (
     <div className="space-y-4" data-slot="traffic-errors">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <Select value={site || "*"} onValueChange={(value) => onSite(value === "*" ? "" : value)}>
-          <SelectTrigger size="sm" className="w-56 max-w-full" aria-label="Site">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="*">Every site</SelectItem>
-            {names.map((name) => (
-              <SelectItem key={name} value={name}>
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={site || "*"}
+          onValueChange={(value) => onSite(value === "*" ? "" : value)}
+          size="sm"
+          className="w-56 max-w-full"
+          aria-label="Site"
+        >
+          <SelectItem value="*">Every site</SelectItem>
+          {names.map((name) => (
+            <SelectItem key={name} value={name}>
+              {name}
+            </SelectItem>
+          ))}
         </Select>
         <Segments
           label="Error log window"

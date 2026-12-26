@@ -42,8 +42,8 @@ export function ExperimentalMark({ className }: { className?: string }) {
  *
  * - `hero` is the first-run question's: logos over the name on a wide screen,
  *   the tick in the corner, 176px tall; a row on a phone.
- * - `row` is Workspace's: logos beside the words, the tick at the right,
- *   one height for every card in the grid.
+ * - `row` is Workspace's: logos beside the words, the tick at the right.
+ *   A phone keeps the first logo so the affected sections still fit.
  *
  * Under the name, in this order, at most: the `reading` (what the server
  * already runs for it), the experimental mark on its own line, and the
@@ -102,12 +102,12 @@ export function PurposeCard({
     >
       <span className={cn("flex shrink-0 justify-between gap-3", hero && "items-start")}>
         <span className={cn("flex", hero ? "gap-2" : "gap-1")}>
-          {purpose.products.map((product) => (
+          {purpose.products.map((product, index) => (
             <ProductLogo
               key={product}
               id={product}
               size={hero ? undefined : "sm"}
-              className={cn(hero && "max-sm:size-9")}
+              className={cn(hero && "max-sm:size-9", !hero && index > 0 && "max-sm:hidden")}
             />
           ))}
         </span>

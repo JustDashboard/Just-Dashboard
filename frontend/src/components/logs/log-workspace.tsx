@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react"
 import {
   ChartActivity,
   ClockRewind,
@@ -44,6 +44,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Disclosure } from "@/components/form"
 import { FilterBar, claimPane } from "@/components/logs/filter-bar"
 import { Histogram } from "@/components/logs/histogram"
@@ -53,7 +54,13 @@ import { LivePulse } from "@/components/logs/live-pulse"
 import type { LensReadingsState } from "@/components/logs/lens-readings"
 import { LineDetail } from "@/components/logs/line-detail"
 import { LogConsole } from "@/components/logs/log-console"
-import { namesSource, oneService, unitJournalLens } from "@/components/logs/logs-model"
+import {
+  levelTotals,
+  namesSource,
+  oneService,
+  tailBuffer,
+  unitJournalLens,
+} from "@/components/logs/logs-model"
 import { RetentionNote } from "@/components/logs/retention-note"
 import { resumeFrom, unseen, type Resume } from "@/components/logs/resume"
 import { TimeWindow } from "@/components/logs/time-window"
@@ -62,9 +69,6 @@ import { ChipCount, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Pane } from "@/components/panel"
 import { useDebounced } from "@/hooks/use-debounced"
-
-/** How many lines the live pane holds before the oldest fall off the top. */
-const LIVE_BUFFER = 4000
 
 /** The opening window a live tail asks for. */
 const TAIL_LINES = 500
@@ -93,6 +97,8 @@ export type WorkspaceView = {
 }
 
 type WorkspaceProps = {
+  /** The full logs workbench has a separate identity and a phone pane bar. */
+  workbench?: boolean
   onSubmitQuestion?: () => void
   refreshToken?: number
   source: LogSource
@@ -196,7 +202,9 @@ function rerunKeyOf(filter: LogFilterState, lens: string | undefined) {
 export function LogWorkspace(props: WorkspaceProps) {
   const { source, sourceId, mode, filter, onFilterChange, onModeChange } = props
   const stack = source.kind === "stack"
-  const compact = useBelow("md") && stack
+  const narrow = useBelow("md")
+  const phone = narrow && Boolean(props.workbench)
+  const compact = phone || (narrow && stack)
   const paneId = useId()
   const forced = props.lens ?? ""
   const modes = props.modes ?? ["live", "search", "insights"]
@@ -275,32 +283,10 @@ export function LogWorkspace(props: WorkspaceProps) {
   }, [mode, rerunKey, rerun])
 
   const lines = mode === "live" ? live.lines : (search.result?.lines ?? [])
-  const counts = useMemo(() => {
-    if (mode === "insights") {
-      const facet = insightFacets?.level
-      return Object.fromEntries((facet?.values ?? []).map((v) => [v.value, v.count]))
-    }
-    if (mode === "search") {
-      // The level facet counts every match; the histogram only the ones with
-      // a timestamp, which on a log without them was zero beside a screen of lines.
-      const facet = search.result?.facets?.level
-      if (facet) return Object.fromEntries(facet.values.map((v) => [v.value, v.count]))
-      const totals: Record<string, number> = {}
-      for (const bucket of search.result?.histogram ?? []) {
-        for (const [level, n] of Object.entries(bucket.counts)) {
-          totals[level] = (totals[level] ?? 0) + n
-        }
-      }
-      return totals
-    }
-    const totals: Record<string, number> = {}
-    for (const line of live.lines) {
-      if (line.cont) continue
-      const level = line.level || "unknown"
-      totals[level] = (totals[level] ?? 0) + 1
-    }
-    return totals
-  }, [mode, live.lines, search.result, insightFacets])
+  const counts = useMemo(
+    () => levelTotals(mode, live.lines, search.result, insightFacets),
+    [mode, live.lines, search.result, insightFacets],
+  )
 
   const retention = usePoll(
     (signal) => get<LogRetention>("/logs/retention", { source: sourceId }, signal),
@@ -486,8 +472,45 @@ export function LogWorkspace(props: WorkspaceProps) {
     if (mode === "search") search.run({ filter: next, context: 0, archives: false, boot: false })
     else if (mode === "insights") setInsightAsk((n) => n + 1)
   }
-  const named = props.name !== null
   const requirement = requirementOf(lens, filter)
+
+  const timeWindow =
+    reading && offersWindow ? (
+      <TimeWindow
+        className={phone ? "h-10 max-w-[60%] shrink" : undefined}
+        presets={WINDOW_PRESETS}
+        anchor={props.windowLabel}
+        value={props.range}
+        since={props.since}
+        until={props.until}
+        live={mode === "live"}
+        onLive={modes.includes("live") ? () => switchMode("live") : undefined}
+        onPreset={(id) => pickWindow(id as LogTimeRange)}
+        onCustom={pickSpan}
+      />
+    ) : undefined
+  const lensBar = (
+    <LensBar
+      inSheet={phone}
+      lens={barLens}
+      lensId={lensId}
+      filter={filter}
+      onFilterChange={onFilterChange}
+      lines={mode === "live" ? live.lines : undefined}
+      facets={
+        mode === "search" ? search.result?.facets : mode === "insights" ? insightFacets : undefined
+      }
+      readings={props.readings}
+      answered={props.answered}
+      levelCounts={counts}
+      applied={optionChips.length > 0 ? optionChips : undefined}
+      onClear={
+        isFilterActive(filter) || filter.regex || !filter.ignoreCase || optionChips.length > 0
+          ? clearAll
+          : undefined
+      }
+    />
+  )
 
   const renderDetail = (line: LogLine, head: LogLine | undefined) => (
     <LineDetail
@@ -515,58 +538,13 @@ export function LogWorkspace(props: WorkspaceProps) {
       onPointerDownCapture={() => claimPane(paneId)}
       onFocusCapture={() => claimPane(paneId)}
     >
-      {/* On narrow panes the modes wrap below a source that needs its own line. */}
-      <div className="flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2">
-        {named ? (
-          <div
-            className={cn(
-              "@container flex flex-1 items-center gap-2 py-1.5",
-              stack ? "min-w-0" : "min-w-[min(10rem,100%)]",
-            )}
-          >
-            {props.leading}
-            {props.name ?? <span className="truncate text-body font-medium">{source.label}</span>}
-            {props.facts}
-          </div>
-        ) : (
-          props.leading && <div className="flex shrink-0 items-center pr-1">{props.leading}</div>
-        )}
-        <ViewTabs
-          mode="navigation"
-          size="md"
-          label="Log mode"
-          className={cn(
-            "flex max-w-full items-stretch overflow-x-auto",
-            named ? "shrink-0" : "min-w-0 flex-1",
-          )}
-          value={mode}
-          onValueChange={switchMode}
-          views={[
-            ...modes.map((id) => ({ key: id, label: MODE_LABEL[id] })),
-            ...(props.views ?? []).map((v) => ({
-              key: v.id,
-              label: (
-                <>
-                  {v.label}
-                  {v.count !== undefined && v.count > 0 && (
-                    <ChipCount
-                      className={cn(
-                        v.countTone === "danger" && "text-destructive opacity-100",
-                        v.countTone === "warning" && "text-warning opacity-100",
-                      )}
-                    >
-                      {grouped(v.count)}
-                    </ChipCount>
-                  )}
-                </>
-              ),
-            })),
-          ]}
-        />
-        {props.actions && (
-          <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
-        )}
-      </div>
+      <LogModes
+        props={props}
+        modes={modes}
+        onChange={switchMode}
+        phone={phone}
+        timeWindow={timeWindow}
+      />
 
       {filtered && (
         <FilterBar
@@ -585,21 +563,8 @@ export function LogWorkspace(props: WorkspaceProps) {
           units={props.units}
           unit={props.unit}
           onUnitChange={props.onUnitChange}
-          window={
-            reading && offersWindow ? (
-              <TimeWindow
-                presets={WINDOW_PRESETS}
-                anchor={props.windowLabel}
-                value={props.range}
-                since={props.since}
-                until={props.until}
-                live={mode === "live"}
-                onLive={modes.includes("live") ? () => switchMode("live") : undefined}
-                onPreset={(id) => pickWindow(id as LogTimeRange)}
-                onCustom={pickSpan}
-              />
-            ) : undefined
-          }
+          window={phone ? undefined : timeWindow}
+          phoneFilters={phone ? lensBar : undefined}
           context={props.context}
           onContextChange={changeContext}
           archives={props.archives}
@@ -615,27 +580,7 @@ export function LogWorkspace(props: WorkspaceProps) {
         />
       )}
 
-      {filtered && (
-        <LensBar
-          lens={barLens}
-          lensId={lensId}
-          filter={filter}
-          onFilterChange={onFilterChange}
-          lines={mode === "live" ? live.lines : undefined}
-          facets={
-            mode === "search"
-              ? search.result?.facets
-              : mode === "insights"
-                ? insightFacets
-                : undefined
-          }
-          readings={props.readings}
-          answered={props.answered}
-          levelCounts={counts}
-          applied={optionChips.length > 0 ? optionChips : undefined}
-          onClear={isFilterActive(filter) || optionChips.length > 0 ? clearAll : undefined}
-        />
-      )}
+      {filtered && !phone && lensBar}
 
       {view ? (
         <div key={refreshToken} className="flex min-h-0 flex-1 flex-col overflow-auto">
@@ -675,6 +620,7 @@ export function LogWorkspace(props: WorkspaceProps) {
           )}
 
           <LogConsole
+            phone={phone}
             // The place is the question's as asked, not as the live tail
             // trails it: keyed on the debounced filter, a run's question
             // opened on an empty filter for 400ms, and a record opened in
@@ -684,7 +630,7 @@ export function LogWorkspace(props: WorkspaceProps) {
             filter={applied}
             leading={
               mode === "live" ? (
-                <LiveState live={live} onReconnect={live.reconnect} />
+                <LiveState live={live} />
               ) : (
                 <SearchSummary result={search.result} loading={search.loading} />
               )
@@ -695,7 +641,7 @@ export function LogWorkspace(props: WorkspaceProps) {
             showSource={namesSource(source.kind, sourceId)}
             showFile={mode === "search" && (search.result?.files.length ?? 0) > 1}
             paused={mode === "live" ? live.paused : undefined}
-            onPausedChange={mode === "live" ? live.setPaused : undefined}
+            onPausedChange={mode === "live" && live.canPause ? live.setPaused : undefined}
             held={live.held}
             onClear={mode === "live" ? live.clear : undefined}
             lens={lensId}
@@ -724,7 +670,6 @@ export function LogWorkspace(props: WorkspaceProps) {
                   onResume={() => live.setPaused(false)}
                   filter={applied}
                   requirement={requirement}
-                  onReconnect={live.reconnect}
                   onSearchHistory={() => switchMode("search")}
                   onClearFilter={() => onFilterChange(EMPTY_FILTER)}
                 />
@@ -748,6 +693,102 @@ export function LogWorkspace(props: WorkspaceProps) {
         </>
       )}
     </Pane>
+  )
+}
+
+function LogModes({
+  props,
+  modes,
+  onChange,
+  phone,
+  timeWindow,
+}: {
+  props: WorkspaceProps
+  modes: NonNullable<WorkspaceProps["modes"]>
+  onChange: (mode: LogMode) => void
+  phone: boolean
+  timeWindow?: React.ReactNode
+}) {
+  const { source, mode } = props
+  const named = props.name !== null
+  const views = [
+    ...modes.map((id) => ({
+      key: id,
+      label: props.workbench && id === "live" ? "Stream" : MODE_LABEL[id],
+    })),
+    ...(props.views ?? []).map((v) => ({
+      key: v.id,
+      label: (
+        <>
+          {v.label}
+          {v.count !== undefined && v.count > 0 && (
+            <ChipCount
+              className={cn(
+                v.countTone === "danger" && "text-destructive opacity-100",
+                v.countTone === "warning" && "text-warning opacity-100",
+              )}
+            >
+              {grouped(v.count)}
+            </ChipCount>
+          )}
+        </>
+      ),
+    })),
+  ]
+  if (phone) {
+    // Some sources add Events, Requests, Queries or Runs. A picker keeps
+    // the current reading and its window in reach even on the longest list.
+    return (
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2">
+        <Select
+          value={mode}
+          onValueChange={onChange}
+          size="sm"
+          aria-label="Log mode"
+          className="h-10 shrink max-sm:text-body pointer-coarse:text-body"
+        >
+          {views.map(({ key, label }) => (
+            <SelectItem key={key} value={key}>
+              {label}
+            </SelectItem>
+          ))}
+        </Select>
+        {timeWindow}
+      </div>
+    )
+  }
+  return (
+    <div className="flex min-h-10 shrink-0 flex-wrap items-stretch border-b border-hairline pr-1 pl-2">
+      {named ? (
+        <div
+          className={cn(
+            "@container flex flex-1 items-center gap-2 py-1.5",
+            source.kind === "stack" ? "min-w-0" : "min-w-[min(10rem,100%)]",
+          )}
+        >
+          {props.leading}
+          {props.name ?? <span className="truncate text-body font-medium">{source.label}</span>}
+          {props.facts}
+        </div>
+      ) : (
+        props.leading && <div className="flex shrink-0 items-center pr-1">{props.leading}</div>
+      )}
+      <ViewTabs
+        mode="navigation"
+        size="md"
+        label="Log mode"
+        className={cn(
+          "flex max-w-full items-stretch overflow-x-auto",
+          named ? "shrink-0" : "min-w-0 flex-1",
+        )}
+        value={mode}
+        onValueChange={onChange}
+        views={views}
+      />
+      {props.actions && (
+        <div className="flex shrink-0 items-center gap-1 pl-1">{props.actions}</div>
+      )}
+    </div>
   )
 }
 
@@ -807,24 +848,25 @@ function requirementOf(lens: LogLens | undefined, filter: LogFilterState) {
  * held lines are counted and appended on resume.
  */
 function useLiveTail(sourceId: string, filter: LogFilterState | null, boot: boolean, lens: string) {
-  const [lines, setLines] = useState<LogLine[]>([])
+  const [{ lines, held, paused }, dispatch] = useReducer(tailBuffer, {
+    lines: [],
+    held: [],
+    paused: false,
+  })
   const [meta, setMeta] = useState<LogStreamMeta | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [paused, setPaused] = useState(false)
+  // Opening the transport precedes the source accepting the tail. A failure
+  // to follow a container, for instance, is an error frame on an open socket.
+  const [ready, setReady] = useState(false)
   // The stream said it was over — a container that stopped, a file that went.
   // Reconnecting would replay its last lines once a second for ever.
   const [ended, setEnded] = useState(false)
-  // Held lines are state rather than a ref because the reset happens during
-  // render, and a ref written there is a value React never sees.
-  const [heldLines, setHeldLines] = useState<LogLine[]>([])
-  const pausedRef = useRef(false)
   const onScreen = useRef<LogLine[]>([])
   const resume = useRef<Resume | null>(null)
 
   useEffect(() => {
-    pausedRef.current = paused
-    onScreen.current = heldLines.length ? [...lines, ...heldLines] : lines
-  }, [paused, lines, heldLines])
+    onScreen.current = held.length ? [...lines, ...held] : lines
+  }, [lines, held])
 
   const query = useMemo(
     () =>
@@ -849,18 +891,28 @@ function useLiveTail(sourceId: string, filter: LogFilterState | null, boot: bool
   const [lastQuery, setLastQuery] = useState(queryKey)
   if (lastQuery !== queryKey) {
     setLastQuery(queryKey)
-    setLines([])
+    dispatch({ type: "clear" })
     setMeta(null)
     setError(null)
-    setHeldLines([])
+    setReady(false)
     setEnded(false)
   }
 
   const onMessage = useCallback((envelope: Envelope) => {
     if (envelope.error) {
+      setReady(false)
       setError(envelope.error)
       return
     }
+    if (envelope.type === "eof") {
+      dispatch({ type: "pause", paused: false })
+      setReady(false)
+      setEnded(true)
+      return
+    }
+    if (envelope.type !== "meta" && envelope.type !== "logs") return
+    setReady(true)
+    setError(null)
     if (envelope.type === "meta") {
       setMeta(envelope.data as LogStreamMeta)
       // The same question on a new connection: keep what is on screen and
@@ -868,11 +920,6 @@ function useLiveTail(sourceId: string, filter: LogFilterState | null, boot: bool
       resume.current = resumeFrom(onScreen.current, TAIL_LINES)
       return
     }
-    if (envelope.type === "eof") {
-      setEnded(true)
-      return
-    }
-    if (envelope.type !== "logs") return
     let batch = envelope.data as LogLine[]
     if (resume.current) {
       const next = unseen(batch, resume.current)
@@ -880,33 +927,18 @@ function useLiveTail(sourceId: string, filter: LogFilterState | null, boot: bool
       if (next.caughtUp) resume.current = null
       if (batch.length === 0) return
     }
-    if (pausedRef.current) {
-      setHeldLines((prev) => capLines([...prev, ...batch]))
-      return
-    }
-    setLines((prev) => capLines([...prev, ...batch]))
+    dispatch({ type: "append", lines: batch })
   }, [])
 
-  const { state } = useSocket("/logs/stream", {
+  const socket = useSocket("/logs/stream", {
     onMessage,
+    onClose: ({ byUs }) => {
+      if (!byUs) setReady(false)
+    },
     query,
     enabled: Boolean(filter && sourceId) && !ended,
   })
-
-  const setPausedAndFlush = useCallback(
-    (next: boolean) => {
-      setPaused(next)
-      if (next) return
-      if (heldLines.length) setLines((prev) => capLines([...prev, ...heldLines]))
-      setHeldLines([])
-    },
-    [heldLines],
-  )
-
-  const clear = useCallback(() => {
-    setLines([])
-    setHeldLines([])
-  }, [])
+  const state = socket.state === "open" && !ready ? "connecting" : socket.state
 
   const reconnect = useCallback(() => {
     setError(null)
@@ -921,14 +953,13 @@ function useLiveTail(sourceId: string, filter: LogFilterState | null, boot: bool
     ended,
     reconnect,
     paused,
-    setPaused: setPausedAndFlush,
-    held: heldLines.length,
-    clear,
+    // A dropped connection retries automatically. The reader can still
+    // release lines held before the drop, but cannot pause a dead source.
+    canPause: !ended && (state === "open" || paused),
+    setPaused: (next: boolean) => dispatch({ type: "pause", paused: next }),
+    held: held.length,
+    clear: () => dispatch({ type: "clear" }),
   }
-}
-
-function capLines(lines: LogLine[]) {
-  return lines.length > LIVE_BUFFER ? lines.slice(lines.length - LIVE_BUFFER) : lines
 }
 
 /**
@@ -1044,34 +1075,43 @@ function useHistorySearch(
  * with the last minute's pace beside it once the socket is open, so a tail
  * that is quiet and a tail that is dead no longer look the same.
  */
-function LiveState({
-  live,
-  onReconnect,
-}: {
-  live: ReturnType<typeof useLiveTail>
-  onReconnect: () => void
-}) {
+function LiveState({ live }: { live: ReturnType<typeof useLiveTail> }) {
   if (live.ended) {
     return (
       <span className="flex shrink-0 items-center gap-2 pl-1">
-        <Status state="stopped" label="Stopped" className="text-hint" />
-        <Button size="xs" variant="ghost" className="h-6 px-1.5" onClick={onReconnect}>
+        <Status state="stopped" label="Stopped" announce="Log stream" className="text-hint" />
+        <Button
+          size="xs"
+          variant="ghost"
+          className="h-6 px-1.5 pointer-coarse:h-11"
+          onClick={live.reconnect}
+        >
           <RefreshClockwise className="size-3" />
           Reconnect
         </Button>
       </span>
     )
   }
-  const open = live.state === "open"
+  const following = live.state === "open" && !live.paused
+  const [state, label] = live.error
+    ? ["failed", "Stream error"]
+    : live.state === "connecting"
+      ? ["restarting", "Connecting"]
+      : live.state !== "open"
+        ? ["restarting", "Reconnecting"]
+        : live.paused
+          ? ["paused", "Paused"]
+          : ["running", "Live"]
   return (
     <span className="flex shrink-0 items-center gap-3 pl-1">
       <Status
-        state={open ? "running" : live.state === "connecting" ? "restarting" : "stopped"}
-        label={open ? "Live" : live.state === "connecting" ? "Connecting" : "Disconnected"}
-        live={open}
+        state={state}
+        label={label}
+        announce="Log stream"
+        live={following}
         className="text-hint font-medium"
       />
-      {open && <LivePulse lines={live.lines} paused={live.paused} />}
+      {following && <LivePulse lines={live.lines} />}
       {live.meta?.prefill && !live.meta.prefill.complete && (
         <Tag title={live.meta.note}>partial history</Tag>
       )}
@@ -1155,7 +1195,6 @@ function LiveEmpty({
   onResume,
   filter,
   requirement,
-  onReconnect,
   onSearchHistory,
   onClearFilter,
 }: {
@@ -1167,7 +1206,6 @@ function LiveEmpty({
   onResume: () => void
   filter: LogFilterState
   requirement?: string
-  onReconnect: () => void
   onSearchHistory: () => void
   onClearFilter: () => void
 }) {
@@ -1179,18 +1217,11 @@ function LiveEmpty({
       <EmptyState
         icon={ChartActivity}
         title="The stream ended"
-        description="The source stopped writing — a container that exited, a file that was removed. Its history is still searchable."
         action={
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button size="sm" onClick={onSearchHistory}>
-              <ClockRewind className="size-3.5" />
-              Search this log&apos;s history
-            </Button>
-            <Button size="sm" variant="outline" onClick={onReconnect}>
-              <RefreshClockwise className="size-3.5" />
-              Reconnect
-            </Button>
-          </div>
+          <Button size="sm" onClick={onSearchHistory}>
+            <ClockRewind className="size-3.5" />
+            Search history
+          </Button>
         }
       />
     )
@@ -1217,11 +1248,7 @@ function LiveEmpty({
       <EmptyState
         icon={ChartActivity}
         title={state === "connecting" ? "Connecting…" : "Not connected"}
-        description={
-          state === "connecting"
-            ? "Opening the stream."
-            : "The stream closed. It reconnects on its own; this page rides a tunnel that drops routinely."
-        }
+        description={state === "connecting" ? undefined : "Reconnecting automatically."}
       />
     )
   }
@@ -1233,7 +1260,7 @@ function LiveEmpty({
         description={
           requirement
             ? `These lines are written only when ${requirement} is set on the server — check it before reading the silence as an answer. History goes further back than a live tail can.`
-            : "The filter was applied on the server, so this really is every matching line in the opening window — not a slice of it. History goes further back than a live tail can."
+            : "Search history for older matches or clear the filter."
         }
         action={
           <div className="flex flex-wrap justify-center gap-2">

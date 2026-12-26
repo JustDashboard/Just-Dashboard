@@ -33,23 +33,33 @@ evidence with explicit basis and scope, the native nginx stream on the destinati
 evidence with the backend leg nginx logged for a measured connection, and each forwarding site's
 service policy; Saved runs adds bounded durable lifecycle, retention, export and compatible
 comparison, each run a page of its own (`/network/runs/[id]`, `components/network/run-page.tsx`:
-Result, Compare, History and Details), and lists the **Watched probes**
-under them: TCP endpoints the proxy watch list's own
-monitor connects to on its schedule, with each connect time, check-now and stop for administrators
+Result, Compare, History and Details). The list puts the DNS record type before the target and
+hides the state filters when all runs have the **Completed** state. **Watched probes** below the
+runs are TCP endpoints the proxy monitor checks on its schedule, with each connect time and
+controls for administrators to check now or stop watching
 (`components/network/watched-probes.tsx`, `lib/watched-probes.ts`), started from the TCP port
-check's **Watch on a schedule**; Packet captures adds bounded immutable scope, dated native
-progress/cleanup, original private PCAP access and separately redacted support export, each capture
-a page of its own (`/network/captures/[id]`, `components/network/capture-page.tsx`: the interface,
-filter and file as three reading lines, the record on a second view); reload never starts capture. Drift adds desired/render/runtime identities, measured activation and reviewed
+check's **Watch on a schedule**.
+
+Each packet capture keeps a bounded, immutable scope, dated progress and cleanup, a private PCAP and
+a separately redacted support export. **Captures** counts all captures above search on a phone,
+where each row's details start with state, protocol and port. **New capture** moves from the header
+into the empty list only when the server confirms there are no captures. A capture's page
+(`/network/captures/[id]`, `components/network/capture-page.tsx`) shows the interface, filter and
+file on **Overview** and the record on **Facts**. Both show the full **From** and **To** filters
+with copy buttons when set. Reload never starts capture.
+
+Drift adds desired/render/runtime identities, measured activation and reviewed
 selected owned repair with mandatory reconnection. Egress groups (`components/network/egress/`) are
 a list and a page a group: `/network/egress` opens on an identity line (how many of the six slots
 are used, how many carry traffic, how many switch on their own, members proven) over one card a
-group (its carrying member as the state, how it switches, its verbs in a menu), and
+group (the carrying member, how many members are down, how it switches, its verbs in a menu), and
 `/network/egress/[name]` is the group: the carrying member as its state, **Run simulation** as the
-command, then views in the address (`?tab=`) directly under the line: Members, which opens on
-its measuring cadence as a line and the members' table (state, round trip,
-loss and a strip of recent samples a member, the rules' current advice, readiness, what each member
-is bound to and how the group decides), Decisions (a timeline whose evidence opens on the routes
+command, then views in the address (`?tab=`). **Members** shows the measuring cadence, round
+trip, loss, recent samples, advice, readiness and bindings. Each member's state is separate
+from **Last probe**. A probe can fail while the member is still up. **How failover works** explains
+the failure and recovery thresholds and the hold between switches. **Probes and connections**
+shows the targets, protected addresses and what happens to connections on a switch.
+The other views are Decisions (a timeline whose evidence opens on the routes
 before and after, the measurements and the connections moved, pinned and flushed) and Simulation
 (the last run's expectations and phases). Destructive confirmations guard fail over/fail back now, enable,
 disable, removal and turning automation on, which stays disabled until a passed simulation of the
@@ -67,9 +77,15 @@ whole inventory or window. Both lists remember the search and focused row, and t
 keeps the exact chart span, even when the container read needs a wider named window.
 Uplink packets and TCP's resent share and round trip are two reading lines, the
 window is in the address (`?window=`, or a typed or dragged `?from=&to=`) and a recorded one says
-its throughput spread in words with (admin) change/incident marks, devices carry alert-only
-transfer budgets set in a sheet, the programs moving bytes now and the containers that moved the most
-over the window are two `RankList`s with each one's share of what moved (`workloads.tsx`; two bar
+its throughput spread in words with (admin) change/incident marks. Below `sm`, **Chart device**
+switches a single chart between devices when several qualify. The tab remembers the choice,
+falling back to the uplink or first device. The other rates use the same window and flag missing
+readings. The legend's **Now** becomes **Last average** for a recorded window and **At cursor**
+when inspecting a point. A container's **Latest sample** shows its age and a rate from the two
+newest samples. Help explains why a stale or lone sample can give zero.
+Devices carry alert-only transfer budgets set in a sheet. The programs moving bytes now and the
+containers that moved the most over the window are two `RankList`s with each one's share of what
+moved (`workloads.tsx`; two bar
 readings until #722), programs say what a read could not see and list UDP peers without
 bytes, every container opens its own page (`/network/traffic/containers/[name]`: chart, service,
 attributed peers and a link to Docker), each queue is a one-line card whose sheet holds
@@ -77,10 +93,12 @@ its evidence for any account and the form for an administrator: what the next ch
 (kernel default, preserved fq_codel, refused foreign tree) and the parameters drift changed in
 place, CAKE shows its measured per-class delay and takes
 an upload profile, congestion control is compared on live sockets before and after a switch, eBPF
-programs open into maps, attachments and cost with the dashboard's observer marked, and an install
-is followed by configured/active/verified phases (`components/network/traffic/`,
-`components/install-handoff.tsx`);
-Connections opens on its identity line and readings, lists each address as a one-line card, gives an
+programs open into maps, attachments and cost with the dashboard's observer marked. **Time per run**
+says **Timing unavailable** unless both the average and run count are positive. Help explains the
+kernel timing setting and its overhead. An install is followed by configured/active/verified phases
+(`components/network/traffic/`, `components/install-handoff.tsx`).
+
+Connections opens on its identity line, lists each address as a one-line card, gives an
 address a page of its own (`/network/connections/[address]`: its sockets, closes and layers, a past
 hour from socket history), and blocks with a reason, an end and an incident
 (`components/network/connections/`); VPN
@@ -88,7 +106,9 @@ opens on its own line and shows one kind at a time as a view in the address (`?t
 default, `tailscale`, `headscale` where this server runs one, `log`; `components/network/vpn/views.ts`),
 each kind on its own identity line with no tile row, opts in to IPv6 addressing and separate
 egress with per-family evidence and translated-connection counts on the row that switches that
-family's exit; each tunnel's peers (`TunnelPeers`, devices and sites as rows) mark stale always-on
+family's exit. With one active tunnel and no others, the WireGuard view shows the online count on
+the tunnel itself. Peer previews and full lists use `ChoiceRow` links. Back restores the focused
+peer and scroll position for that tunnel and view. The rows (`TunnelPeers`) mark stale always-on
 handshakes, captured transports and passed budgets on the peer they are about and wait, before
 their read, at the counts the last one had (`TunnelPeersWaiting`), a tunnel has a page of its own (`/network/vpn/<name>`:
 endpoint evidence, trend and what each peer moved, lifecycle with outcomes, kept for a removed
@@ -96,9 +116,14 @@ tunnel beside its restore), and each peer has a page of its own since 0.9.22
 (`/network/vpn/<tunnel>/peers/<id>`, `peer-page.tsx`, using the public key for a peer without a numeric ID) whose
 **Overview**, **Traffic** and **History** views hold its findings, configuration, trend, endpoint
 history, alert-only budget, site verification and a Linux kill-switch download, with **Edit** (a
-device's regenerated configuration) the line's command and **Remove** behind its menu, with archived tunnels restorable, tailnet machines and Headscale nodes as one-line cards,
-the exit-node offer and subnet routes as settings on one save bar, a Tailscale that waits for
-sign-in offering the address it waits at, and Headscale approval and key expiry read-only
+device's regenerated configuration) the line's command and **Remove** behind its menu.
+Before **Save Linux kill-switch file**, the page warns that the switch blocks local routes and
+leaves the device offline if the interface drops. Help covers Windows and phones.
+**Forget the saved copy** deletes only the stored configuration. **Remove** revokes the peer's
+key and disconnects it. The VPN page offers to restore archived tunnels and shows tailnet machines
+and Headscale nodes as one-line cards. Tailscale shows its sign-in address while waiting for
+sign-in, and saves the exit-node offer and subnet routes together. Headscale approval and key expiry
+are read-only
 (`components/network/vpn/`: `tunnel-page.tsx`, `tunnel-reading.ts`, `tailscale-offers.tsx`,
 `peer-actions.tsx`, `archive.tsx`). A session opened through Just Hub is not offered what the server
 refuses it there (adding or editing a peer, a peer's configuration, restoring a tunnel) nor, on DNS,
@@ -111,12 +136,12 @@ exact IPv4/IPv6 subnet calculator available to read users with local prefix comp
 admin-only shared-IPAM overlap check; five new host/LAN tools, IPv6 GRE with tunnel keys and packet
 limits, VXLAN multicast and bridge membership. Backend permissions/ownership/path guards govern
 mutations; read-only users retain inventory; failed reads retain data with a dated retry warning.
-The routing diagram switches address family and labels inferred highlights; a read-only kernel
-lookup explains target/source/mark selection. Tailscale route drafts survive rejected writes and
+Routing distinguishes an inferred reply path from a kernel lookup by target, source and mark.
+Tailscale route drafts survive rejected writes and
 retry against current preferences. Docker attachment candidates distinguish failed reads from an
 empty list. The overview adds per-family ways out (NIC source apart from the unobserved provider
-identity, forwarding per family), connection-tracking paths in use that light the nodes a pointed
-node trades with, the live ring's observation age, chart selections that drill into the devices that
+identity, forwarding per family), live rates on the topology lines, tracked flow counts in
+**Paths in use**, the live ring's observation age, chart selections that drill into the devices that
 carried them, explicit errors for failed readings. Interfaces flag incomplete Docker joins, read a
 device's driver, offloads and error counters, show a bridge as a switch (VLANs by port, FDB) with a
 native/tagged VLAN policy for managed ports, preview a bridge move before it is offered, check
@@ -127,17 +152,21 @@ resolver policy; direct comparison requires named destinations and disclosure ac
 Gateway separates installed readiness from measured reachability (a target check from this server
 and, for administrators, external evidence after the last change), previews each forward or NAT
 change's impacts and modeled policy layers while the form is edited, offers one-to-one, IPv6 prefix
-and destination-scoped NAT, flags a drifted auto source-translation decision with its re-decide, and
-labels live counters by table generation beside totals carried across reloads. Protection
+and destination-scoped NAT, and flags a drifted auto source-translation decision with its re-decide.
+Forward rows put the source scope and device before the name, alongside the protocol and
+readiness. Open **Readiness and evidence** for translation details, packet and byte counts
+since the last load and any totals carried across reloads. Protection
 (`components/network/protection/`) opens on an identity line (what the lists dropped and the limits
 refused, New blocklist as its command) and one reading line of the connection table's fill
 (`table-reading.tsx`; the lists and limits are the views' own rows), and has
 three views in the address (`?tab=`): the lists, limits,
 exceptions and trusted addresses as one-height rows, the connection table (administrators), and the
-kernel's protections as a settings column on the shared save bar. It adds
+kernel's protections as a settings column on the shared save bar. On a phone each blocklist shows
+its state and network count. Open the editor for packet totals, fetch errors and enforcement
+evidence (`network-protection.spec.ts`). Protection adds
 service-profile limits with a ceiling for everyone, meter occupancy and per-limit refusal trends,
 scoped expiring exceptions, trusted-address notes with staleness review, feed schedules, signatures,
-diffs and provenance (a list's standing and enforcement evidence head its editor), a list preview
+diffs and provenance, a list preview
 naming local networks and open sessions, explicit session revocation, workload kernel profiles
 staged beside hand edits with per-interface effective values, and the connection table's band,
 charts, shares and what they point at. Private verification is available,
@@ -155,31 +184,33 @@ none has a `StatGrid`:
 
 - **External checks** (`components/network/external/`): this server's approved services are reading
   lines, each the last check's outcome (`external-services.tsx`, `reading.ts`: reached, a measured
-  stage refused, partly unknown, in flight, or no measurement, which is never red). Checks are one framed table, a line each, the chosen one read out under it; sources are
-  `ChoiceRow`s whose press runs a check from them. Run a check, Enroll a source (the one-use credential
+  stage refused, partly unknown, in flight, or no measurement, which is never red). On a desktop
+  the selected check opens below the table. On a phone it takes the pane (`?check=`). Back or
+  **Back to checks** returns focus to its row. **Compare** is on the list when at least two results
+  are available. A missing check stays unavailable. Expired or cancelled checks leave unmeasured
+  stages **Unknown**. Picking a source opens the check form. Run a check, Enroll a source (the one-use credential
   is shown in the sheet that made it and stays reachable from the source's menu until it expires) and
-  Compare are sheets. Revoke needs `destructive` as well as `system.admin`.
-- **Address planning** (`components/network/ipam/`): named as the rail names it. A pool is a card
-  saying how many blocks are free of how many, then the planned, observed and unavailable blocks
-  in words with the server's exact counts, and its owners as logos, one height in every state
-  (`reading.ts` joins a pool's held plans with the native observations inside its network); the
-  prefix preview is a field over the cards; reservations are `ChoiceRow`s that link to
-  the Docker or WireGuard creation form while they are only reserved (`?ipamReservation=`); coverage is
-  a framed table. New pool and Reserve are sheets. Retire and Release need `destructive`.
+  Compare are sheets. Revoke needs `destructive` as well as `system.admin` (`network-external.spec.ts`).
+- **Address planning** (`components/network/ipam/`) shows the prefix preview above the pools.
+  Each pool shows exact planned, observed and unavailable counts with owner logos, or **Blocks
+  unknown** without a reading. The active pool and **Reserve a block** share the free-block
+  estimate (`PoolEstimate`). **Coverage unknown** precedes it if the pool or any source was
+  incompletely read. The form warns that unread allocations may overlap a candidate and requires
+  acknowledgement of reported source gaps (`network-ipam.spec.ts`). Coverage is a framed table.
+  New pool and Reserve are sheets. A reservation's `ChoiceRow` links to Docker or WireGuard
+  creation while reserved (`?ipamReservation=`). Retire and Release need `destructive`.
 - **Socket history** (`components/network/flows/`, `components/network/kernel-observer.tsx`): with the
   recorder off and nothing kept, the page is what would be sampled and kept, one sentence and Start
-  recording. With a record, three reading lines say what is kept — socket hours, recorded hours and
-  the opt-in kernel observer (`flows-kept.tsx`) — and the collector's start is a fact on the line; the UTC day and the two filters are the table's toolbar; a socket hour
-  is one line and the chosen one is read out under the table; the totals of the rows shown are the
-  table's foot, native counters and kernel payload apart; the day's twenty-four hours are a strip
-  that reads one hour on a fixed line. Sampling policy is a sheet, Erase is in the menu, and the
-  kernel observer keeps its own reviewed activation. The reading lines open the three views
-  named in the address (`?tab=`, `flows/views.ts`), covering the day's socket hours with
-  its recorded hours (the default), the kernel observer, and the latest sample with the measurement
-  boundaries.
-
-Every reading these pages gave as "Unknown" is still given as "Unknown": a check that expired or was
-cancelled measured nothing, a UDP row has no byte counters, and an hour with no block was not sampled.
+  recording. The three views (`?tab=`, `flows/views.ts`) are **Socket hours** (the default),
+  **Kernel observer** and **Latest sample**. Socket hours shows the UTC day's recorded, unrecorded
+  and incomplete hours. The 24-hour strip gives the detail for a selected hour. Gaps are
+  unknown when coverage is capped. Choose a day in the toolbar or
+  open **Filters** for the observed peer IP and container identity. **Apply filters** reads the
+  selection and **Cancel** discards the edits. The selected socket hour opens below the rows.
+  Totals keep native counters separate from kernel payload observations. Native UDP byte counts
+  are unavailable. The other views include storage totals across the record (`flows-kept.tsx`).
+  Sampling policy is a sheet, Erase is in the menu, and the opt-in kernel observer keeps its own
+  reviewed activation. Latest sample includes the measurement limits (`network-flows.spec.ts`).
 
 **The overview, Firewall, Gateway and Drift open on a project's line (0.8.7).** None keeps a row of
 tiles. The overview's line says whether the uplink is up and has *Run a check* as its command; In
@@ -188,15 +219,17 @@ connections, then each link, tunnel and Docker network, each a way to its page (
 a wiring picture until 0.9.22, #721). Firewall has no way back, so its shortcuts' `?` closes its identity line after the `⋯`
 rather than taking a row above it, and its header starts where its siblings' do. It draws its
 backend as netfilter, the filter it drives, says what its log counted as two reading lines,
-refused and rate-limited (`firewall-log-readings.tsx`, each a press that narrows the log), keeps its defaults as one settings section under the rules saved by
-the page's save bar with the inbound confirmation and preflight unchanged,
-opens a recorded change's request and a rule's history as popovers, and offers ufw's install where
+refused and rate-limited (`firewall-log-readings.tsx`, each a press that narrows the log), saves
+defaults through the page's save bar with inbound confirmation and preflight, and offers ufw's install where
 there is no firewall. Gateway's line carries the forwarding families, the forwards and NAT in force
 and firewall admission as a word with the policy evidence behind it; each row carries its own state
-word. Drift's boot unit is one line with its activation behind a press, and its repair plan is
+word. Drift puts comparisons before inspection history, with state filters, search and a
+**Comparison scope** picker with counts. A scope that empties on inspection stays selected until
+cleared. The boot unit is one line with its activation behind a press, and the repair plan is
 one-line rows with a checkbox column. Controls on destructive routes are drawn only for an account
 with that capability, and a reader is drawn none it cannot use. Checked by
-`tests/browser/network-overview-firewall.spec.ts`.
+`tests/browser/network-overview-firewall.spec.ts`, `network-gateway.spec.ts` and
+`network-drift.spec.ts`.
 
 **Implementation:** network pages, `components/network/`, shared security firewall/connection
 components; checked by `network-*.spec.ts`, `security-ui.spec.ts` and `design-system.spec.ts`
@@ -205,19 +238,21 @@ components; checked by `network-*.spec.ts`, `security-ui.spec.ts` and `design-sy
 
 The DNS page (`components/network/dns/dns-page.tsx`) opens on the resolver's identity line: its name
 (systemd-resolved, or `/etc/resolv.conf` where programs do not ask the stub), the address programs
-ask, where a lookup goes in words ("Cloudflare over opportunistic TLS") and the share answered from
+ask, the upstream name and the share answered from
 the cache (`reading.ts`, unit-tested), with **Resolve a name** as the command and the engines' two
 verbs in the menu. Under it are five views named in the address (`?tab=`, `views.ts`); the anchors
 older links carry (`#dns-links`, `#dns-upstreams`) open the view their section moved to.
 
-- **Resolver**: the chain as reading lines (`resolver-chain.tsx`): the programs on this server, then
-  each upstream with its address and encryption, with the cache share and the lookup count on the
-  identity line and the failures and DNSSEC verdicts as two `ReadingLine`s under it;
-  what answers on port 53; each link's scope as a one-line card that, for an administrator, opens the
-  link's split DNS through its native profile as a temporary apply (`link-scopes.tsx`, `split-dns.ts`,
-  unit-tested); `tls-check.tsx`, each configured DoT server's certificate; and `resolver-owner.tsx`:
-  who writes `/etc/resolv.conf`, what programs ask, whether the page's resolved drop-in reaches them,
-  the owner's own place to change DNS and the evidence and conflicts behind the verdict.
+- **Resolver** shows what programs ask and groups global upstreams by configured DNS transport
+  (`resolver-chain.tsx`). It keeps the active global server within eight rows, marks current
+  servers **in use** and keeps each TLS name where set. Fallback, link and tunnel servers keep
+  their scopes. The other views summarise transport in the identity line. The view also shows
+  failures and DNSSEC verdicts as two `ReadingLine`s, what answers on port 53 and each link's
+  scope. Administrators can temporarily apply split DNS through the link's native profile
+  (`link-scopes.tsx`, `split-dns.ts`, unit-tested). Each configured DoT server's certificate is
+  checked separately (`tls-check.tsx`). `resolver-owner.tsx` explains who writes `/etc/resolv.conf`,
+  whether the page's resolved drop-in reaches programs, where to change DNS and what evidence
+  and conflicts led to the verdict.
 - **Lookups** (`lookups.tsx`, `?tool=`): one name shared by three lookups, each keeping its answer.
   The lookup compares named resolvers over DNS over TLS with the DO bit and asks before sending a
   private name to unseen forwarding, an acknowledgement that holds only for the name it was given
@@ -230,7 +265,8 @@ older links carry (`#dns-links`, `#dns-upstreams`) open the view their section m
   failed check of a change that was put back, lands at the head of the column (`verification.tsx`).
   It needs `system.admin` and `destructive`, as its routes do. The host records editor is the second
   form: it previews overlaps before saving and checks local NSS resolution after.
-- **Services**: the ad-blocking cards hand a detected AdGuard Home, Pi-hole or Technitium to its
+- **Services** (`/network/dns/services` redirects to `/network/dns?tab=services`).
+  The ad-blocking cards hand a detected AdGuard Home, Pi-hole or Technitium to its
   native connection (the card opens it) or to a seeded connection form (Connect), over the connected
   engines and the owned setups. Connection sheets add `service-dhcp.tsx`, the engine's read-only DHCP
   ranges and leases.
@@ -244,13 +280,16 @@ The DNS page's Services view mounts `components/network/dns/services.tsx` for ad
 the host resolver reading is unavailable. Native connections default read-only; replacement requires
 the complete native credential and selected custom CA again. A connected engine is a page of its own,
 `/network/dns/services/<id>` (`components/network/dns/engine-page.tsx`,
-`engine-views.ts`): the engine as the product it is on the identity line, Review a change as its
+`engine-views.ts`): the product and version on the identity line, Review a change as its
 command, updating the connection and disconnecting it in the menu, and its views in the address
 (`?tab=`): Overview (owner and transport as lines, each reading's basis behind a tip; listeners;
 upstreams; limitations), Clients (access, client
 settings, native views, named networks/translations, filtering groups), Records (authoritative zones,
 local overrides), Queries (the bounded native history), Filters, DHCP and Changes. Each keeps its
-native evidence basis and unknowns. A retained native change's review is part of Changes
+native evidence basis and unknowns. Overview pairs **Last read** with the generation and separates
+**Management transport** from **Client DNS transport**. Verified HTTPS or loopback HTTP to the
+engine leaves client DNS transport **Unmeasured**.
+A retained native change's review is part of Changes
 (`?change=<id>`). Back returns to Services. The connection's form, the owned Docker setup's form and an owned setup's review
 stay sheets.
 Apply requires a fresh matching owner/policy, unchanged reviewed intent and explicit confirmation;
@@ -297,7 +336,8 @@ Broader P17 acceptance remains open.
 
 **Interfaces** (`app/(dashboard)/network/interfaces/`, `components/network/interfaces/`) opens on one
 line (how many devices, which is the uplink, how many were made here, **New device**), lists the
-devices by what they are for as one-line cards, then the namespaces as cards with their device count
+devices by what they are for as cards with both rates, a preferred address and a count of the
+others, then the namespaces as cards with their device count
 (a namespace is a page since 0.9.22, `/network/interfaces/namespaces/<named|container>/<name>`,
 `namespace-page.tsx`, showing its devices, resolver and listeners on
 **Overview** and its routes with a route question on **Routes**; the `namespaces/` segment keeps it
@@ -307,12 +347,15 @@ A device is a page,
 `/network/interfaces/[name]` (`device-page.tsx`; the old `?device=` address redirects there), on the
 process page's shape: its line with its state and guard, **Set up** as the command of a device that
 is down, **Set down** and **Delete** in the menu; the views **Traffic** (what it leads to and what is on
-this server as two panels of reading lines (`device-ends.tsx`), the last fifteen minutes, what it carried since it was made, link errors, a tunnel's
+this server as two panels of reading lines (`device-ends.tsx`), with the address count linking
+to **Addresses**, the last fifteen minutes, what it carried since it was made, link errors, a tunnel's
 readiness), **Addresses**, **Ports** (a bridge's ports as cards, the switch and its forwarding
 database), **Settings** (MTU, bridge membership, VLANs and flood ends as sections under one save bar,
 each its own write and a destructive one confirmed; the driver) and, for an administrator,
 **History** (the audit trail's `network.link.`, `network.address.` and `network.native.` entries for
-that device, narrowed in the page) with `?tab=` in the address. Back restores the list's
+that device, narrowed in the page) with `?tab=` in the address. The page names the device's
+owner and shows full CIDRs in **Addresses**, even on a phone (`network-device-page.spec.ts`).
+Back restores the list's
 search and Everything switch for this browser tab. The pure
 part (`device-facts.ts`: grouping, state, views, the two ends, a change in words) is
 tested in `bun test src`.
@@ -340,19 +383,24 @@ The Routing page (`app/(dashboard)/network/routing/page.tsx`, `components/networ
 its identity line (`identity.tsx`): the default way out, the counts of tables, routes and rules,
 whether the server forwards as its state, *Add route* as the command and *Add rule* and *Refresh*
 behind the `⋯`. Under it are four views named in the address (`?tab=history`, `bgp`, `forwarding`;
-the first has no parameter). Overview is the decision (`decision.tsx`): the policy rules in the
-order they are asked as rows, each saying the table it looks in, with its question in its head: the family chips and one target field
-(`route-lookup.tsx`). An address or network typed there narrows the routes to those covering it
-and the history to the changes touching it; one literal address is also put to the kernel
+the first has no parameter). Overview (`decision.tsx`) opens on the IPv4 and IPv6 choices, a link
+to **Policy rules** and a target field (`route-lookup.tsx`). An address or network typed there
+narrows the routes to those covering it and the history to the changes touching it. A literal
+address is also put to the kernel
 (`GET /network/routing/lookup`, when the typing pauses and every fifteen seconds after), with the
-packet's source and mark behind the field's sliders, and the rule rows that look in the table the
-kernel names say so at their end. The line under the head is the
-answer; with nothing asked it is this browser's reply path and how far the kernel vouches for the
-highlight, the long form behind an `ⓘ`. Every route is then one line of one framed table
+packet's source and mark behind the field's sliders. The answer sits under the question. With no
+target it shows this browser's reply path and whether it was evaluated or inferred.
+Routes follow in a framed table
 (`route-tables.tsx`), the routing table a column and a chip, the device and its source on one mono
 line, Edit and Remove on the dashboard's own rows and why a guarded row stays behind an `ⓘ` a
-keyboard reaches; the policy rules are a second framed table with *Add rule* on its title line.
-Below 1100px a route is two lines of one height, and a rule below 768px. History
+keyboard reaches. **Policy rules** lists both families in priority order, the selected family first,
+including the local rule at priority zero. A lookup marks the table the kernel named and identifies
+a specific rule only when just one looks there (`policyRows` in `route-reading.ts`). Press a rule's
+lookup text for its selectors, route count, default route and lookup answer where available.
+Below 1100px a route is two lines of one height, and a rule below 768px. Press the compact
+route to read its complete addresses, device, source and comment. Editing and removing a
+route remain separate actions. The phone header keeps the default gateway and device
+together when they fit. History
 (`route-history.tsx`) is a line a change with the observer's limits behind an `ⓘ`; BGP (`bgp.tsx`)
 is FRR's neighbours, OSPF adjacencies and the route browser as framed tables, or a designed empty
 state that links to Packages. Forwarding (`forwarding.tsx`) is a setting: a sentence of what on
@@ -367,30 +415,34 @@ at the size it had last time (`useViewState("network.routing.shape")`). Checked 
 
 ## Network panels
 
-**The Network section** (`app/(dashboard)/network/`, `components/network/`) is eighteen reading pages
-over the network module; [``](README.md) lists each and
-[`design-system.md`](../design-system.md) §15 records how they are drawn. Its layout renders the same
+**The Network section** (`app/(dashboard)/network/`, `components/network/`) has eighteen reading
+pages following [`design-system.md`](../design-system.md) §15. Its layout renders the same
 `SecurityState` the Security section does, so every page knows the reader's address and observed
 service state. The pages that moved keep their behaviour:
 
-- **Firewall** (`/network/firewall`): the page opens on its identity line, then what its log counted
-  as two reading lines (`firewall-log-readings.tsx`); the ports the rules admit are the rules table's
-  own rows (an inbound picture until 0.9.22, #721). The firewall turns on and off
-  from the line's `⋯` menu (Enable or Disable), and the shortcuts' `?` ends the line after the
-  `⋯`. The rules are the working column, and the defaults are one settings section under them at
-  the page's width, staged and saved by the page's save bar (0.8.7). Each row names its
-  action as a `--tag-*` tag and groups its destination service, port and comment;
-  actions stay visible, and the table ends on the default as a row of its own. The rule dialog groups policy, destination and source, using source choice cards
+- **Firewall** (`/network/firewall`) offers Enable or Disable in the identity line's `⋯` menu.
+  On a desktop the log counts lead into the rules table, defaults, enforcement, changes and log.
+  Below `md`, the bar at the foot switches between **Rules** (including preserved access and
+  enforcement), **Activity** (`?tab=activity`, log counts, recent changes for administrators and
+  the log) and **Defaults** (`?tab=defaults`). Drafts survive a pane change and use one save bar.
+  `firewall-rules.tsx` shares search (`q`), the action filter (`ruleAction`) and eligibility
+  between the table and phone list. The add-rule link uses `action` separately. Phone rows show
+  destination, direction, source, action and risks. Their `⋯` opens the full match, warnings,
+  available history, permitted actions and any restrictions. The unfiltered list ends with the
+  read-only inbound default. The editor excludes forwarding and interface-bound rules whose
+  scope it cannot preserve. The rule dialog groups policy,
+  destination and source, using source choice cards
   (Tailscale's own mark for a tailnet source) and service marks where the port identifies a product.
   Address-only deny/reject rules can be edited without inventing a destination port. Existing
-  ordinary confirmations for toggle, reset and inbound-deny policy remain. The page ends on the Firewall
-  log (`ufw.log`, else `kern.log`, else the kernel ring, read as the firewall lens); while ufw or
+  ordinary confirmations for toggle, reset and inbound-deny policy remain. The Firewall log uses
+  `ufw.log`, else `kern.log`, else the kernel ring, read as the firewall lens. While ufw or
   firewalld says logging is off, the section says so and its button brings the logging default
-  under the rules into view instead of drawing an empty pane.
+  into view in **Defaults**.
 - **Connections** (`/network/connections`): opens on its identity line — the sockets, the remote
   addresses and how many are from the internet — and two panels of reading lines
   (`connections/readings.tsx`): where the callers are, by network, and the programs they reached,
-  which open the Live view narrowed. Administrators can switch between **Live** and
+  which narrow the Live view. On a phone the searchable addresses come first. Choosing a
+  breakdown below them returns focus to the filtered list. Administrators can switch between **Live** and
   **A past hour** (`?when=recorded`, `?hour=`). Other readers see Live alone. The
   three places are always read, a quiet one saying so;
   "Everything" and "From the internet" are filter chips with counts beside the search, and a
@@ -412,10 +464,13 @@ service state. The pages that moved keep their behaviour:
   three reading lines, the address, this server's ports and the programs behind them — what the summary folded:
   transports, far-end ports, socket states — then, for an administrator (`GET /connections/{address}`),
   every live tuple as one line with how long it has been seen, TCP's round trip, its state and its
-  bytes, the tuples seen closing in the last fifteen minutes, and the layers it crosses as cards that
+  bytes, the tuples seen closing in the last fifteen minutes with the interval in which each
+  disappeared, and the layers it crosses as cards that
   open the page that owns each: the firewall rules naming it or its network (rules for any source are
   counted, not listed) and its block, the kernel route that answers it, and the socket history's last
-  day. A role without the detail's capability reads those lines alone. A long IPv6 address keeps both
+  day. The observed interval and the risk of missing short connections are visible, with further
+  limits under **About socket sampling**. A role without the detail's capability reads the three
+  summary lines alone. A long IPv6 address keeps both
   of its ends in a phone's card (`shortAddress`), and is whole on its page.
   "Block at the firewall" opens a dialog asking why, for how long (an hour to thirty days, or until
   lifted) and which incident — an existing saved run, or a new one that starts by recording who owns
@@ -435,12 +490,17 @@ service state. The pages that moved keep their behaviour:
   empty pane and the title's tip. Below `md` the rail and the pane are one full-height pane at a time
   with a bar at the foot (`phone-panes.tsx`), opening on the tool. Other tools stay mounted while
   hidden, preserving drafts, results and in-flight requests when switching, but only the tool in view
-  has its form fields in the page. A new query-string arrival reseeds only the requested tool. Arriving
+  has its form fields in the page. Choosing a tool replaces `?tool=` and clears input parameters
+  (`tools/tool-links.ts`). Reload restores the tool. Drafts stay in memory. **Every tool** sets
+  `?tab=catalogue` in place. A tool selected in dashboard Search opens its pane directly. Back
+  returns to the filtered catalogue without walking each tool the reader visited there.
+  A link with inputs seeds only the requested tool. Arriving
   with `?tool=asn&target=…` never runs it; sending traffic remains an explicit Run action.
 - **Connection path** is the rail's `path` tool (`tools/path-tool.tsx`), among the reachability tools
   after Route lookup. It was a page of its own: `/network/investigate` now redirects to
   `/network/tools?tool=path` with every parameter it carried (`target`, `port`, `protocol`, `family`,
-  `measure`, `container`; `tools/tool-links.ts`), and the Network rail no longer lists it. Its report
+  `measure`, `container`; `tools/tool-links.ts`). This opens one prefilled form and sends no probe
+  (`network-investigator.spec.ts`). Its report
   (`network/path-report.tsx`, also drawn by Saved runs and a published port's trace) is a chain of
   wired hops, one per layer, each mark in the colour of what the layer rests on (a snapshot, the
   model's prediction, a measurement; no colour for unknown, and none of them success's green), with

@@ -291,9 +291,10 @@ test("a loaded program opens its page: maps, attachments and cost, and the obser
     "/sys/fs/cgroup/system.slice",
   )
   await expect(page.getByLabel("Maps of program 9101")).toContainText("jd_events")
-  await expect(page.getByLabel("Program 9101 in the kernel")).toContainText(
-    "not counted: the kernel times programs only with kernel.bpf_stats_enabled",
-  )
+  const facts = page.getByLabel("Program 9101 in the kernel")
+  await expect(facts).toContainText("Timing unavailable")
+  await facts.getByRole("button", { name: "How the kernel times eBPF programs" }).focus()
+  await expect(page.getByRole("tooltip")).toContainText("kernel.bpf_stats_enabled")
 })
 
 test("an install is followed by configured, active and verified phases, not by a claim", async ({

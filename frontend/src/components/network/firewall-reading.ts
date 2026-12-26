@@ -38,6 +38,15 @@ export function isInbound(rule: FirewallRule) {
   return direction === "" || direction === "IN" || direction === "INPUT"
 }
 
+/** The form cannot represent a routed or interface-bound rule without changing its scope. */
+export function ruleEditHold(rule: FirewallRule) {
+  if (rule.number === undefined) return "An unnumbered rule cannot be edited or removed."
+  const direction = rule.direction?.toUpperCase()
+  if (direction === "FWD" || direction === "FORWARD")
+    return "The editor cannot preserve a forwarding rule."
+  if (rule.interface) return `The editor cannot preserve the restriction to ${rule.interface}.`
+}
+
 export function admits(rule: FirewallRule) {
   return ADMITS.has(rule.action.toUpperCase())
 }

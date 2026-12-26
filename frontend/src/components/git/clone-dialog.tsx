@@ -18,13 +18,7 @@ import { Tag } from "@/components/tag"
 import { ViewTabs } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type Mode = "clone" | "init"
 
@@ -277,19 +271,17 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
             </Field>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <Field label="Into" hint="One of the folders Local Git looks in.">
-                <Select value={destination} onValueChange={setParent}>
-                  <SelectTrigger className="w-full font-mono">
-                    <SelectValue
-                      placeholder={rootList.length ? "Choose a folder" : "No roots exist"}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {rootList.map((r) => (
-                      <SelectItem key={r} value={r} className="font-mono">
-                        {r}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={destination}
+                  onValueChange={setParent}
+                  className="w-full font-mono"
+                  placeholder={rootList.length ? "Choose a folder" : "No roots exist"}
+                >
+                  {rootList.map((r) => (
+                    <SelectItem key={r} value={r} className="font-mono">
+                      {r}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
               <Field

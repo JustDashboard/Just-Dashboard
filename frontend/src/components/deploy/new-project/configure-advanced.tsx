@@ -8,13 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { humanize } from "@/components/deploy/vocabulary"
 import { MountRows } from "@/components/deploy/settings/mounts"
@@ -109,16 +103,13 @@ export function RuntimeLimits({
           <Select
             value={configuration.runtime.bindAddress || "127.0.0.1"}
             onValueChange={(bindAddress) => updateRuntime({ bindAddress })}
+            id="adv-bind-address"
+            className="w-full font-mono"
           >
-            <SelectTrigger id="adv-bind-address" className="w-full font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="127.0.0.1">127.0.0.1 · loopback</SelectItem>
-              <SelectItem value="::1">::1 · loopback IPv6</SelectItem>
-              <SelectItem value="0.0.0.0">0.0.0.0 · every interface</SelectItem>
-              <SelectItem value="::">:: · every IPv6 interface</SelectItem>
-            </SelectContent>
+            <SelectItem value="127.0.0.1">127.0.0.1 · loopback</SelectItem>
+            <SelectItem value="::1">::1 · loopback IPv6</SelectItem>
+            <SelectItem value="0.0.0.0">0.0.0.0 · every interface</SelectItem>
+            <SelectItem value="::">:: · every IPv6 interface</SelectItem>
           </Select>
         </Field>
       </FieldRow>
@@ -129,14 +120,11 @@ export function RuntimeLimits({
             onValueChange={(strategy) =>
               updateRuntime({ strategy: strategy as "blue_green" | "stop_first" })
             }
+            id="adv-strategy"
+            className="w-full"
           >
-            <SelectTrigger id="adv-strategy" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="blue_green">Candidate first</SelectItem>
-              <SelectItem value="stop_first">Stop first</SelectItem>
-            </SelectContent>
+            <SelectItem value="blue_green">Candidate first</SelectItem>
+            <SelectItem value="stop_first">Stop first</SelectItem>
           </Select>
         </Field>
         <Field label="Restart policy" htmlFor="adv-restart-policy">
@@ -145,16 +133,13 @@ export function RuntimeLimits({
             onValueChange={(restartPolicy) =>
               updateRuntime({ restartPolicy: restartPolicy as DeploymentRestartPolicy })
             }
+            id="adv-restart-policy"
+            className="w-full"
           >
-            <SelectTrigger id="adv-restart-policy" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="unless-stopped">Unless stopped</SelectItem>
-              <SelectItem value="always">Always</SelectItem>
-              <SelectItem value="on-failure">On failure</SelectItem>
-              <SelectItem value="no">Never</SelectItem>
-            </SelectContent>
+            <SelectItem value="unless-stopped">Unless stopped</SelectItem>
+            <SelectItem value="always">Always</SelectItem>
+            <SelectItem value="on-failure">On failure</SelectItem>
+            <SelectItem value="no">Never</SelectItem>
           </Select>
         </Field>
       </FieldRow>
@@ -509,17 +494,14 @@ function CheckFields({
           <Select
             value={check.kind}
             onValueChange={(kind) => onChange({ ...check, kind, config: {} })}
+            id={`${idPrefix}-kind`}
+            className="w-full"
           >
-            <SelectTrigger id={`${idPrefix}-kind`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {CHECK_KINDS.map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {CHECK_KINDS.map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <Field label="Name" htmlFor={`${idPrefix}-name`}>
@@ -744,17 +726,11 @@ function VariableEditor({
                     ),
                   )
                 }
+                aria-label={`Variable ${variable.name || index + 1} sensitivity`}
+                className="w-full"
               >
-                <SelectTrigger
-                  aria-label={`Variable ${variable.name || index + 1} sensitivity`}
-                  className="w-full"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="secret">Secret</SelectItem>
-                  <SelectItem value="plain">Plain</SelectItem>
-                </SelectContent>
+                <SelectItem value="secret">Secret</SelectItem>
+                <SelectItem value="plain">Plain</SelectItem>
               </Select>
               {variable.generate ? (
                 <Input
@@ -917,18 +893,12 @@ function BuildSecretEditor({
                     ),
                   )
                 }
+                aria-label={`Build secret ${secret.variable || index + 1} step`}
+                className="w-full"
               >
-                <SelectTrigger
-                  aria-label={`Build secret ${secret.variable || index + 1} step`}
-                  className="w-full"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="install">Install step</SelectItem>
-                  <SelectItem value="build">Build step</SelectItem>
-                  <SelectItem value="install_and_build">Install and build</SelectItem>
-                </SelectContent>
+                <SelectItem value="install">Install step</SelectItem>
+                <SelectItem value="build">Build step</SelectItem>
+                <SelectItem value="install_and_build">Install and build</SelectItem>
               </Select>
               <IconAction
                 label={`Remove build secret ${secret.variable || index + 1}`}

@@ -40,13 +40,7 @@ import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbActions, type Verb } from "@/components/verbs"
 import {
   inKeyFilter,
@@ -307,11 +301,9 @@ const ORDERS: { key: KeyOrder; label: string }[] = [
 ]
 
 /**
- * The keys as one identity line, the shape Users gives the accounts: how many
- * can still be used as its name, how many carry each role in the role's own
- * hue and how soon the first of them stops among its facts, and New key as its
- * one command. The page opened on a section title over the picture, and New
- * key sat on the list's head, a screen down.
+ * The list's head counts usable keys and matches together. The identity
+ * keeps its name as the filters change and puts expiry before the roles,
+ * so a key about to stop is the first fact a phone shows.
  */
 function KeysIdentity({
   usable,
@@ -354,7 +346,7 @@ function KeysIdentity({
   return (
     <IdentityHeader
       fallback={Key}
-      title={usable.length > 0 ? plural(usable.length, "key") : "API keys"}
+      title="API keys"
       state={usable.length === 0 ? <Status tone="unknown" label="none in use" /> : undefined}
       facts={
         // What needs doing first, so a phone's one line of facts shows it: the
@@ -387,7 +379,7 @@ function KeysIdentity({
   )
 }
 
-/** Reading register: counts stay on filters and the existing map, as on the other account pages. */
+/** Reading register: counts stay on the list and its filters. */
 export function ApiKeysView({
   keys,
   users,
@@ -599,17 +591,17 @@ export function ApiKeysView({
                   }}
                   containerClassName="sm:flex-1"
                 />
-                <Select value={order} onValueChange={(value) => setOrder(value as KeyOrder)}>
-                  <SelectTrigger size="sm" aria-label="Sort keys">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ORDERS.map((option) => (
-                      <SelectItem key={option.key} value={option.key}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={order}
+                  onValueChange={(value) => setOrder(value as KeyOrder)}
+                  size="sm"
+                  aria-label="Sort keys"
+                >
+                  {ORDERS.map((option) => (
+                    <SelectItem key={option.key} value={option.key}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
                 </Select>
                 {can("system.admin") && data.some((token) => token.userId !== me) && (
                   <FilterChip selected={mine} onClick={() => setMine(!mine)}>

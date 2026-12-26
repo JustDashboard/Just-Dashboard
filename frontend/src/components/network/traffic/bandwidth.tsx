@@ -17,11 +17,11 @@ import { TrafficWorkloads } from "./workloads"
  * The page's first view: what is moving, on which device, and who moves it.
  *
  * Two readings the byte rates cannot carry — the uplink's packets and TCP's
- * health — then each device's own chart, with the window every chart follows
- * on the section's title line, then the programs and the containers as spans
- * of what moved. Live is the two-second ring the page holds; the rest are the
- * recorded samples, and a range typed in the picker or dragged across a chart
- * narrows every chart to it.
+ * health — then device charts, or a single chart and rates on a phone. The
+ * window on the section's title line applies to the chart and rates together.
+ * Live uses the page's two-second ring. A recorded window uses samples from
+ * that period, including a range typed in the picker or dragged on a chart.
+ * The programs and containers moving the most follow the devices.
  */
 export function Bandwidth({
   live,

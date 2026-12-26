@@ -60,6 +60,7 @@ test.describe("an address nothing answers", () => {
     const violations = policyViolations(page)
     await page.goto("/_not-found")
     await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible()
+    await expect(page.getByRole("link")).toHaveCount(1)
     await expect(page.getByRole("link", { name: "Back to the Overview" })).toHaveAttribute(
       "href",
       "/",
@@ -67,6 +68,22 @@ test.describe("an address nothing answers", () => {
     await expect(page).toHaveTitle("Page not found · Just Dashboard")
     expect(violations).toEqual([])
   })
+})
+
+test("a failed page keeps the shell and can retry its read", async ({ page }) => {
+  await mockShell(page)
+  let broken = true
+  await page.route("**/api/v1/account/sessions", (route) =>
+    json(route, broken ? { malformed: true } : []),
+  )
+  await page.goto("/account/sessions")
+  await expect(
+    page.getByRole("heading", { name: "The dashboard couldn’t display this page" }),
+  ).toBeVisible()
+  await expect(page.locator("[data-slot=standalone-state]")).toHaveCount(0)
+  broken = false
+  await page.getByRole("button", { name: "Try again" }).click()
+  await expect(page.getByText("Signed in nowhere else.")).toBeVisible()
 })
 
 test.describe("a render that throws above the shell", () => {
@@ -77,7 +94,7 @@ test.describe("a render that throws above the shell", () => {
     const violations = policyViolations(page)
     await page.goto("/")
     await expect(
-      page.getByRole("heading", { level: 1, name: "The dashboard stopped rendering" }),
+      page.getByRole("heading", { level: 1, name: "The dashboard couldn’t display this page" }),
     ).toBeVisible()
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible()
     await expect(page.getByRole("link", { name: "Back to the Overview" })).toHaveAttribute(
@@ -100,7 +117,7 @@ test.describe("a render that throws above the shell", () => {
     const violations = policyViolations(page)
     await page.goto("/")
     await expect(
-      page.getByRole("heading", { level: 1, name: "The dashboard stopped rendering" }),
+      page.getByRole("heading", { level: 1, name: "The dashboard couldn’t display this page" }),
     ).toBeVisible()
     await expect(page.getByText("Fixture: the layout threw")).toBeVisible()
     await expect(page.locator("html")).toHaveClass(/dark/)

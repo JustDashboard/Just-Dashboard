@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { availability, ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
+import { configFiles } from "./fixtures/proxy/engine"
 import { mockConfigViews } from "./fixtures/proxy/config-views"
 import { risen } from "./risen"
 
@@ -7,7 +8,7 @@ test.use({ viewport: { width: 1440, height: 900 } })
 
 /**
  * The Configuration page (`/proxy/config`) as the overhaul left it: nginx's
- * directory as an identity line with Test config, the include picture over
+ * directory as an identity line with Test config, a folder picker beside
  * the files, the administrator's views in the address, Settings as one
  * column with one save bar, a file's history as the editor's History view,
  * and the section's setup screen where there is no nginx.
@@ -33,19 +34,25 @@ for (const width of [1280, 390]) {
     await expect(identity).toContainText("13 files in 8 folders")
     await expect(page.locator("[data-slot='stat-grid'], [data-slot='stat-tile']")).toHaveCount(0)
 
-    // What nginx reads is a list in words, not a wiring picture (#721).
-    await expect(page.locator("[data-slot='wire-flow']")).toHaveCount(0)
-    const reads = page.getByRole("list", { name: "What nginx reads" })
-    await expect(reads).toContainText("nginx.conf")
-    await expect(reads).toContainText("sites-enabled")
-    await expect(reads).toContainText("snippets")
-    await expect(reads).toContainText("2 of 3 files read")
-    await expect(reads).toContainText("stream.d")
-    await expect(reads).toContainText("not read")
-    // It comes before the files.
-    const readsTop = (await reads.boundingBox())!.y
-    const listTop = (await page.getByLabel("Search files").boundingBox())!.y
-    expect(readsTop).toBeLessThan(listTop)
+    const search = page.getByLabel("Search files")
+    const picker = page.getByRole("combobox", { name: "Filter by folder" })
+    await expect(search).toBeInViewport()
+    await expect(
+      page.getByRole("button", { name: "Edit nginx.conf", exact: true }),
+    ).toBeInViewport()
+    await expect(page.getByRole("list", { name: "What nginx reads" })).toHaveCount(0)
+    await risen(page)
+    expect(
+      Math.abs((await picker.boundingBox())!.y - (await search.boundingBox())!.y),
+    ).toBeLessThan(2)
+    await picker.click()
+    const folders = page.getByRole("listbox")
+    await expect(folders).toContainText("nginx.conf")
+    await expect(folders).toContainText("from sites-enabled")
+    await expect(folders).toContainText("snippets")
+    await expect(folders).toContainText("2 of 3 files read")
+    await expect(folders).toContainText("stream.d")
+    await expect(folders).toContainText("not read")
   })
 
   test(`file rows are one height with and without a tag, at ${width}`, async ({ page }) => {
@@ -90,15 +97,47 @@ for (const width of [1280, 390]) {
 
 test("a folder nginx reads narrows the list, and the main file opens", async ({ page }) => {
   await openPage(page)
-  const reads = page.getByRole("list", { name: "What nginx reads" })
-  await reads
-    .getByRole("button", { name: /^snippets/ })
-    .first()
-    .click()
-  await expect(page.getByLabel("Search files")).toHaveValue("snippets/")
+  const picker = page.getByRole("combobox", { name: "Filter by folder" })
+  await picker.click()
+  await page.getByRole("option", { name: /^snippets/ }).click()
+  await expect(page.getByLabel("Search files")).toHaveValue("")
   await expect(page.locator("[data-slot='choice-row']")).toHaveCount(2)
-  await reads.getByRole("button", { name: /^nginx\.conf/ }).click()
+  await page.getByLabel("Search files").fill("ssl")
+  await expect(page.locator("[data-slot='choice-row']")).toHaveCount(1)
+  await expect(page.getByRole("list", { name: "Files in snippets/" })).toContainText(
+    "included by sites-available/app.example.com:12",
+  )
+  await page.getByLabel("Search files").clear()
+  await picker.click()
+  await page.getByRole("option", { name: "All folders" }).click()
+  await page.getByRole("button", { name: "Edit nginx.conf", exact: true }).click()
   await expect(page.getByRole("dialog", { name: "nginx.conf" })).toBeVisible()
+})
+
+test("a broken link remains visible in the header, folder and inert file row", async ({ page }) => {
+  await mockProxy(page, { included: true })
+  const link = {
+    ...configFiles.files.find((entry) => entry.path.endsWith("/sites-enabled/app.example.com")),
+    target: "/etc/nginx/sites-available/gone",
+    path: "/etc/nginx/sites-enabled/gone",
+    missing: true,
+    included: false,
+  }
+  await page.route("**/api/v1/proxy/files", (route) =>
+    json(route, { ...configFiles, files: [...configFiles.files, link] }),
+  )
+  await page.goto("/proxy/config")
+  await expect(page.locator("[data-slot=host-identity]")).toContainText("1 broken link")
+  await page.getByRole("combobox", { name: "Filter by folder" }).click()
+  const enabled = page.getByRole("option", { name: /^sites-enabled/ })
+  await expect(enabled).toContainText("1 pointing at nothing")
+  await enabled.click()
+  const row = page
+    .getByRole("list", { name: "Files in sites-enabled/" })
+    .locator("[data-slot=choice-row]")
+    .filter({ hasText: "gone" })
+  await expect(row).toContainText("points at nothing")
+  await expect(row.getByRole("button")).toHaveCount(0)
 })
 
 test("Test config is the line's command, and the menu reads again", async ({ page }) => {

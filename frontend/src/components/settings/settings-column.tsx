@@ -39,7 +39,10 @@ export function SettingsColumn({
   children: React.ReactNode
 }) {
   return (
-    <div data-slot="settings-column" className={cn("settings-column space-y-6 pb-20", className)}>
+    <div
+      data-slot="settings-column"
+      className={cn("settings-column space-y-6 pb-(--form-foot)", className)}
+    >
       {strip}
       {sectioned ? <FormSections>{children}</FormSections> : children}
     </div>

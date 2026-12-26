@@ -53,13 +53,7 @@ import { Section } from "@/components/section"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { usePoll } from "@/hooks/use-poll"
@@ -451,34 +445,35 @@ export function ControlCenter() {
               className="min-w-0 flex-1 sm:max-w-sm"
             />
             <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
-              <Select value={sort} onValueChange={(value) => setSort(value as FleetSort)}>
-                <SelectTrigger size="sm" aria-label="Sort databases" className="min-w-36">
-                  <span className="text-muted-foreground">Sort:</span>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {SORTS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={sort}
+                onValueChange={(value) => setSort(value as FleetSort)}
+                size="sm"
+                aria-label="Sort databases"
+                className="min-w-36"
+                leading={<span className="text-muted-foreground">Sort:</span>}
+                align="end"
+              >
+                {SORTS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </Select>
               <Select
                 value={effectiveGrouping}
                 onValueChange={(value) => setGrouping(value as FleetGrouping)}
+                size="sm"
+                aria-label="Group databases"
+                className="min-w-36"
+                leading={<span className="text-muted-foreground">Group:</span>}
+                align="end"
               >
-                <SelectTrigger size="sm" aria-label="Group databases" className="min-w-36">
-                  <span className="text-muted-foreground">Group:</span>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {groupingOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {groupingOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </Select>
             </div>
           </div>

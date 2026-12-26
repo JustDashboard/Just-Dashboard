@@ -12,6 +12,7 @@ import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
 import { IconAction } from "@/components/icon-action"
 import { Detail, DetailList } from "@/components/detail-list"
+import { Explain } from "@/components/explain"
 import { Section } from "@/components/section"
 import { Well } from "@/components/panel"
 import {
@@ -218,7 +219,26 @@ function ProcessNotices({ process: row, gone, inspect, onOpen, onTab }: Overview
   }
   for (const warning of warnings) {
     notices.push(
-      <Notice key={warning.key} tone={warning.tone} title={warning.title}>
+      <Notice
+        key={warning.key}
+        tone={warning.tone}
+        title={
+          <span className="flex items-center gap-1.5">
+            <span>{warning.title}</span>
+            {warning.help && (
+              <Explain
+                label={
+                  warning.key === "fds"
+                    ? "File descriptor errors"
+                    : "Why deleted files still take up space"
+                }
+              >
+                {warning.help}
+              </Explain>
+            )}
+          </span>
+        }
+      >
         <p>{warning.body}</p>
         {warning.key === "deleted" && (
           <Button size="xs" variant="outline" className="mt-2" onClick={() => onTab("files")}>

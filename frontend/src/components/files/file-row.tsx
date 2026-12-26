@@ -43,12 +43,10 @@ export const COLUMN = {
  * inspector beside the list shows what it is — and Ctrl and Shift extend a
  * selection from it, the way they do everywhere. A double click, or Enter,
  * opens it: a folder is entered, text goes to the editor, a picture to the
- * viewer.
+ * viewer. On a phone a folder opens on one tap outside selection mode.
  *
  * A folder row is also a drop target, for paths dragged from other rows and
- * for files dragged in from the desktop. The active row carries a brand-blue
- * rule at its edge: it is *where you are*, which is what the hue is for, and
- * that is how it stays distinct from the rows that are merely checked.
+ * for files dragged in from the desktop.
  *
  * `memo`, over props that change only when the row does: the entry, four
  * booleans, and the page's `handlers`, which are one object for its life. A
@@ -122,7 +120,7 @@ export const FileRow = memo(function FileRow({
       onDragStart={caps.write ? (event) => handlers.onDragStart(entry, event) : undefined}
       {...drop.handlers}
       className={cn(
-        "group cursor-pointer focus-ring-inset transition-opacity duration-150 select-none",
+        "group cursor-pointer focus-ring-inset transition-opacity duration-150 select-none pointer-coarse:h-11",
         dimmed && "opacity-50",
         dragging && "opacity-40",
         active && "bg-accent",
@@ -132,13 +130,11 @@ export const FileRow = memo(function FileRow({
       // rather than every row being a stop on the way to the footer.
       tabIndex={active ? 0 : -1}
       onClick={onSelect}
-      onDoubleClick={onOpen}
       onKeyDown={onKeyDown}
     >
       <TableCell
-        className="w-8"
+        className="w-8 pointer-coarse:w-12 pointer-coarse:[&>[role=checkbox]]:translate-y-0"
         onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
       >
         <FileSelection
           checked={selected}
@@ -160,10 +156,6 @@ export const FileRow = memo(function FileRow({
               onClick={(e) => {
                 e.stopPropagation()
                 onSelect(e)
-              }}
-              onDoubleClick={(e) => {
-                e.stopPropagation()
-                onOpen()
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -200,8 +192,7 @@ export const FileRow = memo(function FileRow({
           none. The name cell's mark is what sets every row's height. */}
       <TableCell
         className="py-0 @max-xl:px-1"
-        onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={entry.isDir ? undefined : (e) => e.stopPropagation()}
       >
         <RowActions className="justify-end pointer-coarse:gap-1 pointer-coarse:pr-0.5">
           {!entry.isDir && (

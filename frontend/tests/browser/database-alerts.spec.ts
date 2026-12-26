@@ -257,6 +257,24 @@ const ruleRow = (page: Page, sentence: string) =>
 const reading = (page: Page, kind: string) =>
   page.getByRole("dialog", { name: `What ${kind} read` })
 
+test.describe("database alerts on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("touching just below the firing status opens its reading and leaves the rule alone", async ({
+    page,
+  }) => {
+    await mockAlerts(page)
+    await visit(page)
+    const status = ruleRow(page, "Disk filling up").getByRole("button", { name: /^Firing for/ })
+    await expect(status).toBeVisible()
+    await risen(page)
+    const box = (await status.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 19)
+    await expect(reading(page, "Disk filling up")).toContainText("92% of the volume")
+    await expect(page.getByRole("dialog")).toHaveCount(1)
+  })
+})
+
 test.describe("database alerts", () => {
   test("rules read as cards with where each stands, over what was told lately", async ({
     page,
@@ -275,7 +293,7 @@ test.describe("database alerts", () => {
     // The reading is drawn against the rule's line, beside the words.
     await expect(disk.getByRole("meter", { name: "92% used against a 90% line" })).toBeVisible()
     // What the server said about it is behind the status, not under the row.
-    await expect(page.getByText(/of the volume shop-pgdata is used/)).toHaveCount(1)
+    await expect(page.getByText(/of the volume shop-pgdata is used/)).toHaveCount(0)
     await disk.getByRole("button", { name: /^Firing for/ }).click()
     await expect(reading(page, "Disk filling up")).toContainText(
       "92% of the volume shop-pgdata is used (184.8 GB of 200.0 GB); the line is 90%.",
@@ -338,7 +356,19 @@ test.describe("database alerts", () => {
       // Nothing hangs between two cards: each starts where the last one ended, plus the gap.
       expect(spread(boxes.slice(1).map((box, at) => box.top - boxes[at].top))).toBeLessThan(0.5)
       // No bar on a row of its own, and no sentence under one.
-      await expect(page.getByText(/of the volume shop-pgdata is used/)).toHaveCount(1)
+      await expect(page.getByText(/of the volume shop-pgdata is used/)).toHaveCount(0)
+      const failed = recent(page)
+        .getByRole("listitem")
+        .filter({ hasText: "told 1 channel, 1 failed" })
+      await expect(failed).toContainText("Server down")
+      await expect(failed).toContainText("Fired")
+      await expect(failed).not.toContainText("connection refused")
+      const height = (await failed.boundingBox())!.height
+      const name = "Details for Server down on shop"
+      await failed.getByRole("button", { name }).click()
+      await expect(page.getByRole("dialog", { name })).toContainText(state.events[2].detail)
+      expect((await failed.boundingBox())!.height).toBe(height)
+      await page.keyboard.press("Escape")
       await expect(page.locator("[data-slot=stat-grid]")).toHaveCount(0)
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -522,6 +552,59 @@ test.describe("database alerts", () => {
     ).toBe(true)
     expect(
       await page.locator("[data-slot=page]").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true)
+  })
+
+  test("at 390 px a recent alert keeps a long rule, subject and removed state readable without detail", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const state = watching()
+    const label = "production-analytics-primary-cluster"
+    state.events.unshift({
+      id: 32,
+      ruleId: 999,
+      connectionId: 1,
+      kind: "connections",
+      subject: "connection:1",
+      label,
+      event: "fired",
+      detail: "",
+      delivered: 1,
+      failed: 0,
+      createdAt: ago(1),
+    })
+    await mockAlerts(page, { alerts: state })
+    await visit(page)
+
+    const row = recent(page).getByRole("listitem").filter({ hasText: label })
+    await expect(row).toBeVisible()
+    await expect(row).toContainText("Fired")
+    await expect(row.getByRole("button")).toHaveCount(0)
+
+    const rowBox = (await row.boundingBox())!
+    for (const text of ["Connections near the limit", `${label} · rule removed`]) {
+      const part = row.getByText(text, { exact: true })
+      await expect(part).toBeVisible()
+      const metrics = await part.evaluate((el) => {
+        const style = getComputedStyle(el)
+        const box = el.getBoundingClientRect()
+        return {
+          textOverflow: style.textOverflow,
+          overflowX: style.overflowX,
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          right: box.right,
+        }
+      })
+      expect(metrics.textOverflow).not.toBe("ellipsis")
+      expect(metrics.overflowX).toBe("visible")
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1)
+      expect(metrics.right).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1)
+    }
+
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true)
   })
 

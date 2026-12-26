@@ -25,13 +25,7 @@ import { Segments } from "@/components/segments"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useViewState } from "@/lib/view-state"
 import { budgetWords } from "./words"
@@ -301,7 +295,7 @@ function BudgetSheet({
     <SidePanel
       open
       onOpenChange={(open) => !open && onClose()}
-      width="sm"
+      size="sm"
       title={budget ? <span className="font-mono">{budget.iface}</span> : "Transfer budget"}
       description={budget ? `The transfer budget on ${budget.iface}` : "Set a transfer budget"}
       initialFocus={budget ? "body" : "first"}
@@ -346,17 +340,18 @@ function BudgetSheet({
           </FormFacts>
         ) : (
           <Field label="Device" htmlFor="budget-device">
-            <Select value={chosen} onValueChange={setDevice}>
-              <SelectTrigger id="budget-device" className="w-full font-mono">
-                <SelectValue placeholder="Device" />
-              </SelectTrigger>
-              <SelectContent>
-                {devices.map((l) => (
-                  <SelectItem key={l.name} value={l.name} className="font-mono">
-                    {l.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={chosen}
+              onValueChange={setDevice}
+              id="budget-device"
+              className="w-full font-mono"
+              placeholder="Device"
+            >
+              {devices.map((l) => (
+                <SelectItem key={l.name} value={l.name} className="font-mono">
+                  {l.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         )}

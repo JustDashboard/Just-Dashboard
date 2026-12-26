@@ -10,13 +10,7 @@ import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { errorMessage, get, post } from "@/lib/api"
 import { pathDraftFromQuery, pathRequest, type PathDraft } from "@/lib/network/investigator"
 import type { PathResult, PathSources } from "@/lib/network/investigator-types"
@@ -322,17 +316,18 @@ function PathSelect({
   className?: string
 }) {
   return (
-    <Select value={value} onValueChange={onChange} disabled={disabled}>
-      <SelectTrigger id={id} className={cn("w-full", className)}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
+    <Select
+      value={value}
+      onValueChange={onChange}
+      disabled={disabled}
+      id={id}
+      className={cn("w-full", className)}
+    >
+      {options.map((option) => (
+        <SelectItem key={option.value} value={option.value}>
+          {option.label}
+        </SelectItem>
+      ))}
     </Select>
   )
 }

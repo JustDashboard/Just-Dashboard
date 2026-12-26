@@ -26,6 +26,7 @@ import {
   type IPAMReservation,
   type IPAMView,
 } from "@/lib/network/ipam"
+import { poolCoverageUnknown } from "@/components/network/ipam/reading"
 import { IPAMPools } from "@/components/network/ipam/ipam-pools"
 import { IPAMPreviewField } from "@/components/network/ipam/ipam-preview"
 import { IPAMCoverageTable, IPAMReservations } from "@/components/network/ipam/ipam-reservations"
@@ -273,6 +274,8 @@ export function AddressPlanningPage() {
         draft={reserveDraft}
         onDraft={setReserveDraft}
         gaps={gaps}
+        unknown={Boolean(data && poolCoverageUnknown(data, reserveDraft.poolId))}
+        utilization={data?.utilization.find((item) => item.poolId === reserveDraft.poolId)}
         stale={Boolean(view.error)}
         busy={busy === "reserve"}
         error={error?.where === "reserve" ? error.message : undefined}

@@ -10,6 +10,7 @@ import { decodeSegment } from "@/lib/route-params"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentDNSRecordPlan } from "@/lib/types"
+import { FormNote } from "@/components/form"
 import { BackLink } from "@/components/page"
 import { Well } from "@/components/panel"
 import { EmptyState, ErrorState, NeedsAdmin, Notice } from "@/components/state"
@@ -44,8 +45,8 @@ import {
  *
  * Opening it asks the server for the dry run: A and AAAA to this server's
  * public addresses, or for a name served through Cloudflare Tunnel a proxied
- * CNAME to the tunnel, each beside what the zone holds now, then the zone and
- * provider they would be written through and, when this dashboard wrote them
+ * CNAME to the tunnel. The zone and provider appear once above the records,
+ * each beside what the zone holds now and, when this dashboard wrote them
  * before, who did and when. The one button says what it does in the dry run's
  * words — create, correct, or replace a record not written here — and nothing
  * is written until it is pressed. What cannot be written from here is a
@@ -141,26 +142,24 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
   return (
     <section
       aria-label={`DNS record for ${hostname}`}
-      className="settings-column flex flex-col gap-5"
+      className="settings-column grid grid-cols-1 items-center gap-5 sm:grid-cols-main-end"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate font-mono text-lg/6 font-semibold tracking-tight">
-          {hostname}
-        </h2>
-        {shown?.writable && (
-          <Button size="sm" onClick={() => void write()} pending={writing}>
-            {recordButton(shown)}
-          </Button>
-        )}
-      </div>
+      <h2 className="min-w-0 font-mono text-lg/6 font-semibold tracking-tight break-all">
+        {hostname}
+      </h2>
       {dryRun.error && !shown ? (
-        <ErrorState error={dryRun.error} onRetry={dryRun.refresh} retryable />
+        <ErrorState
+          error={dryRun.error}
+          onRetry={dryRun.refresh}
+          retryable
+          className="col-span-full"
+        />
       ) : !shown || !state ? (
-        <LoadingRows rows={3} />
+        <LoadingRows rows={3} className="col-span-full" />
       ) : (
-        <div className="space-y-5">
+        <div className="col-span-full min-w-0 space-y-5 wrap-anywhere">
           <div className="space-y-1.5">
-            <div className="flex min-w-0 items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
               <p className="text-body font-medium">DNS record</p>
               <Status
                 key={state.label}
@@ -169,9 +168,13 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
                 className="animate-rise"
               />
             </div>
-            {/* A refusal is the notice's sentence below, said once. */}
-            {!shown.refusal && (
-              <p className="text-hint leading-relaxed text-muted-foreground">{shown.summary}</p>
+            {where && <FormNote>{where}</FormNote>}
+            {/* The summary repeats every proposed address. Keep its warning
+                about overwriting another owner's record beside the plan. */}
+            {shown.writable && shown.foreign && (
+              <FormNote tone="warning">
+                This replaces a record the dashboard did not write.
+              </FormNote>
             )}
           </div>
 
@@ -187,7 +190,10 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
                   >
                     <div className="flex min-w-0 items-center justify-between gap-3 text-xs">
                       <span className="text-muted-foreground">
-                        {[ttlLabel(change.ttl), change.proxied ? "Proxied" : ""]
+                        {[
+                          ttlLabel(change.ttl ?? change.currentTtl),
+                          change.proxied ? "Proxied" : "",
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
@@ -196,7 +202,11 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
                     <Well className="min-w-0 py-2 break-all whitespace-pre-wrap">
                       {setLine({ type: change.type, name: change.name, values })}
                     </Well>
-                    {now && <p className="text-hint text-muted-foreground">{now}</p>}
+                    {now && (
+                      <FormNote tone={change.action === "stale" ? "warning" : "default"}>
+                        {now}
+                      </FormNote>
+                    )}
                   </li>
                 )
               })}
@@ -221,12 +231,7 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
             </ul>
           )}
 
-          {(where || managed) && (
-            <div className="space-y-1 text-hint text-muted-foreground">
-              {where && <p>{where}</p>}
-              {managed && <p className="text-foreground">{managed}</p>}
-            </div>
-          )}
+          {managed && <p className="text-hint text-foreground">{managed}</p>}
 
           {shown.refusal && (
             <Notice
@@ -252,6 +257,16 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
             </Notice>
           )}
         </div>
+      )}
+      {shown?.writable && (
+        <Button
+          size="sm"
+          className="sm:col-start-2 sm:row-start-1"
+          onClick={() => void write()}
+          pending={writing}
+        >
+          {recordButton(shown)}
+        </Button>
       )}
     </section>
   )

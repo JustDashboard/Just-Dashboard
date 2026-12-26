@@ -22,13 +22,7 @@ import { Well } from "@/components/panel"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ListField } from "@/components/list-field"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
@@ -328,14 +322,11 @@ function RateLimitFields({
           value={limit.per}
           disabled={disabled}
           onValueChange={(per) => onChange({ ...limit, per: per as DeploymentRateLimit["per"] })}
+          id="edge-rate-per"
+          className="w-full"
         >
-          <SelectTrigger id="edge-rate-per" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="second">Second</SelectItem>
-            <SelectItem value="minute">Minute</SelectItem>
-          </SelectContent>
+          <SelectItem value="second">Second</SelectItem>
+          <SelectItem value="minute">Minute</SelectItem>
         </Select>
       </Field>
       <Field
@@ -453,15 +444,12 @@ function EdgeRuleRow({
                     pathRegex: kind === "pattern" ? (rule.match.pathPrefix ?? "^/") : undefined,
                   })
                 }
+                aria-label="Path match"
+                className="w-40 shrink-0"
               >
-                <SelectTrigger aria-label="Path match" className="w-40 shrink-0">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Any path</SelectItem>
-                  <SelectItem value="prefix">Starts with</SelectItem>
-                  <SelectItem value="pattern">Pattern</SelectItem>
-                </SelectContent>
+                <SelectItem value="none">Any path</SelectItem>
+                <SelectItem value="prefix">Starts with</SelectItem>
+                <SelectItem value="pattern">Pattern</SelectItem>
               </Select>
               {pathKind !== "none" && (
                 <Input
@@ -583,17 +571,14 @@ function ActionFields({
           value={action.kind}
           disabled={disabled}
           onValueChange={(kind) => choose(kind as DeploymentEdgeAction["kind"])}
+          id={`${id}-action`}
+          className="w-full"
         >
-          <SelectTrigger id={`${id}-action`} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {EDGE_ACTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {EDGE_ACTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       {action.kind === "status" && (
@@ -629,17 +614,14 @@ function ActionFields({
               onValueChange={(code) =>
                 onChange({ ...action, code: Number(code) as (typeof REDIRECT_CODES)[number] })
               }
+              id={`${id}-code`}
+              className="w-full"
             >
-              <SelectTrigger id={`${id}-code`} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {REDIRECT_CODES.map((code) => (
-                  <SelectItem key={code} value={String(code)}>
-                    {code}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {REDIRECT_CODES.map((code) => (
+                <SelectItem key={code} value={String(code)}>
+                  {code}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </>

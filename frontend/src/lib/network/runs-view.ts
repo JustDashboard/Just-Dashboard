@@ -48,7 +48,7 @@ export function runTarget(run: RunLike) {
   return run.investigationRequest?.target || run.request.target || "this host"
 }
 
-/** The request in one mono line: the target, then what narrows it. */
+/** Keep the DNS record type in view even when a long target is clipped. */
 export function runRequestLine(run: RunLike) {
   const parts = [runTarget(run)]
   if (run.kind === "investigation") {
@@ -62,7 +62,7 @@ export function runRequestLine(run: RunLike) {
   }
   const { port, record, option } = run.request
   if (port) parts[0] = `${parts[0]}:${port}`
-  if (record) parts.push(record)
+  if (record) parts.unshift(record)
   if (option) parts.push(option)
   return parts.join(" · ")
 }
@@ -102,8 +102,9 @@ export function runCounts(runs: Pick<DiagnosticRun, "status">[]) {
   return counts
 }
 
-/** The chips worth drawing: All, every scope that holds a run, and the one chosen. */
+/** All and Completed are the same choice until another state appears. */
 export function runChips(counts: Record<RunScope, number>, chosen: RunScope) {
+  if (counts.completed === counts.all) return []
   return RUN_SCOPES.filter((scope) => scope === "all" || counts[scope] > 0 || scope === chosen)
 }
 

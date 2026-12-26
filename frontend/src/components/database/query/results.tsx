@@ -350,7 +350,7 @@ export function Results({
       data-slot="query-results"
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
     >
-      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5">
+      <div className="flex h-9 shrink-0 items-stretch border-b border-hairline bg-surface-header pr-1.5 pointer-coarse:h-auto">
         <ViewTabList
           label="What the statement returned"
           size="sm"

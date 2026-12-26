@@ -149,10 +149,9 @@ export function WhatFields({
                 ))}
             </ChipStrip>
           </div>
-          {/* The one list on the screen longer than the room it has, so it
-              scrolls here and the folder field under it stays in reach. The
-              bleed is the cards' lit edge and focus ring. */}
-          <div className="-mx-1 max-h-96 overflow-y-auto px-1 py-1">
+          {/* Leave room for the folder field above Continue on a phone.
+              On a wide flow page the whole question already scrolls. */}
+          <div className="-mx-1 max-h-64 overflow-y-auto px-1 py-1 sm:max-h-96 xl:in-data-[register=flow]:max-h-none xl:in-data-[register=flow]:overflow-visible">
             {visible.length === 0 ? (
               <EmptyNote>Nothing matches.</EmptyNote>
             ) : (
@@ -382,7 +381,7 @@ function Folders({
           {picks.manual.sources.map((path) => (
             <li
               key={path}
-              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3"
+              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3 pointer-coarse:min-h-11"
             >
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{path}</span>
               <IconAction
@@ -404,7 +403,7 @@ function Folders({
           {picks.manual.databaseDumps.map((id) => (
             <li
               key={id}
-              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3"
+              className="flex min-h-9 min-w-0 items-center gap-2 rounded-md border border-hairline pr-1 pl-3 pointer-coarse:min-h-11"
             >
               <span className="min-w-0 flex-1 truncate text-xs">
                 {dumpLeftLabel(id, connections)}
@@ -467,7 +466,7 @@ function PauseContainers({
         {listed.map((container) => (
           <Label
             key={container.name}
-            className="flex min-h-8 items-center gap-2 text-xs font-normal"
+            className="flex min-h-8 items-center gap-2 text-xs font-normal pointer-coarse:min-h-11"
           >
             <Checkbox
               checked={chosen.includes(container.name)}

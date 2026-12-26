@@ -50,6 +50,7 @@ export const ChartPanel = memo(function ChartPanel({
   thresholds,
   note,
   legend = true,
+  lastLabel,
   plain,
   className,
   footer,
@@ -76,6 +77,8 @@ export const ChartPanel = memo(function ChartPanel({
   /** What to say when there is nothing to draw. */
   note?: string
   legend?: boolean
+  /** Name the final bucket when the plotted values are historical averages. */
+  lastLabel?: string
   /** No frame: title and plot — for a chart that is its own block on the page. */
   plain?: boolean
   className?: string
@@ -144,6 +147,7 @@ export const ChartPanel = memo(function ChartPanel({
                 series={present}
                 unit={unit}
                 format={format}
+                lastLabel={lastLabel}
                 // A hairline, not a gap: the numbers belong to the plot above
                 // them, and a rule says "same object, second part" where more
                 // empty space would only say "two things".

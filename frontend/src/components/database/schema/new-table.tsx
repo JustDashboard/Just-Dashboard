@@ -146,7 +146,7 @@ export function NewTablePanel({
       // Closing keeps the draft, so nothing has to be asked — except while
       // the statement is running, when the panel stays.
       onOpenChange={(next) => !next && !busy && onClose()}
-      width="lg"
+      size="lg"
       title={`New ${engine.nouns.object}`}
       description={`A new ${engine.nouns.object}: its columns, and the statement that makes it`}
       footer={

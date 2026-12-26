@@ -48,9 +48,8 @@ import { Row, RowList } from "@/components/row-list"
  * repository, no personal token for private clones and statuses, and the
  * preview address arrives on the pull request itself.
  *
- * Its state is said here and nowhere else on the page: the header's `Status`,
- * and the setup path under its facts. The Credentials readings used to
- * carry it as a third statement of the same fact.
+ * The header gives its state. The path below the facts leads to installation,
+ * then gives way to the accounts and their project counts.
  */
 /** Posts the manifest to GitHub the way GitHub requires: a form, from the browser. */
 function submitManifest(start: GitHubAppManifestStart) {
@@ -304,21 +303,20 @@ const PATH_WORD: Record<PathState, string> = {
  * brand's location mark.
  *
  * It replaced numbered filled circles, which is the pill §4 deleted and §16
- * names for exactly this shape. The last step is done once a project's
- * source reads through the App, not when the App merely could be used.
+ * names for exactly this shape.
  */
-function SetupPath({ stage, deploying }: { stage: GitHubAppStage; deploying: boolean }) {
+function SetupPath({ stage }: { stage: "create" | "install" }) {
   const steps = [
     { key: "create", label: "Create" },
     { key: "install", label: "Install" },
-    { key: "import", label: deploying ? "In use" : "Import" },
+    { key: "import", label: "Import" },
   ]
   const at = steps.findIndex((step) => step.key === stage)
   return (
     <ol aria-label="GitHub App setup" className="grid min-w-0 grid-cols-3 gap-x-3">
       {steps.map((step, index) => {
         const state: PathState =
-          index < at || (index === 2 && deploying)
+          index < at
             ? "passed"
             : index > at
               ? "pending"
@@ -432,9 +430,6 @@ export function GitHubAppPanel({
   const data = status.data
   const stage = githubAppStage(data)
   const installations = data?.installations ?? []
-  const deploying = installations.some(
-    (installation) => (credentialOf(installation, credentials)?.usedBy ?? 0) > 0,
-  )
 
   // Declared once, and drawn by the header's menu (§13). The copy button
   // beside the server's address stays, because that is where the address is
@@ -529,10 +524,15 @@ export function GitHubAppPanel({
           <div className="animate-rise space-y-4">
             <AppFacts stage={stage} data={data} credentials={credentials} />
 
-            <div className="grid min-w-0 items-center gap-4 @3xl:grid-cols-2 @3xl:gap-8">
+            <div
+              className={cn(
+                "grid min-w-0 items-center gap-4 empty:hidden",
+                stage !== "import" && "@3xl:grid-cols-2 @3xl:gap-8",
+              )}
+            >
               {/* A failed GitHub read also returns an empty installations list.
                   It cannot tell us which setup step is next. */}
-              {!data.error && <SetupPath stage={stage} deploying={deploying} />}
+              {!data.error && stage !== "import" && <SetupPath stage={stage} />}
 
               {stage === "create" &&
                 (admin ? (

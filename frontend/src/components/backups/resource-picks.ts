@@ -34,6 +34,11 @@ export function startResourcePicks(inputs: BackupInputs, resourceKey?: string): 
     : { manual: inputs, picks: {} }
 }
 
+/** Count the choices in the summary. One pick can bring several paths and a dump. */
+export function selectedSources({ picks, manual }: ResourcePicks): number {
+  return Object.keys(picks).length + manual.sources.length + manual.databaseDumps.length
+}
+
 export function pickedInputs(state: ResourcePicks): BackupInputs {
   const values = backupInputs({})
   for (const field of fields) {

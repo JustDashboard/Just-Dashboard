@@ -1,3 +1,5 @@
+import type { FlowCoverageHour } from "@/lib/network/flows"
+
 /**
  * Socket history's views, and which one an address opens. Under the recorder
  * and its picture the page was five blocks down one column; they are three
@@ -38,4 +40,13 @@ export function flowViewOf(tab: string | null | undefined): FlowViewKey {
 /** The address of a view: the default one has no `tab`. */
 export function flowHref(view: FlowViewKey) {
   return view === "hours" ? "/network/flows" : `/network/flows?tab=${view}`
+}
+
+export const incompleteHour = (hour: FlowCoverageHour) =>
+  hour.failedSources + hour.truncatedSources + hour.omittedSources + hour.discardedIntervals > 0
+
+/** A missing result in a capped response is not evidence of a missing hour. */
+export function coverageGaps(hours: FlowCoverageHour[], truncated: boolean) {
+  if (truncated) return "Coverage capped · gaps unknown"
+  return `${24 - hours.length} unrecorded · ${hours.filter(incompleteHour).length} incomplete`
 }

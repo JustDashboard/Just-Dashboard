@@ -118,7 +118,6 @@ const Tile = memo(function Tile({
       onFocusCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node)) handlers.onFocusEntry(entry)
       }}
-      onDoubleClick={onOpen}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget && event.key === "Enter") {
           event.preventDefault()
@@ -127,7 +126,7 @@ const Tile = memo(function Tile({
       }}
       className={cn(
         "group relative flex cursor-pointer flex-col items-center gap-1 rounded-md border border-transparent px-1.5 py-1.5 text-center transition-[background-color,border-color,opacity] duration-150 select-none",
-        "focus-ring-inset hover:bg-row-hover",
+        "focus-ring-inset hover:bg-row-hover pointer-coarse:min-h-24",
         (active || selected) && "bg-accent",
         active && "border-rule-brand",
         dimmed && "opacity-50",
@@ -138,9 +137,12 @@ const Tile = memo(function Tile({
     >
       <span
         role="presentation"
-        className={cn("absolute top-1.5 left-1.5 z-raised", rowReveal(), selected && "opacity-100")}
+        className={cn(
+          "absolute top-1.5 left-1.5 z-raised pointer-coarse:top-3.5 pointer-coarse:left-3.5",
+          rowReveal(),
+          selected && "opacity-100",
+        )}
         onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
       >
         <FileSelection
           checked={selected}
@@ -171,10 +173,6 @@ const Tile = memo(function Tile({
           onClick={(e) => {
             e.stopPropagation()
             onSelect(e)
-          }}
-          onDoubleClick={(e) => {
-            e.stopPropagation()
-            onOpen()
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {

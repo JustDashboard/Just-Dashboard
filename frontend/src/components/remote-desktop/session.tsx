@@ -837,7 +837,7 @@ export function RemoteSession({
                       ) : phase.kind === "connecting" ? (
                         <>
                           <TextShimmer className="text-title font-semibold">{`Connecting to ${computer.name}…`}</TextShimmer>
-                          <p className="text-hint text-muted-foreground">
+                          <p className="text-hint text-muted-foreground max-lg:hidden">
                             Through guacd on this server, to {computer.host}:{computer.port}
                           </p>
                         </>
@@ -895,7 +895,7 @@ export function RemoteSession({
                   toolsTrigger.current?.focus({ preventScroll: true })
                 }}
                 title="Session tools"
-                width="sm"
+                size="sm"
                 bodyClassName="p-0"
               >
                 {sessionPanel}

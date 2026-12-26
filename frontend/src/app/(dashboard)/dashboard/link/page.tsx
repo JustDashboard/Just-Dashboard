@@ -81,7 +81,7 @@ export default function AccountLinkPage() {
   }
 
   const site = siteHost(status.siteUrl)
-  const link = status.state === "linked" ? status.link : undefined
+  const link = status.enabled && status.state === "linked" ? status.link : undefined
   const scope = link?.scope ?? status.request?.scope ?? choice
 
   return (
@@ -129,10 +129,10 @@ export default function AccountLinkPage() {
       />
 
       {!status.enabled ? (
-        <Notice icon={Slash} title="Linking is turned off">
-          <code className="font-mono">JD_ACCOUNT_LINK=false</code> is set in this server&apos;s{" "}
-          <code className="font-mono">.env</code>, so it never contacts {site}. Remove it, or set it
-          to <code className="font-mono">true</code>, and restart the dashboard to link this server.
+        <Notice icon={Slash} title={`This server won’t contact ${site}.`}>
+          Remove <code className="font-mono">JD_ACCOUNT_LINK=false</code> from{" "}
+          <code className="font-mono">.env</code> or set it to{" "}
+          <code className="font-mono">true</code>, then restart the dashboard.
         </Notice>
       ) : (
         <>
@@ -195,7 +195,7 @@ function SiteTile() {
 
 /** What the link is, after its state: the state itself is said once, beside the name. */
 function linkFacts(status: AccountLinkStatus) {
-  if (!status.enabled) return <Fact>turned off by JD_ACCOUNT_LINK</Fact>
+  if (!status.enabled) return null
   const link = status.state === "linked" ? status.link : undefined
   if (link) {
     return (

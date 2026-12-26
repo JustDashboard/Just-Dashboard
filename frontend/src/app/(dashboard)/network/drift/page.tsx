@@ -56,20 +56,15 @@ const POLL = 30_000
  * - the inspections since the page opened, a beat each, with what moved
  *   between them (`drift-rhythm.tsx`), beside the identities.
  *
- * A picture wired `spec.json` to every place it is written until 0.9.22
- * (#721); each domain's worst state is the table's, worst first, with the
- * domains as its chips.
- *
- * Under them, one framed table of every comparison worst first, the boot
- * unit as one line with its state (its activation's commands open from the
- * line), each blocklist's three generations as a chain, and the repair plan
- * as one-line rows you pick.
+ * Comparisons lead, worst first, so even on a phone the first conflict
+ * is in reach before inspection history. The boot unit, blocklist
+ * generations and repair plan follow the history.
  *
  * The line is laid out as a project's header: the verdict beside the name,
  * Inspect again as its command. It stands before the first inspection lands,
  * saying one is in flight.
  */
-// The row under the line: the strip and the identities side by side wide.
+// Inspection history and identities fit side by side on a wide screen.
 const SIDE = "grid min-w-0 gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
 
 export default function NetworkDriftPage() {
@@ -103,13 +98,11 @@ export default function NetworkDriftPage() {
         {read.error ? (
           <ErrorState error={read.error} onRetry={read.refresh} />
         ) : (
-          // The page's own shape while the first inspection is in flight:
-          // the strip it will beat on, and the comparisons.
           <>
+            <LoadingPanel plain />
             <div className={SIDE}>
               <DriftRhythm history={[]} inspecting />
             </div>
-            <LoadingPanel plain />
           </>
         )}
       </Page>
@@ -242,11 +235,6 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
         </Notice>
       )}
 
-      <div className={SIDE}>
-        <DriftRhythm history={history} nextAt={nextAt} inspecting={inspecting} />
-        <DriftIdentities report={data} />
-      </div>
-
       <DriftTable
         rows={rows}
         scope={scope}
@@ -256,6 +244,11 @@ function Drift({ read, data }: { read: PollState<DriftReport>; data: DriftReport
         query={query}
         onQuery={setQuery}
       />
+
+      <div className={SIDE}>
+        <DriftRhythm history={history} nextAt={nextAt} inspecting={inspecting} />
+        <DriftIdentities report={data} />
+      </div>
 
       <DriftBoot boot={data.boot} />
       {data.blocklists.length > 0 && <DriftBlocklists lists={data.blocklists} />}
@@ -352,7 +345,7 @@ function Verdict({
       title="Show only the differences"
       onClick={onPress}
       className={cn(
-        "-mx-1.5 inline-flex h-6 items-center gap-2 rounded-md px-1.5 focus-ring transition-colors hover:bg-row-hover",
+        "hit-area -mx-1.5 inline-flex h-6 items-center gap-2 rounded-md px-1.5 focus-ring transition-colors hover:bg-row-hover",
         pressed && "bg-accent",
       )}
     >

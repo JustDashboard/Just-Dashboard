@@ -18,6 +18,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useHiddenSections } from "@/hooks/use-hidden-sections"
 import { usePoll } from "@/hooks/use-poll"
 import { Puzzle } from "@/components/icons"
+import { Explain } from "@/components/explain"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { ErrorState } from "@/components/state"
@@ -55,7 +56,8 @@ function Editor({ initial }: { initial: ServerFeatures }) {
   const { can } = useAuth()
   const [defaults, setDefaults] = useState(initial)
   const [scope, setScope] = useState<"account" | "server">("account")
-  const server = scope === "server" && can("system.admin") && defaults.canManage
+  const canChooseScope = can("system.admin") && defaults.canManage
+  const server = scope === "server" && canChooseScope
   const [draft, setDraft] = useState<Set<string> | null>(null)
   const [index, setIndex] = useState(defaults.index)
   const [saving, setSaving] = useState(false)
@@ -118,7 +120,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
   ]
   return (
     <SettingsColumn>
-      {can("system.admin") && defaults.canManage && (
+      {canChooseScope && (
         <Segments
           label="Edit features for"
           fill
@@ -135,30 +137,30 @@ function Editor({ initial }: { initial: ServerFeatures }) {
         />
       )}
       <SettingSection
-        title={server ? "New accounts" : "My workspace"}
-        state={
-          server
-            ? "New accounts start here. Existing workspaces and running services stay as they are."
-            : "Choose which pages and shortcuts you see. Search and direct links still work."
-        }
+        title={server ? "New accounts" : canChooseScope ? undefined : "My workspace"}
+        state={server && "Existing workspaces and running services stay as they are."}
       >
-        <Segments
-          label="Starting point"
-          value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
-          options={[
-            { value: "essentials", label: "Essentials" },
-            { value: "full", label: "Full" },
-          ]}
-          disabled={saving}
-          onChange={choose}
-          onReselect={choose}
-        />
-        <p className="text-hint text-muted-foreground">
-          {setup === "Custom" && "Custom selection. "}
-          Essentials includes monitoring, Docker, files, terminal, security and administration where
-          your role allows. Full adds every optional page and tab.
-          {server && " Essentials and Custom start with shorter tab lists."}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Segments
+            label="Starting point"
+            value={setup === "Full" ? "full" : setup === "Essentials" ? "essentials" : ""}
+            options={[
+              { value: "essentials", label: "Essentials" },
+              { value: "full", label: "Full" },
+            ]}
+            disabled={saving}
+            onChange={choose}
+            onReselect={choose}
+          />
+          <Explain label="Compare starting points">
+            Essentials shows monitoring, Docker, files, terminal, security and administration where
+            your role allows. Full adds every optional page and tab.
+            {server && " Essentials and Custom start with shorter tab lists."}
+          </Explain>
+          {setup === "Custom" && (
+            <span className="text-hint text-muted-foreground">Custom selection</span>
+          )}
+        </div>
         {!server && (
           <SwitchRow
             title="Show all tabs"
@@ -171,7 +173,12 @@ function Editor({ initial }: { initial: ServerFeatures }) {
       </SettingSection>
       <SettingSection
         title="Optional features"
-        state="Showing a feature installs no software. Hiding it keeps its data and scheduled work."
+        status={
+          <Explain label="What changes when I hide a feature?">
+            Hiding a feature keeps its data and scheduled work. Search and direct links still work.
+            Showing a feature installs no software.
+          </Explain>
+        }
       >
         <SwitchRows>
           {FEATURES.map(({ key, title, detail }) => {
@@ -215,7 +222,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
       {can("system.admin") && (
         <SettingSection
           title="Host tools"
-          state={`Installed with ${profileName(defaults.installProfile)}. Review optional packages before installing them in Packages.`}
+          state={`Installed with ${profileName(defaults.installProfile)}`}
         >
           <div className="flex flex-wrap gap-3">
             {[...tools, "zsh"].map((tool) => (

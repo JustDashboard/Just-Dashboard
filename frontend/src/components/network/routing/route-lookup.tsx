@@ -277,8 +277,7 @@ function Replies({ routing, family }: { routing: NetworkRouting; family: RouteFa
       )}
       {own !== family ? (
         <>
-          <span aria-hidden>·</span>{" "}
-          <span>over {own === "inet6" ? "IPv6" : "IPv4"}, not drawn here</span>{" "}
+          <span aria-hidden>·</span> <span>over {own === "inet6" ? "IPv6" : "IPv4"}</span>{" "}
         </>
       ) : (
         highlight && (

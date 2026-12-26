@@ -13,7 +13,7 @@ import { PULSE_SLOT_MS, clockSkew, pulseOf } from "@/components/logs/logs-model"
  * a quiet log reads as quiet and alive rather than as a frozen pane. Errors
  * are the red at the top of their column, the histogram's stacking.
  */
-export function LivePulse({ lines, paused }: { lines: readonly LogLine[]; paused?: boolean }) {
+export function LivePulse({ lines }: { lines: readonly LogLine[] }) {
   // The host's clock, read off lines that arrived while the pane was open:
   // the tail replayed on connect was written before it was sent, and its age
   // is not the clocks' difference.
@@ -28,10 +28,9 @@ export function LivePulse({ lines, paused }: { lines: readonly LogLine[]; paused
 
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (paused) return
     const timer = setInterval(() => setNow(Date.now() - (skew.current ?? 0)), PULSE_SLOT_MS)
     return () => clearInterval(timer)
-  }, [paused])
+  }, [])
 
   const slots = pulseOf(lines, now)
   if (!slots) return null

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { del, post, put } from "@/lib/api"
-import { calendarDate, compactCount, relativeTime } from "@/lib/format"
+import { plural, relativeTime } from "@/lib/format"
 import { flag } from "@/lib/countries"
 import { notify } from "@/lib/toast"
 import type {
@@ -25,16 +25,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { useAuth } from "@/hooks/use-auth"
 import { CountryPicker } from "@/components/network/protection/country-picker"
-import { splitList, totalWord } from "@/components/network/gateway/reading"
+import { splitList } from "@/components/network/gateway/reading"
 import {
   BlocklistPreviewView,
   Geography,
@@ -97,13 +91,13 @@ function removal(list: ProtectionBlocklist, done: () => void): ConfirmRequest {
  * Every blocklist as a lit card that opens its editor, one line and one
  * height whatever the list carries: what it holds and how much address space
  * that is on the line under its name, then in columns when it was fetched and
- * when it next is, how many networks it came to and what it dropped, the one
+ * when it next is, how many networks it came to, the one
  * state worth saying (`listState`: a failed fetch in red before a stale copy
  * before a verified set), and the switch that puts it in force.
  *
  * The coverage, the fetch's error and the enforcement evidence each hung
  * under the row as a line of their own, so a list with all three stood five
- * lines taller than one with none. The error's own words, the evidence and
+ * lines taller than one with none. Packet totals, failure details and
  * everything the columns have no room for are in the editor the row opens.
  *
  * Refresh, Edit and Remove are the row's menu. While a list is being fetched
@@ -204,7 +198,7 @@ export function BlocklistList({
         {lists.map((list, index) => {
           const state = listState(list)
           const fetch = fetchWords(list, relativeTime)
-          const figures = `${list.count.toLocaleString()} networks · ${compactCount(list.packets)} dropped`
+          const size = plural(list.count, "network")
           return (
             <ChoiceRow
               key={list.id}
@@ -219,7 +213,7 @@ export function BlocklistList({
               verb={admin ? `Edit ${list.name}` : `Open ${list.name}`}
               description={
                 <>
-                  <span className="max-sm:hidden">
+                  <span className="max-md:hidden">
                     {/* Its own line box is the letters' height, or the mono
                         face's taller one makes a feed's row a pixel taller. */}
                     <span className={list.kind === "feed" ? "font-mono leading-none" : undefined}>
@@ -227,17 +221,17 @@ export function BlocklistList({
                     </span>
                     {coverageShort(list.coverage) && ` · ${coverageShort(list.coverage)}`}
                   </span>
-                  {/* The columns start at `sm`; on a phone the state leads the
-                      line and the figures follow it. The switch beside it
+                  {/* The columns start at `md`. On a phone the state leads the
+                      line and the list size follows. The switch beside it
                       already says in force or off, unless there is none. */}
-                  <span className="numeric sm:hidden">
+                  <span className="numeric md:hidden">
                     {(!state.plain || !admin) && (
                       <>
                         <span className={STATE_INK[state.tone]}>{state.label}</span>
                         {" · "}
                       </>
                     )}
-                    {figures}
+                    {size}
                   </span>
                 </>
               }
@@ -254,15 +248,7 @@ export function BlocklistList({
                       {fetch?.next || "\u00a0"}
                     </span>
                   </span>
-                  <span
-                    className="numeric hidden w-24 text-right leading-tight sm:grid"
-                    title={totalWord(list.total, calendarDate)}
-                  >
-                    <span className="text-body font-medium">{list.count.toLocaleString()}</span>
-                    <span className="font-mono text-micro text-muted-foreground">
-                      {compactCount(list.packets)} dropped
-                    </span>
-                  </span>
+                  <span className="numeric hidden w-28 text-right text-hint md:block">{size}</span>
                   <span className="hidden w-36 md:flex" title={list.error || undefined}>
                     <Status tone={state.tone} label={state.label} />
                   </span>
@@ -280,7 +266,7 @@ export function BlocklistList({
               }
               actions={
                 admin && (
-                  <DimActions>
+                  <DimActions className="pointer-coarse:pl-1">
                     <VerbMenu verbs={verbs(list)} label={`${list.name} actions`} />
                   </DimActions>
                 )
@@ -595,17 +581,17 @@ export function BlocklistModal({
                 htmlFor="blocklist-refresh"
                 hint="After a failure it retries sooner, backing off."
               >
-                <Select value={refresh} onValueChange={setRefresh}>
-                  <SelectTrigger id="blocklist-refresh" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {REFRESH_CHOICES.map((c) => (
-                      <SelectItem key={c.value} value={c.value}>
-                        {c.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={refresh}
+                  onValueChange={setRefresh}
+                  id="blocklist-refresh"
+                  className="w-full"
+                >
+                  {REFRESH_CHOICES.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.label}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}

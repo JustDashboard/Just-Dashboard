@@ -553,6 +553,19 @@ function StreamRow({
   verbs: Verb[]
 }) {
   const who = restrictionWords(stream)
+  const scope = stream.open
+    ? stream.rules?.some((rule) => rule.action === "deny")
+      ? "Open with exceptions"
+      : "Open to anyone"
+    : who.mono
+      ? "Restricted"
+      : who.label
+  const scopeTone =
+    who.tone === "danger"
+      ? "font-medium text-destructive"
+      : who.tone === "warning"
+        ? "text-warning"
+        : "text-muted-foreground"
   const state = stateStatus(stream)
   return (
     <ChoiceRow
@@ -564,9 +577,18 @@ function StreamRow({
       leading={<ProductLogo id={portProduct(stream.listen)} size="sm" fallback={Connection} />}
       title={stream.name}
       description={
-        <span className={cn(!stream.error && "font-mono")} title={stream.error && stream.path}>
-          {stream.error ?? routeLine(stream)}
-        </span>
+        stream.error ? (
+          <span title={stream.path}>{stream.error}</span>
+        ) : (
+          <>
+            <span className={cn("lg:hidden", scopeTone)}>{scope}</span>
+            <span aria-hidden className="lg:hidden">
+              {" "}
+              ·{" "}
+            </span>
+            <span className="font-mono">{routeLine(stream)}</span>
+          </>
+        )
       }
       trailing={
         <>
@@ -578,11 +600,7 @@ function StreamRow({
             className={cn(
               "w-40 truncate text-hint max-lg:hidden",
               who.mono && "font-mono",
-              who.tone === "danger"
-                ? "font-medium text-destructive"
-                : who.tone === "warning"
-                  ? "text-warning"
-                  : "text-muted-foreground",
+              scopeTone,
             )}
           >
             {who.label}

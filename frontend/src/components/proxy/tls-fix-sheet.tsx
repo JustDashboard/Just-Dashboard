@@ -145,7 +145,7 @@ function FixSheet({
     <SidePanel
       open
       onOpenChange={(o) => !o && !busy && onClose()}
-      width={fix.kind === "renew" ? "lg" : "xl"}
+      size={fix.kind === "renew" ? "lg" : "xl"}
       initialFocus="body"
       bodyClassName="flex min-h-0 flex-col p-4"
       title={fixLabel(fix)}

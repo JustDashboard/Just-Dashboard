@@ -15,13 +15,7 @@ import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Cidr } from "@/components/address"
 import { EXPIRY_CHOICES, exceptionState, expiryFrom } from "@/components/network/protection/reading"
 import { useAuth } from "@/hooks/use-auth"
@@ -238,18 +232,13 @@ export function ExceptionModal({
             />
           </Field>
           <Field label="Applies to" htmlFor="exception-scope">
-            <Select value={scope} onValueChange={setScope}>
-              <SelectTrigger id="exception-scope" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Every list and limit</SelectItem>
-                {lists.map((l) => (
-                  <SelectItem key={l.id} value={`blocklist:${l.id}`}>
-                    {l.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select value={scope} onValueChange={setScope} id="exception-scope" className="w-full">
+              <SelectItem value={ALL}>Every list and limit</SelectItem>
+              {lists.map((l) => (
+                <SelectItem key={l.id} value={`blocklist:${l.id}`}>
+                  {l.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>
@@ -268,17 +257,17 @@ export function ExceptionModal({
             />
           </Field>
           <Field label="Ends" htmlFor="exception-expiry" hint="The kernel stops honouring it then">
-            <Select value={expiry} onValueChange={setExpiry}>
-              <SelectTrigger id="exception-expiry" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {EXPIRY_CHOICES.map((c) => (
-                  <SelectItem key={c.value || "never"} value={c.value || "never"}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={expiry}
+              onValueChange={setExpiry}
+              id="exception-expiry"
+              className="w-full"
+            >
+              {EXPIRY_CHOICES.map((c) => (
+                <SelectItem key={c.value || "never"} value={c.value || "never"}>
+                  {c.label}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>

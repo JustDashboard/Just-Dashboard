@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   ArrowLeftRight,
+  ChevronDown,
   ClockRewind,
   FolderOpen,
   MagnifyingGlass,
@@ -12,11 +13,12 @@ import {
   SidebarLeftOpen,
 } from "@/components/icons"
 import { Page } from "@/components/page"
-import { Tag } from "@/components/tag"
+import { CopyValue } from "@/components/copy"
 import { WorkbenchHeader } from "@/components/workbench-header"
 import { FileIcon } from "@/components/file-icon"
 import { PaneBar, paneShown, type PaneStop } from "@/components/phone-panes"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { IconAction } from "@/components/icon-action"
 import { FileTree } from "@/components/files/file-tree"
 import { FileEditorSheet } from "@/components/files/file-editor"
@@ -27,7 +29,10 @@ import { editorHref } from "@/components/files/search"
 import { VersionHistory, type HistoryAgainst } from "@/components/files/version-history"
 import { editorKey, editorSearch, historySearch, sameEditorFile } from "@/components/files/versions"
 import { useAuth } from "@/hooks/use-auth"
+import { CONFIRMED_TRAVERSAL, holdTraversal, isOverlayBack } from "@/hooks/use-phone-overlay"
 import { useViewState } from "@/lib/view-state"
+import { watchWorkspaceViewport } from "@/lib/workspace-viewport"
+import { guardLinks } from "@/lib/link-guard"
 import { useConfirm } from "@/components/confirm-dialog"
 import { EmptyState } from "@/components/state"
 import { cn } from "@/lib/utils"
@@ -45,6 +50,22 @@ const HISTORY_PANES: PaneStop<EditorPane>[] = [
   { key: "versions", label: "Versions", icon: <ClockRewind /> },
   { key: "compare", label: "Compare", icon: <ArrowLeftRight /> },
 ]
+
+function fitEditor(frame: HTMLDivElement | null) {
+  if (!frame) return
+  return watchWorkspaceViewport(frame, ({ above, below, height, zoomed }) => {
+    // Two navigation strips, commands and a few lines need about 300px.
+    // Change layout with the keyboard, never on blur as a finger lands on Save.
+    frame.toggleAttribute(
+      "data-typing",
+      !zoomed &&
+        height < 300 &&
+        (above > 0 ||
+          below > 0 ||
+          !!frame.querySelector(".monaco-host:focus-within, input:focus, textarea:focus")),
+    )
+  })
+}
 
 /** Reading register: a scrolling tree and editor are working panes; counts live in their status strips. */
 export default function FileEditorPage() {
@@ -125,24 +146,34 @@ export default function FileEditorPage() {
   useEffect(() => {
     const navigation = (
       window as Window & {
-        navigation?: EventTarget & { traverseTo: (key: string) => unknown }
+        navigation?: EventTarget & {
+          traverseTo(key: string, options: { info: symbol }): { committed: Promise<unknown> }
+        }
       }
     ).navigation
     const traverse = (event: Event) => {
       const move = event as Event & {
         navigationType: string
         destination: { key: string; url: string }
+        info?: unknown
       }
-      if (!dirty.current || move.navigationType !== "traverse" || !move.cancelable) return
-      if (sameEditorFile(move.destination.url, window.location.href)) return
-      move.preventDefault()
+      if (move.defaultPrevented || !move.cancelable || move.navigationType !== "traverse") return
+      if (move.info === CONFIRMED_TRAVERSAL || isOverlayBack(move)) return
+      if (!dirty.current || sameEditorFile(move.destination.url, window.location.href)) return
+      holdTraversal(move)
+      const key = move.destination.key
       confirm({
         title: "Leave without saving?",
         description: <p>The current file has changes that have not been written to disk.</p>,
         confirmLabel: "Discard and leave",
         action: async () => {
           dirty.current = false
-          navigation?.traverseTo(move.destination.key)
+          try {
+            await navigation?.traverseTo(key, { info: CONFIRMED_TRAVERSAL }).committed
+          } catch (error) {
+            dirty.current = true
+            throw error
+          }
         },
       })
     }
@@ -151,37 +182,16 @@ export default function FileEditorPage() {
       event.preventDefault()
       event.returnValue = ""
     }
-    const click = (event: MouseEvent) => {
-      if (
-        !dirty.current ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return
-      const link = (event.target as Element | null)?.closest("a")
-      if (!link || link.target === "_blank" || link.hasAttribute("download")) return
-      const href = link.getAttribute("href")
-      if (
-        !href ||
-        href.startsWith("#") ||
-        href === window.location.pathname + window.location.search ||
-        sameEditorFile(href, window.location.href)
-      )
-        return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      requestNavigate(href)
-    }
+    const unguard = guardLinks(
+      (to) => dirty.current && !sameEditorFile(to.href, window.location.href),
+      requestNavigate,
+    )
     window.addEventListener("beforeunload", unload)
     navigation?.addEventListener("navigate", traverse)
-    document.addEventListener("click", click, true)
     return () => {
       window.removeEventListener("beforeunload", unload)
       navigation?.removeEventListener("navigate", traverse)
-      document.removeEventListener("click", click, true)
+      unguard()
     }
   }, [confirm, requestNavigate])
 
@@ -202,8 +212,15 @@ export default function FileEditorPage() {
           of the two, picked on the bar at its foot: beside each other on a
           phone the tree was a drawer over the code, opened from a glyph in the
           strip. */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
+      <div
+        ref={fitEditor}
+        className={cn(
+          "@container/editor flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
+          shown === "editor" && "group/editor",
+        )}
+      >
         <WorkbenchHeader
+          className="group-data-[typing]/editor:hidden"
           back={{
             label: "Back to Files",
             hint: "Back to the folder",
@@ -216,17 +233,42 @@ export default function FileEditorPage() {
               className="size-5 shrink-0"
             />
           }
-          name={<span className="truncate">{name}</span>}
-          state={unsaved && <Tag tone="warning">unsaved</Tag>}
-          subline={
-            <span className="truncate font-mono" title={root}>
-              {root}
-            </span>
+          name={
+            <Popover key={path}>
+              <PopoverTrigger
+                className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-md text-left focus-ring hover:bg-accent"
+                title={path}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate">{name}</span>
+                  <span className="block truncate font-mono text-micro font-normal text-muted-foreground">
+                    {parentOf(path)}
+                  </span>
+                </span>
+                <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                <span className="sr-only">Show full path</span>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                aria-label="File path"
+                className="max-h-64 overflow-auto"
+              >
+                <CopyValue value={path} label="Copy path" wrap="anywhere" />
+              </PopoverContent>
+            </Popover>
+          }
+          state={
+            unsaved &&
+            shown !== "editor" && (
+              <span className={cn("text-hint text-warning", !history && "lg:hidden")}>
+                Unsaved changes
+              </span>
+            )
           }
           command={
             <>
               <Button
-                variant={history ? "secondary" : "outline"}
+                variant="outline"
                 size="sm"
                 className="shrink-0"
                 aria-label="History"
@@ -308,13 +350,9 @@ export default function FileEditorPage() {
               />
             </aside>
           )}
-          {/* The strip names the file, so the editors' own headings, made for
-              the sheet they also open in, are not drawn here: the text
-              editor's title row goes, and the image editor keeps its row of
-              size and state without the name. */}
           <div
             className={cn(
-              "flex min-h-0 min-w-0 flex-1 [&_h1]:hidden [&_section[aria-label='File_editor']>[data-slot=pane-header]:first-child]:hidden",
+              "flex min-h-0 min-w-0 flex-1",
               paneShown(shown === "editor"),
               // Out of sight while the history is open, and still mounted:
               // the draft in it survives the look.
@@ -369,6 +407,7 @@ export default function FileEditorPage() {
         </div>
         <PaneBar
           label="File editor"
+          className="group-data-[typing]/editor:hidden"
           stops={history ? HISTORY_PANES : PANES}
           active={shown}
           onPick={setPane}

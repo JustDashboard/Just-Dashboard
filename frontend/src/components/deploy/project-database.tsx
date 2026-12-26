@@ -138,7 +138,7 @@ export function ProjectDatabase({
         onOpenChange={changeOpen}
         title="Add database"
         description="Create a database or link an existing connection to this project."
-        width="md"
+        size="md"
         // Creating one brings its own command into the footer after this;
         // taking a saved connection is the row itself.
         footer={

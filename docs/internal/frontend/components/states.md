@@ -8,7 +8,7 @@ Empty, absent, failed, stale, notice and loading: each one designed, and each at
 `MissingScreen`, `MissingOrError`, `MissingLine` (`components/missing-thing.tsx`, words in
 `missing-thing-model.ts`); `InstallHandoff` (`components/install-handoff.tsx`); `Spinner`,
 `LoadingRows`, `LoadingPanel`, `Hold`, `Sweep` (`components/loading.tsx`); `Bone`;
-`MissingPage` and `StandaloneState` for a whole route, and `DatabaseMissingPage`
+`MissingPage`, `StandaloneState` and `RenderFailure` for a whole route, and `DatabaseMissingPage`
 (`database/shell/missing-page.tsx`) under a database, whose rail is the nearest pages.
 
 Database reads use `ErrorState` with `retryable` to offer another attempt. Network polls use
@@ -62,6 +62,18 @@ end in "Unable to locate package" is never offered.
 
 The step is always real: a route that already exists, a link to the page that helps, or a line to
 copy.
+
+## When a page is missing or cannot render
+
+`MissingPage` keeps the shell and shows *Page not found*, the full path in wrapping mono, and
+links to the nearest permitted page when there is one and to the Overview. Within a database,
+`DatabaseMissingPage` keeps its rail and links to its Home. Outside the shell,
+`StandaloneState({ title, children?, actions })` draws the logo, title, optional content and
+ways out without relying on a provider.
+
+Use `RenderFailure` for a render boundary. Pass `error` and `reset` for a diagnostic (message and
+digest when supplied) and Try again. The dashboard boundary sets `inShell` for a plain panel.
+The outer boundaries use `StandaloneState` and add a full navigation back to the Overview.
 
 ## ErrorState
 

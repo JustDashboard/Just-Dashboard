@@ -10,13 +10,7 @@ import { Status } from "@/components/status-dot"
 import { TranscriptRow, useTranscriptDrip } from "@/components/transcript-line"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   RUN_LABELS,
   StepMark,
@@ -253,38 +247,32 @@ export const BuildConsole = memo(function BuildConsole({
     <Select
       value={selectedStep ? String(selectedStep) : "all"}
       onValueChange={(value) => onSelectStep(value === "all" ? undefined : Number(value))}
+      // Forces a fresh element whenever the selected stage changes, so
+      // `autoFocus` fires again: the console is mounted beside Details, so
+      // picking a stage there never mounts this trigger for the first
+      // time, which is the only moment `autoFocus` normally acts.
+      key={selectedStep ?? "all"}
+      size="sm"
+      aria-label="Build log stage"
+      className="order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7"
+      autoFocus={selectedStep !== undefined}
     >
-      <SelectTrigger
-        // Forces a fresh element whenever the selected stage changes, so
-        // `autoFocus` fires again: the console is mounted beside Details, so
-        // picking a stage there never mounts this trigger for the first
-        // time, which is the only moment `autoFocus` normally acts.
-        key={selectedStep ?? "all"}
-        size="sm"
-        aria-label="Build log stage"
-        className="order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7"
-        autoFocus={selectedStep !== undefined}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">All stages</SelectItem>
-        {/* A step the plan skipped or the run has not reached wrote nothing
+      <SelectItem value="all">All stages</SelectItem>
+      {/* A step the plan skipped or the run has not reached wrote nothing
             and has nothing to narrow to, as Details leaves it out of its rows. */}
-        {steps
-          .filter(
-            (step) =>
-              (step.state !== "skipped" && step.state !== "pending") ||
-              perStep.has(step.id) ||
-              step.id === selectedStep,
-          )
-          .map((step) => (
-            <SelectItem key={step.id} value={String(step.id)}>
-              <StepMark state={step.state} />
-              {stepName(step.key, operation)}
-            </SelectItem>
-          ))}
-      </SelectContent>
+      {steps
+        .filter(
+          (step) =>
+            (step.state !== "skipped" && step.state !== "pending") ||
+            perStep.has(step.id) ||
+            step.id === selectedStep,
+        )
+        .map((step) => (
+          <SelectItem key={step.id} value={String(step.id)}>
+            <StepMark state={step.state} />
+            {stepName(step.key, operation)}
+          </SelectItem>
+        ))}
     </Select>
   )
 
@@ -298,7 +286,7 @@ export const BuildConsole = memo(function BuildConsole({
           dense
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search build logs…"
+          placeholder="Search…"
           aria-label="Search build logs"
           className="max-sm:h-8 max-sm:text-base"
           containerClassName="order-1 min-w-0 flex-1 max-sm:min-w-32 sm:max-w-64"
@@ -664,11 +652,9 @@ function Waiting({
       </span>
       <div className="space-y-1">
         <TextShimmer className="text-body font-medium">
-          {working ? stepName(working.key, operation) : "Waiting for the first line"}
+          {working ? stepName(working.key, operation) : "Waiting for output"}
         </TextShimmer>
-        <p className="text-hint text-muted-foreground">
-          Nothing written yet. Its lines appear here as they are.
-        </p>
+        {working && <p className="text-hint text-muted-foreground">Waiting for output</p>}
       </div>
     </div>
   )

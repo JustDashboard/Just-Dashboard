@@ -10,8 +10,13 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { cn } from "@/lib/utils"
-import type { IPAMPool, IPAMView } from "@/lib/network/ipam"
-import { exact, ownerProduct, poolOwners } from "@/components/network/ipam/reading"
+import type { IPAMPool, IPAMUtilization, IPAMView } from "@/lib/network/ipam"
+import {
+  exact,
+  ownerProduct,
+  poolOwners,
+  poolCoverageUnknown,
+} from "@/components/network/ipam/reading"
 
 const OWNER_GLYPH: Record<string, Icon> = {
   interface: Bridge,
@@ -88,7 +93,7 @@ export function IPAMPools({
         {loading ? (
           <div aria-hidden className="grid gap-4 lg:grid-cols-2">
             {[0, 1].map((i) => (
-              <Skeleton key={i} className="h-[78px] rounded-xl" />
+              <Skeleton key={i} className="h-25.5 rounded-xl" />
             ))}
           </div>
         ) : pools.length === 0 ? (
@@ -130,13 +135,7 @@ export function IPAMPools({
   )
 }
 
-/**
- * A pool as two lines of one height in every state: its name, prefix and how
- * many blocks are free, then what holds the rest in words, exact counts the
- * server returned, and who holds space in it as their marks. It was a band
- * of planned, observed and free blocks until December 2026, when `BarReading`
- * was retired (#722); the counts were already the band's words.
- */
+/** The estimate has a line of its own so its warning cannot be clipped by the counts. */
 function PoolCard({
   pool,
   view,
@@ -152,13 +151,18 @@ function PoolCard({
 }) {
   const use = view.utilization.find((item) => item.poolId === pool.id)
   const owners = poolOwners(pool, view)
-  const blocks = (value: string) =>
-    `${exact(value)} ${BigInt(value) === BigInt(1) ? "block" : "blocks"}`
+  const unknown = poolCoverageUnknown(view, pool.id)
+  const blocks = (value: string) => (
+    <>
+      {exact(value)}
+      <span className="max-sm:hidden">{BigInt(value) === BigInt(1) ? " block" : " blocks"}</span>
+    </>
+  )
   return (
     <section
       data-slot="pool"
       aria-label={`${pool.name}, ${pool.prefix}`}
-      className="min-w-0 space-y-1"
+      className="min-h-19 min-w-0 space-y-1"
     >
       <div className="flex h-7 min-w-0 items-center gap-3">
         <h3 className="flex min-w-0 flex-1 items-baseline gap-2 text-body font-medium">
@@ -168,16 +172,7 @@ function PoolCard({
           </span>
         </h3>
         <span className="flex shrink-0 items-center gap-2 text-hint text-muted-foreground">
-          {pool.retiredAt ? (
-            <span>Retired</span>
-          ) : (
-            use && (
-              <span className="numeric">
-                <span className="font-medium text-foreground">{exact(use.candidateBlocks)}</span>
-                <span className="max-sm:hidden"> of {exact(use.totalBlocks)}</span> free
-              </span>
-            )
-          )}
+          {pool.retiredAt && <span>Retired</span>}
           {canRetire && !pool.retiredAt && (
             <VerbMenu
               label={`Actions for ${pool.name}`}
@@ -195,21 +190,14 @@ function PoolCard({
           )}
         </span>
       </div>
+      {use && !pool.retiredAt && <PoolEstimate use={use} unknown={unknown} />}
       <p className="numeric flex h-5 min-w-0 items-center gap-3 text-hint text-muted-foreground">
         {use ? (
           <>
             <span className="min-w-0 truncate">
               <span title="Held by reservations">{blocks(use.reservedBlocks)} planned</span>
               {" · "}
-              <span
-                title={
-                  use.coverage === "observed" ? "Seen on native owners" : "Seen; coverage unknown"
-                }
-              >
-                {blocks(use.observedBlocks)} observed
-                {/* Said, not only tipped: a tip is out of reach on a phone. */}
-                {use.coverage !== "observed" && ", coverage unknown"}
-              </span>
+              <span title="Seen on native owners">{blocks(use.observedBlocks)} observed</span>
               {" · "}
               <span title="Planned and observed, a block both hold counted once">
                 {exact(use.unavailableBlocks)} unavailable
@@ -218,12 +206,23 @@ function PoolCard({
             {owners.length > 0 && <Owners owners={owners} />}
           </>
         ) : (
-          <span className="truncate">
-            Blocks unknown. No utilization was returned for this pool.
-          </span>
+          <span>Blocks unknown</span>
         )}
       </p>
     </section>
+  )
+}
+
+/** The reservation reviews the same figures as the pool, including any gap. */
+export function PoolEstimate({ use, unknown }: { use: IPAMUtilization; unknown: boolean }) {
+  return (
+    <p className="numeric flex min-h-5 min-w-0 flex-wrap items-center gap-x-2 text-hint text-muted-foreground">
+      {unknown && <span className="font-medium text-warning">Coverage unknown</span>}
+      <span className="min-w-0 wrap-anywhere">
+        <span className="font-medium text-foreground">{exact(use.candidateBlocks)}</span>
+        <span> of {exact(use.totalBlocks)}</span> free
+      </span>
+    </p>
   )
 }
 

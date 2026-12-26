@@ -34,6 +34,42 @@ test("recovery links the operator to the job, the key and the firing alert", asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
+for (const width of [1280, 390]) {
+  test(`partial recovery counts unknown checks alongside urgent findings at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockWorkbench(page)
+    await page.route("**/api/v1/dashboard/health", (route) =>
+      json(route, { ok: true, store: { ok: true }, backupScheduler: { ok: true } }),
+    )
+    await page.route("**/api/v1/backups/resources", (route) =>
+      json(route, { resources: [], unavailable: { docker: "No inventory" } }),
+    )
+    await page.route("**/api/v1/backups/key", (route) =>
+      json(route, { exists: true, encryptedArchives: 0, encryptingJobs: 0 }),
+    )
+    let firing = false
+    await page.route("**/api/v1/system/alerts", (route) =>
+      json(route, {
+        subjects: firing
+          ? [{ kind: "disk_filling", label: "Data", detail: "98% full", state: "firing" }]
+          : [],
+      }),
+    )
+    await page.goto("/dashboard/recovery")
+    const line = page.getByRole("region", { name: "About recovery" })
+    await expect(line).toContainText("Partial results")
+    await expect(line).toContainText("4 unknown checks")
+    await expect(line).not.toContainText("0 need attention")
+    firing = true
+    await line.getByRole("button", { name: "Refresh" }).click()
+    await expect(line).toContainText("1 needs attention")
+    await expect(line).toContainText("4 unknown checks")
+    await expect(page.getByRole("link", { name: "Review Free disk space" })).toBeVisible()
+  })
+}
+
 test("a viewer cannot start the recovery inventory by following a link", async ({ page }) => {
   const reads: string[] = []
   await mockWorkbench(page)

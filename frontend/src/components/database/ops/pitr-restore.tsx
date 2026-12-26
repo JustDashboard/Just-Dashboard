@@ -8,13 +8,7 @@ import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle, ChoiceGrid } from "@/compo
 import { Field, FormFact, FormFacts, Statement } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   PLAN_AFTER_MS,
   RESTORE_POINT_RULE,
@@ -194,17 +188,19 @@ export function RestorePitr({
       {kind === "name" &&
         (points.length > 0 ? (
           <Field label="Restore point" htmlFor={`${ids}-point`}>
-            <Select value={point} onValueChange={setPoint}>
-              <SelectTrigger id={`${ids}-point`} size="sm" className="w-full">
-                <SelectValue placeholder="Choose a restore point" />
-              </SelectTrigger>
-              <SelectContent>
-                {points.map((one) => (
-                  <SelectItem key={one.id} value={one.name}>
-                    {one.name} · {momentWords(one.createdAt)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={point}
+              onValueChange={setPoint}
+              id={`${ids}-point`}
+              size="sm"
+              className="w-full"
+              placeholder="Choose a restore point"
+            >
+              {points.map((one) => (
+                <SelectItem key={one.id} value={one.name}>
+                  {one.name} · {momentWords(one.createdAt)}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         ) : (

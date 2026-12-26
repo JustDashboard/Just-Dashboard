@@ -5,8 +5,13 @@ import { Field } from "../form"
 import { Checkbox } from "./checkbox"
 import { Input } from "./input"
 import { InputGroup, InputGroupInput } from "./input-group"
-import { Select, SelectTrigger, SelectValue } from "./select"
-import { menuItemClasses, menuSeparatorClasses, menuSurfaceClasses } from "./menu-styles"
+import { Select } from "./select"
+import {
+  menuItemClasses,
+  menuSeparatorClasses,
+  menuSurfaceClasses,
+  popoverSurfaceClasses,
+} from "./menu-styles"
 import { Switch } from "./switch"
 import { Textarea } from "./textarea"
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group"
@@ -98,16 +103,7 @@ describe("control surfaces follow Just Hub's hairline edge", () => {
       ["input", renderToStaticMarkup(h(Input))],
       ["textarea", renderToStaticMarkup(h(Textarea))],
       ["input-group", renderToStaticMarkup(h(InputGroup, null, h(InputGroupInput)))],
-      [
-        "select-trigger",
-        renderToStaticMarkup(
-          h(
-            Select,
-            { value: "a" },
-            h(SelectTrigger, null, h(SelectValue, { placeholder: "Pick" })),
-          ),
-        ),
-      ],
+      ["select-trigger", renderToStaticMarkup(h(Select, { value: "a", placeholder: "Pick" }))],
     ]
     for (const [slot, html] of samples) {
       const classes = attr(tagOf(html, slot), "class") ?? ""
@@ -156,6 +152,9 @@ describe("control surfaces follow Just Hub's hairline edge", () => {
     expect(menuSurfaceClasses).toContain("border-border")
     expect(menuSurfaceClasses).toContain("bg-popover")
     expect(menuSurfaceClasses).toContain("shadow-float")
+    expect(popoverSurfaceClasses).toContain(menuSurfaceClasses)
+    expect(popoverSurfaceClasses).toContain("max-h-(--radix-popover-content-available-height)")
+    expect(popoverSurfaceClasses).toContain("max-w-(--radix-popover-content-available-width)")
     expect(menuItemClasses).toContain("rounded-lg")
     expect(menuItemClasses).toContain("text-secondary-foreground")
     expect(menuItemClasses).toContain("data-[highlighted]:text-foreground")

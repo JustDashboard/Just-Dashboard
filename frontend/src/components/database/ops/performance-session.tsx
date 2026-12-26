@@ -206,8 +206,19 @@ function Session({ pid }: { pid: string | null }) {
           },
         ]
       : []),
-    // Ending the session is destructive, so it never takes the line's
-    // command: it stands in the menu, in the destructive ink, and asks first.
+    // Both interrupts are destructive and ask different questions. Neither
+    // belongs on the identity line as its suggested command.
+    ...(offered.cancel
+      ? [
+          {
+            key: "cancel",
+            label: "Cancel statement",
+            icon: StopCircle,
+            danger: true,
+            run: () => stopping.cancel(session),
+          },
+        ]
+      : []),
     ...(offered.terminate
       ? [
           {
@@ -265,16 +276,6 @@ function Session({ pid }: { pid: string | null }) {
                 </Fact>
               )}
             </>
-          }
-          command={
-            offered.cancel ? (
-              <Button size="sm" onClick={() => stopping.cancel(session)}>
-                <StopCircle />
-                <span>
-                  Cancel<span className="max-sm:sr-only"> statement</span>
-                </span>
-              </Button>
-            ) : undefined
           }
           menu={menu.length > 0 && <VerbMenu verbs={menu} label={`More for session ${pid}`} />}
         />

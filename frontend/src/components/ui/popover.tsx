@@ -4,7 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
-import { menuSurfaceClasses } from "@/components/ui/menu-styles"
+import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
 import { usePortalContainer } from "@/lib/portal-container"
 
 /**
@@ -70,6 +70,7 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  collisionPadding = 8,
   onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
@@ -91,11 +92,8 @@ function PopoverContent({
         }}
         align={align}
         sideOffset={sideOffset}
-        className={cn(
-          menuSurfaceClasses,
-          "w-72 max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) p-4",
-          className,
-        )}
+        collisionPadding={collisionPadding}
+        className={cn(popoverSurfaceClasses, "w-72", className)}
         {...props}
       />
     </PopoverPrimitive.Portal>

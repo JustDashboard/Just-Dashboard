@@ -56,12 +56,12 @@ export function EntryDetail({ entry }: { entry: AuditEntry }) {
         <EntryResult entry={entry} className="shrink-0" />
       </div>
       <DetailList className="border-t border-hairline pt-3">
-        <Detail label="Who">
+        <Detail label="Who" className="wrap-anywhere">
           {actorName(entry)}
           {entry.role && <span className="text-muted-foreground"> · {entry.role}</span>}
         </Detail>
         {key && (
-          <Detail label="Through">
+          <Detail label="Through" className="wrap-anywhere">
             {key}
             {record && <span className="text-muted-foreground"> · {record}</span>}
           </Detail>

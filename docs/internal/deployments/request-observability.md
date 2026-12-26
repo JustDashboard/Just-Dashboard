@@ -493,8 +493,15 @@ or what is firing and since when — naming the channels each rule tells by thei
 so in amber when a rule tells no channel at all. With no rule yet, the first is written in a sheet
 on the page itself, opening on the reading as it stands so the line is chosen against it, and the
 form in it is Automation's own (`AlertForm`, drawn in `add-alert-sheet.tsx`), so one rule has one
-form wherever it opens. Automation lists the rules as sentences with their state and a meter with a
-tick at the line; its form speaks the rule back before it is saved, and removing one asks first.
+form wherever it opens.
+
+Automation lists firing rules first. Each rule shows its threshold, state and latest reading
+even on a phone. Except for silence rules, wide rows with a reading add a meter with a tick
+at the threshold. If any rule uses all channels, the header links the enabled count to
+Notifications. A rule with selected recipients has its own count that opens **Alert recipients**,
+including for read-only roles. Paused channels stay editable and are excluded from these counts.
+**Nobody is told** warns when no enabled channel would receive the alert. The form speaks the
+rule back before it is saved, and removing one asks first.
 
 ## Traffic replay before the cutover
 
@@ -784,7 +791,9 @@ views the stops of a bar along its foot (`components/phone-panes.tsx`).
 
 Requests and Insights open on the window's controls (`RequestsWorkspace`'s filter bar: the path
 field with Pages only, **Everyone / People / Bots** as `Segments` over the API's `who`, the
-narrowings as chips, the window, Took, Live and Export). On **Requests** the rows follow at once and
+narrowings as chips, the window, Took, Live and Export). Below `sm`, deployment Logs groups the
+audience and HTTP methods under **Filters**, which shows the active choices. The path, Pages only
+and response classes stay visible. On **Requests** the rows follow at once and
 take the whole pane: since 28 Nov 2026, at the operator's request, no sentence and no chart stand
 over them. **Insights** opens on **the window in one sentence**
 (`window-headline.tsx`): how many requests, from how many people and bots (the summary's
@@ -1161,7 +1170,7 @@ changes, reloads and captures; assertion timeouts remain unchanged.
 
 The browser spec also holds that the page fits at 390 and 1280 — and that a code, a latency
 and a client on Insights each narrow the window through the API's own filters, that a chosen method
-keeps its chip as the way back, that a row opens from the keyboard, that a clean exit reads as a
-stop rather than a failure, and that a role which cannot add an alert rule is pointed at Automation
+can be cleared from its chip or from **Filters** on a phone, that a row opens from the keyboard,
+that a clean exit reads as a stop and that a role which cannot add an alert rule is pointed at Automation
 instead of a form. `tests/browser/deploy-alerts.spec.ts` covers the first rule written from the
-sheet on the Logs page.
+sheet on the Logs page, recipient counts and the exclusion of paused channels in Automation.

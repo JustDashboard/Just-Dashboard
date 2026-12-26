@@ -32,14 +32,6 @@ import { CHANGE_TONE, sentence, shortRevision } from "@/components/deploy/vocabu
 import { dataPointChanges } from "@/components/deploy/data-rollback-model"
 import { DIFF_WASH } from "@/components/diff-view"
 
-const UPDATE_TEXT: Record<NonNullable<ReleaseUpdateStatus["state"]>, string> = {
-  current: "The upstream tag still resolves to the digest this release pinned.",
-  outdated: "The upstream tag now points at a different image. Deploying again would pick it up.",
-  unknown: "The registry could not be asked about this tag.",
-  local: "This release was built here. There is no upstream tag to compare against.",
-  pinned: "This release names its image by digest, so the upstream tag cannot move under it.",
-}
-
 /** The upstream image's state, as the state it is (§4): a dot and the reader's words. */
 const UPDATE_STATUS: Record<
   NonNullable<ReleaseUpdateStatus["state"]>,
@@ -350,6 +342,11 @@ function Value({ value, className }: { value?: string; className: string }) {
  */
 function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
   const status = update.state && UPDATE_STATUS[update.state]
+  const reason =
+    update.status !== "available" || !status
+      ? update.reason || "Docker could not be asked whether a newer image exists."
+      : update.reason ||
+        (update.state === "unknown" && "The registry could not be asked about this tag.")
   return (
     <section aria-label="Upstream image" className="flex min-w-0 items-start gap-3">
       <ProductLogo id={update.reference ? imageProduct(update.reference) : undefined} size="sm" />
@@ -380,11 +377,7 @@ function UpdateEvidence({ update }: { update: ReleaseUpdateStatus }) {
             {update.checkedAt && ` · checked ${relativeTime(update.checkedAt)}`}
           </p>
         )}
-        <p className="text-hint text-muted-foreground">
-          {update.status !== "available" || !update.state
-            ? (update.reason ?? "Docker could not be asked whether a newer image exists.")
-            : update.reason || UPDATE_TEXT[update.state]}
-        </p>
+        {reason && <p className="text-hint text-muted-foreground">{reason}</p>}
       </div>
     </section>
   )

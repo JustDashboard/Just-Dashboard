@@ -87,8 +87,24 @@ test("outline buttons carry Just Hub's hairline edge, control face, 8px corners 
   expect(classes).not.toContain("border-transparent")
 })
 
+test("quiet commands follow aria-pressed without switching button variants", () => {
+  for (const variant of ["outline", "ghost"]) {
+    const classes = buttonVariants({ variant }).split(" ")
+    expect(classes).toContain("aria-pressed:bg-accent")
+    expect(classes).toContain("aria-pressed:text-accent-foreground")
+    expect(classes).toContain("aria-pressed:active:bg-control-active")
+  }
+  const ghost = buttonVariants({ variant: "ghost" }).split(" ")
+  expect(ghost).toContain("hover:bg-accent")
+  expect(ghost).toContain("active:bg-menu-hover")
+  expect(ghost).toContain("aria-[pressed=false]:hover:bg-menu-hover")
+
+  const outline = buttonVariants({ variant: "outline" }).split(" ")
+  expect(outline).not.toContain("aria-[pressed=false]:hover:bg-menu-hover")
+})
+
 test("no face hand-mixes an opacity step or keeps a dark: pair", () => {
-  for (const variant of ["default", "destructive", "outline", "secondary", "ghost", "link"]) {
+  for (const variant of ["default", "destructive", "outline", "ghost", "link"]) {
     const classes = buttonVariants({ variant })
     expect(classes).not.toMatch(/(?:bg|text)-(?:destructive|secondary|primary)\/\d+/)
     expect(classes).not.toContain("dark:")

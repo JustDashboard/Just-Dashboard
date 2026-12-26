@@ -448,17 +448,40 @@ test.describe("under a finger at 390", () => {
     const left = strip.getByRole("button", { name: "Scroll tabs left" })
     const right = strip.getByRole("button", { name: "Scroll tabs right" })
     await expect(right).toBeVisible()
-    // Each arrow is a 32px slot of its own, outside the tabs it scrolls.
+    // The scroller must have room for a tab after both arrows and New window
+    // have taken their slots, even beside a rail on a tablet.
     for (const arrow of [left, right]) {
       const box = (await arrow.boundingBox())!
-      expect(Math.round(box.width)).toBeGreaterThanOrEqual(32)
-      expect(Math.round(box.height)).toBeGreaterThanOrEqual(32)
+      expect(Math.round(box.width)).toBeGreaterThanOrEqual(44)
+      expect(Math.round(box.height)).toBeGreaterThanOrEqual(44)
     }
     const tabs = strip.locator("[aria-label='Terminal windows']")
-    const scroller = (await tabs.boundingBox())!
-    const arrowBox = (await right.boundingBox())!
-    expect(arrowBox.x).toBeGreaterThanOrEqual(scroller.x + scroller.width)
-    await expectTargets(strip, "window strip")
+    const rail = page.getByLabel("Terminal sessions")
+    const handle = page.getByRole("separator", { name: "Sessions panel width" })
+    for (const width of [390, 360, 800]) {
+      await page.setViewportSize({ width, height: 844 })
+      if (width === 800) await expect(handle).toBeVisible()
+      const scroller = (await tabs.boundingBox())!
+      const arrowBox = (await right.boundingBox())!
+      expect(scroller.width).toBeGreaterThanOrEqual(128)
+      expect(arrowBox.x).toBeGreaterThanOrEqual(scroller.x + scroller.width)
+      expect(await tabs.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+      expect(await smallTargets(strip, 44)).toEqual([])
+      await expectTargets(strip, "window strip")
+      await expect(strip.getByRole("button", { name: "New window" })).toBeInViewport({ ratio: 1 })
+      if (width === 360) {
+        const bar = page.getByRole("navigation", { name: "Terminal" })
+        await bar.getByRole("button", { name: "Sessions" }).tap()
+        await expect(rail).toBeVisible()
+        await expect(handle).toBeHidden()
+        expect(await smallTargets(rail, 44)).toEqual([])
+        await bar.getByRole("button", { name: "Terminal" }).tap()
+      }
+    }
+    await right.tap()
+    await expect(left).toBeEnabled()
+    await left.tap()
+    await expect(left).toBeDisabled()
   })
 
   // The overview's band went on 11 Dec 2026; a thumb presses its site cards,

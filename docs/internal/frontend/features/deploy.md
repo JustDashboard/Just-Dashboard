@@ -9,6 +9,10 @@ Routes: `/deploy`, `/deploy/notifications`, `/deploy/credentials`, `/deploy/vari
 `/deploy/secret-stores`, `/deploy/drains`, `/deploy/templates`, `/deploy/new`, `/deploy/[id]` and
 project subpages
 
+On a phone the project header shows the live release number when it fits beside the source
+and runtime. The time and promotion details stay on Overview and in the deployment history.
+The address keeps its full touch target even when the domain is shortened.
+
 **New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
 On phones, *Use URL* jumps to the clone form and *Change template* returns to
 the catalogue. A Docker selection stays available while filtering.
@@ -23,14 +27,20 @@ its history if starting the first release fails (`new-project.tsx`, `new-project
 `/deploy/[id]/deployments/compare?environment=<id>&from=<id>&to=<id>`. Both releases are fixed
 when the link is made. The page reads the named environment independently of the project's
 current environment switch. A missing pair shows an unavailable state. Secret values appear only
-as digests. Back returns to Deployments or to the run named by the optional `run` parameter
+as digests. The upstream image shows one update status and the reason if the check was
+unavailable. Back returns to Deployments or to the run named by the optional `run` parameter
 (`comparison-address.ts`, `release-comparison-page.tsx`). Opening a comparison from the history
 keeps the originating run, environment, filter and page depth in memory. On return, Deployments
 re-reads older pages as needed and focuses the row. A missing row stops the search after at most
 one page beyond the old depth. Both pages use `useStandaloneProjectNav`
 in `project-shell.tsx` to keep project navigation available outside the layout. A preview
-environment opens at full width with a link back to Automation. Preview and DNS record pages
+environment opens at full width with a link back to Automation. Its header shows the pull request,
+revision and any *tailnet* or *production variables* tags above the runs. Preview and DNS record pages
 keep shortcut help beside Back on desktop.
+On media sources, DNS record creation and the project assistant the page owns the primary
+command. The project menu keeps Deploy or the link to the current run. On a phone the run
+header pairs its state with elapsed time and the deployment number. The current step is in
+the release path and the comparison with earlier runs stays in the wider header.
 
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for
@@ -66,8 +76,9 @@ release, running rather than paused, answered —, and the Releases section offe
 replicas, only to a stateless plan and with the reason when not; the Overview's runtime line reads a
 replicated release as *2 of 3 replicas healthy* and the Runtime page's cards say which replica each
 is (`replicas-model.ts`, unit-tested). The Releases section also offers Canary beside Blue / green
-and Stop first, with its share, window and *Promote on its own*, and the run page draws a canary's
-trial while its step runs — the window's countdown, the candidate and the live release side by side
+and Stop first, with its share, window and *Promote on its own*. If the plan rules out the selected
+strategy, the form says *Current strategy, unavailable* and explains why. The run page draws a
+canary's trial while its step runs — the window's countdown, the candidate and the live release side by side
 (requests, 5xx share, p95) and *Promote now* / *Abort* (`run-canary.tsx`, its words in
 `canary-model.ts`, unit-tested; `tests/browser/deploy-canary.spec.ts`). Runtime settings also
 carries the traffic replay's terms under *Traffic replay*, beside the release strategy and saved
@@ -95,16 +106,20 @@ off under the projects, each with *Apply*; both save through the configuration P
 unit-tested). The Overview's production panel carries *Diagnose* for a role with `service.control`:
 a link to the project's Assistant page (`/deploy/[id]/assistant?ask=diagnose`,
 `project-assistant.tsx` over `components/assistant/agent/`), which asks the assistant the diagnostic
-question about the environment ([the deployment assistant](../../deployments/operator.md)). The
-Overview's *Vulnerabilities* panel reads the live release's latest image scan
+question about the environment ([the deployment assistant](../../deployments/operator.md)).
+When the assistant is off, administrators see one *Set up* button and the prompt “Choose a
+provider to read and change this deployment.” A failed settings read offers *Try again* on both the
+project and database Assistant pages (`assistant/off.tsx`).
+The Overview's *Vulnerabilities* panel reads the live release's latest image scan
 (`vulnerabilities.tsx`, its words in `vulnerabilities-model.ts`, unit-tested) and says only what can
 be done: one row per rebuild or upgrade that fixes something at the floor, with *Rebuild* — the runs
 route's own `force_build` of the live commit — or, with nothing to do, one sentence on where the
 findings are (tools the start command runs, development tools shipped with the app, the base image), no
-total and no bar. *Report*
-leads to `/deploy/[id]/vulnerabilities` (`vulnerability-report.tsx`), every finding at the floor under
-whose it is, with *Scan now*; Deployments marks a release only with what can be fixed on it ("2 to
-fix"), and Build settings carries the scanning terms (`settings/vulnerability-scan.tsx`) ([image
+total and no bar. *Report* leads to `/deploy/[id]/vulnerabilities` (`vulnerability-report.tsx`).
+It offers *Scan now* and groups findings by origin, showing groups with listed packages at or
+above the severity floor before those with counts alone. Deployments marks a release only with
+what can be fixed on it ("2 to fix"), and Build settings carries the scanning terms
+(`settings/vulnerability-scan.tsx`) ([image
 vulnerabilities](../../deployments/image-vulnerabilities.md)). Templates added on this dashboard sit
 beside the reviewed catalogue ([implementation](../../deployments/implementation.md)): the picker on
 `/deploy/new` opens on *Your templates* above the shelves, with a *Yours* chip, each a card like a
@@ -112,10 +127,13 @@ built-in's drawn by its public image's product, and its empty state saying the t
 with a link to Templates; a chosen one says *Added … on this dashboard* where a built-in says
 *Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) draws them as the
 picker does, a card each (the product its image is, what it runs, Compose stack or image, *Used by
-N*), and the chosen card's facts (the first until another is pressed) under the grid: what it
-was made from, by whom and when; the template under its id and version with how many deployments
-use it, or why this dashboard cannot deploy it; and each service it runs with its image, the public
-one marked. A card's own verbs are *Deploy* (into the picker with it chosen, not offered for a
+N*). The selection (`?template=<id>`) opens beside the grid, defaulting to the first card. Below
+`md` the catalogue fills the page until a card opens in its place. Back restores the scroll position
+and focuses the selected card's title, including after a tap elsewhere on the card. On a direct
+link, *Back to templates* clears the selection in place. The details show
+who made the template, when and from what, its id and version, how many deployments use it or why
+it cannot be deployed, and each service's image with the public service marked.
+A card's own verbs are *Deploy* (into the picker with it chosen, not offered for a
 template that cannot be deployed), *Export as JSON* and *Remove template* (whose confirmation says
 those deployments keep running from their own copy); the head counts them (*3 templates · 1 in
 use*) and carries *Add from Compose file*, and *Import a template file* in the ⋯ beside it; Add
@@ -156,6 +174,9 @@ In Domains, an administrator can open the redirect editor from *Redirect to anot
 in the row's menu or from the row's redirect button. Both put the keyboard on *Sends visitors
 to* as the editor opens, independent of the menu's exit animation. Escape returns focus to
 the redirect button (`settings/domains.tsx`, `tests/browser/deploy-domains-row.spec.ts`).
+On a narrow row the password and redirect controls sit beside the hostname. The redirect
+button shows the code and opens the full destination on tap. The line below has room for
+the route, certificate state and days until expiry.
 
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
 two places, administrators only. On `/deploy/new` the public address step offers the names as an
@@ -176,18 +197,18 @@ a name is detached is decided in one place, `appDomainStateOf` (`lib/app-domain.
 `appDomain` mark on the observed route first, the server's own address state otherwise
 (`tests/browser/app-domain-deploy.spec.ts`).
 
-Five of these pages took the deploy standard's last steps in 0.8.7. A project's Logs reads the hour in
-the Overview's `ReadingLine`s where four tiles stood and is one pane with a bottom bar on a phone
-([request observability](../../deployments/request-observability.md)). Deployments opens Delivery on the
-Overview's sentence on the source's mark with the rate, the frequency, the usual time and the recovery
-as one line of facts (`deliveryFacts` in `delivery-model.ts`, each fact's basis its title), its waiting
-shape the lead's and the charts' own, and a run's row says its time once, in amber when it ran long,
-with no bar under it. A run at work that has written nothing shows the step it is at in the console,
-its name lit (`build-console.tsx`). On `/deploy/new` the GitHub App that is not connected is one
+A project's Logs reads the hour in the Overview's `ReadingLine`s. A phone shows one pane at a time
+with a bottom bar. For requests, *Filters* groups audience and HTTP method beside the path search.
+Response classes stay visible ([request observability](../../deployments/request-observability.md)).
+Deployments shows runs in progress and filtered history before *Delivery*. Its opening sentence
+counts successful releases in the selected window. The facts give frequency, usual time and recovery
+when available (`deliveryFacts` in `delivery-model.ts`, each fact's basis in its title). A run's row
+shows its duration once, in amber when it ran long. Until the first line arrives the console says
+*Waiting for output* and names the current step when known (`build-console.tsx`).
+On `/deploy/new` the GitHub App that is not connected is one
 row saying so (*Not set up on this server* or *Waiting for an account to install it*, in `new-project/source-git.tsx`), with Connect on the section's title line,
 the Git column ends on Import, and a shelf of one template stands beside its neighbours in the cards'
-columns. A subject's assistant whose settings cannot be read is the off state with *Try again*
-(`assistant/off.tsx`), a database's included. A line of facts that wraps is `components/fact-line.tsx`,
+columns. A line of facts that wraps is `components/fact-line.tsx`,
 which never leaves a separator at a line's end.
 
 **Implementation:** `components/deploy/`; see
@@ -195,8 +216,8 @@ which never leaves a separator at a line's end.
 `tests/browser/deploy-data-rollback.spec.ts`, `tests/browser/deploy-rollback-watch.spec.ts`,
 `tests/browser/deploy-rehearsal.spec.ts`, `tests/browser/deploy-replay.spec.ts`,
 `tests/browser/right-sizing.spec.ts`, `tests/browser/assistant.spec.ts`,
-`tests/browser/deploy-vulnerabilities.spec.ts`, `tests/browser/deploy-dns-record.spec.ts` and
-`tests/browser/deploy-templates.spec.ts`
+`tests/browser/deploy-vulnerabilities.spec.ts`, `tests/browser/deploy-dns-record.spec.ts`,
+`tests/browser/deploy-templates.spec.ts` and `tests/browser/deploy-section-pages.spec.ts`
 
 ## A deployment's project pages in more detail
 
@@ -223,32 +244,54 @@ row with its record instead, `run-step-rows.ts`), the ones the run did not
 reach — or has not reached yet — one line of names, a stage with no step that ran is not drawn, and
 before any step starts Details is not drawn at all. A step's record shows a failed step's excerpt, a
 running step's newest lines and a short step's whole output, and leaves a long passing output to the
-console (`run-steps.tsx`). `/deploy/notifications`
+console (`run-steps.tsx`).
+
+On Credentials, each saved credential links to the first three projects that use it, with any
+others in a menu (`credentials-page.tsx`). The GitHub App panel shows setup steps while the App
+still needs to be created or installed. A failed read shows the error and *Try again*.
+Once installed, the panel lists the accounts and their access (`github-app-card.tsx`).
+
+`/deploy/notifications`
 (`components/deploy/notifications-page.tsx`) manages Discord, Slack, Microsoft Teams, Mattermost,
 Telegram, ntfy, Gotify, Pushover, e-mail and signed webhook channels with event selection, pause/resume, test delivery and delivery history.
 It opens on channel rows with delivery status and recent results beside the messages, newest
 first. The phone menu includes *Send test*. An empty list offers an administrator a choice of
 services. Saved Slack and Discord webhook URLs stay masked and editing a paused channel keeps
 it paused. A channel's history sheet is titled `{name} · history`.
-It shows each attempt. Recent messages and daily counts group retries by run and event or by
+It shows each attempt, including retry details and failures. Both lists omit *accepted* for
+delivered 2xx responses. Recent messages and daily counts group retries by run and event or by
 `alertDeliveryId` for queued alerts. Each explicit test stands alone (`components/alerts/delivery.ts`).
-`/deploy/variables` (`components/deploy/shared-variables-page.tsx` over the list in
-`shared-variables.tsx`, Deployments → Shared variables) lists the
-server's shared variables and Settings → Variables a project's own under *Project variables*, the same
-list in both; the server's page counts them on its head (`sharedCount` in
-`shared-variables-reading.ts`) (*4 variables · 2 not live yet*): each row the name, the `${{server.NAME}}` or `${{project.NAME}}` it is read as, who changed
-it when, how many variables read it and, under it, those readers by project and environment (each a link
-to that project's Variables page), with *Saved · not live yet* on the row and *(not live yet)* on a reader
-whose live release started before the value changed. Copy reference, Reveal value (the audited reveal),
-Edit and Remove are its verbs; the editor sheet takes a name (shown as the reference it will be read as),
-the Secret/Config type and the value, which an edit may leave empty to keep the sealed one.
-Entering an existing name identifies the action as a replacement before saving. The reference
-and readers remain available at phone width. An environment variable's editor, with *Reference*
-on, offers the project's and then the server's shared
-variables by name beside the linked databases (`SharedReferencePicker`), and choosing a secret one makes
-the variable secret too; a variable reading one draws `server.NAME` or `project.NAME` as a link to where it
-is defined. Checked by `deploy-shared-variables.spec.ts`; the Automatic
-deployment section on General carries the GitHub commit-status switch. `/deploy/drains`
+
+Deployments → Shared variables (`/deploy/variables`, `shared-variables-page.tsx`) and Settings →
+Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page counts
+variables with readers still running an earlier value (*4 variables · 2 not live yet*, `sharedCount`
+in `shared-variables-reading.ts`). At every width, *Read by N* or *Not read* opens the reference
+(`${{server.NAME}}` or `${{project.NAME}}`), type, last change and readers by project and environment.
+Each project links to its Variables page. *Not live yet* marks a pending change on the row and
+identifies the readers still using the earlier value.
+
+The inline copy button always copies the reference, even with the value visible. The row menu
+offers an administrator *Reveal value* (audited), then *Hide value* and *Copy value*. Editing
+requires `system.admin` and removal requires `destructive`. The editor shows the name as a reference
+and takes the Secret/Config type and value. An edit may leave the value empty to keep the sealed
+one. Entering an existing name identifies the action as a replacement before saving.
+
+*Add variable* and *Import .env* sit together in the empty list or above a populated one.
+The environment variable editor and `.env` import keep drafts in tab memory only
+(`settings/variables.tsx`). Only list search and filters use session storage. On supported phones,
+Back sets aside one editor draft per project and environment. Reopening *Add variable* or editing
+the same variable restores the fields with any revealed secret masked. Value and Reference keep
+separate text and secret settings. Switching modes masks the value. Save sends only the active
+field. *Cancel* discards the draft, as does starting a different variable. Rotating, removing or
+importing over that name clears its held edit, including a pending *Add variable* for that name.
+After a refresh a held edit can only resume against its original revision.
+With *Reference* on, the editor offers the project's and then the server's shared variables by
+name beside the linked databases (`SharedReferencePicker`). Choosing a secret makes the variable
+secret too. A variable reading one links `server.NAME` or `project.NAME` to its definition.
+Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts` and
+`phone-overlays.spec.ts`.
+
+The Automatic deployment section on General carries the GitHub commit-status switch. `/deploy/drains`
 (`components/deploy/log-drains-page.tsx`, its sentences in `log-drains.ts`, its state word, figure and
 line in `log-drain-state.ts`) reads as Notifications does: one line per drain, drawn as the service it
 sends to (OpenTelemetry, Grafana, the webhook mark for JSON lines): the host and
@@ -271,8 +314,9 @@ line with the product's mark, the name, the endpoint (derived
 from the region or the vault name for the last two) with the mount, namespace and sign-in (or the Infisical
 environment, the region, the tenant), a dot and a word for the newest test or run's read (*Answering*,
 *Refused 2m ago*, *Not tested*) that opens on the store's own words, and *Read by N*, which opens on every
-variable that reads it by project, each project a link to its Variables; the head counts them (*3 stores · 1 refused*), and
-under the list are the projects whose next run cannot read a key. The side panel takes the store, the name (shown as the reference it is read as, fixed once
+variable that reads it by project, each project a link to its Variables. Below the header count
+(*3 stores · 1 refused*), a warning links to Variables for each project whose next run cannot
+read a key. The side panel takes the store, the name (shown as the reference it is read as, fixed once
 saved), the address, the kind's settings, an optional CA, the sealed credentials and whether previews may read
 it. Choosing the current provider again preserves the fields. Edits can keep the saved
 credentials or replace them. *Test saved connection* uses the saved settings, with an optional
@@ -284,8 +328,9 @@ variable secret; a variable reading one draws the store's mark and name, linked 
 key is (`StoreReferenceLabel`). A first read that fails is one settled failure: the list's
 `ErrorState` (*Could not read the secret stores*, with Try again even for a plain network failure). Checked by `deploy-secret-stores.spec.ts`. Settings → Runtime exposes memory,
 CPU and process limits, the restart policy, a Shutdown section (stop signal, grace and drain
-periods — `settings/shutdown.ts`) and the health-check editor. Settings → Storage shows each
-configured volume's backup status (`settings/volume-backup.ts`). A declared policy's failure
+periods — `settings/shutdown.ts`) and the health-check editor. Settings → Storage labels mounts
+*Read only* or *Writable* on phones and shows each configured volume's backup status
+(`settings/volume-backup.ts`). A declared policy's failure
 takes precedence. Its maximum age verdict applies only when `lastRunId` matches the volume's
 `runId`. Otherwise the latest successful job remains unconfirmed for this volume. Any time shown
 belongs to that job's backup of this volume. The Runtime page's service cards carry the
@@ -296,7 +341,9 @@ everything else about it (its Details panel, a second copy of that page's facts,
 for every non-game deployment, using automatic shell detection and the image's user, without
 `cmd` or `user` overrides (`console-session.ts`). Its toolbar contains only Terminal actions and
 fullscreen; shell, user, container, search, snippet and terminal settings controls are absent.
-Runtime's Console action still selects a service through `?service=`. The
+Runtime's Console action still selects a service through `?service=`. The shared
+`TerminalViewport` (`components/terminal/terminal-frame.tsx`) fits the shell and control keys
+to the visible area when a phone keyboard opens, pans or closes. The
 `docker.container.exec.open` audit entry records the exec command and user. A console with nothing
 to open (no capability, no answer from Docker, no running container; a game server that is not
 running, on its Console, Players and Server settings alike) is `ProjectEmpty`

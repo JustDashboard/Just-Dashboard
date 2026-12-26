@@ -58,16 +58,28 @@ scrolls the page and is left alone, as are a table with nothing to scroll, sidew
 wheels; reduced motion jumps rather than glides. The database `DataGrid` fills its frame and has no
 page around it to move.
 
-The navigation sidebar is always expanded on desktop: the shell disables desktop collapse in
-`SidebarProvider` and does not read the old `shell.sidebar` preference. Desktop has no toggle
-and Ctrl/Cmd+B does not collapse it. Below `xl` the rail is a drawer so tablet widths stay available for work. The strip across the top opens
-it and the sheet's own head closes it; Ctrl/Cmd+B still toggles it. A page opened from the sheet
-puts it away: `SidebarProvider` closes it when the pathname changes, and a page's row closes it on
-the press, so the row of the page you are already on closes it too. A row that only drills into a
-panel (the way back out, a group) leaves it open. Below `md` the sheet's rows, the way back out,
-Search and the close control are 44px, and so are the strip's two controls (sidebar and
-Search) in its 48px. The strip is a `<header>` beside `<main>`, so it is the phone's banner, as
-the rail's head is the desk's. `shell-phone.spec.ts` holds all of it.
+From `xl` the rail stays open. `SidebarProvider` ignores the old `shell.sidebar` preference and
+Ctrl/Cmd+B leaves the rail in place. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
+in the top strip opens it. The strip is a 48px `<header>` above `<main>`, plus the top safe area.
+Search, the drawer toggle and the linked server switcher each have 44px of height. Inside the
+drawer the top, bottom and leading insets keep the controls clear of the screen edges. The
+leading inset is added to the rail width, leaving a strip of backdrop. The header, navigation,
+notices and account scroll together within the visible height, even when the keyboard pans
+the drawer in landscape.
+
+Choosing a destination closes the drawer, including a link to the current page. Changing panels
+within it leaves it open. Dismissal returns focus to the opener unless the destination already
+claimed focus. On supported phones Back closes the top layer first. See
+[phone overlays](components/overlays-confirm.md#the-phone), `shell-phone.spec.ts` and `hub-link.spec.ts`.
+
+### Home screen
+
+`app/manifest.ts` serves `/manifest.webmanifest`. An installed shortcut asks for a standalone
+window with the dashboard's theme colour. Its id, start URL and scope are all `/`, even if the
+reader added it from a project's page. The browser reads the 192px and 512px PNGs from
+`/brand-logo/`. Apple devices also have `app/apple-icon.png` and the application title from
+`app/layout.tsx`. Launch uses the ordinary session check. There is no offline copy of the
+dashboard. `static-assets.spec.ts` checks the manifest, icon sizes and signed-out launch.
 
 ### When there is no page to show
 
@@ -83,8 +95,9 @@ throw.
 A render that throws under `(dashboard)` keeps the shell (`(dashboard)/error.tsx`). One from the dashboard's
 own layout, or the login and welcome pages, takes the window (`app/error.tsx`); one from the root layout
 replaces it (`app/global-error.tsx`), which brings its own document, stylesheet and font and has no inline
-script, because a client component cannot read the CSP nonce. The two share `RenderFailure`, whose way out
-is a full load rather than a router link back into what threw.
+script, because a client component cannot read the CSP nonce. `RenderFailure` shows the message
+and optional digest. **Try again** resets the affected segment. Within the shell the rail stays
+available. The standalone version also offers a full load of the Overview.
 
 ### The document proxy and the build configuration
 
@@ -140,7 +153,7 @@ in it stands on one line 20px in from its edge: the wordmark (or the server swit
 field's glass, the way back, the panel's name, the group labels and every row's glyph. The header and
 the list are 12px in, and each of them starts 8px further in again.
 
-- **Rows** (`SidebarMenuButton`, `ui/sidebar.tsx`) are 32px, 44px below `md`, with 8px corners, a
+- **Rows** (`SidebarMenuButton`, `ui/sidebar.tsx`) are 44px, or 32px from `md` with a fine pointer, with 8px corners, a
   16px glyph in the muted ink and the label in body 500 in the secondary ink, 1px apart. Every row is
   the same weight, so the current one does not widen as it lights. The pointer's fill is `--control`,
   the search field's face. The current row is the selection fill (`--accent`), primary text and its
@@ -149,7 +162,7 @@ the list are 12px in, and each of them starts 8px further in again.
 - **Group labels** are the eyebrow's caps in the faint ink, 14px of label and 6px to the first row,
   and a labelled group stands 20px below the one before it. A panel's unlabelled first shelf sits
   12px under the panel's name.
-- **The search field** is a 32px control face with the lit top edge, the glass and "Search…" in the
+- **The search field** follows the same heights with the lit top edge, the glass and "Search…" in the
   muted ink. The mark's ice is kept for the current row.
 - **The foot** holds the notices, then a hairline, then the account row.
 
@@ -250,8 +263,10 @@ The question is a single flow page outside the shell. `WelcomeFlow` reads the se
 from `GET /dashboard/features` before showing the choices. A failed read can be retried. An
 account reopening the page starts with its saved choices. A new account starts with the
 installation profile or a local administrator's override. `lib/features.ts` maps the choice to
-the optional sections. Six appear first, the rest under All features. Existing projects, saved
-database connections and nginx inform the cards but never change the selection.
+the optional sections. A phone shows three choices first and a wider screen shows six.
+**Show more** and **Show fewer** change how many are visible. **Select all** and **Use Essentials**
+change the selection. Existing projects, saved database connections and nginx inform the cards
+but never change the selection.
 
 Continue accepts even an empty set of extras, saves through `PUT /account/workspace` and opens the
 Overview. New accounts with `read` and `service.control` can instead review **Found on this server**
@@ -491,7 +506,7 @@ opens with a small picture, display name, sign-in name and a role `Tag`, then th
 (Security carries a `Status` for two-factor) and a separate neutral Sign out row. It grows out of the
 card on the product's ease, and its rows `rise` in an 18ms stagger starting from the row nearest the
 card; the stagger is `motion-safe` because the reduced-motion rule collapses durations, not delays.
-Menu rows are 32px on desktop and 44px on a phone, with the current page marked by `aria-current`, an
+Menu rows are 44px on touch screens and 32px on a wide screen with a fine pointer, with the current page marked by `aria-current`, an
 accent wash and a brand glyph. The card is named by the words it shows and then by what it opens:
 "Operator, admin, account menu" (WCAG 2.5.3). Between the pages and Sign out is **Pause
 animations**, a checked menu row that keeps the menu open when pressed: it is this browser's, not
@@ -513,6 +528,17 @@ the shortcut in keycaps for the reader's platform — ⌘K on Apple keyboards, C
 holding both: a control is named by the words it shows, and inside the button the caps were words
 it showed. The button's `::after` covers the well, so a press on the caps is a press on Search,
 and the shortcut is said by `aria-keyshortcuts`), or the search button in the top strip a phone gets in place of the rail.
+On a phone **Cancel** restores focus to the button that opened search. Back, where supported,
+returns from search to the drawer before dismissing the drawer. Picking a result closes both
+layers even when only the query changes. Before opening a result or starting a chat about the
+current page, search consults the same leave guards as regular links (`lib/link-guard.ts`).
+If the reader stays with a draft, the destination never enters recent history.
+On touch, scopes, results, Search all and Retry have 44px targets. The drawer keeps the
+shortcut available to assistive technology and hides its keycaps. Scope counts replace
+repeated group totals. The result count is still announced. Progress, incomplete results,
+Retry and the warning about results beyond the limit stay visible. The scopes share the
+tabs' edge fade. `command-search.spec.ts` checks both launchers.
+
 Opening the dialog loads `components/command-search/palette.tsx` on demand. The shell holds the modal, shortcut,
 return focus, history and query, so keystrokes in the temporary field reach the results when the
 code arrives. If that download fails, the page stays mounted and the reader can close and reopen

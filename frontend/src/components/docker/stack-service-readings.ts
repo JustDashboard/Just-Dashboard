@@ -432,7 +432,7 @@ export function stateDetail(
   now: number,
 ): { text: string; tone?: "danger" | "warning" } | undefined {
   const { container } = reading
-  if (reading.bucket === "missing") return { text: "in the compose file, never created" }
+  if (reading.bucket === "missing") return { text: "Compose only" }
   switch (reading.state) {
     case "running": {
       const started = container?.startedAt ? Date.parse(container.startedAt) : undefined

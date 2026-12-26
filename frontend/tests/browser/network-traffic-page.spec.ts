@@ -2,7 +2,13 @@ import { choosePageView } from "./page-views"
 import { expectNetworkDetail } from "./network-detail"
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
-import { containerTraffic, ebpf, shaping } from "./network-traffic-maturity-fixture"
+import {
+  containerTraffic,
+  ebpf,
+  ebpfDetail,
+  registryDetail,
+  shaping,
+} from "./network-traffic-maturity-fixture"
 import {
   cautious,
   ebpfAttached,
@@ -313,7 +319,7 @@ test("the eBPF figures are one line, the type is in the address, and a program i
   await expect(page.getByLabel("Program 9101 in the kernel")).toContainText(
     "4,096 B, 2,100 B native · 512 instructions verified",
   )
-  await expect(page.getByLabel("Program 9101 in the kernel")).toContainText("not counted")
+  await expect(page.getByLabel("Program 9101 in the kernel")).toContainText("Timing unavailable")
   await expect(page.getByRole("region", { name: "Where program 9101 is attached" })).toContainText(
     "/sys/fs/cgroup/system.slice",
   )
@@ -388,7 +394,7 @@ test("a container's traffic is a page on the window the charts were set to", asy
     `/docker/containers/${"a".repeat(64)}`,
   )
   await expect(page.getByLabel("What postgres moved")).toHaveText(
-    "↓ 190.7 MB ↑ 85.8 MB in the last day · now ↓ 48.8 KB/s ↑ 19.5 KB/s",
+    /↓ 190\.7 MB ↑ 85\.8 MB in the last day · Latest sample (?:just now|\d+[smhd] ago) ↓ 48\.8 KB\/s ↑ 19\.5 KB\/s/,
   )
   await expect(page.getByRole("region", { name: "Who postgres talked to" })).toContainText(
     "198.51.100.99",
@@ -450,6 +456,107 @@ test("a container with nothing recorded offers a longer window, and a reader see
 
 test.describe("at a phone's width", () => {
   test.use({ viewport: { width: 390, height: 844 } })
+
+  test("one chart follows the device picker and all rates follow the same window", async ({
+    page,
+  }) => {
+    await openTraffic(page)
+    await page.goto("/network/traffic")
+    const devices = page.getByRole("region", { name: "Bandwidth by device" })
+    const chart = devices.locator("[data-slot=device-chart]")
+    const picker = devices.getByRole("combobox", { name: "Chart device" })
+    await expect(chart).toHaveCount(1)
+    await expect(picker).toContainText("ens3")
+    await expect(chart.getByRole("columnheader", { name: "Now" })).toBeVisible()
+    const range = devices.getByRole("radio", { name: "6h" })
+    await range.click()
+    const rates = devices.getByRole("list", { name: /Other devices.*last averages/ })
+    for (const name of ["wg0", "tailscale0", "ens3"]) {
+      await picker.click()
+      await page.getByRole("option", { name: new RegExp(`^${name}`) }).click()
+      await expect(picker).toContainText(name)
+      await expect(chart).toHaveCount(1)
+      await expect(chart.getByLabel(`${name} throughput spread`)).toContainText("19 in 20")
+      await expect(chart.getByRole("columnheader")).toHaveText([
+        "Series",
+        "Min",
+        "Mean",
+        "Max",
+        "Last average",
+      ])
+      await expect(rates.getByText(name, { exact: true })).toHaveCount(0)
+      await expect(rates).toContainText(/↓ [\d.]+ [KM]B\/s ↑ [\d.]+ [KM]B\/s/)
+      await expect(rates).toContainText("No samples")
+      await expect(range).toBeChecked()
+      await expect(page).toHaveURL(/\?window=6h$/)
+    }
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await expect(picker).toHaveCount(0)
+    await expect(chart.nth(1)).toBeVisible()
+    await expect(range).toBeChecked()
+  })
+
+  test("a container distinguishes its last average from a dated sample", async ({ page }) => {
+    await openTraffic(page)
+    // A stale pair has no current rate, while the recorded buckets still have averages.
+    const lastSeen = Math.floor(Date.now() / 1000) - 7200
+    await page.route("**/api/v1/network/traffic/containers/registry**", (route) =>
+      json(route, {
+        ...registryDetail,
+        lastSeen,
+        rxRate: 0,
+        txRate: 0,
+        windowSeconds: 6 * 3600,
+        series: registryDetail.series.map((point, i, all) => ({
+          ...point,
+          t: lastSeen - (all.length - 1 - i) * 120,
+        })),
+      }),
+    )
+    await page.goto("/network/traffic/containers/registry?window=6h")
+    const chart = page.locator("[data-slot=container-chart]")
+    await expect(chart.getByRole("columnheader", { name: "Last average" })).toBeVisible()
+    await expect(chart.getByRole("columnheader", { name: "Now" })).toHaveCount(0)
+    await expect(chart.getByRole("row", { name: /^In\b/ }).getByRole("cell").last()).toHaveText(
+      "19.5 KB/s",
+    )
+    await expect(chart.getByLabel("What registry moved")).toContainText(
+      "Latest sample 2h ago ↓ 0 B/s ↑ 0 B/s",
+    )
+    await chart.getByRole("button", { name: "How the traffic rates differ" }).click()
+    await expect(page.getByRole("dialog", { name: "How the traffic rates differ" })).toContainText(
+      "only one reading or the latest is too old",
+    )
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+  })
+
+  test("program timing needs a measurement and keeps the kernel setting in Help", async ({
+    page,
+  }) => {
+    await openTraffic(page)
+    await page.goto("/network/traffic/ebpf/9101")
+    const facts = page.getByLabel("Program 9101 in the kernel")
+    await expect(facts).toContainText("Time per run")
+    await expect(facts).toContainText("Timing unavailable")
+    await expect(facts).not.toContainText("0 ns")
+    await expect(facts).not.toContainText("kernel.bpf_stats_enabled")
+    await facts.getByRole("button", { name: "How the kernel times eBPF programs" }).click()
+    const help = page.getByRole("dialog", { name: "How the kernel times eBPF programs" })
+    await expect(help).toContainText("kernel.bpf_stats_enabled")
+    await expect(help).toContainText("overhead")
+    await page.keyboard.press("Escape")
+    let avgRunNs = 0
+    await page.route("**/api/v1/network/ebpf/9101", (route) =>
+      json(route, { ...ebpfDetail, avgRunNs, runCount: 8 }),
+    )
+    await page.reload()
+    await expect(facts).toContainText("Timing unavailable")
+    await expect(facts).not.toContainText("0 ns")
+    avgRunNs = 42
+    await page.reload()
+    await expect(facts).toContainText("42 ns over 8 runs")
+  })
 
   test("a container search includes quiet names, keeps the total and returns to the exact range", async ({
     page,

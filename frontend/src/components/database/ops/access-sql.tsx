@@ -183,22 +183,28 @@ export function SqlAccess() {
             <>
               <Stale poll={roles} />
               {readOnly && <ProtectedTag />}
-              <SearchInput
-                aria-label="Filter the accounts"
-                placeholder="Filter by name"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                containerClassName="w-40 sm:w-52"
-              />
-              {mayEdit && data?.supported && (
-                <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+              {mayEdit && (roles.loading || data?.supported) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!data?.supported}
+                  onClick={() => setCreating(true)}
+                >
                   <UserPlus />
                   New account
                 </Button>
               )}
             </>
           }
-        />
+        >
+          <SearchInput
+            aria-label="Filter the accounts"
+            placeholder="Filter by name"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            containerClassName="max-sm:order-last sm:ml-auto sm:w-52"
+          />
+        </PanelHeader>
         {/* The space is the box's: the strip's own padding is the room its
             chips' press boxes take under a finger (`ChipStrip`). */}
         <div className="py-2">

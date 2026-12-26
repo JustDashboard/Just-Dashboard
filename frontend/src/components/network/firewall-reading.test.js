@@ -8,6 +8,7 @@ import {
   openings,
   planOperations,
   refusesByDefault,
+  ruleEditHold,
   rulePath,
 } from "./firewall-reading"
 
@@ -24,6 +25,15 @@ test("every backend's spelling of anywhere is anywhere", () => {
   for (const from of ["", "Anywhere", "Anywhere (v6)", "0.0.0.0/0", "::/0", "any"])
     expect(isAnywhere(from)).toBe(true)
   expect(isAnywhere("100.64.0.0/10")).toBe(false)
+})
+
+test("a firewall edit needs a numbered rule whose scope the form can preserve", () => {
+  expect(ruleEditHold(rule({}))).toContain("unnumbered")
+  expect(ruleEditHold(rule({ number: 1, interface: "eth0" }))).toContain("eth0")
+  for (const direction of ["FWD", "FORWARD", "fwd", "forward"])
+    expect(ruleEditHold(rule({ number: 2, direction }))).toContain("forwarding")
+  for (const direction of ["IN", "OUT", "INPUT", "OUTPUT", undefined])
+    expect(ruleEditHold(rule({ number: 3, direction }))).toBeUndefined()
 })
 
 test("openings fold a port's rules into one, and anyone wins over a named source", () => {

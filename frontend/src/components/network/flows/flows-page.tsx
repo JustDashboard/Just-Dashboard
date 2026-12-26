@@ -65,10 +65,10 @@ import { scrollIntoViewRespectingMotion } from "@/lib/motion"
  * tiles that read "Unknown" whenever the recorder was off, and seven
  * sections of sentences and five-line table cells. It opens on the recorder
  * itself now — how it stands, since when, how often and for how long — and
- * what it keeps, as three lines (`flows-kept.tsx`; a wiring picture of what
+ * what it keeps, as reading lines (`flows-kept.tsx`; a wiring picture of what
  * it samples and keeps until 0.9.22, #721). With the recorder off and nothing
  * kept, those lines, one sentence and Start recording are the page.
- * With a record, the day and its two filters are the table's toolbar, a
+ * With a record, the day and a filter sheet share the table's toolbar, a
  * socket hour is one line with the chosen one read out under the table, the
  * totals of the rows shown are the table's foot, and the day's recorded
  * hours are a strip. Nothing a reading did not measure is given a figure.
@@ -277,7 +277,15 @@ export function SocketHistoryPage() {
   // What is kept opens every view: its lines are the way
   // between the views, so they are the same in each, and the list stands
   // directly under the line.
-  const kept = <FlowsKept data={data} day={filters.day} loading={loading} onJump={jump} />
+  const kept = (
+    <FlowsKept
+      data={data}
+      day={filters.day}
+      loading={loading}
+      showStorage={view !== "hours" || untouched}
+      onJump={jump}
+    />
+  )
 
   return (
     <Page rise>
@@ -316,7 +324,6 @@ export function SocketHistoryPage() {
                 </Fact>
                 <Fact className="numeric">every {data.settings.intervalSeconds}s</Fact>
                 <Fact className="numeric">keeps {plural(data.settings.retentionDays, "day")}</Fact>
-                <Fact className="numeric">{plural(data.retainedRows, "row")} kept</Fact>
                 <Fact title="Every restart begins a fresh byte baseline">
                   collector started <UTCTime value={data.collectorStartedAt} form="short" />
                 </Fact>
@@ -383,13 +390,15 @@ export function SocketHistoryPage() {
                     truncated={Boolean(data?.truncated)}
                     draft={draft}
                     onDraft={setDraft}
-                    onRead={() =>
-                      setFilters({
-                        ...draft,
-                        address: draft.address.trim(),
-                        containerId: draft.containerId.trim(),
-                      })
-                    }
+                    onRead={(next) => {
+                      const period = {
+                        ...next,
+                        address: next.address.trim(),
+                        containerId: next.containerId.trim(),
+                      }
+                      setDraft(period)
+                      setFilters(period)
+                    }}
                     onExport={exportRows}
                     exporting={action === "export"}
                     disabled={disabled}
@@ -400,6 +409,7 @@ export function SocketHistoryPage() {
                   <FlowsHours
                     day={filters.day}
                     hours={data?.coverageHours ?? []}
+                    truncated={Boolean(data?.coverageTruncated)}
                     loading={loading}
                   />
                 </>

@@ -5,38 +5,35 @@ import { Explain } from "@/components/explain"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useFilterHistory } from "@/components/workspace/history"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { useBelow } from "@/lib/breakpoints"
+import { PaneBar, type PaneStop } from "@/components/phone-panes"
+import { FirewallRules, ACTION_HUE } from "./firewall-rules"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import {
   FirewallCheck,
-  ListOrdered,
-  NetworkDevice,
-  SecureConnection,
+  SettingsSliders,
   LockClosed,
   Logs,
-  Pencil,
   RefreshClockwise,
   RotateCounterClockwise,
   Shield,
   ShieldOff,
-  Trash,
   Warning,
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { del, post } from "@/lib/api"
-import { cn } from "@/lib/utils"
 import { lensFor, type LensReading } from "@/lib/log/lenses"
 import type { FirewallRule, FirewallStatus, LogLine } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { ConfirmDialog, useConfirm, type ConfirmRequest } from "@/components/confirm-dialog"
 
-import { Address } from "@/components/security/marks"
-import { ProductLogo, portProduct } from "@/components/product-logo"
 import { PageContext } from "@/components/page"
-import { SearchInput } from "@/components/search-input"
+
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
-import { Panel, PanelBody, PanelHeader, PanelToolbar } from "@/components/panel"
-import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { AddRuleDialog, EditRuleDialog, type RuleHandoff } from "@/components/security/rule-form"
 
 import {
@@ -51,12 +48,13 @@ import {
   FirewallEnforcement,
   FirewallPreflightCheck,
 } from "@/components/network/firewall-access"
+import { FirewallHistoryPanel, FirewallPlanTray } from "@/components/network/firewall-changes"
 import {
-  FirewallHistoryPanel,
-  FirewallPlanTray,
-  RuleHistoryPopover,
-} from "@/components/network/firewall-changes"
-import { findingsByRule, rulePath, type StagedChange } from "@/components/network/firewall-reading"
+  admits,
+  ruleEditHold,
+  rulePath,
+  type StagedChange,
+} from "@/components/network/firewall-reading"
 import { FIREWALL_LOG } from "@/components/security/host-logs"
 import {
   HostLogSection,
@@ -70,20 +68,17 @@ import { Segments } from "@/components/segments"
 import { settingStatus } from "@/components/settings/setting-card"
 import { useSaveBarEntry } from "@/components/settings/save-bar"
 import { Status } from "@/components/status-dot"
-import { Tag } from "@/components/tag"
-import { IconAction, DimActions } from "@/components/icon-action"
+
 import { Button } from "@/components/ui/button"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import {
-  stickyTableHeader,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+
+type FirewallPane = "rules" | "activity" | "defaults"
+const PANES: PaneStop<FirewallPane>[] = [
+  { key: "rules", label: "Rules", icon: <Shield /> },
+  { key: "activity", label: "Activity", icon: <Logs /> },
+  { key: "defaults", label: "Defaults", icon: <SettingsSliders /> },
+]
 
 type PanelProps = {
   /** A rule a link into the page asked for, from the ports page's hand-offs. */
@@ -98,9 +93,9 @@ type PanelProps = {
 /**
  * What may reach this machine, and the controls that change it.
  *
- * The page opens on the firewall as a project's page opens on the project: its name on the mark of
- * the filter it drives, whether it is enforcing beside it, the switch that decides that and Add
- * rule at the line's end, Reset and Refresh behind the menu. Then what the log says the rules did,
+ * The identity line names the backend and enforcement state. On a phone Rules keeps the
+ * access checks and every warning. Activity holds the history and log. Defaults keeps its
+ * drafts mounted across pane changes. On a desktop the log opens the page after the identity,
  * as two lines that narrow the log (`firewall-log-readings.tsx`); the ways in a change may never
  * take away; the rules in the order the firewall reads them; the defaults they fall through to, as
  * one settings section whose edits are staged and saved together by the page's one save bar; how
@@ -117,23 +112,67 @@ type PanelProps = {
  * points at the control that changes it rather than drawing an empty pane.
  */
 export function FirewallPanel(props: PanelProps) {
+  const phone = useBelow("md")
+  const tab = useSearchParams().get("tab")
+  const pane = PANES.find((stop) => stop.key === tab)?.key ?? "rules"
+  const scroll = useRef<HTMLDivElement>(null)
+  const show = (next: FirewallPane) => {
+    if (!phone) return
+    const url = new URL(window.location.href)
+    if (next === "rules") url.searchParams.delete("tab")
+    else url.searchParams.set("tab", next)
+    window.history.replaceState(null, "", url)
+    scroll.current?.scrollTo(0, 0)
+  }
   return (
     <SaveBarProvider>
-      <FirewallWorkspace {...props} />
+      <div
+        ref={scroll}
+        data-slot="firewall-panes"
+        className="flex min-h-0 flex-1 flex-col gap-6 max-md:-mx-(--page-inset) max-md:scroll-pb-(--stack-clearance) max-md:overflow-y-auto max-md:px-(--page-inset) max-md:pt-6 max-md:pb-[max(1.5rem,var(--stack-clearance))] md:contents max-md:[&>*]:shrink-0"
+      >
+        <FirewallWorkspace {...props} pane={phone ? pane : undefined} show={show} />
+      </div>
+      {props.status?.available && (
+        <PaneBar
+          className="-mx-(--page-inset)"
+          label="Firewall"
+          until="md"
+          active={pane}
+          stops={PANES}
+          onPick={show}
+        />
+      )}
     </SaveBarProvider>
   )
 }
 
-function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, handoff }: PanelProps) {
+function FirewallWorkspace({
+  status,
+  loading,
+  error,
+  lastSuccess,
+  refresh,
+  handoff,
+  pane,
+  show,
+}: PanelProps & {
+  pane?: FirewallPane
+  show: (next: FirewallPane) => void
+}) {
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useSessionState<FirewallRule | null>(
     "security.firewall.editing",
     null,
   )
-  const [filters, setFilters] = useFilterHistory("security.firewall.filters", { q: "" })
-  const query = filters.q
-  const setQuery = (q: string) => setFilters({ q })
+  // A handoff reserves `action` for the rule the editor should propose.
+  const [filters, setFilters] = useFilterHistory("security.firewall.filters.v2", {
+    q: "",
+    ruleAction: "",
+  })
+  const showRules = !pane || pane === "rules"
+  const showActivity = !pane || pane === "activity"
   const admin = can("system.admin")
   // Switching the firewall off, a default, a reset, a removal and a plan are
   // the server's destructive routes: an administrator's account without that
@@ -141,7 +180,6 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
   const mayDestroy = can("destructive")
   const [handoffEdit, setHandoffEdit] = useState(handoff?.edit)
   const [staged, setStaged] = useState<StagedChange[]>([])
-  const findings = useMemo(() => findingsByRule(status), [status])
 
   // ufw and firewalld both say "off" in words; iptables says nothing, and its
   // LOG rules are the operator's own, so only a firewall that says so is
@@ -168,18 +206,6 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
   // pair only by a "(v6)" suffix. Folding the duplicate away is what keeps
   // eight rules from reading as sixteen.
   const rules = useMemo(() => (status?.rules ?? []).filter((r) => !r.ipv6), [status?.rules])
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return rules
-    return rules.filter((r) =>
-      [r.action, r.to, r.from, r.service, r.comment, r.direction, r.raw]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(q),
-    )
-  }, [rules, query])
-
   // Controls are keyed off what the backend says it can do rather than off its
   // name, so adding a fourth firewall does not mean revisiting this file.
   const caps = status?.capabilities ?? {
@@ -202,7 +228,9 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
   // would otherwise replace whichever rule took the number since.
   const handoffRule =
     handoffEdit && writable
-      ? rules.find((r) => r.number === handoffEdit.number && r.port === handoffEdit.port)
+      ? rules.find(
+          (r) => r.number === handoffEdit.number && r.port === handoffEdit.port && !ruleEditHold(r),
+        )
       : undefined
 
   // The page has no way back, so nothing else would share a row above the
@@ -272,7 +300,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
   }
 
   const hidden = status.rules.length - rules.length
-  const allows = rules.filter((r) => r.action === "ALLOW" || r.action === "LIMIT").length
+  const allows = rules.filter(admits).length
   const dangerous = rules.filter((r) => r.danger).length
   const inbound = policyLabel(status.policy?.incoming, status.defaultPolicy)
 
@@ -356,8 +384,8 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
       openItems={false}
       refresh={refresh}
       escape={() => {
-        if (!query) return false
-        setQuery("")
+        if (!showRules || (!filters.q && !filters.ruleAction)) return false
+        setFilters({ q: "", ruleAction: "" })
         return true
       }}
     >
@@ -420,7 +448,10 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
                 arrival={handoff?.add}
                 onStage={
                   mayDestroy
-                    ? (rule, label) => setStaged([...staged, { op: "add", rule, label }])
+                    ? (rule, label) => {
+                        setStaged([...staged, { op: "add", rule, label }])
+                        show("rules")
+                      }
                     : undefined
                 }
               />
@@ -437,7 +468,15 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
 
       {/* What the rules did, before the rules themselves: absent while the
           firewall is not logging, when every figure would be a zero. */}
-      {counts && <FirewallLogReadings status={status} counts={counts} />}
+      {showActivity && counts && <FirewallLogReadings status={status} counts={counts} />}
+      {pane === "rules" && !silent && firewallLog.error && (
+        <StaleNotice
+          error={firewallLog.error}
+          refresh={firewallLog.refresh}
+          lastSuccess={firewallLog.lastSuccess}
+          reading="the firewall log"
+        />
+      )}
 
       {caps.readOnlyReason && (
         <Notice icon={LockClosed} title={`${status.backend} can be read here, not changed`}>
@@ -458,301 +497,111 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
         </Notice>
       )}
 
-      <FirewallAccessPanel />
+      <div className={showRules ? "contents" : "hidden"}>
+        <FirewallAccessPanel />
 
-      {writable && mayDestroy && (
-        <FirewallPlanTray
+        {writable && mayDestroy && (
+          <FirewallPlanTray
+            staged={staged}
+            onUnstage={(index) => setStaged(staged.filter((_, i) => i !== index))}
+            onClear={() => setStaged([])}
+            onApplied={refresh}
+          />
+        )}
+
+        <FirewallRules
+          status={status}
+          rules={rules}
+          inbound={inbound}
+          query={filters.q}
+          setQuery={(q) => setFilters({ ...filters, q })}
+          action={filters.ruleAction}
+          setAction={(ruleAction) => setFilters({ ...filters, ruleAction }, true)}
+          admin={admin}
+          writable={writable}
+          mayDestroy={mayDestroy}
           staged={staged}
-          onUnstage={(index) => setStaged(staged.filter((_, i) => i !== index))}
-          onClear={() => setStaged([])}
-          onApplied={refresh}
+          onStage={(change) => setStaged([...staged, change])}
+          onEdit={setEditing}
+          onDelete={(rule) =>
+            confirm({
+              title: "Delete firewall rule",
+              confirmLabel: "Delete",
+              description: (
+                <div className="space-y-3">
+                  <p className="font-mono text-xs wrap-anywhere">{rule.raw}</p>
+                  {rule.id && <FirewallPreflightCheck change={{ op: "delete", ruleId: rule.id }} />}
+                </div>
+              ),
+              action: async (c) => {
+                await del(rulePath(rule), { confirm: c })
+                refresh()
+              },
+            })
+          }
+        />
+      </div>
+      <div className={!pane || pane === "defaults" ? "contents" : "hidden"}>
+        <FirewallDefaults
+          status={status}
+          mayPolicy={writable && caps.defaultPolicy && mayDestroy}
+          mayLog={writable && caps.logging}
+          refresh={refresh}
+        />
+      </div>
+
+      {showRules && <FirewallEnforcement status={status} />}
+      {showActivity && admin && <FirewallHistoryPanel />}
+
+      {showActivity && (
+        <HostLogSection
+          title="Firewall log"
+          log={firewallLog}
+          storageKey="security.firewall.log"
+          ask={ask}
+          readings={readings}
+          instead={
+            silent && (
+              <EmptyState
+                icon={Logs}
+                title={`${status.backend} is not logging`}
+                description={`A refused connection leaves no record while logging is off, so there is nothing here to read. ${
+                  writable && caps.logging
+                    ? "Set a level under Defaults — low records every blocked packet and every rate limit."
+                    : caps.editable && caps.logging
+                      ? "An administrator can set a level under Defaults on this page."
+                      : `It cannot be set from here; on the host, ${LOGGING_COMMAND[status.backend] ?? `${status.backend}'s own logging setting`} turns it on.`
+                }`}
+                action={
+                  writable &&
+                  caps.logging && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        show("defaults")
+                        requestAnimationFrame(pointAtLogging)
+                      }}
+                    >
+                      Choose a logging level
+                    </Button>
+                  )
+                }
+              />
+            )
+          }
+          lineVerbs={lineVerbs}
         />
       )}
-
-      <Panel framed id="rules" className="scroll-mt-6">
-        <PanelHeader
-          title={
-            <span className="inline-flex items-center gap-1.5">
-              Rules
-              {/* The guard, stated once and where it applies. It never
-                  changes and it is never the reason somebody opened this
-                  page, so it is the note on the list it protects. */}
-              {writable && (
-                <Explain label="About the lock-out guard">
-                  Your current address is protected from lockout. Address-specific deny rules take
-                  priority over allow rules.
-                </Explain>
-              )}
-            </span>
-          }
-          count={query.trim() ? `${shown.length} of ${rules.length}` : rules.length}
-        />
-        <PanelToolbar>
-          <SearchInput
-            data-workspace-search
-            aria-label="Filter rules"
-            placeholder="Filter rules"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            containerClassName="sm:w-64"
-          />
-        </PanelToolbar>
-        <PanelBody flush>
-          {rules.length === 0 ? (
-            <EmptyState
-              icon={Shield}
-              title="No rules configured"
-              description={
-                status.enabled
-                  ? `Everything is answered by the inbound default of ${inbound}.`
-                  : undefined
-              }
-              className="mt-4"
-            />
-          ) : shown.length === 0 ? (
-            <EmptyNote>
-              Nothing in these {rules.length} rules contains &ldquo;{query.trim()}&rdquo;.
-            </EmptyNote>
-          ) : (
-            <div className="min-w-0 group-data-[plain]/panel:-mx-4">
-              <Table containerClassName="max-h-[36rem]">
-                <TableHeader className={stickyTableHeader}>
-                  <TableRow>
-                    <TableHead>Rule</TableHead>
-                    <TableHead className="w-full">Destination</TableHead>
-                    <TableHead>Source</TableHead>
-                    <TableHead className="w-px">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.map((rule, i) => (
-                    <TableRow
-                      key={`${rule.number}-${i}`}
-                      data-workspace-item={String(rule.number)}
-                      data-workspace-name={`${rule.to} ${rule.comment}`}
-                      tabIndex={0}
-                      className="group focus-ring-inset"
-                    >
-                      <TableCell className="relative py-4">
-                        <div className="space-y-1.5">
-                          <Tag hue={actionHue(rule.action)}>{rule.action}</Tag>
-                          <span className="block font-mono text-hint text-muted-foreground">
-                            {rule.number !== undefined ? `#${rule.number}` : "configured"} ·{" "}
-                            {rule.direction || "IN"}
-                            {rule.interface ? ` · on ${rule.interface}` : ""}
-                          </span>
-                          {rule.id && findings.get(rule.id) && (
-                            <Tag
-                              tone="warning"
-                              title={findings.get(rule.id)!.reason}
-                              data-testid="rule-finding"
-                            >
-                              {findings.get(rule.id)!.kind} by #{findings.get(rule.id)!.byNumber}
-                            </Tag>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="min-w-40 whitespace-normal">
-                        <div className="flex items-center gap-3">
-                          <ProductLogo
-                            id={portProduct(Number(rule.port))}
-                            fallback={rule.port === "22" ? SecureConnection : NetworkDevice}
-                            size="sm"
-                            className="hidden sm:flex"
-                          />
-                          <div className="min-w-0 space-y-1">
-                            <span className="block text-body font-medium">
-                              {rule.service || <Destination to={rule.to} />}
-                            </span>
-                            {(rule.service || rule.comment) && (
-                              <span className="block font-mono text-hint break-words text-muted-foreground">
-                                {rule.service ? <Destination to={rule.to} /> : rule.comment}
-                              </span>
-                            )}
-                            {rule.service && rule.comment && (
-                              <span className="block text-hint text-muted-foreground">
-                                {rule.comment}
-                              </span>
-                            )}
-                            {rule.danger && (
-                              <span className="flex items-start gap-1 text-hint text-destructive">
-                                <Warning aria-hidden className="mt-px size-3 shrink-0" />
-                                {rule.danger}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Address ip={rule.from || "Anywhere"} />
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <DimActions className="justify-end">
-                          {/* A forwarding rule (ufw route, which is what
-                              ufw-docker writes) has no representation in this
-                              form: it is neither inbound nor outbound, and
-                              reopening it here would offer to save it back as an
-                              inbound rule. The server refuses that too; not
-                              offering the button is the half the reader can
-                              see. */}
-                          {admin && rule.id && <RuleHistoryPopover rule={rule} />}
-                          {writable &&
-                            rule.number !== undefined &&
-                            rule.direction !== "FWD" &&
-                            !rule.interface && (
-                              <IconAction label="Edit rule" onClick={() => setEditing(rule)}>
-                                <Pencil />
-                              </IconAction>
-                            )}
-                          {writable &&
-                            mayDestroy &&
-                            rule.id &&
-                            rule.number !== undefined &&
-                            !staged.some((c) => c.op === "delete" && c.ruleId === rule.id) && (
-                              <IconAction
-                                label="Remove in a plan"
-                                onClick={() =>
-                                  setStaged([
-                                    ...staged,
-                                    {
-                                      op: "delete",
-                                      ruleId: rule.id!,
-                                      label: `#${rule.number} ${rule.raw}`,
-                                    },
-                                  ])
-                                }
-                              >
-                                <ListOrdered />
-                              </IconAction>
-                            )}
-                          {writable && mayDestroy && rule.number !== undefined && (
-                            <IconAction
-                              label="Delete rule"
-                              className="text-destructive"
-                              onClick={() =>
-                                confirm({
-                                  title: "Delete firewall rule",
-                                  confirmLabel: "Delete",
-                                  description: (
-                                    <div className="space-y-3">
-                                      <p className="font-mono text-xs">{rule.raw}</p>
-                                      {rule.id && (
-                                        <FirewallPreflightCheck
-                                          change={{ op: "delete", ruleId: rule.id }}
-                                        />
-                                      )}
-                                    </div>
-                                  ),
-                                  action: async (c) => {
-                                    await del(rulePath(rule), { confirm: c })
-                                    refresh()
-                                  },
-                                })
-                              }
-                            >
-                              <Trash />
-                            </IconAction>
-                          )}
-                        </DimActions>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {/* Where a connection goes that no rule above matched:
-                        the end of the list the firewall reads, so it is the
-                        list's last row rather than a tile a screen away. */}
-                  {!query.trim() && (
-                    <TableRow className="hover:bg-transparent">
-                      <TableCell className="relative py-4">
-                        <div className="space-y-1.5">
-                          <Tag hue={actionHue(inbound)}>{inbound}</Tag>
-                          <span className="block font-mono text-hint text-muted-foreground">
-                            default · IN
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="whitespace-normal">
-                        <div className="flex items-center gap-3">
-                          <ProductLogo fallback={Shield} size="sm" className="hidden sm:flex" />
-                          <div className="min-w-0 space-y-1">
-                            <span className="block text-body font-medium">Everything else</span>
-                            <span
-                              className={cn(
-                                "block text-hint",
-                                inbound === "allow" ? "text-warning" : "text-muted-foreground",
-                              )}
-                            >
-                              {inbound === "allow"
-                                ? "let in: the deny rules above are a blocklist, not a fence"
-                                : "a connection no rule above matched"}
-                            </span>
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-muted-foreground">Anyone</span>
-                      </TableCell>
-                      <TableCell />
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </PanelBody>
-      </Panel>
-
-      <FirewallDefaults
-        status={status}
-        mayPolicy={writable && caps.defaultPolicy && mayDestroy}
-        mayLog={writable && caps.logging}
-        refresh={refresh}
-      />
-
-      <FirewallEnforcement status={status} />
-      {admin && <FirewallHistoryPanel />}
-
-      <HostLogSection
-        title="Firewall log"
-        log={firewallLog}
-        storageKey="security.firewall.log"
-        ask={ask}
-        readings={readings}
-        instead={
-          silent && (
-            <EmptyState
-              icon={Logs}
-              title={`${status.backend} is not logging`}
-              description={`A refused connection leaves no record while logging is off, so there is nothing here to read. ${
-                writable && caps.logging
-                  ? "Set a level under Defaults — low records every blocked packet and every rate limit."
-                  : caps.editable && caps.logging
-                    ? "An administrator can set a level under Defaults on this page."
-                    : `It cannot be set from here; on the host, ${LOGGING_COMMAND[status.backend] ?? `${status.backend}'s own logging setting`} turns it on.`
-              }`}
-              action={
-                writable &&
-                caps.logging && (
-                  <Button size="sm" variant="outline" onClick={pointAtLogging}>
-                    Choose a logging level
-                  </Button>
-                )
-              }
-            />
-          )
-        }
-        lineVerbs={lineVerbs}
-      />
 
       {dialog}
       {handoffEdit && writable && !handoffRule && (
         <Notice
           tone="warning"
           icon={Warning}
-          title={`Rule ${handoffEdit.number} no longer names port ${handoffEdit.port}`}
+          title={`Rule ${handoffEdit.number} cannot be edited for port ${handoffEdit.port}`}
         >
-          <p>The rules have changed since the link was made, so nothing was opened.</p>
+          <p>The rule changed or the editor cannot preserve its scope, so nothing was opened.</p>
           <Button
             variant="outline"
             size="xs"
@@ -777,7 +626,7 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
           hasProfiles={caps.profiles}
         />
       )}
-      {editing && !handoffRule && (
+      {editing && writable && !ruleEditHold(editing) && !handoffRule && (
         <EditRuleDialog
           rule={editing}
           open
@@ -795,40 +644,6 @@ function FirewallWorkspace({ status, loading, error, lastSuccess, refresh, hando
 }
 
 const FIREWALL_LENS = lensFor("firewall")
-
-/**
- * An action's hue: a kind of rule, named by colour the way a Redis key's type
- * is (§15) — admitted in green, rate-limited in amber, turned away in red,
- * refused with an answer in pink. The three backends spell the same four
- * actions three ways.
- */
-const ACTION_HUE = {
-  ALLOW: "var(--tag-green)",
-  LIMIT: "var(--tag-amber)",
-  DENY: "var(--tag-red)",
-  REJECT: "var(--tag-pink)",
-} as const
-
-function actionHue(action: string) {
-  const a = action.toUpperCase()
-  if (a === "ALLOW" || a === "ACCEPT") return ACTION_HUE.ALLOW
-  if (a === "LIMIT") return ACTION_HUE.LIMIT
-  if (a === "DENY" || a === "DROP") return ACTION_HUE.DENY
-  if (a === "REJECT") return ACTION_HUE.REJECT
-  return "var(--tag-slate)"
-}
-
-/** A rule's destination, its port in the port hue: `22/tcp`, `Anywhere`, `10.0.0.5 443`. */
-function Destination({ to }: { to: string }) {
-  const match = /^(\d+(?::\d+)?)(\/\w+)?$/.exec(to)
-  if (!match) return <>{to || "Any destination"}</>
-  return (
-    <span className="numeric font-mono">
-      <span className="text-tag-pink">{match[1]}</span>
-      {match[2] && <span className="text-muted-foreground">{match[2]}</span>}
-    </span>
-  )
-}
 
 /** The lines a deny answers: a connection a limit rule turned away. */
 const RATE_LIMITED = ["limit"]

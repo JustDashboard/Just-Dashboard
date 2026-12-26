@@ -80,7 +80,7 @@ export function PortTag({
   if (!url)
     return (
       <Explain face="wrap" label={port.label} entry={{ title: port.label, body: port.summary }}>
-        <button type="button" className="cursor-help rounded-sm focus-ring">
+        <button type="button" className="hit-area cursor-help rounded-sm focus-ring">
           {body}
         </button>
       </Explain>
@@ -92,7 +92,7 @@ export function PortTag({
           href={url}
           target="_blank"
           rel="noreferrer"
-          className="rounded-sm focus-ring transition-opacity hover:opacity-80"
+          className="hit-area rounded-sm focus-ring transition-opacity hover:opacity-80"
         >
           {body}
         </a>
@@ -135,8 +135,8 @@ const SCOPE_RANK: Record<PortExposure["scope"], number> = {
  * published ports wrapped its cell onto three lines while every other cell in
  * the row was one or two, so one container in the list was half again as tall
  * as its neighbours and the table read as broken — the single most visible
- * defect on the containers page. The overflow is a count you can hover, which
- * is both shorter and more informative than three chips and a `+3`.
+ * defect on the containers page. Each extra port can itself be a link or
+ * offer a tailnet share, so the count opens a keyboard-reachable popover.
  */
 export function PortList({
   ports,
@@ -157,43 +157,32 @@ export function PortList({
   }
   const shown = published.slice(0, max)
   const rest = published.slice(max)
+  const more = `+${rest.length} more published port${rest.length === 1 ? "" : "s"}`
+  const tag = (port: PortExposure, index: number) => (
+    <PortTag
+      key={`${port.hostIp}-${port.hostPort}-${index}`}
+      port={port}
+      containerId={containerId}
+    />
+  )
   return (
-    <div className="flex min-w-0 items-center gap-1 overflow-hidden">
-      {shown.map((port, i) => (
-        <PortTag
-          key={`${port.hostIp}-${port.hostPort}-${i}`}
-          port={port}
-          containerId={containerId}
-        />
-      ))}
+    <div className="flex min-w-0 items-center gap-1">
+      {shown.map(tag)}
       {rest.length > 0 && (
-        <Explain
-          face="wrap"
-          label={`${rest.length} more published port${rest.length === 1 ? "" : "s"}`}
-          contentClassName="w-72"
-          entry={{
-            title: `${rest.length} more published port${rest.length === 1 ? "" : "s"}`,
-            body: (
-              <div className="flex flex-wrap gap-1">
-                {rest.map((port, i) => (
-                  <PortTag
-                    key={`${port.hostIp}-${port.hostPort}-rest-${i}`}
-                    port={port}
-                    containerId={containerId}
-                  />
-                ))}
-              </div>
-            ),
-          }}
-        >
-          <button
-            type="button"
-            onClick={(event) => event.stopPropagation()}
-            className="shrink-0 cursor-help rounded-sm text-micro font-medium text-muted-foreground focus-ring hover:text-foreground"
-          >
-            +{rest.length}
-          </button>
-        </Explain>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={more}
+              className="numeric hit-area min-w-6 shrink-0 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-w-11"
+            >
+              +{rest.length}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent aria-label={more} className="flex w-72 flex-wrap gap-x-2 gap-y-6">
+            {rest.map(tag)}
+          </PopoverContent>
+        </Popover>
       )}
     </div>
   )
@@ -270,7 +259,7 @@ function TailnetPortTag({
           type="button"
           onClick={(event) => event.stopPropagation()}
           aria-label={`Port ${label}: ${live ? "shared on your tailnet" : port.label}`}
-          className="rounded-sm focus-ring transition-opacity hover:opacity-80"
+          className="hit-area rounded-sm focus-ring transition-opacity hover:opacity-80"
         >
           <Tag mono className={className}>
             <Icon className="size-2.5 shrink-0" />

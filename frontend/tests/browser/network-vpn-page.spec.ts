@@ -3,7 +3,7 @@ import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, vpn, type Mutation } from "./network-fixture"
 import { history, now, openMaturity } from "./network-vpn-maturity-fixture"
-import { risen } from "./risen"
+import { risen, stillFrame } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
@@ -58,10 +58,10 @@ for (const width of [1280, 390]) {
     test("the page opens on its own line, then one kind of VPN at a time", async ({ page }) => {
       await openMaturity(page, [])
       await page.goto("/network/vpn")
-      // The VPNs as one thing: what is up, and each kind in a few words.
+      // A single tunnel carries its own peer count on the WireGuard view.
       const own = identity(page, "the VPNs")
       await expect(own).toContainText("1 tunnel up, on the tailnet")
-      await expect(own).toContainText("1 tunnel · 2 of 5 peers online")
+      await expect(own).not.toContainText("2 of 5")
       await expect(own).toContainText("4 of 6 online")
       // Nothing stands between the top of the page and that line, and the
       // kinds are the strip straight under it.
@@ -100,9 +100,16 @@ for (const width of [1280, 390]) {
       await kind(page, "Tailscale")
       await expect(page).toHaveURL(/\/network\/vpn\?tab=tailscale$/)
       await expect(line).toHaveCount(0)
+      await expect(own).toContainText("1 tunnel · 2 of 5 peers online")
       await expect(tailnet).toContainText("vps-edge-01.tail1234.ts.net")
       await expect(tailnet).toContainText("4 of 6 online")
       await expect(tailnet).toContainText("ana@example.com")
+      const draft = page.getByRole("textbox", { name: "A network to offer" })
+      await draft.fill("10.90.0.0/24")
+      await kind(page, "WireGuard")
+      await expect(line).toContainText("2 of 5 online")
+      await kind(page, "Tailscale")
+      await expect(draft).toHaveValue("10.90.0.0/24")
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -206,7 +213,7 @@ test("what needs a look is a mark on the peer it is about, and a sentence on its
   )
   await expect(page.locator("[data-slot=peer-finding-mark]")).toHaveCount(2)
   await expect(page.getByText(/things? on wg0 needs? a look/)).toHaveCount(0)
-  await page.getByRole("button", { name: "Open Backup server" }).click()
+  await page.getByRole("link", { name: "Open Backup server" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/5$/)
   await expect(page.getByLabel("Backup server findings")).toContainText(
     "goes into the WireGuard device wg0",
@@ -214,18 +221,23 @@ test("what needs a look is a mark on the peer it is about, and a sentence on its
   await expect(identity(page, "Backup server")).toContainText("Needs a look")
 })
 
-test("a long column draws six peers and sends the rest to the tunnel's page, which draws them all", async ({
-  page,
-}) => {
+function tunnelWithPhones(count: number) {
   const base = vpn.wireguard.interfaces[0]
-  const phones = Array.from({ length: 9 }, (_, i) => ({
+  const phones = Array.from({ length: count }, (_, i) => ({
     ...base.peers[0],
     id: 20 + i,
     name: `Phone ${i + 1}`,
     publicKey: `PhoneKey${i}AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=`,
     address: `10.8.0.${50 + i}/32`,
   }))
-  const crowded = { ...base, peers: [...phones, ...base.peers.filter((p) => p.kind === "site")] }
+  return { ...base, peers: [...phones, ...base.peers.filter((p) => p.kind === "site")] }
+}
+
+test("a long column draws six peers and sends the rest to the tunnel's page, which draws them all", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const crowded = tunnelWithPhones(9)
   await mockNetwork(page, [], {
     overrides: {
       "/network/vpn": { ...vpn, wireguard: { ...vpn.wireguard, interfaces: [crowded] } },
@@ -233,15 +245,64 @@ test("a long column draws six peers and sends the rest to the tunnel's page, whi
   })
   await page.goto("/network/vpn")
   const devices = page.getByRole("region", { name: "Devices" })
-  await expect(devices.getByRole("button", { name: /^Open Phone/ })).toHaveCount(6)
+  await expect(devices.getByRole("link", { name: /^Open Phone/ })).toHaveCount(6)
   await expect(devices).toContainText("3 more")
   await devices.getByRole("link", { name: "3 more" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0$/)
   await expect(
-    page.getByRole("region", { name: "Devices" }).getByRole("button", { name: /^Open Phone/ }),
+    page.getByRole("region", { name: "Devices" }).getByRole("link", { name: /^Open Phone/ }),
   ).toHaveCount(9)
   // Adding one is the tunnel line's command; the picture's own add node went with it in 0.9.22.
   await expect(page.getByRole("button", { name: "Add a device" })).toHaveCount(1)
+  const site = page
+    .getByRole("list", { name: "Sites on wg0" })
+    .getByRole("link", { name: "Open Office" })
+  await expect(site).toHaveAttribute("href", "/network/vpn/wg0/peers/4")
+  await stillFrame(page)
+  await site.scrollIntoViewIfNeeded()
+  await expect(site).toBeInViewport({ ratio: 1 })
+  const position = await site.boundingBox()
+  await site.click()
+  await expect(identity(page, "Office")).toBeVisible()
+  await page.goBack()
+  await expect(site).toBeFocused()
+  await expect(site).toBeInViewport()
+  await risen(page)
+  expect((await site.boundingBox())!.y).toBeCloseTo(position!.y, 0)
+})
+
+test("desktop Back restores the device and scroll position only on its own tunnel", async ({
+  page,
+}) => {
+  const wg0 = tunnelWithPhones(24)
+  const wg1 = { ...wg0, name: "wg1" }
+  await mockNetwork(page, [], {
+    overrides: {
+      "/network/vpn": { ...vpn, wireguard: { ...vpn.wireguard, interfaces: [wg0, wg1] } },
+    },
+  })
+  await page.goto("/network/vpn/wg0")
+  const device = page.getByRole("link", { name: "Open Phone 20", exact: true })
+  const top = () => page.locator("[data-detail-scroll]").evaluate((body) => body.scrollTop)
+  await expect(device).toBeVisible()
+  await stillFrame(page)
+  await device.scrollIntoViewIfNeeded()
+  await expect(device).toBeInViewport({ ratio: 1 })
+  const offset = await top()
+  expect(offset).toBeGreaterThan(0)
+  await device.click()
+  await expect(identity(page, "Phone 20")).toBeVisible()
+  await page.goBack()
+  await expect(device).toBeFocused()
+  await expect.poll(top).toBe(offset)
+  await expect(device).toBeInViewport({ ratio: 1 })
+
+  // The same peer names and IDs on a different tunnel must not restore this list's place.
+  await page.goto("/network/vpn/wg1")
+  await expect(page.getByRole("list", { name: "Devices on wg1" })).toBeVisible()
+  await stillFrame(page)
+  expect(await top()).toBe(0)
+  await expect(device).not.toBeFocused()
 })
 
 test("a tunnel's menu takes it down, brings it up and removes it, each after its confirmation", async ({
@@ -335,7 +396,7 @@ test("an administrator without the destructive capability sees no control it wou
   await expect(page.getByRole("textbox", { name: "A network to offer" })).toBeEnabled()
   await kind(page, "WireGuard")
 
-  await page.getByRole("button", { name: "Open Office" }).click()
+  await page.getByRole("link", { name: "Open Office" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/4$/)
   const line = identity(page, "Office")
   await expect(line.getByRole("button", { name: "Edit", exact: true })).toBeVisible()
@@ -388,7 +449,7 @@ test("a session opened through Just Hub is offered nothing the server refuses it
   await page.keyboard.press("Escape")
 
   // A peer still opens, to be read, budgeted and removed.
-  await page.getByRole("button", { name: "Open Office" }).click()
+  await page.getByRole("link", { name: "Open Office" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/4$/)
   const peerLine = identity(page, "Office")
   await expect(peerLine.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0)
@@ -579,7 +640,7 @@ test.describe("a tunnel's own page", () => {
       "true",
     )
     // The peers, the exit and the endpoint are under the line.
-    await expect(page.getByRole("button", { name: "Open Office" })).toBeVisible()
+    await expect(page.getByRole("link", { name: "Open Office" })).toBeVisible()
     await expect(page.getByRole("switch", { name: "wg0 as an exit node" })).toBeChecked()
     await expect(page.getByRole("button", { name: "Check endpoint" })).toBeVisible()
 
@@ -725,12 +786,16 @@ test.describe("a peer's page", () => {
   })
 
   test("removing a peer asks first, then goes back to its tunnel", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
     const mutations: Mutation[] = []
     await openMaturity(page, mutations)
     await page.goto("/network/vpn/wg0/peers/3")
     await identity(page, "Tablet").getByRole("button", { name: "More actions for Tablet" }).click()
     await page.getByRole("menuitem", { name: "Remove" }).click()
     await expect(page.getByText("Its key stops working now")).toBeVisible()
+    await expect(page.getByRole("dialog")).toContainText(
+      "To delete only the saved configuration, forget the saved copy.",
+    )
     expect(mutations.filter((m) => m.method === "DELETE")).toEqual([])
     await page.getByRole("button", { name: "Remove", exact: true }).click()
     await expect

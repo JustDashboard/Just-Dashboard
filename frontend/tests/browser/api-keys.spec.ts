@@ -419,7 +419,9 @@ test("pending creation cannot close or submit twice", async ({ page }) => {
   await page.getByLabel("Name", { exact: true }).fill("pending key")
   await page.getByRole("button", { name: "Create key", exact: true }).click()
   await expect(page.getByRole("button", { name: "Create key", exact: true })).toBeDisabled()
-  await expect(page.getByRole("dialog").getByRole("button", { name: /^Administrator/ })).toBeDisabled()
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: /^Administrator/ }),
+  ).toBeDisabled()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog", { name: "New API key" })).toBeVisible()
   release()
@@ -581,13 +583,11 @@ test("closing a dialog hands the keyboard back to what opened it", async ({ page
 })
 
 /**
- * The 0.8.7 pass: the page opens on a line that counts the keys, and each key is a card of one
- * height, as the Users page draws an account.
+ * In use counts the keys, and each key is a card of one height, as the
+ * Users page draws an account.
  */
 for (const width of [1280, 390]) {
-  test(`keys are cards of one height under the line that counts them at ${width}`, async ({
-    page,
-  }) => {
+  test(`In use counts the matching key cards of one height at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await mockKeys(page)
     await page.goto("/account/keys")
@@ -597,12 +597,23 @@ for (const width of [1280, 390]) {
 
     const line = page.locator("[data-slot=host-identity]")
     await expect(line).toHaveAttribute("data-layout", "project")
-    await expect(line).toContainText("4 keys")
+    await expect(line.getByText("API keys", { exact: true })).toBeVisible()
+    await expect(line).toContainText("1 expiring")
+    const inUse = page.locator("#keys [data-slot=panel-header]")
+    await expect(inUse).toContainText("4 keys")
     await expect(line).toContainText("2 limited")
     await expect(line).toContainText("2 read-only")
     await expect(line).toContainText("2 revoked or expired")
     await expect(page.getByRole("button", { name: "New key" })).toHaveCount(1)
     await expect(line.getByRole("button", { name: "New key" })).toBeVisible()
+    await page
+      .getByRole("group", { name: "Show", exact: true })
+      .getByRole("button", { name: /Expiring soon/ })
+      .click()
+    await expect(inUse).toContainText("1 of 4 keys")
+    await expect(rows(page)).toHaveCount(1)
+    await page.getByRole("button", { name: "Clear filters" }).click()
+    await expect(rows(page)).toHaveCount(4)
 
     // A key somebody else holds carries their face, one never used says so, and each is as
     // tall as the next: the list is read down its edges.

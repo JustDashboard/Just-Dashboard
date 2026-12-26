@@ -2,7 +2,6 @@
 
 import { useMemo } from "react"
 import { Fact, FactLine } from "@/components/fact-line"
-import { ChevronRight } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { PaneFooter, PaneHeader } from "@/components/panel"
 import { ErrorState } from "@/components/state"
@@ -18,8 +17,6 @@ import {
   type RowSource,
 } from "@/components/database/data/rows"
 import { grouped } from "@/lib/format"
-
-/** A clean row's edge: the same width as a changed one's, so the cards line up. */
 
 /** How many of a row's first columns make its title. */
 const TITLE_COLUMNS = 2
@@ -172,7 +169,7 @@ function RowCard({
       className={cn(
         // One height in every state, and off-screen cards cost nothing: a
         // page can be a thousand of them.
-        "flex h-[52px] w-full items-center gap-2 border-b border-hairline pr-2 pl-3 text-left focus-ring-inset [contain-intrinsic-size:auto_52px] [content-visibility:auto] hover:bg-row-hover",
+        "flex h-[52px] w-full items-center gap-2 border-b border-hairline px-3 text-left focus-ring-inset [contain-intrinsic-size:auto_52px] [content-visibility:auto] hover:bg-row-hover",
         active && "bg-row-hover",
       )}
     >
@@ -219,7 +216,6 @@ function RowCard({
           {CHANGE_STATE[row.state].short}
         </span>
       )}
-      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </button>
   )
 }

@@ -1,13 +1,17 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { useBelow } from "@/lib/breakpoints"
+import { PaneBack } from "@/components/phone-panes"
+import { LoadingRows } from "@/components/loading"
 import { Fact } from "@/components/fact-line"
 import { ArrowRight, Key, Location, Play, Plus, RefreshClockwise } from "@/components/icons"
 import { Page, PageContext } from "@/components/page"
 import { IdentityHeader } from "@/components/identity-header"
 import { Status } from "@/components/status-dot"
-import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
+import { EmptyNote, ErrorState, NeedsAdmin, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useConfirm } from "@/components/confirm-dialog"
@@ -76,7 +80,12 @@ export function ExternalChecksPage() {
   const [draft, setDraft] = useState<CheckDraft>(() => draftFrom())
   const [enrollDraft, setEnrollDraft] = useState(newEnrollmentDraft)
   const [enrollment, setEnrollment] = useState<ExternalEnrollment>()
-  const [selectedId, setSelectedId] = useState("")
+  const phone = useBelow("md")
+  const requested = useSearchParams().get("check")
+  const detail = phone && Boolean(requested)
+  const [selectedId, setSelectedId] = useState(requested ?? "")
+  const [accepted, setAccepted] = useState<{ check: ExternalCheck; lastRead?: ExternalCheck[] }>()
+  const wasOpen = useRef(false)
   const [before, setBefore] = useState("")
   const [after, setAfter] = useState("")
   const [comparison, setComparison] = useState<string>()
@@ -84,17 +93,63 @@ export function ExternalChecksPage() {
   const [error, setError] = useState<string>()
 
   const allVantages = vantages.data ?? []
-  const rows = newestFirst(checks.data ?? [])
+  // The queue returns the accepted check before the list can refresh. Only
+  // bridge that read, so a later expiry or removal still wins.
+  const recorded = checks.data ?? []
+  const rows = newestFirst(
+    accepted &&
+      accepted.lastRead === checks.data &&
+      !recorded.some((row) => row.id === accepted.check.id)
+      ? [accepted.check, ...recorded]
+      : recorded,
+  )
   const readError = vantages.error ?? checks.error
   const loading = admin && !readError && (!vantages.data || !checks.data)
   const enrolled = allVantages.filter((v) => v.enrolledAt && !v.revokedAt)
   const counts = checkCounts(allVantages, rows)
   const verdict = reachVerdict(allVantages, rows)
   const retained = rows.filter((row) => row.result)
-  const selected = rows.find((row) => row.id === selectedId) ?? rows[0]
+  // A missing or expired link must never show some other check as its result.
+  const selected =
+    rows.find((row) => row.id === (requested || selectedId)) ??
+    (phone || requested ? undefined : rows[0])
   const nameOf = (check: ExternalCheck) =>
     allVantages.find((v) => v.id === check.vantageId)?.name ?? check.vantageId
   const enrollInput = enrollmentRequest(enrollDraft)
+
+  const select = (id: string) => {
+    setSelectedId(id)
+    const url = new URL(window.location.href)
+    url.searchParams.set("check", id)
+    if (phone && !requested) window.history.pushState({ jdExternalCheck: true }, "", url)
+    else if (requested)
+      window.history.replaceState(
+        { jdExternalCheck: window.history.state?.jdExternalCheck },
+        "",
+        url,
+      )
+    if (!phone)
+      scrollIntoViewRespectingMotion(document.getElementById("external-check"), {
+        block: "nearest",
+      })
+  }
+  const back = () => {
+    if (window.history.state?.jdExternalCheck) return window.history.back()
+    const url = new URL(window.location.href)
+    url.searchParams.delete("check")
+    window.history.replaceState(null, "", url)
+  }
+  useEffect(() => {
+    // Restore by the check's stable ID, even if a poll has added newer rows above it.
+    if (phone && detail !== wasOpen.current) {
+      const target = document.querySelector<HTMLElement>(
+        detail ? "#external-back button" : "[data-slot=external-checks] [aria-pressed=true]",
+      )
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: detail ? "start" : "nearest" })
+    }
+    wasOpen.current = detail
+  }, [detail, phone])
 
   // The credential is shown once and forgotten when it can no longer be used.
   useEffect(() => {
@@ -142,7 +197,8 @@ export function ExternalChecksPage() {
         port: Number(draft.port),
         tls: draft.tls,
       })
-      setSelectedId(check.id)
+      setAccepted({ check, lastRead: checks.data })
+      select(check.id)
       setSheet(null)
       checks.refresh()
     })
@@ -177,19 +233,29 @@ export function ExternalChecksPage() {
     ...(enrollment
       ? [{ key: "credential", label: "Show credential", icon: Key, run: () => open("enroll") }]
       : []),
-    {
-      key: "compare",
-      label: "Compare measurements",
-      icon: ArrowRight,
-      disabled: retained.length < 2,
-      run: () => open("compare"),
-    },
+    ...(!detail
+      ? [
+          {
+            key: "compare",
+            label: "Compare measurements",
+            icon: ArrowRight,
+            disabled: retained.length < 2,
+            run: () => open("compare"),
+          },
+        ]
+      : []),
     { key: "refresh", label: "Refresh", icon: RefreshClockwise, run: refresh },
   ]
 
   return (
     <Page rise>
-      <PageContext eyebrow="Network" title="External checks" />
+      <PageContext title="External checks" />
+      {admin && detail && (
+        <div id="external-back" className="flex items-center gap-1 text-body">
+          <PaneBack label="Back to checks" className="size-11" until="md" onClick={back} />
+          Checks
+        </div>
+      )}
       <IdentityHeader
         fallback={Location}
         title="External checks"
@@ -259,49 +325,56 @@ export function ExternalChecksPage() {
               <p role="alert">{error}</p>
             </Notice>
           )}
-          <ExternalServices vantages={allVantages} checks={rows} loading={loading} />
-          <ExternalChecks
-            checks={rows}
-            vantages={allVantages}
-            loading={loading}
-            selected={selected}
-            onSelect={(id) => {
-              setSelectedId(id)
-              // On a phone the list is as long as the week; the reading is under it.
-              scrollIntoViewRespectingMotion(document.getElementById("external-check"), {
-                block: "nearest",
-              })
-            }}
-            canAct={admin}
-            busy={busy}
-            onCancel={cancel}
-            onCompare={retained.length > 1 ? () => open("compare") : undefined}
-            onCompareFrom={(check) => {
-              setBefore(check.id)
-              setAfter("")
-              setComparison(undefined)
-              open("compare")
-            }}
-          />
-          {selected && (
-            <CheckReading
-              check={selected}
-              vantage={allVantages.find((v) => v.id === selected.vantageId)}
-              target={checkTarget(selected, allVantages)}
+          {!detail && (
+            <>
+              <ExternalServices vantages={allVantages} checks={rows} loading={loading} />
+              <ExternalChecks
+                checks={rows}
+                vantages={allVantages}
+                loading={loading}
+                selected={selected}
+                onSelect={select}
+                canAct={admin}
+                busy={busy}
+                onCancel={cancel}
+                onCompare={retained.length > 1 ? () => open("compare") : undefined}
+                onCompareFrom={(check) => {
+                  setBefore(check.id)
+                  setAfter("")
+                  setComparison(undefined)
+                  open("compare")
+                }}
+              />
+            </>
+          )}
+          {(!phone || detail) &&
+            (selected ? (
+              <CheckReading
+                check={selected}
+                vantage={allVantages.find((v) => v.id === selected.vantageId)}
+                target={checkTarget(selected, allVantages)}
+              />
+            ) : requested ? (
+              loading || checks.loading ? (
+                <LoadingRows rows={3} />
+              ) : (
+                <EmptyNote>This check is no longer available.</EmptyNote>
+              )
+            ) : null)}
+          {!detail && (
+            <ExternalSources
+              vantages={allVantages}
+              loading={loading}
+              canAdmin={admin}
+              canRevoke={destructive}
+              credentialFor={enrollment?.vantage.id}
+              busy={busy}
+              onEnroll={() => open("enroll")}
+              onCheck={(v) => checkFrom(v)}
+              onCredential={() => open("enroll")}
+              onRevoke={revoke}
             />
           )}
-          <ExternalSources
-            vantages={allVantages}
-            loading={loading}
-            canAdmin={admin}
-            canRevoke={destructive}
-            credentialFor={enrollment?.vantage.id}
-            busy={busy}
-            onEnroll={() => open("enroll")}
-            onCheck={(v) => checkFrom(v)}
-            onCredential={() => open("enroll")}
-            onRevoke={revoke}
-          />
         </>
       )}
       <RunCheckSheet

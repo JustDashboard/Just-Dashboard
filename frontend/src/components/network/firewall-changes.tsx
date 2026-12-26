@@ -170,7 +170,7 @@ export function RuleHistoryPopover({ rule }: { rule: FirewallRule }) {
   )
 }
 
-function RuleHistory({ rule }: { rule: FirewallRule }) {
+export function RuleHistory({ rule }: { rule: FirewallRule }) {
   const history = usePoll<FirewallRuleHistory>(
     (signal) => get("/firewall/history", { rule: rule.id }, signal),
     0,

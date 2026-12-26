@@ -14,13 +14,7 @@ import { Well } from "@/components/panel"
 import { ErrorState, EmptyNote, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { EngineMark } from "@/components/database/kit"
 import { classifyCommand, mongoCommands, runCommand } from "@/components/database/mongo/api"
 import { parseDocument } from "@/components/database/mongo/bson"
@@ -314,22 +308,20 @@ export function ConsoleView({
         {canRun && (
           <div className="shrink-0 space-y-1.5 border-t border-hairline bg-surface-header p-2.5">
             <div className="flex min-w-0 items-start gap-2">
-              <Select value={database} onValueChange={setDatabase}>
-                <SelectTrigger
-                  size="sm"
-                  aria-label="Database the command runs in"
-                  className="h-8 max-w-44 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="start" className="max-h-72">
-                  {listedDatabases.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
-                      <NameMark name={name} />
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={database}
+                onValueChange={setDatabase}
+                size="sm"
+                aria-label="Database the command runs in"
+                className="h-8 max-w-44 gap-1.5 px-2 font-mono text-xs data-[size=sm]:h-8 sm:data-[size=sm]:h-8"
+                contentClassName="[--menu-limit:--spacing(72)]"
+              >
+                {listedDatabases.map((name) => (
+                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                    <NameMark name={name} />
+                    {name}
+                  </SelectItem>
+                ))}
               </Select>
               <CodeField
                 dense

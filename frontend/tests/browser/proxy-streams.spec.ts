@@ -2077,6 +2077,40 @@ for (const width of [1280, 390]) {
   })
 }
 
+for (const width of [390, 1440]) {
+  test(`a database stream's exposure is visible at ${width} before opening it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockProxy(page, { included: true })
+    const db = { listen: 5432, protocol: "tcp" as const, upstream: "10.0.0.5:5432" }
+    await listing(page, {
+      streams: [
+        streamEntry({ ...db, name: "open-db" }),
+        streamEntry({ ...db, name: "internal-db", listen: 5433, allowFrom: ["10.0.0.0/8"] }),
+      ],
+    })
+    await page.goto("/proxy/streams")
+    const cards = page.getByRole("list", { name: "Streams" }).locator("[data-slot=choice-row]")
+    const exposed = cards.filter({ hasText: "open-db" })
+    const restricted = cards.filter({ hasText: "internal-db" })
+    const scope = exposed.getByText(width === 390 ? "Open to anyone" : "PostgreSQL to anyone", {
+      exact: true,
+    })
+    await expect(scope).toBeVisible()
+    await expect(scope).toHaveClass(/text-destructive/)
+    await expect(
+      restricted.getByText(width === 390 ? "Restricted" : "10.0.0.0/8", { exact: true }),
+    ).toBeVisible()
+    await expect(restricted.getByText("Open to anyone")).toHaveCount(0)
+    if (width === 390) {
+      // The route can be long, but never take the risk's place or clip it.
+      await expect(scope).toBeInViewport({ ratio: 1 })
+      await expect(exposed).toContainText("Open to anyone · 5432 → 10.0.0.5:5432")
+    }
+  })
+}
+
 test("the list draws the forwards: open to anyone in the warning colour, 5432 as PostgreSQL", async ({
   page,
 }) => {

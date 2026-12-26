@@ -116,7 +116,7 @@ function detectedLensOf(
  * end, then the frame, whose lens row counts what the log adds up to.
  *
  * It is every service page's reading in one place. A source is offered the
- * views its own page has beside Live, History and Insights — a container's
+ * views its own page has beside Stream, History and Insights — a container's
  * Events, a unit's Runs, a saved database's Queries, a site's Requests — and
  * the rail lists the request records beside the logs they are read from,
  * each read in the same column under the same strip.
@@ -521,16 +521,8 @@ function LogsScreen() {
   questionParams.sort()
 
   return (
-    // Below `lg` the rail stacks over the lines, and the two shared the
-    // window: a request record's chart and filters left its rows no height
-    // at all. There the page scrolls, and the column under the rail keeps a
-    // window's height of its own.
-    //
-    // That is a tablet's layout. Below `md` nothing stacks: a phone gave the
-    // sources a 173px box and started the console four fifths of the way
-    // down the screen. There the frame is held to the window again, runs to
-    // its edges, and shows one pane — the log, or the sources — with a bar at
-    // the foot to switch (`phone-panes.tsx`).
+    // A tablet stacks the rail above a full-height column. A phone gives
+    // each pane the whole screen and keeps the switch at the foot.
     <Workspace
       name="Logs"
       rows={false}
@@ -541,12 +533,14 @@ function LogsScreen() {
         setJump((value) => value + 1)
       }}
     >
-      <Page fill className="md:max-lg:h-auto md:max-lg:overflow-visible">
+      <Page fill className="max-md:gap-1.5 max-md:pt-1 md:max-lg:h-auto md:max-lg:overflow-visible">
         {/* The shortcuts' `?` closes the identity line (its `aside`), never
             a row of its own (16 Nov): with no line drawn — no source read
             yet, or a window that failed — the `?` key still opens them. */}
         <PageContext title="Logs" />
-        {identity}
+        {identity && (
+          <div className={cn("contents", paneShown(phonePane === "log", "md"))}>{identity}</div>
+        )}
 
         {/* One frame around the whole workbench. The rail and the lines are
           separated by a hairline rather than by a gutter and two borders: two
@@ -656,6 +650,7 @@ function LogsScreen() {
           ) : selected ? (
             <LogWorkspace
               key={sourceId}
+              workbench
               refreshToken={jump}
               className={column}
               flush

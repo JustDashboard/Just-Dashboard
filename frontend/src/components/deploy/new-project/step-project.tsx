@@ -24,13 +24,7 @@ import { cn } from "@/lib/utils"
 import { Well } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   DEPLOYMENT_NAME,
   RAILPACK_DESCRIPTION,
@@ -423,17 +417,14 @@ export function StepProject({
               <Select
                 value={flow.profile}
                 onValueChange={(value) => onChangeProfile(value as WorkloadProfile)}
+                id="workload-type"
+                className="w-full"
               >
-                <SelectTrigger id="workload-type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {profileOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {profileOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           )}
@@ -463,21 +454,21 @@ export function StepProject({
             className="sm:max-w-md"
           >
             {flow.githubRepo ? (
-              <Select value={branch} onValueChange={onChangeBranch}>
-                <SelectTrigger id="source-branch" className="w-full font-mono">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {branches.map((entry) => (
-                    <SelectItem key={entry.name} value={entry.name}>
-                      {entry.name}
-                      {entry.default ? " (default)" : ""}
-                    </SelectItem>
-                  ))}
-                  {!branches.some((entry) => entry.name === branch) && (
-                    <SelectItem value={branch}>{branch}</SelectItem>
-                  )}
-                </SelectContent>
+              <Select
+                value={branch}
+                onValueChange={onChangeBranch}
+                id="source-branch"
+                className="w-full font-mono"
+              >
+                {branches.map((entry) => (
+                  <SelectItem key={entry.name} value={entry.name}>
+                    {entry.name}
+                    {entry.default ? " (default)" : ""}
+                  </SelectItem>
+                ))}
+                {!branches.some((entry) => entry.name === branch) && (
+                  <SelectItem value={branch}>{branch}</SelectItem>
+                )}
               </Select>
             ) : (
               <Input
@@ -687,17 +678,14 @@ export function StepProject({
                         value === flow.detection?.compose?.primaryService ? undefined : value,
                     })
                   }
+                  id="compose-primary-service"
+                  className="w-full font-mono"
                 >
-                  <SelectTrigger id="compose-primary-service" className="w-full font-mono">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {flow.detection.compose.services.map((service) => (
-                      <SelectItem key={service.name} value={service.name} className="font-mono">
-                        {service.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  {flow.detection.compose.services.map((service) => (
+                    <SelectItem key={service.name} value={service.name} className="font-mono">
+                      {service.name}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}
@@ -756,17 +744,14 @@ export function StepProject({
                   onValueChange={(value) =>
                     updateBuild(buildMethodPatch(value as DeploymentBuildMethod))
                   }
+                  id="build-method"
+                  className="w-full"
                 >
-                  <SelectTrigger id="build-method" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {BUILD_METHODS.map(([method, label, description]) => (
-                      <SelectItem key={method} value={method} hint={description}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  {BUILD_METHODS.map(([method, label, description]) => (
+                    <SelectItem key={method} value={method} hint={description}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
               {configuration.build.method === "railpack" && (
@@ -779,18 +764,15 @@ export function StepProject({
                           value === "detect" ? undefined : (value as RailpackProvider),
                       })
                     }
+                    id="railpack-provider"
+                    className="w-full"
                   >
-                    <SelectTrigger id="railpack-provider" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="detect">Railpack&apos;s detection</SelectItem>
-                      {RAILPACK_PROVIDERS.map(([provider, label]) => (
-                        <SelectItem key={provider} value={provider}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    <SelectItem value="detect">Railpack&apos;s detection</SelectItem>
+                    {RAILPACK_PROVIDERS.map(([provider, label]) => (
+                      <SelectItem key={provider} value={provider}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               )}
@@ -843,22 +825,19 @@ export function StepProject({
                             : undefined,
                       })
                     }}
+                    id="recipe"
+                    className="w-full"
                   >
-                    <SelectTrigger id="recipe" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {/* Every recipe the builder actually has a toolchain
+                    {/* Every recipe the builder actually has a toolchain
                           for, from the one list the product keeps. Three of
                           the eight were offered here, so a Rust or PHP
                           repository detection read correctly could not be
                           corrected when it read wrongly. */}
-                      {RECIPE_LABELS.map(([recipe, label]) => (
-                        <SelectItem key={recipe} value={recipe}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    {RECIPE_LABELS.map(([recipe, label]) => (
+                      <SelectItem key={recipe} value={recipe}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               )}
@@ -898,28 +877,25 @@ export function StepProject({
                               },
                         )
                       }}
+                      id="package-manager"
+                      className="w-full"
                     >
-                      <SelectTrigger id="package-manager" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
+                      <SelectItem
+                        value="lockfile"
+                        hint={automaticPackageManagerHint(flow.candidate)}
+                      >
+                        From the lockfile
+                      </SelectItem>
+                      {packageManagerOptions(flow.candidate).map((option) => (
                         <SelectItem
-                          value="lockfile"
-                          hint={automaticPackageManagerHint(flow.candidate)}
+                          key={option.value}
+                          value={option.value}
+                          hint={option.hint}
+                          disabled={option.disabled}
                         >
-                          From the lockfile
+                          {option.label}
                         </SelectItem>
-                        {packageManagerOptions(flow.candidate).map((option) => (
-                          <SelectItem
-                            key={option.value}
-                            value={option.value}
-                            hint={option.hint}
-                            disabled={option.disabled}
-                          >
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
+                      ))}
                     </Select>
                   </Field>
                 )}
@@ -1036,18 +1012,15 @@ export function StepProject({
                     onValueChange={(value) =>
                       updateBuild({ javaVersion: value === "auto" ? undefined : value })
                     }
+                    id="java-version"
+                    className="w-full"
                   >
-                    <SelectTrigger id="java-version" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="auto">From the build files</SelectItem>
-                      {JAVA_VERSIONS.map((version) => (
-                        <SelectItem key={version} value={version}>
-                          Java {version}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    <SelectItem value="auto">From the build files</SelectItem>
+                    {JAVA_VERSIONS.map((version) => (
+                      <SelectItem key={version} value={version}>
+                        Java {version}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               )}
@@ -1065,18 +1038,15 @@ export function StepProject({
                       onValueChange={(value) =>
                         updateBuild({ dotnetVersion: value === "auto" ? undefined : value })
                       }
+                      id="dotnet-version"
+                      className="w-full"
                     >
-                      <SelectTrigger id="dotnet-version" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">From the project</SelectItem>
-                        {DOTNET_VERSIONS.map((version) => (
-                          <SelectItem key={version} value={version}>
-                            .NET {version}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
+                      <SelectItem value="auto">From the project</SelectItem>
+                      {DOTNET_VERSIONS.map((version) => (
+                        <SelectItem key={version} value={version}>
+                          .NET {version}
+                        </SelectItem>
+                      ))}
                     </Select>
                   </Field>
                 )}

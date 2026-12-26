@@ -471,7 +471,7 @@ const FIELD_CONTROLS = new Set([
   "Input",
   "InputGroupInput",
   "Textarea",
-  "SelectTrigger",
+  "Select",
   "Switch",
   "SearchInput",
   "SecretField",

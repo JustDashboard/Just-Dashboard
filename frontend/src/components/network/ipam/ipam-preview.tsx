@@ -61,7 +61,7 @@ export function IPAMPreviewField({
             onChange={(event) => onChange(event.target.value)}
             className="pl-8 font-mono"
             disabled={busy}
-            placeholder="10.244.0.0/24 or fd48:abcd::/64"
+            placeholder="10.0.0.0/24 or fd00::/64"
             spellCheck={false}
           />
         </div>

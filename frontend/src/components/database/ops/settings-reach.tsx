@@ -349,7 +349,9 @@ export function ReachabilitySection() {
         This server: port {port} on loopback, for programs here and the deployments linked to it.
       </li>
       <li>
-        One address: port {port} on one address of this machine: a tailnet, a VPN, a local network.
+        {data?.addresses.length === 0
+          ? "One address is unavailable because this machine has no tailnet, VPN or local-network address to publish on."
+          : `One address publishes port ${port} on a single tailnet, VPN or local-network address.`}
       </li>
       <li>
         Allowed: port {port} on every interface, and the gateway refuses every address not on your
@@ -404,11 +406,6 @@ export function ReachabilitySection() {
               }))}
             />
           </Field>
-          {data.addresses.length === 0 && (
-            <FormNote data-slot="reach-unavailable">
-              One address: this machine has no tailnet, VPN or local-network address to publish on.
-            </FormNote>
-          )}
           {!data.gateway.available && (
             <FormNote data-slot="reach-unavailable">Allowed: {data.gateway.reason}</FormNote>
           )}

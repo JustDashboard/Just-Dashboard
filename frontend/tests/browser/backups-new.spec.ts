@@ -74,6 +74,8 @@ test("three questions, one at a time, and Continue says why it waits", async ({ 
   await expect(pick(page, "Caddy configuration")).toHaveAttribute("aria-pressed", "true")
   await expect(next(page)).toBeEnabled()
   await expect(foot(page)).not.toContainText("Pick something to back up")
+  await expect(foot(page).getByRole("status")).toHaveCount(0)
+  await expect(summary(page)).toContainText("Caddy configuration")
   await expect(startOver(page)).toBeVisible()
 
   await onward(page)
@@ -103,6 +105,47 @@ test("three questions, one at a time, and Continue says why it waits", async ({ 
   await expect(foot(page)).toContainText("Give the backup a name.")
   await page.getByRole("spinbutton", { name: "Keep the last", exact: true }).fill("")
   await expect(foot(page)).toContainText("Say how many backups to keep. 0 keeps every one.")
+})
+
+test.describe("picking sources on a touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("the count stays beside Continue for a database, a folder and a return from Where", async ({
+    page,
+  }) => {
+    await page.goto("/backups/new")
+    const count = foot(page).getByRole("status")
+    await expect(count).toHaveText("0 sources selected")
+    await expect(next(page)).toBeDisabled()
+    await expect(next(page)).toBeInViewport({ ratio: 1 })
+    await pick(page, "LOL").tap()
+    await expect(count).toHaveText("1 source selected")
+    await expect(next(page)).toBeEnabled()
+    await expect(startOver(page)).toBeVisible()
+    await field(page, "Or a folder").fill("/srv/extra")
+    await page.getByRole("button", { name: "Add", exact: true }).tap()
+    await expect(count).toHaveText("2 sources selected")
+    const words = (await count.boundingBox())!
+    const button = (await next(page).boundingBox())!
+    expect(words.x + words.width).toBeLessThan(button.x)
+    expect(words.y).toBeGreaterThanOrEqual(button.y)
+    expect(words.y + words.height).toBeLessThanOrEqual(button.y + button.height)
+    expect(button.height).toBeGreaterThanOrEqual(44)
+    await next(page).tap()
+    await expect(question(page)).toHaveText(WHERE)
+    await expect(question(page)).toBeInViewport({ ratio: 1 })
+    await expect(question(page).locator(":focus")).toHaveCount(1)
+    await expect(count).toHaveCount(0)
+    await back(page).tap()
+    await expect(question(page)).toHaveText(WHAT)
+    await expect(question(page)).toBeInViewport({ ratio: 1 })
+    await expect(question(page).locator(":focus")).toHaveCount(1)
+    await expect(count).toHaveText("2 sources selected")
+    await pick(page, "LOL").tap()
+    await page.getByRole("button", { name: "Remove /srv/extra" }).tap()
+    await expect(count).toHaveText("0 sources selected")
+    await expect(next(page)).toBeDisabled()
+  })
 })
 
 test("a link to a later step of an empty draft opens the first", async ({ page }) => {
@@ -446,6 +489,47 @@ test("a job that cannot be read says so on its edit page", async ({ page }) => {
   await expect(page.getByText("No such backup job")).toBeVisible()
   await expect(page.getByRole("textbox")).toHaveCount(0)
 })
+
+for (const width of [390, 1440]) {
+  test(`saved values stay distinct from the draft through Discard and Save at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto("/backups/1/edit")
+    const section = (name: string) =>
+      page.locator("[data-slot=setting]", { has: page.getByRole("heading", { name }) })
+    const where = section("Where the copies go")
+    const when = section("When it runs")
+    const folder = field(page, "Folder")
+    const time = when.getByLabel("At", { exact: true })
+    await folder.fill("/srv/other")
+    await expect(where).toContainText("Saved · /var/backups/just-dashboard")
+    await expect(where).toContainText("Unsaved changes")
+    await expect(when).not.toContainText("Unsaved changes")
+    await time.fill("06:15")
+    await expect(when).toContainText("Saved · Every day at 03:00 · Keeps last 7 archives")
+    await expect(when).toContainText("Every day at 06:15")
+    await expect(when).toContainText("Unsaved changes")
+    await expect(section("What it backs up")).not.toContainText("Unsaved changes")
+    await expect(saveBar(page)).toHaveCount(1)
+    await saveBar(page).getByRole("button", { name: "Discard", exact: true }).click()
+    await expect(time).toHaveValue("03:00")
+    await expect(folder).toHaveValue("/var/backups/just-dashboard")
+    await expect(saveBar(page)).toHaveCount(0)
+    await time.fill("06:15")
+    await expect(when).toContainText("Saved · Every day at 03:00")
+    const saved = page.waitForRequest(
+      (request) => request.url().endsWith("/api/v1/backups/1") && request.method() === "PUT",
+    )
+    await saveBar(page).getByRole("button", { name: "Save", exact: true }).click()
+    expect((await saved).postDataJSON()).toMatchObject({
+      expectedRevision: 1,
+      schedule: "15 6 * * *",
+      target: { path: "/var/backups/just-dashboard" },
+    })
+    await expect(page).toHaveURL(/\/backups\/1$/)
+  })
+}
 
 test("the dashboard's own containers are not offered to pause", async ({ page }) => {
   await page.goto("/backups/new")

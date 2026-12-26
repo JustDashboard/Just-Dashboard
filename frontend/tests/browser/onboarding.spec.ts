@@ -252,9 +252,7 @@ for (const viewer of [true, false]) {
   })
 }
 
-test("Full and the explicit Show everything choice expose all permitted sections", async ({
-  page,
-}) => {
+test("Full and Select all expose all permitted sections", async ({ page }) => {
   const { saved } = await mockOnboarding(page, { profile: "full" })
   await page.goto("/welcome")
   await expect(page.getByText("Full is ready")).toBeVisible()
@@ -263,7 +261,7 @@ test("Full and the explicit Show everything choice expose all permitted sections
   await expect(
     page.getByRole("group", { name: "Optional features" }).getByRole("button", { pressed: true }),
   ).toHaveCount(0)
-  await page.getByRole("button", { name: "Show everything" }).click()
+  await page.getByRole("button", { name: "Select all" }).click()
   await page.getByRole("button", { name: "Continue" }).click()
   await expect(page).toHaveURL(/\/$/)
   expect(saved).toEqual([[]])
@@ -287,7 +285,7 @@ test("Custom on a phone keeps each feature independent", async ({ page }) => {
   )
   await expect(extras.getByRole("button")).toHaveCount(3)
   await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 })
-  await page.getByRole("button", { name: "All features · 1 more selected" }).click()
+  await page.getByRole("button", { name: "Show more · 1 more selected" }).click()
   await extras.getByRole("button", { name: /Backups/ }).click()
   await expect(page.getByText("Custom · 3 optional features selected")).toBeVisible()
   await expect(extras.getByRole("button", { name: /GitHub/ })).toHaveAttribute(
@@ -300,6 +298,55 @@ test("Custom on a phone keeps each feature independent", async ({ page }) => {
   for (const key of ["deploy", "github", "backups"]) expect(saved[0]).not.toContain(key)
   expect(saved[0]).toEqual(expect.arrayContaining(["databases", "git", "proxy"]))
 })
+
+for (const width of [1280, 390]) {
+  test(`Show more reveals choices and only Select all checks them at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const { saved } = await mockOnboarding(page, { profile: "essentials" })
+    await page.goto("/welcome")
+    const choices = page.getByRole("group", { name: "Optional features" })
+    const more = page.getByRole("button", { name: "Show more", exact: true })
+    await expect(more).toHaveAttribute("aria-expanded", "false")
+    const before = await choices.getByRole("button").count()
+    await more.click()
+    const total = await choices.getByRole("button").count()
+    expect(total).toBeGreaterThan(before)
+    await expect(choices.getByRole("button", { pressed: true })).toHaveCount(0)
+    await page.getByRole("button", { name: "Select all" }).click()
+    await expect(choices.getByRole("button", { pressed: true })).toHaveCount(total)
+    await expect(page.getByText(/No software is installed\./)).toBeVisible()
+    expect(saved).toEqual([])
+  })
+
+  test(`the active feature scope is named once and locked while editing at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockOnboarding(page, { needsOnboarding: false })
+    await page.goto("/dashboard/features")
+    const personal = page.getByRole("radio", { name: "My workspace" })
+    const server = page.getByRole("radio", { name: "Server defaults" })
+    await expect(personal).toBeChecked()
+    await expect(page.getByRole("heading", { name: "My workspace" })).toHaveCount(0)
+    await page.getByRole("button", { name: "Compare starting points" }).click()
+    await expect(page.getByRole("dialog", { name: "Compare starting points" })).toContainText(
+      "Full adds every optional page and tab",
+    )
+    await page.keyboard.press("Escape")
+    await page.getByRole("switch", { name: "Show all tabs" }).click()
+    await expect(server).toBeDisabled()
+    await page.getByRole("button", { name: "Discard", exact: true }).click()
+    await server.click()
+    await expect(server).toBeChecked()
+    await expect(
+      page.getByText(/Existing workspaces and running services stay as they are/),
+    ).toBeVisible()
+    await page.getByRole("switch", { name: "Index file names" }).click()
+    await expect(personal).toBeDisabled()
+  })
+}
 
 test("personal changes and server defaults are independent and reversible", async ({ page }) => {
   const { defaults, saved } = await mockOnboarding(page, {
@@ -336,6 +383,7 @@ test("no server choices are offered without a local admin session", async ({ pag
   await mockOnboarding(page, { needsOnboarding: false, canManage: false })
   await page.goto("/dashboard/features")
   await expect(page.getByRole("switch", { name: "Show all tabs" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "My workspace" })).toBeVisible()
   await expect(page.getByRole("radio", { name: "Server defaults" })).toHaveCount(0)
 })
 
@@ -462,6 +510,12 @@ test("Workspace is one line that says where the answer stands, over one column o
 
     // The purposes are a grid of cards of one height, and the rail's entries are full-width
     // rows of one height on hairlines, in no frame: one that is off is as tall as one that is on.
+    const network = page
+      .getByRole("group", { name: "Purposes" })
+      .getByRole("button", { name: /Route the network/ })
+    await expect(network.locator("img:visible")).toHaveCount(width === 390 ? 1 : 3)
+    await expect(network.getByText("Experimental", { exact: true })).toBeVisible()
+    await expect(network.getByText("Network", { exact: true })).toBeVisible()
     const cards = await page
       .getByRole("group", { name: "Purposes" })
       .getByRole("button")

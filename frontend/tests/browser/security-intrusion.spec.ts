@@ -1492,6 +1492,60 @@ test("with no valid bouncer CrowdSec says nothing is enforcing its decisions", a
   await expect(section.locator("[data-slot=engine-head]")).toContainText("not enforcing")
 })
 
+for (const touch of [false, true]) {
+  test.describe(touch ? "block sources on a phone" : "block sources on a desktop", () => {
+    test.use({ viewport: { width: touch ? 390 : 1440, height: 900 }, hasTouch: touch })
+
+    test("each holder explains its own reason and expiry without opening an action", async ({
+      page,
+    }) => {
+      const mutations: Mutation[] = []
+      await mockIntrusion(page, mutations)
+      await page.goto("/security/intrusion")
+      const row = view(page).locator('[data-slot=blocked-row][data-value="203.0.113.9"]')
+      const held = row.getByRole("button", { name: /^the sshd jail, CrowdSec/ })
+      await expect(held).toBeVisible()
+      await risen(page)
+      const before = await rowHeights(row)
+      if (touch) await held.tap()
+      else await held.click()
+      const details = page.getByRole("dialog", { name: "Block sources for 203.0.113.9" })
+      const sources = details.getByRole("listitem")
+      await expect(sources).toHaveCount(2)
+      await expect(sources.first()).toContainText("fail2ban sshd")
+      await expect(sources.first()).toContainText("repeated failures")
+      await expect(sources.last()).toContainText("CrowdSec #11")
+      await expect(sources.last()).toContainText("crowdsecurity/ssh-bf")
+      const expiries = await sources
+        .locator("time")
+        .evaluateAll((times) => times.map((time) => time.getAttribute("datetime")))
+      expect(expiries).toEqual(
+        blocks.entries[0].sources.map((s) => ("until" in s ? s.until : undefined)),
+      )
+      await expect(details).toContainText("Also inside 203.0.113.0/24")
+      await expect(details.getByRole("button")).toHaveCount(0)
+      await expect(page.getByRole("menu")).toHaveCount(0)
+      expect(await rowHeights(row)).toEqual(before)
+      await page.keyboard.press("Escape")
+      await expect(details).toHaveCount(0)
+      for (const [value, expiry] of [
+        ["192.0.2.77", "Expiry unknown"],
+        ["203.0.113.0/24", "No expiry"],
+      ]) {
+        const single = view(page).locator(
+          `[data-slot=blocked-row][data-value="${value}"] [data-slot=explain]`,
+        )
+        await single.press("Enter")
+        const info = page.getByRole("dialog", { name: `Block sources for ${value}` })
+        await expect(info).toContainText(expiry)
+        await page.keyboard.press("Escape")
+        await expect(info).toHaveCount(0)
+      }
+      expect(mutations).toEqual([])
+    })
+  })
+}
+
 test("every engine's refused addresses are folded into one list by address", async ({ page }) => {
   const mutations: Mutation[] = []
   await mockIntrusion(page, mutations)
@@ -1690,7 +1744,7 @@ test("a jail is a page of its own: its line, what it holds and its policy", asyn
   await expect(page).toHaveURL(/\/security\/intrusion\?tab=fail2ban$/)
 })
 
-test("an action's whole name is read on a jail's page, wide or narrow", async ({ page }) => {
+test("a jail's findings and actions are readable wide or narrow", async ({ page }) => {
   // Its label column is the Policy list's: a name longer than it wraps
   // rather than losing the part that tells actions apart.
   await mockIntrusion(page, [])
@@ -1698,6 +1752,20 @@ test("an action's whole name is read on a jail's page, wide or narrow", async ({
     await page.setViewportSize({ width, height: 1000 })
     await page.goto("/security/intrusion/jails/sshd")
     await loaded(page)
+    const findings = view(page).locator("[data-finding]")
+    await expect(findings.first()).toContainText("Its bans do not stop the traffic")
+    const drift = findings.nth(1).getByRole("button", { name: "5 attempts now, 3 after restart" })
+    await expect(drift).toBeVisible()
+    expect(
+      await drift
+        .getByText("5 attempts now, 3 after restart")
+        .evaluate((title) => title.scrollWidth <= title.clientWidth + 1),
+      `${width}`,
+    ).toBe(true)
+    await drift.click()
+    const detail = page.getByRole("dialog", { name: "5 attempts now, 3 after restart" })
+    await expect(detail).toContainText(sshdPolicy.findings[0].text)
+    await page.keyboard.press("Escape")
     const name = page.locator("dt").filter({ hasText: /^iptables-multiport$/ })
     await expect(name).toBeVisible()
     const cut = await name

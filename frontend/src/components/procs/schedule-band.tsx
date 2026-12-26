@@ -409,7 +409,7 @@ function DayChart({
 
   return (
     <div
-      className="min-w-0 space-y-2"
+      className="@container min-w-0 space-y-2"
       onMouseLeave={() => {
         onHour(null)
         onPoint(null)
@@ -470,7 +470,11 @@ function DayChart({
           )
         })}
       </div>
-      <div aria-hidden className="grid grid-cols-24 gap-[3px] text-micro text-muted-foreground">
+      <div
+        aria-hidden
+        data-slot="schedule-hours"
+        className="grid grid-cols-24 gap-[3px] text-micro text-muted-foreground"
+      >
         {columns.map((col, i) => {
           const label = hourLabel(col, i)
           const marked = i === 0 || col.hour === 0 || col.hour % 3 === 0
@@ -483,6 +487,9 @@ function DayChart({
                 (i === 0 || col.hour === 0) && "font-medium text-foreground",
                 // A phone's columns are a third as wide: every six hours.
                 i !== 0 && col.hour % 6 !== 0 && "max-sm:invisible",
+                // Leave room for Now even when the next tick is a marked hour.
+                i === 1 && "@max-3xl:invisible",
+                i === 2 && "@max-xs:invisible",
               )}
             >
               {label}

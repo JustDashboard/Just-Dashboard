@@ -103,7 +103,7 @@ export function SSHOverview({
 
   return (
     <div className="@container/ssh flex min-w-0 flex-col gap-8" data-slot="ssh-overview">
-      <NeedsAttention findings={findings} />
+      <NeedsAttention findings={findings} emphasize={false} />
 
       {/* A read that failed is a final state, not a load: the tiles it
           replaces stood for figures still coming, and there are none to

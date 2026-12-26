@@ -23,7 +23,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { AddressLine } from "@/components/address"
 import { LinkMark, OWNER_LABEL, ROLE_LABEL, kindLabel } from "@/components/network/marks"
 import { describeDevice, deviceState } from "./device-facts"
 
@@ -32,7 +31,7 @@ const TILE = "size-10 rounded-lg [&_img]:size-6 [&_svg]:size-5"
 /**
  * The line a device's page opens on, laid out as a project's header: the
  * mark of what made it, its name as the kernel spells it, whether it is up,
- * then what it is and where it answers. Setting a device up is the one
+ * then what it is and who keeps it. Setting a device up is the one
  * command the line shows, and only for a device that is down; setting one
  * down and deleting it can cost the operator the server, so they are words
  * in the menu, held with the guard's own sentence under them when the server
@@ -146,21 +145,15 @@ export function DeviceIdentity({
         }
         facts={
           // One line at every width, so the line is as tall with a device on
-          // it as while it waits for one: a phone gets the first address and
-          // leaves who keeps the device to its Settings.
+          // it as while it waits for one. The address total opens Addresses
+          // from the traffic view.
           <FactLine nowrap className="h-4 w-full">
             <Fact className="shrink-0!">{ROLE_LABEL[link.role]}</Fact>
             {kindLabel(link).toLowerCase() !== ROLE_LABEL[link.role].toLowerCase() && (
               <Fact className="shrink-0!">{kindLabel(link)}</Fact>
             )}
             {link.managed && <Fact className="shrink-0!">made here</Fact>}
-            <Fact className="sm:hidden">
-              <AddressLine addresses={link.addresses} max={1} />
-            </Fact>
-            <Fact className="shrink-0! max-sm:hidden">
-              <AddressLine addresses={link.addresses} />
-            </Fact>
-            <Fact className="max-sm:hidden">{describeDevice(link, OWNER_LABEL)}</Fact>
+            <Fact>{describeDevice(link, OWNER_LABEL)}</Fact>
           </FactLine>
         }
         command={

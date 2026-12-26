@@ -7,6 +7,47 @@ import { mockProject } from "./deploy-fixture"
  * delivery says where it went.
  */
 test.describe("traffic alerts", () => {
+  test("the phone keeps the reading with its threshold and links to the enabled channels", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockProject(page, { showcase: true })
+    await page.goto("/deploy/7/settings/automation")
+    const section = page.locator("#alerts")
+    const rule = section.getByRole("list", { name: "Alert rules" }).getByRole("listitem")
+    await expect(rule.getByText("more than 1% of requests fail over 5 min")).toBeVisible()
+    await expect(rule.getByText("Firing · 4.2% failing", { exact: true })).toBeVisible()
+    await expect(section).not.toContainText(/Team alerts|Status hook|On-call mail/)
+    const channels = section.getByRole("link", { name: "2 notification channels" })
+    await expect(channels).toHaveAttribute("href", "/deploy/notifications")
+    expect(await rule.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+    await channels.click()
+    await expect(page).toHaveURL(/\/deploy\/notifications$/)
+    const recipients = page.getByRole("list", { name: "Notification channels" })
+    await expect(recipients).toContainText("Team alerts")
+    await expect(recipients).toContainText("Status hook")
+  })
+
+  test("a rule with its own recipients opens that selection without counting paused channels", async ({
+    page,
+  }) => {
+    await mockProject(page, { showcase: true })
+    await page.goto("/deploy/7/settings/automation")
+    await page.evaluate(async () => {
+      await fetch("/api/v1/deploy/7/alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "silence", windowMinutes: 10, channels: [61, 62] }),
+      })
+    })
+    await page.reload()
+    const rules = page.getByRole("list", { name: "Alert rules" })
+    await rules.getByRole("button", { name: "1 channel", exact: true }).click()
+    const recipients = page.getByRole("dialog", { name: "Alert recipients" })
+    await expect(recipients.getByRole("listitem")).toHaveText(["Team alerts"])
+    await expect(page.getByRole("dialog", { name: "Edit alert" })).toHaveCount(0)
+  })
+
   test("rules read as sentences, and a new one is added from a form", async ({ page }) => {
     await mockProject(page)
     await page.goto("/deploy/7/settings/automation")
@@ -14,6 +55,7 @@ test.describe("traffic alerts", () => {
     await expect(card.getByText("Failing requests")).toBeVisible()
     await expect(card.getByText("more than 1% of requests fail over 5 min")).toBeVisible()
     await expect(card.getByText(/Firing · 4\.2% failing/)).toBeVisible()
+    await expect(card.getByText("Nobody is told", { exact: true })).toBeVisible()
     // The last reading is drawn against the rule's line, not only spelled out.
     await expect(card.getByRole("meter", { name: "4.2% failing against a 1% line" })).toBeVisible()
     // Rules exist, so the starter cards for an empty section are not drawn.

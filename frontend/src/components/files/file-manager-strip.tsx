@@ -31,7 +31,7 @@ import { MoreMenu } from "@/components/files/more-menu"
 import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
 import type { FileSearchMode } from "@/components/files/quick-open"
 import { homeFor } from "@/components/files/search"
-import type { Verb } from "@/components/files/file-actions"
+import type { MenuVerb } from "@/components/verbs"
 import type { DropMode } from "@/components/files/dnd"
 import type { ScopeRoot } from "@/components/files/scope"
 import {
@@ -87,7 +87,7 @@ export type StripProps = {
   fetchLink: () => void
   uploadFiles: () => void
   uploadFolder: () => void
-  moreVerbs: Verb[][]
+  moreVerbs: MenuVerb[][]
   dropInto?: (paths: string[], dir: string, mode: DropMode) => void
   dropFilesInto?: (transfer: DataTransfer, dir: string) => void
   /** The embed's way out to the Files page, at the folder open. */
@@ -114,12 +114,17 @@ export function FileManagerStrip(props: StripProps) {
   const { root, path, here, canWrite, navigation, compact } = props
   const wideOnly = compact ? "hidden" : undefined
   return (
-    <PaneHeader className={cn("gap-x-2 gap-y-1.5 px-2 py-1.5", !compact && "flex-wrap")}>
+    <PaneHeader
+      className={cn(
+        "gap-x-2 gap-y-1.5 px-2 py-1.5",
+        compact ? "pointer-coarse:gap-x-1 pointer-coarse:px-1.5" : "flex-wrap",
+      )}
+    >
       <IconAction
         variant="outline"
         label={props.showSidebar ? "Hide the sidebar" : "Show the sidebar"}
         aria-pressed={props.showSidebar}
-        className={cn("size-8", wideOnly)}
+        className={wideOnly}
         onClick={() => props.setShowSidebar(!props.showSidebar)}
       >
         {props.showSidebar ? <SidebarLeftClose /> : <SidebarLeftOpen />}
@@ -177,8 +182,8 @@ export function FileManagerStrip(props: StripProps) {
           end, because starring is a fact about this path. */}
       <div
         className={cn(
-          "flex h-8 min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg border border-border bg-control pr-0.5 pl-0.5 shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong",
-          !compact && "basis-64",
+          "flex h-(--control-compact) min-w-0 flex-1 basis-0 items-center gap-0.5 rounded-lg border border-border bg-control px-0.5 shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong",
+          !compact && "basis-64 pointer-coarse:basis-80 pointer-coarse:gap-1",
         )}
       >
         {here &&
@@ -192,7 +197,7 @@ export function FileManagerStrip(props: StripProps) {
                 type="button"
                 aria-label="Colour all folders"
                 className={cn(
-                  "inline-flex size-7 shrink-0 items-center justify-center rounded-md focus-ring-inset transition-colors hover:bg-accent",
+                  "hit-area inline-flex size-7 shrink-0 items-center justify-center rounded-md focus-ring-inset transition-colors hover:bg-accent pointer-coarse:size-10",
                   wideOnly,
                 )}
               >
@@ -208,6 +213,7 @@ export function FileManagerStrip(props: StripProps) {
           ))}
         <PathBar
           path={path ?? root?.path ?? "/"}
+          compact={compact}
           home={root ? undefined : homeFor(path ?? "/", props.places)}
           root={root ?? undefined}
           onNavigate={props.navigate}
@@ -219,7 +225,7 @@ export function FileManagerStrip(props: StripProps) {
           <IconAction
             label={props.starred ? "Unstar this folder" : "Star this folder"}
             aria-pressed={props.starred}
-            className={cn("size-7 focus-ring-inset", wideOnly)}
+            className={cn("focus-ring-inset pointer-fine:size-7", wideOnly)}
             onClick={() => props.toggleStar(here.path, here.name)}
           >
             {props.starred ? <StarFill className="text-warning" /> : <Star />}
@@ -230,13 +236,15 @@ export function FileManagerStrip(props: StripProps) {
       <StripGroup aria-label="Search">
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="ghost"
               aria-label={compact ? "Find files" : undefined}
               aria-keyshortcuts="Control+P Meta+P"
               className={cn(
-                "flex items-center gap-2 px-2.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-foreground",
-                compact ? "w-8 justify-center px-0" : "w-44",
+                "h-full gap-2 rounded-none font-normal text-muted-foreground focus-ring-inset hover:text-foreground",
+                compact ? "w-(--control-compact) has-[>svg]:px-0" : "w-44 pointer-coarse:w-auto",
               )}
               onClick={() => props.search("names")}
             >
@@ -244,13 +252,13 @@ export function FileManagerStrip(props: StripProps) {
               <span className={cn("flex-1 text-left", wideOnly)}>Find files</span>
               <kbd
                 className={cn(
-                  "rounded-sm border border-hairline px-1 font-mono text-micro",
+                  "rounded-sm border border-hairline px-1 font-mono text-micro pointer-coarse:sr-only",
                   wideOnly,
                 )}
               >
                 Ctrl P
               </kbd>
-            </button>
+            </Button>
           </TooltipTrigger>
           <TooltipContent>Find files by name · Ctrl+P / ⌘P</TooltipContent>
         </Tooltip>
@@ -272,10 +280,18 @@ export function FileManagerStrip(props: StripProps) {
           onValueChange={(v) => v && props.setView(v as ViewMode)}
           aria-label="View"
         >
-          <ToggleGroupItem value="list" aria-label="Details" className="min-w-8 px-0">
+          <ToggleGroupItem
+            value="list"
+            aria-label="Details"
+            className="min-w-8 px-0 pointer-coarse:min-w-11"
+          >
             <ListUnordered className="size-3.5" />
           </ToggleGroupItem>
-          <ToggleGroupItem value="grid" aria-label="Tiles" className="min-w-8 px-0">
+          <ToggleGroupItem
+            value="grid"
+            aria-label="Tiles"
+            className="min-w-8 px-0 pointer-coarse:min-w-11"
+          >
             <GridSquare className="size-3.5" />
           </ToggleGroupItem>
         </ToggleGroup>
@@ -302,7 +318,7 @@ export function FileManagerStrip(props: StripProps) {
           <IconAction
             variant="outline"
             label="Open in Files"
-            className={cn("size-8", wideOnly)}
+            className={wideOnly}
             onClick={props.openInFiles}
           >
             <FolderOpen />
@@ -327,7 +343,7 @@ export function FileManagerStrip(props: StripProps) {
           variant="outline"
           label={props.showInspector ? "Hide the details" : "Show the details"}
           aria-pressed={props.showInspector}
-          className={cn("size-8", wideOnly)}
+          className={wideOnly}
           onClick={() => props.setShowInspector(!props.showInspector)}
         >
           {props.showInspector ? <SidebarRightClose /> : <SidebarRightOpen />}

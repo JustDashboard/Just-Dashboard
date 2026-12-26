@@ -53,7 +53,7 @@ import { SectionLink } from "@/components/section-link"
  * They were three columns of label and value rows at the page's foot (Where,
  * Start and stop, From, Listens on, Firewall, Changed, Kept, Newest,
  * Directory): a grey table a third of the page wide, whose values wrapped
- * into sentences. Everything they said is still said, as facts on a line.
+ * into sentences. The dump directory and tool details live on Backups.
  */
 export function ServerLines({
   backups,
@@ -481,7 +481,7 @@ const STRIP = 14
 
 /**
  * The dumps kept — the newest few as a strip, how many and how much, the
- * newest one's facts and where they are — and the way to take one now. A dump
+ * newest one's age and size — and the way to take one now. A dump
  * runs in the background on the server: the line says it is running in the
  * dump's own words, and reports how it ended when the list stops carrying it.
  */
@@ -544,7 +544,7 @@ export function BackupsLine({
       .map((file) => ({
         key: file.file,
         tone: "success" as const,
-        title: `${relativeTime(file.takenAt)} · ${bytes(file.size)} · ${file.tool ?? file.format}`,
+        title: `${relativeTime(file.takenAt)} · ${bytes(file.size)}`,
       }))
     if (job) strip.push({ key: job.id, tone: "running", title: `${job.title}, running now` })
     return strip
@@ -599,9 +599,6 @@ export function BackupsLine({
                 newest <span title={timestamp(newest.takenAt)}>{relativeTime(newest.takenAt)}</span>
                 {" · "}
                 {bytes(newest.size)}
-                {" · "}
-                {newest.tool ?? newest.format}
-                {newest.summary ? ` · ${newest.summary}` : ""}
               </span>
             )}
             {none && (
@@ -610,7 +607,6 @@ export function BackupsLine({
                 {answering ? "" : "; one can be taken once the server answers"}
               </span>
             )}
-            <Mono title="The dashboard's dump directory for this database">{data.dir}</Mono>
           </span>
         ) : backups.error ? (
           <span>

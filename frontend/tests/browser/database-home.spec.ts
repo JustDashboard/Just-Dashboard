@@ -1614,6 +1614,30 @@ test("a database that refuses, and a connection that cannot be opened, each say 
   ).toEqual([])
 })
 
+test("Home keeps the newest dump and Back up now before Read by and leaves file details on Backups", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(NOW))
+  await mockHome(page)
+  await visit(page, "/databases/1")
+  const backups = block(page, "Backups")
+  const readers = block(page, "Read by")
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(backups).toContainText("2 dumps · 820.3 KB")
+    const newest = backups.getByText("newest 3h ago · 410.2 KB", { exact: true })
+    const take = backups.getByRole("button", { name: "Back up now" })
+    await expect(newest).toBeVisible()
+    await expect(take).toBeVisible()
+    await expect(backups).not.toContainText(/pg_dump|\/var\/lib\//)
+    await expect(backups.locator('[title*="pg_dump"]')).toHaveCount(0)
+    await expect(readers).toBeVisible()
+    const below = (await readers.boundingBox())!.y
+    expect((await newest.boundingBox())!.y).toBeLessThan(below)
+    expect((await take.boundingBox())!.y).toBeLessThan(below)
+  }
+})
+
 test("Back up now starts a dump, shows it running, and lists it when it ends", async ({ page }) => {
   await holdTime(page)
   const job = {

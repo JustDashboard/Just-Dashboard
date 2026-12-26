@@ -379,7 +379,7 @@ function ContainerReading({
           Show all {ranked.length}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-72 min-w-56 overflow-y-auto">
+      <DropdownMenuContent align="end" className="min-w-56 [--menu-limit:--spacing(72)]">
         {ranked.map((c) => (
           <DropdownMenuItem
             key={c.name}

@@ -18,7 +18,7 @@ test("an address under a section offers that section's page before the Overview"
   await page.goto("/metrics/no-such-view")
   const state = page.locator("[data-slot=empty-state]")
   await expect(state).toContainText("Page not found")
-  // The address asked for is said whole, in the sentence.
+  // Only the address asked for, with no guess about the cause.
   await expect(state.getByText("/metrics/no-such-view", { exact: true })).toBeVisible()
   await expect(state.locator("[data-slot=wire-flow]")).toHaveCount(0)
   // One brand-faced command, the nearest page; the Overview is the second way.
@@ -36,9 +36,7 @@ test("an address under no page offers the Overview alone", async ({ page }) => {
   await page.goto("/this-page-does-not-exist")
   const state = page.locator("[data-slot=empty-state]")
   await expect(state.locator("[data-slot=wire-flow]")).toHaveCount(0)
-  await expect(state.locator("p", { hasText: "Nothing is at" })).toContainText(
-    "/this-page-does-not-exist",
-  )
+  await expect(state.locator("p")).toHaveText(["Page not found", "/this-page-does-not-exist"])
   // No section to offer: the Overview is the one way on, and nothing else names it again.
   await expect(state.getByRole("link", { name: /^Open / })).toHaveCount(0)
   await expect(state.getByRole("link", { name: "Back to the Overview" })).toHaveAttribute(
@@ -60,19 +58,32 @@ test("a page the role does not reach is not offered", async ({ page }) => {
   await expect(state.getByRole("link", { name: "Open Alerts" })).toHaveCount(0)
 })
 
-test("on a phone the long address wraps and nothing is cut off", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/docker/images/a/very-long-address-that-names-nothing-at-all-on-this-server")
-  const state = page.locator("[data-slot=empty-state]")
-  await expect(state).toContainText("Page not found")
-  await risen(page)
-  await expect(state.getByRole("link", { name: "Open Images", exact: true })).toBeVisible()
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    ),
-  ).toBe(false)
-  const box = (await state.boundingBox())!
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(390)
-})
+for (const width of [1280, 390]) {
+  test(`the full path wraps above both recovery links at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const path = "/docker/images/a/" + "unbroken".repeat(24)
+    await page.goto(path)
+    const state = page.locator("[data-slot=empty-state]")
+    const address = state.getByText(path, { exact: true })
+    await expect(address).toBeVisible()
+    await risen(page)
+    expect(
+      await address.evaluate(
+        (node) => node.clientHeight > parseFloat(getComputedStyle(node).lineHeight),
+      ),
+    ).toBe(true)
+    await expect(state.getByRole("link", { name: "Open Images", exact: true })).toBeVisible()
+    await expect(state.getByRole("link", { name: "Back to the Overview" })).toHaveAttribute(
+      "href",
+      "/",
+    )
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      ),
+    ).toBe(false)
+    const box = (await state.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+  })
+}

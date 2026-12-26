@@ -6,9 +6,15 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { AddressLine } from "@/components/address"
+import { Cidr } from "@/components/address"
 import { LinkMark, OWNER_LABEL, kindLabel } from "@/components/network/marks"
-import { describeDevice, deviceHref, deviceState, groupDevices } from "./device-facts"
+import {
+  describeDevice,
+  deviceHref,
+  deviceState,
+  groupDevices,
+  primaryDeviceAddress,
+} from "./device-facts"
 
 export { GROUPS } from "./device-facts"
 
@@ -21,8 +27,8 @@ export const SECOND_LINE = "inline-flex h-4 max-w-full min-w-0 items-center gap-
 /**
  * Every device, grouped by what it is for. Each row opens the device's page
  * (its traffic, its addresses, its settings), so each is a lit card (§16):
- * the mark it was made by, its name and kind, its addresses with the prefix
- * in the port hue, who manages it, and its in and out live with the last two
+ * the mark it was made by, its name and kind, a primary address with the
+ * number of others, and its in and out live with the last two
  * minutes under them. A row's edge takes its role's hue, the same hue the
  * topology's lane gives it.
  */
@@ -73,6 +79,8 @@ export function DeviceList({
 
 function DeviceRow({ link, points }: { link: NetworkLink; points?: NetworkLivePoint[] }) {
   const state = deviceState(link)
+  const address = primaryDeviceAddress(link.addresses)
+  const unjoined = link.dockerJoin === "unresolved" || link.dockerJoin === "unknown"
   return (
     <ChoiceRow
       // The role is said by the Tag and the section, not by a tick under the mark.
@@ -89,9 +97,19 @@ function DeviceRow({ link, points }: { link: NetworkLink; points?: NetworkLivePo
         // One height whether it holds a mono address or "no address": a mono
         // word raised the line a pixel, so a card with an address was taller.
         <span className={SECOND_LINE}>
-          <AddressLine addresses={link.addresses} />
-          <span className="text-faint">·</span>
-          <span className="truncate">{describeDevice(link, OWNER_LABEL)}</span>
+          {address ? (
+            <>
+              <Cidr cidr={address.cidr} className="min-w-0 truncate" />
+              {link.addresses.length > 1 && (
+                <span className="numeric shrink-0">+{link.addresses.length - 1}</span>
+              )}
+            </>
+          ) : !unjoined ? (
+            "no address"
+          ) : null}
+          {unjoined && (
+            <span className="truncate text-warning">{describeDevice(link, OWNER_LABEL)}</span>
+          )}
         </span>
       }
       trailing={

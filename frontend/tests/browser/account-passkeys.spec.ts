@@ -105,11 +105,10 @@ test("at an IP address the pages say why there is no passkey, rather than offeri
   await expect(
     list.getByText(/never used yet · synced · signs in at dash\.example\.com/),
   ).toBeVisible()
-  await expect(
-    page.getByText(
-      /Passkeys need this dashboard's name, and it is open at the address 127\.0\.0\.1/,
-    ),
-  ).toBeVisible()
+  const byName = page.getByText("Open the dashboard by host name to use a passkey.", {
+    exact: true,
+  })
+  await expect(byName).toBeVisible()
   await expect(page.getByRole("button", { name: "Add a passkey" })).toHaveCount(0)
   await expect(
     page.getByText("in place of the password · the code is still asked for"),
@@ -122,7 +121,15 @@ test("at an IP address the pages say why there is no passkey, rather than offeri
   await page.goto("/login")
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toHaveCount(0)
-  await expect(page.getByText(/Open it by its host name to use one/)).toBeVisible()
+  await expect(byName).toBeVisible()
+  // The keyboard reduces the content viewport on phones.
+  await page.setViewportSize({ width: 390, height: 420 })
+  await page.locator("#password").focus()
+  await expect(page.getByRole("button", { name: "Continue" })).toBeInViewport({ ratio: 1 })
+  await expect(byName).toBeVisible()
+  await expect(page.getByText(/Only addresses on this server's allowlist/)).toContainText(
+    "every sign-in attempt is recorded",
+  )
 })
 
 test("adding a passkey asks for the password and the code, then the browser makes one", async ({

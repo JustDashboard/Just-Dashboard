@@ -28,13 +28,7 @@ import { ProductGlyph, ProductLogo, hostProduct } from "@/components/product-log
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import Link from "next/link"
 import { deploymentName } from "@/components/deploy/vocabulary"
 import { useSourceInspection } from "./use-source-inspection"
@@ -360,18 +354,19 @@ export function SourceGit({
           {canBrowse && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {showOwner && (
-                <Select value={owner} onValueChange={setOwner}>
-                  <SelectTrigger aria-label="Repository owner" className="w-44 max-sm:flex-1">
-                    <SelectValue>{owner === "all" ? "All owners" : owner}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All owners</SelectItem>
-                    {owners.map((name) => (
-                      <SelectItem key={name} value={name}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={owner}
+                  onValueChange={setOwner}
+                  aria-label="Repository owner"
+                  className="w-44 max-sm:flex-1"
+                  displayValue={owner === "all" ? "All owners" : owner}
+                >
+                  <SelectItem value="all">All owners</SelectItem>
+                  {owners.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
                 </Select>
               )}
               <SearchInput
@@ -542,7 +537,7 @@ export function SourceGit({
                     spellCheck={false}
                     value={manualUrl}
                     onChange={(event) => setManualUrl(event.target.value)}
-                    placeholder="https://github.com/you/app.git"
+                    placeholder="https://git.test/app.git"
                     className="font-mono"
                   />
                 </InputGroup>

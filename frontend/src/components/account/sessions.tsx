@@ -94,14 +94,8 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
     <Panel plain>
       <PanelHeader
         title="Other sessions"
-        actions={
-          <span className="flex items-center gap-3">
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(others.length, "session")}
-            </span>
-            <SignOutOthersButton sessions={sessions} />
-          </span>
-        }
+        count={others.length > 0 && plural(others.length, "session")}
+        actions={others.length > 0 && <SignOutOthersButton sessions={sessions} />}
       />
       <PanelBody flush>
         {others.length === 0 ? (
@@ -178,13 +172,11 @@ export function SessionsView({ sessions }: { sessions: ReturnType<typeof useSess
 }
 
 /** The other sessions list's command: everywhere but here. */
-export function SignOutOthersButton({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
-  const others = (sessions.data ?? []).filter((s) => !s.current).length
+function SignOutOthersButton({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
   return (
     <Button
       size="sm"
       variant="outline"
-      disabled={others === 0}
       onClick={async () => {
         try {
           const res = await post<{ revoked: number }>("/account/sessions/revoke-others")

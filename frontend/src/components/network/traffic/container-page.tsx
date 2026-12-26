@@ -5,7 +5,8 @@ import Link from "next/link"
 import { useMemo } from "react"
 import { useParams, useSearchParams } from "next/navigation"
 import { ApiError, get } from "@/lib/api"
-import { plural, relativeTime } from "@/lib/format"
+import { plural } from "@/lib/format"
+import { Ago } from "@/components/ago"
 import { flowOwnerName, type FlowReport } from "@/lib/network/flows"
 import { foldHistoricalFlows, hourBounds, type ContainerTrafficDetail } from "@/lib/network/traffic"
 import { usePoll } from "@/hooks/use-poll"
@@ -160,9 +161,6 @@ function ContainerHeader({
                         on <span className="font-mono">{d.networks.join(", ")}</span>
                       </span>
                     ),
-                    <span key="seen">
-                      last sample {relativeTime(new Date(d.lastSeen * 1000).toISOString())}
-                    </span>,
                   ],
                 ]}
               />
@@ -265,7 +263,7 @@ function ContainerBody({
           it): one height before and after the samples land. */}
       <div
         data-slot="container-chart"
-        className="flex min-h-[407px] min-w-0 flex-col sm:min-h-[391px]"
+        className="flex min-h-[407px] min-w-0 flex-col md:min-h-[391px]"
       >
         <ChartPanel
           plain
@@ -276,14 +274,15 @@ function ContainerBody({
           format={formatRate}
           axisFormat={axisRate}
           showPeaks={false}
+          lastLabel="Last average"
           height={CHART_HEIGHT}
           note={d ? "Nothing recorded for this container in this window." : "Reading the samples…"}
           footer={
-            // Two lines on a phone and one from `sm`, in every state, so
-            // the first answer fills the line instead of adding it.
+            // The plot averages each bucket. The separate rate comes from
+            // the last two samples, which may be older than this window's end.
             <p
               aria-label={`What ${name} moved`}
-              className="numeric flex flex-col gap-x-2 text-hint text-muted-foreground sm:flex-row"
+              className="numeric flex flex-col flex-wrap gap-x-2 text-hint text-muted-foreground md:flex-row"
             >
               {d ? (
                 <>
@@ -297,15 +296,24 @@ function ContainerBody({
                     />{" "}
                     in {WINDOW_WORDS[range]}
                   </span>{" "}
-                  <span className="max-sm:hidden">·</span>{" "}
-                  <span>
-                    now <InOut rx={d.rxRate} tx={d.txRate} unit="rate" plain />
+                  <span className="max-md:hidden">·</span>{" "}
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span>
+                      Latest sample{" "}
+                      {d.lastSeen > 0 ? <Ago at={d.lastSeen * 1000} /> : "time unknown"}
+                    </span>{" "}
+                    <InOut rx={d.rxRate} tx={d.txRate} unit="rate" />
+                    <Explain label="How the traffic rates differ">
+                      The chart averages each interval. The sample rate uses the two newest
+                      readings. The server reports zero if it has only one reading or the latest is
+                      too old.
+                    </Explain>
                   </span>
                 </>
               ) : (
                 <>
                   <span>&nbsp;</span>
-                  <span className="sm:hidden">&nbsp;</span>
+                  <span className="md:hidden">&nbsp;</span>
                 </>
               )}
             </p>

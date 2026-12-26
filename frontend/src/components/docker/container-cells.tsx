@@ -195,7 +195,11 @@ export function ContainerStatus({
         label={pending ? `${pending}\u2026` : statusWord(container)}
       />
       <p
-        className={cn("mt-0.5 text-hint", unhealthy ? "text-destructive" : "text-muted-foreground")}
+        title={detail}
+        className={cn(
+          "mt-0.5 truncate text-hint",
+          unhealthy ? "text-destructive" : "text-muted-foreground",
+        )}
       >
         {detail}
       </p>
@@ -267,7 +271,7 @@ function Reading({
         {value}
       </span>
       <span className="mt-1 flex min-w-0 items-center gap-1.5">
-        <span className="caps shrink-0">{label}</span>
+        <span className={meter !== undefined ? "caps shrink-0" : "sr-only"}>{label}</span>
         {meter !== undefined ? (
           <>
             <Meter
@@ -356,7 +360,7 @@ export function CpuReading({
     >
       <button
         type="button"
-        className={cn("block min-w-0 rounded-sm focus-ring", !compact && "w-full")}
+        className={cn("block min-w-0 rounded-sm focus-ring", !compact && "hit-area w-full")}
       >
         <Reading
           label="CPU"
@@ -429,7 +433,7 @@ export function MemoryReading({
     >
       <button
         type="button"
-        className={cn("block min-w-0 rounded-sm focus-ring", !compact && "w-full")}
+        className={cn("block min-w-0 rounded-sm focus-ring", !compact && "hit-area w-full")}
       >
         <Reading
           label={label}

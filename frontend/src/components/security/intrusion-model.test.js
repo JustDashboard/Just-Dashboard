@@ -8,6 +8,7 @@ import {
   fail2banStanding,
   intrusionFindings,
   jailState,
+  policyFindingTitle,
   policyWords,
   posture,
   presentEngines,
@@ -376,6 +377,22 @@ test("fail2ban's fault says why it is silent and offers what fixes it", () => {
     remedy: { kind: "none" },
   })
   expect(fail2banFault(undefined).title).toBe("fail2ban is not answering")
+})
+
+test("only the retry warning takes the running and saved limits from the policy", () => {
+  const warning = { level: "warning", text: "maxretry changes on restart." }
+  const retry = { key: "maxretry", running: "5", dropIn: "3", drift: true }
+  expect(policyFindingTitle(warning, [retry])).toBe("5 attempts now, 3 after restart")
+  expect(policyFindingTitle(warning, [{ ...retry, running: "1", dropIn: "8" }])).toBe(
+    "1 attempt now, 8 after restart",
+  )
+  expect(policyFindingTitle({ level: "critical", text: "No blocking action." }, [retry])).toBe(
+    "Its bans do not stop the traffic",
+  )
+  expect(policyFindingTitle({ ...warning, text: "No log to watch." }, [retry])).toBe("Jail policy")
+  expect(policyFindingTitle(warning, [{ ...retry, drift: false }])).toBe("Jail policy")
+  expect(policyFindingTitle(warning, [{ ...retry, dropIn: undefined }])).toBe("Jail policy")
+  expect(policyFindingTitle(warning, undefined)).toBe("Jail policy")
 })
 
 test("a policy reads as words", () => {

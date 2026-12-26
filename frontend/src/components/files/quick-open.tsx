@@ -15,7 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { FileIcon } from "@/components/file-icon"
-import { PaletteModal } from "@/components/modal"
+import { PaletteCancel, PaletteModal } from "@/components/modal"
 import { PaneFooter } from "@/components/panel"
 import { ViewTabs } from "@/components/tabs"
 import {
@@ -56,7 +56,7 @@ export function QuickOpen({
       onOpenChange={onOpenChange}
       label="Find files"
       description="Find a file by name or search its contents. Arrow keys select, Enter opens."
-      className="flex h-[min(34rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] flex-col"
+      className="flex h-[min(34rem,calc(var(--overlay-height,100svh)-2rem))] flex-col"
     >
       <SearchBody
         root={root}
@@ -200,7 +200,9 @@ function SearchBody({
   }, [cursor, hits.length])
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    // A landscape keyboard can leave less room than the controls and one hit.
+    // In that case the footer must still be reachable below the results.
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col pointer-coarse:overflow-y-auto">
       <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3">
         <MagnifyingGlass aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <input
@@ -232,12 +234,12 @@ function SearchBody({
           placeholder={mode === "names" ? "Find a file or folder…" : "Find text inside files…"}
           spellCheck={false}
           // eslint-disable-next-line design-system/tokens -- the palette's search box: the caret is its focus mark, as in every palette
-          className="h-12 min-w-0 flex-1 border-0 bg-transparent text-body shadow-none outline-none placeholder:text-muted-foreground"
+          className="h-12 min-w-0 flex-1 border-0 bg-transparent text-body shadow-none outline-none placeholder:text-muted-foreground max-sm:text-base pointer-coarse:text-base"
         />
         <span className="flex size-4 shrink-0 items-center justify-center">
           {busy && <Spinner className="size-4 text-muted-foreground" />}
         </span>
-        <span className="size-6 shrink-0">
+        <span className="grid size-6 shrink-0 place-items-center max-sm:size-11 pointer-coarse:size-11">
           {query && (
             <IconAction
               variant="ghost"
@@ -253,6 +255,7 @@ function SearchBody({
             </IconAction>
           )}
         </span>
+        <PaletteCancel />
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3">
@@ -276,8 +279,7 @@ function SearchBody({
           <div className="flex items-center gap-1">
             <IconAction
               size="icon-xs"
-              variant={matchCase ? "secondary" : "ghost"}
-              className="[&_svg:not([class*='size-'])]:size-3"
+              className="pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-3"
               label="Match case"
               aria-pressed={matchCase}
               onClick={() => setMatchCase((v) => !v)}
@@ -286,8 +288,7 @@ function SearchBody({
             </IconAction>
             <IconAction
               size="icon-xs"
-              variant={regex ? "secondary" : "ghost"}
-              className="[&_svg:not([class*='size-'])]:size-3"
+              className="pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-3"
               label="Regular expression"
               aria-pressed={regex}
               onClick={() => setRegex((v) => !v)}
@@ -304,7 +305,7 @@ function SearchBody({
         role="listbox"
         aria-label="Search results"
         aria-busy={busy}
-        className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto p-1"
+        className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-y-auto p-1 pointer-coarse:min-h-16"
       >
         <div className="relative min-h-full">
           <AnimatePresence initial={false} mode="popLayout">
@@ -326,7 +327,7 @@ function SearchBody({
                   aria-selected={i === cursor}
                   tabIndex={-1}
                   className={cn(
-                    "flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors",
+                    "flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors pointer-coarse:min-h-11",
                     i === cursor ? "bg-accent text-accent-foreground" : "hover:bg-menu-hover",
                   )}
                   onMouseMove={() => setSelected(hit.path + ":" + (hit.line ?? 0))}
@@ -378,7 +379,7 @@ function SearchBody({
                 reduced={reduced}
                 className="absolute inset-0"
               >
-                <div className="flex h-full flex-col items-center justify-center gap-2 px-5 text-center text-body text-muted-foreground">
+                <div className="flex min-h-full flex-col items-center justify-center gap-2 px-5 text-center text-body wrap-anywhere text-muted-foreground">
                   {busy ? (
                     <>
                       <Spinner className="size-5" />
@@ -415,8 +416,8 @@ function SearchBody({
       {/* One line on a wide screen, two on a phone, and the same lines in
           every state: what changes as results arrive is text inside a cell,
           never a row appearing under the others. */}
-      <PaneFooter className="grid grid-cols-main-end gap-x-4 gap-y-1.5 px-3 py-2 text-hint text-muted-foreground sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <div className="col-span-full flex min-w-0 items-center gap-2 sm:col-span-1">
+      <PaneFooter className="grid grid-cols-main-end gap-x-4 gap-y-1.5 px-3 py-2 text-hint text-muted-foreground sm:grid-cols-[minmax(0,1fr)_auto_auto] pointer-coarse:gap-y-0 pointer-coarse:px-4 pointer-coarse:py-1 sm:pointer-coarse:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_auto]">
+        <div className="col-span-full flex min-w-0 items-center gap-2 sm:col-span-1 pointer-coarse:min-h-11">
           {scopes.length > 1 && (
             <ToggleGroup
               type="single"
@@ -430,16 +431,16 @@ function SearchBody({
                 input.current?.focus()
               }}
               aria-label="Search in"
-              className="h-6 shrink-0"
+              className="min-w-0 shrink-0 pointer-coarse:max-w-[calc(100%_-_--spacing(7))] sm:pointer-fine:h-6"
             >
               {scopes.map((option) => (
                 <ToggleGroupItem
                   key={option.key}
                   value={option.key}
                   title={option.path}
-                  className="h-6 min-w-0 px-2 text-hint"
+                  className="min-w-0 shrink px-2 text-hint pointer-coarse:min-w-11"
                 >
-                  {option.label}
+                  <span className="truncate">{option.label}</span>
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -452,7 +453,7 @@ function SearchBody({
           </span>
         </div>
         <div className="flex min-w-0 items-center gap-3">
-          <label className="flex shrink-0 items-center gap-1.5">
+          <label className="flex shrink-0 items-center gap-1.5 pointer-coarse:min-h-11">
             <Checkbox checked={hidden} onCheckedChange={(v) => setHidden(v === true)} />
             Hidden files
           </label>
@@ -480,7 +481,9 @@ function SearchBody({
                       : ""}
             </span>
             {mode === "names" && !busy && indexAge(current) && (
-              <span className="shrink-0 text-muted-foreground">· {indexAge(current)}</span>
+              <span className="shrink-0 text-muted-foreground pointer-coarse:shrink pointer-coarse:truncate">
+                · {indexAge(current)}
+              </span>
             )}
             {!!current?.unreadable && (
               <span className="truncate text-warning">

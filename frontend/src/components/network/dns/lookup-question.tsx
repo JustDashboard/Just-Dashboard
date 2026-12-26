@@ -8,13 +8,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 export const RECORD_TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "NS", "PTR", "SRV"]
 
@@ -88,17 +82,12 @@ export function Question({
       </Field>
       {onType && (
         <Field label="Record" htmlFor={`${id}-type`}>
-          <Select value={type} onValueChange={onType}>
-            <SelectTrigger id={`${id}-type`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {RECORD_TYPES.map((t) => (
-                <SelectItem key={t} value={t}>
-                  {t}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select value={type} onValueChange={onType} id={`${id}-type`} className="w-full">
+            {RECORD_TYPES.map((t) => (
+              <SelectItem key={t} value={t}>
+                {t}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       )}

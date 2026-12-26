@@ -14,7 +14,7 @@ import {
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { downloadUrl, get, post } from "@/lib/api"
-import { bytes, relativeTime, timestamp } from "@/lib/format"
+import { bytes, timestamp } from "@/lib/format"
 import type {
   BackupArchiveEntry,
   BackupJob,
@@ -54,16 +54,10 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { contentsLabel, scheduleLabel, targetLabel } from "@/components/backups/shared"
-import { holdingReading } from "@/components/backups/readings"
-import { LastRun, importedFrom } from "@/components/backups/job-card"
+import { holdingReading, jobTiming } from "@/components/backups/readings"
+import { LastRun } from "@/components/backups/job-card"
 import {
   RunClock,
   RunContents,
@@ -179,6 +173,7 @@ export function JobPage() {
   // An older run can fall outside the recent history. Never offer another run's restores for it.
   const shown = search.has("run") ? askedRun : runList[0]
   const phone = useBelow("lg")
+  const compactHeader = useBelow("sm")
   const opened = Boolean(askedRun)
   // The switch hides the pane that has the keyboard, the history button going
   // in and Back coming out, so the keyboard is moved with it: to the run's
@@ -330,6 +325,7 @@ export function JobPage() {
             <JobIdentity
               job={job}
               running={running}
+              compact={compactHeader}
               products={products}
               project={jobProject(job, resourceList)}
               pauses={job.pauseContainers ?? []}
@@ -430,8 +426,13 @@ export function JobPage() {
                   </ReadingLine>
                   <DetailList className="wrap-anywhere">
                     <Detail label="Destination" mono={job.targetKind === "local"}>
-                      {targetLabel(job)}
+                      {targetLabel(job, { includePrefix: true })}
                     </Detail>
+                    {compactHeader && (
+                      <Detail label={job.imported ? "Origin" : "Schedule"}>
+                        <JobSchedule job={job} running={running} />
+                      </Detail>
+                    )}
                     {lastArchive !== undefined && (
                       <Detail label="Last archive">{bytes(lastArchive)}</Detail>
                     )}
@@ -502,6 +503,24 @@ function JobTile({ products, project }: { products: string[]; project?: number }
   return <JobMark products={products} project={project} size="lg" />
 }
 
+/** The phone header can drop whole facts. Keep the full schedule with Storage there. */
+function JobSchedule({ job, running }: { job: BackupJob; running: boolean }) {
+  if (job.imported || !job.schedule) return jobTiming(job)
+  return (
+    <>
+      {scheduleLabel(job.schedule)}
+      {job.enabled ? (
+        <>
+          {" · "}
+          <span>{jobTiming(job)}</span>
+        </>
+      ) : (
+        running && " · schedule paused"
+      )}
+    </>
+  )
+}
+
 /**
  * The line a job's page opens on: what it takes as the things themselves,
  * its name, how its last run went as its state, and the facts it is opened
@@ -512,6 +531,7 @@ function JobTile({ products, project }: { products: string[]; project?: number }
 function JobIdentity({
   job,
   running,
+  compact,
   products,
   project,
   pauses,
@@ -519,6 +539,7 @@ function JobIdentity({
 }: {
   job: BackupJob
   running: boolean
+  compact: boolean
   products: string[]
   project?: number
   pauses: string[]
@@ -539,26 +560,9 @@ function JobIdentity({
           <Fact product={destinationProduct(job)} mono={job.targetKind === "local"}>
             {targetLabel(job)}
           </Fact>
-          {/* When it runs, and when next, whatever it pauses: a job that
-              pauses containers once had nowhere on its page saying when it
-              runs again. */}
-          {!job.imported && (
+          {!compact && (
             <Fact>
-              {job.schedule ? (
-                <>
-                  {scheduleLabel(job.schedule)}
-                  {" · "}
-                  <span>
-                    {!job.enabled
-                      ? "schedule paused"
-                      : job.nextRun
-                        ? `next ${relativeTime(job.nextRun)}`
-                        : "not scheduled"}
-                  </span>
-                </>
-              ) : (
-                "runs by hand"
-              )}
+              <JobSchedule job={job} running={running} />
             </Fact>
           )}
           {pauses.length > 0 && (
@@ -567,7 +571,6 @@ function JobIdentity({
             </Fact>
           )}
           {job.encrypt && <Fact>encrypted with this server&apos;s backup key</Fact>}
-          {job.imported && <Fact>{importedFrom(job)}</Fact>}
           {job.recovery && (
             <Fact>
               recovery check {job.recovery.automatic ? "after every run" : "on request"} · schema{" "}
@@ -1086,16 +1089,17 @@ function RestoreFilesDialog({
           </div>
         )}
         <Field label="Where" htmlFor="restore-mode">
-          <Select value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-            <SelectTrigger id="restore-mode" size="sm" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="directory">Into a directory I choose</SelectItem>
-              <SelectItem value="in-place" disabled={!canInPlace}>
-                Back where the files came from
-              </SelectItem>
-            </SelectContent>
+          <Select
+            value={mode}
+            onValueChange={(v) => setMode(v as typeof mode)}
+            id="restore-mode"
+            size="sm"
+            className="w-full"
+          >
+            <SelectItem value="directory">Into a directory I choose</SelectItem>
+            <SelectItem value="in-place" disabled={!canInPlace}>
+              Back where the files came from
+            </SelectItem>
           </Select>
         </Field>
         {inPlace ? (
@@ -1277,17 +1281,16 @@ function RestoreDatabaseDialog({
                   setDumpPath(value)
                   setInto("")
                 }}
+                id="restore-db-dump"
+                size="sm"
+                className="w-full"
+                placeholder="Choose a dump"
               >
-                <SelectTrigger id="restore-db-dump" size="sm" className="w-full">
-                  <SelectValue placeholder="Choose a dump" />
-                </SelectTrigger>
-                <SelectContent>
-                  {dumps.map((dump) => (
-                    <SelectItem key={dump.archivePath} value={dump.archivePath}>
-                      {dump.name} · {dump.driver} · {dump.database} · {bytes(dump.bytes)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {dumps.map((dump) => (
+                  <SelectItem key={dump.archivePath} value={dump.archivePath}>
+                    {dump.name} · {dump.driver} · {dump.database} · {bytes(dump.bytes)}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <Field
@@ -1295,41 +1298,43 @@ function RestoreDatabaseDialog({
               htmlFor="restore-db-into"
               hint="This run was taken on another server, so its dump goes into one of this server's saved connections of the same engine."
             >
-              <Select value={into} onValueChange={setInto}>
-                <SelectTrigger id="restore-db-into" size="sm" className="w-full">
-                  <SelectValue
-                    placeholder={
-                      connections.loading
-                        ? "Reading the saved connections…"
-                        : candidates.length === 0
-                          ? `No saved ${importedDump?.driver ?? ""} connection here`
-                          : "Choose a connection"
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {candidates.map((connection) => (
-                    <SelectItem key={connection.id} value={String(connection.id)}>
-                      {connection.name} · {connection.database || connection.host}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={into}
+                onValueChange={setInto}
+                id="restore-db-into"
+                size="sm"
+                className="w-full"
+                placeholder={
+                  connections.loading
+                    ? "Reading the saved connections…"
+                    : candidates.length === 0
+                      ? `No saved ${importedDump?.driver ?? ""} connection here`
+                      : "Choose a connection"
+                }
+              >
+                {candidates.map((connection) => (
+                  <SelectItem key={connection.id} value={String(connection.id)}>
+                    {connection.name} · {connection.database || connection.host}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           </>
         ) : (
           <Field label="Database dump" htmlFor="restore-db-connection">
-            <Select value={connectionId} onValueChange={setConnectionId}>
-              <SelectTrigger id="restore-db-connection" size="sm" className="w-full">
-                <SelectValue placeholder="Choose a dump" />
-              </SelectTrigger>
-              <SelectContent>
-                {dumps.map((dump) => (
-                  <SelectItem key={dump.connectionId} value={String(dump.connectionId)}>
-                    {dump.name} · {dump.driver} · {dump.database} · {bytes(dump.bytes)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={connectionId}
+              onValueChange={setConnectionId}
+              id="restore-db-connection"
+              size="sm"
+              className="w-full"
+              placeholder="Choose a dump"
+            >
+              {dumps.map((dump) => (
+                <SelectItem key={dump.connectionId} value={String(dump.connectionId)}>
+                  {dump.name} · {dump.driver} · {dump.database} · {bytes(dump.bytes)}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         )}

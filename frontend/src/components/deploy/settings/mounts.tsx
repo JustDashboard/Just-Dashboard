@@ -1,7 +1,7 @@
 "use client"
 
 import { useId } from "react"
-import { ArrowRight, LockClosed, Servers, Trash } from "@/components/icons"
+import { ArrowRight, LockClosed, LockOpen, Servers, Trash } from "@/components/icons"
 import { ownershipTip } from "@/components/deploy/settings/domain-rows"
 import { Explain } from "@/components/explain"
 import { cn } from "@/lib/utils"
@@ -16,13 +16,7 @@ import {
   InputGroupText,
   InputGroupToggle,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { MountMark } from "@/components/deploy/vocabulary"
 
 /**
@@ -81,36 +75,33 @@ export function OwnershipSelect<T extends Ownership>({
   className?: string
 }) {
   const descriptionId = useId()
-  const trigger = (
-    <SelectTrigger
+  const picker = (
+    <Select
+      value={value}
+      onValueChange={(next) => onChange(next as T)}
+      disabled={disabled}
       aria-label={label}
       aria-describedby={descriptionId}
       // Wide enough for the longest word, so the rows' selects line up.
       className={cn(quiet && "w-28")}
     >
-      <SelectValue />
-    </SelectTrigger>
+      {options.map((ownership) => (
+        <SelectItem key={ownership} value={ownership}>
+          {OWNERSHIP[ownership].word}
+        </SelectItem>
+      ))}
+    </Select>
   )
   return (
     <div className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1", className)}>
-      <Select value={value} onValueChange={(next) => onChange(next as T)} disabled={disabled}>
-        {quiet ? (
-          // A wrapper rather than the trigger itself, whose open state its
-          // `data-state` has to keep for the chevron and the list.
-          <Explain face="wrap" tip={ownershipTip(options.map((option) => OWNERSHIP[option]))}>
-            <span className="inline-flex">{trigger}</span>
-          </Explain>
-        ) : (
-          trigger
-        )}
-        <SelectContent>
-          {options.map((ownership) => (
-            <SelectItem key={ownership} value={ownership}>
-              {OWNERSHIP[ownership].word}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      {quiet ? (
+        // Leave the trigger's open state to the select.
+        <Explain face="wrap" tip={ownershipTip(options.map((option) => OWNERSHIP[option]))}>
+          <span className="inline-flex">{picker}</span>
+        </Explain>
+      ) : (
+        picker
+      )}
       <span id={descriptionId} className={quiet ? "sr-only" : "text-hint text-muted-foreground"}>
         {OWNERSHIP[value].hint}
       </span>
@@ -204,6 +195,13 @@ export function MountRows({
             <Field
               label={head("Container path", index)}
               htmlFor={`${idPrefix}-target-${index}`}
+              // The toggle keeps only its mark on phones. Its state belongs
+              // over the lock, leaving the path the full width of the field.
+              trailing={
+                <span className="text-hint text-muted-foreground sm:hidden">
+                  {mount.readOnly ? "Read only" : "Writable"}
+                </span>
+              }
               className="col-[2/span_2] row-start-2 @xl:col-[4] @xl:row-start-1"
             >
               <InputGroup>
@@ -217,7 +215,7 @@ export function MountRows({
                 />
                 <InputGroupAddon align="inline-end" className="gap-0 p-0">
                   <InputGroupToggle
-                    icon={LockClosed}
+                    icon={mount.readOnly ? LockClosed : LockOpen}
                     label="Read only"
                     aria-label="Read only"
                     pressed={Boolean(mount.readOnly)}

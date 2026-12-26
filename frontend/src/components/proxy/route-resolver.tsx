@@ -88,7 +88,7 @@ export function RouteResolver() {
         <form onSubmit={resolve} className="flex flex-col gap-2 sm:flex-row">
           <Input
             aria-label="URL to resolve"
-            placeholder="https://app.example.com/api/health"
+            placeholder="https://app.example/health"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="font-mono sm:flex-1"
@@ -105,7 +105,12 @@ export function RouteResolver() {
             spellCheck={false}
             autoCapitalize="off"
           />
-          <Button type="submit" pending={busy} disabled={!draft.trim() || sourceBad}>
+          <Button
+            type="submit"
+            variant="outline"
+            pending={busy}
+            disabled={!draft.trim() || sourceBad}
+          >
             <MagnifyingGlass />
             Resolve
           </Button>

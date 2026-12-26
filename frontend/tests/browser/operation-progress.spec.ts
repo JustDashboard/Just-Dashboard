@@ -124,7 +124,8 @@ test("progress: docker-networks-prune keeps its reviewed selection", async ({ pa
     skipped: [],
   })
   await page.goto("/docker/networks")
-  await page.getByRole("button", { name: "Remove unused", exact: true }).click()
+  await page.getByRole("button", { name: "More actions for networks" }).click()
+  await page.getByRole("menuitem", { name: "Remove unused", exact: true }).click()
   const dialog = page.getByRole("dialog", { name: "Remove unused networks" })
   await recordProgress(
     page,

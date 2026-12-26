@@ -147,6 +147,82 @@ const panel = (page: Page) => page.locator("[data-slot=security-tools]")
 const run = (page: Page) => panel(page).getByRole("button", { name: "Run", exact: true })
 const probes = (calls: Call[]) => calls.filter((call) => call.path === "/network/probe")
 
+test("phone Search opens the tool and Back restores the filtered catalogue", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockNetwork(page, [], { overrides: { "/network/investigate/sources": { containers: [] } } })
+  await page.goto("/network/tools?tool=ping")
+  const bar = panel(page).getByRole("navigation", { name: "Tools", exact: true })
+  const tool = bar.getByRole("button", { name: "Tool", exact: true })
+  const target = panel(page).getByRole("textbox", { name: "Target", exact: true })
+  await target.fill("draft.example.test")
+  await bar.getByRole("button", { name: "Every tool" }).click()
+  const filter = panel(page).getByLabel("Filter tools")
+  await filter.fill("subnet")
+  await page.getByRole("button", { name: "Search", exact: true }).click()
+  const palette = page.getByRole("dialog", { name: "Command palette" })
+  await palette.getByRole("combobox", { name: "Search dashboard" }).fill("connection path")
+  await palette.getByRole("option", { name: /Connection path/ }).click()
+  await expect(page).toHaveURL(/\/network\/tools\?tool=path$/)
+  await expect(tool).toHaveAttribute("aria-current", "page")
+  await expect(panel(page).getByRole("heading", { name: "Connection path" })).toBeVisible()
+  await expect(filter).toBeHidden()
+
+  await page.goBack()
+  await expect(filter).toBeVisible()
+  await expect(filter).toHaveValue("subnet")
+  await tool.click()
+  await expect(page).toHaveURL(/\/network\/tools\?tool=ping$/)
+  await expect(target).toHaveValue("draft.example.test")
+})
+
+test("the phone catalogue leaves an edited Connection path destination alone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockNetwork(page, [], { overrides: { "/network/investigate/sources": { containers: [] } } })
+  await page.goto("/network/tools?tool=path&target=private.corp")
+  const destination = panel(page).getByLabel("Destination", { exact: true })
+  await expect(destination).toHaveValue("private.corp")
+  await destination.fill("draft.example.test")
+  const bar = panel(page).getByRole("navigation", { name: "Tools", exact: true })
+  await bar.getByRole("button", { name: "Every tool" }).click()
+  await expect(panel(page).getByLabel("Filter tools")).toBeVisible()
+  await bar.getByRole("button", { name: "Tool", exact: true }).click()
+  await expect(destination).toBeVisible()
+  await expect(destination).toHaveValue("draft.example.test")
+})
+
+test("a phone keeps the chosen tool on reload and keeps drafts out of the address", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const calls = await tools(page, {})
+  await page.goto("/network/tools?tool=ping&target=192.0.2.9&record=AAAA")
+  const select = async (name: string) => {
+    await page.locator("[data-slot=pane-bar]").getByRole("button", { name: "Every tool" }).click()
+    await page
+      .getByRole("navigation", { name: "Diagnostics" })
+      .getByRole("button", { name, exact: true })
+      .click()
+  }
+  const target = panel(page).getByRole("textbox", { name: "Target", exact: true })
+  await expect(target).toHaveValue("192.0.2.9")
+  await target.fill("draft.example.test")
+  await select("Subnet calculator")
+  await expect(page).toHaveURL(/\/network\/tools\?tool=subnet$/)
+  const prefix = page.getByLabel("Address with a prefix", { exact: true })
+  await prefix.fill("2001:db8::1/64")
+  await select("Ping")
+  await expect(page).toHaveURL(/\/network\/tools\?tool=ping$/)
+  await expect(target).toHaveValue("draft.example.test")
+  await select("Subnet calculator")
+  await expect(prefix).toHaveValue("2001:db8::1/64")
+  await page.reload()
+  await expect(page).toHaveURL(/\/network\/tools\?tool=subnet$/)
+  await expect(prefix).toBeVisible()
+  await expect(prefix).not.toHaveValue("2001:db8::1/64")
+  await expect(target).toHaveCount(0)
+  expect(probes(calls)).toHaveLength(0)
+})
+
 test("an unanswered ping reads as inconclusive with its evidence, and its next step sends nothing", async ({
   page,
 }) => {

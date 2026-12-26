@@ -10,13 +10,7 @@ import { LockClosed } from "@/components/icons"
 import { Field, FieldRow } from "@/components/form"
 import { ProductGlyph } from "@/components/product-logo"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   parseStoreReference,
   parseStoreTarget,
@@ -91,22 +85,20 @@ export function StoreReferencePicker({
         <Select
           value={store ? store.name : ""}
           onValueChange={(name) => write({ ...current, store: name, version: undefined })}
+          id="variable-store"
+          className="w-full"
+          placeholder="Choose a secret store"
         >
-          <SelectTrigger id="variable-store" className="w-full">
-            <SelectValue placeholder="Choose a secret store" />
-          </SelectTrigger>
-          <SelectContent>
-            {list.map((candidate) => (
-              <SelectItem
-                key={candidate.id}
-                value={candidate.name}
-                hint={<span aria-hidden>{storeKind(candidate.kind).title}</span>}
-              >
-                <SecretStoreMark kind={candidate.kind} className="size-4" />
-                <span className="font-mono">{candidate.name}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {list.map((candidate) => (
+            <SelectItem
+              key={candidate.id}
+              value={candidate.name}
+              hint={<span aria-hidden>{storeKind(candidate.kind).title}</span>}
+            >
+              <SecretStoreMark kind={candidate.kind} className="size-4" />
+              <span className="font-mono">{candidate.name}</span>
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       {store && info && (

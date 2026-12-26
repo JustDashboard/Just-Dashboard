@@ -88,7 +88,8 @@ one pane, a bottom bar, details as pages).
 **Props.** `paneShown(shown, until)` hides unselected panes below the chosen breakpoint
 (`md`, `lg` or `tool`). Above it, every pane is visible. `PaneBar({ label, stops, active, onPick, until })`:
 one 56px stop per pane, the glyph over its word, a `count` on the glyph's shoulder, clear of the
-home indicator, not drawn from the break up. It is a bar in the bottom stack
+home indicator, not drawn from the break up. A stop takes `bg-menu-hover` as soon as it is
+pressed. It is a bar in the bottom stack
 ([`overlays-confirm.md`](overlays-confirm.md)), so a dock opened over the page (held remote
 sessions, the assistant's conversations) rises above its stops instead of covering them; from the
 break up it measures nothing. A settings save bar on the same page stands above it, not on it: a bar
@@ -112,7 +113,8 @@ a deployment run (Logs, Steps, Step) and a database's Logs (its readings). A bac
 runs as rows, and a run picked in their place with `PaneBack`. The assistant's page puts Settings
 on its bar, so one strip picks what is shown.
 
-**Enforced by** `phone-panes.test.js` and the specs of those pages at 390.
+**Enforced by** `phone-panes.test.js`, the page specs at 390 and `phone-actions.spec.ts` for the
+press feedback and the space shared with a bar or dock.
 
 ## ResizeHandle
 

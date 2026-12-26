@@ -17,14 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem, SelectSeparator } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
   DEFAULT_VALUE,
@@ -462,35 +455,28 @@ function EnumControl({ id, column, value, onStage }: ControlProps) {
       onValueChange={(next) => {
         onStage(next === NULL_CHOICE ? null : next)
       }}
+      id={id}
+      size="sm"
+      className={cn("w-full font-mono text-xs sm:h-7", KIND_HUE.enum)}
+      placeholder={
+        <span className="text-faint italic">
+          {vacancy(value) || (typeof value === "string" ? value : "")}
+        </span>
+      }
     >
-      <SelectTrigger
-        id={id}
-        size="sm"
-        className={cn("w-full font-mono text-xs sm:h-7", KIND_HUE.enum)}
-      >
-        <SelectValue
-          placeholder={
-            <span className="text-faint italic">
-              {vacancy(value) || (typeof value === "string" ? value : "")}
-            </span>
-          }
-        />
-      </SelectTrigger>
-      <SelectContent>
-        {labels.map((label) => (
-          <SelectItem key={label} value={label} className="font-mono text-xs">
-            {label}
+      {labels.map((label) => (
+        <SelectItem key={label} value={label} className="font-mono text-xs">
+          {label}
+        </SelectItem>
+      ))}
+      {column.nullable !== false && (
+        <>
+          <SelectSeparator />
+          <SelectItem value={NULL_CHOICE} className="font-mono text-xs italic">
+            NULL
           </SelectItem>
-        ))}
-        {column.nullable !== false && (
-          <>
-            <SelectSeparator />
-            <SelectItem value={NULL_CHOICE} className="font-mono text-xs italic">
-              NULL
-            </SelectItem>
-          </>
-        )}
-      </SelectContent>
+        </>
+      )}
     </Select>
   )
 }

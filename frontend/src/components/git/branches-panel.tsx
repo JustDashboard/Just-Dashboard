@@ -34,13 +34,7 @@ import { SearchInput } from "@/components/search-input"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { overlayOpen } from "@/components/workspace/keys"
@@ -1058,18 +1052,19 @@ function CreateBranchRow({
         aria-label="New branch name"
         className="h-7 min-w-0 flex-1 font-mono text-xs sm:h-7"
       />
-      <Select value={from} onValueChange={setFrom}>
-        <SelectTrigger size="sm" className="h-7 w-36 text-xs sm:h-7" aria-label="Start from">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="HEAD">from here</SelectItem>
-          {branches.map((b) => (
-            <SelectItem key={b.name} value={b.name} className="font-mono text-xs">
-              {b.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
+      <Select
+        value={from}
+        onValueChange={setFrom}
+        size="sm"
+        className="h-7 w-36 text-xs sm:h-7"
+        aria-label="Start from"
+      >
+        <SelectItem value="HEAD">from here</SelectItem>
+        {branches.map((b) => (
+          <SelectItem key={b.name} value={b.name} className="font-mono text-xs">
+            {b.name}
+          </SelectItem>
+        ))}
       </Select>
       <Button type="submit" size="xs" disabled={busy || !name.trim()}>
         Create

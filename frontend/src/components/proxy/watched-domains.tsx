@@ -28,13 +28,7 @@ import { CertLife, ExpiryStatus } from "@/components/proxy/expiry-status"
 import { certificateProduct } from "@/components/proxy/marks"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type Watched = WatchedEndpoint & {
   /** When the certificate, or a probe's connection, was read; absent until the first check. */
@@ -315,20 +309,17 @@ export function WatchedDomains({
                 <Select
                   value={String(interval)}
                   onValueChange={(value) => void changeInterval(Number(value))}
+                  id="watch-interval"
+                  className="w-full sm:w-56"
                 >
-                  <SelectTrigger id="watch-interval" className="w-full sm:w-56">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {INTERVALS.some((choice) => choice.seconds === interval) ? null : (
-                      <SelectItem value={String(interval)}>{intervalLabel(interval)}</SelectItem>
-                    )}
-                    {INTERVALS.map((choice) => (
-                      <SelectItem key={choice.seconds} value={String(choice.seconds)}>
-                        {choice.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  {INTERVALS.some((choice) => choice.seconds === interval) ? null : (
+                    <SelectItem value={String(interval)}>{intervalLabel(interval)}</SelectItem>
+                  )}
+                  {INTERVALS.map((choice) => (
+                    <SelectItem key={choice.seconds} value={String(choice.seconds)}>
+                      {choice.label}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}

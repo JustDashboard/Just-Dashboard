@@ -19,7 +19,6 @@ import { cronLineName, cronProgram, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { CronJob, Crontab } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { TABLE_BLEED } from "@/components/row-list"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
@@ -36,13 +35,7 @@ import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   ROW_NAME,
   stickyTableHeader,
@@ -143,25 +136,27 @@ export function CronJobsPanel({
 
   return (
     <>
-      <Panel>
+      {/* The jobs table scrolls independently of the forecast and timers. */}
+      <Panel framed={draft === null && jobs.length > 0}>
         <PanelHeader
           title="Cron jobs"
           actions={
             <>
-              <Select value={user} onValueChange={onUserChange}>
-                <SelectTrigger size="sm" className="w-28 sm:w-40" aria-label="Crontab account">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="root">root</SelectItem>
-                  {users
-                    .filter((u) => u !== "root")
-                    .map((u) => (
-                      <SelectItem key={u} value={u}>
-                        {u}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
+              <Select
+                value={user}
+                onValueChange={onUserChange}
+                size="sm"
+                className="w-28 sm:w-40"
+                aria-label="Crontab account"
+              >
+                <SelectItem value="root">root</SelectItem>
+                {users
+                  .filter((u) => u !== "root")
+                  .map((u) => (
+                    <SelectItem key={u} value={u}>
+                      {u}
+                    </SelectItem>
+                  ))}
               </Select>
               {admin && draft === null && crontab.data && (
                 <Button
@@ -234,10 +229,7 @@ export function CronJobsPanel({
               ) : listed.length === 0 ? (
                 <EmptyNote>No {shown} jobs.</EmptyNote>
               ) : (
-                <Table
-                  className="table-fixed"
-                  containerClassName={cn("max-h-[calc(100svh-22rem)] w-auto", TABLE_BLEED)}
-                >
+                <Table className="table-fixed" containerClassName="max-h-[calc(100svh-22rem)]">
                   <TableHeader className={stickyTableHeader}>
                     <TableRow>
                       <TableHead>Job</TableHead>
@@ -656,7 +648,7 @@ export function CronJobEditor({
       onOpenChange={(next) => !next && onClose()}
       title={job ? "Edit cron job" : "Add cron job"}
       description={`A schedule and the command cron runs on it as ${user}`}
-      width="md"
+      size="md"
       bodyClassName="p-5"
     >
       {open && (
@@ -858,17 +850,18 @@ function CronJobForm({
             </Field>
             {preset === "weekly" && (
               <Field label="On" htmlFor="cron-weekday">
-                <Select value={weekday} onValueChange={setWeekday}>
-                  <SelectTrigger id="cron-weekday" size="sm" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DAYS.map((d, i) => (
-                      <SelectItem key={d} value={String(i)}>
-                        {d}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                <Select
+                  value={weekday}
+                  onValueChange={setWeekday}
+                  id="cron-weekday"
+                  size="sm"
+                  className="w-full"
+                >
+                  {DAYS.map((d, i) => (
+                    <SelectItem key={d} value={String(i)}>
+                      {d}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
             )}

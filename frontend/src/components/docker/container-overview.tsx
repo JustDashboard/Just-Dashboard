@@ -2,6 +2,7 @@
 
 import type { ContainerDetail, PortRoute } from "@/lib/types"
 import { Warning } from "@/components/icons"
+import { useColumnWidth } from "@/hooks/use-column-width"
 import { Section } from "@/components/section"
 import { Definition } from "@/components/docker/explain"
 import { ContainerReadings, useContainerFrames } from "@/components/docker/container-readings"
@@ -40,12 +41,13 @@ export function ContainerOverview({
   onEvents: () => void
 }) {
   const frames = useContainerFrames(detail.id, active && running)
+  const [column, width] = useColumnWidth()
   return (
-    <div className="@container/overview flex min-w-0 flex-col gap-10">
+    <div ref={column} className="@container/overview flex min-w-0 flex-col gap-10">
       <ContainerReadings detail={detail} frames={frames} onUsage={onUsage} />
       <ContainerRecent detail={detail} onEvents={onEvents} />
       <Reach detail={detail} routes={routes} />
-      <ContainerCompany container={detail} tab="overview" />
+      <ContainerCompany container={detail} tab="overview" width={width} />
     </div>
   )
 }

@@ -59,11 +59,11 @@ export function SessionRail({
     <Pane flush aria-label="Terminal sessions" className={cn("w-full shrink-0", className)}>
       {/* The workbench's mark heads its rail, as the board's and Git's head
           their strips: the terminal draws no page header to carry it. */}
-      <PaneHeader className="h-10 gap-2 py-0 pl-3">
+      <PaneHeader className="h-10 gap-2 py-0 pl-3 pointer-coarse:h-12">
         <ProductGlyph id="terminal" className="size-4" />
         <span className="text-body font-medium">Sessions</span>
         <span className="flex-1" />
-        <IconAction label="New session" className="size-7" onClick={onNew}>
+        <IconAction label="New session" className="pointer-fine:size-7" onClick={onNew}>
           <Plus />
         </IconAction>
       </PaneHeader>
@@ -125,14 +125,14 @@ function SessionRow({
       data-working={working || undefined}
       data-disconnected={dropped || undefined}
       className={cn(
-        "group flex min-w-0 items-center gap-1 rounded-md py-2 pr-1 pl-3 transition-colors",
+        "group flex min-w-0 items-center gap-1 rounded-md py-2 pr-1 pl-3 transition-colors pointer-coarse:py-0",
         active ? "bg-accent" : "hover:bg-row-hover",
       )}
     >
       <button
         onClick={() => onSelect(session)}
         title={session.cwd}
-        className="flex min-w-0 flex-1 items-center gap-1.5 text-left focus-ring-inset"
+        className="flex min-w-0 flex-1 items-center gap-1.5 text-left focus-ring-inset pointer-coarse:min-h-11"
       >
         <ProgramMark process={sessionProgram(session, activity)} />
         <span
@@ -146,7 +146,10 @@ function SessionRow({
         size="icon-sm"
         variant="ghost"
         label={`Close ${label}`}
-        className={cn("size-6 shrink-0 text-muted-foreground hover:text-destructive", rowReveal())}
+        className={cn(
+          "shrink-0 text-muted-foreground hover:text-destructive pointer-fine:size-6",
+          rowReveal(),
+        )}
         onClick={() => onClose(session)}
       >
         <Cross className="size-3.5" />

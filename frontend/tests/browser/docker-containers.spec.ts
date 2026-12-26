@@ -15,6 +15,40 @@ const rows = (page: Page) => page.locator("[role=row][data-workspace-item]")
 const row = (page: Page, name: string) => page.locator(`[role=row][data-workspace-name="${name}"]`)
 const bar = (page: Page) => page.getByRole("region", { name: "Chosen containers" })
 
+test.describe("on a touch phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("the command menu and port count each have a full touch target", async ({ page }) => {
+    await mockContainers(page)
+    await page.goto("/docker/containers")
+    const web = page.locator('li[data-workspace-name="shop-web"]')
+    const commands = web.getByRole("button", { name: "More actions for shop-web" })
+    const ports = web.getByRole("button", { name: "+1 more published port" })
+    await expect(web.getByText("443 → 443")).toBeVisible()
+    await expect(ports).toHaveText("+1")
+    await web.evaluate((row) => row.scrollIntoView({ block: "center", behavior: "instant" }))
+    await risen(page)
+    for (const control of [commands, ports]) {
+      expect(
+        await control.evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          const x = box.x + box.width / 2
+          const y = box.y + box.height / 2
+          return [-21, 21].every(
+            (offset) =>
+              document.elementFromPoint(x, y + offset)?.closest("button") === el &&
+              document.elementFromPoint(x + offset, y)?.closest("button") === el,
+          )
+        }),
+      ).toBe(true)
+    }
+    await ports.tap()
+    const more = page.getByRole("dialog", { name: "+1 more published port" })
+    await expect(more.getByText("80 → 80")).toBeVisible()
+    await expect(page).toHaveURL(/\/docker\/containers$/)
+  })
+})
+
 test("the page is the list: no band over it, no frame round it", async ({ page }) => {
   await mockContainers(page)
   await page.setViewportSize({ width: 1440, height: 900 })

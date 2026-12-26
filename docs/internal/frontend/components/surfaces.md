@@ -125,8 +125,7 @@ for a region that should read as distinct. A `Group` of related inputs takes `ro
 
 - `src/components/panel.test.js`: `framed` and `plain`, the phone rule's classes, and
   `PaneSection`'s anatomy.
-- The `no-restricted-imports` rule keeps raw `Dialog` and `Sheet` inside `Modal`, `PaletteModal`
-  and `SidePanel`.
+- The `no-restricted-imports` rule keeps raw `Dialog` and `Sheet` imports out of feature pages.
 - `tests/browser/design-system.spec.ts` walks every page at desktop and phone widths for the shared rules (centred rows, no filled pill, names on icon controls).
 
 ## Related
@@ -157,8 +156,8 @@ for a region that should read as distinct. A `Group` of related inputs takes `ro
 **Reach for `Panel`/`Pane`/`Page`, and add a variant there rather than a one-off in a feature page.**
 Before these existed, fourteen pages read as fourteen products.
 
-`Modal`, `PaletteModal` and `SidePanel` are the only assemblers of raw `Dialog` and `Sheet`, and
-`no-restricted-imports` enforces it. A page never opens one itself.
+Use the [shared overlays](overlays-confirm.md) for short tasks (`Modal`, `SidePanel`), search
+(`PaletteModal`) and a viewer (`StageModal`).
 
 **A conversation is a column of the workbench, not a window over it.** The SQL editor's assistant
 (`database/query/query-assistant.tsx`) is the editor's third column, on its right with a hairline and a

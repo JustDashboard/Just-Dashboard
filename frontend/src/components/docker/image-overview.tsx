@@ -119,6 +119,8 @@ function Source({
 }) {
   const tag = primaryTag(detail)
   const reading = sourceReading(detail, state, update)
+  const checkedAt =
+    reading.checkedAt && Date.parse(reading.checkedAt) > 0 ? reading.checkedAt : undefined
   const version = imageVersion(detail)
   return (
     <Section
@@ -147,32 +149,31 @@ function Source({
         <Detail label="Registry">
           <Origin detail={detail} tag={tag} origin={reading.origin} />
         </Detail>
-        {(pulling || checking || reading.answer) && (
+        {(pulling || checking || reading.answer || checkedAt) && (
           <Detail label="Checked">
             {pulling ? (
               <TextShimmer>Pulling…</TextShimmer>
             ) : checking ? (
               <TextShimmer>Asking…</TextShimmer>
             ) : (
-              reading.answer && (
-                <span className="numeric" title={reading.answer.reason}>
+              <span className="numeric text-muted-foreground">
+                {reading.answer && (
                   <span
-                    className={cn(
-                      reading.answer.tone === "warning" && "text-warning",
-                      reading.answer.tone === "success" && "text-success",
-                      !reading.answer.tone && "text-muted-foreground",
-                    )}
+                    className={cn(reading.answer.tone === "success" && "text-success")}
+                    title={reading.answer.reason}
                   >
                     {reading.answer.words}
                   </span>
-                  {reading.checkedAt && Date.parse(reading.checkedAt) > 0 && (
-                    <span className="text-muted-foreground" title={timestamp(reading.checkedAt)}>
-                      {" "}
-                      · {relativeTime(reading.checkedAt)}
-                    </span>
-                  )}
-                </span>
-              )
+                )}
+                {checkedAt && (
+                  <>
+                    {reading.answer && " · "}
+                    <time dateTime={checkedAt} title={timestamp(checkedAt)}>
+                      {relativeTime(checkedAt)}
+                    </time>
+                  </>
+                )}
+              </span>
             )}
           </Detail>
         )}

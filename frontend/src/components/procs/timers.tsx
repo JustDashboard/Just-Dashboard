@@ -8,7 +8,6 @@ import { clockLabel, describeTimer, longClock } from "@/lib/schedule"
 import { notify } from "@/lib/toast"
 import type { SystemdTimer, SystemdUnit } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { TABLE_BLEED } from "@/components/row-list"
 import { useAuth } from "@/hooks/use-auth"
 import type { PollState } from "@/hooks/use-poll"
 import { useArrivals } from "@/hooks/use-arrivals"
@@ -95,7 +94,8 @@ export function TimersPanel({
   const arrived = useArrivals(list.map((timer) => timer.unit))
 
   return (
-    <Panel {...inspection.bindings}>
+    // The timers table has its own scroll area below the jobs.
+    <Panel framed={list.length > 0} {...inspection.bindings}>
       <PanelHeader
         title="Timers"
         advanced
@@ -139,22 +139,14 @@ export function TimersPanel({
             error={timers.error}
             reader="timers"
             size="block"
-            className="px-5"
             errorClassName="mt-3"
           />
         )}
-        {timers.data && !timers.data.available && (
-          // The panel's body is flush for its table; the block takes the
-          // gutter the header has.
-          <NoSystemd reader="timers" size="block" className="px-5" />
-        )}
+        {timers.data && !timers.data.available && <NoSystemd reader="timers" size="block" />}
         {timers.data?.available && list.length === 0 && <EmptyNote>No timers.</EmptyNote>}
         {list.length > 0 && shown.length === 0 && <EmptyNote>No timer is {state}.</EmptyNote>}
         {shown.length > 0 && (
-          <Table
-            className="table-fixed"
-            containerClassName={cn("max-h-[calc(100svh-22rem)] w-auto", TABLE_BLEED)}
-          >
+          <Table className="table-fixed" containerClassName="max-h-[calc(100svh-22rem)]">
             <TableHeader className={stickyTableHeader}>
               <TableRow>
                 <TableHead>Timer</TableHead>

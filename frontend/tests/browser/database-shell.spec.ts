@@ -166,15 +166,20 @@ test("an address that names no database says so and opens no other", async ({ pa
 
 test("an address under a database that is none of its pages stays inside it", async ({ page }) => {
   await mockDatabases(page)
-  await page.goto("/databases/1/no-such-page")
-
-  await expect(page.getByText("Page not found").last()).toBeVisible()
-  await expect(strip(page)).toContainText("shop")
-  await expect(page.getByRole("link", { name: "Open the database's Home" })).toHaveAttribute(
-    "href",
-    "/databases/1",
-  )
-  await expect(rail(page).getByRole("link", { name: "General", exact: true })).toBeVisible()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/databases/1/no-such-page")
+    await expect(page.getByText("Page not found").last()).toBeVisible()
+    await expect(page.getByText("shop has no page at this address.", { exact: true })).toBeVisible()
+    if (width === 1280) {
+      await expect(strip(page)).toContainText("shop")
+      await expect(rail(page).getByRole("link", { name: "General", exact: true })).toBeVisible()
+    }
+    const home = page.getByRole("link", { name: "Open the database's Home" })
+    await expect(home).toHaveAttribute("href", "/databases/1")
+    await home.click()
+    await expect(page).toHaveURL(/\/databases\/1$/)
+  }
 })
 
 test("addresses from before the connection moved into the path land on the page that took their work", async ({
@@ -276,6 +281,26 @@ test("two changes to the address made by one press both land", async ({ page }) 
   await expect(page.getByRole("combobox", { name: "Server log" })).toContainText(
     "postgresql-17-main.log",
   )
+})
+
+test("empty query logs say which window is empty once and keep the server log's availability", async ({
+  page,
+}) => {
+  await mockDatabases(page)
+  await page.goto("/databases/1/logs")
+  const ranges = page.getByRole("group", { name: "Window" })
+  const empty = page.locator("[data-slot=page] [data-slot=empty-state]")
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(page.getByText(/its log is not here/)).toBeVisible()
+    await expect(ranges.getByRole("button")).toHaveText(["1h", "24h", "7d"])
+    for (const range of ["24h", "1h", "7d"]) {
+      const chip = ranges.getByRole("button", { name: range, exact: true })
+      await expect(chip).toBeInViewport()
+      await chip.click()
+      await expect(empty).toHaveText(`No slow statements in the last ${range}`)
+    }
+  }
 })
 
 test("on a phone a server's log is the screen's width, its views on a bar at the foot", async ({
@@ -611,9 +636,11 @@ for (const [width, height] of [
       await expect(line(page).locator("[data-slot=database-status]")).toHaveText("connected")
       await expect(line(page).getByText("production", { exact: true })).toBeVisible()
       await expect(line(page).getByText("protected", { exact: true })).toBeVisible()
-      await expect(line(page).getByRole("link", { name: "Open data" })).toHaveAttribute(
-        "href",
-        "/databases/1/data",
+      const open = line(page).getByRole("link", { name: "Open data" })
+      await expect(open).toHaveAttribute("href", "/databases/1/data")
+      await expect(open).toHaveAttribute(
+        "data-variant",
+        path === "/databases/1/assistant" || path === "/databases/1/search" ? "outline" : "default",
       )
       await expect(line(page).getByRole("button", { name: "Connect" })).toBeVisible()
       await expect(line(page).getByRole("button", { name: "Actions for shop" })).toBeVisible()
@@ -828,6 +855,13 @@ test("on a narrow line the commands stand under the facts, on a phone beside the
     if (width === 390) {
       // A phone's line is one row over one line of facts: the command is on
       // the name's row, level with it and at its right, above the facts.
+      const state = line(page).locator("[data-slot=identity-state]")
+      await expect(state).toContainText("production")
+      await expect(state).toContainText("protected")
+      await expect(line(page).getByText("PostgreSQL 16.4")).toBeVisible()
+      const row = (await line(page).locator("[data-slot=fact-line]").boundingBox())!
+      expect(facts.x).toBeGreaterThanOrEqual(row.x)
+      expect(facts.x + facts.width).toBeLessThanOrEqual(row.x + row.width)
       const middle = (box: { y: number; height: number }) => box.y + box.height / 2
       expect(
         Math.abs(middle(open) - middle(named)),

@@ -117,6 +117,24 @@ describe("VerbItems", () => {
     expect(html.match(/data-part="separator"/g)?.length).toBe(2)
     expect(html).toMatch(/data-variant="destructive"[^>]*>.*Remove/)
   })
+
+  test("unnamed groups keep one separator between visible groups, even before danger", () => {
+    const groups = [
+      [],
+      [{ key: "open", label: "Open", shortcut: "↵" }],
+      [],
+      [{ key: "zip", label: "Download", href: "/archive", download: true }],
+      [{ key: "delete", label: "Delete", shortcut: "Del", danger: true }],
+      [],
+    ]
+    const html = renderToStaticMarkup(h(VerbItemList, { groups, parts: PARTS }))
+    expect(html).not.toContain('data-part="label"')
+    expect(html.match(/data-part="separator"/g)).toHaveLength(2)
+    expect(html).toMatch(/Open.*data-part="shortcut">↵.*separator.*Download.*separator.*Delete/)
+    expect(html).toMatch(/<a(?=[^>]*href="\/archive")(?=[^>]*download="")[^>]*>/)
+    expect(html).toMatch(/data-variant="destructive".*Delete.*data-part="shortcut">Del/)
+    expect(renderToStaticMarkup(h(VerbItemList, { groups: [[], []], parts: PARTS }))).toBe("")
+  })
 })
 
 describe("VerbActions", () => {

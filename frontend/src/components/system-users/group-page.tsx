@@ -15,11 +15,12 @@ import { IdentityHeader } from "@/components/identity-header"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Detail, DetailList } from "@/components/detail-list"
-import { Row, RowList } from "@/components/row-list"
-import { EmptyState, Notice } from "@/components/state"
+import { ChoiceList } from "@/components/choice-row"
+import { EmptyNote, EmptyState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { accountHref } from "@/components/system-users/access"
+import { AccountCard } from "@/components/system-users/account-card"
 import { GroupMark, useGroups } from "@/components/system-users/group-parts"
 import {
   groupHref,
@@ -346,7 +347,7 @@ function GroupViews({
 
         <TabsContent value="members">
           {tab === "members" && (
-            <div className="settings-column animate-rise pb-20">
+            <div className="settings-column animate-rise pb-(--form-foot)">
               <MembersForm
                 group={group}
                 users={users}
@@ -366,7 +367,7 @@ function GroupViews({
                 event.preventDefault()
                 void saveAll?.()
               }}
-              className="settings-column animate-rise pb-20"
+              className="settings-column animate-rise pb-(--form-foot)"
             >
               <FormSections>
                 <SettingSection
@@ -533,42 +534,41 @@ function GroupOverview({
                 <span className="text-muted-foreground">Nothing beyond the files it owns.</span>
               )}
             </Detail>
-            <Detail label="In it">
-              {people.length === 0 ? (
-                <span className="text-muted-foreground">Nobody is in this group.</span>
-              ) : (
-                <span className="numeric text-muted-foreground">
-                  {plural(people.length, "account")}
-                </span>
-              )}
-            </Detail>
           </DetailList>
         </PanelBody>
-        {people.length > 0 && (
-          <PanelBody flush>
-            <RowList aria-label="In it">
+      </Panel>
+
+      <Panel plain aria-label="Members">
+        <PanelHeader
+          title="Members"
+          count={people.length}
+          actions={
+            hidden > 0 && (
+              <Button size="xs" variant="outline" onClick={onMembers}>
+                {plural(hidden, "more account")}
+              </Button>
+            )
+          }
+        />
+        <PanelBody flush>
+          {people.length === 0 ? (
+            <EmptyNote>Nobody is in this group.</EmptyNote>
+          ) : (
+            <ChoiceList aria-label="Members">
               {people.slice(0, MEMBERS_SHOWN).map((username) => (
-                <Row
+                <AccountCard
                   key={username}
-                  href={accountHref(username)}
-                  leading={<AccountMark user={face(username)} size="sm" />}
-                  title={<span className="font-mono">{username}</span>}
-                  subtitle={group.primary.includes(username) ? "its main group" : undefined}
-                />
-              ))}
-              {hidden > 0 && (
-                <Row
-                  onClick={onMembers}
-                  title={
-                    <span className="font-normal text-muted-foreground">
-                      {plural(hidden, "more account")}
-                    </span>
+                  user={face(username)}
+                  trailing={
+                    group.primary.includes(username) && (
+                      <span className="text-hint text-muted-foreground">its main group</span>
+                    )
                   }
                 />
-              )}
-            </RowList>
-          </PanelBody>
-        )}
+              ))}
+            </ChoiceList>
+          )}
+        </PanelBody>
       </Panel>
 
       {group.sudoRules.length > 0 && (

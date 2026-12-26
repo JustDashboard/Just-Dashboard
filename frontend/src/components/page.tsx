@@ -93,11 +93,19 @@ export function Page({
       data-register={register}
       className={cn(
         "group/page mx-auto flex w-full min-w-0 flex-col",
+        // A scrolling page and a form inside it share one allowance for bars
+        // and docks. A fixed frame leaves all of it to the scrolling column.
+        "[--stack-clearance:calc(var(--bottom-stack,0px)+0.5rem)]",
+        "[--form-foot:calc(max(5rem,var(--stack-clearance))-var(--page-extra,0px))]",
+        "[--form-foot-lg:calc(max(6rem,var(--stack-clearance))-var(--page-extra,0px))]",
         // Keep the title at the same height across pages and while a resource
         // loads its views. Only the side and bottom insets grow on a desk.
         fill === "workspace"
           ? "h-full min-h-0 max-w-none overflow-hidden"
-          : "max-w-[1640px] gap-6 px-(--page-inset) py-6 [--page-inset:1.25rem] md:px-(--page-inset) md:pb-8 md:[--page-inset:2rem]",
+          : "max-w-[1640px] gap-6 px-(--page-inset) py-6 [--page-inset:1.25rem] md:px-(--page-inset) md:[--page-inset:2rem]",
+        !fill
+          ? "pb-[calc(var(--page-foot)+var(--page-extra))] [--page-extra:max(0px,var(--stack-clearance)-var(--page-foot))] [--page-foot:1.5rem] md:[--page-foot:2rem]"
+          : fill !== "workspace" && "md:pb-8",
         fill === true && "h-full min-h-0 overflow-hidden",
         fill === "xl" && "xl:h-full xl:min-h-0 xl:overflow-hidden",
         rise && "animate-rise",
@@ -129,7 +137,7 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
   return (
     <Link
       href={href}
-      className="inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
+      className="hit-area inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
     >
       <ArrowLeft aria-hidden className="size-3 shrink-0" />{" "}
       <span className="truncate">{children}</span>

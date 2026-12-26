@@ -6,6 +6,7 @@ import type { Exposure } from "@/lib/types"
 import { IdentityHeader } from "@/components/identity-header"
 import { Bone } from "@/components/bone"
 import { NetworkFact } from "@/components/client-mark"
+import { networkOf } from "@/lib/clients"
 import { Status, type Verdict } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -103,8 +104,7 @@ export function ExposureIdentity({
   }
   // Waiting, it is the line itself with bones for its words: a title and the
   // two facts a tailnet-only panel has, the grade the install sets up, so
-  // what is under it does not move when the exposure lands. Each bone is as
-  // wide as its fact, so on a phone they wrap to the two lines the facts do.
+  // what is under it does not move when the exposure lands.
   if (!exposure) {
     return (
       <IdentityHeader
@@ -112,8 +112,8 @@ export function ExposureIdentity({
         title={<Bone className="w-36" />}
         facts={
           <>
-            <Bone className="w-48" />
-            <Bone className="w-48" />
+            <Bone className="w-32" />
+            <Bone className="w-40" />
           </>
         }
         aside={aside}
@@ -121,6 +121,14 @@ export function ExposureIdentity({
     )
   }
   const grade = EXPOSURE_GRADE[exposure.grade]
+  const clientAddress = (
+    <span
+      className="font-mono text-foreground"
+      title="The address this browser is reaching the dashboard from"
+    >
+      {exposure.client}
+    </span>
+  )
   return (
     <IdentityHeader
       mark={exposure.grade === "tailscale" ? "tailscale" : undefined}
@@ -147,17 +155,12 @@ export function ExposureIdentity({
             <Fact>
               <span className="inline-flex min-w-0 items-center gap-1 align-top">
                 <span>you</span>
-                <NetworkFact
-                  ip={exposure.client}
-                  address={
-                    <span
-                      className="font-mono text-foreground"
-                      title="The address this browser is reaching the dashboard from"
-                    >
-                      {exposure.client}
-                    </span>
-                  }
-                />
+                {exposure.grade === "tailscale" &&
+                networkOf(exposure.client).kind === "tailscale" ? (
+                  clientAddress
+                ) : (
+                  <NetworkFact ip={exposure.client} address={clientAddress} />
+                )}
               </span>
             </Fact>
           )}

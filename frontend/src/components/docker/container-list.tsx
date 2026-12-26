@@ -14,7 +14,9 @@ import { Status, StatusDot } from "@/components/status-dot"
 import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { SortHeading } from "@/components/docker/sort-heading"
+import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { cores } from "@/components/procs/shared"
@@ -23,11 +25,7 @@ import { hueFor, LANES } from "@/lib/hue"
 import type { Container, ContainerSparkline, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
-import {
-  ContainerRowActions,
-  useContainerVerbs,
-  type PendingMap,
-} from "@/components/docker/container-actions"
+import { useContainerVerbs, type PendingMap } from "@/components/docker/container-actions"
 import type { ConfirmFn } from "@/components/docker/shared"
 import {
   bucketTone,
@@ -103,9 +101,9 @@ export type ListGroup = { owner: ContainerOwner; rows: Container[] }
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1fr)_10.5rem_6.5rem_7rem_8.5rem_6.75rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_9.5rem_6.75rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1fr)_10.5rem_6.5rem_7rem_11rem_6.75rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_11rem_6.75rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1fr)_10.5rem_6.5rem_7rem_8.5rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_9.5rem_6.75rem]",
+    "xl:grid-cols-[minmax(0,1fr)_10.5rem_6.5rem_7rem_11rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_11rem_6.75rem]",
 }
 
 /**
@@ -157,6 +155,7 @@ export function ContainerList({
   // reading that exists in a hidden copy is two answers to every query (§12).
   const wide = useBreakpoint("xl")
   const widest = useBreakpoint("2xl")
+  const maxPorts = useBreakpoint("sm") ? 2 : 1
   const sections = groups ?? [{ owner: undefined, rows }]
   if (!wide) {
     return (
@@ -178,6 +177,7 @@ export function ContainerList({
                 {section.rows.map((container) => (
                   <NarrowRow
                     key={container.id}
+                    maxPorts={maxPorts}
                     container={container}
                     arrived={arrived.has(container.id)}
                     now={now}
@@ -295,8 +295,8 @@ function Heading({
         )}
         <SortHeading label="Container" {...by("name")} />
         <SortHeading label="State" {...by("state")} />
-        <SortHeading label="CPU" {...by("cpu")} right />
-        <SortHeading label="Memory" {...by("memory")} right />
+        <SortHeading label="CPU" {...by("cpu")} align="right" />
+        <SortHeading label="Memory" {...by("memory")} align="right" />
         <div role="columnheader" className="hidden text-right 2xl:block">
           Network
         </div>
@@ -305,28 +305,6 @@ function Heading({
           <span className="sr-only">Actions</span>
         </div>
       </div>
-    </div>
-  )
-}
-
-/** A heading that sorts: the table's own sort button, in a grid's column head. */
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
-    >
-      <SortButton {...sort} align={right ? "right" : "left"} />
     </div>
   )
 }
@@ -428,7 +406,7 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
       <div role="cell" className="flex justify-end">
         {/* Always drawn, quiet until the row is hovered: these own their
             column, and a reserved column left empty reads as a layout bug. */}
-        <ContainerRowActions verbs={verbs} reveal={false} dim />
+        <VerbActions mode="dim" verbs={verbs} menuLabel={`More actions for ${container.name}`} />
       </div>
     </div>
   )
@@ -438,7 +416,13 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
  * A row drawn down rather than across, below `xl`: still a row, on a
  * hairline, with its readings as a line of words under its state.
  */
-function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
+function NarrowRow({
+  container,
+  arrived,
+  now,
+  maxPorts,
+  ...rest
+}: RowProps & { maxPorts: number }) {
   const verbs = useRowVerbs(container, rest)
   const stat = rest.stats[container.id]
   const net = rest.rates[container.id]
@@ -451,55 +435,56 @@ function NarrowRow({ container, arrived, now, ...rest }: RowProps) {
       data-workspace-item={container.id}
       data-workspace-name={container.name}
       className={cn(
-        "group flex min-w-0 items-start gap-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
+        "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         RUN_ROW,
         arrived && "animate-rise",
       )}
       onClick={(event) => pressRow(event, rest.onOpen)}
     >
-      <Identity container={container} {...rest}>
-        <div className="mt-1.5 space-y-1.5 text-hint">
-          <State
-            container={container}
-            busy={rest.pending[container.id]}
-            now={now}
-            oomKilled={rest.oomKilled.has(container.id)}
-            loop={rest.loops.get(container.id)}
-            live={rest.live}
-            inline
-          />
-          {/* Always a line, so a stopped container's row is as tall as a
+      <div className="col-span-2 min-w-0">
+        <Identity container={container} {...rest} />
+      </div>
+      <VerbMenu verbs={verbs} label={`More actions for ${container.name}`} />
+      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1.5 text-hint">
+        <State
+          container={container}
+          busy={rest.pending[container.id]}
+          now={now}
+          oomKilled={rest.oomKilled.has(container.id)}
+          loop={rest.loops.get(container.id)}
+          live={rest.live}
+          inline
+        />
+        {/* Always a line, so a stopped container's row is as tall as a
               running one's (list rows never grow). */}
-          <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
-            {running && stat ? (
-              <>
-                {stat.cpuReady !== false && cpu && (
-                  <span className={cpuInk(cpu.share, false)}>
-                    {cpuWords(stat.cpuPercent, cpu.limit)}
-                  </span>
-                )}
-                <span>
-                  {bytes(stat.memUsage)}
-                  {limited ? ` of ${bytes(container.memoryLimit || stat.memLimit)}` : ", no limit"}
+        <p className="numeric flex h-4 min-w-0 items-center gap-x-3 overflow-hidden text-muted-foreground [&>span]:whitespace-nowrap">
+          {running && stat ? (
+            <>
+              {stat.cpuReady !== false && cpu && (
+                <span className={cpuInk(cpu.share, false)}>
+                  {cpuWords(stat.cpuPercent, cpu.limit)}
                 </span>
-                {net && (
-                  <span className="max-sm:hidden">
-                    ↓ {rate(net.rx)} ↑ {rate(net.tx)}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-faint">
-                {running ? "Measuring…" : "No readings while stopped"}
+              )}
+              <span>
+                {bytes(stat.memUsage)}
+                {limited ? ` of ${bytes(container.memoryLimit || stat.memLimit)}` : ", no limit"}
               </span>
-            )}
-          </p>
-          <div className="flex h-5 min-w-0 items-center">
-            <PortList ports={container.exposure ?? []} containerId={container.id} max={2} />
-          </div>
+              {net && (
+                <span className="max-sm:hidden">
+                  ↓ {rate(net.rx)} ↑ {rate(net.tx)}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-faint">
+              {running ? "Measuring…" : "No readings while stopped"}
+            </span>
+          )}
+        </p>
+        <div className="flex h-5 min-w-0 items-center">
+          <PortList ports={container.exposure ?? []} containerId={container.id} max={maxPorts} />
         </div>
-      </Identity>
-      <ContainerRowActions verbs={verbs} reveal={false} className="shrink-0" />
+      </div>
     </li>
   )
 }
@@ -516,11 +501,8 @@ function Identity({
   ownerOf,
   onOpen,
   onOwner,
-  children,
 }: Pick<ListProps, "ownerOf" | "onOpen" | "onOwner"> & {
   container: Container
-  /** What a narrow row draws under the name: its state and readings. */
-  children?: React.ReactNode
 }) {
   const owner = ownerOf(container)
   const release = deploymentOf(container)?.release
@@ -536,7 +518,7 @@ function Identity({
   const ownerWords =
     service && owner.kind !== "deployment" ? `${owner.name}/${service}` : owner.name
   return (
-    <div className={cn("flex min-w-0 flex-1 gap-3", children ? "items-start" : "items-center")}>
+    <div className="flex min-w-0 items-start gap-3 xl:items-center">
       <OwnerMark container={container} owner={owner} />
       {/* A container of its own, so the second line can drop the image when
           the column is too narrow for both it and the owner. */}
@@ -601,7 +583,6 @@ function Identity({
             </span>
           )}
         </p>
-        {children}
       </div>
     </div>
   )

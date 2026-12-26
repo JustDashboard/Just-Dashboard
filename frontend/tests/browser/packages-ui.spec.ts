@@ -366,6 +366,25 @@ test("a new catalogue query hides old results while it is being read", async ({ 
   )
 })
 
+test.describe("software filters in landscape", () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true })
+
+  test("the whole menu fits and the last software group is reachable", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await mockHost(page)
+    await page.goto("/packages")
+    await page.getByRole("button", { name: "Software: all software" }).tap()
+    const menu = page.getByRole("menu")
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    const last = menu.getByRole("menuitemradio", { name: /^curl/ })
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expect(last).toHaveCSS("min-height", "44px")
+    await last.tap()
+    await expect(page.getByRole("button", { name: "Software: curl" })).toBeVisible()
+  })
+})
+
 test("on a phone the line keeps its controls and each package is a card", async ({ page }) => {
   await mockHost(page)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -392,14 +411,23 @@ test("on a phone the line keeps its controls and each package is a card", async 
   boxes.slice(1).forEach((box, i) => expect(box.y - boxes[i].y).toBe(step))
   for (const box of boxes) expect(box.x + box.width).toBeLessThanOrEqual(390)
   const openssl = cards.filter({ hasText: "openssl" })
+  await expect(openssl.locator("[data-slot=package-versions]")).toContainText("3.0.13-0ubuntu3 →")
   await expect(openssl).toContainText("3.0.13-0ubuntu3.4")
   await expect(openssl.getByText(".4", { exact: true })).toHaveClass(/text-warning/)
+  await expect(openssl.getByText("essential", { exact: true })).toBeVisible()
+  await expect(openssl.getByText("security", { exact: true })).toBeVisible()
+  await expect(openssl).not.toContainText("MB")
+  const libc = cards.filter({ hasText: "libc6" })
+  await expect(libc.getByText("essential", { exact: true })).toBeVisible()
+  await expect(libc).toContainText("2.39-0ubuntu8")
+  await expect(libc).not.toContainText("MB")
   await expect(cards.filter({ hasText: "postgresql-16" })).toContainText("45.8 MB")
 
   await choosePageView(page, /^Updates/)
   const behind = page.getByRole("list", { name: "Packages behind" }).getByRole("listitem")
   await expect(behind).toHaveCount(3)
   await expect(behind.filter({ hasText: "openssl" })).toContainText("Security")
+  await expect(behind.filter({ hasText: "openssl" })).toContainText("3.0.13-0ubuntu3 →")
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

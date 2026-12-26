@@ -267,8 +267,8 @@ test("a running pooler lists where it is reached and says its figures as facts",
   await expect(facts(page).locator("[data-slot=pooler-work]")).toContainText(
     "96 queries · 38 transactions a second",
   )
-  await expect(facts(page).locator("[data-slot=pooler-cost]")).toContainText(
-    "1.5 ms a query · 1,204,551 queries so far",
+  await expect(facts(page).locator("[data-slot=pooler-cost]")).toHaveText(
+    "7 active, 6 idle · 1.5 ms a query",
   )
   // No heading of figures, and no table in a settings page.
   await expect(section(page, "activity")).toHaveCount(0)
@@ -290,7 +290,7 @@ test("a running pooler lists where it is reached and says its figures as facts",
 
   // Each pool on a line of its own, under the section's count.
   const pools = section(page, "pools")
-  await expect(pools).toContainText("2 pools")
+  await expect(pools).toContainText("2 pools · 1,204,551 queries so far")
   const rows = pools.getByRole("list", { name: "Pools" }).getByRole("listitem")
   await expect(rows).toHaveCount(2)
   await expect(rows.filter({ hasText: "reports" })).toContainText("1 active")
@@ -330,9 +330,11 @@ test("on a phone the figures stay whole on their rows", async ({ page }) => {
   await expect(facts(page).locator("[data-slot=pooler-work]")).toContainText(
     "15 clients, 2 waiting · 96 queries",
   )
-  await expect(facts(page).locator("[data-slot=pooler-cost]")).toContainText(
+  await expect(facts(page).locator("[data-slot=pooler-cost]")).toHaveText(
     "7 active, 6 idle · 1.5 ms a query",
   )
+  await expect(facts(page).locator("[data-slot=pooler-wait]")).toContainText("the longest now 1 s")
+  await expect(section(page, "pools")).toContainText("2 pools · 1,204,551 queries so far")
   // A pool says its three readings in words under its name: none is lost off the edge.
   const row = section(page, "pools").getByRole("listitem").first()
   await expect(row).toContainText("14 active, 2 waiting clients")
@@ -349,6 +351,17 @@ test("a pooler nothing has used says so in its facts and lists no pool", async (
   await expect(facts(page)).toContainText("nothing has gone through it yet")
   await expect(section(page, "pooler")).toContainText("no client yet")
   await expect(section(page, "pools")).toHaveCount(0)
+})
+
+test("a lifetime query count remains after the last pool closes", async ({ page }) => {
+  await mockPooling(page, {
+    pooler: ON,
+    stats: { ...STATS, pools: [], stats: [{ ...STATS.stats[0], totalQueryCount: 1 }] },
+  })
+  await visit(page, PAGE)
+  const pools = section(page, "pools")
+  await expect(pools).toContainText("0 pools · 1 query so far")
+  await expect(pools.getByRole("list")).toHaveCount(0)
 })
 
 test("statistics that cannot be read say so and can be asked for again", async ({ page }) => {
@@ -654,6 +667,14 @@ for (const [label, viewport] of [
     await mockPooling(page, { pooler: ON })
     await visit(page, PAGE)
     await expect(section(page, "pools").getByRole("listitem")).toHaveCount(2)
+    await settle(page)
+    const pooler = section(page, "pooler")
+    const wait = (await facts(page).locator("[data-slot=pooler-wait]").boundingBox())!
+    const size = (await pooler.getByLabel("Pool size").boundingBox())!
+    const max = (await pooler.getByLabel("Max clients").boundingBox())!
+    expect(size.y).toBeGreaterThan(wait.y + wait.height)
+    if (viewport.width === 390) expect(max.y).toBeGreaterThan(size.y + size.height)
+    else expect(Math.round(max.y)).toBe(Math.round(size.y))
     const sideways = await page.evaluate(() =>
       [document.documentElement, ...document.querySelectorAll("[data-slot=page]")]
         .map((el) => el.parentElement ?? el)

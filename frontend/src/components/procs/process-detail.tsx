@@ -460,7 +460,7 @@ export function OOMControl({
             <Button
               key={preset.adj}
               size="xs"
-              variant={current ? "secondary" : "outline"}
+              variant="outline"
               aria-pressed={current}
               disabled={!allowed || saving !== null}
               onClick={() => void set(preset.adj)}

@@ -12,6 +12,7 @@ import { Panel, PanelHeader } from "@/components/panel"
 import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import {
+  ROW_NAME,
   Table,
   TableBody,
   TableCell,
@@ -29,7 +30,7 @@ import {
 import { companyOf } from "@/components/docker/container"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { BREAKPOINTS } from "@/lib/breakpoints"
 import { bytes, percent } from "@/lib/format"
 
 /**
@@ -56,16 +57,17 @@ import { bytes, percent } from "@/lib/format"
 export function ContainerCompany({
   container,
   tab,
+  width,
 }: {
   container: Pick<Container, "id" | "composeStack" | "networks">
+  width: number
   /** The tab a neighbour opens on: the one the reader is comparing. */
   tab: string
 }) {
   const router = useRouter()
-  // The ports take a column only where the four before it keep their width:
-  // the page's whole width from `xl`, now that no rail stands beside it.
-  const wide = useBreakpoint("xl")
-  const phone = !useBreakpoint("sm")
+  // Ask the column itself after the shell and page gutters take their share.
+  const wide = width >= BREAKPOINTS.md
+  const phone = width < BREAKPOINTS.sm
   const [inventory, setInventory] = useState<Container[]>()
   const [stats, setStats] = useState<Record<string, ContainerStats>>({})
   const onMessage = useCallback((envelope: Envelope) => {
@@ -122,23 +124,16 @@ export function ContainerCompany({
           ))}
         </ul>
       ) : (
-        /* Fixed columns at a floor of 40rem: narrower, the table scrolls inside
-          its frame rather than squeezing a reading onto two lines. */
-        <Table className="min-w-[40rem] table-fixed">
-          <colgroup>
-            <col className={wide ? "w-[32%]" : "w-[38%]"} />
-            <col className={wide ? "w-[22%]" : "w-[24%]"} />
-            <col className={wide ? "w-[14%]" : "w-[18%]"} />
-            <col className={wide ? "w-[16%]" : "w-[20%]"} />
-            {wide && <col className="w-[16%]" />}
-          </colgroup>
+        /* Leave the flexible space to the name. The limit's unit and a
+           complete port mapping with its overflow count must stay visible. */
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="pl-5">Container</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead>CPU</TableHead>
-              <TableHead>Memory</TableHead>
-              {wide && <TableHead className="pr-5">Ports</TableHead>}
+              <TableHead className="w-44 px-2">State</TableHead>
+              <TableHead className="w-20 px-2">CPU</TableHead>
+              <TableHead className="w-48 px-2">Memory</TableHead>
+              {wide && <TableHead className="w-48 pr-5 pl-2 pointer-coarse:w-52">Ports</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -149,16 +144,21 @@ export function ContainerCompany({
                   key={one.id}
                   data-state={self ? "selected" : undefined}
                   aria-current={self ? "page" : undefined}
-                  onClick={self ? undefined : () => router.push(href(one.id))}
+                  onActivate={self ? undefined : () => router.push(href(one.id))}
                   className={cn(
                     "transition-colors",
                     self ? "bg-accent hover:bg-accent" : "cursor-pointer hover:bg-row-hover",
                     arrived.has(one.id) && "animate-rise",
                   )}
                 >
-                  <TableCell className="py-2.5 pl-5">
+                  <TableCell className="py-2.5 pr-2 pl-5">
                     <div className="flex min-w-0 items-center gap-3">
-                      <ProductLogo id={containerProduct(one)} size="sm" fallback={Box} />
+                      <ProductLogo
+                        id={containerProduct(one)}
+                        size="sm"
+                        fallback={Box}
+                        className={wide ? "@max-4xl/overview:hidden" : undefined}
+                      />
                       <div className="min-w-0">
                         <div className="flex min-w-0 items-center gap-2">
                           {self ? (
@@ -167,8 +167,8 @@ export function ContainerCompany({
                             </span>
                           ) : (
                             <Link
+                              {...ROW_NAME}
                               href={href(one.id)}
-                              onClick={(event) => event.stopPropagation()}
                               className="truncate rounded-sm text-body font-medium focus-ring hover:underline"
                             >
                               {one.composeService ?? one.name}
@@ -185,18 +185,18 @@ export function ContainerCompany({
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="py-2.5">
+                  <TableCell className="px-2 py-2.5">
                     <ContainerStatus container={one} />
                   </TableCell>
-                  <TableCell className="py-2.5">
+                  <TableCell className="px-2 py-2.5">
                     <CpuReading stat={stats[one.id]} container={one} />
                   </TableCell>
-                  <TableCell className={cn("py-2.5", !wide && "pr-5")}>
+                  <TableCell className={cn("px-2 py-2.5", !wide && "pr-5")}>
                     <MemoryReading stat={stats[one.id]} container={one} />
                   </TableCell>
                   {wide && (
-                    <TableCell className="py-2.5 pr-5">
-                      <PortList ports={one.exposure ?? []} containerId={one.id} max={2} />
+                    <TableCell className="py-2.5 pr-5 pl-2">
+                      <PortList ports={one.exposure ?? []} containerId={one.id} max={1} />
                     </TableCell>
                   )}
                 </TableRow>

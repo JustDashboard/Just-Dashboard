@@ -1591,6 +1591,32 @@ test("a directive brought into view by focus stands clear of the save bar", asyn
 test.describe("the save bar on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("directive names and the running value fit beside touch controls", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
+    await mock(page)
+    await page.goto("/security/ssh?tab=settings")
+    await loaded(page)
+    const row = page
+      .locator("[data-slot=ssh-setting]")
+      .filter({ hasText: "Attempts per connection" })
+    const field = row.getByRole("textbox")
+    await field.fill("3")
+    await expect(row).toContainText("sshd runs 6")
+    await risen(page)
+    const box = (await field.boundingBox())!
+    const live = (await row.locator("p").boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.y + box.height).toBeLessThanOrEqual(live.y)
+    const clipped = await page
+      .locator("[data-slot=ssh-setting] label")
+      .evaluateAll((labels) =>
+        labels
+          .filter((label) => label.scrollWidth > label.clientWidth + 1)
+          .map((label) => label.textContent),
+      )
+    expect(clipped).toEqual([])
+  })
+
   test("stands on the screen with its Save in reach", async ({ page }) => {
     await mock(page)
     await page.goto("/security/ssh?tab=settings")

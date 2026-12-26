@@ -13,13 +13,7 @@ import { Field, FieldRow, FormNote, FormSections } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Notice } from "@/components/state"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { OWNER_LABEL, kindLabel } from "@/components/network/marks"
 import { DeviceDriver, useDeviceDetail } from "./device-detail"
 import { useBridge } from "./device-ports"
@@ -110,7 +104,7 @@ export function DeviceSettings({
 
   return (
     <SaveBarProvider>
-      <div className="settings-column pb-24">
+      <div className="settings-column pb-(--form-foot-lg)">
         {admin && link.guard && (
           <FormNote className="mb-6 flex items-start gap-1.5">
             <LockClosed aria-hidden className="mt-0.5 size-3 shrink-0" />
@@ -371,18 +365,18 @@ function BridgeForm({
         status={settingStatus({ dirty, refused })}
       >
         <Field label="Bridge" htmlFor={`${link.name}-bridge`} className="max-w-sm">
-          <Select value={chosen} onValueChange={setDraft}>
-            <SelectTrigger id={`${link.name}-bridge`} aria-label="Bridge membership">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>No bridge</SelectItem>
-              {bridges.map((candidate) => (
-                <SelectItem key={candidate.name} value={candidate.name}>
-                  {candidate.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={chosen}
+            onValueChange={setDraft}
+            id={`${link.name}-bridge`}
+            aria-label="Bridge membership"
+          >
+            <SelectItem value={NONE}>No bridge</SelectItem>
+            {bridges.map((candidate) => (
+              <SelectItem key={candidate.name} value={candidate.name}>
+                {candidate.name}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         {shown && dirty && (

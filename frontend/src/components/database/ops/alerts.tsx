@@ -352,7 +352,7 @@ export function Alerts() {
         onOpenChange={(open) => !open && closeForm()}
         title={editing?.rule ? "Edit alert" : "Add alert"}
         description="A rule over this database's readings and the backups of it, told to your notification channels once when it crosses its line and once when it comes back."
-        width="md"
+        size="md"
       >
         {editing && (
           <AlertForm

@@ -41,9 +41,8 @@ const HEIGHT = MONTH_ROW + 7 * CELL + 6 * CELL_GAP
 
 /**
  * The account's year as GitHub's profile draws it: a week to a column,
- * Sunday at the top, each day a cell in one of five greens. It is the page's
- * picture (D2) — the one thing on it that says at a glance whether this
- * account is alive — so it heads the Overview, over the repositories.
+ * Sunday at the top, each day a cell in one of five greens. It follows the
+ * recent repositories so a phone opens within reach of the code.
  *
  * Above it, the year in words: how many contributions, and the streaks. Under
  * it, the day under the pointer (or the busiest day when nothing is), and the

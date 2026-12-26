@@ -72,7 +72,7 @@ export function ConfigSettingsView({
 
   return (
     <SaveBarProvider>
-      <div className="settings-column space-y-8 pb-20">
+      <div className="settings-column space-y-8 pb-(--form-foot)">
         {refusal ? (
           <RefusedConfig
             refusal={refusal}

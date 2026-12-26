@@ -63,7 +63,8 @@ test("the search reads the name, the id and the description, and the filter the 
 test("a long catalogue is cut with a line that says so, and a row says what it asks for", () => {
   expect(cutWords(60, 60)).toBeUndefined()
   expect(cutWords(60, 1512)).toBe("The first 60 of 1,512. Search to reach the rest.")
-  expect(definitionLine(definitions[0])).toBe("Public · nothing to fill in · en-US")
+  expect(definitionLine(definitions[0])).toBe("Public")
+  expect(definitionLine(definitions[1])).toBe("Private · asks for your account")
   expect(definitionLine(definitions[2])).toBe("Semi-private · asks for your account · fr-FR")
   expect(PRIVACY_WORD.semiPrivate).toBe("Semi-private")
 })

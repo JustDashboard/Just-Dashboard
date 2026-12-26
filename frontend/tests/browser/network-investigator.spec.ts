@@ -457,6 +457,24 @@ test("a layer saved with the old Ports address still opens the Ports page", asyn
 })
 
 for (const width of [390, 1280]) {
+  test(`a saved investigation opens one prefilled path without running at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const calls = await setup(page)
+    await page.goto("/network/investigate?target=resolver.test&port=5353&protocol=udp")
+    await expect(page).toHaveURL(
+      /\/network\/tools\?tool=path&target=resolver\.test&port=5353&protocol=udp$/,
+    )
+    await expect(pane(page)).toHaveCount(1)
+    await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("resolver.test")
+    await expect(page.getByLabel("Port", { exact: true })).toHaveValue("5353")
+    await expect(page.getByLabel("Protocol", { exact: true })).toContainText("UDP")
+    await expect(run(page)).toBeVisible()
+    await expect(page.getByRole("region", { name: "Connection path report" })).toHaveCount(0)
+    expect(calls).toEqual([])
+  })
+
   test(`the tool holds still while sources load and a run is in flight at ${width}px`, async ({
     page,
   }) => {

@@ -86,6 +86,10 @@ test("an application's page opens on what it is and lists where it runs", async 
     "/processes/4021",
   )
   await expect(picture.getByRole("link", { name: "Open process 4022" })).toBeVisible()
+  await expect(
+    picture.getByRole("link", { name: "Show what it listens on and its connections" }),
+  ).toHaveAttribute("href", "/processes/4021?tab=network")
+  await expect(picture.getByRole("button", { name: "Read its log" })).toBeVisible()
   await expect(picture.getByText(":3000")).toBeVisible()
   await expect(picture.getByText(/every interface · 12 open connections/)).toBeVisible()
   await expect(picture.getByRole("link", { name: "Open /srv/api in Files" })).toHaveAttribute(
@@ -354,6 +358,13 @@ test("a read-only account sees no control it cannot use", async ({ page }) => {
   await expect(page.getByRole("row", { name: /worker/ })).toBeVisible()
   await expect(page.getByRole("button", { name: "Start application" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Startup and bulk" })).toHaveCount(0)
+  const worker = page.getByRole("row", { name: /api #2/ })
+  await expect(worker.getByRole("button", { name: /^(Start|Reload)$/ })).toHaveCount(0)
+  expect(await menu(page, "More actions for api #2 (deploy)")).toEqual([
+    "Logs",
+    "Open working directory",
+    "Copy script path",
+  ])
   expect(mocks.writes).toEqual([])
 })
 
@@ -588,7 +599,31 @@ for (const width of [1280, 390]) {
 }
 
 test.describe("an application on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("only Start or Reload is direct and Stop addresses one worker", async ({ page }) => {
+    const mocks = await mockPM2(page)
+    await page.goto("/processes/pm2")
+    const stopped = page.locator("li[data-workspace-item='deploy:1']")
+    await expect(stopped.getByRole("button", { name: "Start", exact: true })).toBeVisible()
+    const row = page.locator("li[data-workspace-item='deploy:0']")
+    await expect(row.getByRole("button", { name: "Reload", exact: true })).toBeVisible()
+    await expect(row.getByRole("button", { name: /^(Restart|Stop)$/ })).toHaveCount(0)
+    const more = row.getByRole("button", { name: "More actions for api #0 (deploy)" })
+    for (const action of ["Restart", "Stop"]) {
+      await more.tap()
+      await page.getByRole("menuitem", { name: action, exact: true }).tap()
+      const dialog = page.getByRole("dialog", { name: `${action} worker` })
+      await expect(dialog).toContainText("api #0 (deploy)")
+      expect(calls(mocks)).toEqual([])
+      await dialog
+        .getByRole("button", { name: action === "Stop" ? action : "Cancel", exact: true })
+        .tap()
+      await expect(dialog).toBeHidden()
+    }
+    await expect.poll(() => calls(mocks)).toEqual(["POST /pm2/api/stop?user=deploy&id=0"])
+    await expect(page).toHaveURL(/\/processes\/pm2$/)
+  })
 
   test("is one pane with the way back and its command in reach", async ({ page }) => {
     await mockPM2(page)
@@ -599,6 +634,18 @@ test.describe("an application on a phone", () => {
     await expect(
       identity(page).getByRole("button", { name: "Reload", exact: true }),
     ).toBeInViewport()
+    const picture = page.getByRole("group", { name: "Where it runs" })
+    for (const [pid, cpu] of [
+      [4021, "12.5% CPU"],
+      [4022, "3.5% CPU"],
+    ] as const) {
+      await expect(picture.getByRole("link", { name: `Open process ${pid}` })).toHaveAttribute(
+        "href",
+        `/processes/${pid}`,
+      )
+      await expect(picture.getByText(`PID ${pid}`, { exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(picture.getByText(cpu, { exact: true })).toBeInViewport({ ratio: 1 })
+    }
     // The page scrolls as a whole: its last section is reached, and the
     // line it opens on has gone with the rest.
     const last = page.getByRole("heading", { name: "After a reboot" })

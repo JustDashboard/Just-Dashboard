@@ -1,19 +1,18 @@
 "use client"
 
 import { useEffect, useMemo } from "react"
-import Link from "next/link"
 import { DesktopDevice, Location, WarningFill } from "@/components/icons"
 import { bytes, plural, relativeTime } from "@/lib/format"
 import type { WGAlert, WGInterface, WGPeer } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { WireMark } from "@/components/wire/wire"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { Row, RowList, RowsSkeleton } from "@/components/row-list"
-import { INLINE_LINK } from "@/components/inline-link"
+import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
 import {
   drawnPeers,
   findingWords,
   peerFindings,
+  peerHref,
   peerSeen,
   peerTone,
   tunnelFindings,
@@ -46,12 +45,10 @@ const shapeKey = (whole: boolean) => `network.vpn.peers.${whole ? "tunnel" : "li
  */
 export function TunnelPeers({
   tunnel,
-  onPeer,
   max,
   remember = true,
 }: {
   tunnel: WGInterface
-  onPeer: (peer: WGPeer) => void
   /** List this many peers a side and send the rest to the tunnel's page. */
   max?: number
   /** Keep its shape for the waiting lists: the first tunnel of a page of several. */
@@ -91,7 +88,6 @@ export function TunnelPeers({
         tunnel={tunnel}
         peers={sides.devices}
         max={max}
-        onPeer={onPeer}
       />
       <PeerSide
         title="Sites"
@@ -99,7 +95,6 @@ export function TunnelPeers({
         tunnel={tunnel}
         peers={sides.sites}
         max={max}
-        onPeer={onPeer}
       />
     </div>
   )
@@ -116,17 +111,19 @@ function PeerSide({
   tunnel,
   peers,
   max,
-  onPeer,
 }: {
   title: string
   empty: string
   tunnel: WGInterface
   peers: WGPeer[]
   max?: number
-  onPeer: (peer: WGPeer) => void
 }) {
   const cut = max !== undefined && peers.length > max + 1
   const listed = cut ? peers.slice(0, max) : peers
+  const more = plural(
+    peers.length - listed.length,
+    title === "Devices" ? "more device" : "more site",
+  )
   return (
     <Panel plain aria-label={title}>
       <PanelHeader title={title} count={peers.length} />
@@ -134,48 +131,40 @@ function PeerSide({
         {peers.length === 0 ? (
           <p className="text-hint text-muted-foreground">{empty}</p>
         ) : (
-          <RowList>
+          <ChoiceList aria-label={`${title} on ${tunnel.name}`}>
             {listed.map((peer) => (
-              <PeerRow key={peer.publicKey} tunnel={tunnel} peer={peer} onPeer={onPeer} />
+              <PeerRow key={peer.publicKey} tunnel={tunnel} peer={peer} />
             ))}
             {cut && (
-              <li className="px-5 py-3 text-hint text-muted-foreground">
-                <Link href={tunnelHref(tunnel.name)} className={INLINE_LINK}>
-                  {plural(
-                    peers.length - listed.length,
-                    `more ${title.toLowerCase().replace(/s$/, "")}`,
-                  )}
-                </Link>{" "}
-                on the tunnel&rsquo;s page
-              </li>
+              <ChoiceRow
+                title={more}
+                verb={`Open ${more} on ${tunnel.name}`}
+                description="On the tunnel’s page"
+                href={tunnelHref(tunnel.name)}
+              />
             )}
-          </RowList>
+          </ChoiceList>
         )}
       </PanelBody>
     </Panel>
   )
 }
 
-function PeerRow({
-  tunnel,
-  peer,
-  onPeer,
-}: {
-  tunnel: WGInterface
-  peer: WGPeer
-  onPeer: (peer: WGPeer) => void
-}) {
+function PeerRow({ tunnel, peer }: { tunnel: WGInterface; peer: WGPeer }) {
   const site = peer.kind === "site"
   const findings = peerFindings(tunnel, peer)
   const tone = peerTone(peer, findings.length)
   const name = peer.name || peer.address
+  const href = peerHref(tunnel.name, peer)
   const reach = site
     ? peer.allowedIps.filter((ip) => ip !== peer.address).join(", ") || peer.address
     : peer.address
   const moved = peer.rxBytes > 0 || peer.txBytes > 0
   return (
-    <Row
-      onClick={() => onPeer(peer)}
+    <ChoiceRow
+      href={href}
+      verb={`Open ${name}`}
+      workspaceItem={{ id: href, name }}
       leading={
         <span className="relative flex">
           <WireMark tone={tunnel.up ? tone : "neutral"} size="sm">
@@ -192,15 +181,8 @@ function PeerRow({
           )}
         </span>
       }
-      title={
-        <>
-          {/* The row opens the peer's page: said first, so a voice or a
-              screen reader names the press before the peer's facts. */}
-          <span className="sr-only">Open </span>
-          {peer.name || <span className="align-top font-mono">{peer.address}</span>}
-        </>
-      }
-      subtitle={
+      title={peer.name || <span className="align-top font-mono">{peer.address}</span>}
+      description={
         <>
           {/* On the line's top, not its baseline: the mono face's own
               baseline grew the row a pixel over the rows that waited. */}
@@ -250,7 +232,7 @@ export function TunnelPeersWaiting({ whole = false }: { whole?: boolean }) {
               {rows === 0 ? (
                 <p className="text-hint text-muted-foreground">&nbsp;</p>
               ) : (
-                <RowsSkeleton rows={rows} />
+                <ChoiceListSkeleton rows={rows} lines={2} />
               )}
             </PanelBody>
           </Panel>

@@ -26,13 +26,7 @@ import { Pane } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 export type { LogAsk }
@@ -551,40 +545,37 @@ export function ServiceLogs(props: ServiceLogsProps) {
 
   const picker =
     sources.length > 1 || missing ? (
-      <Select value={given?.id ?? ""} onValueChange={choose}>
-        <SelectTrigger
-          size="sm"
-          aria-label={props.pickerLabel ?? "Log source"}
-          aria-description={given?.label}
-          className="h-7 max-w-72 min-w-0 shrink gap-1.5 border-transparent bg-transparent px-1.5 font-medium shadow-none max-sm:h-8"
-        >
-          {/* Drawn here rather than copied from the item, so the item's
-              count of errors stays in the list and out of the trigger. */}
-          <SelectValue placeholder="Choose a source">
-            {given ? <SourceName source={given} /> : undefined}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {sources.map((s) => (
-            <SelectItem
-              key={s.id}
-              value={s.id}
-              className={s.errors ? "[&_[data-slot=select-item-text]]:flex-1" : undefined}
-              aria-description={s.errors ? "In the last hour" : undefined}
-            >
-              <SourceName source={s} />
-              {s.errors ? (
-                <span
-                  title={`${s.errors.toLocaleString()} ${s.errors === 1 ? "error" : "errors"} in the last hour`}
-                  className="numeric ml-auto shrink-0 text-hint font-medium text-destructive"
-                >
-                  <span className="sr-only">, </span>
-                  {s.errors.toLocaleString()} {s.errors === 1 ? "error" : "errors"}
-                </span>
-              ) : null}
-            </SelectItem>
-          ))}
-        </SelectContent>
+      <Select
+        value={given?.id ?? ""}
+        onValueChange={choose}
+        size="sm"
+        aria-label={props.pickerLabel ?? "Log source"}
+        aria-description={given?.label}
+        className="h-7 max-w-72 min-w-0 shrink gap-1.5 border-transparent bg-transparent px-1.5 font-medium shadow-none max-sm:h-8"
+        /* Drawn here rather than copied from the item, so the item's
+              count of errors stays in the list and out of the trigger. */
+        placeholder="Choose a source"
+        displayValue={given ? <SourceName source={given} /> : undefined}
+      >
+        {sources.map((s) => (
+          <SelectItem
+            key={s.id}
+            value={s.id}
+            className={s.errors ? "[&_[data-slot=select-item-text]]:flex-1" : undefined}
+            aria-description={s.errors ? "In the last hour" : undefined}
+          >
+            <SourceName source={s} />
+            {s.errors ? (
+              <span
+                title={`${s.errors.toLocaleString()} ${s.errors === 1 ? "error" : "errors"} in the last hour`}
+                className="numeric ml-auto shrink-0 text-hint font-medium text-destructive"
+              >
+                <span className="sr-only">, </span>
+                {s.errors.toLocaleString()} {s.errors === 1 ? "error" : "errors"}
+              </span>
+            ) : null}
+          </SelectItem>
+        ))}
       </Select>
     ) : undefined
 

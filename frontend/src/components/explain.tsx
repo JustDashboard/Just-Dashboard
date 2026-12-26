@@ -6,6 +6,7 @@ import { Popover as PopoverPrimitive } from "radix-ui"
 import { Information, Question } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { usePortalContainer } from "@/lib/portal-container"
+import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
 import { keepMovedFocus } from "@/components/ui/popover"
 
 /**
@@ -285,7 +286,7 @@ export function Explain(props: ExplainProps) {
             // eslint-disable-next-line design-system/tokens -- the frame is focused only to hold focus (tabIndex -1); its controls draw their own ring
             "z-overlay origin-(--radix-popover-content-transform-origin) text-xs leading-relaxed outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none!",
             entry
-              ? "w-80 max-w-(--radix-popover-content-available-width) rounded-md border bg-popover p-4 text-popover-foreground shadow-md"
+              ? [popoverSurfaceClasses, "w-80 wrap-anywhere"]
               : "w-fit max-w-[min(20rem,var(--radix-popover-content-available-width))] rounded-md bg-foreground px-3 py-1.5 text-balance text-background",
             contentClassName,
           )}

@@ -64,12 +64,19 @@ command. Name and content search share a compact keyboard palette with
 file identities, paths and highlighted matching lines. Quick editors keep these same controls when
 opened in the full workspace beside a collapsible tree.
 
-Below `lg` Files and `/files/editor` show one pane at a time with a bar at the foot (`phone-panes.tsx`):
-Places, Folder and Details, and Files and Editor. The strip is then one row and never wraps: Back, the
-path (its crumbs scrolled to the open folder), Find, New, and a `MoreMenu` holding the rest of the wide
-strip as words, drawn by the listing's own `VerbList`. The inspector says what a folder holds as a
+Files shows one pane at a time below 680px of workspace width. On a touch screen under
+30rem tall that extends to 1024px. The bar at the foot (`phone-panes.tsx`) switches between
+Places, Folder and Details. The strip keeps Back, the path (scrolled to the open folder),
+Find, New and a `MoreMenu` in one row. The shared `VerbItems` lists the other commands in
+that menu. The inspector says what a folder holds as a
 sentence ("12 folders, 40 files, 1.2 GB", `files/counts.ts`), the size joining once it is measured,
-instead of two boxed figures. The editor's commands (`editor-toolbar.tsx`; the two Files pages ask for
+instead of two boxed figures.
+
+Below `lg`, the full editor switches between Files and Editor using the same pane bar.
+On touch screens at these widths, Mode and Save as open popovers and the image format
+opens the export settings. Where space permits, Save sits beside the commands to leave
+more of the file visible. The header and pane bar clear while typing with less than 300px
+available. The editor's commands (`editor-toolbar.tsx`; the two Files pages ask for
 it with `grouped`, an editor embedded in another page keeps the row it had) are `StripGroup`s like the
 strip's: find and replace, undo and redo, wrap and minimap, then format, review and discard, with text
 size, indentation and Monaco's palette as words in a menu at the end. Review and Discard are drawn

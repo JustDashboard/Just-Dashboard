@@ -347,18 +347,25 @@ export function SqlSearch() {
               visible={CHIPS}
             />
           )}
-          <TablePicker
-            names={tableNames}
-            picked={ticked}
-            loading={oneSchema && outline.loading && !outline.data}
-            what="read"
-            disabledWhy={
-              oneSchema
-                ? undefined
-                : `Pick one ${engine.nouns.container} to choose which of its ${engine.nouns.objects} are read`
-            }
-            onChange={setTicking}
-          />
+          <div className="flex items-center gap-4">
+            <TablePicker
+              names={tableNames}
+              picked={ticked}
+              loading={oneSchema && outline.loading && !outline.data}
+              what="read"
+              disabledWhy={
+                oneSchema
+                  ? undefined
+                  : `Pick one ${engine.nouns.container} to choose which of its ${engine.nouns.objects} are read`
+              }
+              onChange={setTicking}
+            />
+            <Explain label="Search limits">
+              {ticked.length > 0
+                ? `Search checks every column in the selected ${engine.nouns.objects} and shows up to ${PER_TABLE} matching rows from each.`
+                : `Search checks up to 60 ${engine.nouns.objects} and 40 columns per ${engine.nouns.object}. It shows up to ${PER_TABLE} matching rows from each and 200 in all. Views are skipped.`}
+            </Explain>
+          </div>
         </div>
       </div>
 
@@ -388,11 +395,7 @@ export function SqlSearch() {
         <EmptyState
           mark={<EngineMark engine={engine} />}
           title="Find a value anywhere"
-          description={
-            tables.length > 0
-              ? `Every column of the ${plural(tables.length, engine.nouns.object)} ticked is compared as text, so an id and a date are found as readily as a name. At most ${PER_TABLE} rows are shown from each.`
-              : `Every column of every ${engine.nouns.object} in ${scopeWord} is compared as text, so an id and a date are found as readily as a name. Views are left out, and the read is bounded: at most 60 ${engine.nouns.objects}, and ${PER_TABLE} rows from each.`
-          }
+          description={`Search ${whereWord} for text, numbers or dates. Case is ignored.`}
         />
       ) : (
         <div
@@ -425,20 +428,14 @@ export function SqlSearch() {
                   : `${(held.tookMs / 1000).toFixed(1)} s`}
                 .
               </span>
-              {/* Only where a limit was hit, and as the sentence's own tail: it
-                  was a paragraph in a box over every result, which a search
-                  that found three rows had to be read past. */}
+              {/* A selected table can have more matches even after a complete scan. */}
               {held.result.truncated && (
                 <span
                   data-slot="search-limit"
-                  // A table showing its first rows is not a warning; a search
-                  // that stopped short of the whole scope is.
                   className={held.tables ? "text-muted-foreground" : "text-warning"}
                 >
                   {" "}
-                  {held.tables
-                    ? `At most ${PER_TABLE} are shown from each: open one for every match.`
-                    : `It stops at 60 ${engine.nouns.objects}, ${PER_TABLE} rows from each and 200 in all: open one for every match, or narrow it.`}
+                  {held.tables ? "More matches available." : "Partial results."}
                 </span>
               )}
               {skipped.length > 0 && (

@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { choosePageView, openPageViews } from "./page-views"
 import { stillFrame } from "./risen"
 
 /**
@@ -283,6 +284,18 @@ async function mockSchema(page: Page, options: SchemaMock = {}, connection = 1) 
       }
       if (connection === 7) return json(route, MAIN_CATALOG)
       return json(route, catalogOf(schema || "public"))
+    }
+    if (rest === "/server/roles") return json(route, { supported: true, roles: [] })
+    if (rest === "/rls") {
+      return json(route, {
+        schema,
+        table: url.searchParams.get("table"),
+        enabled: false,
+        forced: false,
+        owner: "app",
+        exempt: [],
+        policies: [],
+      })
     }
     if (rest === "/table") {
       sent.tables.push(url)
@@ -1240,6 +1253,49 @@ test("keys and constraints: what points where, what is dropped with what", async
   await expect(page.getByRole("tab", { name: /Indexes/ })).toHaveAttribute("aria-selected", "true")
 })
 
+test("all seven table readings move from tabs to the phone's picker without losing a draft", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockSchema(page)
+  await page.goto(TABLE)
+  const tabs = page.getByRole("tablist", { name: "Readings of orders" })
+  const picker = page.locator("[data-slot=page-view-picker]")
+  await expect(tabs.getByRole("tab")).toHaveCount(7)
+  await expect(picker).toHaveCount(0)
+  expect(await tabs.evaluate((list) => list.scrollWidth <= list.clientWidth + 1)).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(picker).toContainText("Columns")
+  for (const [view, label] of [
+    ["indexes", "Indexes"],
+    ["keys", "Keys & constraints"],
+    ["policies", "Row security"],
+    ["triggers", "Triggers"],
+    ["definition", "Definition"],
+    ["statistics", "Statistics"],
+    [null, "Columns"],
+  ] as const) {
+    await expect(picker).toBeInViewport({ ratio: 1 })
+    await openPageViews(page)
+    await expect(tabs.getByRole("tab")).toHaveCount(7)
+    const choice = tabs.getByRole("tab", { name: label })
+    await expect(choice).toBeInViewport({ ratio: 1 })
+    await choice.click()
+    await expect(tabs).toBeHidden()
+    await expect(picker).toContainText(label)
+    await expect(page.getByRole("tabpanel", { name: label })).toBeVisible()
+    await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe(view)
+  }
+
+  await page.getByRole("button", { name: "Add column" }).click()
+  const name = page.getByRole("dialog").getByLabel("Name", { exact: true })
+  await name.fill("priority")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(picker).toHaveCount(0)
+  await expect(name).toHaveValue("priority")
+})
+
 test("on a phone a table's indexes and keys are read down, with every verb in reach", async ({
   page,
 }) => {
@@ -1251,7 +1307,7 @@ test("on a phone a table's indexes and keys are read down, with every verb in re
   await expect(page.getByRole("button", { name: "Drop orders_status_idx" })).toBeInViewport({
     ratio: 1,
   })
-  await page.getByRole("tab", { name: /Keys/ }).click()
+  await choosePageView(page, /Keys/)
   await expect(
     page.getByRole("list", { name: "Keys and constraints" }).getByRole("listitem"),
   ).toHaveCount(3)
@@ -2163,17 +2219,24 @@ test("a note is kept with the table it is on, and typed work is not lost to Esca
     })
 })
 
-test("an empty schema says so on the diagram, and the picker is still there", async ({ page }) => {
-  await mockSchema(page, { graphs: GRAPHS })
-  await page.goto("/databases/1/diagram?schema=sales")
-  await expect(page.getByText("No tables in sales")).toBeVisible()
-  await expect(page.getByRole("link", { name: "New table" })).toHaveAttribute(
-    "href",
-    /schema\?schema=sales&new=table/,
-  )
-  await page.getByRole("link", { name: "Show every schema" }).click()
-  await expect(page.locator(".react-flow__node")).toHaveCount(3)
-})
+for (const width of [1280, 390]) {
+  test(`at ${width} px the empty diagram names its schema and can show them all`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockSchema(page, { graphs: GRAPHS })
+    await page.goto("/databases/1/diagram?schema=sales")
+    await expect(page.getByText("No tables in sales")).toBeVisible()
+    await expect(page.getByText(/with the keys between them/)).toHaveCount(0)
+    await expect(page.getByRole("link", { name: "New table" })).toHaveAttribute(
+      "href",
+      /schema\?schema=sales&new=table/,
+    )
+    await page.getByRole("link", { name: "Show every schema" }).click()
+    await expect(page).toHaveURL(/[?&]every=1(?:&|$)/)
+    await expect(page.locator(".react-flow__node")).toHaveCount(3)
+  })
+}
 
 /* ------------------------------------------------- the design system */
 
@@ -2281,16 +2344,28 @@ for (const [label, viewport] of [
     await expect(page.getByRole("navigation", { name: "Objects of this schema" })).toBeVisible()
     await keepsTheRules(page, "the schema, nothing chosen")
 
-    for (const view of ["columns", "indexes", "keys", "triggers", "definition", "statistics"]) {
+    for (const view of [
+      "columns",
+      "indexes",
+      "keys",
+      "policies",
+      "triggers",
+      "definition",
+      "statistics",
+    ]) {
       await page.goto(`${TABLE}&view=${view}`)
       // The table's own reading: a phone's bar at the foot has a selected stop too.
-      await expect(
-        page.locator("[data-slot=workbench-columns]").getByRole("tab", { selected: true }),
-      ).toBeVisible()
+      const workbench = page.locator("[data-slot=workbench-columns]")
+      const reading =
+        viewport.width === 390
+          ? workbench.locator("[data-slot=page-view-picker]")
+          : workbench.getByRole("tab", { selected: true })
+      await expect(reading).toBeVisible()
       await keepsTheRules(page, `a table's ${view}`)
     }
 
-    await page.getByRole("tab", { name: /Columns/ }).click()
+    if (viewport.width === 390) await choosePageView(page, /Columns/)
+    else await page.getByRole("tab", { name: /Columns/ }).click()
     await page.getByRole("button", { name: "Add column" }).click()
     await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("priority")
     await keepsTheRules(page, "the add-column form")
@@ -2477,7 +2552,8 @@ test("the schema and the diagram, state by state @shots", async ({ page }) => {
     // A phone draws the columns as cards, not cells.
     await expect(page.getByText("customer_id", { exact: true }).first()).toBeVisible()
     await shot("schema-full")
-    await page.getByRole("tab", { name: /Statistics/ }).click()
+    if (phone) await choosePageView(page, /Statistics/)
+    else await page.getByRole("tab", { name: /Statistics/ }).click()
     await expect(page.locator("[data-slot=stat-sentences]")).toBeVisible()
     await shot("schema-statistics")
     await head(page)

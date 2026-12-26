@@ -76,6 +76,7 @@ test("the account menu supports keyboard navigation and returns focus on Escape"
   const profile = menu.getByRole("menuitem", { name: "Profile", exact: true })
   await expect(profile).toBeFocused()
   await expect(profile).toHaveAttribute("aria-current", "page")
+  await expect(profile).toHaveCSS("height", "32px")
   await expect(menu.getByText("@operator", { exact: true })).toBeVisible()
   await expect(menu.getByRole("menuitem", { name: "Account security 2FA on" })).toBeVisible()
 
@@ -311,6 +312,13 @@ test("the rail is drawn as Just Hub's: one line, a named panel, faint labels, ic
   await sidebar.evaluate(async (el) => {
     await Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished))
   })
+  // The wider touch targets leave the desktop rail at its usual density.
+  await expect(sidebar.getByRole("button", { name: "Search", exact: true })).toHaveCSS(
+    "height",
+    "32px",
+  )
+  await expect(nav.getByRole("button", { name: "Back to All pages" })).toHaveCSS("height", "32px")
+  await expect(nav.getByRole("link", { name: "Traffic", exact: true })).toHaveCSS("height", "32px")
 
   const read = await sidebar.evaluate((root) => {
     const ink = (className: string) => {
@@ -626,9 +634,16 @@ test("the tablet drawer keeps the working area available on both sides of md", a
   await expect(rail(page)).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(rail(page)).toBeHidden()
+  await button.click()
+  await expect(rail(page)).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(page.locator("[data-slot=sidebar-container]")).toBeVisible()
   await expect(rail(page)).toBeVisible()
   await expect(button).toBeHidden()
+  // The permanent rail ends the old opening. Shrinking back starts closed.
+  await page.setViewportSize({ width: 1279, height: 900 })
+  await expect(button).toHaveAttribute("aria-expanded", "false")
+  await expect(rail(page)).toBeHidden()
 })
 
 test("folds survive reload and yield to a deep link without losing the preference", async ({

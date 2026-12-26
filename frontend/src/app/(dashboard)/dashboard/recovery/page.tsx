@@ -5,7 +5,12 @@ import { Fact } from "@/components/fact-line"
 import { Lifebuoy } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
-import { checklist, recommendations, type Check } from "@/components/recovery/checklist"
+import {
+  checklist,
+  recommendations,
+  recoverySummary,
+  type Check,
+} from "@/components/recovery/checklist"
 import { Section } from "@/components/section"
 import { StaleNotice } from "@/components/stale"
 import { ErrorState, NeedsAdmin } from "@/components/state"
@@ -16,6 +21,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { useSelfUpdate } from "@/hooks/use-self-update"
 import { get } from "@/lib/api"
 import type { DashboardHealth } from "@/lib/dashboard-health"
+import { plural } from "@/lib/format"
 import type { HostAlerts } from "@/lib/host-alerts"
 import type { BackupArchiveKey, BackupResourceReport } from "@/lib/types"
 
@@ -89,15 +95,12 @@ function Recovery() {
     update: update.report?.run,
   })
   const advice = recommendations(health.data, alerts.data)
-  const unknown =
-    reads.some((read) => read.error) ||
-    [...checks, ...advice].some((check) => check.status === "Unknown") ||
-    !!Object.keys(coverage.data?.unavailable ?? {}).length
-  const urgent = [...checks, ...advice].some((item) => item.status === "Urgent")
-  const attention = [...checks, ...advice].filter(
-    (item) => item.status === "Urgent" || item.status === "Review",
-  ).length
-  const state = urgent ? "Urgent" : attention ? "Review" : unknown ? "Unknown" : "Checked"
+  const unavailable =
+    reads.filter((read) => read.error).length + Object.keys(coverage.data?.unavailable ?? {}).length
+  const { state, partial, unknown, needsAttention } = recoverySummary(
+    [...checks, ...advice],
+    unavailable,
+  )
   return (
     <>
       <IdentityHeader
@@ -108,12 +111,23 @@ function Recovery() {
           loading ? (
             <Status tone="unknown" label="Checking" />
           ) : (
-            <Status tone={tone[state]} label={unknown ? "Partial results" : state} />
+            <Status tone={tone[state]} label={partial ? "Partial results" : state} />
           )
         }
         facts={
           <>
-            <Fact>{attention === 1 ? "1 needs attention" : `${attention} need attention`}</Fact>
+            {(needsAttention > 0 || (!loading && !partial)) && (
+              <Fact>
+                {needsAttention === 1 ? "1 needs attention" : `${needsAttention} need attention`}
+              </Fact>
+            )}
+            {!loading && partial && (
+              <Fact>
+                {unknown
+                  ? plural(unknown, "unknown check")
+                  : `${plural(unavailable, "source")} unavailable`}
+              </Fact>
+            )}
             <Fact>Based on recorded checks</Fact>
           </>
         }

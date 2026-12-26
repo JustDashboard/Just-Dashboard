@@ -21,6 +21,8 @@ const lead = (page: Page) => page.locator("[data-slot='stack-lead']")
 const facts = (page: Page) => page.getByRole("list", { name: "What the stack can do" })
 const services = (page: Page) => page.getByRole("list", { name: "Apps", exact: true })
 const login = (page: Page) => page.locator("[data-slot='stack-login']")
+const details = (page: Page) =>
+  page.locator("[data-slot='stack-setup']").getByRole("button", { name: "Details" })
 const left = (page: Page) => page.getByRole("region", { name: "What is left to do" })
 /** A row of the project's rail, by where it goes: Runtime is also a settings page's name. */
 const railRow = (page: Page, path: string) =>
@@ -103,11 +105,11 @@ test("a ready stack reads as a launcher: every app, what it is for, its address 
   await expect(login(page)).toContainText(
     "Jellyfin, Seerr, Radarr, Sonarr, Prowlarr, qBittorrent and Bazarr all sign in with it.",
   )
-  // At a laptop's width it is one panel over the apps, so their rows keep room for
+  // At a laptop's width it is one panel below the apps, so their rows keep room for
   // what each is for; from 2xl it stands beside them.
   let apps = await services(page).boundingBox()
   let beside = await login(page).boundingBox()
-  expect(beside!.y + beside!.height).toBeLessThanOrEqual(apps!.y)
+  expect(apps!.y + apps!.height).toBeLessThanOrEqual(beside!.y)
   await page.setViewportSize({ width: 1600, height: 900 })
   await expect
     .poll(async () => (await login(page).boundingBox())!.x)
@@ -117,6 +119,12 @@ test("a ready stack reads as a launcher: every app, what it is for, its address 
   expect(beside!.x).toBeGreaterThan(apps!.x + apps!.width - 1)
   await page.setViewportSize({ width: 1280, height: 720 })
 
+  // The count stays visible while the completed checklist is folded.
+  await expect(page.getByText("22 of 22 done", { exact: true })).toBeVisible()
+  await expect(details(page)).toHaveAttribute("aria-expanded", "false")
+  await expect(page.locator("li[data-status='done']")).toHaveCount(0)
+  await details(page).click()
+  await expect(details(page)).toHaveAttribute("aria-expanded", "true")
   // The setup by stage, in the order a pass runs it.
   const setup = page.getByRole("region", { name: "Setting up each application" })
   await expect(setup.getByRole("listitem")).toHaveCount(11)
@@ -126,7 +134,7 @@ test("a ready stack reads as a launcher: every app, what it is for, its address 
   await expect(page.getByRole("region", { name: "Checking the connections" })).toContainText(
     "3 of 3",
   )
-  await expect(page.getByText("22 of 22 done", { exact: true })).toBeVisible()
+  await expect(page.locator("li[data-status='done']")).toHaveCount(22)
   await expect(page.locator("[data-slot='stack-skipped']")).toHaveCount(0)
   // A checklist: a done step is its tick and its name, in two columns, and
   // what it did is behind the line rather than a second sentence on it.
@@ -221,6 +229,9 @@ test("a stack being configured shows the pass moving and is never called ready",
   // its title and "Waiting" again, and a reader still hears its state.
   await expect(pending.getByRole("button")).toHaveCount(0)
   await expect(pending.first()).toContainText(", Waiting")
+  await expect(page.locator("li[data-status='done']")).toHaveCount(0)
+  await details(page).click()
+  await expect(page.locator("li[data-status='done']")).toHaveCount(7)
   // A line with a record and one without stand one height, and opening a
   // record leaves the line under it where it was.
   const heights = await page
@@ -293,7 +304,7 @@ test("the one next step is said in words and leads to the source picker, the blo
   await expect(page).toHaveURL(/\/deploy\/7\/stack\/sources$/)
 })
 
-test("a failed stack shows the error, collapses what it blocked, and Retry starts a pass", async ({
+test("a failed stack shows the error, collapses what it blocked, and Repair starts a pass", async ({
   page,
 }) => {
   const stack = await mockStackProject(page, { state: stackState("failed") })
@@ -310,14 +321,16 @@ test("a failed stack shows the error, collapses what it blocked, and Retry start
   await expect(page.locator("[data-slot='stack-skipped']")).toHaveText(
     "4 steps skipped: Waiting on qBittorrent's password.",
   )
-  await expect(page.locator("li[data-status]")).toHaveCount(18)
+  await expect(page.locator("li[data-status]")).toHaveCount(1)
   await expect(page.locator("li[data-status='failed']")).toContainText("Failed")
   await expect(page.getByText("17 of 18 done", { exact: true })).toBeVisible()
+  await details(page).click()
+  await expect(page.locator("li[data-status]")).toHaveCount(18)
   await expect(
     services(page).locator("[data-slot='choice-row']").filter({ hasText: "qBittorrent" }),
   ).toContainText("Setup failed")
 
-  await lead(page).getByRole("button", { name: "Retry", exact: true }).click()
+  await lead(page).getByRole("button", { name: "Repair", exact: true }).click()
   await expect.poll(() => stack.configures().length).toBe(1)
   expect(stack.configures()[0]).toEqual({})
   // 202: the page follows the pass the press started.
@@ -332,7 +345,7 @@ for (const [code, words] of [
   test(`a pass refused as ${code} is answered in words, not with its code`, async ({ page }) => {
     const stack = await mockStackProject(page, { state: stackState("failed"), configure: code })
     await page.goto("/deploy/7/stack")
-    await lead(page).getByRole("button", { name: "Retry", exact: true }).click()
+    await lead(page).getByRole("button", { name: "Repair", exact: true }).click()
     await expect.poll(() => stack.configures().length).toBe(1)
     await expect(lead(page).getByRole("status")).toContainText(words)
     await expect(page.getByText(code)).toHaveCount(0)
@@ -350,6 +363,7 @@ test("a preset's skipped steps are one quiet line and no stage of nothing is dra
   await expect(page.locator("[data-slot='stack-skipped']")).toHaveText(
     "16 steps skipped: Not part of the Essential preset.",
   )
+  await details(page).click()
   await expect(page.locator("li[data-status]")).toHaveCount(6)
   await expect(page.getByText("6 of 6 done", { exact: true })).toBeVisible()
   // Ready, and still honest about what this preset does not do.
@@ -722,6 +736,17 @@ test("a later read that fails keeps the last reading on screen", async ({ page }
   await expect(services(page).locator("[data-slot='choice-row']")).toHaveCount(8)
 })
 
+test("a healthy stack opens on its apps on a phone, with audited access to its login", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockStackProject(page, { state: stackState("ready") })
+  await page.goto("/deploy/7/stack")
+  await expect(services(page).getByRole("link", { name: /^Open Jellyfin/ })).toBeInViewport()
+  await expect(login(page)).toContainText("Showing or copying it is recorded in the audit log.")
+  await expect(details(page)).toHaveAttribute("aria-expanded", "false")
+})
+
 test("the stack page is one column on a phone, with every row one height", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockStackProject(page, { state: stackState("action_required") })
@@ -745,14 +770,15 @@ test("the stack page is one column on a phone, with every row one height", async
   const open = rows.nth(1).getByRole("link", { name: "Open Seerr at media-requests.example.test" })
   await expect(open).toBeVisible()
   await expect(open.getByText("Open", { exact: true })).toBeHidden()
-  // The login stands over the apps, the whole width, its two lines one under the other.
+  // The login follows the apps, the whole width, its two lines one under the other.
   const apps = await services(page).boundingBox()
-  const over = await login(page).boundingBox()
-  expect(over!.y + over!.height).toBeLessThanOrEqual(apps!.y)
+  const below = await login(page).boundingBox()
+  expect(apps!.y + apps!.height).toBeLessThanOrEqual(below!.y)
   const lines = await login(page)
     .locator("dl > div")
     .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().x)))
   expect(new Set(lines).size).toBe(1)
+  await details(page).click()
   const steps = page.locator("li[data-status]")
   const stepHeights = await steps.evaluateAll((items) =>
     items.map((item) => Math.round(item.getBoundingClientRect().height)),

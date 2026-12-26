@@ -93,6 +93,8 @@ describe("each set's line", () => {
       "Now 198.51.100.9",
     )
     expect(currentLine(change({ action: "keep", current: ["203.0.113.7"] }))).toBe(null)
+    const detail = "The AAAA record still sends IPv6 visitors to another server."
+    expect(currentLine(change({ action: "stale", current: ["2001:db8::1"], detail }))).toBe(detail)
   })
 
   test("a TTL as it is read", () => {

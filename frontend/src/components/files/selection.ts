@@ -1,6 +1,19 @@
 export type Point = { x: number; y: number }
 export type SelectionRect = { left: number; top: number; right: number; bottom: number }
 
+/** A second tap must never enter a folder a finger just unchecked. Rows and tiles agree. */
+export function entryPress(
+  event: Pick<MouseEvent, "detail" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">,
+  { single, folder, selecting }: { single: boolean; folder: boolean; selecting: boolean },
+): "open" | "select" | "ignore" {
+  const modified = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+  if (event.detail > 1) {
+    if (event.detail !== 2 || (single && (folder || selecting || modified))) return "ignore"
+    return "open"
+  }
+  return single && folder && !selecting && !modified ? "open" : "select"
+}
+
 export function selectionRect(start: Point, end: Point): SelectionRect {
   return {
     left: Math.min(start.x, end.x),

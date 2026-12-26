@@ -40,7 +40,7 @@ function DialogOverlay({
 }
 
 /**
- * The close button: a 40px target on a touch screen and 32px under a pointer,
+ * The close button: a 44px target on a touch screen and 32px under a pointer,
  * centred on the 43px title strip `Modal` draws — it was a bare 16px glyph,
  * the smallest thing to hit on a surface whose fields are 44px. It answers the
  * pointer with a wash, as every control with no face of its own does (§2),
@@ -48,7 +48,7 @@ function DialogOverlay({
  * so the two strips cannot drift apart on where their cross sits.
  */
 export const OVERLAY_CLOSE =
-  "absolute top-0.5 right-1 flex size-10 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none sm:top-1.5 sm:right-2 sm:size-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "absolute top-0 right-1 flex size-11 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none sm:pointer-fine:top-1.5 sm:pointer-fine:right-2 sm:pointer-fine:size-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 /**
  * The dim ground under every overlay that takes the page — dialog and sheet —

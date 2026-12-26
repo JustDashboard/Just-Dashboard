@@ -535,7 +535,9 @@ test.describe("installed, measured and previewed", () => {
   test("a forward's row says what is installed and what was measured", async ({ page }) => {
     await open(page, "/network/gateway")
     // Verified from outside is said on the row; a drifted decision is tagged.
-    await expect(page.getByText("reached from an external source")).toBeVisible()
+    const website = page.getByRole("listitem").filter({ hasText: "Website" })
+    await expect(website.getByText("Verified from outside")).toBeVisible()
+    await expect(website).not.toContainText("reached from an external source")
     const minecraft = page.getByRole("listitem").filter({ hasText: "Minecraft" })
     await expect(minecraft.getByText("auto decision drifted")).toBeVisible()
     // A forward whose admission rule is missing says so in its title.
@@ -549,6 +551,28 @@ test.describe("installed, measured and previewed", () => {
     await page.keyboard.press("Escape")
     // The one-to-one mapping reads as one, in its row.
     await expect(page.getByText("Mail host · one-to-one with 203.0.113.25/32")).toBeVisible()
+  })
+
+  test("phone rows keep exposure and warnings visible and put traffic in details", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, "/network/gateway")
+    const website = page.getByRole("listitem").filter({ hasText: "Website" })
+    await expect(website).toContainText("TCP · anyone · any device")
+    await expect(website).not.toContainText("packets")
+    const game = page.getByRole("listitem").filter({ hasText: "Game server" })
+    await expect(game).toContainText("UDP · 3 sources · on ens3")
+    for (const label of ["Admission missing", "drifted", "Verified from outside"]) {
+      const text = page.locator("[data-slot=choice-row]").getByText(label, { exact: true })
+      await expect(text).toBeVisible()
+      expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await website.getByRole("button", { name: "Edit :8080 → 10.0.4.5:80" }).click()
+    const detail = page.getByRole("region", { name: "Readiness and evidence" })
+    await expect(detail).toContainText("Since load")
+    await expect(detail).toContainText(/184[\d.]*k packets/)
+    await expect(detail).toContainText(/packets since .+ across \d+ reload/)
   })
 
   test("the editor checks the target, shows external evidence and re-decides", async ({ page }) => {

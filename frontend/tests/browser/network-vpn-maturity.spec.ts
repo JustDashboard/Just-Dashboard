@@ -26,13 +26,13 @@ test("stale handshakes, captured transports and passed budgets are called out on
     "transport inside a tunnel",
   )
   // The sentences are on the page of the peer they are about.
-  await page.getByRole("button", { name: "Open Office" }).click()
+  await page.getByRole("link", { name: "Open Office" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/4$/)
   const office = page.getByLabel("Office findings")
   await expect(office).toContainText("Office keeps its session alive")
   await expect(office).toContainText("does not disconnect")
   await page.goBack()
-  await page.getByRole("button", { name: "Open Backup server" }).click()
+  await page.getByRole("link", { name: "Open Backup server" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/5$/)
   await expect(page.getByLabel("Backup server findings")).toContainText(
     "goes into the WireGuard device wg0",
@@ -43,7 +43,7 @@ test("a peer's record shows its trend, where it dialled from and its history", a
   const calls: Mutation[] = []
   await open(page, calls)
   await page.goto("/network/vpn")
-  await page.getByRole("button", { name: "Open Office" }).click()
+  await page.getByRole("link", { name: "Open Office" }).click()
   await expect(page.getByRole("region", { name: "About Office" })).toContainText("Handshake stale")
   await choosePageView(page, /^History/)
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/4\?tab=history$/)
@@ -203,13 +203,19 @@ test("a site is verified end to end with the steps for its own end", async ({ pa
 })
 
 test("forgetting a saved copy says it does not revoke the peer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   const mutations: Mutation[] = []
   await open(page, mutations)
   await page.goto("/network/vpn/wg0/peers/3")
-  await expect(
-    page.getByText("Forgetting keeps Tablet connected; removing it revokes its key."),
-  ).toBeVisible()
-  await page.getByRole("button", { name: "Forget the saved copy" }).click()
+  const warning = page.getByText(
+    "Forgetting deletes only the saved copy. Removing Tablet revokes its key and disconnects it.",
+  )
+  const forget = page.getByRole("button", { name: "Forget the saved copy" })
+  await expect(warning).toBeVisible()
+  await forget.scrollIntoViewIfNeeded()
+  await expect(warning).toBeInViewport()
+  expect((await warning.boundingBox())!.y).toBeLessThan((await forget.boundingBox())!.y)
+  await forget.click()
   await expect(page.getByText("This does not revoke Tablet")).toBeVisible()
   expect(mutations.filter((m) => m.method !== "GET")).toEqual([])
   await page.getByRole("button", { name: "Forget", exact: true }).click()
@@ -219,6 +225,7 @@ test("forgetting a saved copy says it does not revoke the peer", async ({ page }
 })
 
 test("a full-tunnel device offers its Linux kill-switch file as a download", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
   const calls: string[] = []
   await open(page, [])
   await page.route("**/api/v1/network/vpn/wireguard/wg0/peers/2/config?*", (route) => {
@@ -233,6 +240,16 @@ test("a full-tunnel device offers its Linux kill-switch file as a download", asy
   await expect(page.getByRole("region", { name: "About Tablet" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Save Linux kill-switch file" })).toHaveCount(0)
   await page.goto("/network/vpn/wg0/peers/2")
+  const risk = page.getByText("On Linux, wg-quick blocks all traffic outside the tunnel")
+  await expect(risk).toContainText("stays offline until it reconnects")
+  await expect(page.getByText("Windows has its own kill switch")).toHaveCount(0)
+  const help = "Kill switches on Windows and phones"
+  await page.getByRole("button", { name: help }).click()
+  await expect(page.getByRole("dialog", { name: help })).toContainText(
+    "Block connections without VPN",
+  )
+  await page.keyboard.press("Escape")
+  await expect(risk).toBeInViewport()
   const download = page.waitForEvent("download")
   await page.getByRole("button", { name: "Save Linux kill-switch file" }).click()
   expect((await download).suggestedFilename()).toBe("Work-laptop-killswitch.conf")

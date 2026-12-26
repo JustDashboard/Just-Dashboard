@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { ListUnordered, Wrench } from "@/components/icons"
@@ -13,13 +13,13 @@ import { ChoiceCard } from "@/components/choice-card"
 import { WireHost } from "@/components/wire/wire"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
+import { useViewTab } from "@/hooks/use-view-tab"
 import { PATH_HINT, PathTool } from "./tools/path-tool"
 import { SUBNET_HINT, SubnetTool } from "./tools/subnet-panel"
 import { TOOL_GROUPS } from "./tools/tool-defs"
-import { PATH_TOOL } from "./tools/tool-links"
+import { hasToolInputs, PATH_TOOL, selectToolHref } from "./tools/tool-links"
 import { GROUP_HUE, ToolMark } from "./tools/tool-marks"
 import { ToolPanel } from "./tools/tool-panel"
-import type { ToolPrefill } from "./tools/use-tool-run"
 
 const probes = TOOL_GROUPS.flatMap((group) => group.tools)
 
@@ -60,24 +60,20 @@ const TOOLS_STOPS: PaneStop<ToolsPane>[] = [
 export function ToolsPanel() {
   const { can } = useAuth()
   const admin = can("system.admin")
-  const params = useSearchParams()
-  const arrival = useMemo(() => {
-    const tool = params.get("tool")
-    if (!tool || !KNOWN.has(tool)) return null
-    return {
-      tool,
-      prefill: {
-        target: params.get("target") ?? undefined,
-        record: params.get("record") ?? undefined,
-      } satisfies ToolPrefill,
-    }
-  }, [params])
-  const [choice, setChoice] = useState<{ arrival: typeof arrival; key: string } | null>(null)
-  const active = admin
-    ? choice?.arrival === arrival
-      ? choice.key
-      : (arrival?.tool ?? "dns")
-    : "subnet"
+  // Search can open a tool from inside the catalogue, even the current
+  // tool. Only the catalogue carries a tab, so Back can return to it.
+  const [pane, setPane] = useViewTab(TOOLS_STOPS)
+  const params = new URLSearchParams(useSearchParams())
+  // Connection path seeds its draft from the query. Opening the catalogue
+  // must leave a destination the reader has since edited alone.
+  params.delete("tab")
+  const requested = params.get("tool")
+  const active = !admin ? "subnet" : requested && KNOWN.has(requested) ? requested : "dns"
+  const arrival = requested === active && hasToolInputs(params, active) ? params : undefined
+  const prefill = arrival && {
+    target: arrival.get("target") ?? undefined,
+    record: arrival.get("record") ?? undefined,
+  }
   const [query, setQuery] = useState("")
   const needle = query.trim().toLowerCase()
   const groups = RAIL.map((group) => ({
@@ -87,13 +83,12 @@ export function ToolsPanel() {
     ),
   }))
   const subnetShown = `subnet calculator ${SUBNET_HINT}`.toLowerCase().includes(needle)
-  // On a phone the catalogue and the tool are one pane at a time, and the
-  // page opens on the tool: the one a link asked for, or the first.
-  const [pane, setPane] = useState<ToolsPane>("tool")
   const choose = (key: string) => {
-    setChoice({ arrival, key })
-    // Choosing a tool is asking to use it.
-    setPane("tool")
+    // A tool is a view of this workbench. Back still returns to the page
+    // that sent the reader here, without walking every tool they opened.
+    const url = new URL(window.location.href)
+    url.searchParams.delete("tab")
+    window.history.replaceState(null, "", selectToolHref(url, key))
   }
 
   return (
@@ -220,7 +215,7 @@ export function ToolsPanel() {
                     <ToolPanel
                       def={tool}
                       hue={RAIL.find((g) => g.tools.some((t) => t.key === tool.key))?.hue}
-                      prefill={arrival?.tool === tool.key ? arrival.prefill : undefined}
+                      prefill={active === tool.key ? prefill : undefined}
                       active={active === tool.key}
                     />
                   </div>
@@ -228,7 +223,7 @@ export function ToolsPanel() {
               {admin && (
                 <div data-tool={PATH_TOOL} hidden={active !== PATH_TOOL}>
                   <PathTool
-                    arrival={arrival?.tool === PATH_TOOL ? params : undefined}
+                    arrival={active === PATH_TOOL ? arrival : undefined}
                     active={active === PATH_TOOL}
                     hue={RAIL[0].hue}
                   />

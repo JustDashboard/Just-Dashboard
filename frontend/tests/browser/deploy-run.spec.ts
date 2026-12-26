@@ -1036,8 +1036,19 @@ test("on a phone the console keeps its place and its following while another sto
 
   const transcript = page.getByRole("group", { name: "Deployment transcript" })
   await expect(transcript.getByText("build line 179", { exact: true })).toBeInViewport()
+  const header = page.locator("[data-slot=run-identity]")
+  await expect(header.locator("[data-slot=identity-state]")).toBeInViewport({ ratio: 1 })
+  const number = header.getByText(/^Deployment #\d+$/)
+  await expect(number).toBeVisible()
+  const row = (await header.locator("[data-slot=fact-line]").boundingBox())!
+  const digits = (await number.boundingBox())!
+  expect(digits.x).toBeGreaterThanOrEqual(row.x)
+  expect(digits.x + digits.width).toBeLessThanOrEqual(row.x + row.width)
   const bar = page.getByRole("navigation", { name: "Deployment" })
   const search = page.getByRole("textbox", { name: "Search build logs" })
+  const stage = page.getByRole("combobox", { name: "Build log stage" })
+  await stage.click()
+  await page.getByRole("option", { name: "Build", exact: true }).click()
   await search.fill("line")
 
   // Read the steps while the build writes on.
@@ -1052,6 +1063,11 @@ test("on a phone the console keeps its place and its following while another sto
   // which was following, is at the line written while it was hidden.
   await bar.getByRole("button", { name: "Logs" }).click()
   await expect(search).toHaveValue("line")
+  await expect(stage).toHaveText("Build")
+  await expect(page.getByRole("button", { name: "Follow", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
   await expect(transcript.getByText("build line 199", { exact: true })).toBeInViewport()
 })
 
@@ -1149,9 +1165,7 @@ for (const width of [1280, 390]) {
     // not a grey sentence in the middle of an empty pane.
     const waiting = page.locator('[data-slot="console-waiting"]')
     await expect(waiting.getByText("Readiness checks", { exact: true })).toBeVisible()
-    await expect(
-      waiting.getByText("Nothing written yet. Its lines appear here as they are."),
-    ).toBeVisible()
+    await expect(waiting.getByText("Waiting for output", { exact: true })).toBeVisible()
     await expect(page.getByText("Waiting for build output.", { exact: false })).toHaveCount(0)
     // The mark stands over its words, in the middle of the console.
     const [mark, words, pane] = await Promise.all([
@@ -1180,7 +1194,7 @@ test("a queued run with no step yet says once that it is waiting for a slot", as
   // console says only that it has nothing yet.
   await expect(page.getByRole("status")).toHaveText("Waiting for a build slot…")
   const waiting = page.locator('[data-slot="console-waiting"]')
-  await expect(waiting.getByText("Waiting for the first line", { exact: true })).toBeVisible()
+  await expect(waiting.getByText("Waiting for output", { exact: true })).toBeVisible()
 })
 
 test("a finished run that kept no output says so, without the waiting mark", async ({ page }) => {

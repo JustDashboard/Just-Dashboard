@@ -18,9 +18,23 @@ import (
 	"github.com/Wayy01/Just-Dashboard/backend/internal/stacks/media"
 )
 
+func TestStackFailureSummaryNamesTheRepairAction(t *testing.T) {
+	state := &stackState{Status: stacks.StatusFailed}
+	if summary := stackSummary(state); !strings.Contains(summary, "Repair") {
+		t.Errorf("interrupted setup has no repair guidance: %q", summary)
+	}
+	state.Steps = []stackStepState{
+		{Title: "Start the service", Status: stacks.StepDone},
+		{Title: "Connect the library", Status: stacks.StepFailed},
+	}
+	if summary := stackSummary(state); !strings.Contains(summary, "Repair") || !strings.Contains(summary, "Connect the library") {
+		t.Errorf("failed step or repair guidance missing: %q", summary)
+	}
+}
+
 // A stack is an ordinary deployment of its preset's template: a draft takes
 // the preset as it takes any template, committing it registers the stack, its page waits for a live release,
-// Retry says so in words, and the accounts it creates are revealed only by
+// Repair says so in words, and the accounts it creates are revealed only by
 // name, audited, never an internal token.
 func TestStackRoutesRegisterAWaitingStackAndRevealOnlyItsAccounts(t *testing.T) {
 	s := testServer(t)

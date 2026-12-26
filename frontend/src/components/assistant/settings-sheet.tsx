@@ -21,13 +21,7 @@ import {
   InputGroupInput,
   InputGroupToggle,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { LoadingLine } from "@/components/assistant/loading-line"
 import {
   announceAssistantChange,
@@ -388,17 +382,20 @@ function SettingsForm({
               fill
             />
           ) : offered.length > 0 ? (
-            <Select value={draft.model} onValueChange={(model) => change({ model })}>
-              <SelectTrigger id="assistant-model" aria-label="Model" className="w-full">
-                <SelectValue placeholder="Choose a model" />
-              </SelectTrigger>
-              <SelectContent className="max-h-72">
-                {offered.map((model) => (
-                  <SelectItem key={model.id} value={model.id}>
-                    {model.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={draft.model}
+              onValueChange={(model) => change({ model })}
+              id="assistant-model"
+              aria-label="Model"
+              className="w-full"
+              placeholder="Choose a model"
+              contentClassName="[--menu-limit:--spacing(72)]"
+            >
+              {offered.map((model) => (
+                <SelectItem key={model.id} value={model.id}>
+                  {model.label}
+                </SelectItem>
+              ))}
             </Select>
           ) : (
             <Input

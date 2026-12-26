@@ -76,6 +76,68 @@ for (const width of [390, 768]) {
   })
 }
 
+test.describe("Domain readings on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 780 } })
+
+  test("expiry and both editors remain in reach on a protected redirect", async ({ page }) => {
+    const host = "www.example.test"
+    const target = "long-name-for-the-primary-site.staging.example.test"
+    const fixture = await mockProject(page, {
+      operations: {
+        ...healthyOperations,
+        domains: {
+          ...healthyOperations.domains,
+          domains: [
+            {
+              ...healthyOperations.domains.domains[0],
+              hostname: host,
+              certificateName: host,
+              certificate: "expiring",
+              certificateDaysLeft: 9,
+              protected: true,
+            },
+          ],
+        },
+      },
+    })
+    ;(fixture.configuration() as { domains: unknown[] }).domains = [
+      name(host, { redirectTo: target, protection: { username: "ops", hash: "fixture-sealed" } }),
+      name(target),
+    ]
+    await page.goto("/deploy/7/settings/domains")
+    const line = row(page, host)
+    const sends = line.getByRole("button", { name: `Sends visitors from ${host} to ${target}` })
+    const key = line.getByRole("button", { name: `Password · ops on ${host}` })
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 780 })
+      await line.scrollIntoViewIfNeeded()
+      // A clipped label still has a box. Check the last word and each actual tap.
+      await expect(line.getByText("Certificate expiring", { exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+      await expect(line.getByText("9 days left", { exact: true })).toBeInViewport({ ratio: 1 })
+      for (const action of [key, sends]) {
+        await expect(action).toBeInViewport({ ratio: 1 })
+        const bounds = (await action.boundingBox())!
+        expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44)
+      }
+      await sends.tap()
+      const destination = page.getByRole("combobox", { name: "Sends visitors to" })
+      await expect(destination).toHaveText(target)
+      await page.keyboard.press("Escape")
+      await expect(sends).toBeFocused()
+      await key.tap()
+      const user = page.getByRole("textbox", { name: "User name" })
+      await expect(user).toHaveValue("ops")
+      await page.keyboard.press("Escape")
+      await expect(key).toBeFocused()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      )
+    }
+  })
+})
+
 test("a wildcard has no address to open, nowhere to redirect, and no tunnel", async ({ page }) => {
   await seed(page, [name("*.example.test"), name("api.example.test"), name("www.example.test")])
   await page.goto("/deploy/7/settings/domains")

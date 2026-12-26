@@ -395,8 +395,8 @@ function QueriesEmpty({
       description={
         log.reason ??
         (log.threshold
-          ? `The list holds ${noun.many} slower than ${log.threshold} from ${sourceWords(log.source)}, and none ran that slowly in this window.`
-          : `Nothing in ${sourceWords(log.source)} for this window. A longer one may have some.`)
+          ? `Only ${noun.many} slower than ${log.threshold} from ${sourceWords(log.source)} are listed.`
+          : undefined)
       }
     />
   )

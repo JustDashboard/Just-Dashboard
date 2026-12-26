@@ -10,13 +10,7 @@ import { IconAction } from "@/components/icon-action"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { ChangeDialog } from "@/components/database/schema/change-dialog"
 import { qualified } from "@/components/database/schema/changes"
@@ -140,21 +134,18 @@ function Choice({
     <Select
       value={value || "default"}
       onValueChange={(next) => onChange(next === "default" ? "" : next)}
+      id={id}
+      className="w-full text-xs"
     >
-      <SelectTrigger id={id} className="w-full text-xs">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem
-            key={option.value || "default"}
-            value={option.value || "default"}
-            className="text-xs"
-          >
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
+      {options.map((option) => (
+        <SelectItem
+          key={option.value || "default"}
+          value={option.value || "default"}
+          className="text-xs"
+        >
+          {option.label}
+        </SelectItem>
+      ))}
     </Select>
   )
 }
@@ -327,24 +318,18 @@ export function RoutineDialog({
                       <Select
                         value={arg.mode}
                         onValueChange={(mode) => setArg(arg.key, { mode: mode as ArgMode })}
+                        aria-label={`Mode of ${label}`}
+                        className="h-10 w-full font-mono text-xs sm:h-8"
                       >
-                        <SelectTrigger
-                          aria-label={`Mode of ${label}`}
-                          className="h-10 w-full font-mono text-xs sm:h-8"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {modes.map((mode) => (
-                            <SelectItem
-                              key={mode.value}
-                              value={mode.value}
-                              className="font-mono text-xs"
-                            >
-                              {mode.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
+                        {modes.map((mode) => (
+                          <SelectItem
+                            key={mode.value}
+                            value={mode.value}
+                            className="font-mono text-xs"
+                          >
+                            {mode.label}
+                          </SelectItem>
+                        ))}
                       </Select>
                     )}
                     <TypeField
@@ -444,17 +429,14 @@ export function RoutineDialog({
                     body: untouched ? starterBody(driver, kind, language) : draft.body,
                   })
                 }}
+                id={`${ids}-language`}
+                className="w-full font-mono text-xs"
               >
-                <SelectTrigger id={`${ids}-language`} className="w-full font-mono text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {languages.map((language) => (
-                    <SelectItem key={language} value={language} className="font-mono text-xs">
-                      {language}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {languages.map((language) => (
+                  <SelectItem key={language} value={language} className="font-mono text-xs">
+                    {language}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           )}
@@ -671,17 +653,18 @@ export function TriggerDialog({
           {editing || table ? (
             <p className="py-1.5 font-mono text-xs">{draft.table}</p>
           ) : (
-            <Select value={draft.table} onValueChange={(next) => set({ table: next })}>
-              <SelectTrigger id={`${ids}-table`} className="w-full font-mono text-xs">
-                <SelectValue placeholder="Choose a table" />
-              </SelectTrigger>
-              <SelectContent>
-                {tables.map((name) => (
-                  <SelectItem key={name} value={name} className="font-mono text-xs">
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={draft.table}
+              onValueChange={(next) => set({ table: next })}
+              id={`${ids}-table`}
+              className="w-full font-mono text-xs"
+              placeholder="Choose a table"
+            >
+              {tables.map((name) => (
+                <SelectItem key={name} value={name} className="font-mono text-xs">
+                  {name}
+                </SelectItem>
+              ))}
             </Select>
           )}
         </Field>
@@ -802,17 +785,15 @@ export function TriggerDialog({
                   setPressed(true)
                   set({ function: next })
                 }}
+                id={`${ids}-function`}
+                className="w-full font-mono text-xs"
+                placeholder="Choose a function"
               >
-                <SelectTrigger id={`${ids}-function`} className="w-full font-mono text-xs">
-                  <SelectValue placeholder="Choose a function" />
-                </SelectTrigger>
-                <SelectContent>
-                  {choosable.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {choosable.map((name) => (
+                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                    {name}
+                  </SelectItem>
+                ))}
               </Select>
             )}
           </Field>

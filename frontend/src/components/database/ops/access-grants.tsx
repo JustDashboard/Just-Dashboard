@@ -7,20 +7,14 @@ import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { usePoll } from "@/hooks/use-poll"
+import { FloatingBar } from "@/components/floating-bar"
 import { FormNote, OptionList, OptionRow } from "@/components/form"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { StatusDot } from "@/components/status-dot"
 import { ViewTabs } from "@/components/tabs"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { VerbMenu } from "@/components/verbs"
 import { nameHue } from "@/components/database/home/kinds"
@@ -156,6 +150,10 @@ export function GrantsMatrix({
   const [members, setMembers] = useState<Membership[]>([])
   const [reviewing, setReviewing] = useState(false)
   const pending = Object.keys(wanted).length + members.length
+  const clearPending = () => {
+    setWanted({})
+    setMembers([])
+  }
   useEffect(() => {
     onPending?.(pending)
   }, [pending, onPending])
@@ -375,9 +373,14 @@ export function GrantsMatrix({
     .flatMap((grant) => grant.privileges)
     .filter((privilege) => privilege.toUpperCase() !== "USAGE")
   const heldObjects = objectLevels.reduce((sum, one) => sum + heldCount(one.level), 0)
+  // The sticky bar already takes its own height. Only docks need extra
+  // space above it for the last privilege to scroll clear.
+  const foot = pending
+    ? "pb-[calc(var(--stack-clearance)-var(--bottom-occupied,0px))]"
+    : "pb-(--form-foot)"
 
   return (
-    <div className="space-y-8 pb-20" data-slot="grants-matrix">
+    <div className="space-y-8" data-slot="grants-matrix">
       {memberships && (roles.length > 0 || inRoles.length > 0) && (
         <Panel plain aria-label="Member of" data-slot="memberships">
           <PanelHeader
@@ -457,7 +460,7 @@ export function GrantsMatrix({
         </Panel>
       )}
 
-      <Panel plain aria-label="Grants">
+      <Panel plain aria-label="Grants" className={foot}>
         <PanelHeader
           title="Grants"
           actions={
@@ -518,20 +521,17 @@ export function GrantsMatrix({
               <span id={`${tablePickerId}-label`} className="shrink-0 text-body font-medium">
                 Columns of
               </span>
-              <Select value={chosenTable} onValueChange={setTable}>
-                <SelectTrigger
-                  aria-labelledby={`${tablePickerId}-label`}
-                  className="h-8 w-56 max-w-full font-mono text-xs"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {tables.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={chosenTable}
+                onValueChange={setTable}
+                aria-labelledby={`${tablePickerId}-label`}
+                className="h-8 w-56 max-w-full font-mono text-xs"
+              >
+                {tables.map((name) => (
+                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                    {name}
+                  </SelectItem>
+                ))}
               </Select>
             </div>
           )}
@@ -719,36 +719,23 @@ export function GrantsMatrix({
       </Panel>
 
       {pending > 0 && (
-        // The page's one floating thing while grants are staged, drawn as the
-        // settings' save bar is: it holds to the foot of the view, over the
-        // rows, so the command is where the eye is after a press far down.
-        <div className="pointer-events-none sticky bottom-4 z-raised flex justify-center">
-          <div
-            role="status"
-            data-slot="grants-pending"
-            className="pointer-events-auto flex w-full max-w-xl animate-rise items-center gap-3 rounded-xl border border-border-strong bg-popover py-2.5 pr-2.5 pl-4 text-popover-foreground shadow-lg"
-          >
-            <p className="flex min-w-0 flex-1 items-center gap-2 text-body leading-snug font-medium">
-              <StatusDot tone="warning" />
-              <span className="numeric min-w-0 truncate">{pendingWords(wanted, members)}</span>
-            </p>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setWanted({})
-                  setMembers([])
-                }}
-              >
+        // Grants stays mounted while another view is open. Keep its bar
+        // inside the view so it disappears with the matrix.
+        <FloatingBar
+          position="sticky"
+          label="Pending grants"
+          headline={pendingWords(wanted, members)}
+          actions={
+            <>
+              <Button variant="ghost" size="sm" onClick={clearPending}>
                 Discard
               </Button>
               <Button size="sm" onClick={() => setReviewing(true)}>
                 Review…
               </Button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
       )}
 
       {reviewing && (
@@ -778,8 +765,7 @@ export function GrantsMatrix({
           onClose={() => setReviewing(false)}
           onApplied={() => {
             setReviewing(false)
-            setWanted({})
-            setMembers([])
+            clearPending()
             onApplied()
           }}
         />

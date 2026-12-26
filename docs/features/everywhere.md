@@ -6,6 +6,16 @@ The things that work the same on every page.
 
 <p align="center"><sub><b>Ctrl/⌘K</b> — everything one keystroke away</sub></p>
 
+## On a phone
+
+If your browser offers **Add to Home Screen** or **Install**, use it to open Just Dashboard
+in its own window. It starts at the Overview and asks you to sign in when needed. Your server
+must be reachable.
+
+Use the top strip to open the sidebar or search. **Cancel** returns you to the button you used.
+Where your browser supports it, Back closes search before the drawer. In workspaces with several
+views, use the bottom bar to switch between them. Save and Discard stay above the home indicator.
+
 ## What you get
 
 - **Ctrl/⌘K** searches projects, sites, containers, databases, repos and pages, and on a server connected to a [Just Hub](../guides/linking-and-usage.md#connecting-to-just-hub), the hub's other servers

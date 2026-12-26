@@ -124,8 +124,7 @@ function DangerZone({ configuration }: { configuration: DeploymentEnvironmentCon
           <ArchiveRow key="archive" configuration={configuration} />
         ),
         restore && <RestoreRow key="restore" />,
-        destructive && <RemovalRow key="removal" />,
-        destructive && <PurgeRow key="purge" configuration={configuration} />,
+        destructive && <ArchivedActions key="archived-actions" configuration={configuration} />,
       ].filter(Boolean)
 
   return (
@@ -141,6 +140,35 @@ function DangerZone({ configuration }: { configuration: DeploymentEnvironmentCon
         <DangerRows>{rows}</DangerRows>
       )}
     </SettingSection>
+  )
+}
+
+/** The same prerequisite holds both acts. Neither has a control or a removal plan until then. */
+function ArchivedActions({ configuration }: { configuration: DeploymentEnvironmentConfiguration }) {
+  const project = useProject()
+  if (project.archived)
+    return (
+      <>
+        <RemovalRow />
+        <PurgeRow configuration={configuration} />
+      </>
+    )
+  return (
+    <div role="group" aria-labelledby="archive-required">
+      <p id="archive-required" className="px-5 pt-4 text-body font-medium">
+        Archive the deployment first
+      </p>
+      <div className="divide-y divide-hairline">
+        <DangerRow
+          title="Remove managed resources"
+          sentence="Removes the containers, volumes or routes you choose. Their data can be lost. Linked and observed resources stay."
+        />
+        <DangerRow
+          title="Delete permanently"
+          sentence="Erases configuration, variables and history. Routes are removed by default. Containers, images, files and data stay."
+        />
+      </div>
+    </div>
   )
 }
 
@@ -643,9 +671,7 @@ function literal(target: DeploymentRemovalTarget) {
  * What this deployment made on the server and can take away again: its
  * containers, volumes, routes and the rest, each drawn as the thing it is and
  * grouped by who owns it, with the ones that hold data marked. It is read
- * as soon as the deployment is archived. Before then the row stays drawn and
- * says archiving comes first, so a reader of a live deployment can see how
- * deletion works without being handed a button for it.
+ * as soon as the deployment is archived.
  */
 function RemovalRow() {
   const project = useProject()
@@ -654,8 +680,7 @@ function RemovalRow() {
     (signal) =>
       post<DeploymentRemovalPlan>(`/deploy/${project.projectId}/removal-plan`, {}, { signal }),
     0,
-    [project.projectId, project.archived],
-    { enabled: project.archived },
+    [project.projectId],
   )
   // The poll says loading only before its first answer, so a Refresh pressed
   // after it is its own flag, down again once a new answer or error lands.
@@ -697,19 +722,6 @@ function RemovalRow() {
     })
   }
 
-  if (!project.archived)
-    return (
-      <DangerRow
-        title="Remove managed resources"
-        sentence="Removes what this deployment created — containers, volumes, routes. Linked and observed resources are never touched."
-        facts={
-          <FormFacts>
-            <span>Archive the deployment first</span>
-          </FormFacts>
-        }
-      />
-    )
-
   // Archived, the resources are listed under the row, so the sentence keeps
   // only what the list cannot say: what is left alone.
   return (
@@ -728,7 +740,9 @@ function RemovalRow() {
               {holding > 0 && (
                 <>
                   {" · "}
-                  <span className="numeric text-warning">{holding} hold data</span>
+                  <span className="numeric text-warning">
+                    {holding} {holding === 1 ? "holds" : "hold"} data
+                  </span>
                 </>
               )}
             </span>
@@ -775,12 +789,15 @@ function RemovalRow() {
                           {target.displayName}
                         </span>
                       }
-                      subtitle={[
-                        humanize(target.kind),
-                        target.confirmationType === "typed" && "type its name to remove",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      subtitle={
+                        <span className="whitespace-normal">
+                          {target.data && (
+                            <span className="text-warning sm:hidden">Holds data · </span>
+                          )}
+                          {humanize(target.kind)}
+                          {target.confirmationType === "typed" && " · type its name to remove"}
+                        </span>
+                      }
                       trailing={
                         <>
                           {target.data && (
@@ -832,9 +849,6 @@ function PurgeRow({ configuration }: { configuration: DeploymentEnvironmentConfi
   const project = useProject()
   const { confirm, dialog } = useConfirm()
   const record = project.detail.project
-  // Archived here, not when the next detail poll brings archivedAt: the
-  // server refuses a purge of a live deployment on its own.
-  const ready = project.archived
   const facts = (
     <>
       <ReachMarks
@@ -857,23 +871,10 @@ function PurgeRow({ configuration }: { configuration: DeploymentEnvironmentConfi
           },
         ]}
       />
-      <Reach label="Leaves">
-        containers, routes, images, files, data — remove them above first
-      </Reach>
+      <Reach label="Leaves">containers, images, files and data unless removed above first</Reach>
+      <Reach label="Routes">removed by default, unless you choose to keep them</Reach>
     </>
   )
-  if (!ready)
-    return (
-      <DangerRow
-        title="Delete permanently"
-        sentence="Forgets its configuration, variables and history. What it made on the server stays."
-        facts={
-          <FormFacts>
-            <span>Archive the deployment first</span>
-          </FormFacts>
-        }
-      />
-    )
   // Ready, Forgets and Leaves under it say what goes and what stays item by
   // item, so the sentence is the one thing they do not: there is no way back.
   return (

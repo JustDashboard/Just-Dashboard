@@ -12,6 +12,8 @@ import type {
 } from "@/lib/types"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Notice } from "@/components/state"
+import { StaleNotice } from "@/components/stale"
+import { useBelow } from "@/lib/breakpoints"
 import { Hold, Spinner } from "@/components/loading"
 import { Status, type DotTone } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -47,6 +49,7 @@ function where(check: FirewallAccessCheck) {
  * with the verdict the current rules give it and the rule that decides.
  */
 export function FirewallAccessPanel() {
+  const phone = useBelow("md")
   const access = usePoll<FirewallAccess>(
     (signal) => get("/firewall/access", undefined, signal),
     30_000,
@@ -55,15 +58,22 @@ export function FirewallAccessPanel() {
   // Whether there is a way in to list decides whether this is on the page at
   // all: the rules under it wait to find out rather than be pushed down.
   const hold = <Hold until={!access.loading} />
-  if (checks.length === 0) return hold
   return (
     <>
-      <Panel framed>
-        <PanelHeader title="Preserved access" />
-        <PanelBody flush>
-          <AccessTable checks={checks} />
-        </PanelBody>
-      </Panel>
+      <StaleNotice
+        error={access.error}
+        refresh={access.refresh}
+        lastSuccess={access.lastSuccess}
+        reading="preserved access"
+      />
+      {checks.length > 0 && (
+        <Panel framed={!phone}>
+          <PanelHeader title="Preserved access" />
+          <PanelBody flush>
+            <AccessTable checks={checks} />
+          </PanelBody>
+        </Panel>
+      )}
       {hold}
     </>
   )
@@ -71,6 +81,32 @@ export function FirewallAccessPanel() {
 
 function AccessTable({ checks }: { checks: (FirewallAccessCheck & { before?: string })[] }) {
   const comparing = checks.some((check) => check.before !== undefined)
+  const phone = useBelow("md")
+  if (phone)
+    return (
+      <ul className="divide-y divide-hairline">
+        {checks.map((check, index) => (
+          <li key={`${check.name}:${index}`} className="space-y-1 py-2 text-body wrap-anywhere">
+            <p className="font-medium">{check.name}</p>
+            <p className="font-mono text-hint text-muted-foreground">{where(check)}</p>
+            <p className="flex flex-wrap items-center gap-2">
+              {comparing && (
+                <>
+                  Now{" "}
+                  <Status
+                    tone={VERDICT_TONE[check.before as FirewallAccessCheck["verdict"]]}
+                    label={check.before ?? "unknown"}
+                  />{" "}
+                  After
+                </>
+              )}
+              <Status tone={VERDICT_TONE[check.verdict]} label={check.verdict} />
+            </p>
+            <p className="text-hint text-muted-foreground">{check.reason}</p>
+          </li>
+        ))}
+      </ul>
+    )
   return (
     <Table>
       <TableHeader>

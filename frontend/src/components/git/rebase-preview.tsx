@@ -10,13 +10,7 @@ import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type Item = { sha: string; action: string; message: string }
 type Plan = { base: string; head: string; items: Item[] }
@@ -104,19 +98,16 @@ export function RebasePreview({ ctx, onClose }: { ctx: PreviewContext; onClose: 
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Select value={item.action} onValueChange={(action) => update(i, { action })}>
-                      <SelectTrigger
-                        aria-label={`Action for commit ${i + 1}`}
-                        className="min-w-0 flex-1"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pick">Keep</SelectItem>
-                        <SelectItem value="reword">Edit message</SelectItem>
-                        <SelectItem value="squash">Squash into previous</SelectItem>
-                        <SelectItem value="drop">Drop</SelectItem>
-                      </SelectContent>
+                    <Select
+                      value={item.action}
+                      onValueChange={(action) => update(i, { action })}
+                      aria-label={`Action for commit ${i + 1}`}
+                      className="min-w-0 flex-1"
+                    >
+                      <SelectItem value="pick">Keep</SelectItem>
+                      <SelectItem value="reword">Edit message</SelectItem>
+                      <SelectItem value="squash">Squash into previous</SelectItem>
+                      <SelectItem value="drop">Drop</SelectItem>
                     </Select>
                     <Button
                       size="xs"

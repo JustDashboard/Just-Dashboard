@@ -134,6 +134,27 @@ test("the overview has no picture: identity, findings, the protection table and 
   await expect(line).not.toContainText("100.64.0.0/10")
 })
 
+test("a Tailscale-only line fits both labelled addresses without repeating the network", async ({
+  page,
+}) => {
+  await mockLogins(page)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/security")
+    await settledPage(page)
+    const line = page.locator("[data-slot=host-identity] [data-slot=fact-line]")
+    await expect(line).not.toContainText("Tailscale")
+    const facts = line.locator("[data-slot=fact]")
+    await expect(facts.first()).toContainText("you")
+    await expect(facts.last()).toContainText("this host")
+    const addresses = ["100.110.34.9", "100.110.34.31"].map((ip) =>
+      line.getByText(ip, { exact: true }),
+    )
+    await page.evaluate(() => document.fonts.ready)
+    expect(new Set(await tops(addresses)).size, `${width}`).toBe(1)
+  }
+})
+
 test("every layer is a row with its state, its facts and the way to its page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await mockLogins(page)

@@ -1328,7 +1328,7 @@
         :is(button, a):not(
           [data-variant="default"],
           [data-variant="destructive"],
-          [data-variant="secondary"]
+          [aria-pressed="true"]
         ) {
         color: var(--faint);
       }
@@ -1354,6 +1354,13 @@
 }
 
 @layer components {
+  /* Separate the 44px press boxes of the title and facts, including
+     inline controls on a baseline. A workbench with its own toolbar
+     (Logs) supplies its own row gap and padding. */
+  .identity-rows {
+    @apply gap-y-2 pb-4 sm:gap-y-0.5 max-sm:pointer-coarse:gap-y-5.5 max-sm:pointer-coarse:pb-2;
+  }
+
   /* D8: centre the whole form in the space left by navigation. Loading
      placeholders and settings that own their scroll use the same measure. */
   .settings-column {

@@ -25,7 +25,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
 import { platformProduct, ProductGlyph } from "@/components/product-logo"
 import { useConfirm } from "@/components/confirm-dialog"
-import { ChoiceList, ChoiceRow, GroupRule } from "@/components/choice-row"
+import { ChoiceList, GroupRule } from "@/components/choice-row"
 import { DimActions } from "@/components/icon-action"
 import { EmptyState } from "@/components/state"
 import { Status } from "@/components/status-dot"
@@ -39,7 +39,8 @@ import {
   type RootSummary,
 } from "@/components/system-users/access"
 import { ChoiceRowsWaiting } from "@/components/system-users/group-parts"
-import { AccountMark, FaceRun, groupProduct } from "@/components/system-users/marks"
+import { AccountCard } from "@/components/system-users/account-card"
+import { FaceRun, groupProduct } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
@@ -607,38 +608,21 @@ function AccountRow({
     { key: "history", label: "History", icon: Clock, run: () => go(`${href}?tab=history`) },
   ]
   return (
-    <ChoiceRow
-      href={href}
-      verb={`Open ${user.username}`}
-      // A disabled account is said in words (its sign-in reading) and in the
-      // muted ink of its name, never by fading the row (FND-07).
+    <AccountCard
+      user={user}
       className={cn(selected && "bg-accent/40")}
-      leading={
-        <span className="flex items-center gap-3">
-          {selecting && (
-            <span className="flex w-4 justify-center">
-              {onToggle && (
-                <Checkbox
-                  aria-label={`Select ${user.username}`}
-                  checked={selected}
-                  onCheckedChange={onToggle}
-                />
-              )}
-            </span>
-          )}
-          <AccountMark user={user} />
-        </span>
-      }
-      title={
-        <span className={cn("font-mono", user.disabled && "text-muted-foreground")}>
-          {user.username}
-        </span>
-      }
-      description={
-        <>
-          <span className="numeric font-mono">uid {user.uid}</span>
-          {user.comment && user.comment !== user.username && ` · ${user.comment}`}
-        </>
+      selection={
+        selecting && (
+          <span className="flex w-4 justify-center">
+            {onToggle && (
+              <Checkbox
+                aria-label={`Select ${user.username}`}
+                checked={selected}
+                onCheckedChange={onToggle}
+              />
+            )}
+          </span>
+        )
       }
       trailing={
         wide ? (
@@ -672,6 +656,6 @@ function AccountRow({
           </div>
         </div>
       )}
-    </ChoiceRow>
+    </AccountCard>
   )
 }

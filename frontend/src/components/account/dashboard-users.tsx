@@ -22,13 +22,7 @@ import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { ROLE_SUMMARY } from "@/components/account/capabilities"
 import { ROLE_HUE, ROLE_MARK, ROLE_NAME } from "@/components/account/role"
@@ -73,18 +67,20 @@ function RolePicker({
 }) {
   const Mark = ROLE_MARK[value]
   return (
-    <Select value={value} onValueChange={(v) => onChange(v as Role)}>
-      <SelectTrigger size="sm" className="w-36 text-xs" aria-label={label}>
-        <Mark aria-hidden className="size-3.5" style={{ color: ROLE_HUE[value] }} />
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent className="w-72">
-        {ROLES.map((r) => (
-          <SelectItem key={r} value={r} hint={ROLE_SUMMARY[r]}>
-            {ROLE_NAME[r]}
-          </SelectItem>
-        ))}
-      </SelectContent>
+    <Select
+      value={value}
+      onValueChange={(v) => onChange(v as Role)}
+      size="sm"
+      className="w-36 text-xs max-sm:w-44 pointer-coarse:w-44"
+      aria-label={label}
+      leading={<Mark aria-hidden className="size-3.5" style={{ color: ROLE_HUE[value] }} />}
+      contentClassName="w-72"
+    >
+      {ROLES.map((r) => (
+        <SelectItem key={r} value={r} hint={ROLE_SUMMARY[r]}>
+          {ROLE_NAME[r]}
+        </SelectItem>
+      ))}
     </Select>
   )
 }
@@ -162,7 +158,7 @@ function UserCard({
         <>
           @{user.username}
           {user.disabled && " · cannot sign in"}
-          {user.mustChangePassword && " · chooses a new password at next sign-in"}
+          {user.mustChangePassword && " · Must reset password"}
         </>
       }
       // The switch is an inline control, so it stands before the menu: the
@@ -446,13 +442,7 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
       <Panel plain ref={list} className="scroll-mt-6">
         <PanelHeader
           title="Accounts"
-          actions={
-            <span className="numeric text-hint text-muted-foreground">
-              {shown.length === data.length
-                ? plural(data.length, "account")
-                : `${shown.length} of ${data.length}`}
-            </span>
-          }
+          count={shown.length < data.length && `${shown.length} of ${data.length}`}
         />
         <PanelBody flush className="space-y-3 pt-3">
           <ChipStrip role="group" aria-label="Show">
@@ -463,7 +453,9 @@ export function DashboardUsersView({ users }: { users: ReturnType<typeof useDash
                 onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
               >
                 {label}
-                <ChipCount className={cn(warn && "text-warning opacity-100")}>{count}</ChipCount>
+                {key !== "all" && (
+                  <ChipCount className={cn(warn && "text-warning opacity-100")}>{count}</ChipCount>
+                )}
               </FilterChip>
             ))}
           </ChipStrip>

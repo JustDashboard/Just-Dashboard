@@ -334,7 +334,7 @@ test("the deployments tab reports delivery figures with their basis and window",
     page.getByText("9 of 12 releases succeeded in the last 30 days", { exact: true }),
   ).toBeVisible()
   const facts = page.locator('[data-slot="delivery-facts"]')
-  await expect(facts.getByTitle("9 of 12 decided releases")).toHaveText("75% succeeded")
+  await expect(facts).not.toContainText("% succeeded")
   await expect(facts.getByTitle("9 successful over 30 days")).toHaveText("2.1 a week")
   await expect(facts.getByTitle("Mean over 2 recovered failures")).toHaveText("1.5h to recover")
   await expect(facts.getByText("1 failed in a row")).toHaveClass(/text-destructive/)
@@ -366,7 +366,7 @@ test("the deployments tab reports delivery figures with their basis and window",
   await expect(tooltip).toHaveCount(0)
   await expect(page.getByText(/^3 failed releases · last /)).toBeVisible()
 
-  // A reason for failing narrows the list below to the failed runs, and each
+  // A reason for failing narrows the history to the failed runs, and each
   // status chip counts what it would show.
   await expect(page.getByRole("button", { name: /^All/ })).toHaveText(/All\s*1/)
   // Each cause's press is named by the cause it shows (WCAG 2.5.3).
@@ -383,7 +383,10 @@ test("the deployments tab reports delivery figures with their basis and window",
 
   await page.getByRole("combobox", { name: "Insights window" }).click()
   await page.getByRole("option", { name: "Last 7 days" }).click()
-  await expect(page.getByText("67%", { exact: true })).toBeVisible()
+  await expect(
+    page.getByText("2 of 3 releases succeeded in the last 7 days", { exact: true }),
+  ).toBeVisible()
+  await expect(facts).not.toContainText("% succeeded")
   await expect(page.getByTestId("insights-daily").locator("li")).toHaveCount(8)
   await expect(page.getByTestId("insights-durations").locator("li")).toHaveCount(8)
 
@@ -560,6 +563,10 @@ test("a retained release's row compares against the live one", async ({ page }) 
   await expect(comparison.getByText("source revision")).toBeVisible()
   // A revision reads short, as the header draws the two releases.
   await expect(comparison.getByText("9988776 → a12bc34")).toBeVisible()
+  const image = comparison.getByRole("region", { name: "Upstream image" })
+  await expect(image.getByText("newer image upstream", { exact: true })).toHaveCount(1)
+  await expect(image).toContainText("aaaaaaaaaaaa → upstream bbbbbbbbbbbb")
+  await expect(image).not.toContainText("The upstream tag now points")
   const variables = comparison.getByRole("region", { name: "Variables" })
   await expect(variables.getByText("API_TOKEN")).toBeVisible()
   await expect(variables.getByText("digest only")).toBeVisible()
@@ -574,6 +581,8 @@ test("a retained release's row compares against the live one", async ({ page }) 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.reload()
   await expect(comparison.getByTitle("Release #1 compared with release #2")).toBeVisible()
+  await expect(image).toContainText("aaaaaaaaaaaa → upstream bbbbbbbbbbbb")
+  await expect(comparison.getByText("retained for rollback to release 2")).toBeVisible()
   await expect(variables.getByText("digest only")).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
@@ -911,6 +920,70 @@ test("the console tab opens the default shell with only actions and fullscreen",
   })
   await page.goto("/deploy/7/console")
   await expect(page.getByText("No running container")).toBeVisible()
+})
+
+test.describe("the deployment shell on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  for (const keyboard of ["resized", "panned"] as const) {
+    test(`the prompt and keys fit a ${keyboard} viewport`, async ({ page }) => {
+      await mockProject(page, { showcase: true })
+      const input: string[] = []
+      await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/exec/, (socket) => {
+        socket.onMessage((message) => {
+          if (typeof message !== "string") input.push(message.toString())
+        })
+        // The prompt can be on the final row after a long command.
+        socket.send(Buffer.from("\x1b[999;1Happ $ "))
+      })
+      await page.goto("/deploy/7/console")
+      await expect(page.locator(".xterm-helper-textarea")).toBeFocused()
+      const screen = page.locator(".xterm-screen")
+      const keys = page.locator("[data-slot=control-keys]")
+      await expect(screen).toBeVisible()
+      const full = (await screen.boundingBox())!
+      if (keyboard === "resized") {
+        await page.setViewportSize({ width: 390, height: 480 })
+      } else {
+        // The keyboard can leave the 844px layout intact and pan only what is visible.
+        await page.evaluate(() => {
+          const viewport = window.visualViewport!
+          Object.defineProperties(viewport, {
+            height: { configurable: true, value: 375 },
+            offsetTop: { configurable: true, value: 48 },
+          })
+          viewport.dispatchEvent(new Event("resize"))
+        })
+      }
+      const bottom = keyboard === "resized" ? 480 : 423
+      await expect
+        .poll(() => keys.evaluate((el) => el.getBoundingClientRect().bottom))
+        .toBeLessThanOrEqual(bottom)
+      // The emulator must refit its rows too. Clipping the old grid would hide the prompt.
+      await expect
+        .poll(() => screen.evaluate((el) => el.getBoundingClientRect().bottom))
+        .toBeLessThanOrEqual((await keys.boundingBox())!.y)
+      await expect(screen).toBeVisible()
+      for (const name of ["Ctrl+C", "Esc"]) {
+        const button = keys.getByRole("button", { name, exact: true })
+        await expect(button).toBeInViewport({ ratio: 1 })
+        await button.tap()
+        await expect(page.locator(".xterm-helper-textarea")).toBeFocused()
+      }
+      await expect.poll(() => input).toEqual(["\x03", "\x1b"])
+      if (keyboard === "resized") {
+        await page.setViewportSize({ width: 390, height: 844 })
+      } else {
+        await page.evaluate(() => {
+          const viewport = window.visualViewport!
+          Reflect.deleteProperty(viewport, "height")
+          Reflect.deleteProperty(viewport, "offsetTop")
+          viewport.dispatchEvent(new Event("resize"))
+        })
+      }
+      await expect.poll(async () => (await screen.boundingBox())?.height).toBe(full.height)
+    })
+  }
 })
 
 test("Runtime hands a service straight to its own console preselected", async ({ page }) => {
@@ -2394,6 +2467,38 @@ test("a pull-request listing the server cannot answer hides the panel, and an un
   await answered
   await expect(page.getByRole("heading", { name: "Recent deployments" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Pull requests", exact: true })).toHaveCount(0)
+})
+
+test("phone Runtime keeps service units, missing mounts and one next backup on screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7/runtime")
+  const services = page.getByRole("list", { name: "Runtime services" })
+  await expect(services).toBeInViewport()
+  const memory = services.locator(".numeric").filter({ hasText: /MB\s*\/\s*[\d.]+ [MG]B/ })
+  await expect(memory).toHaveCount(2)
+  await expect(memory).toHaveText([/200\.3 MB \/ 512\.0 MB/, /91\.6 MB \/ 1\.0 GB/])
+  expect(
+    await memory.evaluateAll((values) =>
+      values.every((value) => value.scrollWidth <= value.clientWidth + 1),
+    ),
+  ).toBe(true)
+  const missing = page
+    .getByRole("list", { name: "Persistent storage" })
+    .getByRole("listitem")
+    .filter({ hasText: "/srv/uploads" })
+  await expect(missing.getByText("Missing", { exact: true })).toBeVisible()
+  await expect(missing.getByRole("link")).toHaveCount(0)
+  const jobs = page.getByRole("list", { name: "Backups", exact: true })
+  await expect(jobs.getByRole("link", { name: "Open the backup job api-nightly" })).toHaveAttribute(
+    "href",
+    "/backups/4",
+  )
+  await expect(jobs).toContainText(/next \d+h/)
+  expect((await jobs.innerText()).match(/\bnext\b/g)).toHaveLength(1)
+  await expect(jobs).not.toContainText(/daily|every day|03:00/i)
 })
 
 test("a project's usage reads as the Metrics page does", async ({ page }) => {

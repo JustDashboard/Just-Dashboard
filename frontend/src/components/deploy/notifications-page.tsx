@@ -1540,7 +1540,9 @@ function AttemptRow({
         channel?.name,
         relativeTime(delivery.createdAt),
         retryAttempt(delivery),
-        RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—"),
+        delivery.status === "delivered" && delivery.responseClass === "2xx"
+          ? undefined
+          : (RESPONSE_WORD[delivery.responseClass] ?? (delivery.responseClass || "—")),
       ]
         .filter(Boolean)
         .join(" · ")}

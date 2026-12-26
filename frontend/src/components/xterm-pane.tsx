@@ -46,6 +46,7 @@ import {
   useSnippets,
   useTerminalSettings,
 } from "@/lib/terminal/settings"
+import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -64,6 +65,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ShortcutsDialog } from "@/components/terminal/shortcuts-dialog"
 import { Modal } from "@/components/modal"
 import { Pane } from "@/components/panel"
+import { overlayOpen } from "@/components/workspace/keys"
 import { copyText, copyTextQuietly, pasteText } from "@/lib/clipboard"
 
 export type XtermActions = {
@@ -314,6 +316,18 @@ function holdWebgl(holder: WebglHolder) {
     if (!idle) return
     idle.release()
   }
+}
+
+// A new shell can take focus from the link or tab that opened it. A slow
+// connection must not take it back from a control picked in the meantime.
+function canFocusPrompt(opener: Element | null) {
+  const focus = document.activeElement
+  if (overlayOpen()) return false
+  return (
+    !focus ||
+    focus === document.body ||
+    (focus === opener && focus.matches('a[href], button, [role="tab"]'))
+  )
 }
 
 /**
@@ -575,7 +589,7 @@ export function XtermPane({
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-
+    const opener = generation === 0 ? document.activeElement : null
     let disposed = false
     let cleanup = () => {}
 
@@ -889,9 +903,8 @@ export function XtermPane({
         setError(undefined)
         sendResize()
         if (terminalDebug) console.debug("terminal WebSocket connected")
-        if (activeRef.current) term.focus()
-        // The window on screen says so, and only a terminal-page window: the
-        // compose runner's socket would type the frame into the container.
+        if (activeRef.current && visibleRef.current && canFocusPrompt(opener)) term.focus()
+        // Only a terminal-page socket understands focus. Compose would type it.
         if (activeRef.current && terminalSessionId) {
           socket.send(JSON.stringify({ type: "focus" }))
         }
@@ -1459,12 +1472,13 @@ export function XtermPane({
         !visible && "hidden",
       )}
     >
-      {/* 40px, the height of the terminal page's rail and tools strips, so the
-          three hairlines meet as one line across the workbench. */}
+      {/* Keep the account and its switch clear of the touch toolbar as it wraps. */}
       {(!hideToolbar || headerContent || searching) && (
         <div className="flex min-h-10 min-w-0 shrink-0 flex-wrap items-center gap-1 border-b border-hairline bg-surface-header px-2 py-0.5">
           {headerContent ? (
-            <div className="flex min-w-0 flex-1 items-center gap-1">{headerContent}</div>
+            <div className="flex min-w-0 flex-1 items-center gap-1 pointer-coarse:basis-36">
+              {headerContent}
+            </div>
           ) : (
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
               {subtitle ?? path}
@@ -1494,7 +1508,7 @@ export function XtermPane({
                 }}
                 aria-label="Find in scrollback"
                 placeholder="Find in scrollback"
-                className="h-7 w-44 text-xs"
+                className="h-7 w-44 text-xs pointer-coarse:h-11"
               />
               <span className="numeric w-14 shrink-0 text-center text-micro text-muted-foreground">
                 {needle && needle === searched
@@ -1503,27 +1517,27 @@ export function XtermPane({
                     : "none"
                   : ""}
               </span>
-              <FindToggle
+              <PaneButton
                 label="Match case"
-                on={findOptions.caseSensitive}
+                pressed={findOptions.caseSensitive}
                 onClick={() => setFindOptions((o) => ({ ...o, caseSensitive: !o.caseSensitive }))}
               >
                 <TextUppercase className="size-3.5" />
-              </FindToggle>
-              <FindToggle
+              </PaneButton>
+              <PaneButton
                 label="Whole word"
-                on={findOptions.word}
+                pressed={findOptions.word}
                 onClick={() => setFindOptions((o) => ({ ...o, word: !o.word }))}
               >
                 <TextTitle className="size-3.5" />
-              </FindToggle>
-              <FindToggle
+              </PaneButton>
+              <PaneButton
                 label="Regular expression"
-                on={findOptions.regex}
+                pressed={findOptions.regex}
                 onClick={() => setFindOptions((o) => ({ ...o, regex: !o.regex }))}
               >
                 <SlashForward className="size-3.5" />
-              </FindToggle>
+              </PaneButton>
               <PaneButton label="Previous match" onClick={() => runSearch("previous")}>
                 <ArrowUp className="size-3.5" />
               </PaneButton>
@@ -1535,7 +1549,7 @@ export function XtermPane({
               </PaneButton>
             </div>
           ) : !hideToolbar ? (
-            <>
+            <div className="contents pointer-coarse:ml-auto pointer-coarse:flex pointer-coarse:items-center pointer-coarse:gap-1">
               {!minimalToolbar && (
                 <>
                   <PaneButton
@@ -1603,13 +1617,8 @@ export function XtermPane({
                   <Fullscreen className="size-3.5" />
                 )}
               </PaneButton>
-            </>
+            </div>
           ) : null}
-
-          {/* No connection badge. A socket that is up is the unremarkable case
-            and said nothing worth a pill in a row of controls; the one state
-            worth knowing about announces itself — a dropped socket writes
-            "— disconnected —" into the pane and the error banner takes over. */}
         </div>
       )}
 
@@ -1791,6 +1800,9 @@ function ControlKeys({
               size="xs"
               variant="ghost"
               className="h-6 shrink-0 rounded-sm px-1.5 font-mono text-hint font-normal text-muted-foreground hover:text-foreground"
+              // Keep the keyboard open. Focusing the key can pan WebKit's viewport
+              // between mouse down and click, swallowing the press.
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => onSend(key.bytes)}
             >
               {key.label}
@@ -1809,66 +1821,30 @@ function ControlKeys({
   )
 }
 
-/** A square icon button sized for the pane's header strip. */
 function PaneButton({
   label,
+  pressed,
   onClick,
   children,
 }: {
   label: string
+  pressed?: boolean
   onClick: () => void
   children: React.ReactNode
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={label}
-          className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-function FindToggle({
-  label,
-  on,
-  onClick,
-  children,
-}: {
-  label: string
-  on: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={label}
-          aria-pressed={on}
-          className={cn(
-            "size-7 shrink-0 p-0",
-            on ? "bg-plot-primary text-primary" : "text-muted-foreground hover:text-foreground",
-          )}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconAction
+      type="button"
+      label={label}
+      aria-pressed={pressed}
+      className={cn(
+        "pointer-fine:size-7",
+        pressed ? "bg-plot-primary text-primary" : "text-muted-foreground hover:text-foreground",
+      )}
+      onClick={onClick}
+    >
+      {children}
+    </IconAction>
   )
 }
 
@@ -1887,10 +1863,10 @@ function SnippetMenu({
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              size="sm"
+              size="icon-sm"
               variant="ghost"
               aria-label="Send a saved command"
-              className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground pointer-fine:size-7"
             >
               <Lightning className="size-3.5" />
             </Button>
@@ -1927,10 +1903,10 @@ function SettingsMenu() {
           <PopoverTrigger asChild>
             <Button
               type="button"
-              size="sm"
+              size="icon-sm"
               variant="ghost"
               aria-label="Terminal settings"
-              className="size-7 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground pointer-fine:size-7"
             >
               <SettingsSliders className="size-3.5" />
             </Button>

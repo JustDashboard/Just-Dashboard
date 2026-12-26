@@ -31,20 +31,18 @@ export function deliveryLead(data: DeploymentInsights, format: (seconds: number)
 
 /** One fact of the line under the history's lead: its words, and what they were worked out from. */
 export type DeliveryFact = {
-  key: "rate" | "frequency" | "duration" | "recovery"
+  key: "frequency" | "duration" | "recovery"
   /** The figure, drawn in the page's ink. */
   figure: string
   /** The words after it. */
   words: string
   /** The figure's basis, for a `title`. */
   basis: string
-  tone?: "warning"
 }
 
 /**
- * The same figures as a line of facts, for the Deployments page: the success
- * rate, how often, how long and how fast it recovers, each with the basis the
- * four captioned figures used to print under themselves. A fact with nothing
+ * The lead already counts successful releases. The facts under it add how
+ * often, how long and how fast it recovers. A fact with nothing
  * behind it is never a dash: a window nothing succeeded in says so where its
  * release time would be, and one with no failure says nothing of recovery.
  * `within` words the slow tail, so the page says it as it says every other.
@@ -56,14 +54,6 @@ export function deliveryFacts(
 ): DeliveryFact[] {
   const decided = data.succeeded + data.failed
   const facts: DeliveryFact[] = []
-  if (decided > 0)
-    facts.push({
-      key: "rate",
-      figure: `${Math.round(data.successRate * 100)}%`,
-      words: "succeeded",
-      basis: `${data.succeeded} of ${decided} decided ${decided === 1 ? "release" : "releases"}`,
-      tone: data.failureStreak > 0 ? "warning" : undefined,
-    })
   if (data.succeeded > 0)
     facts.push({
       key: "frequency",

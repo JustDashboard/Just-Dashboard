@@ -18,13 +18,7 @@ import { ProductLogo, imageProduct } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Cidr } from "@/components/address"
 import { namespaceHref } from "./device-facts"
@@ -306,18 +300,13 @@ function CreateNamespace({
               htmlFor="ns-bridge"
               hint="Or keep the host end on its own"
             >
-              <Select value={bridge} onValueChange={setBridge}>
-                <SelectTrigger id="ns-bridge" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Its own address here</SelectItem>
-                  {bridges.map((b) => (
-                    <SelectItem key={b.name} value={b.name}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select value={bridge} onValueChange={setBridge} id="ns-bridge" className="w-full">
+                <SelectItem value={NONE}>Its own address here</SelectItem>
+                {bridges.map((b) => (
+                  <SelectItem key={b.name} value={b.name}>
+                    {b.name}
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
             <FieldRow>

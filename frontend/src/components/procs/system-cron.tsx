@@ -66,7 +66,8 @@ export function SystemCronPanel({
   const lines = files.reduce((n, file) => n + file.jobs.length, 0)
 
   return (
-    <Panel>
+    // One frame groups the file rows in their own table below the timers.
+    <Panel framed={files.length > 0}>
       <PanelHeader
         title="System cron files"
         advanced
@@ -83,7 +84,7 @@ export function SystemCronPanel({
         {system.error && !system.data && <ErrorState error={system.error} className="mt-3" />}
         {system.data && files.length === 0 && <EmptyNote>No system cron files.</EmptyNote>}
         {files.length > 0 && (
-          <Table className="table-fixed" containerClassName="w-auto group-data-[plain]/panel:-mx-4">
+          <Table className="table-fixed">
             <TableHeader className={stickyTableHeader}>
               <TableRow>
                 {/* The whole row on a phone: the file rows span four columns, and a

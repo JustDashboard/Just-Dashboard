@@ -625,6 +625,9 @@ test("an account that can only read sees the drawing and no control it cannot us
       }),
     }),
   )
+  await page.goto("/excalidraw")
+  await expect(page.getByRole("list", { name: "Drawings" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "New drawing" })).toHaveCount(0)
   await openBoard(page)
   await expect(page.getByLabel("Drawing name")).toHaveAttribute("readonly", "")
   await expect(page.getByRole("button", { name: "Add server item" })).toHaveCount(0)
@@ -675,6 +678,8 @@ test("the name is saved trimmed, never blank, Ctrl+S saves now, and delete uses 
   await dialog.getByRole("button", { name: "Delete drawing" }).click()
   await expect(page).toHaveURL(/\/excalidraw$/)
   expect(board.deletedWith).toBe("Ops map 2")
+  await expect(page.getByText("Start your first drawing")).toBeVisible()
+  await expect(page.getByRole("button", { name: "New drawing" })).toHaveCount(1)
 })
 
 test("a failed save lets the operator leave on purpose, and a board deleted elsewhere stops autosave", async ({
@@ -767,14 +772,55 @@ test("the list draws each drawing, names what it links to, and the old address l
   await expect(identity).toContainText("1 drawing")
   await expect(identity).toContainText("3 shapes")
   await expect(identity).toContainText("3 server items linked")
+  await expect(identity).not.toContainText(/Production map|edited/)
+  await expect(identity.getByRole("button", { name: "New drawing" })).toHaveText("New")
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
 
   const card = page.getByRole("list", { name: "Drawings" }).locator(":scope > li")
   await expect(card.locator("svg text", { hasText: "api" })).toHaveCount(1)
+  await expect(card).toContainText("edited")
   await expect(card).toContainText("Links this server, Storefront and Orders")
 
   await card.getByRole("button", { name: "Production map", exact: true }).click()
   await expect(page).toHaveURL(/\/excalidraw\/1$/)
+})
+
+test.describe("drawing on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("New shares the title row and the first insertion clears only the prompt", async ({
+    page,
+  }) => {
+    await mockBoards(page)
+    await page.goto("/excalidraw")
+    const header = page.getByRole("region", { name: "About Excalidraw" })
+    const create = header.getByRole("button", { name: "New drawing" })
+    await expect(create).toBeInViewport({ ratio: 1 })
+    const title = (await header.getByText("Excalidraw", { exact: true }).boundingBox())!
+    const command = (await create.boundingBox())!
+    expect(Math.abs(title.y + title.height / 2 - (command.y + command.height / 2))).toBeLessThan(1)
+    await expect(header).not.toContainText(/Untitled board|edited/)
+    await expect(page.getByText(/edited /)).toHaveCount(1)
+    await create.tap()
+    await expect(page).toHaveURL(/\/excalidraw\/1$/)
+
+    const prompt = page.getByText("Draw this server", { exact: true })
+    await expect(prompt).toBeVisible()
+    const menu = page.locator(".welcome-screen-menu")
+    await expect(menu.getByRole("button", { name: "Describe a diagram" })).toBeInViewport()
+    await expect(menu.getByRole("button", { name: "Open", exact: true })).toBeInViewport()
+    const toolbar = page.locator(".App-toolbar--mobile")
+    await expect(toolbar).toBeVisible()
+    const before = await toolbar.boundingBox()
+    await menu.getByRole("button", { name: /Add a project/ }).tap()
+    const items = page.getByRole("complementary", { name: "Server items" })
+    await items.getByRole("button", { name: /This server/ }).tap()
+    await expect(items).toHaveCount(0)
+    await expect(page.locator(".excalidraw__embeddable-container")).toHaveCount(1)
+    await expect(prompt).toHaveCount(0)
+    await expect(toolbar).toBeVisible()
+    expect(await toolbar.boundingBox()).toEqual(before)
+  })
 })
 
 test("drawing navigation keeps later edits when a drained save fails", async ({ page }) => {
@@ -1015,9 +1061,7 @@ test("an empty drawing offers what to draw, the menu stays on this server, and a
 }) => {
   const board = await mockBoards(page)
   await openBoard(page)
-  await expect(
-    page.getByText("Draw this server: what runs on it, and how it connects."),
-  ).toBeVisible()
+  await expect(page.getByText("Draw this server", { exact: true })).toBeVisible()
 
   await page.getByRole("button", { name: /Add a project, database or this server/ }).click()
   await expect(page.getByRole("complementary", { name: "Server items" })).toBeVisible()

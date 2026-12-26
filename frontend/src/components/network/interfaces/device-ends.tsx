@@ -58,7 +58,10 @@ export function DeviceEnds({
           ),
         }
       : !href && described.tab
-        ? { onPress: () => onTab(described.tab!), label: said(`${link.name}’s addresses`) }
+        ? {
+            onPress: () => onTab(described.tab!),
+            label: said(`${link.name}’s addresses · ${described.title}`),
+          }
         : href
           ? { href, label: described.device ? said(`Open ${described.device}`) : undefined }
           : {}

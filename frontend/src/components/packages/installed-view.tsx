@@ -9,7 +9,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { ArrowUpDown, Puzzle } from "@/components/icons"
 import { packageHref } from "@/components/packages/inventory"
-import { PackageMark, VersionTo } from "@/components/packages/marks"
+import { PackageMark, PackageVersions, VersionTo } from "@/components/packages/marks"
 import { SoftwareMenu } from "@/components/packages/software-menu"
 import type { usePackageFilter } from "@/components/packages/use-package-filter"
 import { Panel } from "@/components/panel"
@@ -240,10 +240,7 @@ function PackageTable({
             {/* The row's fixed properties at its edge, side by side on the
                 row's one line. */}
             <TableCell className="hidden text-right xl:table-cell">
-              <span className="inline-flex items-center justify-end gap-1">
-                {p.security && <Tag tone="warning">security</Tag>}
-                {p.essential && <Tag>essential</Tag>}
-              </span>
+              <PackageProperties item={p} />
             </TableCell>
           </TableRow>
         ))}
@@ -252,12 +249,16 @@ function PackageTable({
   )
 }
 
-/**
- * The same packages where a table has no room for its columns: a card each,
- * one height, the name over the version it is at (or the one it would move
- * to, a dot in the logo's corner saying it is behind) and its size at the
- * edge. The table kept two truncated columns on a phone.
- */
+function PackageProperties({ item }: { item: InstalledPackage }) {
+  return (
+    <span className="inline-flex shrink-0 items-center justify-end gap-1">
+      {item.security && <Tag tone="warning">security</Tag>}
+      {item.essential && <Tag>essential</Tag>}
+    </span>
+  )
+}
+
+/** Properties take the size's place beside the name, leaving the full line for versions. */
 function PackageCards({ packages }: { packages: InstalledPackage[] }) {
   return (
     <ChoiceList aria-label="Installed packages">
@@ -272,27 +273,22 @@ function PackageCards({ packages }: { packages: InstalledPackage[] }) {
             </span>
           }
           title={
-            <span className="font-mono" title={p.summary}>
-              {p.name}
+            <span className="flex min-w-0 items-center justify-between gap-2">
+              <span className="truncate font-mono" title={p.summary}>
+                {p.name}
+              </span>
+              {p.security || p.essential ? (
+                <PackageProperties item={p} />
+              ) : p.size ? (
+                <span className="numeric shrink-0 text-hint font-normal text-muted-foreground">
+                  {bytes(p.size)}
+                </span>
+              ) : null}
             </span>
           }
           verb={p.name}
-          description={
-            p.upgradable ? (
-              <>
-                <span className="mr-1">to</span>
-                <VersionTo from={p.version} to={p.upgradable} security={p.security} />
-              </>
-            ) : (
-              <span className="font-mono">{p.version}</span>
-            )
-          }
+          description={<PackageVersions from={p.version} to={p.upgradable} security={p.security} />}
           href={packageHref(p.name)}
-          trailing={
-            p.size ? (
-              <span className="numeric text-hint text-muted-foreground">{bytes(p.size)}</span>
-            ) : undefined
-          }
         />
       ))}
     </ChoiceList>

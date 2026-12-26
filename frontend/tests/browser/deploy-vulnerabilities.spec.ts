@@ -112,6 +112,23 @@ test("the report lists the base's fixes a rebuild takes, and Scan now asks for o
   expect(dashboard.actions()).toContain("scan")
 })
 
+test("a phone lists findings before groups below the severity threshold", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page, { vulnerabilities: vulnerableScanReading() })
+  await page.goto("/deploy/7/vulnerabilities")
+  const report = page.locator("#vulnerability-report")
+  await expect(report).toContainText("against a vulnerability database 6 hours old")
+  await expect(report).toContainText("listing high or worse")
+  await expect(report.locator("[data-origin]").first()).toHaveAttribute("data-origin", "base")
+  const first = report.locator('[data-slot="vulnerable-package"]').first()
+  await expect(first).toContainText("zlib")
+  await expect.poll(async () => (await first.boundingBox())!.y).toBeLessThan(500)
+  const app = report.getByRole("region", { name: "Your app's packages" })
+  await expect(app).toContainText("2 medium and 5 low")
+  await expect(app).toContainText("No high or critical app findings")
+  await expect(app).not.toContainText("Upgrading a package")
+})
+
 test("a clean scan offers no rebuild", async ({ page }) => {
   await mockProject(page)
   await page.goto("/deploy/7")

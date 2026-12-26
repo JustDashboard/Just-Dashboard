@@ -73,7 +73,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
 | `PurposeCard`, `ExperimentalMark` | [Choice card](choice-card.md) | `components/onboarding/purpose-card.tsx` | One purpose the server is for, as a card pressed to take or leave it, and what an experimental one says on it. | keep |
-| `OpenCard` | [Card row](card-row.md) | `components/open-card.tsx` | The press-anywhere card shell under a repository, a drawing or a fleet card. | keep |
+| `OpenCard` | [Card row](card-row.md) | `components/open-card.tsx` | A shelf card with a link for a destination or a button for an action. | keep |
 | `DetailPage`, `useDetailTab` | [Rail](rail.md) | `components/detail-page.tsx` | One full-width item, its way back, workspace commands and addressable views. | keep |
 | `BackLink` | [Page header](page-header.md) | `components/detail-page.tsx` | The re-export where a copy was drawn; `BackLink` from `components/page.tsx` is the one. | retired (0.9.0) |
 | `Rail`, `RailColumn`, `RailRow`, `RailName`, `RailLine`, `RailAction`, `RailNote`, `RailGhosts` | [Rail](rail.md) | `components/rail.tsx` | A source catalogue beside its form, with accessible two-line rows also used for file history. | keep |
@@ -99,14 +99,14 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `LoadingRows`, `LoadingPanel` | [States](states.md) | `components/loading.tsx` | Skeleton rows for a list whose shape is not known yet, and a panel's skeleton at the panel's height. | keep |
 | `Hold`, `HOLD_AT_MOST_MS` | [States](states.md) | `components/loading.tsx` | Keeps what is under a block off the page until the read above it answers, so nothing moves. | keep |
 | `nearestPage`, `NearestPage` (type) | [States](states.md) | `components/missing-page-model.ts` | The not-found page's nearest page: the section's own page the address starts with, where the role reaches it. | keep |
-| `MissingPage` | [States](states.md) | `components/missing-page.tsx` | An address no page claims: what happened, the whole address in a sentence, and the way on as buttons. | keep |
+| `MissingPage` | [States](states.md) | `components/missing-page.tsx` | An unknown path, shown whole, with links to the nearest page and the Overview. | keep |
 | `noSystemd`, `moduleOff`, `missingFromError`, `absentFromError`, `unreadLine`, `saysDockerUnreachable`, `logKindMissing`, `SYSTEMD_RUN_DIR`, `SYSTEMD_MOUNT`, `MissingStep` (type), `Missing` (type), `MissingReason` (type), `SystemdReader` (type), `Refusal` (type), `MissingLineWords` (type) | [States](states.md) | `components/missing-thing-model.ts` | The words of every absence, so a missing systemd or a module switched off reads the same everywhere. | keep |
 | `MissingThing`, `MissingScreen`, `MissingOrError`, `MissingLine`, `MissingGain` (type) | [States](states.md) | `components/missing-thing.tsx` | A thing that is not there, drawn as itself with the next step; whole, from a model, from an error, or as one line. | keep |
 | `PageState` | [States](states.md) | `components/page.tsx` | A page that has not got its data yet, or cannot get it, in the shell's frame. | keep |
 | `InstallHandoff`, `InstallFollowUp`, `HandoffPhases`, `usePackageKnown`, `PackageKnown` (type) | [States](states.md) | `components/install-handoff.tsx` | A section whose tool is not installed: what it would do, drawn through `MissingThing`, its install streaming under the button, and the phases after. | keep |
 | `Stale`, `agoFrom` | [States](states.md) | `components/stale.tsx` | A reading that stopped updating: a mark beside it or a strip with Try again; `agoFrom` says how long ago. | keep |
 | `StaleNotice` | [States](states.md) | `components/stale.tsx` | The last good reading's age and a refresh, over a page whose read now fails. | keep |
-| `StandaloneState`, `RenderFailure` | [States](states.md) | `components/standalone-state.tsx` | A whole window with no shell: sign-in's failures and a render error above the shell. | keep |
+| `StandaloneState`, `RenderFailure` | [States](states.md) | `components/standalone-state.tsx` | A whole window without the shell, and a render error with a retry inside or outside it. | keep |
 | `EmptyState` | [States](states.md) | `components/state.tsx` | An empty list, drawn as what it would hold, with the next step. | keep |
 | `EmptyNote` | [States](states.md) | `components/state.tsx` | "Nothing here" inside something already: a rail, a filtered body; takes an `action` and `dense`. | keep |
 | `ErrorState` | [States](states.md) | `components/state.tsx` | A failed read, said calmly when it is an absence; `what` names the thing, `every` the cadence, and the retry shows it is pending. | keep |
@@ -165,13 +165,13 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useStackOccupant`, `useBottomStack`, `stackOffsets`, `STACK_EDGE`, `STACK_GAP`, `StackLayer` (type), `StackOccupant` (type) | [Overlays](overlays-confirm.md) | `components/dock.tsx` | The bottom stack: what floats at the window's foot, measured, so a bar, a dock and a toast never cover one another. | keep |
 | `Explain`, `ExplainEntry` (type), `ExplainProps` (type) | [Overlays](overlays-confirm.md) | `components/explain.tsx` | The one toggletip for an explanation: an ⓘ, a dotted term or a wrapped control. | keep |
 | `ImageLightbox`, `LightboxImage` (type) | [Overlays](overlays-confirm.md) | `components/image-lightbox.tsx` | A picture as large as the window allows, over a dark ground. | keep |
-| `Modal`, `PaletteModal`, `OverlaySize` (type) | [Overlays](overlays-confirm.md) | `components/modal.tsx` | The centred task surface, and the search overlay whose input is its header; `size` takes the overlay size names. | keep |
+| `Modal`, `PaletteModal`, `PaletteCancel`, `OverlaySize` (type) | [Overlays](overlays-confirm.md) | `components/modal.tsx` | The centred task surface, the search overlay and its phone Cancel button, and the sizes dialogs and sheets share. | keep |
 | `ModalDescription` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | An alert dialog's sentence, drawn in its body and read as its description. | keep |
 | `StageModal`, `STAGE_CONTROL` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | A viewer that takes the whole window on a dark ground (a picture), and a control in its strip. | keep |
 | `DialogSubject` | [Overlays](overlays-confirm.md) | `components/modal.tsx` | What a dialog acts on, as a mark, a name and its facts. | keep |
 | `PromptDialog`, `usePrompt`, `PromptOptions` (type), `PromptFact` (type) | [Overlays](overlays-confirm.md) | `components/prompt-dialog.tsx` | Asks for one value (a name) in a dialog, from a component or imperatively. | keep |
 | `RailNotice`, `RAIL_NOTICE_LINK`, `RailNoticeTone` (type) | [Overlays](overlays-confirm.md) | `components/rail-notice.tsx` | A notice card at the sidebar's foot, drawn as Just Hub's rail notices (a 16px glyph in the tone's ink, a head line sharing its row with the dismiss, the lines under it), that folds to a tile on the collapsed rail; and the class of its text-line links. | keep |
-| `SidePanel`, `SidePanelFooter`, `useInSidePanel` | [Overlays](overlays-confirm.md) | `components/side-panel.tsx` | The sheet, for a small add or edit form; a command the body brings to its footer. `size` takes the overlay size names; `width` is deprecated. | keep |
+| `SidePanel`, `SidePanelFooter`, `useInSidePanel` | [Overlays](overlays-confirm.md) | `components/side-panel.tsx` | A short form in a sheet, its footer slot and the check for a sheet around a form. Use `size` for width and `onBack` to handle phone Back separately. | keep |
 | `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator` | [Overlays](overlays-confirm.md) | `components/ui/command.tsx` | cmdk's command list, under the command palette. | keep |
 | `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger` | [Overlays](overlays-confirm.md) | `components/ui/dialog.tsx` | Radix dialog, assembled only in `modal.tsx` (and `ui/command`); a page opens a `Modal`. | keep |
 | `DialogBareContent`, `OVERLAY_CLOSE`, `OVERLAY_GROUND` | [Overlays](overlays-confirm.md) | `components/ui/dialog.tsx` | The dialog's content with no face (for `StageModal`), the one close button, and the dim ground under every overlay that takes the page. | keep |
@@ -180,6 +180,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription` | [Overlays](overlays-confirm.md) | `components/ui/sheet.tsx` | Radix sheet, assembled only in `SidePanel` (and the sidebar's phone drawer). | keep |
 | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider` | [Overlays](overlays-confirm.md) | `components/ui/tooltip.tsx` | A label for an icon-only control; an explanation is an `Explain`. | keep |
 | `useFocusReturn`, `firstReachable`, `claimFocusReturn` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | Where the keyboard goes when a dialog closes. | keep |
+| `usePhoneOverlay`, `watchPhoneBack`, `isOverlayBack`, `holdTraversal`, `CONFIRMED_TRAVERSAL` | [Overlays](overlays-confirm.md) | `hooks/use-phone-overlay.ts` | Fit the overlay above the keyboard, give the top layer first chance at Back and let page guards resume a confirmed move. | keep |
 | `menuOpener`, `openerOf` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | The one walk from a menu item back to the control that opened its menu, and the control a press came from. | keep |
 | `useFocusTrail` | [Overlays](overlays-confirm.md) | `hooks/use-focus-return.ts` | A page's fallback for the keyboard when a dialog's opener went with what it did. | keep |
 | `IconAction`, `RevealGroup` (type) | [Menus](menus.md) | `components/icon-action.tsx` | An icon-only control with a real tooltip label. | keep |
@@ -187,10 +188,10 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ContextMenu`, `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuGroup`, `ContextMenuPortal`, `ContextMenuSub`, `ContextMenuSubContent`, `ContextMenuSubTrigger`, `ContextMenuRadioGroup` | [Menus](menus.md) | `components/ui/context-menu.tsx` | The right-click menu, drawn as the dropdown is. | keep |
 | `DropdownMenu`, `DropdownMenuPortal`, `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuGroup`, `DropdownMenuLabel`, `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioGroup`, `DropdownMenuRadioItem`, `DropdownMenuSeparator`, `DropdownMenuShortcut`, `DropdownMenuSub`, `DropdownMenuSubTrigger`, `DropdownMenuSubContent` | [Menus](menus.md) | `components/ui/dropdown-menu.tsx` | The dropdown, drawn from `menu-styles`; a row's or a page's verbs are a `VerbMenu`. | keep |
 | `MenuItemText` | [Menus](menus.md) | `components/ui/menu-item-text.tsx` | An option's name and its metadata in one text column. | keep |
-| `menuSurfaceClasses`, `menuItemClasses`, `menuDangerClasses`, `menuLabelClasses`, `menuIndicatorClasses`, `menuSeparatorClasses` | [Menus](menus.md) | `components/ui/menu-styles.ts` | Just Hub's floating menu surface, concentric rows, labels, marks and hairline dividers for select, dropdown, popover and context menu. | keep |
-| `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectScrollDownButton`, `SelectScrollUpButton`, `SelectSeparator`, `SelectTrigger`, `SelectValue` | [Menus](menus.md) | `components/ui/select.tsx` | The select, its trigger a `Button` and its rows the menu rows. | keep |
+| `menuSurfaceClasses`, `popoverSurfaceClasses`, `menuItemClasses`, `menuDangerClasses`, `menuLabelClasses`, `menuIndicatorClasses`, `menuSeparatorClasses` | [Menus](menus.md) | `components/ui/menu-styles.ts` | The floating surface, popover bounds, rows, labels, marks and dividers for pickers, menus and explanations. | keep |
+| `Select`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectSeparator` | [Menus](menus.md) | `components/ui/select.tsx` | One field with its own trigger, selected value and menu. Children supply the choices and their groups. | keep |
 | `VerbActions`, `VerbBar`, `VerbMenu`, `VerbActionsMode` (type) | [Menus](menus.md) | `components/verbs.tsx` | A row's icon verbs, a detail's verb bar, and the overflow menu where a verb is a word; `VerbActions` takes `mode` (`reveal`, `dim` or `plain`); its `reveal` and `dim` booleans are deprecated. | keep |
-| `VerbSpec` (type), `Verb` (type), `DANGER_AT_REST` | [Menus](menus.md) | `components/verbs.tsx` | A verb declared once as data (its label, a `short` word for a bar, its capability and confirmation), and the ink a danger verb keeps at rest. | keep |
+| `MenuVerb` (type), `VerbSpec` (type), `Verb` (type), `DANGER_AT_REST` | [Menus](menus.md) | `components/verbs.tsx` | A verb declared once for a menu, row or bar, and the ink a danger verb keeps at rest. | keep |
 | `VerbItems`, `VerbItemList`, `VerbMenuParts` (type) | [Menus](menus.md) | `components/verbs.tsx` | One list of verbs drawn into a dropdown or a context menu, or with parts of the caller's. | keep |
 | `FloatingBar`, `SaveKey`, `useFloatingBarHost`, `saveShortcut` | [Forms and settings](forms.md) | `components/floating-bar.tsx` | The floating bar a save or a pending change stands in, the keycap at its command's end, where it is drawn, and the save shortcut's words. | keep |
 | `Field`, `FieldRow`, `useField`, `useFieldControl`, `FieldControl` (type) | [Forms and settings](forms.md) | `components/form.tsx` | A label, a control and one line under it; two or three on a line; what a control reads from its field. | keep |
@@ -220,7 +221,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `EditedTag` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | A section holding a change not applied yet, in git's modified colour. | keep |
 | `NoticeLines`, `NoticeLine` | [Forms and settings](forms.md) | `components/settings/settings-column.tsx` | One-line notices under a page's identity line, ruled apart. | keep |
 | `Accordion`, `AccordionItem`, `AccordionTrigger`, `AccordionContent` | [Forms and settings](forms.md) | `components/ui/accordion.tsx` | Folding sections; a form's fold is a `Disclosure`, and a finding's evidence a popover. | retired (0.9.0) |
-| `Button`, `buttonVariants`, `hitAreaClasses` | [Forms and settings](forms.md) | `components/ui/button.tsx` | The button: faces and sizes, touch heights, and the 24px hit area for a small one. | keep |
+| `Button`, `buttonVariants`, `hitAreaClasses` | [Forms and settings](forms.md) | `components/ui/button.tsx` | Button faces, sizes and pressed states, and the 24px press box (44px on touch) for a small control. | keep |
 | `Checkbox` | [Forms and settings](forms.md) | `components/ui/checkbox.tsx` | A 16px box with a 24px press box (44px under a finger) and a `--border-strong` edge on `--control`. | keep |
 | `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` | [Forms and settings](forms.md) | `components/ui/collapsible.tsx` | A part that folds away; the primitive under `Disclosure`. | keep |
 | `InputGroup`, `InputGroupAddon`, `InputGroupButton`, `InputGroupInput`, `InputGroupText`, `InputGroupToggle` | [Forms and settings](forms.md) | `components/ui/input-group.tsx` | A field with things inside its edge: a unit, a prefix, a button. | keep |
@@ -455,8 +456,9 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   its eyebrow ("Started by it", "Needs"). The process, service, PM2 and package pages share it, in
   place of the wired pictures they opened on until 14 Dec 2026 (issue #721). `loading` holds both
   lists as waiting rows; a lane with nothing says its `empty` words.
-- `components/modal.tsx` — `Modal` (the centred task surface) and `PaletteModal` (a search overlay whose
-  input is its own header, hung near the top of the window rather than centred). `components/side-panel.tsx` — `SidePanel`, the right-hand detail surface.
+- `components/modal.tsx` — `Modal` for a centred task, `StageModal` for a viewer and `PaletteModal`
+  for search, with `PaletteCancel` beside the input on a phone. `SidePanel` in
+  `components/side-panel.tsx` opens a short form from the right.
 
   **Which detail views are sheets: a small add or edit form, and nothing else** (D9). An item's
   detail has its own route, a way back and views named in `?tab=`
@@ -487,7 +489,8 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   Do not reintroduce a route-level strip for them (see the note on route-level strips below), and do not give
   one a `useNavScope`: the rail drills into a *section* with many pages, not into a leaf.
 
-  A sheet's `onOpenChange` is the funnel for guarding unsaved work. Files keeps that quick-edit
+  Guard unsaved work in `onOpenChange` and, where Back sets a draft aside, in the sheet's
+  [`onBack`](overlays-confirm.md#sidepanel) too. Files keeps the quick-edit
   sheet and also offers `/files/editor`, a destination with a collapsible file tree.
   `files/editor-surface.tsx` keeps the text editor's controls identical in both surfaces.
   Opening the destination transfers text/image drafts in memory; file contents never become a browser
@@ -498,8 +501,8 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   part that scrolls, a footer strip. Both take `actions` in the title strip; `Modal`'s
   `size="full"` is the whole viewport with that anatomy intact, for the one task that is looking
   at a thing rather than filling in a form (the file viewer). Their `description` is rendered `sr-only` — Radix wants an
-  accessible description and nothing is drawn. **Raw `Dialog`/`Sheet` are assembled only in those three
-  components** — a page or a feature panel never opens one itself.
+  accessible description and nothing is drawn. Pages and feature panels use these
+  [shared overlays](overlays-confirm.md) for dialogs and sheets.
 - `components/tabs.tsx` — [page views](tabs-chips-segments.md#page-views) use `ViewTabs` or
   `Tabs` with `pageViews` and a `ViewTabList`. Packages uses these for Installed, Updates,
   Add software and Log. `PageViewLinks` gives TLS tools and Assistant the same layout with
@@ -622,7 +625,9 @@ product tile, in `components/logo.tsx`; `LogoGlyph` bare), not the Docker or Cad
 The browser icons are `just-tile-ink.svg`: `app/icon.svg` is the file itself, and `favicon.ico`
 (16–128px) is rasterised from it, an ink tile rather than the bare mark because the pale mark would
 vanish on a light tab strip. `apple-icon.png` is the tile's mark on a full-bleed ink square, because
-iOS rounds the corners itself and fills transparency with black.
+iOS rounds the corners itself and fills transparency with black. `app/manifest.ts` names the
+192px and 512px home-screen icons in `public/brand-logo/` (`just-tile-192.png` and
+`just-tile-512.png`).
 
 **Selection is `bg-accent`, everywhere.** The active session in the terminal rail, a pressed
 `ToggleGroupItem`, an applied `FilterChip`, a highlighted command row, a selected table row, the current
@@ -632,10 +637,10 @@ you are*, and a filter borrowing either reads as the page's main action.
 
 `components/ui/*` originated as shadcn/ui (new-york, zinc), with its icons rewired to
 the Heroicons vocabulary in `components/icons.tsx`. Compose these shared primitives in features;
-product-wide control changes belong in the primitives. Select triggers compose `Button`, while
-select, dropdown and context-menu rows share `ui/menu-styles.ts`. `ui/menu-item-text.tsx` keeps
-option names and metadata in one text column. The shared select replaces native selectors for
-search scope and database activity history. Every side-panel toggle — the mobile navigation sheet's trigger,
+product-wide control changes belong in the primitives. [`Select`](menus.md#select) draws its own
+outline `Button` and takes the choices as children. Select, dropdown and context-menu rows share
+`ui/menu-styles.ts`. `ui/menu-item-text.tsx` keeps option names and metadata in one text column.
+Every side-panel toggle — the mobile navigation sheet's trigger,
 the terminal's rail and Files/Diff, the Files sidebar and details, the logs sources, the ER diagram's inspector — draws its panel's side and
 state with `SidebarLeftOpen`/`Close` or `SidebarRightOpen`/`Close` (drawn inline in `icons.tsx`,
 since Heroicons has no sidebar): a rounded window with a bar inset on the panel's side, solid while

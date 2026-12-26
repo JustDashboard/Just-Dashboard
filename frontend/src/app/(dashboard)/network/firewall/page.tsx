@@ -21,7 +21,10 @@ export default function NetworkFirewallPage() {
   }, [handoff])
 
   return (
-    <Page rise>
+    <Page
+      rise
+      className="max-md:h-full max-md:min-h-0 max-md:gap-0 max-md:overflow-hidden max-md:py-0"
+    >
       <FirewallPanel
         status={firewall}
         loading={firewallLoading}

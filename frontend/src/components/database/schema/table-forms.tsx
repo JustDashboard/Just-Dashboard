@@ -8,13 +8,7 @@ import { Field, FieldRow, FormFact, FormNote, OptionList, OptionRow } from "@/co
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useCatalog, useTableDetail } from "@/components/database/data/use-table"
 import { useDatabase } from "@/components/database/shell/database-context"
@@ -593,17 +587,14 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
               onValueChange={(refSchema) =>
                 set({ refSchema, refTable: "", refColumns: draft.refColumns.map(() => "") })
               }
+              id={`${ids}-schema`}
+              className="w-full font-mono text-xs"
             >
-              <SelectTrigger id={`${ids}-schema`} className="w-full font-mono text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {schemas.map((schema) => (
-                  <SelectItem key={schema.name} value={schema.name} className="font-mono text-xs">
-                    {schema.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {schemas.map((schema) => (
+                <SelectItem key={schema.name} value={schema.name} className="font-mono text-xs">
+                  {schema.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         )}
@@ -612,17 +603,18 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
           htmlFor={`${ids}-table`}
           error={catalog.error && !catalog.data ? "The tables could not be read." : undefined}
         >
-          <Select value={draft.refTable} onValueChange={chooseTable}>
-            <SelectTrigger id={`${ids}-table`} className="w-full font-mono text-xs">
-              <SelectValue placeholder={catalog.data ? "Choose a table" : "Reading the tables…"} />
-            </SelectTrigger>
-            <SelectContent>
-              {tables.map((table) => (
-                <SelectItem key={table.name} value={table.name} className="font-mono text-xs">
-                  {table.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={draft.refTable}
+            onValueChange={chooseTable}
+            id={`${ids}-table`}
+            className="w-full font-mono text-xs"
+            placeholder={catalog.data ? "Choose a table" : "Reading the tables…"}
+          >
+            {tables.map((table) => (
+              <SelectItem key={table.name} value={table.name} className="font-mono text-xs">
+                {table.name}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       </FieldRow>
@@ -631,42 +623,33 @@ export function AddForeignKeyDialog({ detail, onClose, onDone }: TableFormProps)
         <div className="space-y-2">
           {draft.columns.map((column, index) => (
             <div key={index} className="flex min-w-0 items-center gap-2">
-              <Select value={column} onValueChange={(value) => pair(index, "columns", value)}>
-                <SelectTrigger
-                  aria-label={`Column ${index + 1} of ${detail.name}`}
-                  className="min-w-0 flex-1 font-mono text-xs"
-                >
-                  <SelectValue placeholder="Column" />
-                </SelectTrigger>
-                <SelectContent>
-                  {own.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={column}
+                onValueChange={(value) => pair(index, "columns", value)}
+                aria-label={`Column ${index + 1} of ${detail.name}`}
+                className="min-w-0 flex-1 font-mono text-xs"
+                placeholder="Column"
+              >
+                {own.map((name) => (
+                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                    {name}
+                  </SelectItem>
+                ))}
               </Select>
               <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
               <Select
                 value={draft.refColumns[index]}
                 disabled={draft.refTable === ""}
                 onValueChange={(value) => pair(index, "refColumns", value)}
+                aria-label={`Column ${index + 1} of ${draft.refTable || "the referenced table"}`}
+                className="min-w-0 flex-1 font-mono text-xs"
+                placeholder={draft.refTable ? `Column of ${draft.refTable}` : "Its column"}
               >
-                <SelectTrigger
-                  aria-label={`Column ${index + 1} of ${draft.refTable || "the referenced table"}`}
-                  className="min-w-0 flex-1 font-mono text-xs"
-                >
-                  <SelectValue
-                    placeholder={draft.refTable ? `Column of ${draft.refTable}` : "Its column"}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {refColumns.map((name) => (
-                    <SelectItem key={name} value={name} className="font-mono text-xs">
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+                {refColumns.map((name) => (
+                  <SelectItem key={name} value={name} className="font-mono text-xs">
+                    {name}
+                  </SelectItem>
+                ))}
               </Select>
               {draft.columns.length > 1 && (
                 <IconAction
@@ -776,17 +759,12 @@ function ActionSelect({
   onChange: (value: string) => void
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} className="w-full text-xs">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {actions.map((action) => (
-          <SelectItem key={action} value={action} className="text-xs">
-            {action.toLowerCase()}
-          </SelectItem>
-        ))}
-      </SelectContent>
+    <Select value={value} onValueChange={onChange} id={id} className="w-full text-xs">
+      {actions.map((action) => (
+        <SelectItem key={action} value={action} className="text-xs">
+          {action.toLowerCase()}
+        </SelectItem>
+      ))}
     </Select>
   )
 }
@@ -839,25 +817,20 @@ function MethodField({
   }
   return (
     <div className="space-y-2">
-      <Select value={chosen} onValueChange={pick}>
-        <SelectTrigger id={id} className="w-full text-xs">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={DEFAULT_METHOD} className="text-xs">
-            The engine&rsquo;s default
+      <Select value={chosen} onValueChange={pick} id={id} className="w-full text-xs">
+        <SelectItem value={DEFAULT_METHOD} className="text-xs">
+          The engine&rsquo;s default
+        </SelectItem>
+        {methods.map((method) => (
+          <SelectItem key={method} value={method} className="font-mono text-xs">
+            {method}
           </SelectItem>
-          {methods.map((method) => (
-            <SelectItem key={method} value={method} className="font-mono text-xs">
-              {method}
-            </SelectItem>
-          ))}
-          {open && (
-            <SelectItem value={OTHER_METHOD} className="text-xs">
-              Another, by name…
-            </SelectItem>
-          )}
-        </SelectContent>
+        ))}
+        {open && (
+          <SelectItem value={OTHER_METHOD} className="text-xs">
+            Another, by name…
+          </SelectItem>
+        )}
       </Select>
       {other && (
         <Input

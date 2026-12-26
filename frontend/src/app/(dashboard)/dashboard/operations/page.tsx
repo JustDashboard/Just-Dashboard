@@ -154,41 +154,43 @@ export default function OperationsPage() {
             />
           )),
       )}
-      <ListToolbar
-        search={
-          <SearchInput
-            aria-label="Search operations"
-            placeholder="Search operations"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setLimit(50)
-            }}
-            clearable
-          />
-        }
-        chips={
-          <ChipStrip>
-            {filters.map((option) => (
-              <FilterChip
-                key={option}
-                selected={filter === option}
-                onClick={() => {
-                  setFilter(option)
-                  setLimit(50)
-                }}
-              >
-                {option}
-                <ChipCount>
-                  {option === "All"
-                    ? matches.length
-                    : matches.filter((row) => row.outcome === option).length}
-                </ChipCount>
-              </FilterChip>
-            ))}
-          </ChipStrip>
-        }
-      />
+      {rows.length > 0 && (
+        <ListToolbar
+          search={
+            <SearchInput
+              aria-label="Search operations"
+              placeholder="Search operations"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setLimit(50)
+              }}
+              clearable
+            />
+          }
+          chips={
+            <ChipStrip>
+              {filters.map((option) => (
+                <FilterChip
+                  key={option}
+                  selected={filter === option}
+                  onClick={() => {
+                    setFilter(option)
+                    setLimit(50)
+                  }}
+                >
+                  {option}
+                  <ChipCount>
+                    {option === "All"
+                      ? matches.length
+                      : matches.filter((row) => row.outcome === option).length}
+                  </ChipCount>
+                </FilterChip>
+              ))}
+            </ChipStrip>
+          }
+        />
+      )}
       {loading && !rows.length ? (
         <ChoiceListSkeleton rows={5} />
       ) : visible.length ? (

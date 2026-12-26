@@ -17,13 +17,7 @@ import { Status } from "@/components/status-dot"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Cidr } from "@/components/address"
 import { ROW_HEIGHT } from "@/components/network/protection/exceptions"
 import {
@@ -272,22 +266,17 @@ function TrustedNoteModal({
             htmlFor="trusted-expiry"
             hint="After it, a list or a limit may refuse it"
           >
-            <Select value={expiry} onValueChange={setExpiry}>
-              <SelectTrigger id="trusted-expiry" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {entry.expiresAt && !entry.expired && (
-                  <SelectItem value={KEEP_EXPIRY}>
-                    As it is: {relativeTime(entry.expiresAt)}
-                  </SelectItem>
-                )}
-                {EXPIRY_CHOICES.map((c) => (
-                  <SelectItem key={c.value || "never"} value={c.value || "never"}>
-                    {c.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select value={expiry} onValueChange={setExpiry} id="trusted-expiry" className="w-full">
+              {entry.expiresAt && !entry.expired && (
+                <SelectItem value={KEEP_EXPIRY}>
+                  As it is: {relativeTime(entry.expiresAt)}
+                </SelectItem>
+              )}
+              {EXPIRY_CHOICES.map((c) => (
+                <SelectItem key={c.value || "never"} value={c.value || "never"}>
+                  {c.label}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </FieldRow>

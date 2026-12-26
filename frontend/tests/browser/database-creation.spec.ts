@@ -16,6 +16,37 @@ async function setup(page: Page, path: string) {
   }
 }
 
+test("choosing an engine opens settings beside the list on desktop and brings them into view on a phone", async ({
+  page,
+}) => {
+  await mockFleet(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/databases/new")
+  const panel = page.locator("[data-slot=flow-panel]")
+  const engines = page.getByRole("region", { name: "Engines" })
+  await page.getByRole("button", { name: /^PostgreSQL/ }).click()
+  await expect(panel).toBeVisible()
+  const list = (await engines.boundingBox())!
+  expect((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(list.x + list.width)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/databases/new")
+  await page.getByRole("button", { name: /^ClickHouse/ }).click()
+  await expect(panel).toBeFocused()
+  await expect(panel.getByLabel("Name", { exact: true })).toBeInViewport()
+  await expect(panel).toContainText("It will answer on this server only.")
+
+  await page.goto("/databases/new?mode=connect")
+  const choices = page.getByRole("group", { name: "Engines" })
+  await choices.getByRole("button", { name: /^Redis/ }).click()
+  await expect(panel).toBeFocused()
+  await expect(panel).toBeInViewport()
+  await choices.getByRole("button", { name: /^PostgreSQL/ }).click()
+  await expect(panel).toHaveAttribute("aria-label", "PostgreSQL connection")
+  await expect(panel).toBeFocused()
+  await expect(panel).toBeInViewport()
+})
+
 for (const path of CREATION_PAGES) {
   test(`${path} offers the full settings panel and follows real startup stages`, async ({
     page,
@@ -52,9 +83,11 @@ for (const path of CREATION_PAGES) {
     for (const shelf of ["SQL", "Documents", "Key–value", "Analytics"]) {
       await expect(page.getByRole("group", { name: shelf })).toBeVisible()
     }
+    await expect(page.getByRole("list", { name: "What happens" })).toHaveCount(0)
     await page.getByRole("button", { name: /^PostgreSQL/ }).click()
     const panel = page.locator("[data-slot=flow-panel]")
     await expect(panel).toHaveCount(1)
+    await expect(panel).toContainText("It will answer on this server only.")
     await panel.getByLabel("Name", { exact: true }).fill("orders-db")
     await panel.getByLabel("Database", { exact: true }).fill("orders")
     await panel.getByRole("radio", { name: "17", exact: true }).click()

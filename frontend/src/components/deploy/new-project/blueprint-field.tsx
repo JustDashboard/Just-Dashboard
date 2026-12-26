@@ -11,13 +11,7 @@ import { Notice } from "@/components/state"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 /**
  * A reviewed template's inputs, as the Template tab and the Stacks tab both
@@ -178,17 +172,18 @@ export function BlueprintField({
       trailing={input.required && <span className="text-hint text-muted-foreground">Required</span>}
     >
       {input.kind === "choice" ? (
-        <Select value={value} onValueChange={onChange}>
-          <SelectTrigger id={id} className="w-full">
-            <SelectValue placeholder="Choose" />
-          </SelectTrigger>
-          <SelectContent>
-            {(input.choices ?? []).map((choice) => (
-              <SelectItem key={choice.value} value={choice.value}>
-                {choice.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={value}
+          onValueChange={onChange}
+          id={id}
+          className="w-full"
+          placeholder="Choose"
+        >
+          {(input.choices ?? []).map((choice) => (
+            <SelectItem key={choice.value} value={choice.value}>
+              {choice.label}
+            </SelectItem>
+          ))}
         </Select>
       ) : (
         <Input

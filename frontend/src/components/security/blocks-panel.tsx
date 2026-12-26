@@ -4,11 +4,12 @@ import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Globe, Inspect, LockOpen, Slash } from "@/components/icons"
 import { post } from "@/lib/api"
-import { plural, relativeTime } from "@/lib/format"
+import { plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { BlockEngine, BlockedEntry, BlocksView } from "@/lib/types"
 import type { useConfirm } from "@/components/confirm-dialog"
+import { Explain } from "@/components/explain"
 import { Panel } from "@/components/panel"
 import { Section } from "@/components/section"
 import { SearchInput } from "@/components/search-input"
@@ -27,7 +28,7 @@ import {
 } from "@/components/ui/table"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { blockAddress, toolHref } from "@/components/security/address-verbs"
-import { covers } from "@/components/security/blocks"
+import { covers, sourceLabel } from "@/components/security/blocks"
 import { releaseDecisions } from "@/components/security/crowdsec-tables"
 import { holderWords } from "@/components/security/intrusion-model"
 import { AddressLine } from "@/components/security/line-list"
@@ -324,17 +325,23 @@ export function BlocksPanel({
   )
 }
 
+type BlockSource = BlockedEntry["sources"][number]
+
+function sourceReason(source: BlockSource) {
+  if (source.engine === "firewall")
+    return source.detail && source.detail !== "deny" ? source.detail : "deny rule"
+  return source.detail || (source.engine === "crowdsec" ? "decision" : "repeated failures")
+}
+
 /** Why an entry is held, in a few words: a scenario, a deny rule, a jail's ban. */
 function whyWords(entry: BlockedEntry): string {
-  const words = entry.sources.map((source) => {
-    if (source.engine === "crowdsec") return source.detail ?? "decision"
-    if (source.engine === "firewall") return "deny rule"
-    return "repeated failures"
-  })
+  const words = entry.sources.map(sourceReason)
   const why = [...new Set(words)].join(", ")
   const inside = entry.coveredBy?.length ? `inside ${entry.coveredBy.join(", ")}` : ""
   return [why, inside].filter(Boolean).join(" · ")
 }
+
+const permanent = (source: BlockSource) => source.engine === "firewall" || source.permanent
 
 /**
  * When the last hold on an entry ends: the latest of its holders' ends, or
@@ -346,7 +353,7 @@ function untilWords(entry: BlockedEntry): { text: string; title?: string } {
   let forever = false
   let since: string | undefined
   for (const source of entry.sources) {
-    if (source.engine === "firewall" || source.permanent) forever = true
+    if (permanent(source)) forever = true
     if (source.until) latest = Math.max(latest, new Date(source.until).getTime())
     if (source.since && (!since || source.since < since)) since = source.since
   }
@@ -354,6 +361,38 @@ function untilWords(entry: BlockedEntry): { text: string; title?: string } {
   if (forever) return { text: "for good", title }
   if (latest > 0) return { text: relativeTime(new Date(latest).toISOString()), title }
   return { text: "—", title }
+}
+
+/** A shared block's latest expiry belongs to the row. Each source keeps its own here. */
+function BlockSources({ entry }: { entry: BlockedEntry }) {
+  return (
+    <>
+      <ul className="divide-y divide-hairline">
+        {entry.sources.map((source) => (
+          <li key={`${source.engine}:${source.ref}`} className="py-2 first:pt-0 last:pb-0">
+            <p className="font-medium text-foreground">{sourceLabel(source)}</p>
+            <p>{sourceReason(source)}</p>
+            <p className="numeric">
+              {permanent(source) ? (
+                "No expiry"
+              ) : source.until ? (
+                <>
+                  Until <time dateTime={source.until}>{timestamp(source.until)}</time>
+                </>
+              ) : (
+                "Expiry unknown"
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {entry.coveredBy?.length ? (
+        <p className="mt-2">
+          Also inside <span className="font-mono">{entry.coveredBy.join(", ")}</span>
+        </p>
+      ) : null}
+    </>
+  )
 }
 
 function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; verbs: Verb[] }) {
@@ -381,18 +420,27 @@ function BlockRow({ entry, mine, verbs }: { entry: BlockedEntry; mine: boolean; 
         </span>
       </TableCell>
       <TableCell className="w-full max-w-0 py-2.5 @3xl/blocks:w-[20%] @5xl/blocks:w-[22%]">
-        <span className="block truncate" title={holders}>
-          {holders}
-        </span>
-        <span
-          className={cn(
-            "block truncate text-hint",
-            entry.sources.length > 1 ? "text-warning" : "text-muted-foreground",
-            SECOND_LINE,
-          )}
+        <Explain
+          face="term"
+          label={`Block sources for ${entry.value}`}
+          className="block w-full text-left decoration-muted-foreground"
+          entry={{
+            title: <span className="font-mono">{entry.value}</span>,
+            body: <BlockSources entry={entry} />,
+          }}
         >
-          {entry.sources.length > 1 ? `held ${entry.sources.length} times` : " "}
-        </span>
+          <span className="block truncate">{holders}</span>
+          <span
+            className={cn(
+              "block truncate text-hint",
+              entry.sources.length > 1 ? "text-warning" : "text-muted-foreground",
+              SECOND_LINE,
+            )}
+          >
+            {entry.sources.length > 1 ? `held ${entry.sources.length} times` : " "}
+          </span>
+          <span className="sr-only"> holding {entry.value}</span>
+        </Explain>
       </TableCell>
       {/* Why is the widest column: a scenario's name is the longest thing a
           row says, and the address and holders are short. */}

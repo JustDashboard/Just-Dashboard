@@ -27,13 +27,7 @@ import { NewAccountSummary } from "@/components/system-users/new-account-summary
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { usePoll } from "@/hooks/use-poll"
 import { get, post, put } from "@/lib/api"
@@ -242,14 +236,14 @@ export function NewAccount() {
         back={{ href: "/system-users", label: "System users" }}
         question="Who is this account for?"
       />
-      <ChoiceGrid columns="compact">
+      <ChoiceGrid columns="compact" mode="single" label="Account type" className="grid-cols-1">
         {(templates ?? []).map((option, index) => {
           const mark = MARKS[option.id]
           return (
             <ChoiceCard
               key={option.id}
               index={index}
-              verb={`Make a ${option.name} account`}
+              verb={option.name}
               selected={option.id === templateId}
               onClick={() => pick(option)}
               logo={
@@ -437,20 +431,20 @@ export function NewAccount() {
 
               {!isService && shells.length > 0 && (
                 <Field label="Shell" htmlFor="new-shell">
-                  <Select value={chosenShell || shells[0]} onValueChange={setShell}>
-                    <SelectTrigger id="new-shell" className="max-w-xs font-mono">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {shells.map((option) => (
-                        <SelectItem key={option} value={option} className="font-mono">
-                          <span className="inline-flex items-center gap-1.5">
-                            <ShellGlyph shell={option} />
-                            {option}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                  <Select
+                    value={chosenShell || shells[0]}
+                    onValueChange={setShell}
+                    id="new-shell"
+                    className="max-w-xs font-mono"
+                  >
+                    {shells.map((option) => (
+                      <SelectItem key={option} value={option} className="font-mono">
+                        <span className="inline-flex items-center gap-1.5">
+                          <ShellGlyph shell={option} />
+                          {option}
+                        </span>
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               )}

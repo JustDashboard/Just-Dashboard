@@ -487,11 +487,6 @@ function Figures({
               </WireMark>
             }
             name="Cache"
-            hint={
-              missed
-                ? "the rest were read from disk, which is what makes a statement slow"
-                : "it reads what the server already holds in memory"
-            }
           >
             <span className={cn(missed && "text-warning")}>
               {percent(statement.hitRatio * 100, 1)} of its reads came from cache

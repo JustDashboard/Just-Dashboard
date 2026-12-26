@@ -210,7 +210,7 @@ test("a peer opens its page and shows its QR code again", async ({ page }) => {
     },
   })
   await page.goto("/network/vpn")
-  await page.getByRole("button", { name: "Open Ana's phone" }).click()
+  await page.getByRole("link", { name: "Open Ana's phone" }).click()
   await expect(page).toHaveURL(/\/network\/vpn\/wg0\/peers\/1$/)
   await page.getByRole("button", { name: "Show QR code" }).click()
   await expect(page.getByRole("img", { name: /QR code for Ana's phone/ })).toBeVisible()

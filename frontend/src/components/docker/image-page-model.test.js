@@ -142,7 +142,7 @@ test("the source says where the image comes from and what its registry last answ
     sourceReading(registry, "outdated", { ref: "a", state: "outdated", checkedAt: "2026-12-01" }),
   ).toEqual({
     origin: "registry",
-    answer: { words: "Update available", tone: "warning", reason: undefined },
+    answer: undefined,
     checkedAt: "2026-12-01",
     checkable: true,
   })

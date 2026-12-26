@@ -8,7 +8,6 @@ import { del, get, post, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { duration, plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
-import { cn } from "@/lib/utils"
 import type { TunnelHostname, TunnelStatus } from "@/lib/proxy/types-tunnel"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -26,8 +25,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
-import { WireHost, WireMark, WirePlaceholder } from "@/components/wire/wire"
-import { NoReading, ReadingLine, ReadingLines } from "@/components/reading-line"
+import { WireHost, WireMark } from "@/components/wire/wire"
+import { ReadingLine, ReadingLines } from "@/components/reading-line"
 import { Segments } from "@/components/segments"
 import { useNow } from "@/hooks/use-now"
 import { certificatesHref } from "@/components/proxy/certificate-paths"
@@ -58,8 +57,8 @@ import {
  * the connector, this server's proxy, each saying whether it is up. The
  * hostnames follow as one-line cards with their route and record.
  *
- * Not connected, the same lines say what will be wired,
- * over one sentence, a choice between pasting a token and creating one with
+ * Setup names the target and outbound connection, then offers a choice
+ * between pasting a token and creating one with
  * the saved API token, and the one form that choice asks for.
  *
  * It opened on a paragraph and two forms side by side, and connected, on
@@ -431,58 +430,39 @@ function HostnameRow({ hostname, tunnelId }: { hostname: TunnelHostname; tunnelI
 /**
  * The way a visitor arrives, read in order: Cloudflare's edge, which
  * terminates HTTPS, the connector dialled out from here, and this server's
- * proxy. Connected, each line says whether its part is up, in red where it is
- * not; not connected, the same lines say what a tunnel will wire. The
- * hostnames that arrive by it are the Hostnames list under it.
- *
- * Until 0.9.22 it was a wiring picture (#721): the hostnames into the edge,
- * through the connector, to this server, the lines moving where both ends
- * were up.
+ * proxy. Each says whether its part is up.
  */
 function TunnelWay({ status }: { status: TunnelStatus }) {
-  const connected = status.connected
   const origin = status.origin
   const running = status.connector.state === "running" && !status.connector.foreign
   const ready = running && status.ready
   return (
-    <section aria-label={connected ? "The way a visitor arrives" : "What a tunnel wires"}>
+    <section aria-label="The way a visitor arrives">
       <ReadingLines className="xl:grid-cols-3">
         <ReadingLine
           mark={
-            <WireMark tone={connected && !ready ? "danger" : "logo"} size="md">
+            <WireMark tone={ready ? "logo" : "danger"} size="md">
               <ProductGlyph id="cloudflare" />
             </WireMark>
           }
           name="Cloudflare edge"
           hint="terminates HTTPS"
         >
-          {connected ? (
-            ready ? (
-              plural(status.readyConnections, "connection")
-            ) : (
-              <span className="text-destructive">no connection</span>
-            )
+          {ready ? (
+            plural(status.readyConnections, "connection")
           ) : (
-            <NoReading>not connected</NoReading>
+            <span className="text-destructive">no connection</span>
           )}
         </ReadingLine>
         <ReadingLine
           mark={
-            connected ? (
-              <WireMark tone={running ? "logo" : "danger"} size="md">
-                <ProductGlyph id="docker" />
-              </WireMark>
-            ) : (
-              <WirePlaceholder size="md" product="docker" />
-            )
+            <WireMark tone={running ? "logo" : "danger"} size="md">
+              <ProductGlyph id="docker" />
+            </WireMark>
           }
           name="Connector"
           hint={
-            connected
-              ? running
-                ? (status.connector.address ?? "running")
-                : connectorWords(status.connector)
-              : "dials out from here, so no port opens"
+            running ? (status.connector.address ?? "running") : connectorWords(status.connector)
           }
         >
           cloudflared
@@ -519,25 +499,23 @@ function Setup({
         title="Cloudflare Tunnel"
         state={<Status tone="unknown" label="not connected" />}
         facts={
-          <>
-            <Fact>
-              <span className={cn(!status.api.available && "text-muted-foreground")}>
-                {status.api.available
-                  ? "Cloudflare credentials saved"
-                  : "no Cloudflare credentials saved"}
-              </span>
-            </Fact>
-            {status.origin && (
-              <Fact>
-                to <span className="code-inline">{status.origin.service}</span>
-              </Fact>
-            )}
-          </>
+          <Fact>
+            {status.api.available
+              ? "Cloudflare credentials saved"
+              : "No Cloudflare credentials saved"}
+          </Fact>
         }
       />
-      {/* The connector's line says it: cloudflared dials out, so no port opens here. */}
-      <TunnelWay status={status} />
       <div className="settings-column space-y-6">
+        <p className="text-body text-muted-foreground">
+          Cloudflare terminates HTTPS and forwards requests to{" "}
+          {status.origin ? (
+            <span className="font-mono wrap-anywhere text-foreground">{status.origin.service}</span>
+          ) : (
+            "this server’s proxy"
+          )}{" "}
+          over an outbound tunnel. No inbound port opens.
+        </p>
         {!admin ? (
           <Notice title="Only an administrator connects a tunnel">
             A tunnel token, or the Cloudflare API token spent on creating one, is an
@@ -545,17 +523,15 @@ function Setup({
           </Notice>
         ) : (
           <>
-            <div className="border-b border-hairline pb-4">
-              <Segments
-                label="How to connect"
-                value={way}
-                onChange={setWay}
-                options={[
-                  { value: "token", label: "Paste a token" },
-                  { value: "api", label: "Create with the API" },
-                ]}
-              />
-            </div>
+            <Segments
+              label="How to connect"
+              value={way}
+              onChange={setWay}
+              options={[
+                { value: "token", label: "Paste a token" },
+                { value: "api", label: "Create with the API" },
+              ]}
+            />
             {way === "token" ? (
               <TokenForm status={status} onConnected={onConnected} />
             ) : (

@@ -22,13 +22,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { read } from "@/components/database/home/read"
 import { EngineGlyph } from "@/components/database/kit"
 import { isDown } from "@/components/database/ops/performance-parts"
@@ -757,21 +751,19 @@ function ParameterRow({
                 }))}
               />
             ) : parameter.type === "enum" && parameter.options?.length ? (
-              <Select value={shown} onValueChange={set} disabled={busy}>
-                <SelectTrigger
-                  size="sm"
-                  aria-label={`Change ${parameter.name}`}
-                  className="w-full font-mono text-xs sm:w-44"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {parameter.options.map((option) => (
-                    <SelectItem key={option} value={option} className="font-mono text-xs">
-                      {option}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={shown}
+                onValueChange={set}
+                disabled={busy}
+                size="sm"
+                aria-label={`Change ${parameter.name}`}
+                className="w-full font-mono text-xs sm:w-44"
+              >
+                {parameter.options.map((option) => (
+                  <SelectItem key={option} value={option} className="font-mono text-xs">
+                    {option}
+                  </SelectItem>
+                ))}
               </Select>
             ) : (
               <>

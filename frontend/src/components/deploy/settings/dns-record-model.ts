@@ -86,9 +86,10 @@ export function changeTone(change: DeploymentDNSRecordChange): DotTone {
   }
 }
 
-/** What the zone holds now, for a set that is changing. */
+/** The previous values for a change, or why leaving a stale record could affect visitors. */
 export function currentLine(change: DeploymentDNSRecordChange): string | null {
   if (change.action === "create") return "Nothing at the name yet"
+  if (change.action === "stale" && change.detail) return change.detail
   if (change.action === "update" || change.action === "stale" || change.action === "conflict")
     return change.current.length > 0 ? `Now ${change.current.join(", ")}` : null
   return null

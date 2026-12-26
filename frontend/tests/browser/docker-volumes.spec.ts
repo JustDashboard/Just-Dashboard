@@ -188,6 +188,28 @@ test("Reclaim's marks go when the button does, under the pointer", async ({ page
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true })
 
+  test("backup coverage is a tap away without scrolling across a phone", async ({ page }) => {
+    const mocks = await mockVolumes(page)
+    await open(page, 390, 844)
+    const filters = chips(page).getByRole("button", { name: /^Filters/ })
+    await expect(filters).toBeInViewport()
+    await filters.tap()
+    await page.getByRole("menuitemradio", { name: /^No current backup/ }).tap()
+    await expect(filters).toContainText("No current backup")
+    await expect(rows(page)).toHaveCount(10)
+    await expect(row(page, "nas-backups")).toHaveCount(0)
+    await expect(row(page, "jellyfin-media")).toHaveCount(0)
+    expect(await chips(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await chips(page).getByRole("button", { name: "Clear every filter" }).tap()
+    await expect(rows(page)).toHaveCount(VOLUMES.length)
+    await reclaim(page).tap()
+    const dialog = page.getByRole("dialog", { name: "Reclaim 2.9 GB" })
+    await expect(dialog).toContainText("permanently")
+    await expect(dialog).toContainText("nextcloud_db")
+    expect(mocks.calls.some((call) => call.startsWith("POST /docker/volumes/prune"))).toBe(false)
+    await dialog.getByRole("button", { name: "Cancel" }).tap()
+  })
+
   /**
    * A finger has no hover, and the focus a tap and a closed dialog leave on
    * the button is not the keyboard's: the marks stayed over the list until

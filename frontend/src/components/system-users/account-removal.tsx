@@ -11,13 +11,7 @@ import { useAccount } from "@/components/system-users/account-page"
 import { AccountMark } from "@/components/system-users/marks"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { usePoll } from "@/hooks/use-poll"
 import { del, get } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
@@ -174,18 +168,13 @@ export function RemoveAccountDialog({ onClose }: { onClose: () => void }) {
               )}
               {home === "keep" && others.length > 0 && (
                 <Field label="Hand its files to" htmlFor="removal-transfer">
-                  <Select value={transferTo} onValueChange={setTransferTo}>
-                    <SelectTrigger id="removal-transfer">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NOBODY}>Nobody, leave them as they are</SelectItem>
-                      {others.map((other) => (
-                        <SelectItem key={other.username} value={other.username}>
-                          {other.username}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                  <Select value={transferTo} onValueChange={setTransferTo} id="removal-transfer">
+                    <SelectItem value={NOBODY}>Nobody, leave them as they are</SelectItem>
+                    {others.map((other) => (
+                      <SelectItem key={other.username} value={other.username}>
+                        {other.username}
+                      </SelectItem>
+                    ))}
                   </Select>
                 </Field>
               )}

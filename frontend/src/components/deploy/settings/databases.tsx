@@ -53,13 +53,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
 import { PreviewBranchesForm } from "@/components/deploy/settings/preview-branches"
@@ -1210,6 +1204,9 @@ function BackupPolicy({
         ),
       ]
     : []
+  // Preserve the release's evidence when the job has since changed. The
+  // shared job card already shows the latest run when the two agree.
+  const observedRun = observed?.lastStatus !== job?.lastRun?.status && observed?.lastStatus
   const observation = observed && (
     <Status
       tone={
@@ -1221,7 +1218,7 @@ function BackupPolicy({
       }
       label={
         observed.status === "present"
-          ? `Observed${observed.lastStatus ? ` · last run ${observed.lastStatus}` : ""}`
+          ? `Observed${observedRun ? ` · last run ${observedRun}` : ""}`
           : observed.status === "missing"
             ? "Missing from the live release"
             : "Not observed"
@@ -1278,31 +1275,29 @@ function BackupPolicy({
               value={dependency.resourceId ?? ""}
               onValueChange={(resourceId) => onChange({ ...dependency, resourceId })}
               disabled={!canAdmin || !jobs}
+              id={`backup-job-${index}`}
+              className="w-full"
+              placeholder={jobs ? "Choose a backup job" : "Loading…"}
             >
-              <SelectTrigger id={`backup-job-${index}`} className="w-full">
-                <SelectValue placeholder={jobs ? "Choose a backup job" : "Loading…"} />
-              </SelectTrigger>
-              <SelectContent>
-                {missing && (
-                  <SelectItem value={dependency.resourceId!}>
-                    Job #{dependency.resourceId} — not found
-                  </SelectItem>
-                )}
-                {jobs?.map((item) => (
-                  <SelectItem
-                    key={item.id}
-                    value={String(item.id)}
-                    hint={<span aria-hidden>{scheduleLabel(item.schedule)}</span>}
-                  >
-                    {destinationProduct(item) ? (
-                      <ProductGlyph id={destinationProduct(item)!} />
-                    ) : (
-                      <Archive />
-                    )}
-                    {item.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {missing && (
+                <SelectItem value={dependency.resourceId!}>
+                  Job #{dependency.resourceId} — not found
+                </SelectItem>
+              )}
+              {jobs?.map((item) => (
+                <SelectItem
+                  key={item.id}
+                  value={String(item.id)}
+                  hint={<span aria-hidden>{scheduleLabel(item.schedule)}</span>}
+                >
+                  {destinationProduct(item) ? (
+                    <ProductGlyph id={destinationProduct(item)!} />
+                  ) : (
+                    <Archive />
+                  )}
+                  {item.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           {canAdmin && (
@@ -1338,7 +1333,7 @@ function BackupPolicy({
                 // matters is one press away rather than three lines between
                 // the two.
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0">
+                  <span className="min-w-0 wrap-anywhere">
                     {job.name} takes no native dump of {name}
                   </span>
                   <Explain label="Why a native dump matters">
@@ -1355,11 +1350,12 @@ function BackupPolicy({
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="mt-1"
+                  className="mt-1 h-auto min-h-(--control-h) max-w-full py-1 whitespace-normal"
                   pending={busy === `dump-${job.id}-${database.resourceId}`}
                   onClick={() => onAddDump(job, Number(database.resourceId))}
                 >
-                  <Database className="size-3.5" /> Add the dump to {job.name}
+                  <Database className="size-3.5" />
+                  <span className="min-w-0 wrap-anywhere">Add the dump to {job.name}</span>
                 </Button>
               )}
             </Notice>
@@ -1467,27 +1463,25 @@ function VolumeRow({
           value={value}
           onValueChange={(resourceId) => onChange({ ...dependency, resourceId })}
           disabled={!canAdmin || volumes.loading}
+          id={`volume-${index}`}
+          className="w-full"
+          placeholder={volumes.loading ? "Loading…" : "Choose a volume"}
         >
-          <SelectTrigger id={`volume-${index}`} className="w-full">
-            <SelectValue placeholder={volumes.loading ? "Loading…" : "Choose a volume"} />
-          </SelectTrigger>
-          <SelectContent>
-            {value && !volume && <SelectItem value={value}>{value}</SelectItem>}
-            {items.map((item) => (
-              <SelectItem
-                key={item.name}
-                value={item.name}
-                hint={
-                  <span aria-hidden>
-                    {item.size > 0 ? `${bytes(item.size)} · ` : ""}
-                    {item.inUse ? "in use" : "unused"}
-                  </span>
-                }
-              >
-                {item.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {value && !volume && <SelectItem value={value}>{value}</SelectItem>}
+          {items.map((item) => (
+            <SelectItem
+              key={item.name}
+              value={item.name}
+              hint={
+                <span aria-hidden>
+                  {item.size > 0 ? `${bytes(item.size)} · ` : ""}
+                  {item.inUse ? "in use" : "unused"}
+                </span>
+              }
+            >
+              {item.name}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       <span className="flex gap-0.5">

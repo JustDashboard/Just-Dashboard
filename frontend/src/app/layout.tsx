@@ -12,6 +12,8 @@ import "./globals.css"
 // No title here: each of the pages below names its own tab (`login/layout.tsx`,
 // `welcome/layout.tsx`, and the dashboard's layout from the address).
 export const metadata: Metadata = {
+  applicationName: "Just Dashboard",
+  appleWebApp: { capable: true, title: "Just Dashboard" },
   description: "Self-hosted server management",
   robots: { index: false, follow: false },
 }

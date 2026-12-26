@@ -9,24 +9,24 @@ import { cn } from "@/lib/utils"
 import type { FlowCoverageHour } from "@/lib/network/flows"
 import { ObserverQualityReading } from "@/components/network/kernel-observer"
 import { UTCTime, dayWords } from "@/components/network/flows/marks"
-
-const troubled = (hour: FlowCoverageHour) =>
-  hour.failedSources + hour.truncatedSources + hour.omittedSources + hour.discardedIntervals > 0
+import { incompleteHour } from "@/components/network/flows/views"
 
 /**
  * The twenty-four hours of the day being read, a block each: recorded,
  * recorded with a source that failed, was capped or was left out, or not
  * recorded. The line under the strip reads the chosen hour, at one height
- * whichever it is. An hour with no block was not sampled, which says nothing
- * about what happened in it.
+ * whichever it is. Capped coverage cannot tell us whether a missing hour
+ * was sampled.
  */
 export function FlowsHours({
   day,
   hours,
+  truncated,
   loading,
 }: {
   day: string
   hours: FlowCoverageHour[]
+  truncated: boolean
   loading: boolean
 }) {
   const byHour = new Map(hours.map((hour) => [new Date(hour.hour).getUTCHours(), hour]))
@@ -42,6 +42,7 @@ export function FlowsHours({
         actions={
           !loading && (
             <span className="numeric text-hint text-muted-foreground">
+              {truncated && "At least "}
               {hours.length} of 24 · {dayWords(day)} UTC
             </span>
           )
@@ -49,11 +50,11 @@ export function FlowsHours({
       />
       <PanelBody className="space-y-2">
         {loading ? (
-          <Skeleton className="h-7 w-full rounded-sm max-sm:h-[3.75rem]" />
+          <Skeleton className="h-47 w-full rounded-sm sm:h-23 md:h-7" />
         ) : (
           <ol
             aria-label={`Hours of ${dayWords(day)}, UTC`}
-            className="grid grid-cols-12 gap-1 sm:grid-cols-[repeat(24,minmax(0,1fr))]"
+            className="grid grid-cols-6 gap-1 sm:grid-cols-12 md:grid-cols-[repeat(24,minmax(0,1fr))]"
           >
             {Array.from({ length: 24 }, (_, hour) => {
               const recorded = byHour.get(hour)
@@ -65,16 +66,16 @@ export function FlowsHours({
                     aria-pressed={chosen === hour}
                     aria-label={
                       recorded
-                        ? `${label} UTC, ${recorded.samples} samples${troubled(recorded) ? ", incomplete" : ""}`
-                        : `${label} UTC, not recorded`
+                        ? `${label} UTC, ${recorded.samples} samples${incompleteHour(recorded) ? ", incomplete" : ""}`
+                        : `${label} UTC, ${truncated ? "coverage unknown" : "not recorded"}`
                     }
                     title={`${label} UTC`}
                     onClick={() => setPicked({ day, hour })}
                     className={cn(
-                      "block h-7 w-full rounded-sm focus-ring transition-opacity hover:opacity-80",
+                      "block h-11 w-full rounded-sm focus-ring transition-opacity hover:opacity-80 md:h-7",
                       !recorded && "bg-meter-track",
-                      recorded && !troubled(recorded) && "bg-success/70",
-                      recorded && troubled(recorded) && "bg-warning/80",
+                      recorded && !incompleteHour(recorded) && "bg-success/70",
+                      recorded && incompleteHour(recorded) && "bg-warning/80",
                       chosen === hour && "outline-2 outline-offset-2 outline-foreground/60",
                     )}
                   />
@@ -89,6 +90,10 @@ export function FlowsHours({
         >
           {loading ? (
             <Skeleton className="h-3 w-72" />
+          ) : truncated && !reading ? (
+            <span className="sm:truncate">
+              Coverage was capped. This hour’s recording is unknown.
+            </span>
           ) : hours.length === 0 ? (
             <span className="sm:truncate">
               No retained samples for this period. Recorder downtime and missing hours remain

@@ -376,6 +376,70 @@ test.describe("returning to Interfaces", () => {
     await expect(loopback).toBeVisible()
   })
 
+  test("a long primary address leaves room for both rates and counts every extra address", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const address = "2001:0db8:0001:0002:0003:0004:0005:0006"
+    await mockNetwork(page, [], {
+      overrides: {
+        "/network/links": links.map((link) =>
+          link.name === "ens3"
+            ? {
+                ...link,
+                addresses: [
+                  { cidr: address + "/64", family: "inet6", scope: "global" },
+                  { cidr: "192.0.2.1/32", family: "inet", scope: "global" },
+                  { cidr: "fe80::1/64", family: "inet6", scope: "link" },
+                ],
+              }
+            : link,
+        ),
+      },
+    })
+    await page.goto("/network/interfaces")
+    await loaded(page)
+    const row = page
+      .locator('[data-slot="choice-row"]')
+      .filter({ has: page.getByRole("link", { name: "Open ens3", exact: true }) })
+    await expect(row).toContainText(address)
+    await expect(row).not.toContainText("192.0.2.1")
+    await expect(row).not.toContainText("this system's network configuration")
+    for (const word of [/^↓ /, /^↑ /, /^\+2$/]) {
+      await expect(row.getByText(word)).toBeInViewport({ ratio: 1 })
+    }
+    await row.getByRole("link", { name: "Open ens3", exact: true }).click()
+    await loaded(page)
+    const header = identity(page, "ens3")
+    await expect(header).toContainText("Guarded")
+    await expect(header).not.toContainText(/\+\d|and \d more/)
+    const here = device(page).getByRole("region", { name: "On this server" })
+    await expect(here.getByText("3 addresses", { exact: true })).toHaveCount(1)
+    await here.getByRole("button", { name: "ens3’s addresses" }).click()
+    await expect(page).toHaveURL(/\/network\/interfaces\/ens3\?tab=addresses$/)
+    const rows = device(page).locator('[data-slot="address-row"]')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.first()).toContainText(address)
+    await expect(rows.last()).toContainText("fe80::1/64")
+    expect(await rows.first().evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+  })
+
+  test("a phone shows the namespace device and resolver before the empty listeners", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await mockNetwork(page)
+    await page.goto("/network/interfaces/namespaces/named/lab")
+    const devices = page.getByRole("list", { name: "Devices inside it" })
+    await expect(devices).toContainText("192.168.50.20/24")
+    await expect(devices).toContainText("MTU 1500")
+    const resolver = page.getByText("192.168.50.1", { exact: true })
+    const empty = page.getByText("Nothing listens inside it.", { exact: true })
+    await expect(empty).toBeInViewport()
+    expect(await top(devices)).toBeLessThan(await top(resolver))
+    expect(await top(resolver)).toBeLessThan(await top(empty))
+  })
+
   test("a phone offers the way back without switching devices", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockNetwork(page)

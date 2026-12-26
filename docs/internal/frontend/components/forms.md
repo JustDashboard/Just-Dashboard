@@ -12,7 +12,8 @@ Fields, options, settings sections, the save bar, the pending strip and the dang
 (`components/settings/setting-card.tsx`); `DangerRows`, `DangerRow`
 (`components/settings/danger-row.tsx`); `SaveBarProvider`, `useSaveBarEntry`
 (`components/settings/save-bar.tsx`); `PendingStrip` (`components/settings/pending-strip.tsx`);
-`generatePassword`, `passwordChecks` (`lib/password.ts`); `Segments`; `ui/input-group`.
+`generatePassword`, `passwordChecks` (`lib/password.ts`); `Segments`; `ui/input-group`;
+`Button`, `buttonVariants`, `hitAreaClasses` (`ui/button.tsx`).
 
 **Status: current** for the parts below. The rules and their history follow from §7 on.
 
@@ -28,7 +29,7 @@ and a screen reader hears its hint and its error wherever it is.
 - **`Field`**: the label (`text-body`, medium), an optional ⓘ (`info`) beside it, an optional
   `trailing` control at the label row's far end, the control, then one line: the hint, or the error
   (`role="alert"`, a warning glyph) while there is one. The field makes the ids and hands them to its
-  control through a context (`useFieldControl`); `Input`, `Textarea`, `SelectTrigger`,
+  control through a context (`useFieldControl`). `Input`, `Textarea`, [`Select`](menus.md#select),
   `InputGroupInput`, `Switch` and `Checkbox` read it, and `ToggleGroup` takes the label's id as its
   name (`useField()?.labelId`), since a group is not a control a `for` can point at.
 - **`Field group`**: a field of several controls, each named by its own words (a foreign key's
@@ -36,13 +37,26 @@ and a screen reader hears its hint and its error wherever it is.
   `role="group"` named by its label (`aria-labelledby`) and described by its hint and error, and its
   controls take neither its id nor its description; the error still marks each one invalid. Without
   it every control took the field's one id and the label's `for` named the first.
-- **`SettingsColumn`**: `mx-auto max-w-3xl`, the pending strip first, then the sections in a
-  `FormSections` (a hairline between each), and 80px at the foot for the save bar.
+- **`SettingsColumn`** centres the pending strip and `FormSections` on the same 48rem measure.
+  Leave 5rem at the foot. At any width the column reserves more when needed to scroll the last
+  field 8px clear of the measured [bottom stack](overlays-confirm.md#the-bottom-stack-save-bar-and-docks).
 - **`SettingSection`**: a `FormSection aside`: an h2, under it what the section currently is as data
   (`state`), at its far end one `settingStatus` and the section's small outline buttons.
 - **`DangerRows` and `DangerRow`**: the danger zone's one frame in `border-rule-danger`, a hairline
   between acts; each act is an optional mark (what it is done to, drawn as itself), an h3 title, one
   sentence, its facts, and its one button beside them.
+
+## Button
+
+Keep the command face (`default`) for the step that advances. Use `outline` for a quieter button,
+`ghost` for a control without a face, `link` for a word in a line and `destructive` for the final
+destructive command. A toggle keeps its `ghost` or `outline` variant and sets `aria-pressed`.
+The selected wash follows that state, including on `IconAction`. See the Match case and regular
+expression buttons in `files/quick-open.tsx`.
+
+`pending` disables the button and sets `aria-busy`. A button with its own label replaces its
+glyph with the spinner while it waits. `asChild` keeps the child's contents. Small buttons use
+`hit-area` for a 24px press box, 44px under a coarse pointer, without making the row taller.
 
 ## Use when, and when not
 
@@ -146,18 +160,12 @@ do not match yet." is announced.
 
 ## What enforces it
 
-`components/form.test.js` (a field's wiring), `components/ui/field-controls.test.js` (Switch,
+`components/ui/button.test.js` (faces, press boxes and pressed state), `components/form.test.js` (a
+field's wiring), `components/ui/field-controls.test.js` (Switch,
 Checkbox and ToggleGroup in a field), `components/account/one-time-code.test.js`,
 `components/settings/danger-row.test.js` and `lib/password.test.js`. The browser specs `sign-in`,
 `auth-recovery`, `account-passkeys`, `database-operate` and `deploy-settings-b` fill these fields by
-their labels. WP-39 adds lint rules against the retired names.
-
-**Retired names, still exported until WP-39:** `SecretField` from `database/ops/access-parts`,
-`SettingsPage` from `settings/setting-card` (`generatePassword` left `database/connect/rules` in
-#727, and lint's `retired-name` refuses it anywhere but `lib/password`). The
-proxy's `ListField` is a deprecated wrapper over the shared one, and the code fields on Passkeys
-and the hub sign-in are `OneTimeCodeInput` now. Two local `SecretField`s remain, on the credentials
-page and a webhook's sheet.
+their labels. `phone-actions.spec.ts` checks the last field clears a wrapped save bar.
 
 ## Related
 
@@ -177,7 +185,7 @@ to guess what an error stops; `FormFacts` states what the form operates on as da
 schema-editing form is about to run, nearest the button that runs it.
 A `Field` wires itself to its control: it makes the ids of its label, hint, error and checks and
 hands them, with `aria-invalid` while there is an error, through a context that `Input`,
-`Textarea` and `SelectTrigger` read (`useFieldControl`), so tabbing back to a field reads its hint
+`Textarea` and `Select` read (`useFieldControl`), so tabbing back to a field reads its hint
 or its error and the red edge follows the error without the caller setting `aria-invalid`. Give
 `htmlFor` only when the control has an id of its own; one control per `Field`, or `group` for a
 field of several, which the `design-system/primitives` lint (`field-group`) asks for when two
@@ -213,17 +221,18 @@ for loading placeholders and for a form that needs its own scroll container. The
 fills the space inside the gutters up to 48rem. Any extra space falls equally on either
 side, after the view list and its gap. Keep notices, pending changes and errors on the
 fields' edges. Resource headers, toolbars and full-width views keep their usual width.
+Use `--form-foot` for the usual 5rem minimum or `--form-foot-lg` where a form needs 6rem.
+Both account for the measured bars and docks. A scrolling `Page` contributes its extra space
+once, while a form inside its own scroller gets the full allowance.
 
 **Spacing does what the rail was for, and type keeps the ranks apart.** The space is asymmetric on
 purpose: 32px above and below every section, so 64px and a hairline between one section and the
 next, against 16px from a head to its own fields, which stand 20px apart — a head is always nearer
 its own fields than the ones above it. The title is the section head, `PanelHeader` plain at
-15/600, an h2 where a dialog's is an h3, because it names a part of the page (§8); it draws no rule
-of its own, because `FormSections` draws the one between sections. The state under it (the
-deprecated `hint`) is `text-xs` muted, 12, between the title and the 11px hints in the fields,
-because it is data rather than a caption (§5). `actions` sit at the far end of the head's row, and so does a settings
-section's `settingStatus`, so "Unsaved changes", arriving with the first keystroke, takes no line of
-its own and pushes no field down.
+16/600, an h2 on a page and an h3 inside a dialog. `FormSections` draws the rule between sections.
+The state under the head takes `text-xs` (13px), between the 16px title and 12px field hints.
+`actions` and `settingStatus` share the far end of the head's row, so "Unsaved changes" takes no
+line of its own and pushes no field down.
 
 **A strip at the head of a settings column arrives for what is stored, never for what is typed.**
 A database's settings draw `PendingStrip` for the one thing a server holds that is not in force: a
@@ -318,9 +327,9 @@ restarts* on the save bar (`SettingApplies` `"restart"`).
 
 **A settings view can hold its save bar at its own foot.** A database account
 (`database/ops/access-account.tsx`, `access-redis-account.tsx`) keeps its `SaveBarProvider`
-`inline` within the view that owns the draft. The grants
-staged on the same page wait in a bar of the same surface at the foot of their own view, ending in
-*Review…* rather than *Save*, because what it sends is read as the server's statements first.
+`inline` within the view that owns the draft. Staged grants use a sticky `FloatingBar` named
+*Pending grants* in their own view. It joins the stack while visible. *Review…* opens the
+server's statements for inspection before anything is sent.
 sshd's Settings (`security/ssh-settings.tsx`) centre the Jump to menu (`SettingsIndex`), fields
 and save bar together in the space left by the view list. The provider inside `SettingsColumn`
 is `inline` so the bar stays under the fields as the list gives way to the picker.

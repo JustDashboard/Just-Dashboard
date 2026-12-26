@@ -154,8 +154,9 @@ function findingRow(
   }
 }
 
+// Leave room for the network mark and all 15 characters of an IPv4 address.
 const COLUMNS =
-  "grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_5.5rem_8.5rem_6.5rem_4.5rem_minmax(0,1fr)_4rem]"
+  "grid-cols-[minmax(0,1fr)_minmax(9.5rem,1.1fr)_5.5rem_7rem_6.5rem_4.5rem_minmax(0,1fr)_3rem]"
 const ROW_HEIGHT = "h-12"
 const ITEM_HEIGHT = "h-16"
 
@@ -283,7 +284,7 @@ function SessionRow({
       <div role="cell" className="min-w-0 truncate font-mono text-muted-foreground">
         {session.tty || "—"}
       </div>
-      <div role="cell" className="min-w-0 truncate text-muted-foreground">
+      <div role="cell" className="min-w-0 truncate text-muted-foreground" title={howWords(session)}>
         {howWords(session)}
       </div>
       <div

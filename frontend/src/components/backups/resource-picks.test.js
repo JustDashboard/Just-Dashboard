@@ -3,6 +3,7 @@ import {
   backupInputs,
   editPickedInput,
   pickedInputs,
+  selectedSources,
   startResourcePicks,
   toggleResourcePick,
 } from "./resource-picks"
@@ -16,6 +17,20 @@ const suggestion = backupInputs({
 })
 
 describe("backup resource suggestions", () => {
+  test("the source count follows picks and extra folders, not their individual inputs", () => {
+    const empty = startResourcePicks(backupInputs({}))
+    expect(selectedSources(empty)).toBe(0)
+    const app = toggleResourcePick(empty, "deployment:1", suggestion, true)
+    expect(selectedSources(app)).toBe(1)
+    const database = backupInputs({ databaseDumps: [3] })
+    const both = toggleResourcePick(app, "database:3", database, true)
+    expect(selectedSources(both)).toBe(2)
+    const extra = editPickedInput(both, "sources", ["/srv/app", "/manual"])
+    expect(selectedSources(extra)).toBe(3)
+    expect(selectedSources(toggleResourcePick(extra, "deployment:1", suggestion, false))).toBe(2)
+    expect(selectedSources(startResourcePicks(database, "database:3"))).toBe(1)
+  })
+
   test("unpick preserves every matching setting entered manually", () => {
     const manual = startResourcePicks(suggestion)
     const chosen = toggleResourcePick(manual, "deployment:1", suggestion, true)

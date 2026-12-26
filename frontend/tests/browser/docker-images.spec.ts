@@ -236,6 +236,11 @@ test("a heading sorts the list, and a second press turns it round", async ({ pag
   // The order is remembered, and the rail beside an image says it.
   await page.reload()
   await expect(rows(page).first()).toHaveAttribute("data-workspace-name", "prom/prometheus:latest")
+  const size = page.getByRole("columnheader", { name: "Size", exact: true })
+  await size.getByRole("button").click()
+  await expect(size).toHaveAttribute("aria-sort", "descending")
+  await size.getByRole("button").click()
+  await expect(size).toHaveAttribute("aria-sort", "ascending")
 })
 
 test("a row's name is the way to the image's page, and the way back finds the list", async ({
@@ -459,13 +464,14 @@ test("Reclaim says what a choice takes with it, read from what is there now", as
 
 for (const width of [1440, 820, 390]) {
   test(`Reclaim names each kind whole at ${width}px`, async ({ page }) => {
-    await mockImages(page)
+    const mocks = await mockImages(page)
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/docker/images")
     await reclaim(page).click()
     const dialog = page.getByRole("dialog", { name: "Reclaim space" })
     const names = dialog.locator("label[for^='cleanup-'] > span:first-child")
     await expect(names).toHaveCount(4)
+    expect(mocks.calls.some((call) => call.startsWith("POST /docker/cleanup"))).toBe(false)
     // A name is cut only when it cannot fit, never by the words beside it or by a count a
     // phone needs least: "Untagged images" stays whole beside "with the unused".
     const cut = await names.evaluateAll((all) =>

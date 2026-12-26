@@ -130,7 +130,7 @@ export function PaneBar<K extends string>({
               aria-description={count > 0 ? `${count}` : undefined}
               onClick={() => onPick(stop.key)}
               className={cn(
-                "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors",
+                "flex h-14 min-w-0 flex-col items-center justify-center gap-1 focus-ring-inset transition-colors active:bg-menu-hover active:duration-0",
                 selected ? "text-foreground" : "text-muted-foreground",
               )}
             >

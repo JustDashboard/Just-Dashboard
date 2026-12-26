@@ -321,14 +321,14 @@ export function ActivityTable({
         <TableHeader className={stickyTableHeader}>
           <TableRow>
             <TableHead className="w-56">Container</TableHead>
-            <TableHead className="w-40">State</TableHead>
+            <TableHead className="w-44 px-2">State</TableHead>
             <TableHead>
               <span className="sr-only">Activity</span>
               <LaneAxis span={span} />
             </TableHead>
             <TableHead className="w-16 text-right">Failed</TableHead>
             <TableHead className="w-20 text-right">Restarts</TableHead>
-            <TableHead className="hidden w-24 text-right 2xl:table-cell">Last</TableHead>
+            <TableHead className="w-24 px-2 text-right">Last</TableHead>
             <TableHead className="w-32 2xl:w-36">Who</TableHead>
           </TableRow>
         </TableHeader>
@@ -344,7 +344,7 @@ export function ActivityTable({
               <TableCell className="py-2">
                 <Identity row={row} container={live(row)} />
               </TableCell>
-              <TableCell className="py-2">
+              <TableCell className="px-2 py-2">
                 <StateNow row={row} container={live(row)} loaded={containers !== undefined} />
               </TableCell>
               <TableCell className="py-2">
@@ -357,7 +357,7 @@ export function ActivityTable({
                 <Restarts row={row} />
               </TableCell>
               <TableCell
-                className="numeric hidden py-2 text-right text-hint text-muted-foreground 2xl:table-cell"
+                className="numeric px-2 py-2 text-right text-hint text-muted-foreground"
                 title={timestamp(row.last.time)}
               >
                 {relativeTime(row.last.time)}
@@ -548,15 +548,15 @@ function StateNow({
         </>
       )
     } else if (exit) {
+      const code = exit.exitCode || (row.oom ? undefined : "0")
       detail = (
         <span className={cn(failedExit && "text-destructive")}>
-          {row.oom ? "out of memory" : `exit ${exit.exitCode || "0"}`} · {relativeTime(exit.time)}
+          {[row.oom && "out of memory", code && `exit ${code}`].filter(Boolean).join(" · ")}
         </span>
       )
     }
   } else if (row.removed) {
     status = <Status tone="stopped" label="Removed" />
-    detail = relativeTime(row.last.time)
   } else if (!loaded) {
     status = <span className="text-faint">—</span>
   } else {

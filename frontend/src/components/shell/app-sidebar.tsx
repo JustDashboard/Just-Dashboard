@@ -266,8 +266,7 @@ function levelsFor(
 export function AppSidebar() {
   const pathname = usePathname()
   const { can, status } = useAuth()
-  const palette = useCommandPalette()
-  const { state, setOpenMobile } = useSidebar()
+  const { state, isMobile, setOpenMobile } = useSidebar()
   const collapsed = state === "collapsed"
   const scope = useNavScopeValue()
   const { hidden } = useHiddenSections()
@@ -358,6 +357,18 @@ export function AppSidebar() {
     return undefined
   }
 
+  // A notice can link back to the open page, including just its #notices
+  // fragment. Only a plain press on a link in the foot itself counts here.
+  // The account menu and the update dialog live in their own portals.
+  function followNotice(event: React.MouseEvent<HTMLDivElement>) {
+    if (event.defaultPrevented || event.button !== 0) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const link = event.target instanceof Element ? event.target.closest("a[href]") : null
+    if (!(link instanceof HTMLAnchorElement) || !event.currentTarget.contains(link)) return
+    if (link.target || link.hasAttribute("download")) return
+    if (link.origin === window.location.origin && link.pathname === pathname) setOpenMobile(false)
+  }
+
   // Which way the panel came from. Going in arrives from the right, coming
   // back out from the left, which is the only part of this that says a level
   // was crossed rather than a page changed.
@@ -386,7 +397,7 @@ export function AppSidebar() {
           every row's glyph stand on one line down the rail. */}
       <SidebarHeader
         role="banner"
-        className="gap-3 px-3 pt-3 pb-2 group-data-[collapsible=icon]:p-2"
+        className="gap-3 px-3 pt-3 pb-2 group-data-[collapsible=icon]:p-2 max-xl:shrink-0"
       >
         {/* The wordmark alone: no tile, and no "Control panel" strapline under
             it. The strapline named the product category to somebody already
@@ -410,7 +421,7 @@ export function AppSidebar() {
             // a row does.
             <Link
               href="/"
-              onClick={() => setOpenMobile(false)}
+              onNavigate={() => setOpenMobile(false)}
               className="flex h-8 min-w-0 flex-1 items-center rounded-md px-2 focus-ring group-data-[collapsible=icon]:w-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 pointer-coarse:-my-1.5 pointer-coarse:h-11"
             >
               <Logo className="group-data-[collapsible=icon]:hidden" />
@@ -423,7 +434,7 @@ export function AppSidebar() {
         </div>
 
         <div className="flex items-center gap-1">
-          <SearchButton onOpen={palette.open} />
+          <SearchButton />
           {canPin && (
             <button
               type="button"
@@ -443,8 +454,10 @@ export function AppSidebar() {
 
       {/* `overflow-x-hidden` is what makes the slide a slide: the panel arrives
           from ten pixels outside the rail, and without it those ten pixels are
-          a horizontal scrollbar for the length of the animation. */}
-      <SidebarContent className="gap-0 overflow-x-hidden px-3 pb-4">
+          a horizontal scrollbar for the length of the animation. Even with
+          both notices on a short screen, leave room for a panel head and
+          its first row. The drawer itself scrolls to the rest of the foot. */}
+      <SidebarContent className="gap-0 overflow-x-hidden px-3 pb-4 max-xl:min-h-40">
         {/* The rail is the product's navigation and had no landmark: a screen
             reader met fifty links with nothing saying what list they were. One
             name for every panel, since the panel that is showing says its own
@@ -590,7 +603,10 @@ export function AppSidebar() {
         </nav>
       </SidebarContent>
 
-      <SidebarFooter className="gap-2 px-3 pt-2 pb-3 group-data-[collapsible=icon]:p-2">
+      <SidebarFooter
+        onClickCapture={isMobile ? followNotice : undefined}
+        className="gap-2 px-3 pt-2 pb-3 group-data-[collapsible=icon]:p-2 max-xl:shrink-0 pointer-coarse:[&_a]:min-h-11"
+      >
         {/* Above the account card, not below it and not in the nav. It is the
             one thing in this shell that is about the dashboard rather than
             about the server, and it has to be seen without being looked for —
@@ -607,7 +623,7 @@ export function AppSidebar() {
         <div aria-hidden className="mx-2 h-px bg-hairline group-data-[collapsible=icon]:hidden" />
         <UserCard collapsed={collapsed} />
       </SidebarFooter>
-      <SidebarRail />
+      {!isMobile && <SidebarRail />}
     </Sidebar>
   )
 }
@@ -623,7 +639,8 @@ export function AppSidebar() {
  * the mark's ice: in the rail that colour says which page you are on.
  * Collapsed, it keeps its place in the icon rail as the glass alone.
  */
-function SearchButton({ onOpen }: { onOpen: () => void }) {
+function SearchButton() {
+  const palette = useCommandPalette()
   const keys = useLauncherKeys()
   return (
     // The well is the box and the button is the word in it, because of the
@@ -634,11 +651,12 @@ function SearchButton({ onOpen }: { onOpen: () => void }) {
     // shortcut is said. The button's `::after` covers the whole well, so a
     // press anywhere on it, the caps included, is a press on Search, and the
     // well draws the ring for the button inside it.
-    <div className="group/search relative flex h-11 w-full min-w-0 items-center gap-2 rounded-md border border-transparent border-t-edge bg-control pr-1.5 text-body text-muted-foreground focus-ring-within transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 hover:bg-control-hover hover:text-secondary-foreground md:h-8">
+    <div className="group/search relative flex h-11 w-full min-w-0 items-center gap-2 rounded-md border border-transparent border-t-edge bg-control pr-1.5 text-body text-muted-foreground focus-ring-within transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 hover:bg-control-hover hover:text-secondary-foreground md:pointer-fine:h-8">
       <button
         type="button"
-        onClick={onOpen}
+        onClick={(event) => palette.open(event.currentTarget)}
         aria-label="Search"
+        aria-haspopup="dialog"
         aria-keyshortcuts={keys.replace("⌘", "Meta")}
         // Stretched over the well's own border, so the button's box is the
         // well's height: 44px under a finger, not 42.
@@ -649,7 +667,10 @@ function SearchButton({ onOpen }: { onOpen: () => void }) {
         <MagnifyingGlass className="size-4 shrink-0" />
         <span className="flex-1 truncate group-data-[collapsible=icon]:hidden">Search…</span>
       </button>
-      <span aria-hidden="true" className="flex gap-0.5 group-data-[collapsible=icon]:hidden">
+      <span
+        aria-hidden="true"
+        className="flex gap-0.5 group-data-[collapsible=icon]:hidden pointer-coarse:hidden"
+      >
         {keys.split("+").map((key) => (
           <kbd key={key} className={cn(KEYCAP, "group-hover/search:text-foreground")}>
             {key}
@@ -685,7 +706,7 @@ function PanelHead({ panel, parent, onBack }: { panel: Panel; parent: Panel; onB
       // it is a row in the list, one that goes out instead of in. Muted rather
       // than the rows' secondary ink so it does not compete with the page you
       // are on for "where am I".
-      className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-body font-medium text-muted-foreground focus-ring transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-control hover:text-foreground md:h-8"
+      className="flex h-11 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-body font-medium text-muted-foreground focus-ring transition-[color,background-color] duration-fast group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-control hover:text-foreground md:pointer-fine:h-8"
     >
       <ChevronLeft className="size-4 shrink-0" />
       <span className="truncate group-data-[collapsible=icon]:hidden">{label}</span>
@@ -783,7 +804,7 @@ function HiddenHere({ section }: { section: SectionKey }) {
           type="button"
           onClick={show}
           disabled={busy}
-          className="rounded-sm font-medium text-foreground underline-offset-2 focus-ring hover:underline disabled:opacity-50"
+          className="hit-area rounded-sm font-medium text-foreground underline-offset-2 focus-ring hover:underline disabled:opacity-50"
         >
           Show it
         </button>
@@ -857,7 +878,7 @@ function NavRow({
             // the page you are already on included: the address does not
             // change for that one, so nothing else would close it. A press
             // that only drills into a panel leaves the drawer open.
-            onClick={(event) => {
+            onNavigate={(event) => {
               if (!enter) return setOpenMobile(false)
               event.preventDefault()
               enter()
@@ -918,6 +939,7 @@ function useNavHref(href: string | undefined) {
  */
 function UserCard({ collapsed }: { collapsed: boolean }) {
   const pathname = usePathname()
+  const { setOpenMobile } = useSidebar()
   const { status, logout, can } = useAuth()
   const user = status?.user
   const name = user ? displayNameOf(user) : "not signed in"
@@ -996,13 +1018,11 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
             key={item.href}
             asChild
             style={riseAt(index + 1)}
-            className={cn(
-              "min-h-11 gap-2.5 rounded-md px-2 font-normal focus-ring-inset sm:min-h-8",
-              stagger,
-            )}
+            className={cn("gap-2.5 rounded-md px-2 font-normal focus-ring-inset", stagger)}
           >
             <Link
               href={item.href}
+              onNavigate={() => setOpenMobile(false)}
               data-active={item.href === pathname || undefined}
               aria-current={item.href === pathname ? "page" : undefined}
               className="data-[active]:bg-accent data-[active]:font-medium"
@@ -1035,10 +1055,7 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
         <DropdownMenuItem
           onSelect={() => logout()}
           style={riseAt(entries.length + 2)}
-          className={cn(
-            "min-h-11 gap-2.5 rounded-md px-2 font-normal focus-ring-inset sm:min-h-8",
-            stagger,
-          )}
+          className={cn("gap-2.5 rounded-md px-2 font-normal focus-ring-inset", stagger)}
         >
           Sign out
         </DropdownMenuItem>

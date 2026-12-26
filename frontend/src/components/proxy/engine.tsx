@@ -918,7 +918,7 @@ export function ModulesFact({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           className={cn(
-            "ml-1 rounded-sm align-middle text-xs font-normal text-muted-foreground focus-ring transition-colors hover:text-foreground hover:underline",
+            "hit-area ml-1 rounded-sm align-middle text-xs font-normal text-muted-foreground focus-ring transition-colors hover:text-foreground hover:underline",
             "font-medium text-warning",
           )}
         >

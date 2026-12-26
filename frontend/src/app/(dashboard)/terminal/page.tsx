@@ -37,6 +37,7 @@ import {
 import { usePanelSize } from "@/lib/panel-size"
 import { useWorkspaceWidth } from "@/hooks/use-workspace-width"
 import { useAuth } from "@/hooks/use-auth"
+import { breakpointQuery, useMediaQuery } from "@/lib/breakpoints"
 import { SESSIONS, TOOLS, terminalColumns } from "@/lib/workspace-columns"
 import { cn } from "@/lib/utils"
 import { useViewState } from "@/lib/view-state"
@@ -77,6 +78,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SessionRail } from "@/components/terminal/session-rail"
+import { TerminalFrame } from "@/components/terminal/terminal-frame"
 import { WindowStrip } from "@/components/terminal/window-strip"
 import { WorkspaceTools, type ToolsTab } from "@/components/terminal/workspace-tools"
 import { SourceBranch } from "@/components/git/glyphs"
@@ -98,11 +100,19 @@ const AGENTS = {
 /** What a phone shows one of: the bar's stops. The last two are the tools column's two halves. */
 type PhonePane = "sessions" | "terminal" | ToolsTab
 
-const PANE_GLYPH: Record<PhonePane, React.ReactNode> = {
-  sessions: <Layers />,
-  terminal: <TerminalWindow />,
-  files: <FolderOpen />,
-  git: <SourceBranch />,
+function paneStops(changed: number): PaneStop<PhonePane>[] {
+  return [
+    { key: "sessions", label: "Sessions", icon: <Layers /> },
+    { key: "terminal", label: "Terminal", icon: <TerminalWindow /> },
+    { key: "files", label: "Files", icon: <FolderOpen /> },
+    {
+      key: "git",
+      label: "Git",
+      icon: <SourceBranch />,
+      count: changed,
+      countClassName: "bg-git-modified",
+    },
+  ]
 }
 
 export default function TerminalPage() {
@@ -155,14 +165,15 @@ export default function TerminalPage() {
   const [toolsWidth, setToolsWidth, resetToolsWidth] = usePanelSize("terminal.tools", TOOLS.base)
   const [rowRef, rowWidth, workspaceRef] = useWorkspaceWidth()
   const [choice, setChoice] = useState<"sessions" | "tools" | "neither">()
-  const {
-    single: phone,
-    pair,
-    showRail,
-    showTools,
-    left,
-    right,
-  } = terminalColumns(rowWidth, railWidth, toolsWidth, wantRail, wantTools, choice)
+  const columns = terminalColumns(rowWidth, railWidth, toolsWidth, wantRail, wantTools, choice)
+  const { pair, left, right } = columns
+  // Beside a rail the touch toolbar wraps, costing the shell several rows.
+  const landscape = useMediaQuery(
+    `(pointer: coarse) and (orientation: landscape) and ${breakpointQuery("lg", "below")}`,
+  )
+  const phone = columns.single || landscape
+  const showRail = !phone && columns.showRail
+  const showTools = !phone && columns.showTools
   // One pane at a time, the session list and both tools are on the foot bar.
   const [pane, setPane] = useState<PhonePane>("terminal")
   // Which half of the tools column is open, kept across a navigation:
@@ -188,6 +199,10 @@ export default function TerminalPage() {
   const terminalShown = !phone || pane === "terminal"
   const focusOnShow = useRef(false)
   const [immersive, setImmersive] = useState(false)
+  const [short, setShort] = useState(false)
+  // A landscape keyboard can leave only enough room for a single toolbar.
+  const compact = landscape && !columns.single && short && !immersive && terminalShown
+  const paneBar = phone && !immersive && !compact
   const focusPaneRef = useRef<(() => void) | null>(null)
   const navigationRef = useRef<Partial<Record<ShortcutAction, () => void>>>({})
   const params = useSearchParams()
@@ -735,30 +750,16 @@ export default function TerminalPage() {
       </Page>
     )
 
-  const stops: PaneStop<PhonePane>[] = [
-    { key: "sessions", label: "Sessions", icon: PANE_GLYPH.sessions },
-    { key: "terminal", label: "Terminal", icon: PANE_GLYPH.terminal },
-    { key: "files", label: "Files", icon: PANE_GLYPH.files },
-    {
-      key: "git",
-      label: "Git",
-      icon: PANE_GLYPH.git,
-      count: changed,
-      countClassName: "bg-git-modified",
-    },
-  ]
-
   const terminalHeader = (
     <>
-      {/* The two toggles put a column away; a phone has no columns, and its
-          bar says which pane is up. */}
+      {/* The two column toggles double as pane switches on a short screen. */}
       <WorkspaceToggle
         active={showRail}
         onClick={toggleRail}
         label={showRail ? "Hide the sessions rail" : "Show the sessions rail"}
         action="workspace.rail"
         icon={showRail ? SidebarLeftClose : SidebarLeftOpen}
-        className={phone ? "hidden" : undefined}
+        className={phone && !compact ? "hidden" : undefined}
       />
       {active ? (
         <WindowStrip
@@ -782,7 +783,7 @@ export default function TerminalPage() {
           Terminal
         </span>
       )}
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5 pointer-coarse:ml-auto pointer-coarse:h-11 pointer-coarse:gap-1">
         {(Object.keys(AGENTS) as (keyof typeof AGENTS)[]).map((agent) => (
           <IconAction
             key={agent}
@@ -914,15 +915,15 @@ export default function TerminalPage() {
             <Fullscreen className="size-3.5" />
           )}
         </IconAction>
+        <WorkspaceToggle
+          active={showTools}
+          onClick={toggleTools}
+          label={showTools ? "Hide files & git" : "Show files & git"}
+          action="workspace.tools"
+          icon={showTools ? SidebarRightClose : SidebarRightOpen}
+          className={phone && !compact ? "hidden" : "pointer-fine:ml-0.5"}
+        />
       </div>
-      <WorkspaceToggle
-        active={showTools}
-        onClick={toggleTools}
-        label={showTools ? "Hide files & git" : "Show files & git"}
-        action="workspace.tools"
-        icon={showTools ? SidebarRightClose : SidebarRightOpen}
-        className={phone ? "hidden" : undefined}
-      />
     </>
   )
 
@@ -945,21 +946,13 @@ export default function TerminalPage() {
           </Notice>
         </div>
       )}
-      {/* The sheet is the frame. The three 40px headers share a rule.
-          Where only one side fits, the emulator's toggles switch sides. */}
-      <div
+      <TerminalFrame
         ref={rowRef}
-        data-slot="terminal-workspace"
-        style={
-          {
-            "--jd-rail": `${left.value}px`,
-            "--jd-tools": `${right.value}px`,
-          } as React.CSSProperties
-        }
-        className={cn(
-          "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card",
-          immersive && "fixed inset-0 z-immersive bg-background",
-        )}
+        rail={left.value}
+        tools={right.value}
+        immersive={immersive}
+        paneBar={paneBar}
+        onShortChange={setShort}
       >
         <div className="flex min-h-0 min-w-0 flex-1">
           {/* Always drawn and hidden by a class, so the filter typed into it
@@ -996,7 +989,7 @@ export default function TerminalPage() {
             data-slot="terminal-pane"
             className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !terminalShown && "hidden")}
           >
-            <PaneHeader className="min-h-10 shrink-0 flex-wrap gap-1 py-0.5">
+            <PaneHeader className="min-h-10 shrink-0 flex-wrap gap-1 py-0.5 pointer-coarse:min-h-12 pointer-coarse:gap-y-0 pointer-coarse:py-0">
               {terminalHeader}
             </PaneHeader>
             <div
@@ -1232,16 +1225,16 @@ export default function TerminalPage() {
             </div>
           )}
         </div>
-        {phone && !immersive && (
+        {paneBar && (
           <PaneBar
             className="lg:block"
             label="Terminal"
-            stops={stops}
+            stops={paneStops(changed)}
             active={pane}
             onPick={pickPane}
           />
         )}
-      </div>
+      </TerminalFrame>
     </Page>
   )
 }
@@ -1264,25 +1257,19 @@ function WorkspaceToggle({
   const map = useKeymap()
   const chord = action ? map[action] : undefined
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={label}
-          aria-pressed={active}
-          className={cn(
-            "size-7 shrink-0 rounded-md p-0",
-            active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
-            className,
-          )}
-          onClick={onClick}
-        >
-          <Icon />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{chord ? `${label} · ${formatChord(chord)}` : label}</TooltipContent>
-    </Tooltip>
+    <IconAction
+      type="button"
+      label={label}
+      tooltip={chord ? `${label} · ${formatChord(chord)}` : label}
+      aria-pressed={active}
+      className={cn(
+        "shrink-0 rounded-md p-0 pointer-fine:size-7",
+        active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+        className,
+      )}
+      onClick={onClick}
+    >
+      <Icon />
+    </IconAction>
   )
 }

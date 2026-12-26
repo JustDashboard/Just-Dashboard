@@ -15,6 +15,7 @@ import {
   Lightning,
   Pencil,
   Plus,
+  Rocket,
   Trash,
   type Icon,
 } from "@/components/icons"
@@ -65,16 +66,10 @@ import {
   InputGroupText,
   InputGroupToggle,
 } from "@/components/ui/input-group"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Textarea } from "@/components/ui/textarea"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import {
   AccountFace,
   GitHubAppCallback,
@@ -822,22 +817,42 @@ function CredentialCard({
   const readers = shown.length > 0 && (
     <span
       className={cn(
-        "flex min-w-0 items-center gap-2 overflow-hidden text-hint text-muted-foreground",
+        "flex min-w-0 items-center gap-2 text-hint text-muted-foreground",
         wide && "max-w-48 @4xl:max-w-72",
       )}
     >
       {shown.map((project) => (
-        <span
+        <Link
           key={project.id}
+          href={`/deploy/${project.id}`}
           title={project.name}
-          className="inline-flex min-w-0 items-center gap-1.5"
+          aria-label={project.name}
+          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline"
         >
           <ProjectMark deployment={project} size="xs" />
           <span className={cn("truncate", wide && "@max-3xl:sr-only")}>{project.name}</span>
-        </span>
+        </Link>
       ))}
       {projects.length > shown.length && (
-        <span className="numeric shrink-0">+{projects.length - shown.length}</span>
+        <VerbMenu
+          trigger={
+            <Button
+              size="xs"
+              variant="ghost"
+              className="numeric shrink-0"
+              aria-label={`More projects using ${credential.name}`}
+            >
+              +{projects.length - shown.length}
+            </Button>
+          }
+          verbs={projects.slice(shown.length).map((project) => ({
+            key: String(project.id),
+            label: project.name,
+            icon: Rocket,
+            href: `/deploy/${project.id}`,
+            internal: true,
+          }))}
+        />
       )}
     </span>
   )
@@ -1485,23 +1500,21 @@ export function CredentialSelect({
         value={value ? String(value) : "none"}
         onValueChange={(next) => onChange(next === "none" ? undefined : Number(next))}
         disabled={disabled}
+        id={id}
+        className="w-full"
+        displayValue={missing ? `Credential #${value} · not found` : undefined}
       >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue>{missing ? `Credential #${value} · not found` : undefined}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="none">Server default</SelectItem>
-          {options.map((credential) => (
-            <SelectItem
-              key={credential.id}
-              value={String(credential.id)}
-              hint={[credential.target, KIND_LABEL[credential.kind]].filter(Boolean).join(" · ")}
-            >
-              <CredentialGlyph credential={credential} />
-              {credential.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
+        <SelectItem value="none">Server default</SelectItem>
+        {options.map((credential) => (
+          <SelectItem
+            key={credential.id}
+            value={String(credential.id)}
+            hint={[credential.target, KIND_LABEL[credential.kind]].filter(Boolean).join(" · ")}
+          >
+            <CredentialGlyph credential={credential} />
+            {credential.name}
+          </SelectItem>
+        ))}
       </Select>
       {credentials.data && options.length === 0 ? (
         <p className="text-hint text-muted-foreground">

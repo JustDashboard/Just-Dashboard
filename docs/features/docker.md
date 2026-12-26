@@ -9,12 +9,13 @@ Every container, stack, image, volume and network on the server, with what each 
 ## What you get
 
 - Overview of the containers that matter, the failing ones first, with what each is using, beside what just happened to them, the Compose projects and the cleanup
-- Containers, stacks, images, volumes, networks and events, each a page
+- Containers, stacks, images, volumes, networks and events, each a page. On a phone, open **⋯** beside a container, stack, image or volume for its commands.
 - Create from a template, a pasted `docker run` or a form
 - **Events** shows restart loops, failed exits, out-of-memory kills and unhealthy checks. Select a container to filter the feed, or use **Clear filters** when nothing matches.
 - Live resource limits and CPU use in cores, with the share of the container’s quota when one is set
 - **Ports** pairs each host address and port with its container port. Administrators can **Trace** a unique TCP or UDP binding to inspect Docker, firewall and proxy evidence. The trace sends no packets. A proxy can still forward requests to a port bound to this server alone.
 - **Networks** links to each network and shows the container’s addresses, gateway and aliases when available.
+- On the Networks page, open **⋯ → Remove unused** to review the networks Docker can remove. The command appears when there are unused networks and you have permission to remove them.
 - Open a network to compare current and peak bridge traffic, check recent events and filter **Members** by container, address, alias or network. Tap a dual-stack address to see both IPs. In **Configuration**, copy a subnet or gateway, or expand **Docker inspect** to browse and share a link (`?tab=inspect`) to the raw document. Closing inspect or navigating hides revealed values again.
 - **Environment** shows the variables you set first. Expand the count to see defaults inherited from the image. Filtering opens matching defaults and skips masked values.
 - Structured settings and **Docker inspect** each start with credentials masked and reveal independently. For a standalone container, you can leave an edit, check another tab and use **Resume edit** to continue. The draft stays in memory in this browser tab. Reloading the page clears it.
@@ -24,6 +25,7 @@ Every container, stack, image, volume and network on the server, with what each 
 - Every compose stack in one list: what is wrong with each named on its row, a deployment's stack named by its project, sorted by what it uses, filtered by state or kind, and deployed, restarted or stopped several at a time
 - Every image in one list: the containers made from each, whether its registry has a newer one, sorted by any column, and pulled or removed several at a time, with the space unused images and the build cache hold reclaimed in one decision that names what it gives back
 - Every volume in one list: named by the deployment or compose project it belongs to, filtered by where it stands or who holds it, grouped by holder, with Reclaim showing what a prune would free and which volumes it would take before you press it, and the volumes nothing mounts deleted several at a time
+- On a phone, use **Volumes → Filters → No current backup** to find volumes without a current scheduled copy when coverage is available.
 - On a stack's Overview, filter services by state, compare live processor and memory readings, and trace published ports through the proxy and firewall. Failed refreshes keep the last reading visible with a retry.
 - Edit, validate and compare a draft in a stack’s **Compose** tab. Expand **Deploy preview** below the editor to check the saved file or **Deployment history** to restore a past version for review. With unsaved edits, Deploy asks before using the file on disk and keeps the draft.
 - A Compose command keeps running when you leave the page or lose the connection. Administrators can reopen the stack to follow it, stop it or read recent output. If the dashboard restarts before it learns the result, check the stack before trying again. The dashboard never repeats the command on its own.

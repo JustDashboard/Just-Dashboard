@@ -7,14 +7,22 @@ import type {
 import { describeCron } from "@/lib/cron"
 import { plural } from "@/lib/format"
 
-/** Where a job's archives go, as the row says it. */
-export function targetLabel(job: BackupJob): string {
+/** Two folders in one bucket are separate destinations when editing or importing. */
+export function bucketPlace(target: BackupJob["target"]): string {
+  const bucket = target.bucket ?? ""
+  const folder = (target.prefix ?? "").replace(/^\/+|\/+$/g, "")
+  return folder ? `${bucket}/${folder}` : bucket
+}
+
+/** The row names the bucket. Storage and the saved settings also name its folder. */
+export function targetLabel(job: BackupJob, { includePrefix = false } = {}): string {
   if (job.peer) return `Backup partner · ${keeperName(job)}`
   switch (job.targetKind) {
     case "s3":
-      return `S3 · ${job.target.bucket ?? ""}`
-    case "b2":
-      return `Backblaze B2 · ${job.target.bucket ?? ""}`
+    case "b2": {
+      const service = job.targetKind === "s3" ? "S3" : "Backblaze B2"
+      return `${service} · ${includePrefix ? bucketPlace(job.target) : (job.target.bucket ?? "")}`
+    }
     case "sftp":
       return `SFTP · ${sftpPlace(job)}`
     case "rclone":

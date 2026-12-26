@@ -277,34 +277,55 @@ export function SecretStoresPage() {
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
       <Panel plain aria-busy={stores.loading}>
-        <IdentityHeader
-          slot="panel-header"
-          label="About secret stores"
-          title="Secret stores"
-          fallback={LockClosed}
-          loading={stores.loading}
-          oneLine
-          facts={
-            list ? (
-              <>
-                <Fact>{storesCount(list)}</Fact>
-                {list.length > 0 && <Fact>{plural(readers.length, "project")}</Fact>}
-                {variables > 0 && <Fact>{plural(variables, "variable")}</Fact>}
-              </>
-            ) : failed ? (
-              "Unavailable"
-            ) : undefined
-          }
-          command={
-            admin &&
-            list?.length !== 0 && (
-              <Button size="sm" onClick={() => open(emptyDraft("vault"))}>
-                <Plus className="size-3.5" />
-                Add store
-              </Button>
-            )
-          }
-        />
+        <header data-slot="panel-header" className="space-y-2">
+          <IdentityHeader
+            slot="stores-identity"
+            label="About secret stores"
+            className={heldBack.length > 0 ? "border-b-0 pb-0" : undefined}
+            title="Secret stores"
+            fallback={LockClosed}
+            loading={stores.loading}
+            oneLine
+            facts={
+              list ? (
+                <>
+                  <Fact>{storesCount(list)}</Fact>
+                  {list.length > 0 && <Fact>{plural(readers.length, "project")}</Fact>}
+                  {variables > 0 && <Fact>{plural(variables, "variable")}</Fact>}
+                </>
+              ) : failed ? (
+                "Unavailable"
+              ) : undefined
+            }
+            command={
+              admin &&
+              list?.length !== 0 && (
+                <Button size="sm" onClick={() => open(emptyDraft("vault"))}>
+                  <Plus className="size-3.5" />
+                  Add store
+                </Button>
+              )
+            }
+          />
+          {/* A project name must survive even when the header's single line
+            leaves off its last fact, so give the warning room to wrap. */}
+          {heldBack.length > 0 && (
+            <p data-testid="stores-held-back" className="text-body wrap-anywhere text-warning">
+              Next run cannot read a key:{" "}
+              {heldBack.map((reader, index) => (
+                <Fragment key={reader.projectId}>
+                  {index > 0 && ", "}
+                  <TextLink
+                    href={`/deploy/${reader.projectId}/settings/variables`}
+                    className="font-medium"
+                  >
+                    {reader.projectName}
+                  </TextLink>
+                </Fragment>
+              ))}
+            </p>
+          )}
+        </header>
         <PanelBody>
           {list && (
             <Stale
@@ -347,41 +368,18 @@ export function SecretStoresPage() {
               <EmptyNote>No secret stores. An administrator can add one.</EmptyNote>
             )
           ) : (
-            <>
-              <ChoiceList aria-label="Secret stores" className="animate-rise">
-                {list.map((store) => (
-                  <StoreRow
-                    key={store.id}
-                    store={store}
-                    wide={wide}
-                    testing={testing.includes(store.id)}
-                    verbs={verbsFor(store)}
-                    onEdit={admin ? () => open(draftOf(store)) : undefined}
-                  />
-                ))}
-              </ChoiceList>
-              {/* Each row names its readers; this is the other way round, the
-                  projects a refusing store will fail on their next run. */}
-              {heldBack.length > 0 && (
-                <p
-                  data-testid="stores-held-back"
-                  className="mt-3 text-body wrap-anywhere text-warning"
-                >
-                  Next run cannot read a key:{" "}
-                  {heldBack.map((reader, index) => (
-                    <Fragment key={reader.projectId}>
-                      {index > 0 && ", "}
-                      <TextLink
-                        href={`/deploy/${reader.projectId}/settings/variables`}
-                        className="font-medium"
-                      >
-                        {reader.projectName}
-                      </TextLink>
-                    </Fragment>
-                  ))}
-                </p>
-              )}
-            </>
+            <ChoiceList aria-label="Secret stores" className="animate-rise">
+              {list.map((store) => (
+                <StoreRow
+                  key={store.id}
+                  store={store}
+                  wide={wide}
+                  testing={testing.includes(store.id)}
+                  verbs={verbsFor(store)}
+                  onEdit={admin ? () => open(draftOf(store)) : undefined}
+                />
+              ))}
+            </ChoiceList>
           )}
         </PanelBody>
       </Panel>
@@ -567,7 +565,7 @@ function StoreStatus({ store }: { store: SecretStore }) {
         aria-label={`Connection status for ${store.name}`}
         align="end"
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-80"
+        className="w-80"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="space-y-3 text-hint">
@@ -623,7 +621,7 @@ function StoreReaders({ store, className }: { store: SecretStore; className?: st
         aria-label={`Readers of ${store.name}`}
         align="end"
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-80"
+        className="w-80"
         onClick={(event) => event.stopPropagation()}
       >
         <ul

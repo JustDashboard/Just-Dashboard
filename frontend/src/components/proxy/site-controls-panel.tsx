@@ -132,7 +132,7 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
               />
               <Input
                 aria-label="Asset path"
-                placeholder="Asset path, such as /app.css (optional)"
+                placeholder="Asset path (optional)"
                 value={asset}
                 onChange={(e) => setAsset(e.target.value)}
                 className="font-mono sm:flex-1"

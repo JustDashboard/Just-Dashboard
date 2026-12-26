@@ -10,6 +10,7 @@ import {
   deviceViews,
   groupDevices,
   listFacts,
+  primaryDeviceAddress,
 } from "./device-facts"
 import { decodeSegment } from "@/lib/route-params"
 
@@ -125,14 +126,18 @@ test("a device puts the far side of the wire on one side and this server on the 
   expect(uplink.away.map((n) => n.title)).toEqual(["The internet"])
   expect(uplink.away[0].hint).toBe("1000 Mb/s link")
   expect(uplink.here.map((n) => [n.eyebrow, n.title])).toEqual([
+    ["Answers at", "2 addresses"],
     ["VLAN 30", "vlan30"],
-    ["Answers at", "203.0.113.20/24"],
   ])
-  expect(uplink.here[1]).toMatchObject({ hint: "and 1 more", tab: "addresses" })
+  expect(uplink.here[0]).toMatchObject({ hint: "203.0.113.20/24 · public", tab: "addresses" })
 
   const bridge = deviceEnds(lab, all)
   expect(bridge.away).toMatchObject([{ eyebrow: "Port", title: "vlan30", device: "vlan30" }])
-  expect(bridge.here.map((n) => n.title)).toEqual(["192.168.50.1/24"])
+  expect(bridge.here[0]).toMatchObject({
+    title: "1 address",
+    hint: "192.168.50.1/24",
+    tab: "addresses",
+  })
 
   const port = deviceEnds(vlan, all)
   expect(port.away).toMatchObject([{ eyebrow: "Tag 30 on", title: "ens3", device: "ens3" }])
@@ -222,4 +227,22 @@ test("a namespace's page names its kind, so a container and a namespace may shar
   expect(namespaceHref("named", "blue", "overview")).toBe(
     "/network/interfaces/namespaces/named/blue",
   )
+})
+
+test("the primary address prefers a global one while the total counts every scope", () => {
+  const local = { cidr: "fe80::1/64", scope: "link" }
+  const loopback = { cidr: "127.0.0.1/8", scope: "host" }
+  const global = { cidr: "2001:db8:fe::1/64", scope: "global" }
+  const addresses = [local, loopback, global]
+  expect(primaryDeviceAddress(addresses)).toEqual(global)
+  expect(primaryDeviceAddress([local, loopback])).toEqual(local)
+  expect(primaryDeviceAddress([])).toBeUndefined()
+  const children = Array.from({ length: 6 }, (_, i) =>
+    link({ name: "vlan" + i, parent: ens3.name }),
+  )
+  expect(deviceEnds({ ...ens3, addresses }, children).here[0]).toMatchObject({
+    title: "3 addresses",
+    hint: global.cidr,
+    tab: "addresses",
+  })
 })

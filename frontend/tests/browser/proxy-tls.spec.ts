@@ -18,7 +18,7 @@ import { risen } from "./risen"
  * that were not true: a watched mail server's link scanned the wrong port, a
  * pasted URL was watched as a host called "https", a service that is not a
  * website was told it lacked HSTS, a redirect through www read as no redirect,
- * and an error sat under "Nothing scanned yet".
+ * and an error sat under the initial suggestions.
  */
 
 /** Answers every scan with `report` and keeps each request it answered. */
@@ -131,7 +131,7 @@ test("the address follows each scan, so Back and reload ask again", async ({ pag
 
   // A bare visit asks nothing.
   await page.goto("/proxy/tls")
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
   await page.waitForLoadState("networkidle")
   expect(seen).toHaveLength(5)
 })
@@ -233,7 +233,7 @@ test("Cancel stops a scan in flight, with a clock until then", async ({ page }) 
   await expect(
     page.getByText(/^The scan was cancelled after \d+s\. Scan to run it again\.$/),
   ).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toHaveCount(0)
   await expect.poll(() => held[0]?.aborted).toBe(true)
   const button = page.getByRole("button", { name: "Scan", exact: true })
   await expect(button).toBeEnabled()
@@ -294,7 +294,7 @@ test("Back after a cancelled scan and its answer is a page with nothing scanning
   // with nothing on screen is not taken for it.
   await page.goBack()
   await expect(page).toHaveURL(/\/proxy\/tls$/)
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
   await expect(progress).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0)
   await expect(field).toHaveValue("")
@@ -439,7 +439,7 @@ test("a pasted URL scans its host, and what is not an address is refused before 
   await mockProxy(page, { included: true })
   const seen = await scans(page)
   await page.goto("/proxy/tls")
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
 
   const field = page.getByLabel("Domain to scan")
   await field.fill("https://App.Example.com/login?next=/")
@@ -486,7 +486,7 @@ test("a failed scan request shows its error and not the empty state", async ({ p
   )
   await page.goto("/proxy/tls?domain=app.example.com")
   await expect(page.getByText("internal error")).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toHaveCount(0)
 })
 
 test("a version the server refuses reads as refused, in the server's words", async ({ page }) => {
@@ -1207,7 +1207,7 @@ test("a failed scan says where to look next, and only where the fault can be her
     "/proxy/ports?q=:443",
   )
   await expect(page.getByText("203.0.113.4:443 · this server")).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toHaveCount(0)
+  await expect(page.getByRole("group", { name: "Suggested sites" })).toHaveCount(0)
 
   // Scan again asks the same target once more.
   await diagnosis.getByRole("button", { name: "Scan again" }).click()
@@ -1647,17 +1647,27 @@ test("the report's menu takes it elsewhere and asks again", async ({ page }) => 
   await expect(page).toHaveURL(/tool=request&url=https%3A%2F%2Fapp\.example\.com%2F$/)
 })
 
-test("before a scan the page offers this server's names", async ({ page }) => {
-  await mockShowcase(page)
-  await scans(page)
-  await page.goto("/proxy/tls")
-  await expect(page.getByRole("heading", { name: "Live TLS report" })).toBeVisible()
-  await expect(page.getByText("Nothing scanned yet")).toBeVisible()
-  await expect(page.locator("[data-slot='chain-node']")).toHaveCount(6)
-  await page.getByRole("link", { name: /^Scan app\.example\.com$/ }).click()
-  await expect(page).toHaveURL(/\/proxy\/tls\?domain=app\.example\.com$/)
-  await expect(page.locator("[data-slot='grade']")).toHaveText("grade B")
-})
+for (const width of [390, 1440]) {
+  test(`before a TLS scan the suggested domains fit without an empty chain at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockShowcase(page)
+    await scans(page)
+    await page.goto("/proxy/tls")
+    await expect(page.getByRole("heading", { name: "Live TLS report" })).toBeVisible()
+    await expect(page.getByRole("group", { name: "Suggested sites" })).toBeVisible()
+    await expect(page.locator("[data-slot='tls-chain']")).toHaveCount(0)
+    await expect(page.locator("[data-slot='chain-node']")).toHaveCount(0)
+    const links = page.getByRole("group", { name: "Suggested sites" }).getByRole("link")
+    await expect(links).toHaveCount(2)
+    await risen(page)
+    for (const link of await links.all()) await expect(link).toBeInViewport({ ratio: 1 })
+    await page.getByRole("link", { name: /^Scan app\.example\.com$/ }).click()
+    await expect(page).toHaveURL(/\/proxy\/tls\?domain=app\.example\.com$/)
+    await expect(page.locator("[data-slot='grade']")).toHaveText("grade B")
+  })
+}
 
 test("a stored report read by a read-only account offers no reload", async ({ page }) => {
   await mockProxy(page, { included: true })

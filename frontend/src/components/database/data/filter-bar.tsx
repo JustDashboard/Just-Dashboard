@@ -17,13 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type { GridColumn } from "@/components/database/grid"
 import {
@@ -179,7 +173,7 @@ export function FilterBar({
                 </IconAction>
               )}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-72 w-56">
+            <DropdownMenuContent align="start" className="w-56 [--menu-limit:--spacing(72)]">
               {unsorted.map((column) => (
                 <DropdownMenuItem
                   key={column.key}
@@ -380,17 +374,15 @@ function FilterForm({
             setColumnName(next)
             setError(undefined)
           }}
+          id={`${ids}-column`}
+          size="sm"
+          className="w-full font-mono text-xs"
         >
-          <SelectTrigger id={`${ids}-column`} size="sm" className="w-full font-mono text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {columns.map((entry) => (
-              <SelectItem key={entry.key} value={entry.name} className="font-mono text-xs">
-                {entry.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {columns.map((entry) => (
+            <SelectItem key={entry.key} value={entry.name} className="font-mono text-xs">
+              {entry.name}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
       <Field label="Condition" htmlFor={`${ids}-op`}>
@@ -400,17 +392,15 @@ function FilterForm({
             setChosen(next as FilterOp)
             setError(undefined)
           }}
+          id={`${ids}-op`}
+          size="sm"
+          className="w-full text-xs"
         >
-          <SelectTrigger id={`${ids}-op`} size="sm" className="w-full text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {offered.map((entry) => (
-              <SelectItem key={entry} value={entry} className="text-xs">
-                {OPERATORS[entry].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {offered.map((entry) => (
+            <SelectItem key={entry} value={entry} className="text-xs">
+              {OPERATORS[entry].label}
+            </SelectItem>
+          ))}
         </Select>
       </Field>
 
@@ -430,17 +420,19 @@ function FilterForm({
           </Field>
         ) : labels.length > 0 ? (
           <Field label="Value" htmlFor={`${ids}-value`}>
-            <Select value={labels.includes(one) ? one : undefined} onValueChange={setOne}>
-              <SelectTrigger id={`${ids}-value`} size="sm" className="w-full font-mono text-xs">
-                <SelectValue placeholder="Pick a label" />
-              </SelectTrigger>
-              <SelectContent>
-                {labels.map((label) => (
-                  <SelectItem key={label} value={label} className="font-mono text-xs">
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={labels.includes(one) ? one : undefined}
+              onValueChange={setOne}
+              id={`${ids}-value`}
+              size="sm"
+              className="w-full font-mono text-xs"
+              placeholder="Pick a label"
+            >
+              {labels.map((label) => (
+                <SelectItem key={label} value={label} className="font-mono text-xs">
+                  {label}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         ) : (

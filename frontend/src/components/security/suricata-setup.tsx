@@ -10,13 +10,7 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { Panel, PanelHeader } from "@/components/panel"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -134,20 +128,20 @@ export function SuricataSetup({
     tip: `Written in ${where}.`,
     value:
       admin && data.interfaces.editable && host.length > 0 ? (
-        <Select value={listed} onValueChange={setIface}>
-          <SelectTrigger size="sm" aria-label="Interface to capture on" className="w-full max-w-md">
-            <SelectValue
-              placeholder={chosen ? `${chosen}, not on this server` : "Choose an interface"}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {host.map((i) => (
-              <SelectItem key={i.name} value={i.name} disabled={!i.up}>
-                <span className="font-mono">{i.name}</span>
-                <span className="text-muted-foreground"> {interfaceWords(i)}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
+        <Select
+          value={listed}
+          onValueChange={setIface}
+          size="sm"
+          aria-label="Interface to capture on"
+          className="w-full max-w-md"
+          placeholder={chosen ? `${chosen}, not on this server` : "Choose an interface"}
+        >
+          {host.map((i) => (
+            <SelectItem key={i.name} value={i.name} disabled={!i.up}>
+              <span className="font-mono">{i.name}</span>
+              <span className="text-muted-foreground"> {interfaceWords(i)}</span>
+            </SelectItem>
+          ))}
         </Select>
       ) : (
         <span>

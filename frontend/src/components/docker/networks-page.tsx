@@ -15,7 +15,9 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
+import { ListToolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
+import { VerbMenu } from "@/components/verbs"
 import { Workspace } from "@/components/workspace/workspace"
 
 import { useLiveTraffic } from "@/components/network/use-live-traffic"
@@ -42,6 +44,7 @@ import {
   networkOwner,
   shelfLabel,
   shelfOf,
+  type Shelf,
 } from "@/components/docker/networks"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
@@ -359,6 +362,23 @@ export function Networks() {
               </Button>
             )
           }
+          menu={
+            can("destructive") &&
+            unused.length > 0 && (
+              <VerbMenu
+                label="More actions for networks"
+                verbs={[
+                  {
+                    key: "prune",
+                    label: "Remove unused",
+                    icon: Trash,
+                    danger: true,
+                    run: () => setPruning(true),
+                  },
+                ]}
+              />
+            )
+          }
         />
 
         {list.loading && !list.data ? (
@@ -373,63 +393,13 @@ export function Networks() {
               // Framed: a table: the frame is the edge of its scroll (§2).
               framed
             >
-              <PanelHeader title="Networks" count={networks.length}>
-                <ChipStrip aria-label="Made by" bleed={false} className={CHIPS_WRAP}>
-                  {OWNER_KINDS.map(({ kind, label, title }) => {
-                    const count = counts[kind] ?? 0
-                    if (count === 0 && shelf !== kind) return null
-                    return (
-                      <FilterChip
-                        key={kind}
-                        selected={shelf === kind}
-                        title={title}
-                        onClick={() => setShelf(shelf === kind ? "" : kind)}
-                      >
-                        {label}
-                        <ChipCount>{count}</ChipCount>
-                      </FilterChip>
-                    )
-                  })}
-                  {(counts.unused > 0 || shelf === "unused") && (
-                    <FilterChip
-                      selected={shelf === "unused"}
-                      title="Nothing attached: each holds a block of the address pool"
-                      onClick={() => setShelf(shelf === "unused" ? "" : "unused")}
-                    >
-                      <StatusDot tone="warning" />
-                      Unused
-                      <ChipCount className="text-warning opacity-100">{counts.unused}</ChipCount>
-                    </FilterChip>
-                  )}
-                </ChipStrip>
-              </PanelHeader>
-              <PanelToolbar>
-                <SearchInput
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Network, subnet, container or address"
-                  containerClassName="sm:w-72"
-                />
-                {shelf && (
-                  <FilterChip selected aria-label="Show every network" onClick={() => setShelf("")}>
-                    {shelfLabel(shelf)}
-                    <Cross aria-hidden className="size-3" />
-                  </FilterChip>
-                )}
-                <div className="ml-auto flex items-center gap-1.5">
-                  {can("destructive") && unused.length > 0 && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      title="docker network prune: remove every network nothing is attached to"
-                      onClick={() => setPruning(true)}
-                    >
-                      <Trash className="size-3.5" />
-                      Remove unused
-                    </Button>
-                  )}
-                </div>
-              </PanelToolbar>
+              <NetworkToolbar
+                query={query}
+                onQuery={setQuery}
+                counts={counts}
+                shelf={shelf}
+                onShelf={setShelf}
+              />
               <PanelBody flush>
                 {networks.length === 0 ? (
                   <EmptyState
@@ -469,8 +439,14 @@ export function Networks() {
                 )}
               </PanelBody>
               <PanelFooter className="text-hint text-muted-foreground">
-                <span className="numeric">{plural(visibleNetworks.length, "network")}</span>
-                <span className="text-faint">·</span>
+                {(query.trim() || shelf) && (
+                  <>
+                    <span className="numeric">
+                      {visibleNetworks.length} of {networks.length} shown
+                    </span>
+                    <span className="text-faint">·</span>
+                  </>
+                )}
                 <span>in use first, then unused, then Docker&apos;s own</span>
                 {traffic.now > 0 && (
                   <>
@@ -553,8 +529,14 @@ export function Networks() {
                 )}
               </PanelBody>
               <PanelFooter className="text-hint text-muted-foreground">
-                <span className="numeric">{plural(visibleContainers.length, "container")}</span>
-                <span className="text-faint">·</span>
+                {visibleContainers.length < containers.length && (
+                  <>
+                    <span className="numeric">
+                      {visibleContainers.length} of {containers.length} shown
+                    </span>
+                    <span className="text-faint">·</span>
+                  </>
+                )}
                 <span>a network&apos;s name narrows the table to it</span>
               </PanelFooter>
             </Panel>
@@ -586,6 +568,74 @@ export function Networks() {
         )}
       </Page>
     </Workspace>
+  )
+}
+
+function NetworkToolbar({
+  query,
+  onQuery,
+  counts,
+  shelf,
+  onShelf,
+}: {
+  query: string
+  onQuery: (next: string) => void
+  counts: Record<string, number>
+  shelf: Shelf
+  onShelf: (next: Shelf) => void
+}) {
+  return (
+    <PanelToolbar>
+      <ListToolbar
+        search={
+          <SearchInput
+            value={query}
+            onChange={(event) => onQuery(event.target.value)}
+            aria-label="Find networks and containers"
+            placeholder="Network, subnet, container or address"
+            containerClassName="sm:w-72"
+          />
+        }
+        actions={
+          shelf && (
+            <FilterChip selected aria-label="Show every network" onClick={() => onShelf("")}>
+              {shelfLabel(shelf)}
+              <Cross aria-hidden className="size-3" />
+            </FilterChip>
+          )
+        }
+        chips={
+          <ChipStrip aria-label="Made by" bleed={false} className={CHIPS_WRAP}>
+            {OWNER_KINDS.map(({ kind, label, title }) => {
+              const count = counts[kind] ?? 0
+              if (count === 0 && shelf !== kind) return null
+              return (
+                <FilterChip
+                  key={kind}
+                  selected={shelf === kind}
+                  title={title}
+                  onClick={() => onShelf(shelf === kind ? "" : kind)}
+                >
+                  {label}
+                  <ChipCount>{count}</ChipCount>
+                </FilterChip>
+              )
+            })}
+            {(counts.unused > 0 || shelf === "unused") && (
+              <FilterChip
+                selected={shelf === "unused"}
+                title="Nothing attached: each holds a block of the address pool"
+                onClick={() => onShelf(shelf === "unused" ? "" : "unused")}
+              >
+                <StatusDot tone="warning" />
+                Unused
+                <ChipCount className="text-warning opacity-100">{counts.unused}</ChipCount>
+              </FilterChip>
+            )}
+          </ChipStrip>
+        }
+      />
+    </PanelToolbar>
   )
 }
 

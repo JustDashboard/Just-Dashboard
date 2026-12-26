@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Fact, FactLine } from "@/components/fact-line"
+import type { SectionId } from "@/components/database/engine"
 import { EngineMark } from "@/components/database/kit/engine-mark"
 import { EnvironmentTag, ProtectedTag } from "@/components/database/kit/environment-tag"
 import { ConnectPopover } from "@/components/database/shell/connect-popover"
@@ -13,7 +14,11 @@ import { DatabaseVerbs } from "@/components/database/shell/database-verbs"
 import { connectionFacts } from "@/components/database/shell/facts"
 import { databaseHead, fillsUnderHeader } from "@/components/database/shell/header-rule"
 import { useDatabaseNavScope } from "@/components/database/shell/nav-scope"
+import { databasePlace } from "@/components/database/shell/routes"
 import { DatabaseStatusMark } from "@/components/database/shell/status"
+
+/** Pages under the full header that carry their own brand-faced primary action. */
+const PAGE_COMMAND: readonly SectionId[] = ["assistant", "search"]
 
 /**
  * The frame around every page of one database.
@@ -51,6 +56,11 @@ export function DatabaseShell({ children }: { children: React.ReactNode }) {
   useDatabaseNavScope()
   const head = databaseHead(pathname, engine.section)
   const fills = head === "full" && fillsUnderHeader(pathname, engine.section)
+  const place = databasePlace(pathname)
+  const openVariant =
+    place && PAGE_COMMAND.includes(place.section) && engine.section(place.section)
+      ? "outline"
+      : "default"
   return (
     <div className="flex h-full min-h-0 flex-col">
       {head === "strip" && <IdentityStrip />}
@@ -75,7 +85,7 @@ export function DatabaseShell({ children }: { children: React.ReactNode }) {
             data-head="page"
             className="mx-auto w-full max-w-[1640px] min-w-0 shrink-0 px-5 pt-6 md:px-8"
           >
-            <DatabaseHeader />
+            <DatabaseHeader openVariant={openVariant} />
           </div>
         )}
         {fills ? <div className="min-h-0 min-w-0 flex-1">{children}</div> : children}

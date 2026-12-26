@@ -1745,8 +1745,10 @@
   those verbs on a route, since deployments call proxysvc directly and an administrator may override.
   A deployment route nothing deploys any more — no owner (its project deleted) or an archived one — is a
   **leftover**: its row and its page are titled by its domain, read `leftover` in place of `serving`, lead
-  the list after broken links, and are counted by a notice over the list whose **Remove all** calls the
-  endpoint below once per route, in turn, and reports the failures with the server's reason. One
+  the list after broken links, and are counted by a notice over the list. **Review** lists the domains
+  and files for every leftover, even when Sites is filtered. An administrator sees **Remove route**
+  for a single leftover or **Remove all** for the entire list. After confirmation the dashboard
+  calls the endpoint below for each route in turn and reports failures with the server's reason. One
   that Delete does not apply to (every Docker Caddy route, which has no host file) has **Remove route**
   in its row's menu and its page's, and a plain Remove button on its page: `DELETE /proxy/vhosts/{name}/deployment-route` (system.admin, destructive,
   audited as `proxy.deployment_route.remove`) accepts only a name `deploy.RouteNameFor` spells, answers

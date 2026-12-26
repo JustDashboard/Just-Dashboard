@@ -54,7 +54,7 @@ function DropdownMenuContent({
         collisionPadding={collisionPadding}
         className={cn(
           menuSurfaceClasses,
-          "max-h-(--radix-dropdown-menu-content-available-height) max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
+          "max-h-[min(var(--radix-dropdown-menu-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-dropdown-menu-content-available-width) origin-(--radix-dropdown-menu-content-transform-origin)",
           className,
         )}
         {...props}

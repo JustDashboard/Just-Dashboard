@@ -42,13 +42,13 @@ for (const width of [390, 1280, 1720]) {
       has: page.getByRole("heading", { name: "Delivery", exact: true }),
     })
     await expect(delivery.locator('[data-slot="stat-tile"]')).toHaveCount(0)
-    // The Overview's sentence leads, and the four figures are a line of
+    // The Overview's sentence leads, and the other figures are a line of
     // facts under it, each with its basis as its title.
     await expect(
       delivery.getByText("9 of 12 releases succeeded in the last 30 days", { exact: true }),
     ).toBeVisible()
     const facts = delivery.locator('[data-slot="delivery-facts"]')
-    await expect(facts.getByTitle("9 of 12 decided releases")).toHaveText("75% succeeded")
+    await expect(facts).not.toContainText("% succeeded")
     await expect(facts.getByTitle("9 successful over 30 days")).toHaveText("2.1 a week")
     await expect(facts.getByTitle("The median release, from claim to finish")).toContainText(
       "1m 35s usually, 19 in 20 inside",
@@ -65,7 +65,8 @@ for (const width of [390, 1280, 1720]) {
     // clamp the shell's scroll and move the controls away from the pointer.
     await scroller.evaluate((element) => {
       const filters = element.querySelector('[data-slot="panel-toolbar"]')!
-      element.scrollTop += filters.getBoundingClientRect().top - 180
+      element.scrollTop +=
+        filters.getBoundingClientRect().top - element.getBoundingClientRect().top - 24
     })
     const before = await all.boundingBox()
     const scrollTop = await scroller.evaluate((element) => element.scrollTop)

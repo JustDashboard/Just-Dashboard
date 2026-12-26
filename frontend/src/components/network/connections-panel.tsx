@@ -1,7 +1,7 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Fact } from "@/components/fact-line"
@@ -14,14 +14,14 @@ import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { useFilterHistory } from "@/components/workspace/history"
 import { useHeldList } from "@/components/workspace/held-list"
 import { usePoll } from "@/hooks/use-poll"
+import { useIsPhone } from "@/hooks/use-mobile"
 
 import { useAuth } from "@/hooks/use-auth"
 import { PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
-import { ChoiceList } from "@/components/choice-row"
+import { ChoiceList, ChoiceListSkeleton } from "@/components/choice-row"
 import { IdentityHeader } from "@/components/identity-header"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
-import { LoadingRows } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { ViewTabs } from "@/components/tabs"
 import { ChipCount, FilterChip } from "@/components/chips"
@@ -57,13 +57,12 @@ import {
  * two hundred connections underneath four hundred rows of noise.
  *
  * It opens on the server's line — its sockets, how many addresses hold them
- * and how many of those are from the internet — and where the callers are
- * and what they reached, as lines (`connections/readings.tsx`; a wiring
- * picture until 0.9.22, #721). Four tiles stood there until 0.8.7, every one
- * a figure the page already said: the list's count, the "From the internet"
- * chip.
+ * and how many of those are from the internet. On a phone the searchable
+ * list comes first, followed by where the callers are and what they reached
+ * (`connections/readings.tsx`).
  *
- * Under them each address is one card of one height: the network it is on,
+ * On a phone the searchable addresses come before the breakdowns, so the
+ * first callers are in reach. Each address is one card of one height: the network it is on,
  * the program it reached as that product with the ports it reached it on,
  * its sockets and active ones in columns of their own. A card opens the
  * address's own page (`connections/address-page.tsx`), which holds what the
@@ -90,6 +89,14 @@ export function ConnectionsPanel() {
   const setHour = (hour: string) => setFilters((previous) => ({ ...previous, hour }), true)
   const hours = useMemo(() => recentHours(new Date(), 24), [])
   const [blockFor, setBlockFor] = useState<{ address: string; context: string }>()
+  const phone = useIsPhone()
+  const addresses = useRef<HTMLElement>(null)
+  // The phone's breakdowns filter a list above them, sometimes many screens away.
+  const showMatches = () => {
+    if (!phone) return
+    addresses.current?.focus({ preventScroll: true })
+    addresses.current?.scrollIntoView({ block: "start" })
+  }
 
   // One address named in the link is that address's page: the sheet it
   // would have opened is a page now.
@@ -138,14 +145,19 @@ export function ConnectionsPanel() {
     />
   )
 
-  const readings = (data || !error) && (
+  const readings = (
     <ConnectionsReadings
+      key="readings"
       data={data}
       loading={loading}
       internetOnly={scope === "public"}
-      onInternet={() => setScope(scope === "public" ? "all" : "public")}
+      onInternet={() => {
+        setScope(scope === "public" ? "all" : "public")
+        showMatches()
+      }}
       onProgram={(name) => {
         setFilters((previous) => ({ ...previous, q: name, when: "live" }), true)
+        showMatches()
       }}
     />
   )
@@ -156,8 +168,13 @@ export function ConnectionsPanel() {
       <ErrorState error={error} onRetry={refresh} retryable />
     ) : (
       <>
-        {readings}
-        <section aria-label="Remote addresses" className="flex min-w-0 flex-col gap-4">
+        {!phone && readings}
+        <section
+          ref={addresses}
+          tabIndex={-1}
+          aria-label="Remote addresses"
+          className="flex min-w-0 scroll-mt-4 flex-col gap-4 focus-ring"
+        >
           <Toolbar>
             {/* One choice, so it is named as one; `contents` keeps the two
                 chips items of the toolbar's own wrap, as they were before
@@ -175,7 +192,7 @@ export function ConnectionsPanel() {
             {search}
           </Toolbar>
           {!data ? (
-            <LoadingRows rows={4} />
+            <ChoiceListSkeleton rows={4} lines={2} />
           ) : peers.length === 0 ? (
             query.trim() ? (
               <EmptyNote>No connection matches &ldquo;{query.trim()}&rdquo;.</EmptyNote>
@@ -241,6 +258,7 @@ export function ConnectionsPanel() {
             </p>
           )}
         </section>
+        {phone && readings}
       </>
     )
   const pending = when === "live" && held.pending > 0 && (
@@ -342,8 +360,8 @@ export function ConnectionsPanel() {
         </ViewTabs>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex min-w-0 items-center justify-between gap-4 border-b border-hairline">
-            <p className="flex h-10 items-center text-title font-medium">Live connections</p>
+          <div className="flex min-w-0 items-center justify-between gap-4">
+            <h2 className="flex h-10 items-center text-title font-semibold">Live connections</h2>
             <span className="flex items-center gap-3">
               {pending}
               <WorkspaceHelp compact />

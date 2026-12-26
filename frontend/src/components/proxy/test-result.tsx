@@ -247,7 +247,7 @@ function TestPanel({
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      width="lg"
+      size="lg"
       title={
         <>
           <ProductLogo id={engineProduct(status)} size="sm" />

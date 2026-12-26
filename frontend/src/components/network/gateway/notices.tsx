@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils"
 import { Information, Warning } from "@/components/icons"
 import { Notice } from "@/components/state"
 import { Status } from "@/components/status-dot"
-import { Button } from "@/components/ui/button"
+import { Button, hitAreaClasses } from "@/components/ui/button"
+import { reachabilityWord } from "@/components/network/gateway/reading"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useConfirm } from "@/components/confirm-dialog"
 import {
@@ -238,6 +239,7 @@ export function EntryEvidence({
           aria-label={`${state.label}: evidence for ${name}`}
           className={cn(
             "-mx-1 inline-flex min-w-0 items-center rounded-sm px-1 py-0.5 text-left focus-ring transition-colors hover:bg-row-hover",
+            hitAreaClasses,
             className,
           )}
         >
@@ -258,6 +260,7 @@ export function EntryEvidence({
         {readiness ? (
           <div className="space-y-1 text-hint">
             <p className="text-muted-foreground">{readiness.reason}</p>
+            {enabled && readiness.policy !== "disabled" && <p>{reachabilityWord(readiness)}</p>}
             <p className="numeric flex flex-wrap gap-x-3 text-muted-foreground">
               <span>
                 rules{" "}

@@ -1,6 +1,7 @@
 "use client"
 
 import { ArrowRight, FolderClosed, Globe, Servers, Users, type Icon } from "@/components/icons"
+import { useBelow } from "@/lib/breakpoints"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type {
@@ -14,6 +15,8 @@ import type {
 } from "@/lib/types"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
 import { StatusDot, type DotTone } from "@/components/status-dot"
+import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { WireMark } from "@/components/wire/wire"
 import { ReadingLine, ReadingLines } from "@/components/reading-line"
@@ -70,6 +73,11 @@ export function SiteRoute({
   /** The engine serving it is not running. */
   stopped?: boolean
 }) {
+  const features = siteFeatures(vhost, spec)
+  // HTTPS-only and HSTS come first. A clipped hint loses the tail of the
+  // list, so the rest get a real press outside the hint's fixed height.
+  const limit = useBelow("xl") ? 2 : 6
+  const more = features.slice(limit)
   const targets = siteTargets(vhost, spec, pools, listeners)
   return (
     <section aria-label="How a request reaches the site" data-slot="site-route">
@@ -101,7 +109,35 @@ export function SiteRoute({
             />
           }
           name="Proxy"
-          hint={<Features vhost={vhost} spec={spec} />}
+          hint={
+            features.length > 0 ? (
+              <Features words={features.slice(0, limit)} />
+            ) : (
+              "nothing switched on"
+            )
+          }
+          action={
+            more.length > 0 && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    aria-label={`+${more.length} more proxy features`}
+                  >
+                    +{more.length}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="end"
+                  aria-label="More proxy features"
+                  className="w-56 text-body"
+                >
+                  <Features words={more} />
+                </PopoverContent>
+              </Popover>
+            )
+          }
         >
           {engine.name} <Ports listen={vhost.listen} />
         </ReadingLine>
@@ -215,13 +251,9 @@ function Ports({ listen }: { listen: string[] }) {
 }
 
 /** What the site's file switches on, each word in the hue of its kind. */
-function Features({ vhost, spec }: { vhost: VHost; spec?: SiteSpec }) {
-  const words = siteFeatures(vhost, spec)
-  if (words.length === 0) return <span>nothing switched on</span>
+function Features({ words }: { words: ReturnType<typeof siteFeatures> }) {
   return (
-    // Spaced rather than dotted: a run of words that wraps would start its
-    // second line on a separator.
-    <span className="inline-flex gap-x-2">
+    <span className="inline-flex flex-wrap gap-x-2 gap-y-1">
       {words.map((word) => (
         <span key={word.label} className="whitespace-nowrap" style={{ color: word.hue }}>
           {word.label}

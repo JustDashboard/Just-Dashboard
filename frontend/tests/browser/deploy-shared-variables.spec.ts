@@ -78,6 +78,7 @@ async function mockShared(page: Page) {
     project: [shared("project", "AWS_REGION", "plain", [reader(7, "api-production", "REGION")])],
   }
   const writes: { path: string; method: string; body: unknown }[] = []
+  const reveals: string[] = []
   const handle = (scope: "server" | "project") => async (route: Route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -91,6 +92,7 @@ async function mockShared(page: Page) {
     const decoded = decodeURIComponent(name)
     const found = list.find((variable) => variable.name === decoded)
     if (verb === "reveal") {
+      reveals.push(decoded)
       return json(route, { name: decoded, value: `revealed-${decoded.toLowerCase()}` })
     }
     if (request.method() === "PUT") {
@@ -121,7 +123,7 @@ async function mockShared(page: Page) {
   }
   await page.route("**/api/v1/deploy/shared-variables**", handle("server"))
   await page.route("**/api/v1/deploy/7/shared-variables**", handle("project"))
-  return { writes }
+  return { writes, reveals }
 }
 
 function sharedRow(page: Page, list: string, name: string) {
@@ -142,7 +144,7 @@ for (const { width, height } of [
     await page.emulateMedia({ reducedMotion: "reduce" })
     await page.setViewportSize({ width, height })
     await mockProject(page, { showcase: true })
-    await mockShared(page)
+    const { reveals } = await mockShared(page)
     await page.goto("/deploy/variables")
 
     const read = sharedRow(page, "Server variables", "SENTRY_DSN")
@@ -153,12 +155,6 @@ for (const { width, height } of [
     const after = await unread.boundingBox()
     expect(box?.height).toBe(after?.height)
 
-    await read.getByRole("button", { name: "Reveal value" }).click()
-    await expect(read.getByText("revealed-sentry_dsn")).toBeVisible()
-    await risen(page)
-    expect(await read.boundingBox()).toEqual(box)
-    expect(await unread.boundingBox()).toEqual(after)
-
     // Opening who reads it is a layer over the list, and a press in it stays there.
     await read.getByRole("button", { name: /Read by 2|Not live yet/ }).click()
     const readers = page.getByRole("list", { name: "Variables reading SENTRY_DSN" })
@@ -166,6 +162,23 @@ for (const { width, height } of [
     await expect(readers).toBeVisible()
     await expect(page.getByRole("dialog", { name: /Edit/ })).toHaveCount(0)
     expect(await read.boundingBox()).toEqual(box)
+    expect(reveals).toEqual([])
+    await page.keyboard.press("Escape")
+
+    const actions = read.getByRole("button", { name: "Actions for SENTRY_DSN" })
+    await expect(read.getByRole("button", { name: /Reveal value/ })).toHaveCount(0)
+    await actions.click()
+    await page.getByRole("menuitem", { name: "Reveal value" }).click()
+    await expect(read.getByText("revealed-sentry_dsn")).toBeVisible()
+    expect(reveals).toEqual(["SENTRY_DSN"])
+    await expect(read.getByRole("button", { name: "Copy reference to SENTRY_DSN" })).toBeVisible()
+    await risen(page)
+    expect(await read.boundingBox()).toEqual(box)
+    expect(await unread.boundingBox()).toEqual(after)
+    await actions.click()
+    await expect(page.getByRole("menuitem", { name: "Copy value" })).toBeVisible()
+    await page.getByRole("menuitem", { name: "Hide value" }).click()
+    await expect(read.getByText("revealed-sentry_dsn")).toHaveCount(0)
   })
 }
 
@@ -207,7 +220,8 @@ test("the server's shared variables name who reads each one and what is not live
   await expect(sharedRow(page, "Server variables", "PUBLIC_API_URL")).toContainText("Not read")
 
   // Revealed in place, through the audited route.
-  await sentry.getByRole("button", { name: "Reveal value" }).click()
+  await sentry.getByRole("button", { name: "Actions for SENTRY_DSN" }).click()
+  await page.getByRole("menuitem", { name: "Reveal value" }).click()
   await expect(sentry.getByText("revealed-sentry_dsn")).toBeVisible()
 
   // A new one: the sheet says how it will be read before it is saved.
@@ -330,7 +344,8 @@ test("shared variables at 1280 and 390 @shots", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/deploy/variables")
   const sentry = sharedRow(page, "Server variables", "SENTRY_DSN")
-  await sentry.getByRole("button", { name: "Reveal value" }).click()
+  await sentry.getByRole("button", { name: "Actions for SENTRY_DSN" }).click()
+  await page.getByRole("menuitem", { name: "Reveal value" }).click()
   await expect(sentry.getByText("revealed-sentry_dsn")).toBeVisible()
   await shot("shared-server-1280")
 

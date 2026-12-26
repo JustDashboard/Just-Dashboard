@@ -98,13 +98,21 @@ disabled or no longer may). A change
 settled before it wrote anything (`recovered` with runtime `not_applied`) reads "not applied", never
 "restored". Read accounts do not request administrator-only native profiles.
 The route form exposes an optional preferred source and shows returned sources in the routes
-table. Policy rules include an outgoing-interface selector and validated note. The routing diagram selects
-IPv4 or IPv6 rules and family-specific table routes, starting with the browser path's family and
-following the family of an address asked about. Its highlighted policy rule is explicitly an inference.
-The diagram's target field asks the kernel through the read-only `/network/routing/lookup` endpoint
-with optional source and packet mark once the typing pauses on one literal address, and again every
-fifteen seconds, without sending traffic or claiming end-to-end reachability. Tailscale subnet drafts clear only after a successful offer;
-retry reads current preferences so an accepted offer with a lost response is not duplicated.
+table. A policy rule can specify an outgoing interface and a validated note. The **Policy rules**
+table lists both families in priority order, the selected family first. Routing starts with the family
+of this browser's reply path and follows the target address. A manual choice holds until the
+target changes. With no target, the reply path distinguishes a rule evaluated against the
+kernel's answer, a known table with no rule identified and an inference from the visible routes.
+
+Once typing pauses on one literal address, the target field asks the kernel through the read-only
+`/network/routing/lookup` endpoint, with optional source and packet mark, and repeats the lookup
+every fifteen seconds. When the kernel names a table, the page identifies a rule only if
+exactly one rule of the selected family looks up that table (`policyRows` in
+`components/network/routing/route-reading.ts`). A network prefix only narrows the rows.
+The lookup sends no traffic and cannot establish end-to-end reachability.
+
+Tailscale subnet drafts clear only after a successful offer.
+Retry reads current preferences so an accepted offer with a lost response is not duplicated.
 Resolver fallback servers and cache modes are editable through the existing confirmed apply;
 managed values are preserved, and unset defaults stay unset until explicitly chosen. Endpoint validation retains
 custom ports, interface scopes and TLS names.
@@ -339,13 +347,19 @@ are dated evidence, not proof of current attachment ownership.
   was read from, so a save from anywhere starts it again from the server's copy — except where one
   revision covers several forms: every deployment settings form saves a new revision of the whole
   configuration, so each keys its draft on a digest of its *own* saved value (`useSettingDraft`), and
-  a save of the form beside it leaves the draft alone while its own save still restarts it. A
-  dialog's fields are
-  forgotten (`forgetSessionState`/`forgetMemoryState` by prefix) when it is closed by hand, never by
-  navigation; and `forgetWorkingState` empties both working stores on sign-out, and when another
-  account signs in. A cache held for the tab outside React (the fleet's `useProjects`, the
-  Containers list's staging and preview names) subscribes with `onWorkingStateCleared`, so the
-  next account in the tab is never drawn what the last one was shown. `useQuerySelection`
+  a save of the form beside it leaves the draft alone while its own save still restarts it.
+
+  A project's Variables page keeps one Add or Edit draft per environment in tab memory.
+  [Phone Back](../components/overlays-confirm.md#the-phone) sets the draft aside and masks a
+  revealed value. Reopening Add or the same variable at the same revision resumes the draft.
+  Cancel discards it. The `.env` import text, sensitivity and scopes also stay in memory.
+  Only the variable list's search and filter use `sessionStorage`.
+
+  A dialog's explicit close forgets its fields (`forgetSessionState`/`forgetMemoryState` by
+  prefix). Navigation leaves them alone. `forgetWorkingState` empties both working stores on
+  sign-out and when another account signs in. Caches held for the tab outside React, such as the
+  fleet's `useProjects` and the Containers list's staging and preview names, subscribe with
+  `onWorkingStateCleared` so the next account in the tab never sees the last one's data. `useQuerySelection`
   keeps a sheet's selection in the address bar and, per page and key, in the session store, so
   arriving on the rail's bare link puts the last selection back with `replaceState`. A database's
   layout does the same for the reader's place inside it — `?schema=&table=`, `?db=&collection=` — per

@@ -6,13 +6,7 @@ import { IconAction } from "@/components/icon-action"
 import { Spinner } from "@/components/loading"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import type { ChangeCounts, ChangeProblem } from "@/components/database/grid"
 import { changeSummary } from "@/components/database/data/rows"
 import type { BrowsePage } from "@/components/database/data/types"
@@ -138,21 +132,19 @@ export function PageControls({
 }) {
   return (
     <>
-      <Select value={String(pageSize)} onValueChange={(next) => onPageSize(Number(next))}>
-        <SelectTrigger
-          size="sm"
-          aria-label={sizeLabel}
-          className="h-6 gap-1 px-1.5 text-hint max-sm:hidden sm:data-[size=sm]:h-6"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="end">
-          {sizes.map((size) => (
-            <SelectItem key={size} value={String(size)} className="text-xs">
-              {size} a page
-            </SelectItem>
-          ))}
-        </SelectContent>
+      <Select
+        value={String(pageSize)}
+        onValueChange={(next) => onPageSize(Number(next))}
+        size="sm"
+        aria-label={sizeLabel}
+        className="h-6 gap-1 px-1.5 text-hint max-sm:hidden sm:data-[size=sm]:h-6"
+        align="end"
+      >
+        {sizes.map((size) => (
+          <SelectItem key={size} value={String(size)} className="text-xs">
+            {size} a page
+          </SelectItem>
+        ))}
       </Select>
       <div className="flex items-center gap-0.5">
         <IconAction

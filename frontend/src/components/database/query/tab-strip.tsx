@@ -233,7 +233,7 @@ export function TabStrip({
               <ChevronDown className="size-3" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-80 w-72 overflow-y-auto">
+          <DropdownMenuContent align="end" className="w-72 [--menu-limit:--spacing(80)]">
             {tabs.map((tab) => (
               <DropdownMenuItem
                 key={tab.id}

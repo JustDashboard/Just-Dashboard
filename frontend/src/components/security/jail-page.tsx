@@ -43,6 +43,7 @@ import { covers } from "@/components/security/blocks"
 import { FAIL2BAN_LOG } from "@/components/security/host-logs"
 import {
   jailState,
+  policyFindingTitle,
   readsNothing,
   watchWords,
   type Fail2banStatus,
@@ -406,7 +407,7 @@ function JailFindings({
     found.push({
       id: `policy-${i}`,
       level: finding.level,
-      title: finding.level === "critical" ? "Its bans do not stop the traffic" : "Check its policy",
+      title: policyFindingTitle(finding, policy?.values),
       detail: finding.text,
     })
   if (found.length === 0) return null

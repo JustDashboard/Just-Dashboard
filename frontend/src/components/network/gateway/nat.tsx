@@ -16,13 +16,7 @@ import { SidePanel } from "@/components/side-panel"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Cidr, cidrText } from "@/components/address"
 import { flowOf } from "@/components/network/gateway/evidence"
@@ -324,7 +318,7 @@ export function NATSheet({
       <SidePanel
         open
         onOpenChange={onOpenChange}
-        width="sm"
+        size="sm"
         title={entry ? entry.name : "Share a network out"}
         description="Let a private network reach beyond this server through one of its devices"
         actions={
@@ -397,17 +391,18 @@ export function NATSheet({
               />
             </Field>
             <Field label="Leaves through" htmlFor="nat-device" error={refused("interface")}>
-              <Select value={device} onValueChange={setDevice}>
-                <SelectTrigger id="nat-device" className="w-full">
-                  <SelectValue placeholder="Choose a device" />
-                </SelectTrigger>
-                <SelectContent>
-                  {devices.map((l) => (
-                    <SelectItem key={l.name} value={l.name}>
-                      <span className="font-mono">{l.name}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={device}
+                onValueChange={setDevice}
+                id="nat-device"
+                className="w-full"
+                placeholder="Choose a device"
+              >
+                {devices.map((l) => (
+                  <SelectItem key={l.name} value={l.name}>
+                    <span className="font-mono">{l.name}</span>
+                  </SelectItem>
+                ))}
               </Select>
             </Field>
           </FieldRow>

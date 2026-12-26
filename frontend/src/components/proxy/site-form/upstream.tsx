@@ -8,13 +8,7 @@ import { Group } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Field } from "@/components/proxy/site-form/fields"
 
@@ -222,17 +216,14 @@ export function PoolField({
                   : pool.servers.map((server) => ({ ...server, backup: undefined })),
               })
             }}
+            id="site-pool-method"
+            className="w-full"
           >
-            <SelectTrigger id="site-pool-method" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {POOL_METHODS.map((m) => (
-                <SelectItem key={m.value || "round_robin"} value={m.value || "round_robin"}>
-                  {m.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {POOL_METHODS.map((m) => (
+              <SelectItem key={m.value || "round_robin"} value={m.value || "round_robin"}>
+                {m.label}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <Field label="Spoken to over" htmlFor="site-pool-scheme">

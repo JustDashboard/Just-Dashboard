@@ -84,13 +84,7 @@ import { socketMenuLabel, useSocketVerbs } from "@/components/proxy/port-verbs"
 import { useProxy } from "@/components/proxy/proxy-context"
 import type { Reading } from "@/components/proxy/freshness"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { saveText } from "@/lib/download"
 
 /** The firewall's verdicts are read at the list's own cadence. */
@@ -179,17 +173,18 @@ function PortsLoading() {
             />
           }
           sort={
-            <Select disabled value={sortParam(DEFAULT_SORT)}>
-              <SelectTrigger size="sm" className="w-48" aria-label="Sort">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SORT_CHOICES.map((choice) => (
-                  <SelectItem key={choice.value} value={choice.value}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              disabled
+              value={sortParam(DEFAULT_SORT)}
+              size="sm"
+              className="w-48"
+              aria-label="Sort"
+            >
+              {SORT_CHOICES.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
+                </SelectItem>
+              ))}
             </Select>
           }
           chips={
@@ -593,17 +588,18 @@ function PortsView() {
               />
             }
             sort={
-              <Select value={sortParam(sort)} onValueChange={setSort}>
-                <SelectTrigger size="sm" className="w-48" aria-label="Sort">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SORT_CHOICES.map((choice) => (
-                    <SelectItem key={choice.value} value={choice.value}>
-                      {choice.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={sortParam(sort)}
+                onValueChange={setSort}
+                size="sm"
+                className="w-48"
+                aria-label="Sort"
+              >
+                {SORT_CHOICES.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
               </Select>
             }
             chips={

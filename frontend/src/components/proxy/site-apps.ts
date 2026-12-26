@@ -6,7 +6,7 @@ import type {
   SitesTraffic,
   VHost,
 } from "@/lib/types"
-import type { SiteChip } from "./site-filters"
+import { plural } from "@/lib/format"
 
 /**
  * The Sites page's readings of the whole host, as pure functions of the
@@ -136,21 +136,7 @@ export function siteTraffic(
   return reading?.status === "available" ? reading : undefined
 }
 
-export type SitesVerdict = {
-  tone: "danger" | "warning" | "running" | "stopped"
-  label: string
-  /** What the count is made of, one phrase per cause. */
-  detail?: string
-  /** The chip a press narrows the list to, which holds exactly what is counted. */
-  chip?: SiteChip
-}
-
-/**
- * The identity line's verdict: the sites in the attention group, said by what
- * is wrong with them — a link to nothing and an application that refuses
- * connections, whose visitors get a 502, are red — then an engine that does
- * not run, and only then that nothing needs anyone.
- */
+/** The host total stays put when the search changes. */
 export function sitesVerdict({
   stopped,
   engine,
@@ -159,8 +145,8 @@ export function sitesVerdict({
   stopped: boolean
   engine: string
   total: number
-}): SitesVerdict {
+}): { tone: "running" | "stopped"; label: string } {
   if (stopped) return { tone: "stopped", label: `No ${engine} site is served` }
   if (total === 0) return { tone: "stopped", label: "No sites yet" }
-  return { tone: "running", label: `${total} sites` }
+  return { tone: "running", label: plural(total, "site") }
 }

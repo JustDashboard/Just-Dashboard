@@ -47,7 +47,7 @@ export function SoftwareMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 min-w-64 overflow-y-auto">
+      <DropdownMenuContent align="start" className="min-w-64 [--menu-limit:--spacing(96)]">
         <DropdownMenuRadioGroup value={software} onValueChange={onSoftware}>
           <DropdownMenuRadioItem value="">
             All software

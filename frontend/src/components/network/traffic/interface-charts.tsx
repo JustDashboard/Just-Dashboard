@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { get } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { dateFormatter } from "@/lib/format"
 import type { NetworkHistory, NetworkLink, NetworkLivePoint } from "@/lib/types"
 import {
@@ -22,10 +23,12 @@ import { ChartActivity } from "@/components/icons"
 import { Field } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Row, RowList, RowsSkeleton } from "@/components/row-list"
+import { Select, SelectItem } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { LinkGlyph, ROLE_LABEL } from "@/components/network/marks"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useViewState } from "@/lib/view-state"
+import { useSessionState, useViewState } from "@/lib/view-state"
 import { cn } from "@/lib/utils"
 import {
   WINDOWS,
@@ -36,7 +39,7 @@ import {
   type TrafficWindow,
 } from "./span"
 import { thresholdWords, throughputWords } from "./words"
-import { axisRate, formatRate, inOutSeries, RX, TX } from "@/components/in-out"
+import { axisRate, formatRate, InOut, inOutSeries, RX, TX } from "@/components/in-out"
 
 const rangeEnd = dateFormatter({ dateStyle: "short", timeStyle: "short" })
 const rangeLabel = (r: TrafficRange) => `${rangeEnd(r.from * 1000)} – ${rangeEnd(r.to * 1000)}`
@@ -173,7 +176,10 @@ function RangeForm({
 /**
  * Every device that carries traffic of its own, each its own chart of in and
  * out: the uplink across the page, then the tunnels, the bridges and the
- * cards two to a row. Live is the two-second ring the page already holds,
+ * cards two to a row. A phone plots just the chosen device. Its neighbours
+ * show the last rate from the very same window as the chart, so changing
+ * devices never resets the range or substitutes a live rate for history.
+ * Live is the two-second ring the page already holds,
  * with each device's packets a second and the faults of the last fifteen
  * minutes under it; the recorded windows are the recorded samples, each
  * bucket its mean with its busiest two seconds behind it, the rate each
@@ -204,6 +210,8 @@ export function InterfaceCharts({
 }) {
   const { can } = useAuth()
   const admin = can("system.admin")
+  const phone = useBelow("sm")
+  const [selected, select] = useSessionState("network.traffic.device", "")
   const devices = links?.filter((l) => l.role !== "container" && l.owner !== "kernel" && l.adminUp)
   const [remembered, remember] = useViewState("network.traffic.devices", 5)
   useEffect(() => {
@@ -268,9 +276,15 @@ export function InterfaceCharts({
   if (!devices) {
     return (
       <ChartGrid>
-        {Array.from({ length: Math.max(1, remembered) }, (_, i) => (
-          <ChartGhost key={i} lead={i === 0} recorded={recorded} />
+        {Array.from({ length: phone ? 1 : Math.max(1, remembered) }, (_, i) => (
+          <ChartGhost
+            key={i}
+            lead={!phone && i === 0}
+            recorded={recorded}
+            picker={phone && remembered > 1}
+          />
         ))}
+        {phone && remembered > 1 && <RowsSkeleton rows={remembered - 1} mark={false} />}
       </ChartGrid>
     )
   }
@@ -320,6 +334,11 @@ export function InterfaceCharts({
     : undefined
   const retained = history.data?.retainedFrom
   const reading = recorded && !history.data
+  const chosen =
+    devices.find((link) => link.name === selected) ??
+    devices.find((link) => link.role === "uplink") ??
+    devices[0]
+  const picking = phone && devices.length > 1
   return (
     <div className="flex min-w-0 flex-col gap-8">
       {history.data && history.error && (
@@ -333,20 +352,67 @@ export function InterfaceCharts({
         </Notice>
       )}
       <ChartGrid>
-        {devices.map((link, i) => (
+        {(phone ? [chosen] : devices).map((link, i) => (
           <DeviceChart
-            key={link.name}
+            key={phone ? "selected" : link.name}
             link={link}
             rows={rowsFor(link.name)}
             span={span}
             reading={reading}
-            lead={i === 0}
+            lead={!phone && i === 0}
+            picker={
+              picking && (
+                <Select
+                  value={link.name}
+                  onValueChange={select}
+                  aria-label="Chart device"
+                  className="w-48 font-mono"
+                >
+                  {devices.map((device) => (
+                    <SelectItem
+                      key={device.name}
+                      value={device.name}
+                      hint={device.dockerNetwork ?? ROLE_LABEL[device.role]}
+                    >
+                      <span className="truncate font-mono">{device.name}</span>
+                    </SelectItem>
+                  ))}
+                </Select>
+              )
+            }
             livePoints={live[link.name]}
             percentiles={history.data?.percentiles?.[link.name]}
             events={events}
             onZoom={zoom}
           />
         ))}
+        {picking && (
+          <RowList
+            aria-label={recorded ? "Other devices’ last averages" : "Other devices’ live rates"}
+          >
+            {devices
+              .filter((link) => link !== chosen)
+              .map((link) => {
+                const latest = rowsFor(link.name).at(-1)
+                return (
+                  <Row
+                    key={link.name}
+                    title={<span className="align-top font-mono">{link.name}</span>}
+                    subtitle={link.dockerNetwork ?? ROLE_LABEL[link.role]}
+                    trailing={
+                      latest ? (
+                        <InOut rx={latest.rx} tx={latest.tx} unit="rate" />
+                      ) : (
+                        <span className="text-hint text-muted-foreground">
+                          {reading ? "Reading…" : recorded ? "No samples" : "Collecting…"}
+                        </span>
+                      )
+                    }
+                  />
+                )
+              })}
+          </RowList>
+        )}
       </ChartGrid>
     </div>
   )
@@ -372,8 +438,14 @@ function blockHeight(lead: boolean, recorded: boolean) {
 }
 const spreadHeight = (lead: boolean) =>
   lead ? "min-h-[4lh] sm:min-h-[2lh] xl:min-h-[1lh]" : "min-h-[4lh] xl:min-h-[2lh]"
-const plot = (lead: boolean) =>
-  ({ "--plot": `${lead ? LEAD_HEIGHT : CHART_HEIGHT}px` }) as React.CSSProperties
+// The phone picker takes the place of a single line in the chart head.
+// Reserve that extra space while the device inventory is still on its way.
+const plot = (lead: boolean, picker: boolean) =>
+  ({
+    "--plot": picker
+      ? `calc(${CHART_HEIGHT}px + 1.75rem)`
+      : `${lead ? LEAD_HEIGHT : CHART_HEIGHT}px`,
+  }) as React.CSSProperties
 
 /** The uplink across the page, then two to a row. */
 function ChartGrid({ children }: { children: React.ReactNode }) {
@@ -385,13 +457,21 @@ function ChartGrid({ children }: { children: React.ReactNode }) {
 }
 
 /** A device's block before the devices are known. */
-function ChartGhost({ lead, recorded }: { lead: boolean; recorded: boolean }) {
+function ChartGhost({
+  lead,
+  recorded,
+  picker,
+}: {
+  lead: boolean
+  recorded: boolean
+  picker: boolean
+}) {
   return (
     <div
       data-slot="device-chart"
       aria-hidden
       className={cn("flex min-w-0 flex-col", blockHeight(lead, recorded))}
-      style={plot(lead)}
+      style={plot(lead, picker)}
     >
       <div className="flex items-center justify-between pb-3">
         <Skeleton className="h-4 w-28" />
@@ -418,6 +498,7 @@ function DeviceChart({
   span,
   reading,
   lead,
+  picker,
   livePoints,
   percentiles,
   events,
@@ -430,6 +511,7 @@ function DeviceChart({
   reading: boolean
   /** The first device, drawn across the page and taller. */
   lead: boolean
+  picker?: React.ReactNode
   livePoints?: NetworkLivePoint[]
   percentiles?: Percentiles
   events?: TrafficAnnotation[]
@@ -462,17 +544,18 @@ function DeviceChart({
     <div
       data-slot="device-chart"
       className={cn("flex min-w-0 flex-col", blockHeight(lead, !live))}
-      style={plot(lead)}
+      style={plot(lead, Boolean(picker))}
     >
       <ChartPanel
         plain
-        title={title}
-        actions={actions}
+        title={picker ? ROLE_LABEL[link.role] : title}
+        actions={picker || actions}
         rows={rows}
         series={live ? LIVE_SERIES : RECORDED_SERIES}
         format={formatRate}
         axisFormat={axisRate}
         showPeaks={!live}
+        lastLabel={live ? undefined : "Last average"}
         height={lead ? LEAD_HEIGHT : CHART_HEIGHT}
         thresholds={thresholds}
         events={live ? undefined : events}

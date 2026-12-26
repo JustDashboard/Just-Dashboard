@@ -17,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useBelow } from "@/lib/breakpoints"
 import { bytes, plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
@@ -153,40 +154,20 @@ export function VolumeToolbar({
         </div>
       }
       chips={
-        <ChipStrip role="group" aria-label="Filters">
-          {CHIPS.map(({ value, label, dot, warning }) => {
-            const count = counts[value]
-            // Before the list lands every chip stands, its count unsaid, as the
-            // Containers chips do: the strip's room is there from the first
-            // paint, so a tablet's two lines of chips do not arrive under the
-            // list. Once it lands, a chip with nothing in it goes, and one that
-            // cannot be asked (no backup coverage) does not stay. With no list
-            // to narrow, none stands but one left on, to be let go of.
-            if (failed && show !== value) return null
-            if (loaded || failed) {
-              if (count === undefined && show !== value) return null
-              if (value !== "running" && !count && show !== value) return null
-            }
-            return (
-              <FilterChip
-                key={value}
-                selected={show === value}
-                onClick={() => onShow(show === value ? "all" : value)}
-              >
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ background: dot }}
-                />
-                {label}
-                {loaded && (
-                  <ChipCount className={cn(warning && "text-warning opacity-100")}>
-                    {count ?? 0}
-                  </ChipCount>
-                )}
-              </FilterChip>
-            )
-          })}
+        <ChipStrip
+          role="group"
+          aria-label="Filters"
+          bleed={false}
+          className="max-sm:flex-wrap max-sm:gap-y-4 max-sm:overflow-visible"
+        >
+          <VolumeFilters
+            counts={counts}
+            show={show}
+            onShow={onShow}
+            total={total}
+            loaded={loaded}
+            failed={failed}
+          />
           {/* Its room is held before the list lands where the list had
               holders to choose between last time, as the toggle's is: on a
               tablet with the sidebar open it is what takes the chips to a
@@ -213,6 +194,76 @@ export function VolumeToolbar({
       }
     />
   )
+}
+
+/** The same choices in one menu on a phone, including backup coverage. */
+function VolumeFilters({
+  counts,
+  show,
+  onShow,
+  total,
+  loaded,
+  failed,
+}: Pick<
+  Parameters<typeof VolumeToolbar>[0],
+  "counts" | "show" | "onShow" | "total" | "loaded" | "failed"
+>) {
+  const phone = useBelow("sm")
+  // Keep an active filter available to clear, even when a poll fails or
+  // empties it. An absent count means the question cannot be answered.
+  const filters = CHIPS.filter(({ value }) => {
+    if (value === show) return true
+    if (failed) return false
+    if (!loaded) return true
+    const count = counts[value]
+    return count !== undefined && (value === "running" || count > 0)
+  })
+  if (!filters.length) return null
+  const face = ({ value, label, dot, warning }: (typeof CHIPS)[number]) => (
+    <>
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: dot }} />
+      {label}
+      {loaded && (
+        <ChipCount className={cn(phone && "ml-auto pl-4", warning && "text-warning opacity-100")}>
+          {counts[value] ?? 0}
+        </ChipCount>
+      )}
+    </>
+  )
+  if (phone) {
+    const active = filters.find(({ value }) => value === show)
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <FilterChip selected={!!active} aria-pressed={undefined}>
+            Filters{active && ` · ${active.label}`}
+            <ChevronDown aria-hidden className="size-3" />
+          </FilterChip>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-56">
+          <DropdownMenuRadioGroup value={show} onValueChange={(next) => onShow(next as Show)}>
+            <DropdownMenuRadioItem value="all">
+              All volumes{loaded && <Figures count={total} />}
+            </DropdownMenuRadioItem>
+            {filters.map((filter) => (
+              <DropdownMenuRadioItem key={filter.value} value={filter.value}>
+                {face(filter)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+  return filters.map((filter) => (
+    <FilterChip
+      key={filter.value}
+      selected={show === filter.value}
+      onClick={() => onShow(show === filter.value ? "all" : filter.value)}
+    >
+      {face(filter)}
+    </FilterChip>
+  ))
 }
 
 /**
@@ -326,7 +377,7 @@ function HolderMenu({
           <ChevronDown aria-hidden className="size-3" />
         </FilterChip>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 min-w-64 overflow-y-auto">
+      <DropdownMenuContent align="start" className="min-w-64 [--menu-limit:--spacing(96)]">
         <DropdownMenuRadioGroup value={holder} onValueChange={onHolder}>
           <DropdownMenuRadioItem value="">
             Every holder

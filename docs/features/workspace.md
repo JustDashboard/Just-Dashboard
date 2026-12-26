@@ -18,10 +18,13 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - Folders and files that know the server: a container's volume, a site's root, a Git checkout with its uncommitted changes, a deployment's source, a database's data, and whether a backup covers it, each linked to its page
 - Markdown shown rendered, CSV as a table; quick thumbnails for every photo, a gallery with a slideshow, and audio that plays as a queue while you browse
 - Folders that follow the disk as other programs change them, uploads of any size that pause and carry on after a dropped connection, and links fetched straight onto the server
-- Files and the file editor one pane at a time on a phone, with a bottom bar for places, the folder and its details
-- A Trash for everything deleted in Files, kept 30 days, with Restore, and Undo (or Ctrl+Z) after a delete, move, rename or copy
+- On a phone, tap a folder to open it or check an item to start selecting. In the editor, tap the file name to see and copy its full path.
+- In the phone image editor, tap the format to change export settings or choose **Save as** to keep the original.
+- Trash keeps recoverable items for 30 days. On a phone, **Restore** on the list shows the original path before you confirm. Open **Details** to delete one item permanently.
+- Use **Undo** (or Ctrl+Z) after moving an item to Trash, moving it to another folder, renaming it or copying it.
 - Find that answers from an index of every name on the server, however big the tree
 - A full Git workspace: staging by line, history, branches, conflicts, PR reviews
+- Use **Stage** or **Unstage** beside a file. In its menu, **Discard** removes only unstaged edits and **Delete** removes an untracked file. Both ask first.
 - GitHub, GitLab and Gitea pull requests and Actions logs, with the screenshots and videos a pull request embeds drawn in place
 - One pane at a time on a phone, with a bottom bar for changes, history, branches, GitHub and files
 
@@ -30,7 +33,7 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 **Local Git** is the checkouts on this server; **GitHub** is the repositories on GitHub, through an
 App the dashboard sets up for itself and each person's own GitHub sign-in ([how to connect it](../guides/github.md)).
 
-- A home like your GitHub profile: your face, bio and the year of contributions as GitHub's green calendar with your streaks, the repositories you pushed to last, your open pull requests, the reviews asked of you, the issues assigned to you and your public activity
+- Your profile, **Recently pushed** repositories, GitHub's green contribution calendar with your streaks, your open pull requests, the reviews asked of you, the issues assigned to you and your public activity
 - Every pull request and issue you opened, are assigned, are asked to review or are mentioned in, across every repository, open or closed; one in a repository listed here opens on its page, ready to merge or close
 - Every repository your accounts and organisations reach as a card with its language's logo, stars, forks and open issues, what the App was given on each installation, counts of public and private, search, filters by owner, language, visibility and archived, and sorting
 - New repositories with a README, a .gitignore template and a licence, under your account or an organisation
@@ -54,7 +57,8 @@ App the dashboard sets up for itself and each person's own GitHub sign-in ([how 
 ## Drawings and computers
 
 - Excalidraw: drawings you edit together live, with live cards for the host, projects and databases, a shared shape library from libraries.excalidraw.com, diagrams written from a description, and each drawing listed as a thumbnail of itself
-- Remote Desktop: your Windows PCs, Macs and Linux desktops in a browser tab over Tailscale, unattended, with clipboard and file transfer, and a Stream mode that plays the screen as 60 fps video from Sunshine
+- In Remote Desktop, pick a Windows PC, Mac or Linux desktop on your tailnet, or choose **Enter address** for another computer the server can reach.
+- In the session tools, choose **Remote Desktop**, **Screen Sharing** or **VNC**, depending on the computer, for control and clipboard access. Remote Desktop (RDP) also supports file transfers. Choose **Stream** for video from Sunshine.
 
 <table>
 <tr>

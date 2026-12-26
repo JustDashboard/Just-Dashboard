@@ -252,13 +252,12 @@ function factRun(facts: React.ReactNode) {
   // The rows a wrap makes are the line's own 4px apart, the gap its bones
   // wait at, so a line whose facts wrap is as tall loaded as loading. On a
   // phone it takes what the line leaves, so a state leading it keeps its place.
-  // A fact that is a link ("3 sites, 2 on TLS") is a 16px line of words: it
-  // takes `hit-area`, a press box of 24px under a mouse and 44px under a
-  // finger, without growing the line (PGP-19). On a phone a fact is one line
-  // of words: one wider than the room the state leaves is cut at the line's
-  // end, where its words wrapped inside it and the clip showed half of each.
+  // Clip only the leading dot, leaving 44px of vertical reach for links
+  // and buttons in a 16px line (PGP-19). On a phone keep a fact at
+  // its natural width, so even a first fact too wide for the space the state
+  // leaves can be measured and left off whole.
   return (
-    <FactLine className="w-full max-sm:w-auto max-sm:flex-1 max-sm:[&_[data-slot=fact]]:whitespace-nowrap [&_a]:hit-area [&>span]:gap-y-1">
+    <FactLine className="w-full overflow-visible overflow-x-clip max-sm:w-auto max-sm:flex-1 max-sm:[&_[data-slot=fact]]:min-w-max max-sm:[&_[data-slot=fact]]:whitespace-nowrap [&_a]:hit-area [&_button]:hit-area [&>span]:gap-y-1">
       {facts}
     </FactLine>
   )
@@ -332,9 +331,9 @@ function ProjectLine({
       ref={stateRef}
       data-slot="identity-state"
       className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:shrink-0 max-sm:flex-nowrap max-sm:empty:hidden",
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:shrink-0 max-sm:flex-nowrap max-sm:empty:hidden [&_a]:hit-area [&_button]:hit-area",
         // In the facts' muted line, the state keeps the ink it has beside the name.
-        stateLeadsFacts && "text-foreground",
+        stateLeadsFacts && "max-w-full text-foreground",
       )}
     >
       {state}
@@ -347,7 +346,7 @@ function ProjectLine({
       data-slot={slot}
       data-layout="project"
       className={cn(
-        "grid min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-2 border-b border-hairline pb-4 sm:gap-y-0.5",
+        "identity-rows grid min-w-0 grid-cols-start-main-end items-center gap-x-3 border-b border-hairline",
         className,
       )}
     >
@@ -366,7 +365,7 @@ function ProjectLine({
             ends in an ellipsis rather than running under the verbs. */}
         <p
           ref={titleRef}
-          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate"
+          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible [&_a]:hit-area"
         >
           {title}
         </p>
@@ -391,21 +390,18 @@ function ProjectLine({
         {command ? <CommandTip>{command}</CommandTip> : command}
         {menu}
       </div>
-      {/* On a phone one line that never grows: what wraps falls past its
-          foot and is clipped, a whole fact at a time, and is left off for the
-          keyboard too (`useFactsLeftOff`). A `FactLine` is held to the line
-          too, so its own wrapped rows never stand it taller than the state
-          beside it and pull the state off the line's centre. */}
+      {/* Hide whole wrapped facts via useFactsLeftOff. Clipping vertically
+          here would also cut off the press boxes on the visible row. */}
       <div
         ref={factsRef}
         data-one-line={oneLine || undefined}
         className={cn(
-          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:col-start-2",
+          "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:col-start-2 [&_[inert]]:invisible [&>a]:hit-area [&>button]:hit-area",
           // A fact wider than the line is cut at its end, as on a phone,
           // rather than wrapping its own words under the clip.
           oneLine
-            ? "h-4 overflow-clip [overflow-clip-margin:2px] [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-4"
-            : "max-sm:h-4 max-sm:overflow-clip max-sm:[overflow-clip-margin:2px] max-sm:[&>[data-slot=fact-line]]:h-4",
+            ? "h-4 overflow-x-clip [&_[data-slot=fact]]:whitespace-nowrap [&>[data-slot=fact-line]]:h-4"
+            : "max-sm:h-4 max-sm:overflow-x-clip max-sm:[&>[data-slot=fact-line]]:h-4",
         )}
       >
         {stateLeadsFacts && stateBox}
@@ -504,9 +500,14 @@ function useFactsLeftOff(boxRef: React.RefObject<HTMLDivElement | null>, always 
   const measure = useCallback(() => {
     const box = boxRef.current
     if (!box) return
-    const foot = box.getBoundingClientRect().bottom
+    const edge = box.getBoundingClientRect()
     for (const fact of factsOf(box)) {
-      const off = (phone || always) && fact.getBoundingClientRect().top >= foot
+      const rect = fact.getBoundingClientRect()
+      // A first fact has no earlier neighbour to wrap behind. Even one
+      // remaining pixel let its first letter show beside a wide status.
+      const off =
+        ((phone || always) && rect.top >= edge.bottom) ||
+        (phone && fact.dataset.slot === "fact" && rect.right > edge.right + 0.5)
       if (fact.inert !== off) fact.inert = off
       // A fact that grows or shrinks moves the ones after it across the
       // line's end without the line changing size. Each is watched once:

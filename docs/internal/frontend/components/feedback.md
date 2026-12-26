@@ -35,7 +35,12 @@ is `--bottom-stack` and a 12px gap, never under sonner's own 24px (16px on a pho
 the top of a phone's home indicator (`safe-area-inset-bottom`), so a failure left standing never
 covers a save bar's Save, a phone's pane bar, a dock or the indicator. When the stack's top
 moves under a toast that is up (the save bar going after *Saved*), the toast slides with it over
-`duration-base`, as the docks do, rather than jumping a bar's height.
+`duration-base`, as the docks do.
+
+**The phone.** Keep the toast inside the safe edges, including in landscape. The first-line mark
+sits beside the title. Title, reason and action use `text-body`. Only the message scrolls.
+Close stays at the top right and an outline action has its own line. Both have a 44px minimum,
+32px under a fine pointer from `sm` up. Sonner keeps the stack, live region and keyboard handling.
 
 **Props.** `notify.success(title, options)`, `info`, `warning`, `error(title, cause, options)`,
 `loading` (with an `id` the later `success` or `error` replaces), `dismiss(id)`; `notify.raw` reaches
@@ -48,8 +53,8 @@ caller that knows better passes `duration`.
 **Accessibility.** Toasts are announced politely; a failure the reader must act on is a `Notice` or
 an `ErrorState` on the page, not only a toast.
 
-**Enforced by** the `no-restricted-imports` rule in `eslint.config.mjs` ("Toasts go through
-lib/toast.ts").
+**Enforced by** `no-restricted-imports` in `eslint.config.mjs` for the one entry point and
+`tests/browser/phone-toasts.spec.ts` for type, safe edges, actions and room above Save.
 
 ## OperationProgress
 

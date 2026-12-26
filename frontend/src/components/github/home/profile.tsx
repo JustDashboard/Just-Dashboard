@@ -21,8 +21,8 @@ import { blogHref, blogWords } from "@/components/github/home/model"
  * face, its name over its login, its bio, the people around it and where it
  * is, each fact only when GitHub has it.
  *
- * Above the calendar the face and name share a row and the facts take
- * one line, leaving the year in view.
+ * Above the repositories the face and name share a row and the facts take
+ * one line, leaving the first cards in view.
  */
 export function ProfileColumn({
   connection,
@@ -92,8 +92,8 @@ export function ProfileColumn({
         </div>
       </div>
 
-      {/* Reserve a line of facts and two of bio when the calendar is
-          below the profile so it holds its place as the read lands (§11). */}
+      {/* Reserve a line of facts and two of bio so the first repository
+          holds its place as the profile lands (§11). */}
       <div className="flex min-w-0 flex-col gap-2 @max-6xl/github:h-17 @6xl/github:gap-5">
         {profile ? (
           <>

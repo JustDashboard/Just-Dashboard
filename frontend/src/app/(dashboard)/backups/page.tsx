@@ -149,6 +149,7 @@ export default function BackupsPage() {
   })
   const ordered = useMemo(() => [...list].sort((a, b) => rank(a) - rank(b)), [list])
   const facts = backupFacts(list)
+  const empty = Boolean(jobs.data && list.length === 0)
   const menu: VerbSpec[] = [
     ...(admin
       ? [
@@ -215,8 +216,11 @@ export default function BackupsPage() {
               </FactLine>
             )
           }
+          // An empty list carries New backup in its empty state; loading and
+          // failed initial reads keep the header command.
           command={
-            admin && (
+            admin &&
+            !empty && (
               <Button size="sm" asChild>
                 <Link href="/backups/new">
                   <Plus className="size-3.5" />
@@ -235,7 +239,7 @@ export default function BackupsPage() {
         </Hold>
 
         {jobs.error && <ErrorState error={jobs.error} onRetry={jobs.refresh} retryable />}
-        {jobs.data && list.length === 0 && (
+        {empty && (
           <EmptyState
             icon={Archive}
             title="Nothing is backed up yet"

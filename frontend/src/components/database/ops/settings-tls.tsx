@@ -281,7 +281,6 @@ export function TransportSecuritySection() {
         <>
           {applicationsWords(data.applications) && (
             <FormNote data-slot="tls-applications">
-              <span className="font-medium text-foreground">Linked applications.</span>{" "}
               {applicationsWords(data.applications)} Their traffic stays on this server&rsquo;s
               internal network.
             </FormNote>

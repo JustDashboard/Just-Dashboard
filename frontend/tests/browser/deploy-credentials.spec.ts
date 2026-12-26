@@ -124,6 +124,59 @@ test("lists credentials as one-line cards drawn as their hosts, with no tiles ov
   await page.screenshot({ path: test.info().outputPath("credentials-390.png"), fullPage: true })
 })
 
+test("an installed GitHub App keeps its scope and projects without setup on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProject(page)
+  await page.route("**/api/v1/deploy/credentials", (route) =>
+    json(route, [
+      githubToken,
+      {
+        ...registryLogin,
+        name: "github-app",
+        kind: "github_app",
+        target: "github.com",
+        usedBy: 1,
+        usedByProjectIds: [7],
+      },
+    ]),
+  )
+  const webhookUrl = "https://dashboard.example.test/api/v1/deploy/github-app/webhook"
+  await page.route("**/api/v1/deploy/github-app/", (route) =>
+    json(route, {
+      configured: true,
+      webhookUrl,
+      installUrl: "https://github.com/apps/test/installations/new",
+      installations: [
+        {
+          id: 1,
+          account: "operator",
+          accountType: "User",
+          repositorySelection: "selected",
+          credentialId: registryLogin.id,
+          htmlUrl: "https://github.com/settings/installations/1",
+        },
+      ],
+    }),
+  )
+  await page.goto("/deploy/credentials")
+  await expect(credentialRow(page, "github-pat").getByText("never used")).toBeInViewport()
+  const accounts = page.getByRole("list", { name: "GitHub App installations" })
+  await expect(accounts).toContainText("selected repositories")
+  await expect(accounts).toContainText("1 project")
+  await expect(page.getByRole("list", { name: "GitHub App setup" })).toHaveCount(0)
+  await expect(page.getByText(webhookUrl, { exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Import a repository" })).toHaveAttribute(
+    "href",
+    "/deploy/new",
+  )
+  const project = credentialRow(page, "github-app").getByRole("link", { name: "api-production" })
+  await expect(project).toHaveAttribute("href", "/deploy/7")
+  await project.click()
+  await expect(page).toHaveURL(/\/deploy\/7$/)
+})
+
 test("a provider token that writes commit statuses is in use, and can still be removed", async ({
   page,
 }) => {

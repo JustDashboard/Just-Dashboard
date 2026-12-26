@@ -138,7 +138,7 @@ export function RailNotice({
             label={dismissLabel}
             size="icon-xs"
             onClick={onDismiss}
-            className="-my-1 text-muted-foreground"
+            className="-my-1 text-muted-foreground pointer-coarse:size-11"
           >
             <Cross />
           </IconAction>

@@ -40,13 +40,7 @@ import { ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
@@ -369,17 +363,17 @@ function NewUser({
           />
         </Field>
         <Field label="Kept in" htmlFor={`${field}-home`} hint="The database it signs in against.">
-          <Select value={home} onValueChange={setHome}>
-            <SelectTrigger id={`${field}-home`} className="w-full font-mono">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {databases.map((one) => (
-                <SelectItem key={one} value={one} className="font-mono">
-                  {one}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={home}
+            onValueChange={setHome}
+            id={`${field}-home`}
+            className="w-full font-mono"
+          >
+            {databases.map((one) => (
+              <SelectItem key={one} value={one} className="font-mono">
+                {one}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       </FieldRow>

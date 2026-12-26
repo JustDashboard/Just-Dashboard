@@ -972,7 +972,7 @@ function ToolbarToggle({
       <TooltipTrigger asChild>
         <Button
           size="sm"
-          variant={active ? "secondary" : "ghost"}
+          variant="ghost"
           className="h-7 shrink-0 gap-1.5 px-2 text-xs"
           aria-label={label}
           aria-pressed={active}

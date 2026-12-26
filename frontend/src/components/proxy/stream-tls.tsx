@@ -6,13 +6,7 @@ import { calendarDate } from "@/lib/format"
 import { usePoll } from "@/hooks/use-poll"
 import { Field, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type StreamTLSFields = Pick<
   StreamSpec,
@@ -105,26 +99,27 @@ export function StreamTLS({
                 : undefined
             }
           >
-            <Select value={spec.certPath ?? ""} onValueChange={pickCert}>
-              <SelectTrigger className="w-full" aria-label="Certificate">
-                <SelectValue placeholder={certs.loading ? "Reading…" : "A certificate"} />
-              </SelectTrigger>
-              <SelectContent>
-                {spec.certPath && !listed && (
-                  <SelectItem value={spec.certPath} hint="as the file has it">
-                    {spec.certPath}
-                  </SelectItem>
-                )}
-                {usable.map((c) => (
-                  <SelectItem
-                    key={c.path}
-                    value={c.path}
-                    hint={`${c.domains.join(", ")} · expires ${calendarDate(c.notAfter)}`}
-                  >
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={spec.certPath ?? ""}
+              onValueChange={pickCert}
+              className="w-full"
+              aria-label="Certificate"
+              placeholder={certs.loading ? "Reading…" : "A certificate"}
+            >
+              {spec.certPath && !listed && (
+                <SelectItem value={spec.certPath} hint="as the file has it">
+                  {spec.certPath}
+                </SelectItem>
+              )}
+              {usable.map((c) => (
+                <SelectItem
+                  key={c.path}
+                  value={c.path}
+                  hint={`${c.domains.join(", ")} · expires ${calendarDate(c.notAfter)}`}
+                >
+                  {c.name}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field label="Private key" htmlFor="stream-key">

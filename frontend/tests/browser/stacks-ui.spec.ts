@@ -420,6 +420,30 @@ test("a stack whose jobs ran and finished reads as done, and Deploy waits in its
     .toEqual(["mailserver", "monitoring", "n8n", "wiki"].map((name) => `${name}/up`))
 })
 
+test("a failing stack on a phone keeps its port and groups its commands behind one menu", async ({
+  page,
+}) => {
+  const mocks = await mockStacks(page)
+  await open(page, 390)
+  const stack = page.locator('li[data-workspace-item="stack:n8n"]')
+  const cause = stack.getByText("n8n failing its check")
+  await expect(cause).toBeVisible()
+  expect(
+    await cause.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth),
+  ).toBe(true)
+  await expect(stack.getByText("5678 → 5678")).toBeVisible()
+  await expect(stack.getByRole("button", { name: /^(Deploy|Restart|Stop)$/ })).toHaveCount(0)
+  await stack.getByRole("button", { name: "More actions for n8n" }).click()
+  for (const name of ["Deploy", "Restart", "Stop"]) {
+    await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible()
+  }
+  await page.getByRole("menuitem", { name: "Stop", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("docker compose stop")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  expect(mocks.actions).toEqual([])
+})
+
 test("Restart and Stop ask first, and say the command they run", async ({ page }) => {
   const mocks = await mockStacks(page)
   await open(page)

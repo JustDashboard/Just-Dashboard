@@ -24,13 +24,7 @@ import {
 import { ShellGlyph } from "@/components/system-users/marks"
 import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useHost } from "@/hooks/use-metrics"
 import { usePoll } from "@/hooks/use-poll"
@@ -136,7 +130,7 @@ function Defaults() {
             )
           }
         />
-        <div className="settings-column space-y-6 pb-20">
+        <div className="settings-column space-y-6 pb-(--form-foot)">
           {error && !data && <ReadFailed error={error} onRetry={refresh} />}
           {(data || waiting) && (
             <DefaultsForm
@@ -261,20 +255,18 @@ function DefaultsForm({
               value={draft.shell}
               onValueChange={(shell) => set({ shell })}
               disabled={waiting}
+              id="defaults-shell"
+              aria-label="Shell"
+              className="w-full font-mono"
             >
-              <SelectTrigger id="defaults-shell" aria-label="Shell" className="w-full font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {shells.map((option) => (
-                  <SelectItem key={option} value={option} className="font-mono">
-                    <span className="inline-flex items-center gap-1.5">
-                      <ShellGlyph shell={option} />
-                      {option}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {shells.map((option) => (
+                <SelectItem key={option} value={option} className="font-mono">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShellGlyph shell={option} />
+                    {option}
+                  </span>
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field

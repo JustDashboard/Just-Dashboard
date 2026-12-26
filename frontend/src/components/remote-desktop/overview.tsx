@@ -90,6 +90,7 @@ export function RemoteDesktopOverview() {
     return <RemoteDesktopNeedsAdmin />
   }
 
+  const empty = Boolean(data && data.computers.length === 0)
   const identity = (
     <IdentityHeader
       className="animate-rise"
@@ -118,14 +119,18 @@ export function RemoteDesktopOverview() {
           </Fact>
         )
       }
+      // An empty list carries Add a computer in its empty state; while loading
+      // the header keeps the command in its loaded position.
       command={
-        <Button size="sm" asChild>
-          <Link href={NEW_HREF} aria-label="Add a computer">
-            <Plus className="size-4" />
-            <span className="max-sm:hidden">Add a computer</span>
-            <span className="sm:hidden">Add</span>
-          </Link>
-        </Button>
+        !empty && (
+          <Button size="sm" asChild>
+            <Link href={NEW_HREF} aria-label="Add a computer">
+              <Plus className="size-4" />
+              <span className="max-sm:hidden">Add a computer</span>
+              <span className="sm:hidden">Add</span>
+            </Link>
+          </Button>
+        )
       }
       menu={
         <VerbMenu

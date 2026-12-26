@@ -15,13 +15,7 @@ import { LoadingRows } from "@/components/loading"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { VerbMenu } from "@/components/verbs"
 import { read } from "@/components/database/home/read"
 import {
@@ -248,6 +242,7 @@ function Extensions() {
         {mayEnable && hasUpdate(extension) && (
           <Button
             size="xs"
+            variant="outline"
             aria-label={`Update ${extension.name}`}
             onClick={() => setOpened({ kind: "update", extension })}
           >
@@ -276,19 +271,7 @@ function Extensions() {
   const changed = () => list.refresh()
 
   return (
-    <SettingSection
-      id="extensions"
-      title="Extensions"
-      state={
-        data?.supported ? (
-          <span className="numeric">
-            {counts.enabled} enabled
-            {counts.available > 0 ? ` · ${counts.available} more available` : ""}
-            {counts.updates > 0 ? ` · ${plural(counts.updates, "update")} available` : ""}
-          </span>
-        ) : undefined
-      }
-    >
+    <SettingSection id="extensions" title="Extensions">
       {down ? (
         <FormNote>
           Extensions are read from the running server; they are listed once {conn.name} answers
@@ -348,22 +331,16 @@ function Extensions() {
                       setCategory(next === EVERY_CATEGORY ? "" : next)
                       setAll(false)
                     }}
+                    size="sm"
+                    aria-label="Filter by category"
+                    className="w-auto min-w-44"
                   >
-                    <SelectTrigger
-                      size="sm"
-                      aria-label="Filter by category"
-                      className="w-auto min-w-44"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
-                      {categories.map((one) => (
-                        <SelectItem key={one} value={one}>
-                          {one}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
+                    <SelectItem value={EVERY_CATEGORY}>Every category</SelectItem>
+                    {categories.map((one) => (
+                      <SelectItem key={one} value={one}>
+                        {one}
+                      </SelectItem>
+                    ))}
                   </Select>
                 )}
               </div>

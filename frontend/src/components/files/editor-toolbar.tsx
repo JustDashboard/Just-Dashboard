@@ -15,7 +15,6 @@ import {
   RotateCounterClockwise,
   Sparkles,
 } from "@/components/icons"
-import { cn } from "@/lib/utils"
 import type { EditorCommands } from "@/components/code-editor"
 import { IconAction } from "@/components/icon-action"
 import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
@@ -33,19 +32,10 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 const FONT = { min: 10, max: 22 }
 const INDENTS = ["2", "4", "8"]
-
-/** A segment that is on or off: the same ghost, held down while it is on. */
-const PRESSED = "aria-pressed:bg-accent aria-pressed:text-accent-foreground"
 
 /**
  * The editor's commands, grouped the way the Files strip groups its own.
@@ -120,25 +110,25 @@ export function EditorToolbar({
   const afterClose = useRef<(() => void) | null>(null)
   const replace = () => commands?.run("editor.action.startFindReplaceAction")
 
-  return (
-    <div data-slot="editor-toolbar" className="flex min-w-0 flex-1 items-center gap-2 lg:flex-wrap">
-      <Select value={language} onValueChange={onLanguage} disabled={loading}>
-        <SelectTrigger
-          size="sm"
-          aria-label="File language"
-          // One height with the faces beside it: a select alone grows to a
-          // thumb's 40px on a phone, and the row is 32px like the Files strip.
-          className="h-8 w-32 min-w-0 shrink text-body max-lg:w-36 max-sm:h-8"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="max-h-72">
-          {languages.map((lang) => (
-            <SelectItem key={lang} value={lang} className="text-xs">
-              {lang}
-            </SelectItem>
-          ))}
-        </SelectContent>
+  const toolbar = (
+    <div
+      data-slot="editor-toolbar"
+      className="flex min-w-0 flex-1 items-center gap-2 lg:flex-wrap max-sm:pointer-coarse:gap-1"
+    >
+      <Select
+        value={language}
+        onValueChange={onLanguage}
+        disabled={loading}
+        size="sm"
+        aria-label="File language"
+        className="w-32 min-w-16 shrink text-body max-lg:w-36 max-sm:pointer-coarse:gap-1 max-sm:pointer-coarse:has-[>svg]:px-1.5"
+        contentClassName="[--menu-limit:--spacing(72)]"
+      >
+        {languages.map((lang) => (
+          <SelectItem key={lang} value={lang} className="text-xs">
+            {lang}
+          </SelectItem>
+        ))}
       </Select>
 
       <StripGroup aria-label="Find in this file">
@@ -147,7 +137,7 @@ export function EditorToolbar({
           variant="ghost"
           aria-label="Find"
           disabled={!commands}
-          className="h-full rounded-none px-2.5 focus-ring-inset max-lg:w-8 max-lg:px-0"
+          className="h-full rounded-none px-2.5 focus-ring-inset max-lg:w-(--control-compact) max-lg:has-[>svg]:px-0"
           onClick={() => commands?.run("actions.find")}
         >
           <MagnifyingGlass className="size-3.5" />
@@ -192,7 +182,7 @@ export function EditorToolbar({
         <IconAction
           label="Wrap long lines"
           aria-pressed={wrap}
-          className={cn(STRIP_SEGMENT, PRESSED)}
+          className={STRIP_SEGMENT}
           onClick={() => onWrap(!wrap)}
         >
           <CodeWrap />
@@ -200,7 +190,7 @@ export function EditorToolbar({
         <IconAction
           label="Minimap"
           aria-pressed={minimap}
-          className={cn(STRIP_SEGMENT, PRESSED)}
+          className={STRIP_SEGMENT}
           onClick={() => onMinimap(!minimap)}
         >
           <Location />
@@ -220,7 +210,7 @@ export function EditorToolbar({
           <IconAction
             label={reviewing ? "Back to editing" : "Review the changes before saving"}
             aria-pressed={reviewing}
-            className={cn(STRIP_SEGMENT, PRESSED)}
+            className={STRIP_SEGMENT}
             disabled={!dirty}
             onClick={() => onReview(!reviewing)}
           >
@@ -243,7 +233,7 @@ export function EditorToolbar({
           label={fullscreen ? "Leave full screen" : "Full screen"}
           aria-pressed={fullscreen}
           // Below `lg` the sheet is already the width of the window.
-          className="size-8 max-lg:hidden"
+          className="max-lg:hidden"
           onClick={() => onFullscreen(!fullscreen)}
         >
           {fullscreen ? <FullscreenClose /> : <Fullscreen />}
@@ -359,7 +349,7 @@ export function EditorToolbar({
           size="sm"
           variant="outline"
           aria-label="Open full editor"
-          className="ml-auto max-lg:w-8 max-lg:px-0"
+          className="ml-auto max-lg:w-(--control-compact) max-lg:has-[>svg]:px-0"
           // The draft it hands over is the file's, once there is one.
           disabled={loading}
           onClick={onOpenFull}
@@ -369,5 +359,13 @@ export function EditorToolbar({
         </Button>
       )}
     </div>
+  )
+
+  // The sheet also has Open full editor and a gutter for Close. At the
+  // narrowest widths let the strip scroll, with room for rings and hit areas.
+  return onOpenFull ? (
+    <div className="-m-1 min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto p-1">{toolbar}</div>
+  ) : (
+    toolbar
   )
 }

@@ -17,6 +17,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { ApiError } from "@/lib/api"
+import { BREAKPOINTS } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { bytes, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -26,9 +27,10 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { FormFact } from "@/components/form"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
 import { PanelHeader } from "@/components/panel"
+import { PageViewContext, usePageViewLayout } from "@/components/page-views"
 import { SplitBar } from "@/components/rank-list"
 import { Stale } from "@/components/stale"
-import { ViewTabList } from "@/components/tabs"
+import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -122,12 +124,42 @@ type Form =
 const TOUCH = "max-sm:h-8"
 
 /**
+ * Keep one tabs root when the rail is resized or the phone rotates. Switching
+ * the whole root to pageViews would remount the open form and lose its draft.
+ */
+function TableReadings({
+  view,
+  onView,
+  children,
+}: {
+  view: TableViewId
+  onView: (view: TableViewId) => void
+  children: React.ReactNode
+}) {
+  const [frame, width] = useColumnWidth()
+  const { layout } = usePageViewLayout("workbench")
+  const picker = width > 0 && width < NARROW
+  return (
+    <Tabs
+      ref={frame}
+      value={view}
+      onValueChange={(next) => onView(next as TableViewId)}
+      orientation={picker ? "vertical" : "horizontal"}
+      activationMode={picker ? "manual" : "automatic"}
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
+    >
+      <PageViewContext.Provider value={picker ? layout : null}>{children}</PageViewContext.Provider>
+    </Tabs>
+  )
+}
+
+/**
  * One table — or view — of the schema, read and changed.
  *
  * The head names it and carries what is done to the whole of it; under it,
- * what it amounts to in figures; then a strip of readings — its columns, its
- * indexes, its keys and constraints, the triggers on it, the statement that
- * makes it, its statistics — each with the one command that adds to it.
+ * what it amounts to in figures, then the tabs (a picker in a narrow pane)
+ * for columns, indexes, keys and constraints, row security, triggers, the
+ * statement that makes it and its statistics.
  *
  * A control is drawn only where the change can be made: the engine's forms
  * can write it (`ddlOperations`), the role may ask for it (`service.control`
@@ -209,18 +241,18 @@ export function TableView({
   const keyCount = data
     ? (data.primaryKey.length > 0 ? 1 : 0) + data.foreignKeys.length + data.constraints.length
     : 0
-  const views: { id: TableViewId; label: string; count?: number }[] = [
-    { id: "columns", label: "Columns", count: data?.columns.length },
+  const views: TabView<TableViewId>[] = [
+    { key: "columns", label: "Columns", count: data?.columns.length },
     ...(isTable || (data?.indexes.length ?? 0) > 0
-      ? [{ id: "indexes" as const, label: "Indexes", count: data?.indexes.length }]
+      ? [{ key: "indexes" as const, label: "Indexes", count: data?.indexes.length }]
       : []),
     ...(isTable
-      ? [{ id: "keys" as const, label: "Keys & constraints", count: data ? keyCount : undefined }]
+      ? [{ key: "keys" as const, label: "Keys & constraints", count: data ? keyCount : undefined }]
       : []),
     ...(hasPolicies
       ? [
           {
-            id: "policies" as const,
+            key: "policies" as const,
             label: "Row security",
             count: security.data?.policies.length,
           },
@@ -229,18 +261,18 @@ export function TableView({
     ...(engine.capabilities.catalogGroups.includes("triggers") && kind !== "dictionary"
       ? [
           {
-            id: "triggers" as const,
+            key: "triggers" as const,
             label: "Triggers",
             count: catalog ? triggers.length : undefined,
           },
         ]
       : []),
-    { id: "definition", label: "Definition" },
+    { key: "definition", label: "Definition" },
     ...(isTable && (engine.can("tableStats") || engine.can("indexStats"))
-      ? [{ id: "statistics" as const, label: "Statistics" }]
+      ? [{ key: "statistics" as const, label: "Statistics" }]
       : []),
   ]
-  const open = views.some((entry) => entry.id === view) ? view : "columns"
+  const open = views.some((entry) => entry.key === view) ? view : "columns"
 
   const full = qualified(data?.schema ?? schema, name)
   const word = groupSpec(group).label.toLowerCase()
@@ -346,11 +378,7 @@ export function TableView({
   const missing = !data && detail.error instanceof ApiError && detail.error.status === 404
 
   return (
-    <Tabs
-      value={open}
-      onValueChange={(next) => onView(next as TableViewId)}
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
-    >
+    <TableReadings view={open} onView={onView}>
       {!missing && (
         <HeadVerbs>
           {engine.has("data") && (
@@ -432,23 +460,17 @@ export function TableView({
             )}
           </div>
 
-          {/* The strip lays itself out by its own width: one line with room,
-              and on a phone the reading's commands take a line of their own
-              under the readings rather than covering them. */}
+          {/* Give the actions their own line only when they cannot fit beside the chooser. */}
           <div className="@container/strip shrink-0 border-b border-hairline px-1.5">
-            <div className="flex min-h-10 items-stretch @max-xl/strip:flex-wrap">
+            <div className="flex min-h-10 flex-wrap items-center max-sm:min-h-11">
               <ViewTabList
                 label={`Readings of ${name}`}
                 value={open}
-                views={views.map((entry) => ({
-                  key: entry.id,
-                  label: entry.label,
-                  count: entry.count,
-                }))}
-                className="min-w-0 border-b-0 [&_[role=tab]]:max-sm:px-2.5"
+                views={views}
+                className="max-w-full min-w-0 border-b-0"
               />
               {data && (
-                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden @max-xl/strip:basis-full @max-xl/strip:justify-end @max-xl/strip:pb-1.5">
+                <div className="ml-auto flex shrink-0 items-center gap-1 py-1 pl-2 empty:hidden max-sm:py-1.5">
                   {open === "columns" && isTable && mayWrite && has("addColumn") && (
                     <Button
                       size="xs"
@@ -794,7 +816,7 @@ export function TableView({
         />
       )}
       {dialog}
-    </Tabs>
+    </TableReadings>
   )
 }
 
@@ -850,7 +872,7 @@ function Limits({ lines }: { lines: string[] }) {
 }
 
 /** Below this the columns of a table are read down, a column to a block, instead of across. */
-const NARROW = 640
+const NARROW = BREAKPOINTS.sm
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 first:pl-4 last:pr-4"
 /** A row's controls at the row's own height, so a line of the table is a line of text. */

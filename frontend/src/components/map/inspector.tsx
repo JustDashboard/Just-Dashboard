@@ -109,27 +109,31 @@ export function MapInspector({
         </span>
       </div>
 
-      {notices.length > 0 && <UnreadNotices notices={notices} />}
-
-      <div
-        key={node?.id ?? system?.id ?? "server"}
-        className="min-h-0 flex-1 animate-rise overflow-y-auto"
-      >
-        {node && system ? (
-          <NodeView
-            system={system}
-            systems={systems}
-            node={node}
-            onChoose={onChoose}
-            onHover={onHover}
-            onFocus={onFocus}
-            onFrame={onFrame}
-          />
-        ) : system ? (
-          <SystemView board={board} system={system} onChoose={onChoose} onHover={onHover} />
-        ) : (
-          <WholeView board={board} systems={systems} kinds={kinds} onKinds={onKinds} />
-        )}
+      {/* A phone scrolls the reports and the view together. An expanded
+          report cannot push the view out of the pane. At a desk the
+          reports stay in place as the reader moves between boxes. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:contents">
+        {notices.length > 0 && <UnreadNotices notices={notices} />}
+        <div
+          key={node?.id ?? system?.id ?? "server"}
+          className="min-h-0 flex-1 animate-rise lg:overflow-y-auto"
+        >
+          {node && system ? (
+            <NodeView
+              system={system}
+              systems={systems}
+              node={node}
+              onChoose={onChoose}
+              onHover={onHover}
+              onFocus={onFocus}
+              onFrame={onFrame}
+            />
+          ) : system ? (
+            <SystemView board={board} system={system} onChoose={onChoose} onHover={onHover} />
+          ) : (
+            <WholeView board={board} systems={systems} kinds={kinds} onKinds={onKinds} />
+          )}
+        </div>
       </div>
 
       {/* In the foot, so it stays put while the inspector above it scrolls. */}
@@ -239,7 +243,7 @@ function Row({
     <li>
       <button
         type="button"
-        className="group/row flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left focus-ring transition-colors hover:bg-row-hover"
+        className="group/row flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left focus-ring transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
         onClick={onPress}
         onMouseEnter={onEnter}
         onMouseLeave={onLeave}
@@ -533,6 +537,7 @@ export function UnreadNotices({
       {notices.map((notice) => (
         <li key={notice.key} className="min-w-0 space-y-1">
           <MissingLine
+            className="pointer-coarse:[&_a]:min-h-11"
             thing={notice.thing}
             // A kind still being read for the first time is on its way, not missing.
             icon={notice.key === "filling" ? Spinner : Warning}
@@ -545,7 +550,7 @@ export function UnreadNotices({
           </MissingLine>
           {notice.raw && (
             <details className="min-w-0 text-hint">
-              <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground">
+              <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3">
                 What the server said
               </summary>
               <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
@@ -604,7 +609,7 @@ function WholeView({
                       }
                       onClick={() => onKinds?.(pressed ? null : own)}
                       className={cn(
-                        "flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-body focus-ring transition-colors hover:bg-row-hover",
+                        "flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-body focus-ring transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
                         pressed && "bg-accent",
                       )}
                     >

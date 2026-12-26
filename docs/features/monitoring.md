@@ -27,6 +27,7 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
 - Each system in a frame drawn as what it is: move it, size it from any edge, give it a colour or another shape, or fold it to its head
 - Nothing is drawn over anything: a system put down on another, or a box on another, lands beside it, and a frame that grows makes the one beside it move over
 - Arranged however you like, remembered against your account, and the map says when it is saved
+- On a phone, open **Systems** or **Inspector** from the bottom bar. **Map** or browser Back returns to your selection at the same zoom and position.
 
 <a href="../readme/map.png"><img src="../readme/map.png" alt="The server map with a project selected, its containers, domains and databases wired together"></a>
 
@@ -46,14 +47,16 @@ to reconnect to its output, or follow a run to its own page. Each source keeps i
 - Processes, PM2 apps, systemd services and scheduled jobs, each with its verbs
 - Who was using the machine, then as now: the heaviest workloads by CPU, memory, disk or network over the last hour, day or week, and the workloads at any moment you pin
 - How much each process and each workload sends and receives, counted from its open TCP connections, with a container measured at its own network
-- Every process has a page of its own: what supervises it, what it started and listens on, its threads, open files, limits, environment and the signals it handles, with the table beside it to move to the next one
+- Open a process to see what supervises it, what it started and listens on, its threads, open files, limits, environment and the signals it handles. If it still holds deleted files open, **Show the files** takes you to them.
 - Signals that say what they will do to that process before they are sent, sent to its children too when asked, plus its priority, its out-of-memory bias and its supervisor's restart and stop
-- Every systemd service has a page of its own too: what starts it and what it needs, its processes and ports, its journal and runs, its unit file and drop-ins, its environment and how exposed it is, with the services table beside it
+- Open a systemd service to see what starts it and what it needs, its processes and ports, its journal and runs, its unit file and drop-ins, its environment and how exposed it is.
 - Every verb on a service says what it does first: start, stop, restart, reload, freeze, enable, mask, signals sent through systemd, and its memory, processor and task limits
-- Every PM2 application has a page of its own as well: the daemon and boot hook that keep it running, its workers, port and log as two lists, what it is using now, its logs and environment, and verbs that reach every worker of a cluster
+- In Services or PM2, choose **Restart** or **Stop** from a row’s menu and confirm the named unit or worker. Open a PM2 application to see its daemon, boot hook, workers, ports, resource use, logs and environment, or act on the whole cluster.
+- Open a scheduled job for its upcoming runs and week ahead. **Clock** shows which time zone a cron job uses. For timers with a random delay, only the next start time is confirmed.
 - One log viewer for files, containers, stacks, PM2 and the journal, with insights
 - A server with no systemd, Docker or PM2 says so in one sentence with the next step, on Services, Scheduled, the logs and the map
-- On a phone the log has the whole screen, and the sources are one tap away on a bar at the foot
+- **Stream** shows **Live** once the source responds. If the source ends, the viewer shows any lines held during a pause and offers **Reconnect**. It retries a dropped connection automatically.
+- On a phone, switch between **Log** and **Sources** at the foot. Tap the source name for details or **Filters** to narrow the log.
 - Every service shows its own logs on its own page
 
 <table>

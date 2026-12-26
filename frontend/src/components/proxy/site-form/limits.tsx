@@ -17,13 +17,7 @@ import { FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 import { RequestLimitFields } from "@/components/proxy/site-form/locations"
@@ -153,17 +147,17 @@ export function RealIPSection({
             htmlFor="site-realip-header"
             tip="With X-Forwarded-For the visitor is the last address that is not one of yours."
           >
-            <Select value={header} onValueChange={(v) => set("realIp", { ...realIp, header: v })}>
-              <SelectTrigger id="site-realip-header" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[...new Set([...REAL_IP_HEADERS, header])].map((h) => (
-                  <SelectItem key={h} value={h}>
-                    {h}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+            <Select
+              value={header}
+              onValueChange={(v) => set("realIp", { ...realIp, header: v })}
+              id="site-realip-header"
+              className="w-full"
+            >
+              {[...new Set([...REAL_IP_HEADERS, header])].map((h) => (
+                <SelectItem key={h} value={h}>
+                  {h}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
         </>

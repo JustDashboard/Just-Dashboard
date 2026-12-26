@@ -513,7 +513,7 @@ function ConnectSheet({
     <SidePanel
       open={open}
       onOpenChange={(o) => !busy && onOpenChange(o)}
-      width="lg"
+      size="lg"
       title="Connect the stream directory"
       description="The change that has nginx read the streams on this page"
       initialFocus="body"

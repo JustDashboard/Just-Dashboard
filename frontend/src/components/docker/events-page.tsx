@@ -238,8 +238,8 @@ export function EventsPage() {
     return foldBursts(foldRestarts(kept).filter((entry) => matches(entry, reading, back)))
   }, [inWindow, kinds, search, container, reading, back])
   const shown = everything ? entries : entries.slice(0, FEED_ROWS)
-  // Every event a row stands for, the OOM note folded into an exit included,
-  // so the title says what the All chip says (PGH-32).
+  // The All chip counts events, so a narrowed result must count every event
+  // a folded row stands for, including an OOM note folded into an exit (PGH-32).
   const eventCount = entries.reduce(
     (sum, entry) =>
       sum +
@@ -440,13 +440,12 @@ export function EventsPage() {
               </PanelBody>
             </Panel>
 
-            {/* Plain: the feed is sentences, not a table, so it is a title
-                and a hairline with its rows on hairlines, and it scrolls with
-                the page (§2). It was a framed panel with a scroll of its own. */}
+            {/* The feed scrolls with the page, so only its rows need dividers. */}
             <Panel plain aria-label="Events">
-              {/* The count is of events, as the All chip's is: a folded loop
-                  is one row and all its events. */}
-              <PanelHeader title="Events" count={plural(eventCount, "event")}>
+              <PanelHeader
+                title="Events"
+                count={eventCount < inWindow.length && plural(eventCount, "event")}
+              >
                 <ChipStrip
                   role="group"
                   aria-label="Kind"
@@ -555,9 +554,7 @@ export function EventsPage() {
               <PanelFooter className="gap-x-2 gap-y-1 text-hint text-muted-foreground">
                 <Status {...socketReading(socket.state)} className="text-hint" />
                 <span className="text-faint">·</span>
-                <span className="numeric">
-                  {plural(eventCount, "event")} in {win.words}
-                </span>
+                <span className="numeric">{win.words}</span>
                 {meta?.since && (
                   <>
                     <span className="text-faint">·</span>

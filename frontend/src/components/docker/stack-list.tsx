@@ -13,7 +13,9 @@ import { Status, StatusDot } from "@/components/status-dot"
 import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { SortHeading } from "@/components/docker/sort-heading"
+import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
 import { cores } from "@/components/procs/shared"
@@ -21,7 +23,6 @@ import { bytes, percent } from "@/lib/format"
 import type { PortExposure } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
-import { ContainerRowActions } from "@/components/docker/container-actions"
 import type { ConfirmFn } from "@/components/docker/shared"
 import type { NetRate } from "@/components/docker/containers"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
@@ -87,9 +88,9 @@ export type StackListProps = {
 /** One template for the heading and every row, so the columns line up. */
 const COLUMNS = {
   chosen:
-    "xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_8.5rem_8.5rem]",
+    "xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[1.25rem_minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
   plain:
-    "xl:grid-cols-[minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_8.5rem_8.5rem]",
+    "xl:grid-cols-[minmax(0,1fr)_11rem_6.5rem_6.5rem_6.5rem_8.5rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7rem_6.5rem_6.5rem_7.5rem_11rem_8.5rem]",
 }
 
 /** 57px, a Containers row's: the name's 24px line, the 16px one under it, the padding and the hairline. */
@@ -122,6 +123,7 @@ export function StackList({
   const now = useNow(1000)
   const arrived = useArrivals(rows.map((row) => row.line.stack.name))
   const wide = useBreakpoint("xl")
+  const maxPorts = useBreakpoint("sm") ? 2 : 1
   if (!wide) {
     return (
       <div data-slot="stack-list" aria-busy={loading || undefined} className="min-w-0">
@@ -132,6 +134,7 @@ export function StackList({
             {rows.map((row) => (
               <NarrowRow
                 key={row.line.stack.name}
+                maxPorts={maxPorts}
                 row={row}
                 arrived={arrived.has(row.line.stack.name)}
                 now={now}
@@ -233,8 +236,8 @@ function Heading({
         <SortHeading label="Stack" {...by("name")} />
         <SortHeading label="State" {...by("state")} />
         <div role="columnheader">Services</div>
-        <SortHeading label="CPU" {...by("cpu")} right />
-        <SortHeading label="Memory" {...by("memory")} right />
+        <SortHeading label="CPU" {...by("cpu")} align="right" />
+        <SortHeading label="Memory" {...by("memory")} align="right" />
         <div role="columnheader" className="hidden text-right 2xl:block">
           Network
         </div>
@@ -245,27 +248,6 @@ function Heading({
           <span className="sr-only">Actions</span>
         </div>
       </div>
-    </div>
-  )
-}
-
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
-    >
-      <SortButton {...sort} align={right ? "right" : "left"} />
     </div>
   )
 }
@@ -363,12 +345,7 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         <Ports line={line} max={1} />
       </div>
       <div role="cell" className="flex justify-end">
-        <ContainerRowActions
-          verbs={verbs}
-          reveal={false}
-          dim
-          menuLabel={`More actions for ${row.name}`}
-        />
+        <VerbActions mode="dim" verbs={verbs} menuLabel={`More actions for ${row.name}`} />
       </div>
     </div>
   )
@@ -382,7 +359,7 @@ function notChoosable(row: StackRow) {
 }
 
 /** A row drawn down rather than across, below `xl`: still a row, its readings a line of words. */
-function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
+function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPorts: number }) {
   const { line } = row
   const name = line.stack.name
   const verbs = useRowVerbs(row, rest)
@@ -394,8 +371,6 @@ function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
       data-workspace-item={`stack:${name}`}
       data-workspace-name={row.name}
       className={cn(
-        // The verbs stand beside the name only: a stack part up carries four of them, and its
-        // readings take the row's whole width under them.
         "group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         RUN_ROW,
         arrived && "animate-rise",
@@ -405,12 +380,7 @@ function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
       <div className="col-span-2 min-w-0">
         <Identity row={row} {...rest} compact />
       </div>
-      <ContainerRowActions
-        verbs={verbs}
-        reveal={false}
-        menuLabel={`More actions for ${row.name}`}
-        className="shrink-0"
-      />
+      <VerbMenu verbs={verbs} label={`More actions for ${row.name}`} />
       <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1.5 text-hint">
         <State line={line} busy={rest.pending[name]} now={now} live={rest.live} inline />
         {/* Always a line, so a stopped stack's row is as tall as a running one's. */}
@@ -423,7 +393,7 @@ function NarrowRow({ row, arrived, now, ...rest }: RowProps) {
           {running && line.memory > 0 && <span>{bytes(line.memory)}</span>}
         </p>
         <div className="flex h-5 min-w-0 items-center">
-          <Ports line={line} max={2} />
+          <Ports line={line} max={maxPorts} />
         </div>
       </div>
     </li>

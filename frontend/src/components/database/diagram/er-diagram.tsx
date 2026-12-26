@@ -292,7 +292,6 @@ export function ErDiagram() {
                     className="border-0"
                     mark={<EngineMark engine={engine} />}
                     title={`No tables in ${schema || `this ${engine.nouns.container}`}`}
-                    description="A schema's tables and views are drawn here, with the keys between them."
                     action={
                       <div className="flex flex-wrap justify-center gap-2">
                         {canCreate && engine.has("schema") && (
@@ -991,7 +990,7 @@ function Canvas({
                 {hiddenHere.length} hidden
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
+            <DropdownMenuContent align="end" className="w-64 [--menu-limit:--spacing(80)]">
               <DropdownMenuItem onSelect={() => show(hiddenHere.map((t) => t.id))}>
                 Show all
               </DropdownMenuItem>

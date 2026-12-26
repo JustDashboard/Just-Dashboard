@@ -270,6 +270,80 @@ async function chooseBigFile(page: Page, name: string, size: number) {
   )
 }
 
+test.describe("transfers on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 640 } })
+
+  test("selection and clipboard leave the transfer controls and last row reachable", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await mockFiles(
+      page,
+      Array.from({ length: 30 }, (_, i) => entry(`file-${i}.txt`)),
+    )
+    // Hold the session request. No pieces need to cross the browser to test the controls.
+    await page.route("**/api/v1/files/pieces", (route) =>
+      route.request().method() === "POST" ? new Promise<void>(() => {}) : route.fallback(),
+    )
+    await openFiles(page)
+    const first = item(page, "file-0.txt")
+    await first.getByRole("checkbox").tap()
+    const actions = page.locator("[data-file-actions]")
+    const transfers = page.locator("[data-transfers]")
+    const upload = page.locator("[data-transfer='disk.img']")
+    await chooseBigFile(page, "disk.img", 33 * MiB)
+    const pause = upload.getByRole("button", { name: "Pause" })
+    const cancel = upload.getByRole("button", { name: "Cancel" })
+    await expect(pause).toBeVisible()
+    const transferPlacement = async () => {
+      const a = (await actions.boundingBox())!
+      const b = (await transfers.boundingBox())!
+      if (a.x + a.width <= b.x) return "beside"
+      return a.y + a.height <= b.y ? "below" : "overlap"
+    }
+    const rows = page.locator("[data-file-listing] tr[data-entry-path]")
+    const scroll = page.locator("[data-file-listing] [data-slot=table-container]")
+    for (const viewport of [
+      { width: 360, height: 640 },
+      { width: 667, height: 375 },
+      { width: 680, height: 360 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(transferPlacement).toBe(viewport.width === 360 ? "below" : "beside")
+      await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight))
+      const last = (await rows.last().boundingBox())!
+      expect(last.y + last.height).toBeLessThanOrEqual((await actions.boundingBox())!.y)
+      const checkbox = rows.last().getByRole("checkbox")
+      await expect(checkbox).toBeInViewport()
+      expect(
+        await checkbox.evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          return el.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          )
+        }),
+      ).toBe(true)
+      const p = (await pause.boundingBox())!
+      const c = (await cancel.boundingBox())!
+      expect(c.x + c.width / 2 - p.x - p.width / 2).toBeGreaterThanOrEqual(44)
+      expect((await upload.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    await pause.tap()
+    await expect(upload).toHaveAttribute("data-status", "paused")
+    await page.getByRole("toolbar").getByRole("button", { name: "Copy", exact: true }).tap()
+    await page.getByRole("button", { name: "Clear the selection" }).tap()
+    await expect(page.getByRole("button", { name: "Paste here" })).toBeVisible()
+    await page.setViewportSize({ width: 360, height: 640 })
+    await expect.poll(transferPlacement).toBe("below")
+    await upload.getByRole("button", { name: "Resume" }).tap()
+    await cancel.tap()
+    await expect(upload).toHaveAttribute("data-status", "cancelled")
+    await page.getByRole("button", { name: "Forget the clipboard" }).tap()
+    await expect(page.getByRole("button", { name: "Paste here" })).toBeHidden()
+  })
+})
+
 test.describe("uploads in pieces", () => {
   test("a big file goes in pieces, carries on after a dropped piece, pauses and resumes", async ({
     page,

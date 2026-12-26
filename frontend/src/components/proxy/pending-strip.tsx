@@ -1,12 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { CheckCircle, RefreshClockwise, Warning } from "@/components/icons"
+import { CheckCircle, RefreshClockwise } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { plural, relativeTime, timestamp } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { PendingFile, ProxyPending, ProxyReload, ProxyValidation } from "@/lib/types"
 import { Disclosure } from "@/components/form"
+import { Modal } from "@/components/modal"
+import { NoticeLine } from "@/components/settings/settings-column"
 import { Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { failureHeadline } from "@/components/proxy/site-outcome"
@@ -15,7 +17,6 @@ import {
   changeVerb,
   configName,
   keptLoad,
-  loadKnown,
   loadedSince,
   outputHeadline,
   pendingTitle,
@@ -38,7 +39,7 @@ export function PendingStrip({
   onChanged,
   onOutput,
 }: {
-  pending: ProxyPending
+  pending: ProxyPending & { lastReload: string; generation: string }
   nginxDir: string | undefined
   admin: boolean
   /** Read the list and what is pending again, after a test or a reload. */
@@ -47,9 +48,8 @@ export function PendingStrip({
   onOutput: (title: string, output: string) => void
 }) {
   const [busy, setBusy] = useState<"test" | "reload" | "">("")
-  if (!loadKnown(pending)) return null
+  const [review, setReview] = useState(false)
   const count = pending.files.length
-  if (count === 0 && !pending.problem) return null
   const loaded = pending.lastReload
   const showOutput = (output: string) => ({
     label: "Show nginx output",
@@ -57,6 +57,9 @@ export function PendingStrip({
   })
 
   const test = async () => {
+    // The result may offer the full nginx output. Leave the review before
+    // posting so the toast and its action are reachable by keyboard too.
+    setReview(false)
     setBusy("test")
     try {
       const res = await post<ProxyValidation>("/proxy/test", { kind: "nginx" })
@@ -85,6 +88,7 @@ export function PendingStrip({
   }
 
   const reload = async () => {
+    setReview(false)
     setBusy("reload")
     const before = pending.generation
     try {
@@ -136,25 +140,69 @@ export function PendingStrip({
 
   const shown = count > SHOWN + 1 ? pending.files.slice(0, SHOWN) : pending.files
   const folded = pending.files.slice(shown.length)
+  const summary = pending.problem
+    ? count > 0
+      ? `${plural(count, "change")} · reload blocked`
+      : "nginx reload blocked"
+    : `${plural(count, "change")} pending`
   return (
-    <div role="status">
-      <Notice
-        tone="warning"
-        icon={Warning}
+    <>
+      <NoticeLine tone="warning" title={<span role="status">{summary}</span>}>
+        <Button
+          size="xs"
+          variant="outline"
+          aria-label="Review nginx changes"
+          aria-haspopup="dialog"
+          onClick={() => setReview(true)}
+        >
+          Review
+        </Button>
+      </NoticeLine>
+      <Modal
+        open={review}
+        onOpenChange={setReview}
         title={count > 0 ? pendingTitle(count) : "nginx refuses the configuration on disk"}
+        initialFocus="body"
+        bodyClassName="space-y-3 p-4 text-body"
+        footer={
+          admin && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={test}
+                pending={busy === "test"}
+                disabled={busy !== ""}
+              >
+                <CheckCircle className="size-3.5" />
+                {busy === "test" ? "Testing…" : "Test config"}
+              </Button>
+              {!pending.problem && (
+                <Button
+                  size="sm"
+                  onClick={reload}
+                  pending={busy === "reload"}
+                  disabled={busy !== ""}
+                >
+                  <RefreshClockwise className="size-3.5" />
+                  {busy === "reload" ? "Reloading…" : "Reload nginx"}
+                </Button>
+              )}
+            </>
+          )
+        }
       >
-        <p>
-          nginx is running the configuration it loaded{" "}
+        <p className="text-muted-foreground">
+          nginx last loaded its configuration{" "}
           <time dateTime={loaded} title={timestamp(loaded)}>
             {relativeTime(loaded)}
           </time>
           .
         </p>
         {pending.problem && (
-          <p className="break-words">
-            It refuses the configuration on disk, so a reload is turned away until this is fixed:{" "}
-            <span className="font-mono text-foreground">{pending.problem}</span>
-          </p>
+          <Notice tone="warning" title="Fix the configuration before reloading">
+            <p className="font-mono break-all">{pending.problem}</p>
+          </Notice>
         )}
         {count > 0 && (
           <ul aria-label="Changes not live" className="flex min-w-0 flex-col gap-0.5">
@@ -172,34 +220,8 @@ export function PendingStrip({
             </ul>
           </Disclosure>
         )}
-        {admin && (
-          <div className="mt-1.5 flex flex-wrap gap-2">
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={test}
-              pending={busy === "test"}
-              disabled={busy !== ""}
-            >
-              <CheckCircle className="size-3.5" />
-              {busy === "test" ? "Testing…" : "Test config"}
-            </Button>
-            {!pending.problem && (
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={reload}
-                pending={busy === "reload"}
-                disabled={busy !== ""}
-              >
-                <RefreshClockwise className="size-3.5" />
-                {busy === "reload" ? "Reloading…" : "Reload nginx"}
-              </Button>
-            )}
-          </div>
-        )}
-      </Notice>
-    </div>
+      </Modal>
+    </>
   )
 }
 

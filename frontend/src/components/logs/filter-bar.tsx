@@ -11,16 +11,17 @@ import {
   LEVEL_HINT,
   LEVEL_LABEL,
   LOG_LEVELS,
+  fieldsOf,
   withFieldTokens,
   type LogLevel,
 } from "@/lib/log/filter"
 import { LENS_CHOICES, lensFor } from "@/lib/log/lenses"
 import type { LogFilterState, LogMode } from "@/components/logs/types"
 import { ChipCount, FilterChip } from "@/components/chips"
+import { Field, OptionList, OptionRow } from "@/components/form"
+import { SidePanel } from "@/components/side-panel"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -38,13 +39,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 const CONTEXT_CHOICES = [0, 2, 5, 10]
 
@@ -89,6 +84,7 @@ function ownsSlash(id: string) {
 export function FilterBar({
   mode,
   compact,
+  phoneFilters,
   filter,
   onFilterChange,
   onSubmit,
@@ -113,6 +109,8 @@ export function FilterBar({
 }: {
   mode: LogMode
   compact: boolean
+  /** On the full phone workbench the lens choices and Options share one sheet. */
+  phoneFilters?: React.ReactElement
   filter: LogFilterState
   onFilterChange: (filter: LogFilterState) => void
   /** Enter, or Search: with the filter as it stands once `key:value` words became fields. */
@@ -196,25 +194,145 @@ export function FilterBar({
   const detected = lensFor(detectedLens)?.label
   const hint =
     mode === "live"
-      ? "Filter the live stream · Enter searches the history"
+      ? "Filter the stream · Enter searches history"
       : fieldKeys?.size
         ? "Search words, or a field like user:postgres"
         : "Search this log's history"
-  const shortHint = mode === "live" ? "Filter live logs" : "Search logs"
+  const shortHint = mode === "live" ? "Filter entries" : "Search logs"
+
+  const filterCount =
+    optionCount +
+    filter.levels.length +
+    Object.keys(fieldsOf(filter)).length +
+    Number(filter.regex) +
+    Number(!filter.ignoreCase)
+  const changeOpen = (next: boolean) => {
+    if (next) setExcludeAtOpen(filter.exclude)
+    else if (windowed && filter.exclude !== excludeAtOpen) submit()
+    setOpen(next)
+  }
+  const unitPicker = isJournal && units.length > 0 && (
+    <UnitPicker units={units} value={unit} onChange={onUnitChange} />
+  )
+  const options = (
+    <>
+      <Field label="Hide lines containing" htmlFor="log-exclude">
+        <Input
+          id="log-exclude"
+          value={filter.exclude}
+          onChange={(e) => set({ exclude: e.target.value })}
+          placeholder="e.g. /healthz"
+          className={phoneFilters ? undefined : "h-8 text-body"}
+        />
+      </Field>
+
+      {mode === "search" && (
+        <Field label="Lines around each match" group>
+          <ToggleGroup
+            type="single"
+            value={String(context)}
+            onValueChange={(v) => v && onContextChange(Number(v))}
+            variant="outline"
+            size="sm"
+            aria-label="Context lines"
+            className="w-full"
+          >
+            {CONTEXT_CHOICES.map((n) => (
+              <ToggleGroupItem
+                key={n}
+                value={String(n)}
+                className={cn("flex-1 text-hint", phoneFilters && "h-11")}
+              >
+                {n === 0 ? "None" : `±${n}`}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Field>
+      )}
+
+      {onLensChange && (
+        <Field label="Read as" htmlFor="log-read-as">
+          <Select
+            value={lens || "auto"}
+            onValueChange={(v) => onLensChange(v === "auto" ? "" : v)}
+            id="log-read-as"
+            size="sm"
+            className="w-full"
+            aria-label="Read as"
+          >
+            <SelectItem value="auto" hint={detected ? `detected ${detected}` : undefined}>
+              Auto
+            </SelectItem>
+            {LENS_CHOICES.map((choice) => (
+              <SelectItem key={choice.id} value={choice.id}>
+                {choice.label}
+              </SelectItem>
+            ))}
+            <SelectItem value="none" hint="the text as written">
+              None
+            </SelectItem>
+          </Select>
+        </Field>
+      )}
+
+      {phoneFilters || (windowed && hasArchives) || isJournal ? (
+        <OptionList className="border-t border-hairline pt-3">
+          {phoneFilters && (
+            <>
+              <OptionRow
+                title="Regular expression"
+                hint="Use RE2 syntax"
+                checked={filter.regex}
+                onCheckedChange={(regex) => set({ regex })}
+              />
+              <OptionRow
+                title="Match case"
+                checked={!filter.ignoreCase}
+                onCheckedChange={(match) => set({ ignoreCase: !match })}
+              />
+            </>
+          )}
+          {windowed && hasArchives && (
+            <OptionRow
+              checked={archives}
+              onCheckedChange={onArchivesChange}
+              title={`Include ${source?.archives} rotated ${source?.archives === 1 ? "file" : "files"}`}
+              hint={`${bytes(source?.archiveBytes)} of older lines`}
+            />
+          )}
+          {isJournal && (
+            <OptionRow
+              checked={boot}
+              onCheckedChange={onBootChange}
+              title="This boot only"
+              hint="Everything since the machine came up"
+            />
+          )}
+        </OptionList>
+      ) : null}
+    </>
+  )
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-3 py-2">
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2 border-b border-hairline px-3",
+        phoneFilters ? "py-1.5" : "flex-wrap py-2",
+      )}
+    >
       <form
-        className="flex min-w-56 flex-1 basis-80"
+        className={cn("flex flex-1", phoneFilters ? "min-w-0" : "min-w-56 basis-80")}
         onSubmit={(e) => {
           e.preventDefault()
           submit()
         }}
       >
-        <InputGroup className="sm:h-8">
-          <InputGroupAddon className="border-r-0 pr-0">
-            <MagnifyingGlass />
-          </InputGroupAddon>
+        <InputGroup className={phoneFilters ? "sm:h-11" : "sm:h-8"}>
+          {!(phoneFilters && windowed) && (
+            <InputGroupAddon className="border-r-0 pr-0">
+              <MagnifyingGlass />
+            </InputGroupAddon>
+          )}
           <InputGroupInput
             ref={queryRef}
             data-workspace-search
@@ -222,7 +340,7 @@ export function FilterBar({
             onChange={(e) => set({ q: e.target.value })}
             aria-label={mode === "live" ? "Filter the stream" : "Search this log's history"}
             placeholder={compact ? shortHint : hint}
-            className="sm:text-body"
+            className={phoneFilters ? undefined : "sm:text-body"}
           />
           {filter.q && (
             <InputGroupAddon align="inline-end" className="border-l-0 px-1">
@@ -241,148 +359,109 @@ export function FilterBar({
               </IconAction>
             </InputGroupAddon>
           )}
-          <InputGroupAddon align="inline-end" className="gap-0 p-0">
-            <MatchToggle
-              active={filter.regex}
-              onClick={() => set({ regex: !filter.regex })}
-              glyph=".*"
-              label="Regular expression"
-              hint="Read the search as a regular expression (RE2, the one the server runs)"
-            />
-            <MatchToggle
-              active={!filter.ignoreCase}
-              onClick={() => set({ ignoreCase: !filter.ignoreCase })}
-              glyph="Aa"
-              label="Match case"
-              hint="Match upper and lower case exactly"
-            />
-            {windowed && (
-              <InputGroupButton
-                type="submit"
-                variant="default"
-                pending={searching}
-                className="gap-1.5 px-3 font-medium"
-              >
-                Search
-              </InputGroupButton>
-            )}
-          </InputGroupAddon>
+          {(!phoneFilters || windowed) && (
+            <InputGroupAddon align="inline-end" className="gap-0 p-0">
+              {!phoneFilters && (
+                <>
+                  <MatchToggle
+                    active={filter.regex}
+                    onClick={() => set({ regex: !filter.regex })}
+                    glyph=".*"
+                    label="Regular expression"
+                    hint="Read the search as a regular expression (RE2, the one the server runs)"
+                  />
+                  <MatchToggle
+                    active={!filter.ignoreCase}
+                    onClick={() => set({ ignoreCase: !filter.ignoreCase })}
+                    glyph="Aa"
+                    label="Match case"
+                    hint="Match upper and lower case exactly"
+                  />
+                </>
+              )}
+              {windowed && (
+                <InputGroupButton
+                  type="submit"
+                  variant="default"
+                  pending={searching}
+                  className="gap-1.5 px-3 font-medium"
+                >
+                  {phoneFilters ? (
+                    <>
+                      <MagnifyingGlass />
+                      <span className="sr-only">Search</span>
+                    </>
+                  ) : (
+                    "Search"
+                  )}
+                </InputGroupButton>
+              )}
+            </InputGroupAddon>
+          )}
         </InputGroup>
       </form>
 
-      {isJournal && units.length > 0 && (
-        <UnitPicker units={units} value={unit} onChange={onUnitChange} />
-      )}
-
-      {timeWindow}
-
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          if (next) setExcludeAtOpen(filter.exclude)
-          else if (windowed && filter.exclude !== excludeAtOpen) submit()
-          setOpen(next)
-        }}
-      >
-        <PopoverTrigger asChild>
+      {phoneFilters ? (
+        <>
           <Button
-            size="sm"
             variant="outline"
-            className="shrink-0 gap-1.5 px-2.5 font-normal"
-            aria-label="Options"
+            size="sm"
+            className="h-11"
+            aria-label="Filters"
+            aria-description={filterCount ? `${filterCount} active` : undefined}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => changeOpen(true)}
           >
-            <SettingsSliders className="size-3.5 text-muted-foreground" />
-            {/* On a phone the word goes and the glyph and count stay: the bar
-                is the field over the window and this. */}
-            <span className="text-body max-sm:sr-only">Options</span>
-            {optionCount > 0 && (
-              <ChipCount className="text-signal opacity-100">{optionCount}</ChipCount>
-            )}
-            <ChevronDown
-              aria-hidden
-              className="size-3.5 text-muted-foreground transition-transform in-data-[state=open]:rotate-180"
-            />
+            Filters
+            {filterCount > 0 && <ChipCount className="text-signal">{filterCount}</ChipCount>}
           </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 space-y-4 p-4">
-          <OptionField label="Hide lines containing" htmlFor="log-exclude">
-            <Input
-              id="log-exclude"
-              value={filter.exclude}
-              onChange={(e) => set({ exclude: e.target.value })}
-              placeholder="e.g. /healthz"
-              className="h-8 text-body"
-            />
-          </OptionField>
-
-          {mode === "search" && (
-            <OptionField label="Lines around each match">
-              <ToggleGroup
-                type="single"
-                value={String(context)}
-                onValueChange={(v) => v && onContextChange(Number(v))}
-                variant="outline"
-                size="sm"
-                aria-label="Context lines"
-                className="w-full"
-              >
-                {CONTEXT_CHOICES.map((n) => (
-                  <ToggleGroupItem key={n} value={String(n)} className="flex-1 text-hint">
-                    {n === 0 ? "None" : `±${n}`}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </OptionField>
-          )}
-
-          {onLensChange && (
-            <OptionField label="Read as" htmlFor="log-read-as">
-              <Select
-                value={lens || "auto"}
-                onValueChange={(v) => onLensChange(v === "auto" ? "" : v)}
-              >
-                <SelectTrigger id="log-read-as" size="sm" className="w-full" aria-label="Read as">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto" hint={detected ? `detected ${detected}` : undefined}>
-                    Auto
-                  </SelectItem>
-                  {LENS_CHOICES.map((choice) => (
-                    <SelectItem key={choice.id} value={choice.id}>
-                      {choice.label}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="none" hint="the text as written">
-                    None
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </OptionField>
-          )}
-
-          {(windowed && hasArchives) || isJournal ? (
-            <div className="space-y-3 border-t border-hairline pt-3">
-              {windowed && hasArchives && (
-                <SwitchRow
-                  checked={archives}
-                  onCheckedChange={onArchivesChange}
-                  label={`Include ${source?.archives} rotated ${source?.archives === 1 ? "file" : "files"}`}
-                  hint={`${bytes(source?.archiveBytes)} of older lines`}
-                />
-              )}
-              {isJournal && (
-                <SwitchRow
-                  checked={boot}
-                  onCheckedChange={onBootChange}
-                  label="This boot only"
-                  hint="Everything since the machine came up"
-                />
-              )}
+          <SidePanel
+            open={open}
+            onOpenChange={changeOpen}
+            title="Filters"
+            size="sm"
+            initialFocus="body"
+            footer={<Button onClick={() => changeOpen(false)}>Done</Button>}
+          >
+            <div className="space-y-4">
+              {unitPicker}
+              {phoneFilters}
+              {options}
             </div>
-          ) : null}
-        </PopoverContent>
-      </Popover>
+          </SidePanel>
+        </>
+      ) : (
+        <>
+          {unitPicker}
+          {timeWindow}
+          <Popover open={open} onOpenChange={changeOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0 gap-1.5 px-2.5 font-normal"
+                aria-label="Options"
+              >
+                <SettingsSliders className="size-3.5 text-muted-foreground" />
+                {/* On a phone the word goes and the glyph and count stay: the bar
+                is the field over the window and this. */}
+                <span className="text-body max-sm:sr-only">Options</span>
+                {optionCount > 0 && (
+                  <ChipCount className="text-signal opacity-100">{optionCount}</ChipCount>
+                )}
+                <ChevronDown
+                  aria-hidden
+                  className="size-3.5 text-muted-foreground transition-transform in-data-[state=open]:rotate-180"
+                />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 space-y-4 p-4">
+              {options}
+            </PopoverContent>
+          </Popover>
+        </>
+      )}
     </div>
   )
 }
@@ -422,10 +501,12 @@ export function LevelChips({
   filter,
   onFilterChange,
   counts,
+  wrap,
 }: {
   filter: LogFilterState
   onFilterChange: (filter: LogFilterState) => void
   counts: Record<string, number>
+  wrap?: boolean
 }) {
   const toggle = (level: LogLevel) =>
     onFilterChange({
@@ -438,7 +519,13 @@ export function LevelChips({
   if (levels.length === 0) return null
 
   return (
-    <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Levels">
+    <div
+      className={
+        wrap ? "flex flex-wrap items-center gap-x-2 gap-y-4" : "flex shrink-0 items-center gap-1"
+      }
+      role="group"
+      aria-label="Levels"
+    >
       {levels.map((level) => {
         const on = filter.levels.includes(level)
         return (
@@ -466,47 +553,6 @@ const COUNT_TONE: Partial<Record<LogLevel, string>> = {
   critical: "text-destructive",
   error: "text-destructive",
   warn: "text-warning",
-}
-
-function OptionField({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string
-  htmlFor?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={htmlFor} className="text-hint text-muted-foreground">
-        {label}
-      </Label>
-      {children}
-    </div>
-  )
-}
-
-function SwitchRow({
-  checked,
-  onCheckedChange,
-  label,
-  hint,
-}: {
-  checked: boolean
-  onCheckedChange: (value: boolean) => void
-  label: string
-  hint: string
-}) {
-  return (
-    <label className="flex cursor-pointer items-start justify-between gap-3">
-      <span className="min-w-0">
-        <span className="block text-body">{label}</span>
-        <span className="block text-hint text-muted-foreground">{hint}</span>
-      </span>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} className="mt-0.5" />
-    </label>
-  )
 }
 
 /**

@@ -126,18 +126,23 @@ export function FloatingBar({
   }, [announce])
   // Over a pane page's bottom bar (order 0) when both are up, never on it.
   const id = useStackOccupant(frame, "bar", { order: 1 })
-  const lift = useBottomStack().bars[id] ?? 0
+  const { bars, occupied } = useBottomStack()
+  const lift = bars[id] ?? occupied
   const sticky = position === "sticky"
   if (!sticky && !host) return null
 
+  // The pane bar's measured lift includes the home indicator. Without one,
+  // leave the same gap above the indicator as above the edge of a plain screen.
+  const bottom = `calc(max(${lift}px, env(safe-area-inset-bottom, 0px)) + var(--bar-gap, ${STACK_EDGE}px))`
   const bar = (
     <div
       ref={setFrame}
       data-slot="floating-bar"
-      style={lift > 0 ? { bottom: lift + STACK_EDGE } : undefined}
+      style={{ bottom }}
       className={cn(
         "pointer-events-none z-float flex justify-center",
-        sticky ? "sticky bottom-4" : "absolute inset-x-0 bottom-4 px-3 md:bottom-6",
+        sticky ? "sticky" : "absolute inset-x-0 px-3",
+        !sticky && !lift && "md:[--bar-gap:1.5rem]",
       )}
     >
       <div
@@ -186,7 +191,7 @@ export function FloatingBar({
           )}
         </div>
         {actions && (
-          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
             {actions}
           </div>
         )}

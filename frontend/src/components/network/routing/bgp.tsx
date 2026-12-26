@@ -18,13 +18,7 @@ import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -361,17 +355,18 @@ function RouteBrowser({ families }: { families: string[] }) {
             void read()
           }}
         >
-          <Select value={family} onValueChange={setFamily}>
-            <SelectTrigger size="sm" aria-label="Family" className="w-36 max-sm:flex-1">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {supported.map((f) => (
-                <SelectItem key={f} value={f}>
-                  {f === "ipv4Unicast" ? "IPv4 unicast" : "IPv6 unicast"}
-                </SelectItem>
-              ))}
-            </SelectContent>
+          <Select
+            value={family}
+            onValueChange={setFamily}
+            size="sm"
+            aria-label="Family"
+            className="w-36 max-sm:flex-1"
+          >
+            {supported.map((f) => (
+              <SelectItem key={f} value={f}>
+                {f === "ipv4Unicast" ? "IPv4 unicast" : "IPv6 unicast"}
+              </SelectItem>
+            ))}
           </Select>
           <Input
             aria-label="Prefix"

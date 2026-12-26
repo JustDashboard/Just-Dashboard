@@ -38,13 +38,7 @@ import { StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -1126,22 +1120,23 @@ function SiteFormBody({
             }
           >
             {phpSockets.data?.length ? (
-              <Select value={spec.phpSocket ?? ""} onValueChange={(v) => set("phpSocket", v)}>
-                <SelectTrigger id="site-php-socket" className="w-full font-mono text-xs">
-                  <SelectValue placeholder="Choose a socket" />
-                </SelectTrigger>
-                <SelectContent>
-                  {[
-                    ...phpSockets.data,
-                    ...(spec.phpSocket && !phpSockets.data.includes(spec.phpSocket)
-                      ? [spec.phpSocket]
-                      : []),
-                  ].map((socket) => (
-                    <SelectItem key={socket} value={socket} className="font-mono text-xs">
-                      {socket}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={spec.phpSocket ?? ""}
+                onValueChange={(v) => set("phpSocket", v)}
+                id="site-php-socket"
+                className="w-full font-mono text-xs"
+                placeholder="Choose a socket"
+              >
+                {[
+                  ...phpSockets.data,
+                  ...(spec.phpSocket && !phpSockets.data.includes(spec.phpSocket)
+                    ? [spec.phpSocket]
+                    : []),
+                ].map((socket) => (
+                  <SelectItem key={socket} value={socket} className="font-mono text-xs">
+                    {socket}
+                  </SelectItem>
+                ))}
               </Select>
             ) : (
               <Input
@@ -1378,14 +1373,11 @@ function SiteFormBody({
           <Select
             value={spec.tlsProfile || "compatible"}
             onValueChange={(v) => set("tlsProfile", v === "modern" ? "modern" : undefined)}
+            id="site-tls-profile"
+            className="w-full"
           >
-            <SelectTrigger id="site-tls-profile" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="compatible">TLS 1.2 and 1.3</SelectItem>
-              <SelectItem value="modern">TLS 1.3 only (modern)</SelectItem>
-            </SelectContent>
+            <SelectItem value="compatible">TLS 1.2 and 1.3</SelectItem>
+            <SelectItem value="modern">TLS 1.3 only (modern)</SelectItem>
           </Select>
         </Field>
       )}
@@ -1483,14 +1475,11 @@ function SiteFormBody({
           <Select
             value={spec.logFormat ?? "timed"}
             onValueChange={(v) => set("logFormat", v as SiteSpec["logFormat"])}
+            id="site-log-format"
+            className="w-full"
           >
-            <SelectTrigger id="site-log-format" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="timed">Timed (adds response time)</SelectItem>
-              <SelectItem value="combined">Standard</SelectItem>
-            </SelectContent>
+            <SelectItem value="timed">Timed (adds response time)</SelectItem>
+            <SelectItem value="combined">Standard</SelectItem>
           </Select>
         </Field>
       )}
@@ -1732,7 +1721,7 @@ function SiteFormBody({
             : undefined
     return (
       <PageLayout.Provider value>
-        <div data-slot="site-settings" className="settings-column space-y-6 pb-24">
+        <div data-slot="site-settings" className="settings-column space-y-6 pb-(--form-foot-lg)">
           <SettingsParts
             name={name}
             view={view}

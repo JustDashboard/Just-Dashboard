@@ -94,7 +94,7 @@ export function AssistantProtected({ className }: { className?: string }) {
       className={cn("border-0 px-3 py-10", className)}
       icon={LockClosed}
       title="Off for a protected connection"
-      description={`Nothing about ${conn.name} is sent to the assistant while it is protected. Protection is turned off in its settings.`}
+      description={`Nothing about ${conn.name} is sent to the assistant while it is protected.`}
       action={
         <Button asChild size="sm" variant="outline">
           <Link href={href("settings")}>Open settings</Link>

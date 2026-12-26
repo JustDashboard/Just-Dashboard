@@ -150,7 +150,7 @@ test.describe("Files that know the server, on a phone", () => {
     await mockContextFiles(page)
     await openFolder(page)
     await expect(row(page, "pgdata").locator("[data-context-phrase]")).toBeAttached()
-    await row(page, "pgdata").locator("[data-file-name]").click()
+    await row(page, "pgdata").getByRole("checkbox").tap()
     const bar = page.getByRole("navigation", { name: "Files", exact: true })
     await bar.getByRole("button", { name: "Details", exact: true }).click()
     const section = inspector(page).getByRole("region", { name: "On this server" })

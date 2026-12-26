@@ -1,5 +1,8 @@
 "use client"
 
+import { useState } from "react"
+import { Field } from "@/components/form"
+import { SidePanel } from "@/components/side-panel"
 import { Explain } from "@/components/explain"
 import { ArrowRight, Download } from "@/components/icons"
 
@@ -33,14 +36,21 @@ import { UTCTime, counted } from "@/components/network/flows/marks"
 export type FlowFilters = { day: string; address: string; containerId: string }
 
 const rowKey = (row: FlowRow) => `${row.id}:${row.hour}`
-const channelWord = (row: FlowRow) =>
-  flowIsKernelRow(row) ? "Kernel payload" : row.evidence ? "Unrecognized" : "Native TCP"
+function channelWord(row: FlowRow, detail = false) {
+  if (flowIsKernelRow(row)) return detail ? "Kernel transport payload" : "Kernel payload"
+  if (row.evidence) return detail ? "Unrecognized evidence" : "Unrecognized"
+  if (row.socket.protocol === "tcp") return detail ? "Native TCP counter deltas" : "Native TCP"
+  if (row.socket.protocol === "udp") return detail ? "Native UDP samples" : "Native UDP"
+  return "Unknown"
+}
+
 /** The bytes one direction of a row measured, in the channel that measured them. */
 function bytesOf(row: FlowRow, direction: "tx" | "rx") {
   if (flowIsKernelRow(row))
     return flowBytes(direction === "tx" ? row.observedTxBytes : row.observedRxBytes)
   if (row.evidence) return "Unknown"
-  if (row.socket.protocol !== "tcp") return "Unavailable for UDP"
+  if (row.socket.protocol === "udp") return "Unavailable for UDP"
+  if (row.socket.protocol !== "tcp") return "Unknown"
   return flowBytes(direction === "tx" ? row.txBytes : row.rxBytes)
 }
 const localOf = (row: FlowRow) =>
@@ -73,7 +83,7 @@ export function FlowsTable({
   truncated: boolean
   draft: FlowFilters
   onDraft: (draft: FlowFilters) => void
-  onRead: () => void
+  onRead: (filters: FlowFilters) => void
   onExport: () => void
   exporting: boolean
   /** No fresh reading to act on: the export waits for one. */
@@ -81,6 +91,8 @@ export function FlowsTable({
   selected?: FlowRow
   onSelect: (key: string) => void
 }) {
+  const [pending, setPending] = useState<FlowFilters | null>(null)
+  const filters = Number(Boolean(draft.address)) + Number(Boolean(draft.containerId))
   const totals = flowTotals(rows)
   const observed = flowKernelTotals(rows)
   return (
@@ -122,7 +134,7 @@ export function FlowsTable({
           className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (flowDateRange(draft.day)) onRead()
+            if (flowDateRange(draft.day)) onRead(draft)
           }}
         >
           <Input
@@ -131,29 +143,86 @@ export function FlowsTable({
             title="Day (UTC)"
             value={draft.day}
             onChange={(event) => onDraft({ ...draft, day: event.target.value })}
-            className="w-40 font-mono max-sm:w-full"
+            className="min-w-40 flex-1 sm:max-w-44"
           />
-          <Input
-            aria-label="Observed peer IP"
-            placeholder="Any peer, or an IP address"
-            value={draft.address}
-            onChange={(event) => onDraft({ ...draft, address: event.target.value })}
-            className="min-w-40 flex-1 font-mono placeholder:font-sans max-sm:basis-full sm:max-w-60"
-            spellCheck={false}
-          />
-          <Input
-            aria-label="Container identity"
-            placeholder="Any owner, or a full Docker ID"
-            value={draft.containerId}
-            onChange={(event) => onDraft({ ...draft, containerId: event.target.value })}
-            className="min-w-40 flex-1 font-mono placeholder:font-sans max-sm:basis-full sm:max-w-72"
-            spellCheck={false}
-          />
-          <Button type="submit" size="sm" variant="outline" disabled={!flowDateRange(draft.day)}>
-            Read period
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            aria-label="Read period"
+            disabled={!flowDateRange(draft.day)}
+          >
+            Read<span className="hidden sm:inline"> period</span>
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setPending(draft)}>
+            Filters{filters > 0 && ` (${filters})`}
           </Button>
         </form>
       </PanelToolbar>
+      <SidePanel
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null)
+        }}
+        title="Socket filters"
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="socket-filters"
+              disabled={!pending || !flowDateRange(pending.day)}
+            >
+              Apply filters
+            </Button>
+          </>
+        }
+      >
+        {pending && (
+          <form
+            id="socket-filters"
+            className="space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!flowDateRange(pending.day)) return
+              onRead(pending)
+              setPending(null)
+            }}
+          >
+            <Field label="Observed peer IP" htmlFor="flow-peer">
+              <Input
+                id="flow-peer"
+                placeholder="Any peer, or an IP address"
+                value={pending.address}
+                onChange={(event) => setPending({ ...pending, address: event.target.value })}
+                className="font-mono placeholder:font-sans"
+                spellCheck={false}
+              />
+            </Field>
+            <Field label="Container identity" htmlFor="flow-container">
+              <Input
+                id="flow-container"
+                placeholder="Any owner, or a full Docker ID"
+                value={pending.containerId}
+                onChange={(event) => setPending({ ...pending, containerId: event.target.value })}
+                className="font-mono placeholder:font-sans"
+                spellCheck={false}
+              />
+            </Field>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!pending.address && !pending.containerId}
+              onClick={() => setPending({ ...pending, address: "", containerId: "" })}
+            >
+              Clear filters
+            </Button>
+          </form>
+        )}
+      </SidePanel>
       {!loading && rows.length === 0 ? (
         <EmptyNote className="px-5 py-6">
           No retained socket rows match this period and filter. No contact or bandwidth conclusion
@@ -254,26 +323,28 @@ export function FlowsTable({
                 <li
                   key={key}
                   data-state={chosen ? "selected" : undefined}
-                  className="flex h-16 min-w-0 flex-col justify-center gap-1 px-4 data-[state=selected]:bg-accent"
+                  className="h-16 min-w-0 data-[state=selected]:bg-accent"
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <OwnerGlyph row={row} />
-                    <button
-                      type="button"
-                      aria-pressed={chosen}
-                      onClick={() => onSelect(key)}
-                      className="min-w-0 truncate rounded-sm text-body font-medium focus-ring"
-                    >
-                      {flowOwnerName(row.socket.owner)}
-                    </button>
-                    <span className="numeric ml-auto shrink-0 text-hint">
-                      <Bytes value={bytesOf(row, "tx")} short /> ↑{" "}
-                      <Bytes value={bytesOf(row, "rx")} short /> ↓
+                  <button
+                    type="button"
+                    aria-pressed={chosen}
+                    onClick={() => onSelect(key)}
+                    className="flex size-full min-w-0 flex-col justify-center gap-1 px-4 text-left focus-ring"
+                  >
+                    <span className="flex w-full min-w-0 items-center gap-2">
+                      <OwnerGlyph row={row} />
+                      <span className="min-w-0 truncate text-body font-medium">
+                        {flowOwnerName(row.socket.owner)}
+                      </span>
+                      <span className="numeric ml-auto shrink-0 text-hint">
+                        <Bytes value={bytesOf(row, "tx")} short /> ↑{" "}
+                        <Bytes value={bytesOf(row, "rx")} short /> ↓
+                      </span>
                     </span>
-                  </div>
-                  <p className="truncate font-mono text-hint text-muted-foreground">
-                    {row.socket.protocol.toUpperCase()} {localOf(row)} → {peerOf(row)}
-                  </p>
+                    <span className="w-full truncate font-mono text-hint text-muted-foreground">
+                      {row.socket.protocol.toUpperCase()} {localOf(row)} → {peerOf(row)}
+                    </span>
+                  </button>
                 </li>
               )
             })}
@@ -454,15 +525,7 @@ export function FlowRowReading({ row }: { row: FlowRow }) {
             </span>
           </span>
         }
-        actions={
-          <span className="text-hint text-muted-foreground">
-            {kernel
-              ? "Kernel transport payload"
-              : row.evidence
-                ? "Unrecognized evidence"
-                : "Native TCP counter deltas"}
-          </span>
-        }
+        actions={<span className="text-hint text-muted-foreground">{channelWord(row, true)}</span>}
       />
       <PanelBody>
         <dl className="grid gap-x-10 md:grid-cols-2">

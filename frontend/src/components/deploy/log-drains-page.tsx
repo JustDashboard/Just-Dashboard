@@ -580,7 +580,7 @@ function DrainStatus({ drain, reach, wide }: { drain: LogDrain; reach: string; w
         aria-label={`Delivery to ${drain.name}`}
         align={wide ? "end" : "center"}
         collisionPadding={12}
-        className="max-h-(--radix-popover-content-available-height) w-80"
+        className="w-80"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="space-y-3 text-hint">

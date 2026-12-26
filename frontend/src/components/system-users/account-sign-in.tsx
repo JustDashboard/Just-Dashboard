@@ -13,6 +13,7 @@ import {
   Users,
 } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
+import { Explain } from "@/components/explain"
 import { SecretField } from "@/components/secret-field"
 import { generatePassword } from "@/lib/password"
 import { Field, FieldRow, FormNote, OptionRow } from "@/components/form"
@@ -266,6 +267,8 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
   const [editing, setEditing] = useState(false)
   const [copying, setCopying] = useState(false)
   const restrictions = restrictionWords(sshKey.options)
+  const label = keyLabel(sshKey)
+  const name = label || "No label"
 
   const revoke = () =>
     confirm({
@@ -318,20 +321,30 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
   return (
     <>
       <Row
+        // The name truncates inside the trigger. Let its focus ring and touch target reach the row's padding.
+        className="[&_.truncate:has([data-slot=explain])]:overflow-visible"
         leading={<ProductLogo id={keyProduct(sshKey.comment)} size="sm" fallback={Key} />}
         title={
           <span className="flex min-w-0 items-center gap-x-2">
-            <span className="min-w-0 truncate">
-              {keyLabel(sshKey) || <span className="text-muted-foreground">No label</span>}
-            </span>
+            <Explain
+              face="term"
+              label={`SSH key details for ${name}`}
+              className="min-w-6 shrink text-left decoration-muted-foreground pointer-coarse:min-w-11"
+              align="start"
+              entry={{ title: name, body: <KeyDetails sshKey={sshKey} /> }}
+            >
+              <span className="block truncate">
+                {label || <span className="text-muted-foreground">{name}</span>}
+              </span>
+            </Explain>
             {sshKey.weak && <Status tone="warning" label="Weak" className="shrink-0" />}
           </span>
         }
         subtitle={
           // One line, whatever the key carries: a key with three restrictions
           // was a row two lines taller than the one above it. The fingerprint
-          // gives way first (it is whole in the hover title and in the key's
-          // own dialog), because what limits a key is what a row is read for.
+          // gives way first (it is whole behind the key's name), because what
+          // limits a key is what a row is read for.
           <span
             data-slot="key-line"
             title={[sshKey.fingerprint, sshKey.file, ...restrictions, sshKey.weak]
@@ -373,6 +386,27 @@ function KeyRow({ sshKey, onChanged }: { sshKey: SSHKey; onChanged: () => void }
       {copying && <GiveKeyDialog sshKey={sshKey} onClose={() => setCopying(false)} />}
       {dialog}
     </>
+  )
+}
+
+/** Readable even for a package account or a key in a file this page cannot edit. */
+function KeyDetails({ sshKey }: { sshKey: SSHKey }) {
+  const restrictions = restrictionWords(sshKey.options, "full")
+  return (
+    <div className="space-y-2">
+      <p className="font-mono">{sshKey.fingerprint}</p>
+      {sshKey.file && <p className="font-mono">{sshKey.file}</p>}
+      {sshKey.weak && <p className="text-warning">{sshKey.weak}</p>}
+      {restrictions.length > 0 ? (
+        <ul aria-label="Restrictions" className="space-y-1">
+          {restrictions.map((restriction, index) => (
+            <li key={index}>{restriction}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>No restrictions on this key.</p>
+      )}
+    </div>
   )
 }
 

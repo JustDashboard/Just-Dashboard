@@ -3,13 +3,7 @@
 import { Disclosure, Field, FieldRow } from "@/components/form"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   defaultPort,
   type RdComputer,
@@ -195,17 +189,15 @@ export function ComputerFields({
           <Select
             value={draft.layout || "en-us-qwerty"}
             onValueChange={(layout) => onChange({ layout })}
+            id={`${id}-layout`}
+            size="sm"
+            className="w-full"
           >
-            <SelectTrigger id={`${id}-layout`} size="sm" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {layouts.map((layout) => (
-                <SelectItem key={layout} value={layout}>
-                  {layout}
-                </SelectItem>
-              ))}
-            </SelectContent>
+            {layouts.map((layout) => (
+              <SelectItem key={layout} value={layout}>
+                {layout}
+              </SelectItem>
+            ))}
           </Select>
         </Field>
       )}
@@ -242,17 +234,15 @@ export function ComputerFields({
                 <Select
                   value={draft.security || "any"}
                   onValueChange={(security) => onChange({ security })}
+                  id={`${id}-security`}
+                  size="sm"
+                  className="w-full"
                 >
-                  <SelectTrigger id={`${id}-security`} size="sm" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SECURITY.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+                  {SECURITY.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
                 </Select>
               </Field>
               <Field

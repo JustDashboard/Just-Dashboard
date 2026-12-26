@@ -17,34 +17,61 @@ import {
 } from "@/components/ui/menu-styles"
 import { usePortalContainer } from "@/lib/portal-container"
 
-/**
- * No item in the product holds "" — a choice of nothing has its own word,
- * "none" or "auto" — so an empty value is never something the reader chose.
- * It is what the hidden native <select> Radix keeps inside a form reads back
- * when the value is set to one it has no <option> for — a saved credential the
- * picker does not offer, or any value whose item is drawn only in the render
- * the value comes back in. Passed on, Discard putting such a value back was
- * answered with a choice of "", and the form was dirty again however often it
- * was pressed.
- */
-function Select({ onValueChange, ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
+/** The field owns the control. Its children are the choices in the menu. */
+function Select({
+  value,
+  onValueChange,
+  disabled,
+  children,
+  placeholder,
+  leading,
+  displayValue,
+  align,
+  contentClassName,
+  ...trigger
+}: Pick<
+  React.ComponentProps<typeof SelectPrimitive.Root>,
+  "value" | "onValueChange" | "disabled" | "children"
+> &
+  Pick<
+    React.ComponentProps<typeof SelectTrigger>,
+    "id" | "size" | "className" | "autoFocus" | "style"
+  > &
+  React.AriaAttributes & {
+    placeholder?: React.ReactNode
+    /** A mark or label that stays beside the current choice. */
+    leading?: React.ReactNode
+    /** Override the selected item's text, e.g. for an unavailable credential. */
+    displayValue?: React.ReactNode
+    align?: "start" | "end"
+    contentClassName?: string
+  }) {
   return (
     <SelectPrimitive.Root
       data-slot="select"
-      onValueChange={(value) => {
-        if (value !== "") onValueChange?.(value)
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        // Radix's hidden native select reports "" when a saved option is
+        // missing. Forwarding it would make a discarded form dirty again.
+        if (next !== "") onValueChange?.(next)
       }}
-      {...props}
-    />
+    >
+      <SelectTrigger {...trigger}>
+        {leading}
+        <SelectPrimitive.Value data-slot="select-value" placeholder={placeholder}>
+          {displayValue}
+        </SelectPrimitive.Value>
+      </SelectTrigger>
+      <SelectContent align={align} className={contentClassName}>
+        {children}
+      </SelectContent>
+    </SelectPrimitive.Root>
   )
 }
 
 function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.Group>) {
   return <SelectPrimitive.Group data-slot="select-group" {...props} />
-}
-
-function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.Value>) {
-  return <SelectPrimitive.Value data-slot="select-value" {...props} />
 }
 
 /**
@@ -111,7 +138,9 @@ function SelectContent({
         data-slot="select-content"
         className={cn(
           menuSurfaceClasses,
-          "relative max-h-(--radix-select-content-available-height) max-w-(--radix-select-content-available-width) origin-(--radix-select-content-transform-origin)",
+          // A shorter list can cap its height without overriding the space
+          // left above or below the trigger, just like a dropdown.
+          "relative max-h-[min(var(--radix-select-content-available-height),var(--menu-limit,100svh))] max-w-(--radix-select-content-available-width) origin-(--radix-select-content-transform-origin)",
           position === "popper" && "min-w-(--radix-select-trigger-width)",
           className,
         )}
@@ -214,15 +243,4 @@ function SelectScrollDownButton({
   )
 }
 
-export {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-}
+export { Select, SelectGroup, SelectItem, SelectLabel, SelectSeparator }

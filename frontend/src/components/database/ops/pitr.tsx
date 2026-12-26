@@ -299,6 +299,7 @@ export function PointInTimeRecovery({ jobs }: { jobs: BackupJob[] }) {
         {mayAdmin && (
           <Button
             size="sm"
+            variant="outline"
             disabled={busy || !recoverable}
             onClick={() => setAsking({ kind: "restore", archive, covers: data.window })}
           >

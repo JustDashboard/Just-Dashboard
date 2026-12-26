@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import { mockSections } from "./deploy-section-fixture"
+import { mockSections, sectionTemplates } from "./deploy-section-fixture"
 import { risen } from "./risen"
 
 /**
@@ -101,10 +101,15 @@ for (const size of WIDTHS) {
 
     const refused = row(page, "Secret stores", "bao-staging")
     await expect(refused.getByText(/^Refused 2m ago$/)).toBeVisible()
-    // Under the list, the project the refusing store holds back.
-    await expect(page.getByTestId("stores-held-back")).toHaveText(
-      "Next run cannot read a key: automations",
+    const warning = head(page, "Secret stores").getByTestId("stores-held-back")
+    await expect(warning).toHaveText("Next run cannot read a key: automations")
+    await expect(warning.getByRole("link", { name: "automations" })).toHaveAttribute(
+      "href",
+      "/deploy/8/settings/variables",
     )
+    await expect(warning).toBeInViewport()
+    const message = await box(page, warning)
+    expect(message.y + message.height).toBeLessThanOrEqual(before[0].y)
     await expect(row(page, "Secret stores", "vault-prod").getByText("Answering")).toBeVisible()
     await expect(row(page, "Secret stores", "aws").getByText("Not tested")).toBeVisible()
     await expect(row(page, "Secret stores", "aws").getByText("Not read")).toBeVisible()
@@ -134,7 +139,7 @@ for (const size of WIDTHS) {
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
 
-  test(`template cards are one height, and choosing one says its facts without moving them at ${size.width}px`, async ({
+  test(`template cards are one height and keep their place when reading details at ${size.width}px`, async ({
     page,
   }) => {
     await mockSections(page)
@@ -146,7 +151,12 @@ for (const size of WIDTHS) {
     await opensOnSection(page, "Your templates")
     await expect(head(page, "Your templates")).toContainText("3 templates · 1 in use")
 
-    // The first is said until another is chosen: where it came from and what it runs.
+    const phone = size.width === 390
+    const back = page.getByRole("button", { name: "Back to templates" })
+    if (phone) {
+      await expect(facts(page)).toHaveCount(0)
+      await card("Shop front").getByRole("button", { name: "Show Shop front" }).click()
+    }
     await expect(facts(page).getByText("user-shop-front · v1.0.0")).toBeVisible()
     await expect(facts(page).getByText("2 deployments use it")).toBeVisible()
     await expect(facts(page).getByRole("link", { name: "api-production" })).toHaveAttribute(
@@ -154,13 +164,21 @@ for (const size of WIDTHS) {
       "/deploy/7",
     )
 
+    if (phone) await back.click()
+    await expect(grid).toBeVisible()
     const before = await Promise.all(names.map((name) => box(page, card(name))))
     for (const drawn of before) expect(drawn.height).toBe(before[0].height)
     await expect(card("Shop front").getByText("Used by 2")).toBeVisible()
     await expect(card("Valkey").getByText("Preview only")).toBeVisible()
 
     await card("Plausible").getByRole("button", { name: "Show Plausible" }).click()
-    await expect(card("Plausible")).toHaveAttribute("data-selected", "true")
+    if (phone) {
+      await expect(grid).toBeHidden()
+      await expect(facts(page).getByRole("button", { name: "Deploy Plausible" })).toBeVisible()
+    } else {
+      await expect(card("Plausible")).toHaveAttribute("data-selected", "true")
+      expect((await box(page, facts(page))).x).toBeGreaterThan(before[0].x + before[0].width)
+    }
     await expect(facts(page).getByText("user-plausible · v1.0.0")).toBeVisible()
     await expect(facts(page).getByText("No deployment uses it")).toBeVisible()
     await expect(facts(page).getByText("From a Compose file", { exact: true })).toBeVisible()
@@ -169,8 +187,8 @@ for (const size of WIDTHS) {
       await expect(facts(page).getByText(service, { exact: true })).toBeVisible()
     }
     await expect(facts(page).getByText("postgres:16-alpine")).toBeVisible()
-    // The facts are under the cards, so however many services there are,
-    // nothing above them moves.
+    if (phone) await back.click()
+    await expect(grid).toBeVisible()
     const after = await Promise.all(names.map((name) => box(page, card(name))))
     expect(after).toEqual(before)
 
@@ -179,7 +197,8 @@ for (const size of WIDTHS) {
     await expect(
       facts(page).getByText("This template needs dashboard 0.9.0 or newer."),
     ).toBeVisible()
-    await expect(card("Valkey").getByRole("button", { name: "Deploy Valkey" })).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Deploy Valkey" })).toHaveCount(0)
+    if (phone) await back.click()
     await expect(card("Plausible").getByRole("button", { name: "Deploy Plausible" })).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
@@ -218,6 +237,37 @@ for (const size of WIDTHS) {
   }
 }
 
+test("a phone returns from template details to the same point in a long catalogue", async ({
+  page,
+}) => {
+  const templates = Array.from({ length: 20 }, (_, index) => ({
+    ...sectionTemplates[0],
+    id: `user-shop-${index}`,
+    name: `Shop ${index}`,
+  }))
+  await mockSections(page, { templates })
+  await open(page, "/deploy/templates", { width: 390, height: 844 })
+  const show = page.getByRole("button", { name: "Show Shop 15", exact: true })
+  await show.evaluate((button) => button.scrollIntoView({ block: "center" }))
+  const before = await box(page, show)
+  const version = facts(page).getByText("user-shop-15 · v1.0.0")
+  for (const browserBack of [true, false]) {
+    await show.click()
+    await expect(page).toHaveURL(/\?template=user-shop-15$/)
+    await expect(version).toBeInViewport()
+    await expect(show).toBeHidden()
+    if (browserBack) await page.goBack()
+    else await page.getByRole("button", { name: "Back to templates" }).click()
+    await expect(show).toBeFocused()
+    expect((await box(page, show)).y).toBeCloseTo(before.y, 0)
+  }
+  await page.goto("/deploy/templates?template=user-shop-15")
+  await expect(version).toBeInViewport()
+  await page.getByRole("button", { name: "Back to templates" }).click()
+  await expect(page).toHaveURL(/\/deploy\/templates$/)
+  await expect(show).toBeVisible()
+})
+
 test("a read-only account sees the four pages and no control it cannot use", async ({ page }) => {
   await mockSections(page, { readOnly: true })
   await open(page, "/deploy/drains", WIDTHS[0])
@@ -246,7 +296,7 @@ test("a read-only account sees the four pages and no control it cannot use", asy
 
   await page.goto("/deploy/variables")
   await expect(row(page, "Server variables", "PUBLIC_API_URL")).toBeVisible()
-  for (const name of ["Add variable", /^Edit /, "Reveal value"]) {
+  for (const name of ["Add variable", /^Edit /, /^Actions for/, "Reveal value"]) {
     await expect(page.getByRole("button", { name })).toHaveCount(0)
   }
 })

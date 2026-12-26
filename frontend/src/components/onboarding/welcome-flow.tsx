@@ -187,7 +187,7 @@ function Setup({
               aria-expanded={more}
               onClick={() => setMore(!more)}
             >
-              {more ? "Show fewer" : "All features"}
+              {more ? "Show fewer" : "Show more"}
               {!more &&
                 setup === "Custom" &&
                 hiddenSelections > 0 &&
@@ -199,7 +199,7 @@ function Setup({
             disabled={saving}
             onClick={() => setDraft(profileHidden(draft.size === 0 ? "essentials" : "full"))}
           >
-            {draft.size === 0 ? "Use Essentials" : "Show everything"}
+            {draft.size === 0 ? "Use Essentials" : "Select all"}
           </Button>
         </div>
         {operator && (

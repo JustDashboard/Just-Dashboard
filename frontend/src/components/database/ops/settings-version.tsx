@@ -346,16 +346,21 @@ function VersionSection({
   report: DbUpgradeReport | undefined
 }) {
   const { engine, summary } = useDatabase()
-  const version = summary?.versionNumber
+  // The database may still answer when Docker cannot read its upgrade options.
+  const fallback = !upgrade && error ? summary?.versionNumber : undefined
   return (
     <SettingSection
       id="version"
       title="Version"
-      state={version ? `${engine.label} ${version}` : undefined}
+      state={fallback ? `${engine.label} ${fallback}` : undefined}
     >
       {!upgrade ? (
         error ? (
-          <ErrorState what="which release it runs" error={error} onRetry={onRetry} />
+          <ErrorState
+            what={fallback ? "upgrade options" : "which release it runs"}
+            error={error}
+            onRetry={onRetry}
+          />
         ) : (
           // The facts' first rows, so the read landing moves little under them.
           <div className="space-y-2.5" aria-hidden>
@@ -430,7 +435,8 @@ function VersionFacts({
   const kept = upgrade.window?.state === "upgraded" ? upgrade.window : undefined
   const label = upgrade.label ?? engine.label
   const target = kept ? undefined : upgrade.targets.find((one) => one.version === to)
-  if (!upgrade.container && !upgrade.image) return null
+  if (!upgrade.container && !upgrade.image && !summary?.versionNumber && !upgrade.version)
+    return null
   const now = `${label} ${summary?.versionNumber ?? upgrade.version ?? ""}`.trim()
   const volume = kept ? (kept.volume ?? upgrade.volume) : upgrade.volume
   const gone = kept?.previousState === "missing"
@@ -584,7 +590,12 @@ function UpgradeSection({
               {report ? "Check again" : `Check ${label} ${to}`}
             </Button>
             {mayChange && report?.ready && (
-              <Button size="sm" disabled={busy || !upgrade.offered} onClick={onUpgrade}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !upgrade.offered}
+                onClick={onUpgrade}
+              >
                 <ArrowCircleUp />
                 Upgrade to {label} {to}
               </Button>

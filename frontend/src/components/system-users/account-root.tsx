@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Pencil, Shield, ShieldCheck, Trash } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
+import { Explain } from "@/components/explain"
 import { Segments } from "@/components/segments"
 import { Disclosure, Field, OptionRow } from "@/components/form"
 import { Modal } from "@/components/modal"
@@ -172,6 +173,8 @@ export function RootPanel() {
 }
 
 function routeWords(route: RootRoute, rule?: SudoRule): { title: string; ink: string } {
+  if (route.kind === "uid0") return { title: "This account is root", ink: "text-destructive" }
+  if (route.kind === "group") return { title: `Through ${route.via ?? ""}`, ink: "text-warning" }
   if (route.limited) {
     return { title: `Only ${rule?.commands.join(", ") ?? "some commands"}`, ink: "" }
   }
@@ -196,50 +199,53 @@ function RootRouteRow({
   onLeave: (group: string) => void
   onRemove: (rule: SudoRule) => void
 }) {
-  if (route.kind === "uid0") {
-    return (
-      <Row
-        leading={<ProductLogo size="sm" fallback={Shield} />}
-        title={<span className="text-destructive">This account is root</span>}
-        subtitle="It can do anything, and nothing here can take that away."
-      />
+  const { title, ink } = routeWords(route, rule)
+  const { kind, via } = route
+  const detail =
+    kind === "uid0" ? (
+      "It can do anything, and nothing here can take that away."
+    ) : kind === "group" ? (
+      groupGrant(via ?? "")
+    ) : (
+      <>
+        {via && `Through ${via} · `}
+        <span className="font-mono">{route.file}</span>
+      </>
     )
-  }
-  if (route.kind === "group") {
-    const group = route.via ?? ""
-    return (
-      <Row
-        leading={<ProductLogo id={groupProduct(group)} size="sm" fallback={ShieldCheck} />}
-        title={<span className="text-warning">Through {group}</span>}
-        subtitle={groupGrant(group)}
-        trailing={
-          !readOnly && (
-            <Button size="xs" variant="outline" onClick={() => onLeave(group)}>
-              Leave group
-            </Button>
-          )
-        }
-      />
-    )
-  }
-  const words = routeWords(route, rule)
+  const fixed = readOnly || kind === "uid0" || (kind === "sudo" && rule?.managed)
   return (
     <Row
-      leading={<ProductLogo size="sm" fallback={ShieldCheck} />}
-      title={<span className={words.ink}>{words.title}</span>}
-      subtitle={
-        // One line: a long sudoers path gives way rather than wrapping under itself.
-        <span className="flex min-w-0 items-center gap-x-1.5 overflow-hidden whitespace-nowrap">
-          {route.via && <span className="shrink-0">Through {route.via} ·</span>}
-          <span className="min-w-0 truncate font-mono">{route.file}</span>
-        </span>
+      className="[&_.truncate:has([data-slot=explain])]:overflow-visible"
+      leading={
+        <ProductLogo
+          id={kind === "group" ? groupProduct(via ?? "") : undefined}
+          size="sm"
+          fallback={kind === "uid0" ? Shield : ShieldCheck}
+        />
       }
+      title={
+        detail ? (
+          <Explain
+            face="term"
+            label={title}
+            className={cn("block max-w-full text-left decoration-muted-foreground", ink)}
+            align="start"
+            entry={{ title, body: detail }}
+          >
+            <span className="block truncate">{title}</span>
+          </Explain>
+        ) : (
+          <span className={ink}>{title}</span>
+        )
+      }
+      subtitle={detail}
       trailing={
-        readOnly || (rule?.managed ?? false) ? undefined : route.via ? (
-          <Button size="xs" variant="outline" onClick={() => onLeave(route.via as string)}>
+        fixed ? undefined : via ? (
+          <Button size="xs" variant="outline" onClick={() => onLeave(via)}>
             Leave group
           </Button>
         ) : (
+          kind === "sudo" &&
           rule && (
             <Button size="xs" variant="outline" onClick={() => onRemove(rule)}>
               <Trash className="size-3" />

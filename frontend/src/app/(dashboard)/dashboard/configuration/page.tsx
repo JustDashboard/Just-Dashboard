@@ -487,41 +487,9 @@ function Configuration() {
             // .env over ssh and never restarted. Saved and not in force, which
             // is what the strip at a settings column's head is for.
             drift.length > 0 && (
-              <PendingStrip
-                label="Settings not running yet"
-                fold="What differs"
-                headline={<Status tone="warning" label=".env differs from what is running" />}
-                detail={
-                  commands && !running ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => startRestart(false)}
-                        className="rounded-sm text-foreground underline underline-offset-4 focus-ring"
-                      >
-                        Restart
-                      </button>{" "}
-                      adopts these.
-                    </>
-                  ) : (
-                    "A restart adopts these."
-                  )
-                }
-                items={drift.map((change) => ({
-                  name: (
-                    <>
-                      {change.label}{" "}
-                      <span className="font-mono text-hint text-muted-foreground line-through">
-                        {change.from || "—"}
-                      </span>{" "}
-                      →{" "}
-                      <span className="font-mono text-hint text-foreground">
-                        {change.to || "—"}
-                      </span>
-                    </>
-                  ),
-                  state: "changed",
-                }))}
+              <PendingSettings
+                drift={drift}
+                onRestart={commands && !running ? () => startRestart(false) : undefined}
               />
             )
           }
@@ -832,6 +800,56 @@ function Configuration() {
         />
       )}
     </Page>
+  )
+}
+
+/** A single change fits before Restart, including on phones where a list folds. */
+function PendingSettings({
+  drift,
+  onRestart,
+}: {
+  drift: NonNullable<DashboardConfigReport["drift"]>
+  onRestart?: () => void
+}) {
+  const items = drift.map((change) => ({
+    name: (
+      <>
+        {change.label}{" "}
+        <span className="font-mono text-hint text-muted-foreground line-through">
+          {change.from || "—"}
+        </span>{" "}
+        → <span className="font-mono text-hint text-foreground">{change.to || "—"}</span>
+      </>
+    ),
+    state: "changed",
+  }))
+  const single = items.length === 1
+  return (
+    <PendingStrip
+      label="Settings not running yet"
+      fold="What differs"
+      headline={<Status tone="warning" label=".env differs from what is running" />}
+      detail={
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+          {single && <span className="min-w-0 wrap-anywhere">{items[0].name}</span>}
+          <span>
+            {onRestart ? (
+              <button
+                type="button"
+                onClick={onRestart}
+                className="hit-area rounded-sm text-foreground underline underline-offset-4 focus-ring"
+              >
+                Restart
+              </button>
+            ) : (
+              "A restart"
+            )}{" "}
+            {single ? "applies this change." : "applies these changes."}
+          </span>
+        </span>
+      }
+      items={single ? [] : items}
+    />
   )
 }
 

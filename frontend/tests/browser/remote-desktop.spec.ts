@@ -387,6 +387,28 @@ test("a server without the engine opens on the install, which runs as a job", as
   await expect(page.getByText("Control your computers from here")).toBeHidden()
 })
 
+test("Enter address follows typing until renamed and returns to the computer list", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await mockRemoteDesktop(page)
+  await page.goto("/remote-desktop/new")
+  const manual = page.getByRole("button", { name: "Enter address" })
+  await manual.click()
+  const address = page.getByRole("textbox", { name: "Address" })
+  const name = page.getByRole("textbox", { name: "Name" })
+  await address.pressSequentially("desk.local")
+  await expect(name).toHaveValue("desk.local")
+  await name.fill("Home office")
+  await address.fill("office.local")
+  await expect(name).toHaveValue("Home office")
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Add workshop-pc" })).toBeVisible()
+  await manual.click()
+  await expect(address).toHaveValue("office.local")
+  await expect(name).toHaveValue("Home office")
+})
+
 test("adding a tailnet PC says where Remote Desktop is, waits for the port and saves the sign-in", async ({
   page,
 }) => {
@@ -540,7 +562,12 @@ test("the screen's size is sent only once it is up, never while the computer sig
   )
   await page.goto(`/remote-desktop/${MAC}?mode=control`)
   await expect(page.getByText("Connecting to studio-mac…")).toBeVisible()
+  const route = page.getByText(/^Through guacd on this server/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(route).toBeHidden()
+  await expect(page.getByText("Connecting to studio-mac…")).toBeVisible()
   await page.setViewportSize({ width: 1100, height: 760 })
+  await expect(route).toBeVisible()
   // Fixed wait for a non-event: no size is sent before the screen is up.
   await page.waitForTimeout(1200)
   expect(sent.filter((m) => m.startsWith("4.size,"))).toEqual([])
@@ -1065,6 +1092,8 @@ test("the session's column switches how the screen is drawn, and the computers c
   await page.goto(`/remote-desktop/${MAC}?mode=control`)
   const panel = page.getByRole("complementary", { name: "Session" })
   const modes = panel.getByRole("radiogroup", { name: "How the screen is drawn" })
+  await expect(panel).toContainText("guacd on this server connects over")
+  await expect(modes.locator('[role="radio"][tabindex="0"]')).toHaveCount(1)
   await expect(modes.getByRole("radio", { name: /Screen Sharing/ })).toHaveAttribute(
     "aria-checked",
     "true",
@@ -1072,11 +1101,16 @@ test("the session's column switches how the screen is drawn, and the computers c
   // The top bar names the computer and how it is drawn, with no switch in it.
   await expect(page.locator("[data-slot=pane-header]").getByRole("radio")).toHaveCount(0)
 
-  await modes.getByRole("radio", { name: /Stream/ }).click()
+  await modes.getByRole("radio", { name: /Screen Sharing/ }).press("ArrowRight")
   await expect(page).toHaveURL(/mode=stream/)
   await expect(page.locator('iframe[data-slot="remote-stream"]')).toBeVisible()
   await expect(panel.getByRole("radio", { name: "Smooth" })).toHaveAttribute("aria-checked", "true")
   await expect(panel).toContainText("Paired with Sunshine")
+  await expect(panel).toContainText("Moonlight on this server reaches Sunshine")
+  const quality = panel.getByRole("radiogroup", { name: "Stream quality" })
+  await quality.getByRole("radio", { name: "Smooth" }).press("End")
+  await expect(quality.getByRole("radio", { name: "Max" })).toBeChecked()
+  await expect(quality.locator('[role="radio"][tabindex="0"]')).toHaveCount(1)
 
   const computers = page.getByRole("navigation", { name: "Computers" })
   await expect(computers).toBeVisible()
@@ -1458,4 +1492,21 @@ test("streaming status requires playback and returns to ready when video stalls"
     iframe.src += "&isolated=true"
   })
   await expect(page.getByText("ready to stream", { exact: true })).toBeVisible()
+})
+
+test("an empty computer list keeps one Add a computer action in the empty state", async ({
+  page,
+}) => {
+  await mockRemoteDesktop(page, {
+    overview: overview({ computers: [], sessions: [] }),
+  })
+  await page.goto("/remote-desktop")
+  const identity = page.locator("[data-slot=host-identity]")
+  const empty = page.locator("[data-slot=empty-state]")
+  await expect(empty.getByText("No computers yet", { exact: true })).toBeVisible()
+  await expect(identity.getByRole("link", { name: "Add a computer", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Add a computer", exact: true })).toHaveCount(1)
+  const add = empty.getByRole("link", { name: "Add a computer", exact: true })
+  await expect(add).toBeVisible()
+  await expect(add).toHaveAttribute("href", "/remote-desktop/new")
 })

@@ -3,10 +3,11 @@
 import { useEffect, useEffectEvent } from "react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
+import { guardLinks } from "@/lib/link-guard"
 import { plural } from "@/lib/format"
 import { Modal } from "@/components/modal"
 import { Status, StatusDot } from "@/components/status-dot"
-import { ChipCount } from "@/components/chips"
+import { ChipCount, ChipStrip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { FloatingBar, SaveKey } from "@/components/floating-bar"
 import { PendingStrip } from "@/components/settings/pending-strip"
@@ -75,51 +76,42 @@ export function SettingsParts({
   marks: Partial<Record<SettingsView, PartMark>>
 }) {
   return (
-    <nav
-      aria-label="Parts of the settings"
-      className={cn(
-        "flex min-w-0 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden",
-        // Bled to the page's gutter on a phone, so the part cut off at the
-        // edge says there are more, as a chip strip does.
-        // The room above and below is the focus ring's, which the scroller
-        // would clip; only the top is taken back, so the strip under the
-        // parts keeps the column's gap.
-        "max-sm:-mx-5 max-sm:-mt-1 max-sm:px-5 max-sm:py-1 sm:flex-wrap sm:overflow-visible",
-      )}
-    >
-      {SETTINGS_VIEWS.map((key) => {
-        const here = key === view
-        const mark = marks[key]
-        const dirty = unsaved.includes(key)
-        return (
-          <Link
-            key={key}
-            href={siteSettingsHref(name, key)}
-            replace
-            scroll={false}
-            aria-current={here ? "page" : undefined}
-            aria-label={
-              dirty
-                ? `${SETTINGS_VIEW_LABEL[key]}, unsaved changes`
-                : mark
-                  ? `${SETTINGS_VIEW_LABEL[key]}, ${mark.count}`
-                  : undefined
-            }
-            className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-hint font-medium whitespace-nowrap focus-ring transition-colors",
-              here
-                ? cn("border-transparent bg-chosen text-foreground", CHOSEN_FORCED)
-                : "border-input text-muted-foreground hover:bg-row-hover hover:text-foreground",
-            )}
-          >
-            {SETTINGS_VIEW_LABEL[key]}
-            {mark && mark.count > 0 && (
-              <ChipCount className={MARK_TONE[mark.tone]}>{mark.count}</ChipCount>
-            )}
-            {dirty && <StatusDot tone="warning" className="size-1.5" />}
-          </Link>
-        )
-      })}
+    <nav aria-label="Parts of the settings" className="flow-root min-w-0 pointer-coarse:pt-2">
+      <ChipStrip className="pointer-coarse:gap-y-4">
+        {SETTINGS_VIEWS.map((key) => {
+          const here = key === view
+          const mark = marks[key]
+          const dirty = unsaved.includes(key)
+          return (
+            <Link
+              key={key}
+              href={siteSettingsHref(name, key)}
+              replace
+              scroll={false}
+              aria-current={here ? "page" : undefined}
+              aria-label={
+                dirty
+                  ? `${SETTINGS_VIEW_LABEL[key]}, unsaved changes`
+                  : mark
+                    ? `${SETTINGS_VIEW_LABEL[key]}, ${mark.count}`
+                    : undefined
+              }
+              className={cn(
+                "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-hint font-medium whitespace-nowrap focus-ring transition-colors",
+                here
+                  ? cn("border-transparent bg-chosen text-foreground", CHOSEN_FORCED)
+                  : "border-input text-muted-foreground hover:bg-row-hover hover:text-foreground",
+              )}
+            >
+              {SETTINGS_VIEW_LABEL[key]}
+              {mark && mark.count > 0 && (
+                <ChipCount className={MARK_TONE[mark.tone]}>{mark.count}</ChipCount>
+              )}
+              {dirty && <StatusDot tone="warning" className="size-1.5" />}
+            </Link>
+          )
+        })}
+      </ChipStrip>
     </nav>
   )
 }
@@ -271,23 +263,12 @@ export function useLeaveGuard(active: boolean, onLeave: (href: string) => void) 
   const leave = useEffectEvent(onLeave)
   useEffect(() => {
     if (!active) return
-    const intercept = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0) return
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      const target = event.target instanceof Element ? event.target.closest("a[href]") : null
-      if (!(target instanceof HTMLAnchorElement)) return
-      if (target.target && target.target !== "_self") return
-      if (target.hasAttribute("download")) return
-      if (target.closest('[data-slot="site-settings"], [data-slot="site-routing"]')) return
-      const here = new URL(window.location.href)
-      const url = new URL(target.href, here)
-      if (!leavesSettings(here, url)) return
-      event.preventDefault()
-      event.stopPropagation()
-      leave(`${url.pathname}${url.search}${url.hash}`)
-    }
-    document.addEventListener("click", intercept, true)
-    return () => document.removeEventListener("click", intercept, true)
+    return guardLinks(
+      (to, link) =>
+        !link?.closest('[data-slot="site-settings"], [data-slot="site-routing"]') &&
+        leavesSettings(new URL(window.location.href), to),
+      (href) => leave(href),
+    )
   }, [active])
 }
 

@@ -15,7 +15,6 @@ import {
 } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { post } from "@/lib/api"
-import { bytes, plural } from "@/lib/format"
 import type { TileSize } from "@/components/files/grid-view"
 import { joinPath } from "@/components/files/media"
 import { Modal } from "@/components/modal"
@@ -56,7 +55,6 @@ export function EmptyFolder({ canWrite, onUpload }: { canWrite: boolean; onUploa
       className="m-4"
       icon={FolderOpen}
       title="This folder is empty"
-      description={canWrite ? "Drop files or folders here to upload them, or use New." : undefined}
       action={
         canWrite && (
           <Button size="sm" variant="outline" onClick={onUpload}>
@@ -158,8 +156,7 @@ export function ArrangeMenu({
 
 /** Selection commands float within the workbench, so the entries keep their positions. */
 export function SelectionBar({
-  count,
-  size,
+  summary,
   canWrite,
   canDestruct,
   archiveHref,
@@ -168,8 +165,7 @@ export function SelectionBar({
   onDelete,
   onClear,
 }: {
-  count: number
-  size: number
+  summary: string
   canWrite: boolean
   canDestruct: boolean
   archiveHref: string
@@ -182,40 +178,38 @@ export function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
-      className="flex flex-wrap items-center gap-1.5 rounded-md border border-hairline bg-popover px-2.5 py-2"
+      className="flex flex-wrap items-center gap-1.5 rounded-md border border-hairline bg-popover px-2.5 py-2 pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:py-1.5 @max-xl/actions:pointer-coarse:px-2"
     >
-      <span className="numeric mr-1 text-body font-medium">
-        {plural(count, "item")} selected
-        {size > 0 && (
-          <span className="ml-1.5 font-normal text-muted-foreground">{bytes(size)}</span>
-        )}
+      {/* On touch the footer carries the count, leaving a single row for the commands. */}
+      <span className="numeric mr-1 text-body font-medium pointer-coarse:hidden" aria-live="polite">
+        {summary}
       </span>
       {canWrite && (
         <>
-          <Button variant="outline" size="xs" onClick={onCopy}>
-            <Clipboard className="size-3.5" />
+          <Button variant="outline" size="xs" className="pointer-coarse:min-w-11" onClick={onCopy}>
+            <Clipboard className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
             Copy
           </Button>
-          <Button variant="outline" size="xs" onClick={onCut}>
-            <ArrowMove className="size-3.5" />
+          <Button variant="outline" size="xs" className="pointer-coarse:min-w-11" onClick={onCut}>
+            <ArrowMove className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
             Cut
           </Button>
         </>
       )}
       <Button variant="outline" size="xs" asChild>
         <a href={archiveHref} download>
-          <FileZip className="size-3.5" />
+          <FileZip className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
           Download .zip
         </a>
       </Button>
       {canDestruct && (
         <Button variant="outline" size="xs" className="text-destructive" onClick={onDelete}>
-          <Trash className="size-3.5" />
+          <Trash className="size-3.5 @max-xl/actions:pointer-coarse:hidden" />
           Delete
         </Button>
       )}
       <span className="flex-1" />
-      <IconAction label="Clear the selection" className="size-6" onClick={onClear}>
+      <IconAction label="Clear the selection" size="icon-xs" onClick={onClear}>
         <Cross />
       </IconAction>
     </div>

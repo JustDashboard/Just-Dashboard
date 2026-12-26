@@ -85,7 +85,7 @@ export function TypeField({
                 <ChevronDown className="size-3.5" />
               </InputGroupButton>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-72 w-52 overflow-y-auto">
+            <DropdownMenuContent align="end" className="w-52 [--menu-limit:--spacing(72)]">
               {types.map((type) => (
                 <DropdownMenuItem
                   key={type}

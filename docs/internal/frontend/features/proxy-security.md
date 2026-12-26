@@ -11,10 +11,11 @@ Traffic show observed inventories and records. Certificates keeps its views in t
 domains), and a certificate is a page of its own, `/proxy/certificates/<name>` with `?path=` where
 two share a name (`certificate-page.tsx`; the shared console, forms and verbs
 in `certificate-work.tsx`, the certificates layout); the sheet's old `?cert=<file>` lands there.
-A certificate's row says who serves it in words (`UsedBy`, from the API's `usedByLabels` through
-`certificateUsers`): a deployment's route as its project and environment, linking to the project, a
-route nothing deploys as "leftover route", linking to its page under Sites, and "Unused" as a status
-for one nothing serves. That column stays from `md` up; the date gives way below `xl`. Beside the
+A certificate's row (`CertificateRow` in `certificate-inventory.tsx`) shows additional domain
+names without repeating its title. **Unused** and time to expiry stay visible on phones. From
+`md`, `UsedBy` links to the project and environment or to a leftover route under Sites
+(`certificateUsers` reads the API's `usedByLabels`). A site link that would repeat the title
+reads **View site**. The inventory adds the expiry date from `xl`. Beside the
 source chips are Unused and Expired, drawn where a certificate is in that state. The header leaves
 only a certificate Caddy holds for a name nothing routes out of refused and expiring
 (`countCertificates` over `certWatched`, `lib/certificates.ts`; the Overview's figure too): Caddy lets
@@ -31,10 +32,14 @@ from `/proxy/status`'s `ingressContainer` and certbot's `certbot_unavailable`), 
 "renewed by Caddy" rather than "no certbot", the ACME accounts view is not drawn and Signing requests
 only while one waits, Renewal puts Install certbot second, for an nginx site or a wildcard, and an
 empty list's next step is "Add a domain to a project" (`/deploy`). Wherever the ingress runs,
-certbot or not, Renewal opens on the certificates Caddy renews (`CaddyRenewals`), so its place does
-not wait on certbot's read. Alerts (`/proxy/alerts`, administrators) is its own
-page: what the rules watch as a reading line an area (`AlertsWatched`), what fires with its mute, the rules edited in
-a sheet, and a test per channel (the parts that do not know the proxy's kinds are the alerts kit,
+certbot or not, Renewal opens on Caddy's certificates (`CaddyRenewals`) without waiting for
+certbot's read. It uses the same row with an estimated renewal date or **no renewal** for an unused
+certificate.
+
+Alerts (`/proxy/alerts`, administrators) leads with **Firing**, the affected subjects, reasons and
+**Mute**. Under **Rules**, **Rule coverage** opens the five areas the rules watch
+(`AlertsWatched`). **Add rule** offers the ten kinds in the sheet that also edits a rule. Each
+channel has a test (the parts that do not know the proxy's kinds are the alerts kit,
 `components/alerts/kit.tsx`, `kinds.ts` and `alert-parts.tsx`, shared with `/metrics/alerts`); the overview's line says what
 fires and leads there, and its menu has Alerts. Ports (`/proxy/ports`) opens on its counts and
 the list of sockets, whose reach column says which networks reach each program; each listening port has its own page
@@ -49,8 +54,9 @@ TLS tools (`/proxy/tls`) share the local side list and the compact **View** pick
 (`TLSTools` in `request-tester.tsx`). Live report, Every site (`?view=fleet`) and Request tester
 (`?tool=request`) stay links, so Back and opening a tool in another tab still work. The report and
 tester links preserve the scan target. Opening Request tester never sends a request to the site.
-On Tunnel, the connection form is centred under the full-width identity line.
-Paste a token and Create with the API select how to fill that form.
+Before a scan, **Live report** offers administrators up to three enabled TLS site names under the
+target field. Choosing a **Scan** link starts that scan. The chain appears only while scanning or
+with a report (`tls-report.tsx`, `proxy-tls.spec.ts`).
 
 On a server whose sites the Docker Caddy ingress serves (`ingressContainer` set, no nginx), the pages that
 read nginx say so in one sentence and offer no install, since Caddy holds ports 80 and 443: Streams reads
@@ -58,8 +64,8 @@ read nginx say so in one sentence and offer no install, since Caddy holds ports 
 (the backend sets `caddy` for a running ingress, which has no Caddyfile on the server), reads "Deployments
 write the Caddy ingress's routes" with Sites and Deployments. The rail leaves both pages out there
 ([`shell.md`](../shell.md)). Alerts draws a rule kind that judges nothing on the server as "not on this
-server" (`absent` on `GET /proxy/alerts`): its area's line is not a press, the add cards and the
-form's choice are disabled with those words, its rule's row says it in place of *Watching*, and it is not
+server" (`absent` on `GET /proxy/alerts`). The choice is disabled in **Add rule**, its rule's
+row says it in place of *Watching*, and it is not
 counted in "N rules on" or in the all-clear (`presentKinds`, `judging` in `alerts/kinds.ts`).
 
 A finding's link on a deploy check and in the new-project review is named for where it goes
@@ -75,7 +81,9 @@ Streams (`/proxy/streams`, 0.8.7) opens on its identity line — the forwards as
 ports are, the stream module's state, how many forward and how many are open to anyone, the hour's
 sessions, the verdict (a press narrows the list to what it counts) and New stream — then the module and
 include steps where they are still to do (`stream-setup.tsx`), and the forwards as one-line rows,
-each a way to its own page. Without nginx it is the overview's install screen (`engine-setup.tsx`),
+each a way to its own page. Below `lg` the access scope precedes the route, including **Open to
+anyone**, **Open with exceptions** or **Restricted**. A file error takes the place of the route.
+Without nginx it is the overview's install screen (`engine-setup.tsx`),
 except behind the Caddy ingress: there it says "Streams need nginx" (`MissingThing`), that the sites
 are served by the ingress, and links to Sites, with no install offered.
 A stream's page (`/proxy/streams/<name>`, `stream-page.tsx`) holds what the traffic sheet and the edit form did: Overview (the forward on its identity line,
@@ -87,18 +95,30 @@ from an address that names it, as a site's does. New stream stays a sheet (`stre
 `stream-verbs.tsx`, and what they say is `stream-facts.ts` (unit-tested). `?stream=<name>` lands on
 the stream's page; checked by `tests/browser/proxy-streams.spec.ts`
 
-Configuration (`/proxy/config`) opens on nginx's directory as an identity line with Test config, the
-files nginx reads as rows by folder (`config-reach.tsx`), and for administrators What nginx loads, Settings (one
-column, one save bar, a reload switch; Unknown hosts, the catch-all, is one of its sections), Lint and History as `?tab=` views; a file's revisions and
+Configuration (`/proxy/config`) opens on nginx's directory, with counts for broken links and
+backups read by nginx. **Files** puts the main file first. **Filter by folder** works alongside
+search and shows include sources, file counts, read status and protected folders
+(`config-reach.tsx`, `config-files.tsx`). Password files and links to missing targets or outside
+the directory stay closed. Administrators also have **Test config** and the views **What nginx
+loads**, **Settings** (including Unknown hosts, one save bar and a reload switch), **Lint** and
+**History** under `?tab=`. A file's revisions and
 restore are the config editor's History view (`?view=history`, the old `?history=` link lands
-there). Tunnel (`/proxy/tunnel`) opens on the tunnel's identity line with Check now, three reading lines
-of the way in — Cloudflare's edge, the connector, this server's proxy — and the hostnames as one-line
-cards; not connected, the same three lines saying what a tunnel wires, a choice of token or API and one form (administrators only).
+there).
+
+Tunnel (`/proxy/tunnel`) shows the full local target when known and explains that Cloudflare
+terminates HTTPS and forwards requests over an outbound tunnel. No inbound port opens.
+Administrators choose **Paste a token** or **Create with the API** above one centred form.
+Once connected, the page shows **Check now**, three readings for Cloudflare's edge, the connector
+and this server's proxy, then the hostnames as cards.
 
 The overview shows known sites while nginx checks upstreams. A late result changes each
-card's state in place. The count of routes down or partly down links to
+card's state in place. When the TLS column does not fit, the card keeps **Plain HTTP** or a
+certificate warning beside the health reading. The count of routes down or partly down links to
 `/proxy/sites?chip=down`. The list applies **Upstream down**, clears any earlier search and
-removes that parameter from the address, so the reader can change the filter.
+removes that parameter from the address, so the reader can change the filter. The header keeps
+the site total while the toolbar shows the matching count. From `xl` the first filters and the
+selected filter sit beside search. Below `md`, **Filters** also holds the sort order. **Reset**
+clears search and filters and restores urgency order.
 
 Sites (`/proxy/sites`, 0.8.7) lists every site as a one-line row (`SiteRow` in `vhosts-panel.tsx`):
 what it fronts with its engine in the tile's corner, its title over who writes it and where its
@@ -116,11 +136,14 @@ and Deleted & backups (`site-backups.tsx`) are titled sections of one-line rows;
 logins and an access list's addresses, sites and include line are in the sheet its row opens. A
 site's page (`/proxy/sites/<name>`, `site-page.tsx`) keeps its views in the address (`site-tabs.ts`, unit-tested): Overview, Logs
 (`?tab=logs`) and, for an administrator and a file the form saves back, Settings (`?tab=settings`).
+On Overview, `site-route.tsx` lists **HTTPS only** and **HSTS** first when set. A count opens the
+features beyond the first two (six from `xl`).
 Settings is the site form (`SiteSettings` in `site-form.tsx`, its parts a file each in
 `site-form/`) as one column of sections split across
 parts (`&view=` general, https, access, hardening, headers, paths, file), with a strip naming the
 parts that hold unsaved changes (`site-sections.ts`, unit-tested) and one floating bar holding the
-form's saves (`site-settings.tsx`); leaving it with unsaved changes asks first. `?site=<name>` lands on
+form's saves (`site-settings.tsx`). Leaving with unsaved changes through a link or dashboard Search
+asks first. `?site=<name>` lands on
 the site's Settings for an administrator and a file the form owns, opens the config viewer for
 another file, and lands on the site's page where there is no file. On Settings the identity line does not offer Edit, as its command or in its menu: the
 form is what is on screen. Checked by `tests/browser/proxy-site-page.spec.ts`, `proxy-site-builder.spec.ts`,
@@ -174,12 +197,19 @@ finds a site by its owner's project and environment, and `/proxy/sites?q=<text>`
 
 A **leftover** is a route with a deployment's name (`just-dashboard-env-<id>.conf`) whose owner is
 gone or archived (`isLeftover`). Its state word is a warning `leftover` in place of `serving`
-(`ServingStatus`), it sorts straight after broken links (`byUrgency`), it has a
-Leftover chip, and a notice over the list counts them with one button, Remove all
-(`leftoverRetirement`, `retireLeftovers` in `site-verbs.tsx`): the confirmation names the domains,
-each route is retired in turn through `DELETE /proxy/vhosts/{name}/deployment-route`, and one toast
-says how many went and which did not, with the server's reason. A reader sees the notice without
-the button.
+(`ServingStatus`), it sorts straight after broken links (`byUrgency`) and it has a **Leftover**
+filter. Each warning above Sites opens its own **Review** dialog. Readers can inspect both.
+Opening a review runs no test, reload or removal (`proxy-sites-list.spec.ts`).
+
+- Leftover routes show the domains, origin and file for each route. For administrators,
+  **Remove route** or **Remove all** opens a separate confirmation naming the affected domains.
+  The list includes all leftovers, even when the site list is filtered. `leftoverRetirement` and
+  `retireLeftovers` in `site-verbs.tsx` retire each route in turn through
+  `DELETE /proxy/vhosts/{name}/deployment-route` and report the outcome, including any refusals.
+- Pending nginx changes show the last load, changed files and any validation problem
+  (`pending-strip.tsx`). Administrators can **Test config** and, when no problem blocks it,
+  **Reload nginx**. The dashboard checks the loaded generation after a reload and reports
+  when it could not verify the result.
 
 A site that cannot be removed from here says why in one line (`siteOrigin`, drawn by
 `SiteOriginLine` on the site's Overview and as a held Remove item with the reason in the row's
@@ -278,7 +308,7 @@ SSH fixes focus their directive and retain the full access preview, confirmation
 Firewall findings open enforcement review, and allowlist findings open Access in configuration.
 `rule-form.tsx` is why the catalogue lives on
 the server: picking "Redis" fills in 6379 *and* raises the warning at the moment of choosing, not in a
-report afterwards; the `ufw` line it would run is in the footer. The SSH page stages every change and
+report afterwards. The footer summarises the proposed rule. The SSH page stages every change and
 applies them together, and its dialog says to keep the session open and check a second terminal — the one
 piece of advice no error message can give afterwards. `site-form.tsx` shows the server-rendered nginx as
 the form's last part (same renderer that writes the file, so the form is not a black box), with the DNS checks
@@ -291,7 +321,8 @@ The firewall, connections, interfaces and tools moved to the Network section in 
 described with it below; the overview's Firewall and Connections rows open them there. The overview
 (0.9.22, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
 (`ExposureIdentity`) says how the dashboard is reached as its title, in red when the allowlist admits
-every address, and only *you* and *this host*'s tailnet address as facts; a failed read says
+every address. It labels the addresses *you* and *this host*, omitting the client's network mark
+and label only when both the grade and the client network say Tailscale. A failed read says
 "Unreadable" with Retry on the line, and a read refused for the reader's role says "Unreadable"
 with no Retry. **Needs attention** lists what to fix, worst first, as the
 section's one findings block (`components/security/attention.tsx`: the product's `FindingList` under
@@ -345,8 +376,8 @@ that route returning (see the decisions page).
   with a way to Settings. Then three views (`?tab=`), each on the shared frame: **Overview**
   (`ssh-overview.tsx`), most important first: **Needs attention** (`NeedsAttention`; Change opens
   the directive in Settings, Add a key goes to the Users page; not drawn when nothing is wrong), the
-  auth log's **Last 24 hours** as four figure tiles (`day-counts.tsx`: a section, its title and
-  hairline over a `StatGrid` of `StatButton`s with no frame round them, the figure large in its hue
+  auth log's **Last 24 hours** as four figure tiles (`day-counts.tsx`: a section with a
+  `StatGrid` of `StatButton`s with no frame round them, the figure large in its hue
   over the day's shape and what it counts under it; a count of nothing is a plain 0 with no trend,
   so a quiet day is four quiet tiles; it was a table of counts, and before that lines two across
   whose trend stood half a sheet from its figure), each tile a press that opens Log narrowed to its
@@ -386,7 +417,9 @@ that route returning (see the decisions page).
   Sessions and Forwarding each show a count and only the directives the installed sshd
   understands. A row shows the directive's name, a risk word where the
   value is risky and why behind its ⓘ (with the file and line that set it), its control on the same
-  axis, and under them its key in mono beside *sshd runs …* while a change is staged. The draft is
+  axis, and under them its key in mono beside *sshd runs …* while a change is staged. On phones
+  wide controls sit below the label. Switches stay inline, with the key and live value below.
+  The draft is
   held above the views, so it survives a switch. The view list marks Settings while a draft is
   pending. Reverting a draft to its effective value removes it from the change set. **Save** opens the
   review (`ssh-review.tsx`), which lists each old and new value, and for a port move says the
@@ -433,11 +466,13 @@ that route returning (see the decisions page).
   nothing, and stands on its neighbours' ground. The cards go three across from the section's
   `@4xl` (56rem) and stand one above the other below that, including on a tablet
   with the global sidebar in a drawer. Then
-  **Blocked now** (`blocks-panel.tsx`): every refused address once, who holds it, why and
-  until when, with Release, Look up and Block for good in each row's menu, a search and a holder
-  filter past eight rows, your own address marked "your address" (two readers behind one NAT are
-  both "you"; Logins, a jail's bans and CrowdSec's decisions say the same) and never offered a block, and the 500-entry
-  cap said. Where the column cannot hold a range or an IPv6 address and that mark, the address
+  **Blocked now** (`blocks-panel.tsx`) lists each refused address once. Press the name under
+  **Held by** for each source's reason and expiry, including **No expiry** or **Expiry unknown**,
+  and any covering ranges. This view is read-only. Release, Look up and Block for good stay in
+  the row's menu when permitted. Past eight rows there is a search and a holder filter.
+  The table marks "your address" and offers no block for it. Two readers behind one NAT share
+  that mark here, in Logins, in a jail's bans and in CrowdSec's decisions. A truncated list
+  states the 500-entry limit. Where the column cannot hold a range or an IPv6 address and that mark, the address
   takes the ellipsis, whole with its network in its hover, and the mark stays whole
   (`AddressLine`). An engine is a view (`?tab=fail2ban`, `crowdsec`, `suricata`) and their logs are
   one framed pane held to the window (`?tab=log`, `intrusion-log.tsx`, a source picker per
@@ -455,7 +490,9 @@ that route returning (see the decisions page).
   first on the RHEL family); stopped, failed or silent says why from the backend's `fault` with Start
   or the journal fix, and the daemon's words under a fold. A jail is a page
   (`/security/intrusion/jails/[jail]`, `jail-page.tsx`) with Overview and Log on the shared page view list or picker.
-  Overview opens on findings, then **Banned now** as a table
+  Overview opens on findings, critical first. A `maxretry` warning names the current and
+  after-restart limits when both are known (`policyFindingTitle` in `intrusion-model.ts`).
+  Its title opens the original policy evidence. Then **Banned now** is a table
   (since, until, times banned; Release and Never ban in each row's menu) with its **Policy** (the
   rule as a sentence, each value and what a restart would load, the allowlist) beside it when the panel has
   at least 72rem after navigation, the two headings aligned. Below that width the two stand one above the other and the
@@ -527,7 +564,8 @@ that route returning (see the decisions page).
   which can be the operator's own; an outbound packet's address is this host's, and gets no verbs.
 - **Logins** (0.9.22) opens on this server's identity line, then three views (`logins-panels.tsx`),
   each a `ReadingView` on the shared frame that scrolls in its own box:
-  Sessions (`logins-sessions.tsx`: findings, then Signed in now as a table), History
+  Sessions (`logins-sessions.tsx`: findings, then Signed in now with room for the full IPv4
+  address and terminal beside **End**), History
   (`logins-history.tsx`) and Failed attempts (`logins-failed.tsx`, administrators only). The tables
   share `logins-table.tsx` (heading held to the top of the view, rows on hairlines, one height in
   every state, a two-line list below `lg`); End and Block are `logins-actions.tsx` (End by the

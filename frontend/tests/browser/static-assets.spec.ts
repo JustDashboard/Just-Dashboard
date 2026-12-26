@@ -24,6 +24,41 @@ const NOT_A_PAGE =
 const monaco = `/monaco/${installed("monaco-editor")}/vs`
 const fonts = `/excalidraw/${installed("@excalidraw/excalidraw")}/fonts`
 
+test("the home screen launches through the same session check with local icons", async ({
+  page,
+  request,
+}) => {
+  await page.route("**/api/v1/**", (route) =>
+    route.fulfill({ json: { authenticated: false, needsTotp: false, needsEnrollment: false } }),
+  )
+  await page.goto("/login")
+  const link = page.locator('link[rel="manifest"]')
+  await expect(link).toHaveAttribute("href", /^\/manifest\.webmanifest/)
+  const manifest = await request.get((await link.getAttribute("href"))!)
+  expect(manifest.ok()).toBe(true)
+  expect(manifest.headers()["content-type"]).toContain("application/manifest+json")
+  const app = await manifest.json()
+  expect(app).toMatchObject({
+    id: "/",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    name: "Just Dashboard",
+    theme_color: "#0d0d0d",
+  })
+  for (const size of [192, 512]) {
+    const icon = app.icons.find((entry: { sizes: string }) => entry.sizes === `${size}x${size}`)
+    expect(icon.src).toMatch(/^\/brand-logo\//)
+    const response = await request.get(icon.src)
+    expect(response.headers()["content-type"]).toBe("image/png")
+    const png = await response.body()
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size])
+  }
+  await page.goto(app.start_url)
+  await expect(page).toHaveURL(/\/login(?:\?|$)/)
+  await expect(page.getByLabel("Username", { exact: true })).toBeVisible()
+})
+
 test("the copied runtimes are kept for good, under their version", async ({ request }) => {
   for (const path of [
     `${monaco}/loader.js`,

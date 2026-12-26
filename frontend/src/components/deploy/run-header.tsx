@@ -149,18 +149,20 @@ export function RunHeader({
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <RunStatus state={run.state} operation={run.operation} live />
           {working && (
-            <TextShimmer className="font-medium">
+            <TextShimmer className="font-medium max-sm:hidden">
               {stepName(working.key, stepOperation(run))}
             </TextShimmer>
           )}
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <Stopwatch aria-hidden className="size-3.5" />
-            <span>{unclaimed ? "Queued for" : active ? "Running for" : "Took"}</span>
+            <span className="max-sm:sr-only">
+              {unclaimed ? "Queued for" : active ? "Running for" : "Took"}
+            </span>
             <span className="numeric font-medium text-foreground">
               {duration(seconds === undefined ? undefined : Math.round(seconds))}
             </span>
             {usual !== undefined && (
-              <span data-slot="run-usual" className="numeric">
+              <span data-slot="run-usual" className="numeric max-sm:hidden">
                 · usually {duration(usual)}
               </span>
             )}

@@ -8,10 +8,11 @@ import { ProductLogo } from "@/components/product-logo"
 import { ProjectMark } from "@/components/project-mark"
 import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
-import { INTERACTIVE, ROW_NAME, SortButton, sortState } from "@/components/ui/table"
+import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { SortHeading } from "@/components/docker/sort-heading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
@@ -252,35 +253,12 @@ function Heading({
         <SortHeading label="Volume" {...by("name")} />
         <SortHeading label="Mounted by" {...by("mounted")} />
         <SortHeading label="State" {...by("standing")} />
-        <div role="columnheader" className="hidden min-w-0 2xl:block">
-          <SortButton label="Created" {...by("created")} align="left" />
-        </div>
-        <SortHeading label="Size" {...by("size")} right />
+        <SortHeading label="Created" {...by("created")} className="hidden 2xl:block" />
+        <SortHeading label="Size" {...by("size")} align="right" />
         <div role="columnheader">
           <span className="sr-only">Actions</span>
         </div>
       </div>
-    </div>
-  )
-}
-
-function SortHeading({
-  right,
-  ...sort
-}: {
-  label: string
-  active: boolean
-  descending: boolean
-  onSort: () => void
-  right?: boolean
-}) {
-  return (
-    <div
-      role="columnheader"
-      aria-sort={sortState(sort.active, sort.descending)}
-      className={cn("min-w-0", right && "text-right")}
-    >
-      <SortButton {...sort} align={right ? "right" : "left"} />
     </div>
   )
 }
@@ -380,7 +358,7 @@ function WideRow({
         {rest.removing === name ? <TextShimmer>Removing…</TextShimmer> : <Size volume={volume} />}
       </div>
       <div role="cell" className="flex justify-end">
-        <VerbActions dim verbs={rest.verbs(volume)} menuLabel={`More actions for ${name}`} />
+        <VerbActions mode="dim" verbs={rest.verbs(volume)} menuLabel={`More actions for ${name}`} />
       </div>
     </div>
   )
@@ -412,11 +390,7 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       <div className="col-span-2 min-w-0">
         <Identity volume={volume} widest={false} {...rest} />
       </div>
-      <VerbActions
-        verbs={rest.verbs(volume).map((v) => ({ ...v, inline: false }))}
-        menuLabel={`More actions for ${volume.name}`}
-        className="shrink-0"
-      />
+      <VerbMenu verbs={rest.verbs(volume)} label={`More actions for ${volume.name}`} />
       <p
         data-slot="volume-facts"
         className="col-span-2 col-start-2 mt-1.5 flex h-5 min-w-0 items-center gap-1.5 text-hint text-muted-foreground"

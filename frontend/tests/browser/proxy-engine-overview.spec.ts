@@ -1195,7 +1195,7 @@ test("a certificate's row leads to its certificate", async ({ page }) => {
 
   await page
     .getByRole("region", { name: "Certificates" })
-    .locator("[data-slot='row']")
+    .locator("[data-slot='choice-row']")
     .filter({ hasText: "old.example.com" })
     .click()
   // The certificate's own page, not the list with the sheet's old `?cert=`.
@@ -1810,7 +1810,7 @@ test("a reader sees the files read-only, with no test and nothing of what nginx 
   await expect(page.locator('[data-slot="page-view-controls"]')).toHaveCount(0)
   // A view named in the address is an administrator's; a reader stays on the files.
   await page.goto("/proxy/config?tab=settings")
-  await expect(page.getByRole("list", { name: "What nginx reads" })).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Filter by folder" })).toBeVisible()
   await expect(page.getByRole("form", { name: "nginx settings" })).toHaveCount(0)
   await page.getByRole("button", { name: "View nginx.conf" }).click()
   const editor = page.getByRole("dialog", { name: "nginx.conf" })
@@ -2337,7 +2337,7 @@ test("a quiet host's header drops its zeros, and the certificates say there are 
   await expect(identity.getByText(/^0 streams/)).toHaveCount(0)
   // The section says it once, in one line with the way to a certificate.
   const certificates = page.getByRole("region", { name: "Certificates" })
-  await expect(certificates.locator("[data-slot='row']")).toHaveCount(0)
+  await expect(certificates.locator("[data-slot='choice-row']")).toHaveCount(0)
   await expect(certificates.getByRole("link", { name: "All certificates" })).toHaveCount(0)
   await expect(certificates.getByRole("link")).toHaveCount(1)
   // The one site is on plain HTTP in front of an application, which its card says.

@@ -421,7 +421,6 @@ function ReadItem({
         <Explain
           label={`Details for ${row.name}`}
           className={closed ? undefined : rowReveal("row")}
-          contentClassName="max-h-(--radix-popover-content-available-height) overflow-y-auto wrap-anywhere"
           entry={{
             title: <span className="font-mono">{row.path ?? row.name}</span>,
             body: (

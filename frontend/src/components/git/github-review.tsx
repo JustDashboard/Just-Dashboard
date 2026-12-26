@@ -31,13 +31,7 @@ import { PreviewHeader } from "@/components/git/preview-header"
 import { HistoryPaging } from "@/components/git/inspect-panels"
 import type { PreviewContext } from "@/components/git/preview-panel"
 import type { GitPullRequest } from "@/lib/types"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 
 type PullFile = {
   filename: string
@@ -654,18 +648,18 @@ export function WorkflowPreview({
         {job && (
           <>
             <div className="flex flex-wrap items-center gap-2 border-y border-hairline p-3">
-              <Select value={step || "all"} onValueChange={(v) => setStep(v === "all" ? "" : v)}>
-                <SelectTrigger aria-label="Workflow step" className="min-w-0 flex-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All steps</SelectItem>
-                  {job.steps.map((s) => (
-                    <SelectItem key={s.number} value={s.name}>
-                      {s.name} · {s.conclusion || s.status}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
+              <Select
+                value={step || "all"}
+                onValueChange={(v) => setStep(v === "all" ? "" : v)}
+                aria-label="Workflow step"
+                className="min-w-0 flex-1"
+              >
+                <SelectItem value="all">All steps</SelectItem>
+                {job.steps.map((s) => (
+                  <SelectItem key={s.number} value={s.name}>
+                    {s.name} · {s.conclusion || s.status}
+                  </SelectItem>
+                ))}
               </Select>
               <FilterChip selected={failed} onClick={() => setFailed(!failed)}>
                 Failed only

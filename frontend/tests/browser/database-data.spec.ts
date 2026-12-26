@@ -1030,6 +1030,52 @@ test("staged edits are asked about before the table, its rows or the editor are 
   expect(applied(sent)).toEqual([])
 })
 
+test("command palette search asks about staged edits before leaving, and keeps them on stay", async ({
+  page,
+}) => {
+  const { sent } = await mockEditor(page)
+  await page.goto(ITEMS)
+  await edit(page, 0, 1, "Staged")
+  await expect(bar(page)).toContainText("1 change")
+
+  const guard = page.getByRole("dialog", { name: "Unapplied changes" })
+  const palette = page.getByRole("dialog", { name: "Command palette" })
+  const search = palette.getByRole("combobox", { name: "Search dashboard" })
+
+  // Picking a page outside the editor from command search asks before leaving.
+  await page.keyboard.press("Control+k")
+  await search.fill("page: databases")
+  await palette
+    .getByRole("listbox")
+    .getByRole("option", { name: /^Databases/ })
+    .click()
+
+  await expect(palette).toHaveCount(0)
+  await expect(guard).toContainText("Leaving the table editor")
+  await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=items")
+
+  // Staying closes the guard and preserves the staged edit on screen.
+  await guard.getByRole("button", { name: "Keep editing" }).click()
+  await expect(guard).toHaveCount(0)
+  await expect.poll(() => where(page)).toBe("/databases/1/data?schema=public&table=items")
+  await expect(title(page)).toContainText("items")
+  await expect(bar(page)).toContainText("1 change — 1 edited")
+  await expect(cell(page, 0, 1)).toHaveText("Staged")
+  expect(applied(sent)).toEqual([])
+
+  // Discarding carries on to the page picked in command search without writing.
+  await page.keyboard.press("Control+k")
+  await search.fill("page: databases")
+  await palette
+    .getByRole("listbox")
+    .getByRole("option", { name: /^Databases/ })
+    .click()
+  await expect(guard).toContainText("Leaving the table editor")
+  await guard.getByRole("button", { name: "Discard and go on" }).click()
+  await expect.poll(() => where(page)).toBe("/databases")
+  expect(applied(sent)).toEqual([])
+})
+
 /* ------------------------------------------------------ selection, loading */
 
 test("a ticked row is that row under another sort, and nothing of one table is drawn under another", async ({
@@ -2176,8 +2222,9 @@ test("on a phone the table editor is one pane with a bar at its foot, and a row 
     if (index > 0) expect(box.y).toBe(boxes[index - 1].y + 52)
   }
 
-  // The full row is a tap away, and what is written there is the card's.
-  await card(page, 1).click()
+  // The trailing edge still opens this row even without a chevron there.
+  await expect(card(page, 1).locator(":scope > svg")).toHaveCount(0)
+  await card(page, 1).click({ position: { x: boxes[1].width - 8, y: boxes[1].height / 2 } })
   await expect(paneBar(page).getByRole("button", { name: "Details" })).toHaveAttribute(
     "aria-current",
     "page",

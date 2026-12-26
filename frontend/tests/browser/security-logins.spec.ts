@@ -144,6 +144,29 @@ test.describe("logins", () => {
     await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true")
   })
 
+  test("the full IPv4 address and terminal fit beside End", async ({ page }) => {
+    const from = "192.168.100.100"
+    await mock(page, [], {
+      overrides: { "/ssh-sessions": [{ ...loginSessions[1], from }] },
+    })
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(LOGINS)
+      await loaded(page)
+      const row = page.locator('[data-workspace-item][data-workspace-name="deploy"]:visible')
+      await expect(row.getByRole("button", { name: "End deploy's session on pts/1" })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      for (const word of [from, "pts/1"]) {
+        const value = row.getByText(word, { exact: true })
+        await expect(value).toBeVisible()
+        expect(
+          await value.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          `${width} ${word}`,
+        ).toBe(true)
+      }
+    }
+  })
+
   test("Signed in now is a table: who, from where, how, since, idle and what is running", async ({
     page,
   }) => {

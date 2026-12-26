@@ -24,8 +24,8 @@ hiding a control through `useAuth().can()` is affordance only.
 ## An address no page claims
 
 `app/(dashboard)/[...missing]` hands every unclaimed address to `(dashboard)/not-found`, inside the
-shell. It draws `components/missing-page.tsx`: "Page not found", the address asked for in full in a
-sentence under it, then the way on as buttons (a picture of the address wired to this server went
+shell. `components/missing-page.tsx` shows "Page not found", the full path on its own line and
+the available destinations as buttons (a picture of the address wired to this server went
 on 14 Dec 2026, issue #721). The nearest page is the page of the navigation whose own address the path starts with and the account's role
 reaches (`missing-page-model.ts`, unit-tested), and is the page's command; *Back to the Overview*
 is the second way, and the only one for an address under no page. `tests/browser/missing-page.spec.ts`.

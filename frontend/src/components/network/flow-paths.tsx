@@ -18,8 +18,7 @@ const TRANSLATION_WORD: Record<NetworkFlowEdge["translation"], string> = {
 }
 
 /**
- * The topology's wires as traffic actually crosses them: which node started
- * flows with which, through which translation, hop by hop. Read from the
+ * Which endpoints have open flows and how the host translates them. Read from the
  * kernel's connection tracking at the moment of the Overview's read — the
  * flows open now, not a capture and not a history — and limited to this
  * host: nothing here discovers a switch beyond it.
@@ -56,12 +55,12 @@ export function FlowPaths({
         {flows.state === "failed" ? (
           <Notice tone="warning" title="Connection tracking could not be read">
             <p>{flows.error}</p>
-            <p className="mt-1">The wires above still show each device&rsquo;s traffic.</p>
+            <p className="mt-1">The topology still shows each device&rsquo;s traffic rates.</p>
           </Notice>
         ) : flows.state === "unavailable" ? (
           <EmptyNote>This host keeps no connection-tracking table.</EmptyNote>
         ) : shown.length === 0 ? (
-          <EmptyNote>No tracked flow crosses between the nodes above.</EmptyNote>
+          <EmptyNote>No tracked flow crosses between these networks.</EmptyNote>
         ) : (
           <ul className="flex flex-col divide-y divide-hairline" aria-label="Paths in use">
             {shown.map((edge) => {

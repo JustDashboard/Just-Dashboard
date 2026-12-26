@@ -248,7 +248,7 @@ function AuthFileSheet({
     <SidePanel
       open={file !== undefined}
       onOpenChange={(open) => !open && onClose()}
-      width="sm"
+      size="sm"
       initialFocus="body"
       title={
         <>

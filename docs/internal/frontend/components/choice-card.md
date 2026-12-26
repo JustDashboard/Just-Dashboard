@@ -49,8 +49,8 @@ then at most the `reading` ("1 project here"), the full `ExperimentalMark` on a 
 the `detail` (the sections it means), with one tick in a column of its own so nothing runs under it.
 
 - `hero`: Large variant. Logos over the name, the tick in the corner, 176px tall; a row on a phone.
-- `row`: Account → Workspace. Logos beside the words, the tick at the right, one height for the
-  grid (three lines: the experimental card gives its second section line to the mark).
+- `row` puts the logos beside the words and the tick at the right in Account → Workspace.
+  Below `sm` only the first logo shows, leaving room for the names of the affected sections.
 
 The control is the card, named by the purpose's title and described by the rest; several purposes
 are taken at once, so it is a toggle.
@@ -62,7 +62,8 @@ A grid steps down to two or one column; `compact` keeps two. Hero cards become r
 ## Accessibility
 
 The compact card's whole content is its name, so keep it to two short lines; past that, use `verb`.
-A single-choice grid is a named radiogroup; a multi-choice set sits in a `role="group"` with a name.
+For a single choice, set `mode="single"` and `label` on the grid. For multiple choices, give
+the set `role="group"` and an accessible name. The grid's `label` names only a radiogroup.
 
 ## Example
 

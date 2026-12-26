@@ -1,14 +1,20 @@
 "use client"
 
+import Link from "next/link"
 import { ArrowRight } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { SpotlightBorder } from "@/components/ui/spotlight-border"
 import { cn } from "@/lib/utils"
 
+type OpenTarget =
+  | { onOpen: () => void; href?: string; verb?: never }
+  | { href: string; onOpen?: never; verb?: string }
+
 /**
  * A large card you open: a repository on its shelf, a drawing with its
- * preview. The card is pressable anywhere, and its name is the control.
+ * preview. Its name is a link for a destination (`href` alone) or a button
+ * for an action (`onOpen`). The rest of the card takes the same press.
  *
  * Five cards had copied this shell by hand — the `BlurFade`, the lit edge, a
  * `<div>` taking the press behind the same `jsx-a11y` comment, a filter for
@@ -32,6 +38,7 @@ export function OpenCard({
   index = 0,
   onOpen,
   href,
+  verb,
   title,
   titleHint,
   mark,
@@ -44,13 +51,10 @@ export function OpenCard({
   arrow = false,
   children,
   className,
-}: {
+}: OpenTarget & {
   /** Position on the shelf, for the arrival stagger (capped). */
   index?: number
-  onOpen: () => void
-  /** The address the card stands for, which a modified press opens in a new tab. */
-  href?: string
-  /** The name: the control's text and its accessible name. */
+  /** The visible name. A link's verb can include context such as its owner. */
   title: string
   /** The name's native tooltip: the full path a truncated name stands for. */
   titleHint?: string
@@ -77,10 +81,16 @@ export function OpenCard({
   className?: string
 }) {
   const press = useChoicePress({ href, onSelect: onOpen })
+  const nameProps = {
+    "data-workspace-primary": primary ? "" : undefined,
+    title: titleHint,
+    className:
+      "block max-w-full min-w-0 truncate rounded-sm text-left text-title leading-5 font-semibold focus-ring",
+  }
   return (
     <BlurFade delay={Math.min(index, 11) * 0.03} className="h-full">
       <SpotlightBorder className="h-full">
-        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the card's name is the button a keyboard opens it by */}
+        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the card's name is the control a keyboard opens it by */}
         <div
           data-slot="open-card"
           onClick={press.onClick}
@@ -94,20 +104,22 @@ export function OpenCard({
             {mark}
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
-                <button
-                  type="button"
-                  data-workspace-primary={primary ? "" : undefined}
-                  title={titleHint}
-                  // The card's own handler already answers the pointer; this
-                  // one is for the keyboard and must not open it twice.
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    press.go()
-                  }}
-                  className="block max-w-full min-w-0 truncate rounded-sm text-left text-title leading-5 font-semibold focus-ring"
-                >
-                  {title}
-                </button>
+                {href && !onOpen ? (
+                  <Link {...nameProps} href={href} aria-label={verb}>
+                    {title}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    {...nameProps}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      press.go()
+                    }}
+                  >
+                    {title}
+                  </button>
+                )}
                 {aside && (
                   <>
                     <span className="flex-1" />

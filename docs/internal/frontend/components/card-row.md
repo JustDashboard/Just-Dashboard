@@ -73,18 +73,23 @@ tab stop: the title is the keyboard's way in.
 
 ## OpenCard
 
-`OpenCard({ index, onOpen, href, title, titleHint, mark, aside, subtitle, media, menu, foot, arrow, children })`:
-`BlurFade`, the lit edge, the surface press, the title button and the menu, in that order.
+`OpenCard` puts the control on the visible `title` and gives the rest of the card the same
+press through `useChoicePress`. Use `index` for the arrival stagger, `mark` before the title,
+`titleHint` for a full path and `primary` to mark the workspace item's main control.
 
+- A destination takes `href`. Its name is a link. Set `verb` when the accessible name needs
+  context, as in `github/home/repo-card.tsx`, where it includes the repository's owner.
+- An action takes `onOpen`. Its name is a button. Here an optional `href` gives a modified
+  press on the surrounding card an address to open in a new tab.
 - `media`: a preview across the card's top (a drawing).
 - `aside`: a reading at the end of the name's line (how far a branch has drifted).
 - `subtitle`: the lines under the name.
 - `children`: the body; `foot`: the card's floor, pushed down so a run of cards lines its feet up.
-- `href` is what a modified press opens in a new tab; `onOpen` is the plain press.
 - `arrow` draws an arrow after the name. Off by default and passed by no caller (*No arrow on a
   card* in the standard); the menu, when there is one, ends the line.
 
-`RepoCard` (Git), `DrawingCard` (Excalidraw), the Overview's workspace card and Intrusion's engine
+`RepoCard` (Local Git), GitHub's repository cards, `DrawingCard` (Excalidraw), the Overview's
+workspace card and Intrusion's engine
 cards (`security/intrusion-overview.tsx`; a reader's Suricata card, which opens nothing, is a plain
 card on the same ground instead) use it. The deploy
 and database fleet cards still carry the shell by hand.
@@ -112,7 +117,7 @@ a long one. A description may wrap on a phone where the sentence *is* the thing 
 
 ## Accessibility
 
-The title control carries the verb. It is an empty link or button laid over the title
+The `ChoiceRow` title control carries the verb. It is an empty link or button laid over the title
 (`data-slot="choice-press"`), not a wrapper round it, so a title with more words than the verb says
 (a `Tag`, a port) does not break label in name; the title's words are hidden from a screen reader
 only where the verb says every one of them (`nameSays`). An arrow, where one is drawn, is

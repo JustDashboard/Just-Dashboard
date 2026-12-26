@@ -647,7 +647,9 @@ test("at 390 pixels the panel fits the width and keeps its commands", async ({ p
   await mockPitr(page, { "GET /databases/1/pitr": archiving({ restores: [COPY] }) })
   await visit(page)
   await expect(panel(page)).toContainText("Any moment from")
-  await expect(panel(page).getByRole("button", { name: "Recover to a moment" })).toBeVisible()
+  const recover = panel(page).getByRole("button", { name: "Recover to a moment" })
+  await expect(recover).toBeVisible()
+  await expect(recover).toHaveAttribute("data-variant", "outline")
   // Too narrow for the table: each base backup is a block of lines.
   await expect(panel(page).getByRole("list", { name: "Base backups" })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(

@@ -10,6 +10,7 @@ import { usePoll, type PollState } from "@/hooks/use-poll"
 import { Code } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Detail, DetailList } from "@/components/detail-list"
+import { Explain } from "@/components/explain"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList } from "@/components/row-list"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
@@ -37,7 +38,7 @@ const num = (value: number) => value.toLocaleString()
  * One loaded eBPF program, as a place of its own and read-only like the
  * inventory: what bpftool says of it, every place it is attached — devices,
  * cgroups and bpf links — the maps it holds and, where the kernel keeps run
- * statistics, what one run costs on average. The dashboard's own observer is
+ * statistics, how long one run takes on average. The dashboard's own observer is
  * named as such.
  *
  * The program type belongs to the list. Carry it back in the address so
@@ -205,14 +206,26 @@ function ProgramBody({
           {num(d.bytesXlated)} B{d.jited ? `, ${num(d.bytesJited)} B native` : ", interpreted"}
           {d.verifiedInsns ? ` · ${num(d.verifiedInsns)} instructions verified` : ""}
         </Detail>
-        <Detail label="Cost a run" className="numeric font-mono">
-          {d.avgRunNs !== undefined ? (
-            `${num(d.avgRunNs)} ns over ${num(d.runCount ?? 0)} runs`
-          ) : (
-            <span className="font-sans text-muted-foreground">
-              not counted: the kernel times programs only with kernel.bpf_stats_enabled, which costs
-              a little on every run
+        <Detail
+          label={
+            <span className="inline-flex items-center gap-1">
+              Time per run
+              <Explain label="How the kernel times eBPF programs">
+                The kernel records run times when <code>kernel.bpf_stats_enabled</code> is on.
+                Timing adds a little overhead to every run. The average needs at least one timed
+                run.
+              </Explain>
             </span>
+          }
+          className="numeric font-mono"
+        >
+          {d.avgRunNs !== undefined &&
+          d.avgRunNs > 0 &&
+          d.runCount !== undefined &&
+          d.runCount > 0 ? (
+            `${num(d.avgRunNs)} ns over ${plural(d.runCount, "run")}`
+          ) : (
+            <span className="font-sans text-muted-foreground">Timing unavailable</span>
           )}
         </Detail>
         <Detail label="Locked memory" className="numeric font-mono">

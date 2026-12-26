@@ -1376,13 +1376,18 @@ test("a search is asked once, drawn by table with the value marked, and each row
     { column: "tier", op: "icontains", value: "pro" },
   ])
   expect(every.searchParams.get("match")).toBe("any")
-  // What the search could not say for sure is the tail of the same sentence,
-  // not a notice over the results, and each table's way to all of its rows is a small verb.
+  // Keep the warning and the unread count in the summary. The exact limits are in help.
   await expect(page.getByText("There may be more than this")).toHaveCount(0)
-  await expect(page.locator("[data-slot=search-limit]")).toHaveText(
-    "It stops at 60 tables, 5 rows from each and 200 in all: open one for every match, or narrow it.",
-  )
-  await expect(page.getByRole("status").filter({ hasText: "is in" })).toContainText("1 not read")
+  const summary = page.getByRole("status").filter({ hasText: "is in" })
+  await expect(summary.locator("[data-slot=search-limit]")).toHaveText("Partial results.")
+  await expect(summary.locator("[data-slot=search-limit]")).toHaveClass(/text-warning/)
+  await expect(summary).toContainText("1 not read")
+  await expect(summary).not.toContainText("60 tables")
+  await page.getByRole("button", { name: "Search limits" }).click()
+  const limits = page.getByRole("dialog", { name: "Search limits" })
+  await expect(limits).toContainText("60 tables and 40 columns per table")
+  await expect(limits).toContainText("5 matching rows from each and 200 in all")
+  await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "The tables not read" }).hover()
   await expect(page.getByRole("tooltip")).toContainText("secrets")
   await page.mouse.move(0, 0)
@@ -2053,11 +2058,14 @@ test("a search of ticked tables reads those tables and no others, and says which
       ) ?? "[]",
     ),
   ).toEqual([{ column: "id", op: "eq", value: "12" }])
-  // A table showing its first rows is not a warning: the limit is said, quietly.
-  await expect(page.locator("[data-slot=search-limit]")).toHaveText(
-    "At most 5 are shown from each: open one for every match.",
-  )
+  // Ticked tables are read in full. Only the number of rows shown is capped.
+  await expect(page.locator("[data-slot=search-limit]")).toHaveText("More matches available.")
   await expect(page.locator("[data-slot=search-limit]")).not.toHaveClass(/text-warning/)
+  await page.getByRole("button", { name: "Search limits" }).click()
+  const limits = page.getByRole("dialog", { name: "Search limits" })
+  await expect(limits).toContainText("5 matching rows from each")
+  await expect(limits).not.toContainText("60 tables")
+  await page.keyboard.press("Escape")
 
   // Every schema has no one list of tables to tick.
   await page
@@ -2249,6 +2257,18 @@ for (const [label, viewport] of [
 
     await page.goto("/databases/1/search?q=pro")
     await expect(page.locator("[data-slot=search-table]").first()).toBeVisible()
+    const summary = page.getByRole("status").filter({ hasText: "is in" })
+    await expect(summary).toContainText("3 rows are shown")
+    await expect(summary).toContainText("Partial results. 1 not read")
+    await expect(page.getByRole("link", { name: /^Every row of/ }).first()).toHaveText(
+      "Every match",
+    )
+    await page.getByRole("button", { name: "The tables not read" }).click()
+    await expect(page.getByRole("dialog", { name: "The tables not read" })).toContainText("secrets")
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Search limits" }).click()
+    await expect(page.getByRole("dialog", { name: "Search limits" })).toContainText("60 tables")
+    await page.keyboard.press("Escape")
     await keepsTheRules(page, "search results")
     await page.getByRole("button", { name: /^Every table/ }).click()
     await expect(page.getByRole("list", { name: "The tables read" })).toBeVisible()
@@ -3051,6 +3071,7 @@ test("on a phone the query page is one pane at a time: the statement, what it re
 
   // The statement has the frame; the bar is at the very foot of the screen.
   await selected("Editor")
+  await expect(commands(page).getByRole("button", { name: "Explain", exact: true })).toBeVisible()
   await expect(results(page)).toBeHidden()
   const foot = (await paneBar(page).boundingBox())!
   expect(Math.round(foot.y + foot.height)).toBe(844)
@@ -3065,16 +3086,43 @@ test("on a phone the query page is one pane at a time: the statement, what it re
 
   await showPane(page, "Editor")
   await expect(editor(page)).toBeVisible()
+  await expect.poll(() => editorText(page)).toBe("select count(*) from orders")
   await expect(results(page)).toBeHidden()
 
   // The saved queries are a stop of their own, put away by opening one.
+  await write(page, "select 2 -- unsaved")
   await showPane(page, "Saved")
   const rail = page.locator("[data-slot=query-rail]")
   await expect(rail.getByRole("tab", { name: /^Saved/ })).toHaveAttribute("aria-selected", "true")
+  await showPane(page, "Editor")
+  await expect.poll(() => editorText(page)).toBe("select 2 -- unsaved")
+  await showPane(page, "Saved")
   await rail.getByText("Pro customers").click()
   await expect(rail).toHaveCount(0)
   await selected("Editor")
   await expect(openTabs(page).last()).toHaveText("Pro customers")
+})
+
+test.describe("SQL results on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the result tabs fit their strip through rotation", async ({ page }) => {
+    await mockWork(page)
+    await openEditor(page)
+    await showPane(page, "Results")
+    const strip = results(page).getByRole("tablist", { name: "What the statement returned" })
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect(strip.getByRole("tab", { name: "Results", exact: true })).toHaveCSS(
+        "height",
+        "44px",
+      )
+      expect(await strip.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    }
+  })
 })
 
 test("the query page, state by state @shots", async ({ page }) => {

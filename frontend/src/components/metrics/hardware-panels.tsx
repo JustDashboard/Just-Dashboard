@@ -253,7 +253,7 @@ export function MemoryPanel({
       <ReadingLine
         mark={<ReadingMark glyph={Gauge} hue={color} tone={tone} />}
         name="Available"
-        hint="what a program can still have, the cache it would be given back included"
+        hint="Includes reclaimable cache"
       >
         <span className="numeric">
           <span className={cn(tone !== "default" && toneText(tone))}>
@@ -265,14 +265,14 @@ export function MemoryPanel({
       <ReadingLine
         mark={<ReadingMark glyph={GridSquare} hue={color} />}
         name="Programs"
-        hint={`${share(memory.used)} of memory, held by what is running`}
+        hint={`${share(memory.used)} of memory`}
       >
         <span className="numeric">{bytes(memory.used)}</span>
       </ReadingLine>
       <ReadingLine
         mark={<ReadingMark glyph={Layers} hue={color} />}
         name="Cache"
-        hint={`${share(cache)} of memory, given back when a program asks`}
+        hint={`${share(cache)} of memory, reclaimable`}
       >
         <span className="numeric">{bytes(cache)}</span>
       </ReadingLine>
@@ -281,8 +281,8 @@ export function MemoryPanel({
         name="Swap"
         hint={
           swap.total > 0
-            ? `${percent(swap.usedPercent, 0)} of swap, pages moved out of memory`
-            : "pages have nowhere to go when memory runs out"
+            ? `${percent(swap.usedPercent, 0)} of swap in use`
+            : "No fallback when memory runs out"
         }
       >
         {swap.total > 0 ? (

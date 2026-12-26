@@ -95,13 +95,7 @@ import { IconAction } from "@/components/icon-action"
 import { Disclosure, Field, FieldRow } from "@/components/form"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { InputGroup, InputGroupInput } from "@/components/ui/input-group"
 import { DeepScanSection } from "@/components/proxy/tls-ciphers"
 import { ScanHistoryPanel, useScanHistory } from "@/components/proxy/tls-history"
@@ -331,13 +325,8 @@ function TLSReport() {
     else router.push(reportHref(withAdvanced(params, next), typed.target), { scroll: false })
   }
 
-  // The picture is drawn from the first frame: unjudged before anything is
-  // asked or while the first answer is on its way, so the report lands in a
-  // place that was already there rather than pushing the page down.
-  const nodes = scan
-    ? chainNodes(scan, Date.parse(scan.checkedAt))
-    : pendingNodes(targetKey || undefined)
-  const offeredSites = tlsSiteNames(sites.data)
+  const offeredSites =
+    admin && !scan && !busy && !report.error && !cancelled ? tlsSiteNames(sites.data) : []
 
   return (
     <TLSTools
@@ -490,24 +479,9 @@ function TLSReport() {
         )}
       </form>
 
-      <TLSChain
-        nodes={nodes}
-        products={chainProducts(scan, nodes)}
-        extra={
-          // The leaf's term as a meter, its place held while there is none.
-          scan?.reachable || !scan
-            ? {
-                leaf: scan?.certificate ? (
-                  <CertLife cert={scan.certificate} className="w-24" />
-                ) : (
-                  <span />
-                ),
-              }
-            : undefined
-        }
-      />
+      {(scan || busy) && <ReportChain scan={scan} target={targetKey} />}
 
-      {(busy || cancelled || (report.error && !busy) || (admin && !scan)) && (
+      {(busy || cancelled || report.error || offeredSites.length > 0) && (
         <div className="min-w-0">
           {busy && <ScanProgress key={askKey} onCancel={cancel} />}
           {cancelled && (
@@ -518,9 +492,7 @@ function TLSReport() {
             </p>
           )}
           {report.error && !busy && <ErrorState error={report.error} onRetry={scanAgain} />}
-          {admin && !scan && !busy && !report.error && !cancelled && (
-            <NothingScanned names={offeredSites} />
-          )}
+          {offeredSites.length > 0 && <SuggestedScans names={offeredSites} />}
         </div>
       )}
 
@@ -877,6 +849,31 @@ function TLSReport() {
   )
 }
 
+/** Reserve the result only when scanning starts. A pending leaf takes the
+ * meter's place so a successful handshake doesn't move the report. */
+function ReportChain({ scan, target }: { scan: TLSScan | null; target: string }) {
+  const nodes = scan
+    ? chainNodes(scan, Date.parse(scan.checkedAt))
+    : pendingNodes(target || undefined)
+  return (
+    <TLSChain
+      nodes={nodes}
+      products={chainProducts(scan, nodes)}
+      extra={
+        scan?.reachable || !scan
+          ? {
+              leaf: scan?.certificate ? (
+                <CertLife cert={scan.certificate} className="w-24" />
+              ) : (
+                <span />
+              ),
+            }
+          : undefined
+      }
+    />
+  )
+}
+
 const TONE_TEXT: Record<ChainTone, string> = {
   success: "text-success",
   warning: "text-warning",
@@ -1091,19 +1088,20 @@ function tlsSiteNames(vhosts: VHost[] | undefined) {
   return [...names].sort()
 }
 
-/**
- * Nothing asked yet: one sentence and the names this server serves, each a
- * scan a press away.
- */
-function NothingScanned({ names }: { names: string[] }) {
+/** A suggested target is a scan, never an automatic request. */
+function SuggestedScans({ names }: { names: string[] }) {
+  if (!names.length) return null
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-      <p className="text-body font-medium">Nothing scanned yet</p>
+    <div
+      role="group"
+      aria-label="Suggested sites"
+      className="flex min-w-0 flex-wrap items-center gap-2"
+    >
       {names.slice(0, 3).map((name) => (
-        <Button key={name} variant="outline" size="xs" asChild>
+        <Button key={name} variant="outline" size="sm" className="max-w-full max-sm:h-11" asChild>
           <Link href={tlsReportHref({ host: name, port: 443 })}>
-            <Inspect className="size-3" />
-            Scan <span className="font-mono">{name}</span>
+            <Inspect className="size-3.5" />
+            Scan <span className="truncate font-mono">{name}</span>
           </Link>
         </Button>
       ))}
@@ -1571,19 +1569,16 @@ function AdvancedScan({
           <Select
             value={value.proto || "auto"}
             onValueChange={(proto) => onChange({ proto: proto === "auto" ? "" : proto })}
+            id="tls-proto"
+            className="w-full"
           >
-            <SelectTrigger id="tls-proto" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="auto">{autoLabel}</SelectItem>
-              <SelectItem value="tls">TLS from the first byte</SelectItem>
-              {Object.entries(STARTTLS_NAMES).map(([proto, name]) => (
-                <SelectItem key={proto} value={proto}>
-                  {name} STARTTLS
-                </SelectItem>
-              ))}
-            </SelectContent>
+            <SelectItem value="auto">{autoLabel}</SelectItem>
+            <SelectItem value="tls">TLS from the first byte</SelectItem>
+            {Object.entries(STARTTLS_NAMES).map(([proto, name]) => (
+              <SelectItem key={proto} value={proto}>
+                {name} STARTTLS
+              </SelectItem>
+            ))}
           </Select>
         </Field>
         <Field
@@ -1628,17 +1623,14 @@ function AdvancedScan({
               value={value.method}
               onValueChange={(method) => onChange({ method })}
               disabled={upgrade !== undefined}
+              id="tls-method"
+              className="w-full font-mono"
             >
-              <SelectTrigger id="tls-method" className="w-full font-mono">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SCAN_METHODS.map((method) => (
-                  <SelectItem key={method} value={method} className="font-mono">
-                    {method}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              {SCAN_METHODS.map((method) => (
+                <SelectItem key={method} value={method} className="font-mono">
+                  {method}
+                </SelectItem>
+              ))}
             </Select>
           </Field>
           <Field label="Path" htmlFor="tls-path">

@@ -19,7 +19,7 @@ export function TrashPlace({ active }: { active?: boolean }) {
         href={TRASH_ROUTE}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex h-8 items-center gap-2.5 rounded-md px-2 text-body focus-ring-inset transition-colors hover:bg-row-hover",
+          "flex h-8 items-center gap-2.5 rounded-md px-2 text-body focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:h-11",
           active && "bg-accent font-medium text-accent-foreground hover:bg-accent",
         )}
       >

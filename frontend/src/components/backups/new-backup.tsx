@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ApiError, get, post } from "@/lib/api"
 import { describeCron } from "@/lib/cron"
+import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type {
   BackupJob,
@@ -27,6 +28,7 @@ import { scheduleExpression, scheduleFields, scheduleValid } from "@/components/
 import { ErrorState, NeedsAdmin } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { BackupQuestion } from "@/components/backups/backup-question"
 import { encrypts } from "@/components/backups/encryption"
 import {
   draftBody,
@@ -53,7 +55,7 @@ import {
 import { WhatFields } from "@/components/backups/job-what"
 import { WhenFields } from "@/components/backups/job-when"
 import { WhereFields } from "@/components/backups/job-where"
-import { pickedInputs } from "@/components/backups/resource-picks"
+import { pickedInputs, selectedSources } from "@/components/backups/resource-picks"
 import { retentionLabel } from "@/components/backups/shared"
 
 const STEPS = [
@@ -258,13 +260,14 @@ export function NewBackup() {
 
   const problem = problems[step]
   const last = at === STEPS.length - 1
-  const touched = Boolean(draft && (pickedInputs(draft.picks).sources.length > 0 || draft.named))
+  const count = draft ? selectedSources(draft.picks) : 0
+  const touched = count > 0 || draft?.named
 
   return (
-    <Page register="flow" rise>
+    <Page register="flow" fill="xl" rise>
       <FlowHeader
         back={BACK}
-        question={QUESTIONS[step]}
+        question={<BackupQuestion>{QUESTIONS[step]}</BackupQuestion>}
         steps={<FlowSteps steps={[...STEPS]} current={at} />}
         actions={
           touched && (
@@ -280,9 +283,9 @@ export function NewBackup() {
       {!draft ? (
         <Skeleton className="h-96 rounded-xl" />
       ) : (
-        <div className="grid min-w-0 gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
-          <FlowPanel>
-            <FlowPanelBody>
+        <div className="grid min-h-0 min-w-0 gap-x-6 gap-y-8 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill xl:items-start">
+          <FlowPanel className="max-xl:overflow-clip xl:max-h-full xl:min-h-0">
+            <FlowPanelBody key={step} className="xl:min-h-0 xl:overflow-y-auto">
               {step === "what" ? (
                 <WhatFields
                   draft={draft}
@@ -316,6 +319,7 @@ export function NewBackup() {
               )}
             </FlowPanelBody>
             <FlowActions
+              className="shrink-0 max-xl:sticky max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
               note={
                 refusal ? (
                   <span role="alert" className="text-destructive">
@@ -326,7 +330,7 @@ export function NewBackup() {
                 )
               }
               secondary={
-                at > 0 && (
+                at > 0 ? (
                   <Button
                     variant="ghost"
                     className="text-muted-foreground"
@@ -335,6 +339,10 @@ export function NewBackup() {
                   >
                     Back
                   </Button>
+                ) : (
+                  <span role="status" className="numeric text-xs text-muted-foreground xl:hidden">
+                    {plural(count, "source")} selected
+                  </span>
                 )
               }
             >
@@ -400,7 +408,7 @@ function DraftSummary({
       `${inputs.pauseContainers.join(", ")} ${inputs.pauseContainers.length === 1 ? "is" : "are"} paused while the archive is written.`,
   ].filter(Boolean) as string[]
   return (
-    <Panel plain aria-label="This backup">
+    <Panel plain aria-label="This backup" className="xl:max-h-full xl:overflow-y-auto">
       <PanelHeader title="This backup" />
       <PanelBody flush className="pt-3">
         <dl className="flex min-w-0 flex-col gap-4 text-body">

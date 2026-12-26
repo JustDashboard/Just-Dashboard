@@ -50,8 +50,9 @@ describe("IdentityHeader", () => {
     expect(html).toContain("max-sm:[&amp;_[data-size]]:[--control-h:2rem]")
     // A command with an icon is drawn as the icon alone; its words stay its name.
     expect(html).toContain("max-sm:[&amp;_[data-size]:has(svg)]:[font-size:0]")
-    // One line of facts that never wraps to a second.
-    expect(html).toContain("max-sm:h-4 max-sm:overflow-clip")
+    // Hide whole facts without clipping vertical presses on those still shown.
+    expect(html).toContain("max-sm:h-4 max-sm:overflow-x-clip")
+    expect(html).toContain("[&amp;_[inert]]:invisible")
     // The command's tooltip box is no box from `sm`, so the wide line is laid out as before.
     expect(html).toContain("sm:contents")
   })

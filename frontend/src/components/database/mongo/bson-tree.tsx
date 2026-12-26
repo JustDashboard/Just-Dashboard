@@ -18,13 +18,7 @@ import { cn } from "@/lib/utils"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import {
   TYPED_INPUTS,
   TYPE_LABEL,
@@ -797,41 +791,32 @@ function ValueForm({
             // A boolean is one of two words: what was typed for another type is not one.
             if (next === "bool" && text !== "true" && text !== "false") setText("false")
           }}
+          size="sm"
+          aria-label={creating ? "Type of the new field" : `Type of ${name}`}
+          className="h-7 gap-1.5 px-2 font-sans text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7"
         >
-          <SelectTrigger
-            size="sm"
-            aria-label={creating ? "Type of the new field" : `Type of ${name}`}
-            className="h-7 gap-1.5 px-2 font-sans text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper" align="start">
-            {INPUT_TYPES.map((entry) => (
-              <SelectItem key={entry} value={entry} className="text-xs">
-                {INPUT_LABEL[entry]}
-              </SelectItem>
-            ))}
-          </SelectContent>
+          {INPUT_TYPES.map((entry) => (
+            <SelectItem key={entry} value={entry} className="text-xs">
+              {INPUT_LABEL[entry]}
+            </SelectItem>
+          ))}
         </Select>
         {type === "null" ? (
           <span className="flex h-7 items-center text-faint">null</span>
         ) : type === "bool" ? (
-          <Select value={text === "true" ? "true" : "false"} onValueChange={setText}>
-            <SelectTrigger
-              size="sm"
-              aria-label={creating ? "Value of the new field" : `Value of ${name}`}
-              className="h-7 gap-1.5 px-2 text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              <SelectItem value="true" className="font-mono text-xs">
-                true
-              </SelectItem>
-              <SelectItem value="false" className="font-mono text-xs">
-                false
-              </SelectItem>
-            </SelectContent>
+          <Select
+            value={text === "true" ? "true" : "false"}
+            onValueChange={setText}
+            size="sm"
+            aria-label={creating ? "Value of the new field" : `Value of ${name}`}
+            className="h-7 gap-1.5 px-2 text-xs data-[size=sm]:h-7 sm:data-[size=sm]:h-7"
+          >
+            <SelectItem value="true" className="font-mono text-xs">
+              true
+            </SelectItem>
+            <SelectItem value="false" className="font-mono text-xs">
+              false
+            </SelectItem>
           </Select>
         ) : type === "ejson" ? (
           <CodeField

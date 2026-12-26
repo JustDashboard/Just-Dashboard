@@ -229,7 +229,7 @@ function FindingRow({
           // has room (a desk) neither changes where it stands.
           collisionPadding={8}
           aria-label={finding.title}
-          className="max-h-(--radix-popover-content-available-height) w-md space-y-2 text-body leading-relaxed text-muted-foreground"
+          className="w-md space-y-2 text-body leading-relaxed text-muted-foreground"
         >
           <p className="font-medium wrap-anywhere text-foreground">{finding.title}</p>
           {showDetail && <p className="wrap-anywhere">{finding.detail}</p>}

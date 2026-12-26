@@ -44,6 +44,9 @@ test("the picker lists the stack's sources and the catalogue, searched and filte
   await expect(have).toContainText("In use")
 
   // The catalogue, cut to its first rows with a line that says so.
+  await page.getByRole("button", { name: "How sources work" }).focus()
+  await expect(page.getByRole("tooltip")).toContainText("Prowlarr tests it")
+  await page.keyboard.press("Escape")
   const rows = catalogue(page).locator("[data-slot='choice-row']")
   await expect(rows).toHaveCount(60)
   await expect(page.getByText("The first 60 of 67. Search to reach the rest.")).toBeVisible()
@@ -165,7 +168,7 @@ test("a source Prowlarr's test refuses is said with its reason, and nothing is a
   )
 })
 
-test("a source with a switch and a list is asked with both, and one with nothing to fill in says so", async ({
+test("a source with a switch and a list is asked with both, and an empty form offers Add directly", async ({
   page,
 }) => {
   await mockStackProject(page, { state: stackState("action_required") })
@@ -189,8 +192,9 @@ test("a source with a switch and a list is asked with both, and one with nothing
   })
 
   await page.goto("/deploy/7/stack/sources?definition=publicdomainarchive")
-  await expect(form(page)).toContainText("Nothing to fill in")
   await expect(form(page).getByRole("button", { name: "Add", exact: true })).toBeEnabled()
+  await expect(form(page)).not.toContainText("Nothing to fill in")
+  await expect(rail(page)).not.toContainText(/nothing to fill in|en-US/)
 })
 
 test("Remove asks first, then the source is gone", async ({ page }) => {
@@ -241,6 +245,8 @@ test("on a phone the picker is one pane, and a source is a page with the way bac
         .some((el) => el.scrollWidth > el.clientWidth + 1),
     )
   expect(await sideways()).toBe(false)
+  const search = page.getByRole("textbox", { name: "Search the sources" })
+  await search.fill("torznab")
   await catalogue(page).getByRole("link", { name: "Open Generic Torznab" }).click()
   await expect(page).toHaveURL(/definition=torznab/)
   // One pane: no rail beside it, the way back on top, the form's first field in view.
@@ -248,9 +254,26 @@ test("on a phone the picker is one pane, and a source is a page with the way bac
   await expect(current(page)).toHaveCount(0)
   await expect(page.getByRole("link", { name: "Media sources" })).toBeVisible()
   await expect(form(page).getByRole("textbox", { name: "URL" })).toBeInViewport()
+  await expect(form(page).getByLabel("API key", { exact: true })).toHaveAttribute(
+    "type",
+    "password",
+  )
+  await expect(
+    page.locator("[data-slot='page'] [data-slot='button'][data-variant='default']:visible"),
+  ).toHaveText(["Add"])
+  await page.getByRole("button", { name: "Deployment actions" }).click()
+  await expect(page.getByRole("menuitem", { name: "Redeploy", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
   expect(await sideways()).toBe(false)
   await page.screenshot({ path: "test-results/deploy-stack-source-390.png", fullPage: true })
   await page.getByRole("link", { name: "Media sources" }).click()
   await expect(page).toHaveURL(/\/deploy\/7\/stack\/sources$/)
   await expect(current(page)).toContainText("Public Domain Archive")
+  await expect(search).toHaveValue("torznab")
+  await expect(catalogue(page).getByRole("link")).toHaveCount(1)
+  await catalogue(page).getByRole("link", { name: "Open Generic Torznab" }).click()
+  await expect(form(page)).toBeVisible()
+  await page.goBack()
+  await expect(search).toHaveValue("torznab")
+  await expect(catalogue(page).getByRole("link")).toHaveCount(1)
 })

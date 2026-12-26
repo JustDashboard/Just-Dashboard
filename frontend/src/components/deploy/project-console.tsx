@@ -14,6 +14,7 @@ import { Pane, PaneFooter } from "@/components/panel"
 import { ProductGlyph } from "@/components/product-logo"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { TerminalViewport } from "@/components/terminal/terminal-frame"
 import { XtermPane } from "@/components/xterm-pane"
 import { Button } from "@/components/ui/button"
 import {
@@ -35,6 +36,8 @@ import { GameConsole } from "@/components/deploy/game/console"
  * leaves ground under it. Below `xl` the page scrolls, and the pane is the
  * window less the header's 17.5rem: never shorter than a usable terminal,
  * never taller than a readable one. The page's skeleton takes the same.
+ * On touch, TerminalViewport fits the live shell inside that space when
+ * the keyboard covers part of it.
  */
 export const CONSOLE_HEIGHT =
   "h-[clamp(26rem,calc(100dvh-17.5rem),48rem)] xl:h-auto xl:min-h-[26rem] xl:flex-1"
@@ -127,8 +130,8 @@ function DockerConsole() {
   const root = runsAsRoot(DEFAULT_CHOICE.runAs, detail?.user)
 
   return (
-    <div className="space-y-3 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
-      <Pane className={CONSOLE_HEIGHT}>
+    <TerminalViewport className={CONSOLE_HEIGHT}>
+      <Pane className="flex-1">
         <XtermPane
           key={service.containerId}
           flush
@@ -191,6 +194,6 @@ function DockerConsole() {
           </div>
         </PaneFooter>
       </Pane>
-    </div>
+    </TerminalViewport>
   )
 }

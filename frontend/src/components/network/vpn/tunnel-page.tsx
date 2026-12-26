@@ -101,7 +101,8 @@ export function TunnelPage() {
   const tunnel = live?.find((t) => t.name === name)
   const frame: Frame = {
     name: "Tunnel",
-    stateKey: "network.vpn.tunnel",
+    stateKey: `network.vpn.tunnel.${name}.${tab === "traffic" || tab === "history" ? tab : "overview"}`,
+    rememberScroll: true,
     refresh: changed,
     back: BACK,
     title: name,
@@ -209,7 +210,7 @@ function LiveTunnel({
         <ViewTabList label={`Views of ${tunnel.name}`} views={views} value={shown} />
         <TabsContent value="overview">
           <div className="flex min-w-0 flex-col gap-8">
-            <TunnelPeers tunnel={tunnel} onPeer={openPeer} />
+            <TunnelPeers tunnel={tunnel} />
             <TunnelExit tunnel={tunnel} control={control} />
             <TunnelEndpoint tunnel={tunnel} />
           </div>

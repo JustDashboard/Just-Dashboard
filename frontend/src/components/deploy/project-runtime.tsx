@@ -54,13 +54,7 @@ import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -665,26 +659,27 @@ function ServicePicker({
     // Its own line on a phone, where a fixed width beside the title would
     // push the title off the start of the header.
     <div className="w-full sm:w-56">
-      <Select value={selected} onValueChange={onSelect}>
-        <SelectTrigger size="sm" className="w-full" aria-label="Usage of service">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {services.map((service) => {
-            const number = releaseOf(service)
-            return (
-              <SelectItem
-                key={service.containerId}
-                value={service.containerId}
-                disabled={service.state !== "running"}
-                hint={number !== undefined ? `#${number}` : undefined}
-              >
-                <ProductGlyph id={productOf(service)} />
-                <span className="truncate">{service.service || service.name}</span>
-              </SelectItem>
-            )
-          })}
-        </SelectContent>
+      <Select
+        value={selected}
+        onValueChange={onSelect}
+        size="sm"
+        className="w-full"
+        aria-label="Usage of service"
+      >
+        {services.map((service) => {
+          const number = releaseOf(service)
+          return (
+            <SelectItem
+              key={service.containerId}
+              value={service.containerId}
+              disabled={service.state !== "running"}
+              hint={number !== undefined ? `#${number}` : undefined}
+            >
+              <ProductGlyph id={productOf(service)} />
+              <span className="truncate">{service.service || service.name}</span>
+            </SelectItem>
+          )
+        })}
       </Select>
     </div>
   )

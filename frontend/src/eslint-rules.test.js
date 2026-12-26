@@ -488,7 +488,7 @@ describe("a field of several controls", () => {
 
   test("field-group: a control drawn per item is many", () => {
     const rows = jsx(`<Field label="Columns">
-      {pairs.map((pair) => <SelectTrigger key={pair} aria-label={pair} />)}
+      {pairs.map((pair) => <Select key={pair} aria-label={pair} />)}
     </Field>`)
     expect(reported(rows)).toContain("field-group")
   })

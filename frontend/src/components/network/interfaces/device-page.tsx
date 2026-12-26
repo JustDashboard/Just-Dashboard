@@ -152,7 +152,6 @@ function DeviceViews({
   const shown = views.includes(tab) ? tab : "traffic"
   const history = useDeviceHistory(link.name, admin)
   const counts: Partial<Record<DeviceTab, number>> = {
-    addresses: link.addresses.length,
     ports: links.filter((l) => l.master === link.name).length,
     history: history.changes?.length,
   }
