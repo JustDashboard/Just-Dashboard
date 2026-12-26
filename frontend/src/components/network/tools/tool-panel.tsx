@@ -181,9 +181,7 @@ export function ToolPanel({
           </div>
         )}
 
-        {t.error && (
-          <ErrorState error={t.error} onRetry={t.canRun && !t.busy ? t.run : undefined} />
-        )}
+        {t.error && <ErrorState error={t.error} />}
 
         {!t.result && (
           <div className="pt-3">

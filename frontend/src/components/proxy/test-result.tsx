@@ -286,7 +286,7 @@ function TestPanel({
           <LoadingRows rows={3} />
         </div>
       ) : error ? (
-        <ErrorState error={error} onRetry={onTest} />
+        <ErrorState error={error} />
       ) : (
         result && (
           <TestResult

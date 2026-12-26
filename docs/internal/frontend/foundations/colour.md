@@ -111,8 +111,8 @@ same rule.
 
 Tinted surfaces come from the three tone tokens, never hand-mixed:
 
-- `bg-plot-*` — the rounded square behind an icon in an empty state, a notice, a module tile. Not in a
-  surface's header: see §14.
+- `bg-plot-*` — the rounded square behind a module or resource icon (§14). Empty states and notices
+  put a plain glyph on the first line.
 - `bg-wash-*` — the ground of a banner that is tinted rather than framed.
 - `border-rule-*` — the border of that banner, and of anything else framed in a tone.
 - `bg-meter-track` — the unfilled part of a `Meter`. It was `--muted`, two hundredths of a step

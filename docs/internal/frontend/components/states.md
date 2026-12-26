@@ -90,9 +90,11 @@ The outer boundaries use `StandaloneState` and add a full navigation back to the
 | `every` | "It is asked again by itself every <every>." beside Try again |
 
 Try again stays pending until the read it started settles. A 404 and a 429 use `role="status"`.
-A 404 says "It may have been removed or renamed." A 429 says when it asks again and does so by
-itself past the server's `Retry-After`; Try again pressed before then is pending until that same
-moment, so a press never shortens the pause or adds a request the limiter counts. Anything else is the danger wash with `role="alert"`. Other
+A 404 says "It may have been removed or renamed." On a 429, a supplied `onRetry` runs
+automatically after the server's `Retry-After`. An early press waits for that same deadline.
+**Only pass a read to `onRetry`.** When a form submission, probe or configuration test fails,
+keep its own button as the single way to try again. Pass just `error` so the component explains
+the pause without repeating the action. Anything else is the danger wash with `role="alert"`. Other
 props reach the root (`data-slot="error-state"`, `data-kind` missing, throttled or failed).
 
 ## Stale and StaleNotice

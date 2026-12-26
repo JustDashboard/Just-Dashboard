@@ -219,6 +219,7 @@ function MissingStepControl({
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
       <Button
+        type="button"
         size={button}
         variant={lead ? "default" : "outline"}
         onClick={() => void copyText(step.text, "Copied")}

@@ -468,7 +468,7 @@ offers *Open in Just Hub*.
 - **The host in the tab's title**, above.
 - **The hub notice** (`components/hub-link/hub-notice.tsx`), between the update notice and the account
   card, built the way the update notice is (`RailNotice`, drawn as Just Hub's own rail notices: a compact
-  card, a 16px glyph in the tone's ink at its first line, the words in one column beside it) and rendering
+  card with a 16px glyph on the first line and full-width text below) and rendering
   nothing when there is nothing to say: the newest notice this browser has not dismissed. Its first line is
   who says it, *Just Hub (hub) says*, with when at its end in the largest unit (*2m*, the full time as its
   title) and the dismiss after it; then its title, the card's one strong line, and its body as plain text

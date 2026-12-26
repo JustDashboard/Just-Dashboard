@@ -276,7 +276,7 @@ export function PathTool({
           )}
           {error && (
             <div className="space-y-1.5">
-              <ErrorState error={error} onRetry={request && !busy ? submit : undefined} />
+              <ErrorState error={error} />
               {result && (
                 <p className="text-hint text-muted-foreground">
                   The previous report stays below with its own scope.

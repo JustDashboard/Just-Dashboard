@@ -3451,7 +3451,9 @@ for (const [label, size, gpuMemory] of [
     for (const figure of ["312.4%", "846.2", "813.0", "1,019"]) {
       await expect(readings).toContainText(figure)
     }
-    await expect(page.getByPlaceholder("Name, PID, user or owner")).toHaveCount(0)
+    await expect(page.getByRole("textbox", { name: "Search processes", exact: true })).toHaveCount(
+      0,
+    )
     const cut = await readings.evaluate((grid) =>
       [...grid.querySelectorAll<HTMLElement>("[data-slot='reading-line'] *")]
         .filter((el) => el.scrollWidth > el.clientWidth + 0.5 && el.textContent?.trim())

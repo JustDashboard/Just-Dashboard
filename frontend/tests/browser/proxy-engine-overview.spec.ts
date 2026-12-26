@@ -1440,7 +1440,7 @@ const unfinished = (message: string) =>
     retryable: true,
   })
 
-test("a test that does not finish says so rather than Fails, and Try again runs it", async ({
+test("a test that does not finish gives no verdict and keeps one Test again action", async ({
   page,
 }) => {
   await mockProxy(page, { included: true })
@@ -1465,7 +1465,8 @@ test("a test that does not finish says so rather than Fails, and Try again runs 
   await expect(panel.getByRole("button", { name: "Copy output" })).toBeDisabled()
   await expect(page.getByText("nginx's configuration fails its test")).toHaveCount(0)
   fail = false
-  await alert.getByRole("button", { name: "Try again" }).click()
+  await expect(alert.getByRole("button", { name: "Try again" })).toHaveCount(0)
+  await panel.getByRole("button", { name: "Test again" }).click()
   await expect(panel.getByText("Valid", { exact: true })).toBeVisible()
   await expect(panel.getByRole("alert")).toHaveCount(0)
   expect(runs).toEqual(["POST", "POST"])

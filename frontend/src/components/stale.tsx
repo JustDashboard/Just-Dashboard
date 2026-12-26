@@ -64,7 +64,7 @@ export function Stale({
         {subject ? `last reading of ${subject}` : "last reading"}
       </span>
       {onRetry && (
-        <Button size="xs" variant="ghost" className="shrink-0" onClick={onRetry}>
+        <Button type="button" size="xs" variant="ghost" className="shrink-0" onClick={onRetry}>
           Try again
         </Button>
       )}
@@ -142,7 +142,7 @@ export function StaleNotice({
         </p>
       )}
       <p className="wrap-anywhere">{asSentence(errorMessage(error))}</p>
-      <Button size="xs" variant="outline" className="mt-2" onClick={refresh}>
+      <Button type="button" size="xs" variant="outline" className="mt-2" onClick={refresh}>
         {verb}
       </Button>
     </Notice>

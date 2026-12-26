@@ -220,9 +220,7 @@ export function SourceForm({
                   </p>
                 </Notice>
               )}
-              {outcome?.kind === "error" && (
-                <ErrorState error={outcome.error} onRetry={() => void add()} what={name} />
-              )}
+              {outcome?.kind === "error" && <ErrorState error={outcome.error} />}
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" pending={busy} disabled={!canAdd || added !== undefined}>
                   Add

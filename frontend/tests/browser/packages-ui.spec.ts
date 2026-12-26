@@ -360,6 +360,20 @@ test("a new catalogue query hides old results while it is being read", async ({ 
   await input.fill("redis")
   await expect(page.getByRole("link", { name: "htop", exact: true })).toHaveCount(0)
   await expect(page.getByText("Searching the repositories…")).toBeVisible()
+  // On a narrow window even a fine pointer gets the larger clear target.
+  // The last letters must clear that target and the progress indicator together.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const search = page.getByRole("textbox", { name: "Search available packages" })
+  await expect
+    .poll(() =>
+      search.evaluate((field) => {
+        const actions = field.parentElement!.querySelector("button")!.parentElement!
+        const contentEnd =
+          field.getBoundingClientRect().right - parseFloat(getComputedStyle(field).paddingRight)
+        return contentEnd <= actions.getBoundingClientRect().left
+      }),
+    )
+    .toBe(true)
   release?.()
   await expect(page.getByRole("link", { name: "redis-server", exact: true })).toHaveAttribute(
     "href",

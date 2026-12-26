@@ -168,6 +168,35 @@ test("a source Prowlarr's test refuses is said with its reason, and nothing is a
   )
 })
 
+test("adding a source after a rate limit takes a second explicit Add", async ({ page }) => {
+  await page.clock.install()
+  await mockStackProject(page, { state: stackState("action_required") })
+  const sources = await mockStackSources(page)
+  let attempts = 0
+  await page.route("**/api/v1/deploy/7/stack/sources", (route) => {
+    if (route.request().method() !== "POST" || ++attempts !== 1) return route.fallback()
+    return route.fulfill({
+      status: 429,
+      headers: { "Retry-After": "1" },
+      json: { error: { code: "rate_limited", message: "too many requests, slow down" } },
+    })
+  })
+  await page.goto("/deploy/7/stack/sources?definition=publicdomainarchive")
+  const add = form(page).getByRole("button", { name: "Add", exact: true })
+  await add.click()
+  const pause = form(page).locator('[data-kind="throttled"]')
+  await expect(pause).toContainText("The server asked for a pause")
+  await expect(pause.getByRole("button", { name: "Try again" })).toHaveCount(0)
+  await page.clock.fastForward(5_000)
+  await expect(add).toBeEnabled()
+  expect(attempts).toBe(1)
+  expect(sources.added()).toEqual([])
+  await add.click()
+  await expect(form(page).locator("[data-slot='source-outcome']")).toContainText("is added")
+  expect(attempts).toBe(2)
+  expect(sources.added()).toHaveLength(1)
+})
+
 test("a source with a switch and a list is asked with both, and an empty form offers Add directly", async ({
   page,
 }) => {

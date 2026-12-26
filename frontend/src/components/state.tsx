@@ -59,7 +59,7 @@ export function EmptyNote({
       {children}
       {action && (
         <span className={cn("flex justify-center", dense ? "mt-1.5" : "mt-2")}>
-          <Button size="xs" variant="ghost" onClick={action.onClick}>
+          <Button type="button" size="xs" variant="ghost" onClick={action.onClick}>
             {action.label}
           </Button>
         </span>
@@ -221,6 +221,7 @@ export function ErrorState({
 }: Omit<React.ComponentProps<"div">, "children"> & {
   error: Error
   /**
+   * Reads only. A 429 schedules this without a press. Keep mutations on their own button.
    * Offered when the server said the failure is worth trying again, when the
    * read names itself with `what`, or when `retryable` says so.
    */
@@ -262,6 +263,7 @@ export function ErrorState({
     (throttled || (retryable ?? (what !== undefined || api?.retryable === true)))
   const again = offered && (
     <Button
+      type="button"
       size={absent ? "sm" : "xs"}
       variant="outline"
       pending={asked === error}

@@ -314,7 +314,7 @@ fold (open when there are no rows to place), Copy output and Test again in the f
 name's claimants as rows indented under it behind a rule, "served by" and "ignored in" each with its
 own button (a name taken from a shared snippet adds "server_name in" the snippet's line under the
 site's); while it runs it says "Testing…" rather than keep the last verdict under a new run, and a
-test that gives no verdict is the panel's `ErrorState` with Try again, never a "Fails" `Notice`. The
+test without a verdict shows `ErrorState`. Only **Test again** starts another test. The
 last test's warnings and failure stay in attention as one finding whose button, Open test, shows it.
 Its routes are ordered worst first like the Sites cards, eight with "Showing 8 of N". An
 administrator's route opens the site on Sites and a Docker ingress route its live TLS report; a

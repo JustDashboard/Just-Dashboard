@@ -107,9 +107,7 @@ and database fleet cards still carry the shell by hand.
   bone hidden on a phone. Pass `lines={2}` whenever the rows carry a `description`: a card with
   one is 59px, a pixel over the box. `band={1 | 2}` is for rows that draw `children` on a phone
   only: below `sm` each ghost holds that many lines of hint under its line, so a phone's list
-  waits as tall as it lands. Every piece keeps `data-slot="skeleton"`. `rows={0}` draws nothing. It replaced
-  `LoadingRows` forced into a card with `[&>*]:h-14`; the Network area's `GhostRows` and
-  `CardRowsSkeleton` are the hand copies still to move onto it.
+  waits as tall as it lands. Every piece keeps `data-slot="skeleton"`. `rows={0}` draws nothing. Use the same component in Network lists.
 - **Empty.** `EmptyState` with the products the list is for as its `mark`.
 - **Disabled, busy.** Above.
 - **Never grows.** A failure, a sample, a detail goes in the trailing state with a popover, or a
