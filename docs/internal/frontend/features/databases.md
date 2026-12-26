@@ -341,7 +341,9 @@ Show more and the extension controls. In the database list, scan notes and Scan 
 separate press targets.
 
 SQL Data and MongoDB Documents share the pager's 44px touch arrows. A long total can wrap
-without separating the SQL page field from its arrows. In Schema, Edit and the row menu
+without separating the SQL page field from its arrows. On a short screen the Documents pane
+scrolls the query bar, missing-field note and pager together. The rows scroll within the table.
+In Schema, Edit and the row menu
 each have their own target. Table columns and routine parameters use `ReorderActions` in
 `schema/row-actions.tsx`. Move up, Move down and Remove each have 44px of room on touch
 screens. The same actions stay 24px wide for a mouse.
@@ -354,7 +356,9 @@ clip taps. `database-data.spec.ts` checks both halves at phone and tablet widths
 In MongoDB Schema each type name is a button that filters Documents. The matching segment of
 the distribution bar is a label for that button. Even when a type occupies one pixel of the
 bar, its name remains a full touch target and there is one tab stop for the pair. The same
-filter can be built from missing fields and sample values (`database-mongo.spec.ts`).
+filter can be built from missing fields and sample values. Where a button shows a percentage,
+its accessible name includes it so a spoken command can use the visible label
+(`database-mongo.spec.ts`).
 
 In the MongoDB command reference and the Redis Pub/Sub channel list a touch row has the full
 44px for its own press. It fills the command prompt or the channel field. Running the command

@@ -2117,7 +2117,7 @@ test.describe("schema", () => {
 
     // A second condition joins the first rather than replacing it.
     await page.goBack()
-    await page.getByRole("button", { name: "Find the 180 documents without legacyId" }).click()
+    await page.getByRole("button", { name: "Filter documents to the 180 without legacyId" }).click()
     await expect
       .poll(() => where(page))
       .toContain(
@@ -2666,13 +2666,18 @@ for (const [label, viewport] of [
     await expectTheRules(page, "the query bar's options")
     await page.getByRole("button", { name: "More actions for users" }).click()
     await page.getByRole("menuitem", { name: "Delete documents…" }).click()
+    const bulkDelete = page.getByRole("dialog", { name: "Delete documents" })
+    await expect(bulkDelete).toBeVisible()
     await expectTheRules(page, "the bulk delete dialog")
     await page.keyboard.press("Escape")
+    await expect(bulkDelete).toBeHidden()
     if (!phone) {
       await rail(page).getByRole("button", { name: "New collection" }).click()
-      await expect(page.getByRole("dialog", { name: "New collection" })).toBeVisible()
+      const create = page.getByRole("dialog", { name: "New collection" })
+      await expect(create).toBeVisible()
       await expectTheRules(page, "the new collection dialog")
       await page.keyboard.press("Escape")
+      await expect(create).toBeHidden()
     }
 
     // Aggregations: empty, with stages and a result, and the console.
@@ -2920,10 +2925,19 @@ test.describe("MongoDB field menus on touch", () => {
     await mockMongo(page)
     await page.goto(`${SCHEMA}?db=${DB}&collection=users`)
     await page.getByRole("button", { name: "Analyze", exact: true }).tap()
-    const int = page.getByRole("button", { name: "Find the documents where legacyId is Int32" })
+    const int = page.getByRole("button", {
+      name: "Find the documents where legacyId is Int32, 75%",
+      exact: true,
+    })
+    const city = page.getByRole("button", {
+      name: "Find the documents where address.city is Berlin, 60%",
+      exact: true,
+    })
+    await expect(int).toHaveText("Int32 75%")
+    await expect(city).toHaveText("Berlin 60%")
     for (const button of [
-      page.getByRole("button", { name: "Find the documents where address.city is Berlin" }),
-      page.getByRole("button", { name: "Find the 180 documents without legacyId" }),
+      city,
+      page.getByRole("button", { name: "Filter documents to the 180 without legacyId" }),
       int,
     ]) {
       await button.scrollIntoViewIfNeeded()
@@ -3099,6 +3113,7 @@ test.describe("short touch Documents", () => {
       const first = table.locator('[data-row="0"] [data-col="1"]')
       await expect(first).toHaveText("User 0")
       await expect(first).toBeInViewport({ ratio: 1 })
+      await expect(pane.locator('[data-slot="data-grid-status"]')).toBeInViewport({ ratio: 1 })
       const next = page.getByRole("button", { name: "Next page" })
       await expectPressBox(next)
       await next.tap()

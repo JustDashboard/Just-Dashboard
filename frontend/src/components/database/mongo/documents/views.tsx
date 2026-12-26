@@ -559,7 +559,9 @@ export function TableView({
             }
           : undefined
       }
-      className={cn("[--jd-grid-ground:var(--card)]", className)}
+      // The short Documents pane already scrolls. Let it reach the whole pager
+      // even when the missing-field note wraps above the rows.
+      className={cn("[--jd-grid-ground:var(--card)]", compact && "overflow-y-visible", className)}
     />
   )
 }

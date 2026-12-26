@@ -311,32 +311,33 @@ function FieldRow({
             <label
               key={type.type}
               htmlFor={`${legend}-${type.type}`}
+              aria-label={typeInfo(type.type).label}
               title={`${typeInfo(type.type).label}: ${shareWords(type.share)} of its values. Find them`}
               className="h-full min-w-0.5 cursor-pointer first:rounded-l-full last:rounded-r-full hover:opacity-80"
               style={{ width: `${type.share * 100}%`, background: typeInfo(type.type).color }}
-            >
-              <span className="sr-only">{typeInfo(type.type).label}</span>
-            </label>
+            />
           ))}
         </div>
         <div className="flex min-w-0 flex-wrap gap-1">
-          {field.types.map((type) => (
-            <Button
-              key={type.type}
-              id={`${legend}-${type.type}`}
-              type="button"
-              variant="ghost"
-              size="xs"
-              aria-label={`Find the documents where ${field.path} is ${typeInfo(type.type).label}`}
-              onClick={() => onAsk(typeClause(field.path, type.type))}
-              className="min-w-6 px-1 text-hint pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-            >
-              <TypeTag type={type.type} />
-              {field.types.length > 1 && (
-                <span className="numeric text-muted-foreground">{shareWords(type.share)}</span>
-              )}
-            </Button>
-          ))}
+          {field.types.map((type) => {
+            const action = `Find the documents where ${field.path} is ${typeInfo(type.type).label}`
+            const share = field.types.length > 1 ? shareWords(type.share) : null
+            return (
+              <Button
+                key={type.type}
+                id={`${legend}-${type.type}`}
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label={share ? `${action}, ${share}` : action}
+                onClick={() => onAsk(typeClause(field.path, type.type))}
+                className="min-w-6 px-1 text-hint pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+              >
+                <TypeTag type={type.type} />
+                {share && <span className="numeric text-muted-foreground">{` ${share}`}</span>}
+              </Button>
+            )
+          })}
         </div>
       </div>
 
@@ -346,7 +347,7 @@ function FieldRow({
           {missing > 0 && !element && (
             <button
               type="button"
-              aria-label={`Find the ${missing.toLocaleString("en-US")} documents without ${field.path}`}
+              aria-label={`Filter documents to the ${missing.toLocaleString("en-US")} without ${field.path}`}
               onClick={() => onAsk(missingClause(field.path))}
               className="min-h-6 rounded-sm underline decoration-dotted underline-offset-2 focus-ring hover:text-foreground pointer-coarse:min-h-11"
             >
@@ -369,6 +370,9 @@ function FieldRow({
               <div className="flex min-w-0 flex-wrap gap-1">
                 {(all ? valued.top : valued.top.slice(0, TOP)).map((entry) => {
                   const clause = valueClause(field.path, valued.type, entry.value)
+                  const value = entry.value || '""'
+                  const share = shareWords(entry.count / Math.max(valued.count, 1))
+                  const action = `Find the documents where ${field.path} is ${value}`
                   return (
                     <Button
                       key={entry.value}
@@ -379,22 +383,19 @@ function FieldRow({
                       title={
                         clause === null
                           ? "The value was cut short in the sample, so it cannot be searched for exactly"
-                          : `Find the documents where ${field.path} is ${entry.value}`
+                          : action
                       }
-                      // The press is named for what it does, not for the value alone.
                       aria-label={
                         clause === null
-                          ? `${entry.value}, cut short in the sample`
-                          : `Find the documents where ${field.path} is ${entry.value}`
+                          ? `${value}, ${share}, cut short in the sample`
+                          : `${action}, ${share}`
                       }
                       onClick={() => clause && onAsk(clause)}
                       className="max-w-full min-w-0 gap-1.5 px-1.5 font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                     >
-                      <span className="min-w-0 truncate text-foreground">
-                        {entry.value === "" ? '""' : entry.value}
-                      </span>
-                      <span className="numeric shrink-0 font-sans text-micro opacity-70">
-                        {shareWords(entry.count / Math.max(valued.count, 1))}
+                      <span className="min-w-0 truncate text-foreground">{value}</span>
+                      <span className="numeric shrink-0 font-sans text-micro text-muted-foreground">
+                        {` ${share}`}
                       </span>
                     </Button>
                   )
