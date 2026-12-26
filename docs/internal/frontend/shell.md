@@ -314,7 +314,10 @@ they do not promise that an unenrolled account can bypass the sign-in enrollment
 `app/login/page.tsx` is one `FlowPanel` card: the form, and from `lg` a picture half drawing
 `ProductOrbit` (`components/onboarding/product-orbit.tsx`) — the same server rack, ringed by the
 products the dashboard drives with a beam running out to each. Nothing in it is read from the server, because nobody has signed in. On a phone the
-picture is a strip across the top of the card. The spine names only the steps the account has, from
+picture is a strip across the top of the card. Up to 32rem tall the strip drops away.
+On short touch screens the credentials share a line when the form has 28rem to use, keeping
+Continue in reach above the home indicator. Both fields keep text typed or filled by the browser
+while the scripts load. Only submitting the form sends those values. The spine names only the steps the account has, from
 the server's answer (`needsTotp`, `needsEnrollment`, `user.totpEnabled`, `user.mustChangePassword`), and
 is not drawn before that answer: it used to promise *Verify* to every account. *Forgot it?* shows
 `scripts/reset-password.sh` with the typed name filled in, since recovery happens on the host. A forced

@@ -93,6 +93,82 @@ test("a forgotten password points at the server's reset script", async ({ page }
 test.describe("password actions on touch screens", () => {
   test.use({ hasTouch: true })
 
+  test("sign-in keeps both fields typed while the page's scripts are still arriving", async ({
+    page,
+  }) => {
+    const { logins } = await mockSignIn(page, signedOut)
+    let release = () => {}
+    const scripts = new Promise<void>((resolve) => (release = resolve))
+    await page.route("**/_next/static/**/*.js", async (route) => {
+      await scripts
+      await route.continue()
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    const username = page.getByLabel("Username", { exact: true })
+    const password = page.getByLabel("Password", { exact: true })
+    try {
+      await page.goto("/login", { waitUntil: "commit" })
+      await username.fill("ion")
+      await password.fill("example")
+    } finally {
+      release()
+    }
+    // Only the running app can say whether this browser can use a passkey.
+    await expect(page.locator("form").getByText(/passkey/i)).toBeVisible()
+    await expect(username).toHaveValue("ion")
+    await expect(password).toHaveValue("example")
+    expect(logins).toHaveLength(0)
+    await page.getByRole("button", { name: "Continue", exact: true }).tap()
+    await expect.poll(() => logins).toEqual([{ username: "ion", password: "example" }])
+  })
+
+  test("turning a short phone keeps Continue above the home indicator and preserves both fields", async ({
+    page,
+    browserName,
+  }) => {
+    await mockSignIn(page, signedOut)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto("/login")
+    const username = page.getByLabel("Username", { exact: true })
+    const password = page.getByLabel("Password", { exact: true })
+    const submit = page.getByRole("button", { name: "Continue", exact: true })
+    await username.fill("ion")
+    await password.fill("example")
+    await password.blur()
+    const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null
+    for (const viewport of [
+      { width: 844, height: 390 },
+      { width: 568, height: 320 },
+      { width: 390, height: 844 },
+    ]) {
+      const landscape = viewport.width > viewport.height
+      const bottom = landscape ? 21 : 34
+      const side = viewport.width === 844 ? 47 : 0
+      await cdp?.send("Emulation.setSafeAreaInsetsOverride", {
+        insets: { top: landscape ? 0 : 59, bottom, left: side, right: side },
+      })
+      await page.setViewportSize(viewport)
+      await expect(username).toHaveValue("ion")
+      await expect(password).toHaveValue("example")
+      await expect(async () => {
+        const user = await username.boundingBox()
+        const pass = await password.boundingBox()
+        const button = await submit.boundingBox()
+        if (!user || !pass || !button) throw new Error("Missing sign-in control")
+        if (landscape) {
+          expect(user.y).toBeCloseTo(pass.y, 0)
+          expect(user.x + user.width).toBeLessThan(pass.x)
+        } else {
+          expect(user.y + user.height).toBeLessThan(pass.y)
+        }
+        expect(user.y).toBeGreaterThanOrEqual(0)
+        expect(button.y + button.height).toBeLessThanOrEqual(viewport.height - bottom)
+      }).toPass({ timeout: 5000 })
+      await expectPressBox(submit)
+      await expectPressBox(page.getByRole("button", { name: "Forgot it?" }))
+    }
+  })
+
   test("password visibility and reset have independent targets after rotation", async ({
     page,
   }) => {
