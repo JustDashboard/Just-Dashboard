@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { ingressOnly, json, mockProxy, user } from "./proxy-fixtures"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { carrying, mockCarrying } from "./fixtures/proxy/stream-traffic"
 import {
@@ -1041,6 +1042,53 @@ test("the TCP+UDP form fits a phone, errors and all", async ({ page }) => {
   await sheet.getByRole("radio", { name: "TCP+UDP" }).focus()
   await page.keyboard.press("ArrowLeft")
   await expect(sheet.getByRole("radio", { name: "UDP", exact: true })).toBeFocused()
+})
+
+test.describe("Stream access by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  for (const kind of ["New stream", "Settings"]) {
+    test(`${kind} keeps the source readable when reordering access rules`, async ({ page }) => {
+      await mockProxy(page, { included: true })
+      if (kind === "Settings") {
+        await listing(page, { streams: [bastion] })
+        await openSettings(page, "bastion")
+      } else {
+        await page.goto("/proxy/streams")
+        await page.getByRole("button", { name: "New stream" }).tap()
+      }
+      const access = page.getByRole("group", { name: "Who may connect" })
+      await access.getByRole("button", { name: "Tailnet" }).tap()
+      const first = access.getByRole("listitem").first()
+      const source = first.getByRole("textbox", { name: "Rule 1 source" })
+      const address = "2001:db8:abcd:1234::/64"
+      await source.fill(address)
+      await first.evaluate((row) => row.scrollIntoView({ block: "center" }))
+      await risen(page)
+      // The page can fit while the source itself has room for only one digit.
+      expect(
+        await source.evaluate((input) => input.scrollWidth - input.clientWidth),
+      ).toBeLessThanOrEqual(1)
+      await expectPressBoxes(first.locator("button:enabled, input"))
+      await first.getByRole("radio", { name: "Deny" }).tap()
+      await first.getByRole("button", { name: "Move down" }).tap()
+      const second = access.getByRole("listitem").nth(1)
+      await expect(second.getByRole("textbox", { name: "Rule 2 source" })).toHaveValue(address)
+      await expect(second.getByRole("radio", { name: "Deny" })).toBeChecked()
+      await expect(first.getByRole("radio", { name: "Allow" })).toBeChecked()
+
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await expect
+        .poll(() =>
+          first.evaluate((row) => {
+            const source = row.querySelector("input")!.getBoundingClientRect()
+            const choice = row.querySelector("button")!.getBoundingClientRect()
+            return Math.abs(source.y + source.height / 2 - choice.y - choice.height / 2)
+          }),
+        )
+        .toBeLessThan(1)
+    })
+  }
 })
 
 /** A running job as POST /packages/install answers it. */

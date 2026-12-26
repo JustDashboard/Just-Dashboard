@@ -15,9 +15,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { useDetailTab } from "@/components/detail-page"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
-import { DETAIL_FRAME, DETAIL_HEAD, READING } from "@/components/detail-frame"
+import { DetailFrame, DetailHead, READING } from "@/components/detail-frame"
 import { DOCKER_TOOL } from "./detail-views"
-import { Page, PageContext } from "@/components/page"
 import { ProductLogo } from "@/components/product-logo"
 import { EmptyState, ErrorState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -30,7 +29,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 import { Cidr } from "@/components/address"
 import { linkGlyph } from "@/components/network/marks"
 import { NetworkChangeDialog } from "@/components/docker/network-conflicts"
@@ -94,9 +93,9 @@ export function NetworkPage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace" className={DETAIL_FRAME}>
+      <DetailFrame>
         <NetworkBody key={key} address={key} onRefresh={onRefresh} />
-      </Page>
+      </DetailFrame>
     </Workspace>
   )
 }
@@ -234,17 +233,10 @@ function NetworkBody({
 
   return (
     <>
-      <div className={DETAIL_HEAD}>
-        {/* The way back and the shortcuts' `?`, as every detail page opens. */}
-        <PageContext
-          back={{ href: "/docker/networks", label: "Networks" }}
-          title={network?.name ?? "Network"}
-          actions={
-            <span className="flex items-center max-sm:hidden">
-              <WorkspaceHelp />
-            </span>
-          }
-        />
+      <DetailHead
+        back={{ href: "/docker/networks", label: "Networks" }}
+        title={network?.name ?? "Network"}
+      >
         {network ? (
           <NetworkHead
             network={network}
@@ -272,7 +264,7 @@ function NetworkBody({
               onRetry={changed}
             />
           ))}
-      </div>
+      </DetailHead>
 
       {failed ? (
         <div className="min-h-0 overflow-y-auto">

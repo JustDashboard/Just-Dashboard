@@ -337,13 +337,17 @@ export default function LoginPage() {
                           required
                         />
                       </Field>
-                      <Field label="Password" htmlFor="password">
+                      <Field
+                        label="Password"
+                        htmlFor="password"
+                        className="pointer-coarse:space-y-3"
+                      >
                         <div className="relative">
                           <Input
                             id="password"
                             type={showPassword ? "text" : "password"}
                             autoComplete="current-password"
-                            className="pr-10"
+                            className="pr-10 pointer-coarse:pr-12"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
@@ -352,7 +356,7 @@ export default function LoginPage() {
                             type="button"
                             onClick={() => setShowPassword((v) => !v)}
                             aria-label={showPassword ? "Hide password" : "Show password"}
-                            className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:text-foreground"
+                            className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:text-foreground pointer-coarse:right-0 pointer-coarse:size-11"
                           >
                             {showPassword ? (
                               <EyeOff className="size-4" />
@@ -363,8 +367,9 @@ export default function LoginPage() {
                           {/* Drawn at the label row's right edge, where Field's `trailing` would
                               put it, but after the password in the document: in the label row,
                               Tab went from Username to "Forgot it?" before the field. bottom-full
-                              and the field's own gap (space-y-1.5) land it on that row. */}
-                          <div className="absolute right-0 bottom-full mb-1.5 flex h-(--text-body--line-height) items-center">
+                              and the field's own gap land it on that row. On touch screens the
+                              extra 12px below the 20px label clears the 44px action. */}
+                          <div className="absolute right-0 bottom-full mb-1.5 flex h-(--text-body--line-height) items-center pointer-coarse:mb-3">
                             <TextButton expanded={forgot} onClick={() => setForgot((v) => !v)}>
                               Forgot it?
                             </TextButton>
@@ -708,7 +713,7 @@ function TextButton({
       type="button"
       aria-expanded={expanded}
       onClick={onClick}
-      className="rounded-sm text-hint text-muted-foreground underline-offset-4 focus-ring transition-colors hover:text-foreground hover:underline"
+      className="min-h-6 rounded-sm text-hint text-muted-foreground underline-offset-4 focus-ring transition-colors hover:text-foreground hover:underline pointer-coarse:min-h-11"
     >
       {children}
     </button>

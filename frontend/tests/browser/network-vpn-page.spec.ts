@@ -69,6 +69,14 @@ for (const width of [1280, 390]) {
       const frame = await page.locator("[data-slot=page]").boundingBox()
       const top = await own.boundingBox()
       expect(top!.y - frame!.y).toBeLessThanOrEqual(40)
+      // The same label sits in a row, the picker and its menu. The product
+      // glyph belongs beside the VPN name even in the short phone trigger.
+      const picker = page.locator("[data-slot=page-view-picker]")
+      if (await picker.isVisible()) {
+        const trigger = (await picker.boundingBox())!
+        const mark = (await picker.locator("img").boundingBox())!
+        expect(Math.abs(mark.y + mark.height / 2 - trigger.y - trigger.height / 2)).toBeLessThan(3)
+      }
       await openPageViews(page)
       await expect(kinds(page).getByRole("tab")).toHaveText([
         /^WireGuard/,

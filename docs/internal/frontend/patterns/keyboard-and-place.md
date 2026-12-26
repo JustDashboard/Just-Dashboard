@@ -95,8 +95,10 @@ list sticks. The container inventory and a VPN tunnel verify both scroll and row
 `useFilterHistory` owns only its named URL parameters and leaves other handoffs intact. Native
 history writes pass application state rather than copying Next's private history markers, so
 `useSearchParams` stays synchronized. Files also preserves its own folder marker when Next rewrites
-the same entry, so a router update cannot reset the Back/Forward trail; a different address or
-an explicitly supplied marker keeps its own state. `useHeldList` keeps only identities in React state;
+the same entry, so a router update cannot reset the Back/Forward trail. A different address or
+an explicitly supplied marker keeps its own state. Files reads the native path with the history
+position so a paste just after Enter cannot run against the previous folder while the router
+catches up. `useHeldList` keeps only identities in React state;
 it never stores audit, connection or login responses. The shared crosshair remains an external store;
 only its overlays subscribe to moving instants, while charts subscribe to pin status.
 
@@ -137,7 +139,8 @@ More menu. The hardware back button still leaves the page rather than closing a 
 
 That layout is `components/phone-panes.tsx`, and a page with several panels uses its parts rather than
 stacking them: `paneShown(shown, until)` on each pane (hidden below the break while it is not the one
-picked, untouched from the break up), `PaneBar` at the foot of the frame (one 56px stop for each pane, a
+picked, untouched from the break up), `PaneBar` at the foot of the frame (56px per stop, or 44px
+on a short touch screen with 32rem for the bar, a
 count on a glyph's shoulder, clear of the home indicator, not drawn from the break up: a `nav` of
 buttons with the stop on screen `aria-current="page"`, its words at the hint size) and `PaneBack` in the
 head of a page a row opened. The page keeps its own state for which pane is shown, and the frame is held
@@ -157,7 +160,7 @@ to the window below the break so the pane has a height to be the whole of. These
 | A Remote Desktop session | `lg` | Screen, Tools, Computers | the screen |
 | The databases map | `lg` | Databases, Map, Inspector | the canvas |
 | The server map | `lg` | Systems, Map, Inspector | the canvas |
-| A deployment run | `lg` | Logs, Steps, Step | Logs while it runs, else Steps (how it ended over its steps) |
+| A deployment run | `lg` | Logs, Steps, Step details, plus Summary on touch screens under 30rem tall | Logs while it runs, else Steps (how it ended over its steps) |
 | A database's Logs | `lg` | Live, History, Insights, its queries and the source's own views | the view the address or the tab last read |
 | A GitHub repository's Commits | `lg` | Branches, Commits | Commits; Branches for the old `?tab=branches` address. A press on a branch shows its history |
 | A GitHub repository's Actions | `lg` | Workflows, Runs | Runs (picking a workflow returns to them); no bar when there are no workflows |
@@ -169,9 +172,11 @@ wider screen's toggle and is not drawn on a phone, where the bar reaches the sou
 were hidden at a desk. `tests/browser/phone-panes.spec.ts` holds both at 390×844 (the working control in
 view without scrolling, the bar at the foot, every row reachable), a tablet's stack and a desk's columns;
 `git-panel.spec.ts` and `database-assistant.spec.ts` hold the two that came first. A deployment's Logs
-is the pane under the project's header, which the shell holds to the window below `md`; its readings and
-alerts are not a stop but a page behind the pane's first line, with `PaneBack` and the bar out of its way
-(`deploy-logs-page.spec.ts`). The terminal keeps a hidden emulator's socket and grid and fits it again
+has its own strip above the pane. Below `lg` a request opens in place of the list, with `PaneBack`
+to return to it (`deploy-logs-page.spec.ts`). In a deployment run a step opens with focus on its
+heading. Back from *Step details* restores the list's position and focuses the selected step.
+Back from *Summary* returns to the previous pane (`deploy-run.spec.ts`).
+The terminal keeps a hidden emulator's socket and grid and fits it again
 when shown, and a session keeps its connection and its size while another pane is up
 (`features/`). A detail page (a container, a process, a stack) is one pane that scrolls as a whole.
 
@@ -205,10 +210,11 @@ It also checks the wider controls at 844×390 and the Details drawer at 1024px.
 
 A database's four workbenches are on it too, through `components/database/workbench/chrome.tsx`
 (`WorkbenchFrame` takes the bar as `bar` and draws it at the foot of the frame, under the head every one
-of them shares). Their break is not a window width: each shows one pane exactly where its side column
-already lay over the work instead of beside it (every one decides it from the frame's measured width
-by one rule, `useSideColumn` in `database/workbench/chrome.tsx`: a side column stands beside the work
-while the work keeps 480px), so the bar names states the page already had and adds none.
+of them shares). The frame's measured width decides when to show the bar. `useSideColumn` in
+`database/workbench/chrome.tsx` keeps a side column beside the work while the work keeps 480px.
+SQL Query also switches to one pane on a touch screen under 30rem tall. The editor and the result
+grid then take turns using the whole frame. `until="measured"` keeps the bar available whenever
+the frame needs it, even above `lg`.
 
 | Workbench | Stops | Opens on |
 | --- | --- | --- |

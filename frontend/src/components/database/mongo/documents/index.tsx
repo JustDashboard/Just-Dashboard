@@ -17,6 +17,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { ApiError } from "@/lib/api"
+import { useShortTouch } from "@/lib/breakpoints"
 import { bytes, plural } from "@/lib/format"
 import { copyText } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
@@ -153,6 +154,41 @@ export function MongoDocuments() {
   )
 }
 
+function DocumentsHead({
+  collection,
+  info,
+  pageVerbs,
+}: {
+  collection: string
+  info: Workbench["collection"]
+  pageVerbs: Verb[]
+}) {
+  const kind = info ? collectionKind(info) : "collection"
+  return (
+    <ObjectHead
+      mark={<CollectionMark kind={kind} />}
+      name={collection}
+      // What it holds stands beside its name from `md`, on the head's one
+      // line, and is the rail's row to say below that. As a second line
+      // under the name it made the head taller than the rail's head beside
+      // it, whose hairline it continues, and a row taller on a phone.
+      kind={
+        <span className="flex items-center gap-2">
+          <CollectionKindTag kind={kind} />
+          {info && (info.type === "view" || info.statsKnown) && (
+            <span className="numeric text-hint text-muted-foreground max-md:hidden">
+              {info.type === "view"
+                ? `on ${info.viewOn}`
+                : `${plural(info.count, "document")} · ${bytes(info.size)}`}
+            </span>
+          )}
+        </span>
+      }
+      verbs={<VerbMenu verbs={pageVerbs} label={`More actions for ${collection}`} />}
+    />
+  )
+}
+
 function Documents({
   mongo,
   catalog,
@@ -163,6 +199,7 @@ function Documents({
   collectionOptions,
 }: Workbench) {
   const { id, target, database, collection, param, select, engine, canWrite, canDestroy } = mongo
+  const shortTouch = useShortTouch()
   const view_ = info?.type === "view"
 
   /* ------------------------------------------------------------ the query */
@@ -552,35 +589,17 @@ function Documents({
   )
 
   const empty = result !== undefined && result.returned === 0
-  const kind = info ? collectionKind(info) : "collection"
 
   useHeadMenu([
     { key: "reload", label: "Read the documents again", icon: RefreshClockwise, run: reread },
   ])
 
   return (
-    <div data-slot="mongo-documents" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ObjectHead
-        mark={<CollectionMark kind={kind} />}
-        name={collection}
-        // What it holds stands beside its name from `md`, on the head's one
-        // line, and is the rail's row to say below that. As a second line
-        // under the name it made the head taller than the rail's head beside
-        // it, whose hairline it continues, and a row taller on a phone.
-        kind={
-          <span className="flex items-center gap-2">
-            <CollectionKindTag kind={kind} />
-            {info && (info.type === "view" || info.statsKnown) && (
-              <span className="numeric text-hint text-muted-foreground max-md:hidden">
-                {info.type === "view"
-                  ? `on ${info.viewOn}`
-                  : `${plural(info.count, "document")} · ${bytes(info.size)}`}
-              </span>
-            )}
-          </span>
-        }
-        verbs={<VerbMenu verbs={pageVerbs} label={`More actions for ${collection}`} />}
-      />
+    <div
+      data-slot="mongo-documents"
+      className={cn("flex min-h-0 min-w-0 flex-1 flex-col", shortTouch && "overflow-y-auto")}
+    >
+      <DocumentsHead collection={collection} info={info} pageVerbs={pageVerbs} />
       {/* The collection's commands, in the frame's head; reading again is a
           word in its menu. */}
       <HeadVerbs>
@@ -594,7 +613,7 @@ function Documents({
         {canWrite && !view_ && engine.can("import") && (
           <Button size="sm" variant="outline" onClick={() => setImporting(true)}>
             <CloudUpload />
-            Import
+            <span data-verb-label="">Import</span>
           </Button>
         )}
         {engine.can("export") && (
@@ -605,7 +624,7 @@ function Documents({
             onClick={() => exportCollection(isEmptyDraft(applied) ? undefined : applied)}
           >
             <Download />
-            Export
+            <span data-verb-label="">Export</span>
           </Button>
         )}
       </HeadVerbs>
@@ -723,13 +742,15 @@ function Documents({
         </div>
       )}
 
-      {/* The sweep over a page that is being replaced: the old documents stay under it. */}
-      <div className="relative min-h-0 flex-1">
+      {/* On a short screen let the query bar scroll off the top. Keep room
+          for Find, the missing-field note, two rows and the document pager. */}
+      <div className={cn("relative flex-1", shortTouch ? "min-h-64" : "min-h-0")}>
         {poll.loading && result && <Sweep className="absolute inset-x-0 top-0 z-raised h-0.5" />}
         {view === "table" && result && !empty ? (
           <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col">
             <TableView
               label={`${collection} documents`}
+              compact={shortTouch}
               listed={listed}
               layout={gridLayout}
               onLayoutChange={setGridLayout}

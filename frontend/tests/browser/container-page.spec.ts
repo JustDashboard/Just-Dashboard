@@ -102,7 +102,14 @@ for (const width of [1280, 1440]) {
     // receives focus as the popover opens.
     const port = overflow.locator("a, button")
     await expect(port).toBeEnabled()
-    if (await port.evaluate((el) => el.matches("a"))) await page.keyboard.press("Tab")
+    if (await port.evaluate((el) => el.matches("a"))) {
+      await page.keyboard.press("Tab")
+      // The binding is in the count's popover. A delayed hover card used to
+      // open on top of it, consuming Escape after a pause on the link.
+      await expect(overflow.getByText("This server only", { exact: true })).toBeVisible()
+      await expect(overflow.getByText(/Bound to 127\.0\.0\.1:5678/)).toBeVisible()
+      await expect(port).not.toHaveAttribute("data-slot", "hover-card-trigger")
+    }
     await expect(port).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(more).toBeFocused()

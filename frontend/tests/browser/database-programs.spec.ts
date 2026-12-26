@@ -879,3 +879,41 @@ test("screenshots of the stored-program forms @shots", async ({ page }) => {
   await settle(confirm)
   await shot("function-drop-1440")
 })
+
+test.describe("touch schema reorder", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("parameter actions stay separate from the default field as a phone rotates", async ({
+    page,
+  }) => {
+    const { sent } = await mockPrograms(page)
+    await page.goto(`${SCHEMA}?new=function`)
+    const dialog = page.getByRole("dialog", { name: "New function" })
+    const add = dialog.getByRole("button", { name: "Add parameter" })
+    const first = dialog.getByRole("group", { name: "Parameter 1", exact: true })
+    await add.tap()
+    await first.getByRole("textbox").first().fill("amount")
+    const value = dialog.getByLabel("Default of amount")
+    await value.fill("42")
+    await add.tap()
+    const up = dialog.getByRole("button", { name: "Move amount up" })
+    const down = dialog.getByRole("button", { name: "Move amount down" })
+    await expect(up).toBeDisabled()
+    await expect(down).toHaveCSS("width", "44px")
+    const field = (await value.boundingBox())!
+    expect(field.x + field.width).toBeLessThanOrEqual((await up.boundingBox())!.x)
+    await down.tap({ position: { x: 41, y: 22 } })
+    await expect(down).toBeDisabled()
+
+    await page.setViewportSize({ width: 320, height: 720 })
+    await up.tap({ position: { x: 41, y: 22 } })
+    await expect(first.getByLabel("Default of amount")).toHaveValue("42")
+    expect(await first.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await dialog.getByRole("button", { name: "Remove amount" }).tap({ position: { x: 2, y: 22 } })
+    await expect(value).toHaveCount(0)
+    await expect(first.getByRole("textbox").first()).toHaveValue("")
+    expect(runs(sent)).toEqual([])
+  })
+})

@@ -11,6 +11,9 @@ import { ObserverQualityReading } from "@/components/network/kernel-observer"
 import { UTCTime, dayWords } from "@/components/network/flows/marks"
 import { incompleteHour } from "@/components/network/flows/views"
 
+// Use whole rows of the day. A single row fits much sooner with a mouse.
+const HOUR = "block h-11 w-full rounded-sm @2xl/hours:pointer-fine:h-7"
+
 /**
  * The twenty-four hours of the day being read, a block each: recorded,
  * recorded with a source that failed, was capped or was left out, or not
@@ -48,42 +51,46 @@ export function FlowsHours({
           )
         }
       />
-      <PanelBody className="space-y-2">
-        {loading ? (
-          <Skeleton className="h-47 w-full rounded-sm sm:h-23 md:h-7" />
-        ) : (
-          <ol
-            aria-label={`Hours of ${dayWords(day)}, UTC`}
-            className="grid grid-cols-6 gap-1 sm:grid-cols-12 md:grid-cols-[repeat(24,minmax(0,1fr))]"
-          >
-            {Array.from({ length: 24 }, (_, hour) => {
-              const recorded = byHour.get(hour)
-              const label = `${String(hour).padStart(2, "0")}:00`
+      <PanelBody className="@container/hours space-y-2">
+        <ol
+          aria-hidden={loading || undefined}
+          aria-label={`Hours of ${dayWords(day)}, UTC`}
+          className="grid grid-cols-4 gap-1 @xs/hours:grid-cols-6 @xl/hours:grid-cols-12 @6xl/hours:grid-cols-24 @2xl/hours:pointer-fine:grid-cols-24"
+        >
+          {Array.from({ length: 24 }, (_, hour) => {
+            if (loading)
               return (
                 <li key={hour}>
-                  <button
-                    type="button"
-                    aria-pressed={chosen === hour}
-                    aria-label={
-                      recorded
-                        ? `${label} UTC, ${recorded.samples} samples${incompleteHour(recorded) ? ", incomplete" : ""}`
-                        : `${label} UTC, ${truncated ? "coverage unknown" : "not recorded"}`
-                    }
-                    title={`${label} UTC`}
-                    onClick={() => setPicked({ day, hour })}
-                    className={cn(
-                      "block h-11 w-full rounded-sm focus-ring transition-opacity hover:opacity-80 md:h-7",
-                      !recorded && "bg-meter-track",
-                      recorded && !incompleteHour(recorded) && "bg-success/70",
-                      recorded && incompleteHour(recorded) && "bg-warning/80",
-                      chosen === hour && "outline-2 outline-offset-2 outline-foreground/60",
-                    )}
-                  />
+                  <Skeleton className={HOUR} />
                 </li>
               )
-            })}
-          </ol>
-        )}
+            const recorded = byHour.get(hour)
+            const label = `${String(hour).padStart(2, "0")}:00`
+            return (
+              <li key={hour}>
+                <button
+                  type="button"
+                  aria-pressed={chosen === hour}
+                  aria-label={
+                    recorded
+                      ? `${label} UTC, ${recorded.samples} samples${incompleteHour(recorded) ? ", incomplete" : ""}`
+                      : `${label} UTC, ${truncated ? "coverage unknown" : "not recorded"}`
+                  }
+                  title={`${label} UTC`}
+                  onClick={() => setPicked({ day, hour })}
+                  className={cn(
+                    HOUR,
+                    "focus-ring transition-opacity hover:opacity-80",
+                    !recorded && "bg-meter-track",
+                    recorded && !incompleteHour(recorded) && "bg-success/70",
+                    recorded && incompleteHour(recorded) && "bg-warning/80",
+                    chosen === hour && "outline-2 outline-offset-2 outline-foreground/60",
+                  )}
+                />
+              </li>
+            )
+          })}
+        </ol>
         <div
           data-slot="flow-hour-reading"
           className="flex h-[4.75rem] min-w-0 flex-wrap content-start items-center gap-x-4 text-hint text-muted-foreground sm:h-8 sm:flex-nowrap"

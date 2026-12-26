@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page, type Route } from "@playwright/t
 import { choosePageView, openPageViews } from "./page-views"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
-import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectPressBox } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -2894,5 +2895,178 @@ test("the MongoDB workbenches, state by state @shots", async ({ page }) => {
     await page.goto(`${SCHEMA}?db=${DB}&collection=users`)
     await expect(head(page)).toBeVisible()
     await shot("schema")
+  }
+})
+
+test.describe("MongoDB field menus on touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("a nested field can be copied and staged by tap, and only Update writes", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      let copied = ""
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (text: string) => {
+            copied = text
+          },
+          readText: async () => copied,
+        },
+      })
+    })
+    const mongo = await mockMongo(page)
+    await page.goto(collection("users"))
+    const first = documents(page).first()
+    const choose = async (field: string, action: string) => {
+      const button = first.getByRole("button", { name: `Actions for ${field}`, exact: true })
+      await expect(button).toHaveCSS("height", "44px")
+      await button.tap()
+      await page.getByRole("menuitem", { name: action, exact: true }).tap()
+      await expect(page.getByRole("menu")).toBeHidden()
+    }
+    const expand = first.getByRole("button", { name: "Expand address" })
+    await expect(expand).toHaveCSS("width", "44px")
+    await expand.tap()
+    await choose("city", "Copy path")
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("address.city")
+    await choose("city", "Copy value")
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Bucharest")
+
+    await choose("city", "Edit")
+    const city = first.getByLabel("Value of city")
+    await expect(city).toBeFocused()
+    await expect(city).toHaveCSS("font-size", "16px")
+    await city.fill("Cluj")
+    await first.getByRole("button", { name: "Set", exact: true }).tap()
+    await choose("zip", "Remove")
+    await expect(first.getByRole("treeitem", { name: /^zip:/ })).toHaveAttribute(
+      "data-state",
+      "removed",
+    )
+    await choose("zip", "Undo")
+
+    await choose("address", "Add field")
+    const name = first.getByLabel("Field name")
+    await expect(name).toBeFocused()
+    await name.fill("country")
+    await first.getByLabel("Value of the new field").fill("Romania")
+    await first.getByRole("button", { name: "Add", exact: true }).tap()
+    expect(await first.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+    expect(mongo.asked("PATCH /mongo/documents")).toHaveLength(0)
+    const pending = first.locator("[data-slot=mongo-pending]")
+    await pending.getByRole("button", { name: "Update" }).tap()
+    await expect(pending).toBeHidden()
+    expect(mongo.asked("PATCH /mongo/documents").map((call) => call.body.update)).toEqual([
+      '{"$set":{"address.city":"Cluj","address.country":"Romania"}}',
+    ])
+  })
+
+  test("the first field is clear of the document toolbar and protected fields only offer copy", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mockMongo(page, {
+      collections: { users: { docs: [doc('{"_id":{"code":"one"},"name":"One"}')] } },
+    })
+    await page.goto(collection("users"))
+    const first = documents(page).first()
+    const onlyCopy = async (field: string) => {
+      const trigger = first.getByRole("button", { name: `Actions for ${field}`, exact: true })
+      // The right edge of the first field used to sit underneath the document's Edit button.
+      await trigger.tap({ position: { x: 42, y: 22 } })
+      await expect(page.getByRole("menuitem")).toHaveText(["Copy path", "Copy value"])
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("menu")).toBeHidden()
+    }
+    await onlyCopy("_id")
+    await first.getByRole("button", { name: "Expand _id" }).tap()
+    await onlyCopy("code")
+
+    await page.unrouteAll({ behavior: "ignoreErrors" })
+    await mockMongo(page, { rows: { 5: { readOnly: true } } })
+    await page.goto(collection("users"))
+    await onlyCopy("address")
+  })
+})
+
+test("the MongoDB field editor leaves Enter to a type choice and to Cancel", async ({ page }) => {
+  await mockMongo(page)
+  await page.goto(collection("users"))
+  const first = documents(page).first()
+  await fieldAction(first, "age", "Edit")
+  const form = first.locator("[data-slot=bson-value-form]")
+  await form.getByLabel("Value of age").fill("21")
+  await form.getByRole("combobox", { name: "Type of age" }).press("Enter")
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(form.getByLabel("Value of age")).toHaveValue("21")
+  await form.getByRole("button", { name: "Cancel" }).press("Enter")
+  await expect(first.getByRole("treeitem", { name: "age: 19" })).toBeFocused()
+  await expect(first.locator("[data-slot=mongo-pending]")).toHaveCount(0)
+})
+
+test("the sidebar follows a collection while Schema is still opening it", async ({ page }) => {
+  const mongo = await mockMongo(page)
+  const opening = hold()
+  await page.route(
+    (url) => url.pathname === SCHEMA && url.searchParams.get("collection") === "users",
+    async (route) => {
+      await opening.until
+      await route.fallback()
+    },
+  )
+  const link = page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("link", { name: "Documents" })
+  try {
+    await page.goto(`${SCHEMA}?db=${DB}&collection=orders`)
+    const orders = rail(page).getByRole("link", { name: /orders/ })
+    await expect(orders).toHaveAttribute("aria-current", "page")
+    await expect(link).toHaveAttribute("href", collection("orders"))
+    await rail(page).getByRole("link", { name: /users/ }).first().press("Enter")
+    // Only the navigation carries the choice. Work in the visible pane still targets orders.
+    await expect(link).toHaveAttribute("href", collection("users"))
+    await expect(orders).toHaveAttribute("aria-current", "page")
+    await link.click()
+  } finally {
+    opening.release()
+  }
+  await expect(page).toHaveURL(collection("users"))
+  await expect(documents(page)).toHaveCount(2)
+  expect(mongo.asked("POST /mongo/find").at(-1)?.body.collection).toBe("users")
+})
+
+test.describe("short touch Documents", () => {
+  test.use({ hasTouch: true })
+
+  for (const [width, height] of [
+    [568, 320],
+    [844, 390],
+  ]) {
+    test(`the query bar scrolls out of the table's way at ${width}×${height}`, async ({ page }) => {
+      const docs = Array.from({ length: 60 }, (_, n) =>
+        doc(`{"_id":{"$numberInt":"${n}"},"name":"User ${n}"}`),
+      )
+      docs[0] = doc('{"_id":{"$numberInt":"0"},"name":"User 0","note":"Only in this document"}')
+      await page.setViewportSize({ width, height })
+      await mockMongo(page, { collections: { many: { docs } } })
+      await page.goto(collection("many", "&view=table"))
+      const table = page.getByRole("grid", { name: "many documents" })
+      await expect(table).toBeVisible()
+      await expectCompactHead(page, ["Insert", "Import", "Export"])
+      const pane = page.locator("[data-slot=mongo-documents]")
+      await expect(pane.getByText(/may be a field the document does not have/)).toBeVisible()
+      await pane.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      const first = table.locator('[data-row="0"] [data-col="1"]')
+      await expect(first).toHaveText("User 0")
+      await expect(first).toBeInViewport({ ratio: 1 })
+      const next = page.getByRole("button", { name: "Next page" })
+      await expectPressBox(next)
+      await next.tap()
+      await expect(first).toHaveText("User 50")
+      await pane.evaluate((el) => el.scrollTo(0, 0))
+      await expect(pane.getByRole("button", { name: "Find", exact: true })).toBeInViewport()
+    })
   }
 })

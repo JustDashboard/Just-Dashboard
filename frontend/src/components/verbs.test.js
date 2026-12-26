@@ -41,6 +41,15 @@ const classesOf = (html, label) =>
     .split(/\s+/) ?? []
 
 describe("VerbItems", () => {
+  test("a literal stays below its command and a reading follows its label", () => {
+    const html = items([
+      { key: "restart", label: "Restart", hint: h("code", null, "compose up") },
+      { key: "refresh", label: "Refresh", shortcut: h("span", null, "updated just now") },
+    ])
+    expect(html).toMatch(/Restart.*data-slot="menu-item-hint".*<code>compose up<\/code>/)
+    expect(html).toMatch(/Refresh.*data-part="shortcut"><span>updated just now<\/span>/)
+  })
+
   test("a verb with an address is a link, through the router when it is internal", () => {
     const html = items([
       { key: "logs", label: "Logs", icon: Glyph, href: "/docker/logs", internal: true },

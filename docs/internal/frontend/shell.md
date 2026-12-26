@@ -59,7 +59,8 @@ wheels; reduced motion jumps rather than glides. The database `DataGrid` fills i
 page around it to move.
 
 From `xl` the rail stays open. `SidebarProvider` ignores the old `shell.sidebar` preference and
-Ctrl/Cmd+B leaves the rail in place. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
+Ctrl/Cmd+B leaves the rail in place. There is no collapse button across the rail's edge, so Back
+and the first workspace controls keep their full targets. Below `xl` the rail is a drawer. Ctrl/Cmd+B or the button
 in the top strip opens it. The strip is a 48px `<header>` above `<main>`, plus the top safe area.
 Search, the drawer toggle and the linked server switcher each have 44px of height. Inside the
 drawer the top, bottom and leading insets keep the controls clear of the screen edges. The
@@ -216,8 +217,10 @@ panels without navigating. A group owns its children’s paths through `navOwns`
 
 **Personal shortcuts and folds.** Each labelled group is a button with an expanded state.
 The current destination opens its group on arrival without overwriting the saved choice.
-The bookmark beside Search toggles the current supported page. Pinned links are above Server
-on All pages and can be removed there. Each account’s browser preferences use `useViewState`.
+The pin beside Search toggles the current supported page. Pinned links are above Server
+on All pages and can be removed there. Both pin controls use `IconAction`, with a label on
+keyboard focus and a 44px touch target separate from Search and the shortcut.
+Each account’s browser preferences use `useViewState`.
 Only registered destinations, numeric project and database roots and known project pages can be
 reconstructed by `sidebarPin`. Filters and queries never enter pins. Object names stay in
 `useSessionState` and fall back to IDs after sign-out. Shortcuts respect hidden sections,

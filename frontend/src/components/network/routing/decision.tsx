@@ -55,8 +55,8 @@ export function DecisionMapWaiting() {
         <Bone className="h-3 w-20 max-sm:ml-auto" />
         <Bone className="ml-auto h-11 w-full rounded-md sm:h-8 sm:w-[22.375rem] pointer-coarse:h-11" />
       </div>
-      <p className="flex min-h-10 items-start text-xs sm:min-h-5">
-        <Bone className="mt-1 h-2.5 w-72 max-w-full" />
+      <p className="flex min-h-10 items-start text-xs sm:min-h-5 pointer-coarse:min-h-11 pointer-coarse:items-center">
+        <Bone className="mt-1 h-2.5 w-72 max-w-full pointer-coarse:mt-0" />
       </p>
     </section>
   )

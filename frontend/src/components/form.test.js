@@ -175,6 +175,27 @@ describe("Field group", () => {
     for (const input of tags(html, "input")) expect(input).toContain('aria-invalid="true"')
   })
 
+  test("a segmented field describes the group once", () => {
+    const html = renderToStaticMarkup(
+      h(
+        Field,
+        { label: "Expires", hint: "From today" },
+        h(Segments, {
+          value: "week",
+          onChange() {},
+          options: [
+            { value: "week", label: "7d" },
+            { value: "month", label: "30d" },
+          ],
+        }),
+      ),
+    )
+    const group = html.match(/<div[^>]*role="radiogroup"[^>]*>/)?.[0] ?? ""
+    const hint = html.match(/<p id="([^"]+)"[^>]*>From today/)?.[1]
+    expect(hint).toBeDefined()
+    expect(group).toContain(`aria-describedby="${hint}"`)
+  })
+
   test("a choice in the group still has its own name, and no second description", () => {
     const html = renderToStaticMarkup(
       h(

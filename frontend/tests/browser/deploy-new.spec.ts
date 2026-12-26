@@ -1602,3 +1602,61 @@ test("a chosen stack's settings fit a phone's width", async ({ page }) => {
   })
   expect(across).toBe(0)
 })
+
+test.describe("touch source shortcuts", () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 844, height: 390 },
+    contextOptions: { reducedMotion: "reduce" },
+  })
+
+  test("clone options leave the repository filter and Use URL clear in landscape", async ({
+    page,
+  }) => {
+    await mockNewProject(page)
+    await page.goto("/deploy/new")
+    await expect(page.getByRole("button", { name: "Import operator/wesmokefish" })).toBeVisible()
+
+    // Measure before Playwright can scroll a covered control into view.
+    const filter = page.getByRole("textbox", { name: "Filter repositories" })
+    const options = page.getByRole("button", { name: /^Clone options/ })
+    const search = (await filter.boundingBox())!
+    const fold = (await options.boundingBox())!
+    expect(fold.y).toBeGreaterThanOrEqual(search.y + search.height)
+    expect(fold.height).toBeGreaterThanOrEqual(44)
+
+    await page.getByRole("button", { name: "Use URL", exact: true }).tap()
+    const url = page.getByRole("textbox", { name: "Clone URL", exact: true })
+    await expect(url).toBeFocused()
+    await expect(url).toBeInViewport()
+    await expect(options).toHaveAttribute("aria-expanded", "false")
+  })
+
+  test("a Docker selection leaves the filter and Use registry clear in landscape", async ({
+    page,
+  }) => {
+    await mockNewProject(page)
+    await page.route("**/api/v1/docker/images", (route) =>
+      json(route, [{ id: "nginx", repoTags: ["nginx:latest"], size: 1024, containers: 0 }]),
+    )
+    await page.route("**/api/v1/docker/containers/", (route) => json(route, []))
+    await page.route("**/api/v1/docker/stacks/", (route) => json(route, []))
+    await page.goto("/deploy/new?source=compose")
+    await page.getByRole("checkbox", { name: "Select nginx:latest" }).tap()
+    const actions = page.locator('[data-slot="flow-actions"]').filter({
+      has: page.getByRole("button", { name: "Continue with 1 image" }),
+    })
+    await expect(actions).toBeVisible()
+    await page.locator('[data-slot="page"]').evaluate((element) => {
+      element.closest<HTMLElement>("[data-workspace-shell-scroll]")!.scrollTop = 0
+    })
+    const filter = page.getByRole("textbox", { name: "Filter stacks and images" })
+    const search = (await filter.boundingBox())!
+    expect((await actions.boundingBox())!.y).toBeGreaterThanOrEqual(search.y + search.height)
+
+    await page.getByRole("button", { name: "Use registry", exact: true }).tap()
+    const image = page.getByRole("textbox", { name: "Image reference" })
+    await expect(image).toBeFocused()
+    await expect(image).toBeInViewport()
+  })
+})

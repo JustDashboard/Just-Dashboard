@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils"
 import type { DeploymentVariable } from "@/lib/types"
 import { ProductLogo } from "@/components/product-logo"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { Code, LockClosed } from "@/components/icons"
 
 /**
@@ -74,20 +74,24 @@ export function ValueType({
   onChange: (value: Sensitivity) => void
 }) {
   return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      aria-label="Value type"
+    <Segments<Sensitivity>
+      label="Value type"
+      size="field"
       value={value}
-      onValueChange={(next) => next && onChange(next as Sensitivity)}
-      className="w-full sm:w-auto"
-    >
-      <ToggleGroupItem value="secret" className="h-11 flex-1 gap-1.5 text-body sm:h-9 sm:flex-none">
-        <LockClosed className={cn("size-3.5", value === "secret" && "text-brand")} /> Secret
-      </ToggleGroupItem>
-      <ToggleGroupItem value="plain" className="h-11 flex-1 gap-1.5 text-body sm:h-9 sm:flex-none">
-        <Code className={cn("size-3.5", value === "plain" && "text-brand")} /> Config
-      </ToggleGroupItem>
-    </ToggleGroup>
+      onChange={onChange}
+      options={[
+        {
+          value: "secret",
+          label: "Secret",
+          icon: <LockClosed className={cn("size-3.5", value === "secret" && "text-brand")} />,
+        },
+        {
+          value: "plain",
+          label: "Config",
+          icon: <Code className={cn("size-3.5", value === "plain" && "text-brand")} />,
+        },
+      ]}
+      className="max-sm:w-full max-sm:[&>button]:flex-1"
+    />
   )
 }

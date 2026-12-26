@@ -192,12 +192,47 @@ export function FlowPanel({ className, children, ...props }: React.ComponentProp
       data-slot="flow-panel"
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-xl border border-border-strong bg-flow-surface shadow-sm",
+        // A sticky footer belongs to the page scroller. Hidden would make the panel its scroller.
+        "max-xl:has-data-[slot=sticky-flow-footer]:overflow-clip max-xl:[&_:focus-visible]:scroll-mb-(--flow-footer)",
         className,
       )}
       {...props}
     >
       {children}
     </section>
+  )
+}
+
+// The note can wrap and the Git options can open. Keep the measured space local
+// to this panel, including its nested pickers. Page scroll padding alone leaves
+// keyboard focus under the footer in WebKit.
+function measureFooter(footer: HTMLDivElement | null) {
+  const panel = footer?.closest<HTMLElement>('[data-slot="flow-panel"]')
+  if (!footer || !panel) return
+  const measure = () => {
+    panel.style.setProperty("--flow-footer", `calc(${footer.offsetHeight}px + 0.5rem)`)
+  }
+  const observer = new ResizeObserver(measure)
+  observer.observe(footer)
+  measure()
+  return () => {
+    observer.disconnect()
+    panel.style.removeProperty("--flow-footer")
+  }
+}
+
+/** Keep a flow's commands or options in reach while its choices scroll below xl. */
+export function StickyFlowFooter({ className, ...props }: React.ComponentPropsWithoutRef<"div">) {
+  return (
+    <div
+      ref={measureFooter}
+      data-slot="sticky-flow-footer"
+      className={cn(
+        "shrink-0 [--flow-footer:0px] max-xl:sticky max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface",
+        className,
+      )}
+      {...props}
+    />
   )
 }
 

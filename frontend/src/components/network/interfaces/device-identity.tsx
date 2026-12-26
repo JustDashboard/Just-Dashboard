@@ -1,10 +1,9 @@
 "use client"
 
 import { Explain } from "@/components/explain"
-import Link from "next/link"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
-import { ArrowUp, LockClosed, MoreHorizontal } from "@/components/icons"
+import { ArrowUp, LockClosed } from "@/components/icons"
 import { del, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import type { NetworkLink } from "@/lib/types"
@@ -14,15 +13,8 @@ import { IdentityHeader } from "@/components/identity-header"
 import { Fact, FactLine } from "@/components/fact-line"
 import { Status, StatusDot } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { LinkMark, OWNER_LABEL, ROLE_LABEL, kindLabel } from "@/components/network/marks"
 import { describeDevice, deviceState } from "./device-facts"
 
@@ -107,14 +99,43 @@ export function DeviceIdentity({
       },
     })
 
-  const canSetDown = destructive && link.adminUp
-  const canDelete = destructive && link.managed
   const inside = link.peerNamespace
     ? ({ kind: "named", name: link.peerNamespace } as const)
     : link.container
       ? ({ kind: "container", name: link.container } as const)
       : undefined
-  const hasMenu = canSetDown || canDelete || !!inside
+  const destinations: MenuVerb[] = []
+  if (inside) {
+    destinations.push({
+      key: "namespace",
+      label:
+        inside.kind === "named"
+          ? `Open namespace ${inside.name}`
+          : `Open ${inside.name}’s namespace`,
+      run: () => onOpenNamespace(inside.kind, inside.name),
+    })
+  }
+  if (admin && link.container) {
+    destinations.push({
+      key: "investigate",
+      label: `Investigate a connection from ${link.container}`,
+      href: `/network/investigate?container=${encodeURIComponent(link.container)}`,
+      internal: true,
+    })
+  }
+  const changes: MenuVerb[] = []
+  if (destructive && link.adminUp) {
+    changes.push({ key: "down", label: "Set down", disabled: !!link.guard, run: setDown })
+  }
+  if (destructive && link.managed) {
+    changes.push({
+      key: "delete",
+      label: "Delete",
+      danger: true,
+      disabled: !!link.guard,
+      run: remove,
+    })
+  }
 
   return (
     <>
@@ -165,53 +186,13 @@ export function DeviceIdentity({
           ) : undefined
         }
         menu={
-          hasMenu ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={`More for ${link.name}`}
-                  className="[&_svg:not([class*='size-'])]:size-3.5"
-                >
-                  <MoreHorizontal />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-52">
-                {inside && (
-                  <DropdownMenuItem onSelect={() => onOpenNamespace(inside.kind, inside.name)}>
-                    {inside.kind === "named"
-                      ? `Open namespace ${inside.name}`
-                      : `Open ${inside.name}’s namespace`}
-                  </DropdownMenuItem>
-                )}
-                {admin && link.container && (
-                  <DropdownMenuItem asChild>
-                    <Link
-                      href={`/network/investigate?container=${encodeURIComponent(link.container)}`}
-                    >
-                      Investigate a connection from {link.container}
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                {inside && (canSetDown || canDelete) && <DropdownMenuSeparator />}
-                {canSetDown && (
-                  <DropdownMenuItem disabled={!!link.guard} onSelect={setDown}>
-                    Set down
-                  </DropdownMenuItem>
-                )}
-                {canDelete && (
-                  <DropdownMenuItem variant="destructive" disabled={!!link.guard} onSelect={remove}>
-                    Delete
-                  </DropdownMenuItem>
-                )}
-                {link.guard && (canSetDown || canDelete) && (
-                  <DropdownMenuLabel className="max-w-64 text-hint leading-snug font-normal whitespace-normal text-muted-foreground">
-                    {link.guard}
-                  </DropdownMenuLabel>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          destinations.length || changes.length ? (
+            <VerbMenu
+              label={`More for ${link.name}`}
+              groups={[destinations, changes]}
+              contentClassName="min-w-52"
+              note={changes.length ? link.guard : undefined}
+            />
           ) : (
             false
           )

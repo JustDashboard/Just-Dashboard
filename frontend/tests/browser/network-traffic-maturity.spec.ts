@@ -1,6 +1,7 @@
 import { choosePageView } from "./page-views"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { blocks, ebpf, liveRoute, openMaturity as open } from "./network-traffic-maturity-fixture"
 
 // Traffic, bandwidth and shaping, and the Connections page's operator
@@ -146,10 +147,16 @@ test("programs say what a read could not see and list UDP peers without byte cou
 }) => {
   await open(page, [])
   await visit(page, "/network/traffic")
-  const limits = page.getByLabel("What the program read could not see")
+  const missed = page.getByRole("button", { name: "14 missed" })
+  await missed.focus()
+  await expect(page.getByRole("tooltip")).toContainText("14 TCP connections")
+  await missed.press("Enter")
+  const limits = page.getByRole("dialog", { name: "What the program read could not see" })
   await expect(limits).toContainText("14 TCP connections opened and closed between two reads")
   await expect(limits).toContainText("3 sockets closed since the last read")
   await expect(limits).toContainText("Nothing before this page opened is kept")
+  await page.keyboard.press("Escape")
+  await expect(missed).toBeFocused()
   await page.getByRole("button", { name: "agent-cli: who it talks to" }).click()
   const peers = page.getByLabel("Who agent-cli talks to", { exact: true }).last()
   await expect(peers).toContainText("UDP · 1 connection")
@@ -158,6 +165,26 @@ test("programs say what a read could not see and list UDP peers without byte cou
   await page.getByRole("button", { name: "agent-cli: who it talks to" }).click()
   await page.getByRole("button", { name: "caddy: who it talks to" }).click()
   await expect(page.getByText("2 unconnected UDP sockets — listeners and servers")).toBeVisible()
+})
+
+test.describe("traffic sampling on a narrow phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("missed connections open without following Socket history", async ({ page }) => {
+    await open(page, [])
+    await visit(page, "/network/traffic")
+    const programs = page.getByRole("region", { name: "Traffic by program" })
+    const missed = programs.getByRole("button", { name: "14 missed" })
+    await missed.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(missed)
+    await expectPressBox(programs.getByRole("link", { name: "Socket history" }))
+    await missed.tap()
+    const info = page.getByRole("dialog", { name: "What the program read could not see" })
+    await expect(info).toContainText("Rates exclude those bytes")
+    await expect(info).toContainText("3 sockets closed")
+    await expect(info).toBeInViewport({ ratio: 1 })
+    await expect(page).toHaveURL(/\/network\/traffic$/)
+  })
 })
 
 test("every container can be listed and one opens its page: chart, service and peers", async ({

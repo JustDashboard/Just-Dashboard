@@ -2,6 +2,7 @@ import { choosePageView } from "./page-views"
 import { createHash } from "node:crypto"
 import { expect, test, type Page, type Route, type WebSocketRoute } from "@playwright/test"
 import { answerLogs, mockLogSockets, type LogMocks } from "./processes-logs-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
@@ -2400,6 +2401,22 @@ test("scheduled reads cron's own log and each timer's runs where they are", asyn
 
 test.describe("with no hover available", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("stacked owner and job filters leave room for a finger", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
+    await mockHost(page)
+    await page.goto("/processes")
+    const owner = page.locator("[aria-label=Owner]").getByRole("button", { name: /^All\s*143$/ })
+    await expect(owner).toBeVisible()
+    await owner.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(owner)
+    await expectPressBox(page.locator("[aria-label=User]").getByRole("button", { name: /^root/ }))
+    await page.goto("/processes/scheduled")
+    const jobs = page.locator('[aria-label="Job state"]').getByRole("button", { name: /^All/ })
+    await jobs.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(jobs)
+    await expectPressBox(page.getByLabel("Crontab account"))
+  })
 
   test("refresh and pause share the host row and leave the first PID in view", async ({ page }) => {
     await mockHost(page)

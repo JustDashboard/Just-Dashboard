@@ -9,6 +9,7 @@ Every domain nginx or Caddy serves, with the application it reaches, its certifi
 ## What you get
 
 - The overview shows up to eight sites with their reachability, encryption and traffic this hour. Late checks update each card in place. Refresh to bring the most urgent sites to the top, or open **Sites** for the full list.
+- Open the overview menu to see how old the readings are. If a source timed out, **Refresh** names it and lets you try again.
 - Every site's requests read as one record, and every error log grouped by what went wrong
 - Create a site or duplicate one in three steps. Choose what it serves, set up routing and review the configuration before saving
 - Sites written as ordinary config, with a builder for auth and access rules

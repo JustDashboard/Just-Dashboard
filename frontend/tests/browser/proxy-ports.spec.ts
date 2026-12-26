@@ -1018,8 +1018,14 @@ test("owners are whole on a phone, the dashboard's own marked", async ({ page })
   // How a published port runs, and that no process holds it, are its page's.
   await list.locator("li").filter({ hasText: "epgjauto-db-1" }).getByRole("link").first().click()
   await expect(page).toHaveURL(/\/proxy\/ports\/tcp-5432/)
-  await expect(page.getByText("Container · postgres:16-alpine · stack epgjauto")).toBeVisible()
+  const line = page.locator("[data-slot=host-identity]")
+  await expect(line.getByText("epgjauto-db-1", { exact: true })).toBeVisible()
+  await expect(line.getByRole("button", { name: "Open container" })).toBeVisible()
   await choosePageView(page, "Owner")
+  // The full chain can be longer than the phone's one-line header.
+  await expect(
+    page.getByRole("tabpanel").getByText("Container · postgres:16-alpine · stack epgjauto"),
+  ).toBeVisible()
   await expect(page.getByText("Forwarded by Docker's NAT rules; no process listens.")).toBeVisible()
   expect(
     await page.evaluate(

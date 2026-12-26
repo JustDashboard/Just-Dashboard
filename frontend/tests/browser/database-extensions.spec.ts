@@ -662,7 +662,10 @@ test("an empty database and a list that cannot be read each say so", async ({ pa
   failing = false
   await section(page).getByRole("button", { name: "Try again" }).click()
   await expect(section(page)).toContainText("No extension is enabled in this database.")
-  await expect(section(page)).toContainText("0 enabled")
+  const enabled = chip(page, /^Enabled/)
+  await expect(enabled).toHaveAttribute("aria-pressed", "true")
+  await expect(enabled).toHaveText(/^Enabled\s*0$/)
+  await expect(chip(page, /^Available/)).toHaveText(/^Available\s*9$/)
 })
 
 test("a role that may only read is shown the catalogue and offered none of its commands", async ({

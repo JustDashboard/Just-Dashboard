@@ -328,7 +328,7 @@ function Contents({
     >
       {data ? (
         <RankList
-          className="-mt-1 pointer-coarse:*:h-11"
+          className="-mt-1"
           emptyLabel={data.truncated ? "No entries measured yet" : "Empty volume"}
           items={largest.map((entry) => ({
             key: entry.path,
@@ -347,7 +347,7 @@ function Contents({
           }))}
         />
       ) : (
-        <RankSkeleton rows={4} className="-mt-1 pointer-coarse:*:h-11" />
+        <RankSkeleton rows={4} className="-mt-1" />
       )}
     </Section>
   )

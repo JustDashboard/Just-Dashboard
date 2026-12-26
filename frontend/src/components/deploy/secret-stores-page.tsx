@@ -156,7 +156,7 @@ function StoreLogo({
  * `${{store.NAME/path#KEY}}`. The identity line counts stores, refusals,
  * projects and variables. Each card says how its store last answered and
  * how many variables use it. The projects affected by a refusal link to
- * their variables below the list.
+ * their variables above the list.
  */
 export function SecretStoresPage() {
   const { can } = useAuth()
@@ -277,11 +277,13 @@ export function SecretStoresPage() {
     <Page>
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Secret stores" />
       <Panel plain aria-busy={stores.loading}>
-        <header data-slot="panel-header" className="space-y-2">
+        <header data-slot="panel-header" className="space-y-1">
           <IdentityHeader
             slot="stores-identity"
             label="About secret stores"
-            className={heldBack.length > 0 ? "border-b-0 pb-0" : undefined}
+            // Reserve the warning's first line and gap while loading and
+            // when healthy. Additional names can still wrap below it.
+            className={heldBack.length > 0 ? "border-transparent pb-0" : "pb-6"}
             title="Secret stores"
             fallback={LockClosed}
             loading={stores.loading}

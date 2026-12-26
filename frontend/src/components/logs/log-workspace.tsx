@@ -44,6 +44,7 @@ import { usePoll } from "@/hooks/use-poll"
 import { EmptyState, ErrorState } from "@/components/state"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Disclosure } from "@/components/form"
 import { FilterBar, claimPane } from "@/components/logs/filter-bar"
@@ -99,6 +100,8 @@ export type WorkspaceView = {
 type WorkspaceProps = {
   /** The full logs workbench has a separate identity and a phone pane bar. */
   workbench?: boolean
+  /** The full workbench on a rotated phone. Service panes keep their own layout. */
+  short?: boolean
   onSubmitQuestion?: () => void
   refreshToken?: number
   source: LogSource
@@ -200,10 +203,10 @@ function rerunKeyOf(filter: LogFilterState, lens: string | undefined) {
  * is a column of the logs page's workbench).
  */
 export function LogWorkspace(props: WorkspaceProps) {
-  const { source, sourceId, mode, filter, onFilterChange, onModeChange } = props
+  const { source, sourceId, mode, filter, onFilterChange, onModeChange, short = false } = props
   const stack = source.kind === "stack"
   const narrow = useBelow("md")
-  const phone = narrow && Boolean(props.workbench)
+  const phone = (narrow || short) && Boolean(props.workbench)
   const compact = phone || (narrow && stack)
   const paneId = useId()
   const forced = props.lens ?? ""
@@ -295,34 +298,9 @@ export function LogWorkspace(props: WorkspaceProps) {
     { enabled: Boolean(source.path) || source.kind === "pm2" },
   )
 
-  // The lane a line already draws — a journal line's unit, a stack line's
-  // service — is not a column as well.
-  const laneKeys = useMemo(
-    () =>
-      source.kind === "stack"
-        ? ["service"]
-        : source.kind === "journal" || source.kind === "journal-id"
-          ? ["unit", "program"]
-          : [],
-    [source.kind],
-  )
-  const columns = useMemo(
-    () => (props.compact ? undefined : lens?.columns?.filter((key) => !laneKeys.includes(key))),
-    [lens, laneKeys, props.compact],
-  )
-  // The words a `key:value` in the search box may name: what the lens reads,
-  // and nothing at all on a source without one, where `error:` is prose.
-  const fieldKeys = useMemo(
-    () =>
-      lens
-        ? new Set(
-            [
-              ...Object.keys(LOG_FIELDS).filter((key) => LOG_FIELDS[key].filterable !== false),
-              ...lens.facets,
-            ].filter((key) => key !== "level"),
-          )
-        : undefined,
-    [lens],
+  const { columns, fieldKeys } = useMemo(
+    () => logFields(lens, source.kind, props.compact),
+    [lens, source.kind, props.compact],
   )
 
   const switchMode = (next: LogMode, withFilter?: LogFilterState) => {
@@ -512,6 +490,9 @@ export function LogWorkspace(props: WorkspaceProps) {
     />
   )
 
+  const chart = mode === "search" && (
+    <HistoryChart search={search} lens={lensId} compact={compact} short={short} onZoom={pickSpan} />
+  )
   const renderDetail = (line: LogLine, head: LogLine | undefined) => (
     <LineDetail
       line={line}
@@ -538,47 +519,56 @@ export function LogWorkspace(props: WorkspaceProps) {
       onPointerDownCapture={() => claimPane(paneId)}
       onFocusCapture={() => claimPane(paneId)}
     >
-      <LogModes
-        props={props}
-        modes={modes}
-        onChange={switchMode}
-        phone={phone}
-        timeWindow={timeWindow}
-      />
-
-      {filtered && (
-        <FilterBar
-          mode={mode}
-          compact={compact}
-          filter={filter}
-          onFilterChange={onFilterChange}
-          onSubmit={(next) => {
-            props.onSubmitQuestion?.()
-            if (mode === "search") search.run({ filter: next })
-            else if (mode === "insights") setInsightAsk((n) => n + 1)
-            else if (mode === "live") switchMode("search", next)
-          }}
-          searching={mode === "search" && search.loading}
-          source={source}
-          units={props.units}
-          unit={props.unit}
-          onUnitChange={props.onUnitChange}
-          window={phone ? undefined : timeWindow}
-          phoneFilters={phone ? lensBar : undefined}
-          context={props.context}
-          onContextChange={changeContext}
-          archives={props.archives}
-          onArchivesChange={changeArchives}
-          boot={props.boot}
-          onBootChange={changeBoot}
-          paneId={paneId}
-          fieldKeys={fieldKeys}
-          lens={forced}
-          pageLens={props.pageLens}
-          detectedLens={detected}
-          onLensChange={props.onLensChange}
+      <div
+        className={
+          short
+            ? "flex min-h-11.5 shrink-0 items-center gap-2 border-b border-hairline px-2"
+            : "contents"
+        }
+      >
+        <LogModes
+          props={props}
+          modes={modes}
+          onChange={switchMode}
+          phone={phone}
+          timeWindow={timeWindow}
         />
-      )}
+
+        {filtered && (
+          <FilterBar
+            mode={mode}
+            compact={compact}
+            short={short}
+            filter={filter}
+            onFilterChange={onFilterChange}
+            onSubmit={(next) => {
+              props.onSubmitQuestion?.()
+              if (mode === "search") search.run({ filter: next })
+              else if (mode === "insights") setInsightAsk((n) => n + 1)
+              else if (mode === "live") switchMode("search", next)
+            }}
+            searching={mode === "search" && search.loading}
+            source={source}
+            units={props.units}
+            unit={props.unit}
+            onUnitChange={props.onUnitChange}
+            window={phone ? undefined : timeWindow}
+            phoneFilters={phone ? lensBar : undefined}
+            context={props.context}
+            onContextChange={changeContext}
+            archives={props.archives}
+            onArchivesChange={changeArchives}
+            boot={props.boot}
+            onBootChange={changeBoot}
+            paneId={paneId}
+            fieldKeys={fieldKeys}
+            lens={forced}
+            pageLens={props.pageLens}
+            detectedLens={detected}
+            onLensChange={props.onLensChange}
+          />
+        )}
+      </div>
 
       {filtered && !phone && lensBar}
 
@@ -615,12 +605,11 @@ export function LogWorkspace(props: WorkspaceProps) {
         </div>
       ) : (
         <>
-          {mode === "search" && (
-            <HistoryChart search={search} lens={lensId} compact={compact} onZoom={pickSpan} />
-          )}
+          {!short && chart}
 
           <LogConsole
             phone={phone}
+            short={short}
             // The place is the question's as asked, not as the live tail
             // trails it: keyed on the debounced filter, a run's question
             // opened on an empty filter for 400ms, and a record opened in
@@ -632,7 +621,10 @@ export function LogWorkspace(props: WorkspaceProps) {
               mode === "live" ? (
                 <LiveState live={live} />
               ) : (
-                <SearchSummary result={search.result} loading={search.loading} />
+                <>
+                  <SearchSummary result={search.result} loading={search.loading} />
+                  {short && chart}
+                </>
               )
             }
             showLineNumbers={mode === "search"}
@@ -696,6 +688,23 @@ export function LogWorkspace(props: WorkspaceProps) {
   )
 }
 
+function logFields(lens: LogLens | undefined, kind: LogSource["kind"], compact?: boolean) {
+  // Without a lens a word like `error:` in the search field is prose.
+  if (!lens) return { columns: undefined, fieldKeys: undefined }
+  // Don't repeat a service or unit that already has a lane of its own.
+  const lane =
+    kind === "stack"
+      ? ["service"]
+      : kind === "journal" || kind === "journal-id"
+        ? ["unit", "program"]
+        : []
+  const searchable = Object.keys(LOG_FIELDS).filter((key) => LOG_FIELDS[key].filterable !== false)
+  return {
+    columns: compact ? undefined : lens.columns?.filter((key) => !lane.includes(key)),
+    fieldKeys: new Set([...searchable, ...lens.facets].filter((key) => key !== "level")),
+  }
+}
+
 function LogModes({
   props,
   modes,
@@ -739,7 +748,12 @@ function LogModes({
     // Some sources add Events, Requests, Queries or Runs. A picker keeps
     // the current reading and its window in reach even on the longest list.
     return (
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2">
+      <div
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-2",
+          props.short ? "max-w-[48%]" : "px-3 pt-2",
+        )}
+      >
         <Select
           value={mode}
           onValueChange={onChange}
@@ -797,11 +811,13 @@ function LogModes({
 function HistoryChart({
   search,
   compact,
+  short,
   lens,
   onZoom,
 }: {
   search: ReturnType<typeof useHistorySearch>
   compact: boolean
+  short: boolean
   lens?: string
   onZoom: (from: Date, to: Date) => void
 }) {
@@ -819,6 +835,20 @@ function HistoryChart({
     />
   )
   if (!compact) return chart
+  if (short) {
+    return (
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button size="sm" variant="ghost" className="h-11">
+            Timeline
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent aria-label="Timeline" className="w-[min(32rem,90vw)] p-0">
+          {chart}
+        </PopoverContent>
+      </Popover>
+    )
+  }
   return (
     <Disclosure quiet summary="Timeline" className="shrink-0 border-b border-hairline px-3">
       {chart}

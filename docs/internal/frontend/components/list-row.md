@@ -79,7 +79,7 @@ Three answers to *where are this row's controls*, one API each:
 ## Findings
 
 `FindingList` is a `RowList` of findings: a severity dot, the problem as the title, its consequence
-as the second line, and the next action (and a dismiss) at the right, or on a line of its own under
+as the second line, and the next action at the right, or on a line of its own under
 the words on a narrow column (`@container/finding`). The evidence (the measured detail, the advice
 and the caller's `extra`: a log sample, a link to copy) opens in a **popover** off the title, which
 carries a chevron. It was an accordion, and Traffic's errors grew a log sample under each row.

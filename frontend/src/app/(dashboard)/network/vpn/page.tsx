@@ -184,7 +184,7 @@ function NetworkVPNContent() {
                 key,
                 label: (
                   <>
-                    {GLYPH[key] && <ProductGlyph id={GLYPH[key]} />}
+                    {GLYPH[key] && <ProductGlyph id={GLYPH[key]} className="mr-1.5 glyph-inline" />}
                     {VPN_VIEW_NAME[key]}
                   </>
                 ),

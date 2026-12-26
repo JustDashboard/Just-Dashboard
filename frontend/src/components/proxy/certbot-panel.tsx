@@ -64,7 +64,7 @@ import { MissingThing } from "@/components/missing-thing"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { cn } from "@/lib/utils"
 
 /**
@@ -1549,24 +1549,17 @@ function IssueDialogBody({
           }
         >
           <div className="flex flex-wrap gap-2">
-            <ToggleGroup
-              type="single"
+            <Segments
+              fill
+              className="min-w-0 flex-1 pointer-coarse:min-w-36"
               value={keyType || "default"}
-              onValueChange={(v) => v && setKeyType(v === "default" ? "" : (v as "ecdsa" | "rsa"))}
-              variant="outline"
-              size="sm"
-              className="min-w-0 flex-1"
-            >
-              <ToggleGroupItem value="default" className="flex-1 text-hint">
-                Default
-              </ToggleGroupItem>
-              <ToggleGroupItem value="ecdsa" className="flex-1 text-hint">
-                ECDSA
-              </ToggleGroupItem>
-              <ToggleGroupItem value="rsa" className="flex-1 text-hint">
-                RSA
-              </ToggleGroupItem>
-            </ToggleGroup>
+              options={[
+                { value: "default", label: "Default" },
+                { value: "ecdsa", label: "ECDSA" },
+                { value: "rsa", label: "RSA" },
+              ]}
+              onChange={(v) => setKeyType(v === "default" ? "" : v)}
+            />
             {keyType === "rsa" && (
               <Select
                 value={rsaKeySize}
@@ -1598,45 +1591,23 @@ function IssueDialogBody({
                   : "certbot writes a record into your DNS through the provider's API. The only way to get a wildcard, and the only one that works when the domain sits behind a CDN."
           }
         >
-          <ToggleGroup
-            type="single"
+          <Segments
+            fill="auto"
             value={method}
-            onValueChange={(v) => v && setMethod(v)}
-            variant="outline"
-            size="sm"
-            className="w-full"
-          >
-            {hasNginx && (
-              <ToggleGroupItem
-                value="nginx"
-                disabled={Boolean(unavailable.nginx)}
-                className="flex-1 text-hint"
-              >
-                Through nginx
-              </ToggleGroupItem>
-            )}
-            <ToggleGroupItem
-              value="webroot"
-              disabled={Boolean(unavailable.webroot)}
-              className="flex-1 text-hint"
-            >
-              A folder
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="standalone"
-              disabled={Boolean(unavailable.standalone)}
-              className="flex-1 text-hint"
-            >
-              Standalone
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="dns"
-              disabled={Boolean(unavailable.dns)}
-              className="flex-1 text-hint"
-            >
-              DNS
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              ...(hasNginx
+                ? [{ value: "nginx", label: "Through nginx", disabled: Boolean(unavailable.nginx) }]
+                : []),
+              { value: "webroot", label: "A folder", disabled: Boolean(unavailable.webroot) },
+              {
+                value: "standalone",
+                label: "Standalone",
+                disabled: Boolean(unavailable.standalone),
+              },
+              { value: "dns", label: "DNS", disabled: Boolean(unavailable.dns) },
+            ]}
+            onChange={setMethod}
+          />
         </Field>
         {Object.entries(unavailable).some(([m, why]) => why && (m !== "nginx" || hasNginx)) && (
           <ul className="-mt-2 space-y-1 text-hint text-muted-foreground">

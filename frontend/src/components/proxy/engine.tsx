@@ -1,19 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
-import {
-  CheckCircle,
-  ChevronDown,
-  Download,
-  Globe,
-  ListOrdered,
-  Logs,
-  MoreHorizontal,
-  Play,
-  RefreshClockwise,
-  Stop,
-} from "@/components/icons"
+import { ChevronDown, Download, Globe, Play, RefreshClockwise } from "@/components/icons"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -35,17 +23,9 @@ import { JobConsole, useJobConsole } from "@/components/job-console"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader } from "@/components/identity-header"
 import { engineProduct } from "@/components/proxy/marks"
-import type { Verb } from "@/components/verbs"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { useNow } from "@/hooks/use-now"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { engineKind, engineUnit, type ProxyStatus } from "@/components/proxy/proxy-context"
@@ -259,16 +239,18 @@ export function EngineIdentity({
             </>
           ) : engine && status.ingressContainer ? (
             <IngressUptime startedAt={status.ingressStartedAt} at={statusAt} />
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              {engine ? "no service unit" : "nothing found on this host"}
-            </span>
-          )}
+          ) : engine ? (
+            <span className="text-xs text-muted-foreground">no service unit</span>
+          ) : null}
           {verdict}
         </>
       }
       facts={
         <>
+          {/* With no engine yet, the useful fact is how the first one starts. */}
+          {status.ingressState === "provisionable" && (
+            <Fact product="docker">Caddy starts with the first deployment</Fact>
+          )}
           {/* What wants action first: a renewal nobody schedules, then what
               the caller says is wrong with what it serves. */}
           {renewSource === null && status.certbot && (
@@ -279,9 +261,6 @@ export function EngineIdentity({
             <Fact product="docker">
               ingress <span className="code-inline">{status.ingressContainer}</span>
             </Fact>
-          )}
-          {status.ingressState === "provisionable" && (
-            <Fact product="docker">a Caddy ingress starts with the first deployment</Fact>
           )}
           {/* certbot is Let's Encrypt's client, and the mark says what it
               issues rather than who wrote it. Its version and who renews are
@@ -406,12 +385,11 @@ export function useEngineCommands({
   /** The brand-faced command at the line's end. */
   command: React.ReactNode
   /** The config test, which leads the menu. */
-  test: Verb[]
+  test: MenuVerb[]
   /** The service's other verbs, which close it. */
-  service: Verb[]
+  service: MenuVerb[]
   dialog: React.ReactNode
 } {
-  const router = useRouter()
   const { can } = useAuth()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState<"reload" | "restart-container" | "">("")
@@ -488,33 +466,30 @@ export function useEngineCommands({
   const lifecycle = control.pending !== undefined
   const stopped = run === "stopped"
 
-  const test: Verb[] = [
+  const test: MenuVerb[] = [
     {
       key: "test",
       label: testing ? "Testing…" : "Test config",
-      icon: CheckCircle,
       disabled: testing,
       run: onTest,
     },
   ]
-  const service: Verb[] = []
+  const service: MenuVerb[] = []
   // Start has the line's end while it is stopped; Reload is kept where it is
   // looked for, and cannot be pressed.
   if (stopped) {
     service.push({
       key: "reload",
       label: `Reload ${engine}`,
-      icon: RefreshClockwise,
       disabled: true,
-      run: () => {},
     })
   }
   if (unitName && unit) {
     service.push({
       key: "unit",
       label: "Service details",
-      icon: ListOrdered,
-      run: () => router.push(`/processes/services/${encodeURIComponent(unitName)}`),
+      href: `/processes/services/${encodeURIComponent(unitName)}`,
+      internal: true,
     })
   }
   // The ingress's lifecycle is its container's, so its restart and its log
@@ -523,15 +498,14 @@ export function useEngineCommands({
     service.push({
       key: "container-logs",
       label: "Container logs",
-      icon: Logs,
-      run: () => router.push(`/docker/containers/${encodeURIComponent(ingressId)}?tab=logs`),
+      href: `/docker/containers/${encodeURIComponent(ingressId)}?tab=logs`,
+      internal: true,
     })
   }
   if (unitName && unit && !stopped) {
     service.push({
       key: "restart",
       label: `Restart ${engine}`,
-      icon: RefreshClockwise,
       danger: true,
       disabled: lifecycle,
       run: () => control.ask("restart"),
@@ -539,7 +513,6 @@ export function useEngineCommands({
     service.push({
       key: "stop",
       label: `Stop ${engine}`,
-      icon: Stop,
       danger: true,
       disabled: lifecycle,
       run: () => control.ask("stop"),
@@ -549,7 +522,6 @@ export function useEngineCommands({
     service.push({
       key: "restart-container",
       label: "Restart container",
-      icon: RefreshClockwise,
       danger: true,
       disabled: busy !== "",
       run: restartContainer,
@@ -620,62 +592,38 @@ export function EngineMenu({
   service,
 }: {
   label: string
-  lead: Verb[]
+  lead: MenuVerb[]
   refresh: {
     /** When the page's oldest reading was taken. */
     at: number | undefined
     /** A refresh is out and not every source has answered. */
     refreshing: boolean
+    /** The short identity line can run out of room before this warning. */
+    late?: string
     run: () => void
   }
-  service: Verb[]
+  service: MenuVerb[]
 }) {
-  const calm = service.filter((verb) => !verb.danger)
-  const danger = service.filter((verb) => verb.danger)
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={label}
-          className="[&_svg:not([class*='size-'])]:size-3.5"
-        >
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
-        {lead.map((verb) => (
-          <MenuVerb key={verb.key} verb={verb} />
-        ))}
-        <DropdownMenuItem disabled={refresh.refreshing} onSelect={() => refresh.run()}>
-          Refresh
-          <DropdownMenuShortcut className="pl-4 tracking-normal">
-            <PageAge at={refresh.at} refreshing={refresh.refreshing} />
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>
-        {calm.length > 0 && <DropdownMenuSeparator />}
-        {calm.map((verb) => (
-          <MenuVerb key={verb.key} verb={verb} />
-        ))}
-        {danger.length > 0 && <DropdownMenuSeparator />}
-        {danger.map((verb) => (
-          <MenuVerb key={verb.key} verb={verb} />
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function MenuVerb({ verb }: { verb: Verb }) {
-  return (
-    <DropdownMenuItem
-      variant={verb.danger ? "destructive" : "default"}
-      disabled={verb.disabled}
-      onSelect={() => verb.run()}
-    >
-      {verb.label}
-    </DropdownMenuItem>
+    <VerbMenu
+      label={label}
+      groups={[
+        [
+          ...lead,
+          {
+            key: "refresh",
+            label: "Refresh",
+            hint: refresh.late,
+            shortcut: refresh.late ? undefined : (
+              <PageAge at={refresh.at} refreshing={refresh.refreshing} />
+            ),
+            disabled: refresh.refreshing,
+            run: refresh.run,
+          },
+        ],
+        service,
+      ]}
+    />
   )
 }
 

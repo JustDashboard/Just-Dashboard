@@ -31,7 +31,10 @@ A control center for every database on the server, even the ones nothing has con
 ## Working in the data
 
 - Table editor with staged, reviewed edits and a SQL editor with plans and stored programs (DELIMITER, GO and PL/SQL scripts)
-- An optional assistant on your own key (Anthropic, OpenAI, Gemini, OpenRouter and others) or local model, set up once for the whole dashboard: every connection has its own Assistant page to ask what it holds, what is slow, who can write to it and whether it is backed up, and the same chat sits beside the SQL editor, where the statement, a result, an error or a plan goes with a question only when you attach it. A protected connection is never sent to it
+- On a phone, **Run** and **Explain** open **Results**. Tap **Editor** to return to your statement, even after turning the phone sideways. Opening a saved query brings the editor back and keeps earlier results in their own tabs.
+- On a touchscreen, use **⋯** beside a document field or Redis member for its available actions. In a JSON or MongoDB document you can copy a field's path or value from there. MongoDB stages field edits until you choose **Update**.
+- Set up the optional assistant once with your own key (Anthropic, OpenAI, Gemini, OpenRouter and others) or a local model. Each connection has an **Assistant** page for questions about its data, performance, permissions and backups. In SQL Query, the same chat opens beside the editor or from **Assistant** on the phone's pane bar. A statement, result, error or plan goes with a question only when you attach it. A protected connection is never sent to the assistant.
+- In **Generate**, **Seed data** and **Search**, select another table before clearing the last one. **Every one** selects all tables again.
 - Schema browser, diagram, code generation, mock seed data written parents first, performance
 
 <table>

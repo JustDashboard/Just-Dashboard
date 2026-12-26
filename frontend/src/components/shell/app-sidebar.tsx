@@ -13,6 +13,7 @@ import {
   Plus,
 } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { IconAction } from "@/components/icon-action"
 import { notify } from "@/lib/toast"
 import { sidebarPin } from "./sidebar-pins"
 import { useViewState, useSessionState } from "@/lib/view-state"
@@ -67,7 +68,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
@@ -404,11 +404,8 @@ export function AppSidebar() {
             inside the product, and the tile spent a third of the header's
             width saying nothing the name did not.
 
-            The collapse control sits on this line rather than in a bar across
-            every page: it is the rail's own switch, and the rail is the only
-            thing it affects. Collapsed there is no room beside the mark, so
-            the two stack — the trigger stays reachable in the icon rail, which
-            is the state you most need it in. */}
+            The drawer has its own close button. The permanent sidebar has
+            no toggle, so its edge leaves the first workspace control clear. */}
         <div className="flex h-9 min-w-0 items-center gap-2 group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col">
           {/* On a server linked to a Just Hub the row names this server and
               opens the others; unlinked it is the wordmark, untouched. */}
@@ -436,18 +433,17 @@ export function AppSidebar() {
         <div className="flex items-center gap-1">
           <SearchButton />
           {canPin && (
-            <button
+            <IconAction
               type="button"
-              aria-label={pinned ? "Unpin current page" : "Pin current page"}
-              title={pinned ? "Unpin current page" : "Pin current page"}
+              label={pinned ? "Unpin current page" : "Pin current page"}
               onClick={() => togglePin(pathname)}
               className={cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring group-data-[collapsible=icon]:hidden hover:bg-control pointer-coarse:size-11",
-                pinned && "text-brand",
+                "group-data-[collapsible=icon]:hidden pointer-coarse:size-11",
+                pinned ? "text-brand" : "text-muted-foreground",
               )}
             >
               <Pin className={cn("size-4", pinned && "fill-current")} />
-            </button>
+            </IconAction>
           )}
         </div>
       </SidebarHeader>
@@ -558,7 +554,6 @@ export function AppSidebar() {
                         <NavRow
                           key={item.href}
                           item={item}
-
                           unpin={isPinned ? () => togglePin(item.href) : undefined}
                           // A section's own landing page is the first row in
                           // its panel and shares the section's href, so a
@@ -623,7 +618,6 @@ export function AppSidebar() {
         <div aria-hidden className="mx-2 h-px bg-hairline group-data-[collapsible=icon]:hidden" />
         <UserCard collapsed={collapsed} />
       </SidebarFooter>
-      {!isMobile && <SidebarRail />}
     </Sidebar>
   )
 }
@@ -889,15 +883,14 @@ function NavRow({
         </SidebarMenuButton>
       )}
       {unpin && (
-        <button
+        <IconAction
           type="button"
-          aria-label={`Unpin ${item.title}`}
-          title="Unpin"
+          label={`Unpin ${item.title}`}
           onClick={unpin}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring hover:bg-control pointer-coarse:size-11"
+          className="text-muted-foreground pointer-coarse:size-11"
         >
           <Pin className="size-3.5 fill-current" />
-        </button>
+        </IconAction>
       )}
     </SidebarMenuItem>
   )
@@ -989,7 +982,6 @@ function UserCard({ collapsed }: { collapsed: boolean }) {
         side={collapsed ? "right" : "top"}
         align={collapsed ? "end" : "start"}
         aria-label="Account"
-        aria-labelledby={undefined}
         className={cn(
           "max-w-[calc(100vw-1rem)] rounded-lg p-1 data-[state=closed]:duration-100 data-[state=open]:duration-200 data-[state=open]:ease-[cubic-bezier(0.16,1,0.3,1)]",
           collapsed ? "w-60" : "w-(--radix-dropdown-menu-trigger-width)",

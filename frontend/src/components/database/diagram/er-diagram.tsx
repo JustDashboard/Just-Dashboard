@@ -23,11 +23,8 @@ import {
   Cross,
   Download,
   EyeOff,
-  Fullscreen,
-  FullscreenClose,
   Layout,
   SettingsSliders,
-  SidebarRightClose,
   SidebarRightOpen,
 } from "@/components/icons"
 import { get } from "@/lib/api"
@@ -46,7 +43,6 @@ import { arrowOf, moved, panned, type Direction } from "@/components/map/canvas-
 import { useConfirm } from "@/components/confirm-dialog"
 import { Segments } from "@/components/segments"
 import { FormFact } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
 import { SearchInput } from "@/components/search-input"
 import { PaneHeader } from "@/components/panel"
 import { PaneBar } from "@/components/phone-panes"
@@ -85,7 +81,7 @@ import {
   NoteDialog,
   Saved,
 } from "@/components/database/diagram/chrome"
-import { CanvasZoom, FLOAT } from "@/components/canvas-zoom"
+import { CanvasViewControls, CanvasZoom } from "@/components/canvas-zoom"
 import {
   DIAGRAM_COLORS,
   isArranged,
@@ -119,7 +115,7 @@ import {
   type DbGraphTable,
   type DbSchemaGraph,
 } from "@/components/database/diagram/types"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
 
 const nodeTypes = { table: TableNode }
 const edgeTypes = { relation: RelationEdge }
@@ -199,6 +195,7 @@ export function ErDiagram() {
   // it is refused; Escape leaves the overlay once the canvas has nothing
   // transient left to clear (its own handler takes the press first).
   const screen = useFullscreen(root)
+  const shortTouch = useShortTouch()
 
   // A document written when a table was its bare name is re-keyed once the
   // picture says which table each name was.
@@ -244,7 +241,7 @@ export function ErDiagram() {
     >
       {/* Framed: a canvas is a working region with its own scroll (§2), under
           the head every workbench of a database has. The head stays in full
-          screen: Export and the menu are in it. */}
+          screen so the database menu is always available. */}
       <WorkbenchFrame section="diagram">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {ready ? (
@@ -262,6 +259,7 @@ export function ErDiagram() {
                 picker={picker}
                 refresh={read.refresh}
                 stale={read.error}
+                shortTouch={shortTouch}
                 full={screen.full}
                 onFullscreen={screen.toggle}
               />
@@ -278,12 +276,14 @@ export function ErDiagram() {
                   {/* The head has its final shape while the picture is read:
                       on a phone the verbs are a line of their own, and one
                       that arrived with the tables pushed the canvas down. */}
-                  <HeadVerbs>
-                    <Button size="sm" variant="outline" disabled>
-                      <Download />
-                      Export
-                    </Button>
-                  </HeadVerbs>
+                  {!shortTouch && (
+                    <HeadVerbs>
+                      <Button size="sm" variant="outline" disabled>
+                        <Download />
+                        Export
+                      </Button>
+                    </HeadVerbs>
+                  )}
                   <CanvasSkeleton />
                 </>
               ) : (
@@ -352,6 +352,41 @@ function CanvasSkeleton() {
   )
 }
 
+type ExportKind = "svg" | "png" | "mermaid" | "dbml" | "json"
+
+/** On a rotated phone a row for Export alone takes half the available canvas. */
+function DiagramExport({
+  shortTouch,
+  exportAs,
+}: {
+  shortTouch: boolean
+  exportAs: (kind: ExportKind) => Promise<void>
+}) {
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size={shortTouch ? "icon" : "sm"} variant="outline" aria-label="Export the diagram">
+          <Download />
+          {!shortTouch && "Export"}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuLabel>A picture</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => void exportAs("png")}>PNG</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void exportAs("svg")}>SVG</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>As text</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => void exportAs("mermaid")}>Mermaid</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void exportAs("dbml")}>DBML</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void exportAs("json")}>
+          JSON, with this layout
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+  return shortTouch ? menu : <HeadVerbs>{menu}</HeadVerbs>
+}
+
 type Menu = { table: DbGraphTable; x: number; y: number }
 
 function Canvas({
@@ -365,6 +400,7 @@ function Canvas({
   picker,
   refresh,
   stale,
+  shortTouch,
   full,
   onFullscreen,
 }: {
@@ -379,6 +415,7 @@ function Canvas({
   refresh: () => void
   /** The read after the one drawn failed: the picture is the last reading. */
   stale?: Error
+  shortTouch: boolean
   full: boolean
   onFullscreen: () => void
 }) {
@@ -866,7 +903,7 @@ function Canvas({
     [edges, active, pickedEdge, hoverEdge, doc.labels],
   )
 
-  const exportAs = async (kind: "svg" | "png" | "mermaid" | "dbml" | "json") => {
+  const exportAs = async (kind: ExportKind) => {
     const base = `${conn.name}${graph.schema ? `-${graph.schema}` : ""}`.replace(
       /[^A-Za-z0-9_.-]+/g,
       "-",
@@ -900,33 +937,44 @@ function Canvas({
   const hits = matches ? matches.size : null
   const hiddenHere = graph.tables.filter((t) => hidden.has(t.id))
   const more = Math.min(graph.total, MOST)
+  const coverage = graph.truncated && (
+    <div
+      role="status"
+      className={cn(
+        "flex shrink-0 items-center gap-x-3 gap-y-1 text-hint text-muted-foreground",
+        !shortTouch && "flex-wrap border-b border-hairline px-3 py-1.5",
+      )}
+    >
+      <span>
+        {plural(graph.tables.length, "table")} of {graph.total.toLocaleString("en-US")} are drawn:
+        tables first, then views, in the server&rsquo;s order.
+      </span>
+      {graph.tables.length < more && (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() =>
+            select({ limit: String(graph.tables.length < MORE ? Math.min(MORE, more) : more) })
+          }
+        >
+          Draw {graph.tables.length < MORE ? Math.min(MORE, more) : more}
+        </Button>
+      )}
+      {graph.total > MOST && (
+        <span>A picture holds {MOST.toLocaleString("en-US")} at most: choose a schema.</span>
+      )}
+    </div>
+  )
 
   return (
     // The keys are the diagram's own: heard while focus is inside it.
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKey}>
-      <HeadVerbs>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" aria-label="Export the diagram">
-              <Download />
-              Export
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuLabel>A picture</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => void exportAs("png")}>PNG</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void exportAs("svg")}>SVG</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>As text</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => void exportAs("mermaid")}>Mermaid</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void exportAs("dbml")}>DBML</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void exportAs("json")}>
-              JSON, with this layout
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </HeadVerbs>
-      <PaneHeader className="min-h-10 flex-wrap gap-x-1.5 gap-y-1">
+      <PaneHeader
+        className={cn(
+          "min-h-10 flex-wrap gap-x-1.5 gap-y-1 pointer-coarse:py-0.5 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11",
+          shortTouch && "flex-nowrap overflow-x-auto overflow-y-hidden whitespace-nowrap",
+        )}
+      >
         {picker}
         <SearchInput
           ref={searchRef}
@@ -946,7 +994,7 @@ function Canvas({
           }}
           placeholder="Find a table or column"
           aria-label="Find a table or column"
-          containerClassName="w-52 sm:w-52"
+          containerClassName="w-52 sm:w-52 pointer-coarse:min-w-36"
           trailing={
             query ? (
               <Button
@@ -975,12 +1023,13 @@ function Canvas({
             { value: "names", label: "Names" },
           ]}
           onChange={(detail) => update({ detail })}
-          className="ml-1 [&_button]:h-5 [&_button]:px-2 [&_button]:text-hint"
+          className="ml-1 pointer-coarse:shrink-0 [&_button]:px-2 [&_button]:text-hint pointer-fine:[&_button]:h-5"
         />
         <span className="flex-1" />
 
         <Stale error={stale} />
         <Saved status={status} updatedAt={updatedAt} arranged={isArranged(doc)} />
+        <DiagramExport shortTouch={shortTouch} exportAs={exportAs} />
 
         {hiddenHere.length > 0 && (
           <DropdownMenu>
@@ -1075,33 +1124,10 @@ function Canvas({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {shortTouch && coverage}
       </PaneHeader>
 
-      {graph.truncated && (
-        <div
-          role="status"
-          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-3 py-1.5 text-hint text-muted-foreground"
-        >
-          <span>
-            {plural(graph.tables.length, "table")} of {graph.total.toLocaleString("en-US")} are
-            drawn: tables first, then views, in the server&rsquo;s order.
-          </span>
-          {graph.tables.length < more && (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() =>
-                select({ limit: String(graph.tables.length < MORE ? Math.min(MORE, more) : more) })
-              }
-            >
-              Draw {graph.tables.length < MORE ? Math.min(MORE, more) : more}
-            </Button>
-          )}
-          {graph.total > MOST && (
-            <span>A picture holds {MOST.toLocaleString("en-US")} at most: choose a schema.</span>
-          )}
-        </div>
-      )}
+      {!shortTouch && coverage}
 
       <div
         className={cn(
@@ -1185,28 +1211,17 @@ function Canvas({
             onClear={() => focusTable(null)}
             onUnlock={() => update({ locked: false })}
           />
-          {/* The panel and the whole screen, on the canvas they act on, as
-              the server's map has them. */}
-          <div className={cn(FLOAT, "top-3 right-3")}>
-            <IconAction
-              label={inspector ? "Hide the inspector (I)" : "Show the inspector (I)"}
-              aria-pressed={inspector}
-              className="size-7"
-              onClick={toggleInspector}
-            >
-              {inspector ? <SidebarRightClose /> : <SidebarRightOpen />}
-            </IconAction>
-            <IconAction
-              label={full ? "Leave full screen" : "Full screen"}
-              aria-pressed={full}
-              className="size-7"
-              onClick={onFullscreen}
-            >
-              {full ? <FullscreenClose /> : <Fullscreen />}
-            </IconAction>
-          </div>
+          {/* Keep the touch controls inside the room FIT_PADDING reserves. */}
+          <CanvasViewControls
+            inspecting={inspector}
+            onInspector={toggleInspector}
+            full={full}
+            onFullscreen={onFullscreen}
+            className="pointer-coarse:top-1"
+          />
           <CanvasZoom
             slot="diagram-zoom"
+            className="pointer-coarse:bottom-1"
             onFit={() => fitPicture(FIT.duration, true)}
             onTidy={tidy}
             tidyLabel="Tidy: lay every table out again"

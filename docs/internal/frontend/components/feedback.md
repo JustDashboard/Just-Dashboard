@@ -122,6 +122,14 @@ the last sequence it saw. Docker's image build still uses `RunConsole` and `stre
 the Tag "Keeps running if you leave"; the recent list beside it is the way back. A new console
 uses `ConsoleView`, not a `Pane` of `<div>`s.
 
+## Log and request controls
+
+Log lines and HTTP request rows use `ToolbarToggle` from `components/logs/toolbar-toggle.tsx`
+for Pause, Colour, Copy and the other controls beside them. The label is always the accessible
+name. The pane's width decides whether the words fit beside the icon. Use `grouped` for a
+setting that stays selected. Its segment and the Time menu share `logSegment`. A command
+keeps its own 44px press target on touch screens.
+
 ## EmbeddedLog
 
 **Purpose.** A service's log at a page's foot (`components/logs/embedded-log.tsx`), under a

@@ -78,7 +78,8 @@ export function CopyAction({
 
 /**
  * A literal value in mono with its copy action beside it: a fingerprint, a
- * path, an address. `framed` draws the hairline card box a value stands in
+ * path, an address. An inline action stays beside its value even on a wide
+ * screen. `framed` draws the hairline card box a value stands in
  * when it is the block's subject rather than one fact of a list. `wrap` is
  * how a long value breaks: anywhere for a hash with no word in it, `anywhere`
  * (at a break opportunity first) for a path or a URL.
@@ -99,8 +100,10 @@ export function CopyValue({
   return (
     <span
       className={cn(
-        "flex min-w-0 items-start gap-1",
-        framed && "rounded-md border border-hairline bg-card px-3 py-2",
+        "flex min-w-0 gap-1",
+        framed
+          ? "items-start rounded-md border border-hairline bg-card px-3 py-2"
+          : "w-fit max-w-full items-center",
         className,
       )}
     >
@@ -112,7 +115,11 @@ export function CopyValue({
       >
         {value}
       </code>
-      <CopyAction text={value} label={label} className="-my-1 shrink-0" />
+      <CopyAction
+        text={value}
+        label={label}
+        className="-my-1 shrink-0 pointer-coarse:my-0 pointer-coarse:min-h-11"
+      />
     </span>
   )
 }

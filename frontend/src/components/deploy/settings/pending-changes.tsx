@@ -60,7 +60,7 @@ export function PendingChanges({
         goingLive ? (
           <Link
             href={`${base}/runs/${activeRun.id}`}
-            className="flex rounded-sm focus-ring hover:underline"
+            className="flex rounded-sm focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             <Status
               tone="running"

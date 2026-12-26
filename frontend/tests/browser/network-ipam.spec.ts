@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, type Mutation } from "./network-fixture"
 import { ipamEmpty, ipamView } from "./network-evidence-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 import type { IPAMView } from "../../src/lib/network/ipam"
 const now = new Date().toISOString()
 const poolId = "a".repeat(32)
@@ -109,6 +110,22 @@ test("is named as the rail names it and keeps exact IPv6 counts on the pool's li
   await expect(
     page.getByRole("tooltip").filter({ hasText: "Native response unavailable" }),
   ).toBeVisible()
+})
+
+test.describe("reservation controls on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  test("plan details and actions have separate press targets", async ({ page }) => {
+    await mockNetwork(page, [], { overrides: { "/network/ipam/": ipamView } })
+    await page.goto("/network/ipam")
+    const detail = page.getByRole("button", { name: "About the plan for wg-office" })
+    for (const width of [1024, 390]) {
+      await page.setViewportSize({ width, height: 768 })
+      await detail.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(detail)
+      await expectPressBox(page.getByRole("button", { name: "Actions for wg-office" }))
+    }
+  })
 })
 
 test("phone pool warns before the estimate and the reservation", async ({ page }) => {

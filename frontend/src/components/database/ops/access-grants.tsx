@@ -77,11 +77,16 @@ type Entry = {
   cell: Cell
 }
 
-/**
- * One privilege as a chip. On a phone it is a finger's height; beside a
- * pointer it is the small mono word a matrix of them needs to be.
- */
-const PRIVILEGE_CHIP = "h-9 px-2.5 font-mono text-micro sm:h-6 sm:px-2"
+// A 36px chip needs 8px between wrapped lines for its 44px touch target.
+// The invisible ALL spacer takes the same width as the buttons below it.
+const CHIP_HEIGHT = "h-6 pointer-coarse:h-9"
+const PRIVILEGE_CHIP = cn(
+  CHIP_HEIGHT,
+  "px-2.5 font-mono text-micro max-sm:h-9 sm:px-2 pointer-coarse:min-w-11",
+)
+const PRIVILEGE_ROW = "flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3"
+const PRIVILEGE_SET =
+  "flex min-w-0 flex-1 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-2 sm:gap-x-1 sm:pointer-fine:gap-y-1"
 
 /**
  * What one account holds, object by object, and the way to change it.
@@ -373,6 +378,7 @@ export function GrantsMatrix({
     .flatMap((grant) => grant.privileges)
     .filter((privilege) => privilege.toUpperCase() !== "USAGE")
   const heldObjects = objectLevels.reduce((sum, one) => sum + heldCount(one.level), 0)
+  const rowName = cn("w-40 shrink-0 pt-1 text-xs", editable && "sm:pointer-coarse:pt-2.5")
   // The sticky bar already takes its own height. Only docks need extra
   // space above it for the last privilege to scroll clear.
   const foot = pending
@@ -550,9 +556,12 @@ export function GrantsMatrix({
           )}
 
           {loading ? (
-            <div className="space-y-2.5 py-1" aria-hidden>
+            <div
+              className="space-y-2.5 py-1 pointer-coarse:space-y-4 pointer-coarse:py-2"
+              aria-hidden
+            >
               {[52, 40, 64].map((width) => (
-                <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
+                <Skeleton key={width} className={CHIP_HEIGHT} style={{ width: `${width}%` }} />
               ))}
             </div>
           ) : failed ? (
@@ -573,11 +582,11 @@ export function GrantsMatrix({
           ) : (
             <ul className="divide-y divide-hairline" aria-label={LEVEL_WORD[level.level].tab}>
               {editable && level.allObjects && objects.length > 1 && (
-                <li className="flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3">
-                  <span className="w-40 shrink-0 pt-1 text-xs font-medium">
+                <li className={PRIVILEGE_ROW}>
+                  <span className={cn(rowName, "font-medium")}>
                     {LEVEL_WORD[level.level].every}
                   </span>
-                  <span className="flex min-w-0 flex-1 flex-wrap gap-1.5 sm:gap-1">
+                  <span className={PRIVILEGE_SET}>
                     {/* The rows under it open with ALL: this one keeps that
                       column empty, so a privilege stands over itself. */}
                     {hasAll && (
@@ -617,15 +626,11 @@ export function GrantsMatrix({
                   return null
                 const full = domain.every((one) => now.includes(one))
                 return (
-                  <li
-                    key={name}
-                    data-object={name}
-                    className="flex min-w-0 flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:gap-3"
-                  >
-                    <span className="w-40 shrink-0 truncate pt-1 font-mono text-xs" title={label}>
+                  <li key={name} data-object={name} className={PRIVILEGE_ROW}>
+                    <span className={cn(rowName, "truncate font-mono")} title={label}>
                       {label}
                     </span>
-                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:gap-1">
+                    <span className={PRIVILEGE_SET}>
                       {editable ? (
                         <>
                           {hasAll && (

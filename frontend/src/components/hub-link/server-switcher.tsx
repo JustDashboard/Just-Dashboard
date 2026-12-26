@@ -110,8 +110,6 @@ export function ServerSwitcher({ hub, strip }: { hub: ShellHubValue; strip?: boo
         align="start"
         sideOffset={6}
         aria-label="Servers"
-        // Radix names the menu after its trigger, whose words are this server's name.
-        aria-labelledby={undefined}
         className={cn(
           "max-w-[calc(100vw-1rem)] rounded-lg p-1",
           strip || collapsed ? "w-72" : "w-(--radix-dropdown-menu-trigger-width) min-w-60",

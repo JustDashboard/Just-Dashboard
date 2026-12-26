@@ -515,7 +515,7 @@ export function Backups() {
                     data-slot="dump-card"
                     className="group min-w-0 rounded-xl border bg-choice-surface px-3 py-2 text-xs"
                   >
-                    <div className="flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-10">
+                    <div className="flex min-h-8 min-w-0 items-center gap-2 pointer-coarse:min-h-11">
                       <div className="min-w-0 flex-1">
                         <DumpName file={file} bare />
                       </div>
@@ -525,7 +525,7 @@ export function Backups() {
                         menuLabel={`Actions for ${file.file}`}
                       />
                     </div>
-                    <p className="flex min-w-0 items-center gap-2 text-hint text-muted-foreground">
+                    <p className="flex min-h-5 min-w-0 items-center gap-2 text-hint text-muted-foreground">
                       <span className="numeric shrink-0" title={timestamp(file.takenAt)}>
                         {relativeTime(file.takenAt)} · {bytes(file.size)}
                       </span>

@@ -18,7 +18,7 @@ import {
   SidebarLeftClose,
   SidebarLeftOpen,
 } from "@/components/icons"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
 import { usePanelSize } from "@/lib/panel-size"
 import { cn } from "@/lib/utils"
 import { ResizeHandle } from "@/components/resize-handle"
@@ -104,6 +104,7 @@ export function WorkbenchFrame({
   children: React.ReactNode
 }) {
   const { engine } = useDatabase()
+  const shortTouch = useShortTouch()
   const title = engine.section(section)?.title ?? ""
   const [node, setSlot] = useState<HTMLElement | null>(null)
   const [store] = useState(menuStore)
@@ -122,7 +123,10 @@ export function WorkbenchFrame({
           className,
         )}
       >
-        <FrameHead onSlot={setSlot} />
+        <FrameHead
+          onSlot={setSlot}
+          compact={shortTouch && (section === "data" || section === "schema")}
+        />
         <div data-slot="workbench-columns" className="relative flex min-h-0 min-w-0 flex-1">
           {children}
         </div>
@@ -173,9 +177,11 @@ function FrameMenu({ verbs }: { verbs: readonly Verb[] }) {
 
 function FrameHead({
   onSlot,
+  compact,
 }: {
   /** Told the element the page's verbs are drawn in. */
   onSlot: (node: HTMLElement | null) => void
+  compact: boolean
 }) {
   const { conn, summary, engine, status, readOnly, href } = useDatabase()
   const labelled = Boolean(conn.environment?.trim()) || readOnly
@@ -189,8 +195,18 @@ function FrameHead({
       {/* Narrower than one row holds it folds on purpose, as the Git head
           does: who, with the menu at its end, then the page's verbs on a line
           of their own — which is not there at all for a page with none. */}
-      <div className="grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @4xl:flex">
-        <div className="flex min-w-0 items-center gap-2 @4xl:flex-1">
+      <div
+        className={cn(
+          "grid min-h-12 w-full min-w-0 grid-cols-main-end items-center gap-x-2 gap-y-1.5 px-2 py-1.5 @4xl:flex",
+          compact && "@md:flex",
+        )}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-2 @4xl:flex-1",
+            compact && "@md:min-w-48 @md:flex-1",
+          )}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -207,7 +223,11 @@ function FrameHead({
             </TooltipTrigger>
             <TooltipContent>Back to the database&rsquo;s Home</TooltipContent>
           </Tooltip>
-          <EngineMark engine={engine} size="sm" />
+          <EngineMark
+            engine={engine}
+            size="sm"
+            className={compact ? "@md:@max-3xl:hidden" : undefined}
+          />
           <div className="min-w-0 shrink">
             {/* Whether it answers stands beside the name, so the line under
                 them has the block's whole width for the two words a
@@ -220,7 +240,10 @@ function FrameHead({
                 "protected" stay, and the facts after them give way first. */}
             <div className="flex min-w-0 items-center text-micro text-muted-foreground">
               {labelled && (
-                <span data-slot="database-labels" className="flex shrink-0 items-center gap-1.5">
+                <span
+                  data-slot="database-labels"
+                  className={cn("flex shrink-0 items-center gap-1.5", compact && "max-w-full")}
+                >
                   <EnvironmentTag environment={conn.environment} className="max-w-32" />
                   {readOnly && <ProtectedTag />}
                 </span>
@@ -248,10 +271,17 @@ function FrameHead({
           </div>
         </div>
 
+        {/* On a rotated phone the second line would displace the rows. Keep
+            the identity and protection visible, with named icons for the
+            secondary commands and room to pan longer runs of actions. */}
         <div
           ref={onSlot}
           data-slot="workbench-verbs"
-          className="order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @4xl:order-none @4xl:flex-nowrap"
+          className={cn(
+            "order-1 col-span-2 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @4xl:order-none @4xl:flex-nowrap",
+            compact &&
+              "min-h-11 flex-nowrap overflow-x-auto @md:order-none @md:max-w-1/2 @md:@max-3xl:[&_[data-verb-label]]:sr-only [&>:is(a,button)]:min-w-11",
+          )}
         />
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -474,9 +504,9 @@ export function ObjectHead({
       )}
       {...props}
     >
-      {/* 40px with its hairline, as the rail's head beside it is: tabs of a
-          full 40 over the rule put the strip a pixel below the rail's. */}
-      <div className="flex min-h-[39px] items-stretch px-1.5 @max-[34rem]/object:flex-wrap">
+      {/* Match the rail beside it: 40px including its hairline for a mouse,
+          or a full 44px tap target above the hairline for a finger. */}
+      <div className="flex min-h-[39px] items-stretch px-1.5 @max-[34rem]/object:flex-wrap pointer-coarse:min-h-11">
         <div
           className={cn(
             "flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5",
@@ -504,7 +534,9 @@ export function ObjectHead({
           {kind && <span className="flex shrink-0 items-center">{kind}</span>}
         </div>
         {views && (
-          <div className="flex min-w-0 shrink-0 items-stretch [&_[role=tab]]:h-[39px]">{views}</div>
+          <div className="flex min-w-0 shrink-0 items-stretch [&_[role=tab]]:h-[39px] pointer-coarse:[&_[role=tab]]:h-11">
+            {views}
+          </div>
         )}
         {/* Its own padding a hair under the identity's: a 32px menu with 4px
             each side made the head 41px beside the rail's 40. */}

@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { tallShot } from "./database-settings-shots"
 
@@ -2401,7 +2402,7 @@ test("the database's menu backs it up, opens its settings and forgets it, for th
     },
   })
   await visit(page, "/databases/1/backups")
-  await page.getByRole("button", { name: "Actions for shop" }).click()
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
   await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Forget this connection" })).toBeVisible()
   await page.getByRole("menuitem", { name: "Back up now" }).click()
@@ -2409,7 +2410,7 @@ test("the database's menu backs it up, opens its settings and forgets it, for th
   await expect(progress(page)).toHaveAttribute("aria-label", "Dump shop, succeeded")
   expect(server.sent.find((one) => one.request === "POST 1/backup")?.body).toEqual({})
 
-  await page.getByRole("button", { name: "Actions for shop" }).click()
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
   await page.getByRole("menuitem", { name: "Forget this connection" }).click()
   await expect(dialog(page)).toContainText("Removes the saved connection")
   await dialog(page).getByRole("button", { name: "Cancel" }).click()
@@ -2425,7 +2426,7 @@ test("on a server that numbers its databases the menu's dump is of the connectio
     },
   })
   await visit(page, "/databases/4/backups")
-  await page.getByRole("button", { name: "Actions for cache" }).click()
+  await page.getByRole("button", { name: "Actions for cache", exact: true }).click()
   await page.getByRole("menuitem", { name: "Back up now" }).click()
   // One press in a menu never dumps the server's other tenants.
   await expect
@@ -2436,7 +2437,7 @@ test("on a server that numbers its databases the menu's dump is of the connectio
 test("a viewer's menu holds nothing that dumps or forgets", async ({ page }) => {
   await mockOperate(page, { viewer: true })
   await visit(page, "/databases/1/backups")
-  await page.getByRole("button", { name: "Actions for shop" }).click()
+  await page.getByRole("button", { name: "Actions for shop", exact: true }).click()
   await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "Back up now" })).toHaveCount(0)
   await expect(page.getByRole("menuitem", { name: "Forget this connection" })).toHaveCount(0)
@@ -2810,6 +2811,54 @@ test("grants are pressed on a matrix, read as the server's statements, and only 
       { level: "table", schema: "public", table: "orders", privileges: ["UPDATE"] },
     ],
   ])
+})
+
+test.describe("touch database controls", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  test("a privilege press stays on its database at the bottom edge", async ({ page }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/access/app")
+    const databases = matrix(page).getByRole("list", { name: "Databases", exact: true })
+    const main = databases.getByRole("button", { name: "CONNECT on shop_main" })
+    const staging = databases.getByRole("button", { name: "CONNECT on shop_staging" })
+    await expect(staging).toBeVisible()
+    await expectPressBoxes(databases.getByRole("button"))
+    const box = (await main.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
+    await expect(main).toHaveAttribute("aria-pressed", "true")
+    await expect(staging).toHaveAttribute("aria-pressed", "false")
+    await expect(pending(page)).toContainText("1 change not applied")
+    expect(server.sent).toEqual([])
+  })
+
+  test("wrapped privileges keep a separate target for each choice", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await mockOperate(page)
+    await visit(page, "/databases/1/access/reporting")
+    const row = matrix(page)
+      .locator("[data-object]")
+      .filter({
+        has: page.getByRole("button", { name: "UPDATE on orders" }),
+      })
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBoxes(row.getByRole("button"))
+  })
+
+  test("each parameter heading opens only its own group", async ({ page }) => {
+    const server = await mockOperate(page)
+    await visit(page, "/databases/1/settings/parameters")
+    const parameters = section(page, "parameters")
+    const preset = parameters.getByRole("button", { name: /Preset Options/ })
+    const replication = parameters.getByRole("button", { name: /Replication/ })
+    await expect(preset).toBeVisible()
+    await expectPressBoxes(parameters.locator("summary"))
+    const box = (await preset.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
+    await expect(preset).toHaveAttribute("aria-expanded", "true")
+    await expect(replication).toHaveAttribute("aria-expanded", "false")
+    expect(server.sent).toEqual([])
+  })
 })
 
 test.describe("staged grants on a phone", () => {

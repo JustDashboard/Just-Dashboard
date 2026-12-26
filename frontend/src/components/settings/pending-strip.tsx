@@ -114,7 +114,10 @@ function PendingLine({ item }: { item: PendingItem }) {
       </span>
     )
   return (
-    <Link href={item.href} className={cn(className, "rounded-sm focus-ring hover:underline")}>
+    <Link
+      href={item.href}
+      className={cn(className, "rounded-sm focus-ring hover:underline pointer-coarse:min-h-11")}
+    >
       {body}
     </Link>
   )

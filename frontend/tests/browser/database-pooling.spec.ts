@@ -1,5 +1,6 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { tallShot } from "./database-settings-shots"
 
@@ -321,6 +322,25 @@ test("the figures landing move nothing: the facts have their rows from the first
   await expect(facts(page).locator("[data-slot=pooler-wait]")).toBeVisible()
   await risen(page)
   expect((await field.boundingBox())?.y).toBe(before?.y)
+})
+
+test.describe("pooling by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  test("the setting help and the mode below it have separate targets", async ({ page }) => {
+    await mockPooling(page, { pooler: ON })
+    await visit(page, PAGE)
+    const pooler = section(page, "pooler")
+    const mode = pooler.getByRole("radio", { name: "Transaction" })
+    await expect(mode).toBeChecked()
+    await mode.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    const help = pooler.getByRole("button", { name: "What this setting does" }).first()
+    await expectPressBox(help)
+    await help.tap({ position: { x: 22, y: 43 } })
+    await expect(page.getByRole("dialog", { name: "What this setting does" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(mode).toBeChecked()
+  })
 })
 
 test("on a phone the figures stay whole on their rows", async ({ page }) => {

@@ -15,12 +15,12 @@ import { databaseNavGroups } from "@/components/database/shell/nav-groups"
  * the table open in Data is the table Schema opens on.
  */
 export function useDatabaseNavScope() {
-  const { id, conn, engine, href } = useDatabase()
+  const { id, conn, engine, sidebarHref } = useDatabase()
   useNavScope({
     path: sectionHref(id),
     replaces: false,
     title: conn.name,
     mark: <EngineGlyph engine={engine} className="size-4" />,
-    groups: databaseNavGroups(engine, href),
+    groups: databaseNavGroups(engine, sidebarHref),
   })
 }

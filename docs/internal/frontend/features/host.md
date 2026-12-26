@@ -151,7 +151,8 @@ register): what to back up, where the copies go, when it runs. Each is one scree
 surface with a default that works (`job-what.tsx`, `job-where.tsx`, `job-when.tsx`), the step in
 `?step=`, Continue held with the reason in the foot until the step is answered, and what the
 answers add up to in a column beside it from `xl`. Below `xl` the actions stick to the foot of the
-panel. On the first step the live count beside **Continue** includes each chosen resource once,
+panel. `StickyFlowFooter` keeps the focused source card above **Continue** as the note wraps.
+On the first step the live count beside **Continue** includes each chosen resource once,
 even when it brings several paths and a dump, plus each extra folder and direct dump selection
 (`selectedSources` in `resource-picks.ts`). New backup and Import share `backup-question.tsx` to
 focus the question and scroll to the top as the step changes. *What* offers searchable resource
@@ -283,8 +284,10 @@ The overview starts its reads and streams alongside the layout's `/docker/ping` 
 A failed request offers Retry, while an unavailable daemon opens the Docker diagnostic.
 An empty container list is a successful inventory.
 
-Containers, Stacks, Images and Volumes use `SortHeading` (`docker/sort-heading.tsx`) for each
-sortable column. It pairs `SortButton` with the column's `aria-sort` state. Wide rows use
+Containers, Stacks, Images and Volumes share a sticky `InventoryHeading` in
+`docker/sort-heading.tsx`. Each list passes only the visible rows eligible for selection.
+Its `SortHeading` pairs `SortButton` with the column's `aria-sort` state. On touch screens
+the 48px heading keeps the 44px targets for selection and sorting separate. Wide rows use
 `VerbActions`. Below `xl` each row groups its available commands in one `VerbMenu` beside the name.
 
 The overview, Containers, Stacks, Images, Volumes, Networks and Events open on one line
@@ -355,6 +358,9 @@ standing and a holder menu (`volume-toolbar.tsx`), then the list (`volume-list.t
 as a table with no frame and a heading that holds to the top of the sheet. Below `sm`, **Filters**
 groups the same choices and counts in a radio menu, including **No current backup** when known
 and applicable. The active filter remains available to clear after a failed or empty refresh.
+Containers and Volumes share `OwnedRowIdentity` in `docker/owned-row.tsx`. The name opens the
+detail page and the owner filters the list. Each has its own 24px line under a mouse and 44px
+on touch screens. Loading rows reserve both lines. Links to mounting containers share this spacing.
 A volume is named by whose it is
 (`use-volume-owners.ts`: a deployment's by its project, the dashboard's own as Just Dashboard), and
 from `xl` the volumes nothing mounts can be chosen and deleted together (`volume-bulk.tsx`). A
@@ -1310,7 +1316,9 @@ tester run on the page and draw no working bar.
   outline meant both "this filter is on" and "the keyboard is here", so a keyboard user could not tell
   which filters were applied and tabbing looked like the selection moving.
 - `exposure.tsx` shows a count for additional published ports. The count opens a popover where
-  each binding keeps its link, scope details or tailnet sharing controls.
+  each binding keeps its link, scope details or tailnet sharing controls. The popover shows a
+  linked port's scope and binding inline. Focusing the link opens no second preview, so one
+  Escape returns to the count even after a pause.
 - `container-cells.tsx` holds the three cells that were saying something other than what they meant:
   memory against an explicit container limit, CPU with its denominator stated (Docker counts one core
   as 100%), and Docker's runtime state. The security finding underneath that state was removed.
@@ -1632,7 +1640,9 @@ that does something.
   it** measures the Overview's own width. It keeps memory use and limit together and adds Ports
   when one mapping and the count of extra ports fit. Opening a port leaves the container selection
   alone. `container-overview.tsx` leaves runtime settings to Configuration.
-  `Page fill="workspace"` uses `DETAIL_FRAME` around the identity and views.
+  All five Docker detail pages share `DetailFrame` and `DetailHead` with the GitHub repository
+  page. A short touch screen puts the back arrow beside the identity and leaves the active
+  view mounted across rotation.
   Overview, Usage and Environment are reading views. Their scroll area includes the gutter
   used by row highlights and the edges of phone tables. The reading column stays aligned with
   the tool views. Overview reserves six rows for Recent. A failed refresh marks the affected

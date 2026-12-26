@@ -100,26 +100,28 @@ export function ImageToolbar({
         />
       }
       actions={
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:shrink-0">
           {/* Said only while narrowed: the identity line already says how
               many there are. Its room is held from `sm` either way, so the
               line does not move when a key narrows the list. */}
           <span
             aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-28 sm:text-right"
+            className="numeric text-hint text-muted-foreground max-sm:order-last max-sm:empty:hidden sm:min-w-28 sm:text-right"
           >
             {said ? `${shown} of ${total} shown` : ""}
           </span>
-          <span className="flex items-center gap-1 text-hint text-muted-foreground">
-            {checking ? (
-              <TextShimmer>Asking the registries…</TextShimmer>
-            ) : checkFailed ? (
-              <span className="text-warning">Registries not reached</span>
-            ) : (
-              checkedAt && (
-                <span className="whitespace-nowrap">checked {relativeTime(checkedAt)}</span>
-              )
-            )}
+          {/* Keep both actions together on a phone. The time can take the next
+              line without pushing Reclaim past the right edge. */}
+          <span className="contents text-hint text-muted-foreground sm:flex sm:items-center sm:gap-1">
+            <span className="whitespace-nowrap max-sm:order-last max-sm:empty:hidden">
+              {checking ? (
+                <TextShimmer>Asking the registries…</TextShimmer>
+              ) : checkFailed ? (
+                <span className="text-warning">Registries not reached</span>
+              ) : (
+                checkedAt && <>checked {relativeTime(checkedAt)}</>
+              )}
+            </span>
             <Button size="xs" variant="ghost" disabled={checking} onClick={onCheck}>
               <RefreshClockwise
                 className={cn(checking && "animate-spin motion-reduce:animate-none")}

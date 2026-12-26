@@ -245,8 +245,8 @@ function LiveFeed({ id }: { id: number }) {
         setRunning(false)
       }
     },
-    onClose: () => {
-      if (!answered.current) {
+    onClose: ({ byUs }) => {
+      if (!byUs && !answered.current) {
         setFailed("The feed could not be opened.")
         setRunning(false)
       }
@@ -268,7 +268,10 @@ function LiveFeed({ id }: { id: number }) {
         className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-hairline px-3 py-1"
         onSubmit={(event) => {
           event.preventDefault()
-          if (valid && !running) start()
+          // Turning Stop into a submit button during its click also
+          // submitted Listen, immediately reopening the subscription.
+          if (running) setRunning(false)
+          else if (valid) start()
         }}
       >
         {running ? (
@@ -310,17 +313,15 @@ function LiveFeed({ id }: { id: number }) {
             Clear
           </Button>
         )}
-        {running ? (
-          <Button type="button" size="sm" variant="outline" onClick={() => setRunning(false)}>
-            <StopCircle />
-            Stop
-          </Button>
-        ) : (
-          <Button type="submit" size="sm" disabled={!valid}>
-            <Play />
-            {left || ended ? "Listen again" : "Listen"}
-          </Button>
-        )}
+        <Button
+          type="submit"
+          size="sm"
+          variant={running ? "outline" : "default"}
+          disabled={!running && !valid}
+        >
+          {running ? <StopCircle /> : <Play />}
+          {running ? "Stop" : left || ended ? "Listen again" : "Listen"}
+        </Button>
       </form>
       {(failed || ended?.error) && (
         <p

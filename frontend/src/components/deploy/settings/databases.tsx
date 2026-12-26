@@ -544,21 +544,18 @@ function DatabasesBody({
         (dependency) => dependency.resourceId === String(address.connectionId),
       ),
   )
+  // Every name opens the same list. A single link lets the names wrap without
+  // splitting one destination into overlapping targets for short keys.
   const viaOf = (names: string[]) =>
     names.length > 0 ? (
-      <span className="shrink-0">
-        via{" "}
-        {names.map((name, at) => (
-          <span key={name}>
-            {at > 0 && ", "}
-            <Link
-              href={`/deploy/${projectId}/settings/variables`}
-              className="rounded-sm font-mono text-foreground focus-ring hover:underline"
-            >
-              {name}
-            </Link>
-          </span>
-        ))}
+      <span className="flex max-w-full min-w-0 items-baseline gap-1 whitespace-normal">
+        via
+        <Link
+          href={`/deploy/${projectId}/settings/variables`}
+          className="hit-area flex min-h-6 min-w-0 items-center rounded-sm font-mono text-foreground focus-ring hover:underline pointer-coarse:min-h-11"
+        >
+          <span className="leading-4 wrap-anywhere">{names.join(", ")}</span>
+        </Link>
       </span>
     ) : (
       <span className="shrink-0">no variable names it</span>
@@ -691,13 +688,8 @@ function DatabasesBody({
                   const via = viaOf(carriers.map((variable) => variable.name))
                   return (
                     <DatabaseRowGroup key={`${id}-${index}`}>
-                      {/* One line where the column has room: the variable that
-                          carries the database joins its address under the
-                          name, and whether a dump covers it stands beside
-                          its state at the card's other end. They were a band
-                          under the name, which left the verbs level with it
-                          over an empty corner. Narrow, the state, the carrier
-                          and the dump keep a line under it.
+                      {/* Keep the address together. If the variable names
+                          need a line of their own, they wrap below it.
                           `index` lets a database that was just linked arrive
                           as a card rather than appear; the list re-renders
                           under the links poll without moving. */}
@@ -711,12 +703,11 @@ function DatabasesBody({
                         description={
                           // The engine in words beside its logo. Before the
                           // first deployment binds it there is no address, and
-                          // the status says why. The address gives way, so the
-                          // carrier — a link — is never cut.
+                          // the status says why.
                           (link || wide) && (
-                            <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                               {link && (
-                                <>
+                                <span className="flex min-w-0 items-center gap-1.5">
                                   <span className="shrink-0">
                                     {DATABASE_ENGINE_LABELS[link.driver] ?? link.driver}
                                   </span>
@@ -726,9 +717,8 @@ function DatabasesBody({
                                   <span className="min-w-0 truncate font-mono">
                                     {link.hostname}
                                   </span>
-                                </>
+                                </span>
                               )}
-                              {link && wide && <span aria-hidden>·</span>}
                               {wide && via}
                             </span>
                           )
@@ -805,9 +795,8 @@ function DatabasesBody({
                       leading={<ProductLogo size="sm" id={address.driver} fallback={Database} />}
                       title={address.name}
                       description={
-                        <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                           <span className="min-w-0 truncate font-mono">{address.database}</span>
-                          {wide && <span aria-hidden>·</span>}
                           {wide && via}
                         </span>
                       }

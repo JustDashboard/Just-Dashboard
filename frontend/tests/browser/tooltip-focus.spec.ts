@@ -1,6 +1,50 @@
 import { expect, test } from "@playwright/test"
 import { mockProject } from "./deploy-fixture"
 
+test("hovering another mark leaves the pinned explanation open", async ({ page }) => {
+  await mockProject(page)
+  await page.goto("/deploy/7/settings/runtime")
+  const marks = page.locator('button[data-slot="explain"]:visible')
+  const first = marks.first()
+  const last = marks.last()
+  await expect(first).toBeVisible()
+  expect(await marks.count()).toBeGreaterThan(1)
+  await last.press("Enter")
+  const dialog = page.locator('[data-slot="explain-content"][role="dialog"]')
+  await expect(dialog).toBeVisible()
+  await first.hover()
+  // Wait through the hover delay to prove the earlier press stays pinned.
+  await page.waitForTimeout(250)
+  await expect(last).toHaveAttribute("aria-expanded", "true")
+  await expect(dialog).toBeVisible()
+  await page.mouse.move(1, 1)
+  await page.keyboard.press("Escape")
+  await expect(last).toBeFocused()
+  await first.hover()
+  await expect(page.getByRole("tooltip")).toBeVisible()
+})
+
+test.describe("touch help", () => {
+  test.use({ hasTouch: true })
+
+  test("Escape returns to the pinned explanation without reopening it", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/settings/runtime")
+    const mark = page.locator('button[data-slot="explain"]').first()
+    await mark.tap()
+    const dialog = page.locator('[data-slot="explain-content"][role="dialog"]')
+    await expect(dialog).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(mark).toBeFocused()
+    await expect(mark).toHaveAttribute("aria-expanded", "false")
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(mark).toBeFocused()
+    await expect(page.getByRole("tooltip")).toBeVisible()
+  })
+})
+
 /**
  * A tooltip opened by the keyboard stays open while the page scrolls to it.
  *

@@ -96,7 +96,9 @@ export function FleetSkeleton() {
     <div className="flex min-w-0 flex-col gap-4">
       <ListToolbar
         search={<SearchInputSkeleton />}
-        actions={<Skeleton className="h-8 w-36 rounded-md pointer-coarse:h-10" />}
+        actions={
+          <Skeleton className="h-8 w-36 rounded-md pointer-coarse:my-0.5 pointer-coarse:h-10" />
+        }
         chips={<Skeleton className="h-7 w-48 rounded-md" />}
       />
       <ul aria-hidden className={GRID}>
@@ -250,7 +252,9 @@ function Fleet() {
   // The sidebar carries Notifications and Credentials on a desktop. Keep
   // them beside Archived on a phone, where the sidebar is a drawer away.
   const actions = (
-    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+    // The chips reach 8px above their line, taking the toolbar's whole gap.
+    // Reserve the full 44px of the compact buttons on their own line.
+    <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:py-0.5">
       {narrowed && (
         <span role="status" className="numeric text-hint text-muted-foreground">
           {filtered.length} of {deployments.length}

@@ -183,6 +183,7 @@ export function SourceStep({
               >
                 <Segments
                   label="Encryption"
+                  size="field"
                   value={modes.includes(draft.fields.tls) ? draft.fields.tls : modes[0]}
                   onChange={(tls) => set({ tls })}
                   options={modes.map((mode) => ({ value: mode, label: TLS_WORD[mode] }))}

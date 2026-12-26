@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useRef, useState } from "react"
-import { cn } from "@/lib/utils"
+import { ArrowUpDown } from "@/components/icons"
 
 /**
  * The grab strip between the editor and what its statements returned.
@@ -24,7 +24,6 @@ export function SplitHandle({
   onChange,
   onReset,
   measure,
-  className,
 }: {
   label: string
   /** The lower pane's share of the height, 0–1. */
@@ -35,7 +34,6 @@ export function SplitHandle({
   onReset: () => void
   /** The height the two panes share, in pixels, read when a drag starts. */
   measure: () => number
-  className?: string
 }) {
   const [dragging, setDragging] = useState(false)
   const start = useRef({ y: 0, share: 0, height: 1 })
@@ -88,11 +86,11 @@ export function SplitHandle({
           onReset()
         }
       }}
-      className={cn(
-        "h-2 shrink-0 cursor-row-resize touch-none rounded-full focus-ring select-none",
-        className,
-      )}
+      // A full-width grab strip would steal the edges of Run and Results
+      // on a tablet. Give the handle its own place beside those commands.
+      className="absolute inset-x-0 -bottom-1 z-sticky flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center rounded-full text-muted-foreground focus-ring select-none pointer-coarse:static pointer-coarse:size-11"
     >
+      <ArrowUpDown aria-hidden className="hidden size-4 pointer-coarse:block" />
       {dragging && <span className="fixed inset-0 z-overlay cursor-row-resize" aria-hidden />}
     </div>
   )

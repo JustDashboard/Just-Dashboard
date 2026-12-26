@@ -14,6 +14,7 @@ See what the server's links and tunnels carry, what the firewall admits and wher
 - WireGuard and Tailscale, DNS and ad-blocking, egress groups with failover
 - Reserve subnets for Docker networks and WireGuard in **Address planning**. **Coverage unknown** warns that an unread allocation may overlap a block shown as free
 - Traffic per device, program and container, plus speed limits and SQM. On a phone, switch the chart between devices to compare the same time window
+- Tap the missed count under **Programs** to see which connections the rates exclude and whether Socket history is recording.
 - 27 diagnostics, packet captures, connection paths, drift and saved runs, and reachability checks from probe agents you enrol elsewhere
 
 <table>

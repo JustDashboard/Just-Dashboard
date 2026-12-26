@@ -6,6 +6,7 @@ import { Field, OptionList, OptionRow } from "@/components/form"
 import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Segments } from "@/components/segments"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 type Pool = Pick<StreamSpec, "upstream" | "servers" | "balance" | "noRetry">
@@ -191,26 +192,12 @@ export function StreamServers({
           label="Balancing"
           info={BALANCES.find((b) => b.value === (pool.balance ?? "round-robin"))?.hint}
         >
-          <ToggleGroup
-            type="single"
+          <Segments
+            fill
             value={pool.balance ?? "round-robin"}
-            onValueChange={(v) =>
-              v &&
-              onChange({
-                ...pool,
-                balance: v === "round-robin" ? undefined : (v as StreamBalance),
-              })
-            }
-            variant="outline"
-            size="sm"
-            className="w-full"
-          >
-            {BALANCES.map((b) => (
-              <ToggleGroupItem key={b.value} value={b.value} className="flex-1 text-hint">
-                {b.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            options={BALANCES}
+            onChange={(v) => onChange({ ...pool, balance: v === "round-robin" ? undefined : v })}
+          />
         </Field>
       )}
 

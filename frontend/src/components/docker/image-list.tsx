@@ -5,7 +5,7 @@ import { useArrivals } from "@/hooks/use-arrivals"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
-import { SortHeading } from "@/components/docker/sort-heading"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
@@ -176,36 +176,20 @@ function Heading({
     onSort: () => onSort(column),
   })
   const ids = rows.map((image) => image.id)
-  const picked = chosen ? ids.filter((id) => chosen.has(id)).length : 0
   return (
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every image shown"
-              disabled={ids.length === 0}
-              checked={picked === 0 ? false : picked === ids.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(ids, picked < ids.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Image" {...by("name")} />
-        <SortHeading label="Containers" {...by("containers")} />
-        <SortHeading label="Registry" {...by("registry")} />
-        <SortHeading label="Created" {...by("created")} />
-        <SortHeading label="Size" {...by("size")} align="right" />
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
-      </div>
-    </div>
+    <InventoryHeading
+      columns={columns}
+      label="Choose every image shown"
+      ids={ids}
+      chosen={chosen}
+      onChoose={onChoose}
+    >
+      <SortHeading label="Image" {...by("name")} />
+      <SortHeading label="Containers" {...by("containers")} />
+      <SortHeading label="Registry" {...by("registry")} />
+      <SortHeading label="Created" {...by("created")} />
+      <SortHeading label="Size" {...by("size")} align="right" />
+    </InventoryHeading>
   )
 }
 
@@ -242,7 +226,8 @@ function WideRow({ image, columns, arrived, ...rest }: RowProps & { columns: str
         ROW,
         BLEED,
         columns,
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
         arrived && "animate-rise",
       )}

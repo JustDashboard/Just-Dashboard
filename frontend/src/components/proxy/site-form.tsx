@@ -40,7 +40,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectItem } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import {
   deriveIdentity,
   fileNameProblem,
@@ -1012,25 +1012,19 @@ function SiteFormBody({
   const kindFields = (
     <>
       {spec.kind === "proxy" && (
-        <ToggleGroup
-          type="single"
-          aria-label="How many servers"
+        <Segments
+          label="How many servers"
+          fill
           value={spec.pool ? "pool" : "one"}
-          onValueChange={(v) => {
+          options={[
+            { value: "one", label: "One server" },
+            { value: "pool", label: "Several servers" },
+          ]}
+          onChange={(v) => {
             if (v === "pool" && !spec.pool) set("pool", poolFrom(spec.upstream))
             if (v === "one") set("pool", undefined)
           }}
-          variant="outline"
-          size="sm"
-          className="w-full"
-        >
-          <ToggleGroupItem value="one" className="flex-1 text-hint">
-            One server
-          </ToggleGroupItem>
-          <ToggleGroupItem value="pool" className="flex-1 text-hint">
-            Several servers
-          </ToggleGroupItem>
-        </ToggleGroup>
+        />
       )}
       {spec.kind === "proxy" && spec.pool && (
         <PoolField pool={spec.pool} onChange={(pool) => set("pool", pool)} />
@@ -1182,12 +1176,16 @@ function SiteFormBody({
             label="Status"
             hint={REDIRECT_CODES.find((c) => c.code === redirectCode(spec))?.hint}
           >
-            <ToggleGroup
-              type="single"
-              aria-label="Redirect status"
+            <Segments
+              label="Redirect status"
+              fill
               value={String(redirectCode(spec))}
-              onValueChange={(v) => {
-                if (!v) return
+              options={REDIRECT_CODES.map(({ code }) => ({
+                value: String(code),
+                label: code,
+                mono: true,
+              }))}
+              onChange={(v) => {
                 const code = Number(v) as NonNullable<SiteSpec["redirectCode"]>
                 setSpec((s) => ({
                   ...s,
@@ -1195,20 +1193,7 @@ function SiteFormBody({
                   permanent: code === 301 || code === 308,
                 }))
               }}
-              variant="outline"
-              size="sm"
-              className="w-full"
-            >
-              {REDIRECT_CODES.map(({ code }) => (
-                <ToggleGroupItem
-                  key={code}
-                  value={String(code)}
-                  className="flex-1 font-mono text-hint"
-                >
-                  {code}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            />
           </Field>
           <OptionList>
             <OptionRow
@@ -1235,27 +1220,17 @@ function SiteFormBody({
                 : "Only the domains above are answered."
           }
         >
-          <ToggleGroup
-            type="single"
-            aria-label="Canonical name"
+          <Segments
+            label="Canonical name"
+            fill
             value={spec.canonical || "none"}
-            onValueChange={(v) => {
-              if (v) set("canonical", v === "none" ? undefined : (v as "www" | "apex"))
-            }}
-            variant="outline"
-            size="sm"
-            className="w-full"
-          >
-            <ToggleGroupItem value="none" className="flex-1 text-hint">
-              As listed
-            </ToggleGroupItem>
-            <ToggleGroupItem value="apex" className="flex-1 text-hint">
-              Without www
-            </ToggleGroupItem>
-            <ToggleGroupItem value="www" className="flex-1 text-hint">
-              With www
-            </ToggleGroupItem>
-          </ToggleGroup>
+            options={[
+              { value: "none", label: "As listed" },
+              { value: "apex", label: "Without www" },
+              { value: "www", label: "With www" },
+            ]}
+            onChange={(v) => set("canonical", v === "none" ? undefined : v)}
+          />
         </Field>
       )}
     </>

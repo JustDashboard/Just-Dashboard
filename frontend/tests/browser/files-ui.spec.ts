@@ -1,3 +1,4 @@
+import { expectPressBox } from "./press-box"
 import {
   expect,
   test,
@@ -580,6 +581,13 @@ test.describe("native Files interactions", () => {
     await page.getByRole("menuitemcheckbox", { name: "Show hidden files" }).click()
     await expect(tree.getByText(".profile", { exact: true })).toBeVisible()
     await expect(tree.getByText(".album", { exact: true })).toBeVisible()
+    await tree.getByRole("button", { name: "More for this folder" }).click()
+    await expect(page.getByRole("menuitemcheckbox", { name: "Show hidden files" })).toBeChecked()
+    await page.getByRole("menuitem", { name: "New folder here" }).click()
+    const name = tree.getByPlaceholder("folder name")
+    await expect(name).toBeFocused()
+    await name.press("Escape")
+    await expect(name).toBeHidden()
   })
 
   test("restricted roots disable parent navigation and readonly shortcuts never write", async ({
@@ -1307,6 +1315,13 @@ test("unsaved full-page edits are guarded when changing files or leaving", async
   await finder.press("Enter")
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(page.locator(".monaco-editor")).toContainText("dirty")
+  // Leaving through the tree must protect the draft just like Back to Files.
+  await page.getByRole("button", { name: "More for this folder" }).click()
+  await page.getByRole("menuitem", { name: "Open in Files" }).click()
+  await expect(page.getByRole("dialog", { name: "Leave without saving?" })).toBeVisible()
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(page).toHaveURL(/\/files\/editor\?/)
+  await expect(page.locator(".monaco-editor")).toContainText("dirty")
   await page.getByRole("button", { name: "Back to Files", exact: true }).click()
   await expect(page.getByRole("dialog")).toContainText("Leave without saving?")
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
@@ -2015,6 +2030,24 @@ test("files and screenshots copied on the desktop paste in as uploads", async ({
   expect(bodies).toMatch(/filename="Pasted image \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.png"/)
 })
 
+test("pasted file locations explain how to upload without copying private paths", async ({
+  page,
+}) => {
+  await mockFiles(page)
+  const uploads: string[] = []
+  await page.route("**/api/v1/files/upload**", (route) => {
+    uploads.push(route.request().url())
+    return json(route, { uploaded: [] })
+  })
+  await openFiles(page)
+  await pasteFromDesktop(page, { text: "file:///home/operator/personal-notes.md" })
+  const warning = page.locator('[data-sonner-toast][data-type="warning"]')
+  await expect(warning).toContainText("The browser sent only file paths")
+  await expect(warning).toContainText("Drag the files here or use Upload.")
+  await expect(warning).not.toContainText("personal-notes.md")
+  expect(uploads).toEqual([])
+})
+
 test("text copied on the desktop pastes in as a text file", async ({ page }) => {
   await mockFiles(page)
   let body = ""
@@ -2055,6 +2088,37 @@ test("Ctrl+C puts the paths on the system clipboard and Ctrl+V pastes them back"
       to: `${home}/photos/notes.md`,
       overwrite: false,
     })
+})
+
+test("pasting immediately after Enter uses the newly opened folder", async ({ page }) => {
+  await mockFiles(page)
+  let destination: string | undefined
+  await page.route("**/api/v1/files/copy", (route) => {
+    destination = route.request().postDataJSON().to
+    return json(route, { ok: true })
+  })
+  await openFiles(page)
+  await page.locator(`[data-file-listing] [data-entry-path="${home}/notes.md"]`).click()
+  await page.keyboard.press("Control+c")
+  await expect(page.getByLabel("Forget the clipboard")).toBeVisible()
+  await page.locator(`[data-file-listing] [data-entry-path="${home}/photos"]`).click()
+  // Two automation calls often leave the router time to catch up. Send the
+  // next command after the synchronous render, before its slower transition.
+  const path = await page
+    .getByRole("region", { name: "Folder contents" })
+    .evaluate(async (target) => {
+      target.focus()
+      const key = (key: string, ctrlKey = false) =>
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true, cancelable: true }),
+        )
+      key("Enter")
+      await Promise.resolve()
+      key("v", true)
+      return new URLSearchParams(location.search).get("path")
+    })
+  expect(path).toBe(`${home}/photos`)
+  await expect.poll(() => destination).toBe(`${home}/photos/notes.md`)
 })
 
 test("a failed native move keeps its source preview available", async ({ page }) => {
@@ -2596,29 +2660,6 @@ const boxOf = async (locator: Locator) => {
   return found!
 }
 
-// A 44px pseudo-element can still be clipped by a group, or covered by its
-// neighbour. Probe the actual receiver one pixel inside each edge.
-async function expectTouchTarget(control: Locator) {
-  await expect(control).toBeInViewport()
-  await expect
-    .poll(
-      () =>
-        control.evaluate((el) => {
-          const box = el.getBoundingClientRect()
-          const x = box.left + box.width / 2
-          const y = box.top + box.height / 2
-          return [
-            [x - 21, y],
-            [x + 21, y],
-            [x, y - 21],
-            [x, y + 21],
-          ].filter(([left, top]) => !el.contains(document.elementFromPoint(left, top)))
-        }),
-      { message: `44px touch area for ${control}` },
-    )
-    .toEqual([])
-}
-
 /** Nothing scrolls but what is inside the pane: not the window, not the page, not sideways. */
 async function expectHeldToTheWindow(page: Page) {
   const overflow = await page.evaluate(() => {
@@ -2704,16 +2745,17 @@ test.describe("Files on a phone", () => {
       if (compact) {
         await expect(stop(page, "Details")).toBeInViewport()
         await expect(listing(page)).toHaveAttribute("data-folder-path", home)
+        await expectPressBox(page.getByRole("button", { name: "Files shortcuts" }))
       }
       await expect(toolbar.getByRole("group", { name: "Folder navigation" })).toHaveCSS(
         "height",
         "40px",
       )
       expect((await boxOf(toolbar)).height).toBeLessThanOrEqual(compact ? 53 : 99)
-      await expectTouchTarget(current)
-      await expectTouchTarget(siblings)
-      await expectTouchTarget(toolbar.getByRole("button", { name: /^Find files\b/ }))
-      await expectTouchTarget(toolbar.getByRole("button", { name: "Type a path" }))
+      await expectPressBox(current)
+      await expectPressBox(siblings)
+      await expectPressBox(toolbar.getByRole("button", { name: /^Find files\b/ }))
+      await expectPressBox(toolbar.getByRole("button", { name: "Type a path" }))
       if (!compact) {
         for (const name of [
           "Go to parent folder",
@@ -2721,12 +2763,12 @@ test.describe("Files on a phone", () => {
           "Search inside files",
           "Hide the sidebar",
         ]) {
-          await expectTouchTarget(toolbar.getByRole("button", { name, exact: true }))
+          await expectPressBox(toolbar.getByRole("button", { name, exact: true }))
         }
-        await expectTouchTarget(toolbar.getByRole("radio", { name: "Tiles" }))
+        await expectPressBox(toolbar.getByRole("radio", { name: "Tiles" }))
         const place = places(page).getByRole("button", { name: "Configuration", exact: true })
         await place.scrollIntoViewIfNeeded()
-        await expectTouchTarget(place)
+        await expectPressBox(place)
       }
       await expectHeldToTheWindow(page)
     }
@@ -2734,10 +2776,10 @@ test.describe("Files on a phone", () => {
     await page.getByRole("menuitem", { name: "photos", exact: true }).tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", `${home}/photos`)
     const back = toolbar.getByRole("button", { name: "Back to previous folder" })
-    await expectTouchTarget(back)
+    await expectPressBox(back)
     await back.tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", home)
-    await expectTouchTarget(toolbar.getByRole("button", { name: "Forward to next folder" }))
+    await expectPressBox(toolbar.getByRole("button", { name: "Forward to next folder" }))
   })
 
   test("a narrow path can be typed and completed by touch", async ({ page }) => {
@@ -2751,9 +2793,9 @@ test.describe("Files on a phone", () => {
     await strip(page).getByRole("button", { name: "Type a path" }).tap()
     const input = strip(page).getByRole("textbox", { name: "Folder path" })
     await input.fill(`${home}/ph`)
-    await expectTouchTarget(input)
+    await expectPressBox(input)
     const suggestion = strip(page).getByRole("button", { name: "photos", exact: true })
-    await expectTouchTarget(suggestion)
+    await expectPressBox(suggestion)
     await suggestion.tap()
     await expect(input).toHaveValue(`${home}/photos/`)
     await expect(suggestion).toHaveCount(0)
@@ -2792,14 +2834,14 @@ test.describe("Files on a phone", () => {
     const result = dialog.getByRole("option").filter({ hasText: "notes.md" })
     const footer = dialog.locator("[data-slot=pane-footer]")
     expect(await footer.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-    await expectTouchTarget(result)
+    await expectPressBox(result)
     for (const name of ["This folder", "Home", "Everywhere"]) {
-      await expectTouchTarget(scopes.getByRole("radio", { name, exact: true }))
+      await expectPressBox(scopes.getByRole("radio", { name, exact: true }))
     }
     await scopes.getByRole("radio", { name: "Home" }).tap()
     await expect(input).toBeFocused()
     await expect(scopes.getByRole("radio", { name: "Home" })).toBeChecked()
-    await expectTouchTarget(result)
+    await expectPressBox(result)
     // When even a single result and the footer cannot both fit, scrolling
     // must reach the controls in either direction without moving the dialog.
     await page.evaluate(() => {
@@ -2809,9 +2851,9 @@ test.describe("Files on a phone", () => {
     })
     await expect(dialog).toHaveCSS("height", "148px")
     await footer.scrollIntoViewIfNeeded()
-    await expectTouchTarget(scopes.getByRole("radio", { name: "Home" }))
+    await expectPressBox(scopes.getByRole("radio", { name: "Home" }))
     await input.scrollIntoViewIfNeeded()
-    await expectTouchTarget(input)
+    await expectPressBox(input)
     await expect(dialog).toHaveCSS("top", "52px")
     await page.evaluate(() => {
       const viewport = window.visualViewport!
@@ -2826,9 +2868,9 @@ test.describe("Files on a phone", () => {
     ]) {
       await page.setViewportSize(viewport)
       await expect(dialog).toBeInViewport({ ratio: 1 })
-      await expectTouchTarget(scopes.getByRole("radio", { name: "Everywhere" }))
-      await expectTouchTarget(result)
-      await expectTouchTarget(dialog.getByRole("button", { name: "Cancel" }))
+      await expectPressBox(scopes.getByRole("radio", { name: "Everywhere" }))
+      await expectPressBox(result)
+      await expectPressBox(dialog.getByRole("button", { name: "Cancel" }))
       expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     }
     await dialog.getByRole("button", { name: "Cancel" }).tap()
@@ -2955,9 +2997,9 @@ test.describe("Files on a phone", () => {
     await expect(toolbar).toBeVisible()
     await expect(page.getByText(/^1 item selected/).filter({ visible: true })).toHaveCount(1)
     for (const name of ["Copy", "Cut", "Delete", "Clear the selection"]) {
-      await expectTouchTarget(toolbar.getByRole("button", { name, exact: true }))
+      await expectPressBox(toolbar.getByRole("button", { name, exact: true }))
     }
-    await expectTouchTarget(toolbar.getByRole("link", { name: "Download .zip" }))
+    await expectPressBox(toolbar.getByRole("link", { name: "Download .zip" }))
     const box = (await toolbar.boundingBox())!
     expect(box.height).toBeLessThanOrEqual(56)
     expect(box.x).toBeGreaterThanOrEqual(0)
@@ -3062,9 +3104,9 @@ test.describe("Files on a phone", () => {
     await expect(places(page)).toBeVisible()
     await expect(listing(page)).toBeHidden()
     for (const name of [/^Starred$/i, "photos", "Unstar photos", "Configuration"]) {
-      await expectTouchTarget(places(page).getByRole("button", { name, exact: true }))
+      await expectPressBox(places(page).getByRole("button", { name, exact: true }))
     }
-    await expectTouchTarget(places(page).getByRole("link", { name: "Trash" }))
+    await expectPressBox(places(page).getByRole("link", { name: "Trash" }))
     await expectFullPane(places(page), bar(page))
     await expectHeldToTheWindow(page)
     await page.screenshot({ path: testInfo.outputPath("files-phone-places.png") })
@@ -3148,6 +3190,12 @@ test.describe("Files on a phone", () => {
     await expect(inspector(page)).toContainText("340 files and 28 folders all the way down")
     await expectHeldToTheWindow(page)
     await page.screenshot({ path: testInfo.outputPath("files-phone-details.png") })
+
+    const location = inspector(page).getByRole("navigation", { name: "Location" })
+    await location.scrollIntoViewIfNeeded()
+    for (const name of ["/", "home"]) {
+      await expectPressBox(location.getByRole("button", { name, exact: true }))
+    }
 
     // A file's details are the same pane, with the file's own verbs in it.
     await stop(page, "Folder").click()
@@ -3250,7 +3298,7 @@ test.describe("Files on a phone", () => {
     const forget = page.getByRole("button", { name: "Forget the clipboard" })
     await expect(forget).toBeVisible()
     await expect.poll(clearance).toBeGreaterThan(0)
-    await expectTouchTarget(forget)
+    await expectPressBox(forget)
     await forget.click()
     await expect(forget).toBeHidden()
     await expect
@@ -3339,9 +3387,9 @@ test.describe("Files on a phone", () => {
     await expect(toolbar.getByRole("button", { name: "Open full editor" })).toBeVisible()
     for (const width of [390, 360]) {
       await page.setViewportSize({ width, height: PHONE.height })
-      await expectTouchTarget(toolbar.getByRole("combobox", { name: "File language" }))
+      await expectPressBox(toolbar.getByRole("combobox", { name: "File language" }))
       for (const name of ["Find", "Undo", "Redo", "More editor commands", "Open full editor"]) {
-        await expectTouchTarget(toolbar.getByRole("button", { name, exact: true }))
+        await expectPressBox(toolbar.getByRole("button", { name, exact: true }))
       }
       expect((await boxOf(toolbar)).height).toBe(40)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -3381,12 +3429,12 @@ test.describe("the file editor on a phone", () => {
     ]) {
       await page.setViewportSize(viewport)
       await expect(toolbar).toHaveCSS("height", "40px")
-      await expectTouchTarget(toolbar.getByRole("combobox", { name: "File language" }))
+      await expectPressBox(toolbar.getByRole("combobox", { name: "File language" }))
       const names = ["Find", "Undo", "Redo", "More editor commands"]
       if (viewport.width >= 1024)
         names.push("Replace", "Wrap long lines", "Minimap", "Format this document")
       for (const name of names) {
-        await expectTouchTarget(toolbar.getByRole("button", { name, exact: true }))
+        await expectPressBox(toolbar.getByRole("button", { name, exact: true }))
       }
       await expectHeldToTheWindow(page)
     }
@@ -3523,10 +3571,12 @@ test.describe("the file editor on a phone", () => {
     await trigger.tap()
     const reveal = page.getByRole("dialog", { name: "File path" })
     await expect(reveal.getByText(path, { exact: true })).toBeVisible()
+    await expect(reveal).toBeFocused()
     await expect(reveal.getByRole("button", { name: "Copy path" })).toBeInViewport()
     expect(await reveal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     await page.keyboard.press("Escape")
     await expect(reveal).toBeHidden()
+    await expect(trigger).toBeFocused()
     await expect(dirty).toBeInViewport()
     await expectHeldToTheWindow(page)
   })
@@ -3537,16 +3587,16 @@ test.describe("the file editor on a phone", () => {
     await stop(page, "Files").tap()
     const explorer = tree(page)
     for (const name of ["New file in this folder", "Refresh", "More for this folder"]) {
-      await expectTouchTarget(explorer.getByRole("button", { name, exact: true }))
+      await expectPressBox(explorer.getByRole("button", { name, exact: true }))
     }
     const folder = explorer.locator(`[data-entry-path="${home}/photos"]`)
     for (const name of ["photos", "New file here", "New folder here", "Delete"]) {
-      await expectTouchTarget(folder.getByRole("button", { name, exact: true }))
+      await expectPressBox(folder.getByRole("button", { name, exact: true }))
     }
     const note = explorer.locator(`[data-entry-path="${home}/notes.md"]`)
-    await expectTouchTarget(note.getByRole("button", { name: "notes.md", exact: true }))
-    await expectTouchTarget(note.getByRole("link", { name: "Download" }))
-    await expectTouchTarget(note.getByRole("button", { name: "Delete" }))
+    await expectPressBox(note.getByRole("button", { name: "notes.md", exact: true }))
+    await expectPressBox(note.getByRole("link", { name: "Download" }))
+    await expectPressBox(note.getByRole("button", { name: "Delete" }))
     await expectHeldToTheWindow(page)
   })
 
@@ -3708,8 +3758,12 @@ test.describe("the file editor at a desk", () => {
 
     // No bar, the tree beside the code.
     await expect(page.getByRole("navigation", { name: "File editor", exact: true })).toBeHidden()
-    const tree = await boxOf(page.getByRole("complementary", { name: "File explorer" }))
+    const explorer = page.getByRole("complementary", { name: "File explorer" })
+    const tree = await boxOf(explorer)
     expect((await boxOf(editor)).x).toBeGreaterThanOrEqual(tree.x + tree.width)
+    for (const name of ["photos", "notes.md"]) {
+      await expectPressBox(explorer.getByRole("button", { name, exact: true }), 24)
+    }
     const caret = await boxOf(editor.getByText(/^Ln 1, Col 1 · 14 B$/))
     const saved = await boxOf(editor.getByText("Saved to disk"))
     expect(caret.y).toBe(saved.y)
@@ -3870,6 +3924,17 @@ test.describe("Files at a desk", () => {
     // A kind there is none of is left out rather than counted as zero.
     await expect(inspector.locator("[data-slot=folder-counts]")).toHaveText("1 file")
     await expect(page.locator("[data-slot='stat-grid']")).toHaveCount(0)
+
+    const strip = page.locator("[data-slot='pane-header']").first()
+    const crumbs = ["Folders in /", "home", "Folders in /home", "operator", `Folders in ${home}`]
+    for (const name of crumbs) {
+      await expectPressBox(strip.getByRole("button", { name, exact: true }), 24)
+    }
+    const location = inspector.getByRole("navigation", { name: "Location" })
+    await location.scrollIntoViewIfNeeded()
+    for (const name of ["/", "home"]) {
+      await expectPressBox(location.getByRole("button", { name, exact: true }), 24)
+    }
   })
 
   test("Details moves into a drawer before the folder loses its working width", async ({

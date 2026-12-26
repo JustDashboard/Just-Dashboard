@@ -172,9 +172,8 @@ function Recovery() {
       </Section>
       <Section title="Prepare for server loss">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Keep the matching master key from <code>.env</code> in a secure location separate from the
-          backups. Confirm you can reach the destination without this server. Rehearse a restore on
-          an isolated machine before relying on a copy.
+          Secure the matching <code>.env</code> master key separately from backups. Check you can
+          reach the backups without this server. Test a restore on an isolated machine.
         </p>
       </Section>
     </>

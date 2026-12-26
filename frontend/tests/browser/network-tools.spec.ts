@@ -77,7 +77,10 @@ async function tools(page: Page, answers: Record<string, DiagnosticResult>, sess
       createdBy: "operator",
     },
   ]
-  await mockNetwork(page, [], { session })
+  await mockNetwork(page, [], {
+    session,
+    overrides: { "/network/investigate/sources": { containers: [] } },
+  })
   const record = (request: Request) => {
     const url = new URL(request.url())
     calls.push({
@@ -146,6 +149,37 @@ async function tools(page: Page, answers: Record<string, DiagnosticResult>, sess
 const panel = (page: Page) => page.locator("[data-slot=security-tools]")
 const run = (page: Page) => panel(page).getByRole("button", { name: "Run", exact: true })
 const probes = (calls: Call[]) => calls.filter((call) => call.path === "/network/probe")
+
+test.describe("rotating the diagnostic workbench", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("the catalogue leaves the selected tool usable in landscape", async ({ page }) => {
+    const calls = await tools(page, {})
+    await page.goto("/network/tools?tool=ping")
+    const target = panel(page).getByRole("textbox", { name: "Target", exact: true })
+    const rail = panel(page).getByRole("navigation", { name: "Diagnostics" })
+    await target.fill("draft.example.test")
+    for (const width of [768, 844]) {
+      await page.setViewportSize({ width, height: 390 })
+      await expect(rail).toBeVisible()
+      await risen(page)
+      await expect(target).toBeInViewport({ ratio: 1 })
+      await expect(run(page)).toBeInViewport({ ratio: 1 })
+      const list = (await rail.boundingBox())!
+      expect((await target.boundingBox())!.x).toBeGreaterThanOrEqual(list.x + list.width)
+      const ping = rail.getByRole("button", { name: "Ping", exact: true })
+      expect((await ping.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await rail.getByRole("button", { name: "Connection path" }).tap()
+      await expect(panel(page).getByLabel("Destination", { exact: true })).toBeInViewport()
+      await ping.tap()
+      await expect(target).toHaveValue("draft.example.test")
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(rail).toBeHidden()
+    await expect(target).toHaveValue("draft.example.test")
+    expect(probes(calls)).toEqual([])
+  })
+})
 
 test("phone Search opens the tool and Back restores the filtered catalogue", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

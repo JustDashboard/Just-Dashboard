@@ -12,7 +12,15 @@ import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
-import { SortHeading } from "@/components/docker/sort-heading"
+import {
+  BLEED,
+  OwnedRowIdentity,
+  ROW,
+  ROW_PRESS,
+  RUN_BLEED,
+  RUN_ROW,
+} from "@/components/docker/owned-row"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
@@ -85,14 +93,6 @@ const COLUMNS = {
   plain:
     "xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10rem_6rem_4.5rem] 2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_10.5rem_7rem_6.5rem_4.5rem]",
 }
-
-/** 57px, a Containers row's: the name's 24px line, the 16px one under it, the padding and the hairline. */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/** The step a row's wash and fill reach past its words on both sides, as on the Containers list. */
-const BLEED = "-mx-3 rounded-md px-3"
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
 
 /** The mark's box, so every name starts on one edge. */
 const MARK = "flex w-8 shrink-0 items-center"
@@ -230,36 +230,20 @@ function Heading({
     onSort: () => onSort(column),
   })
   const names = rows.filter(deletable).map((v) => v.name)
-  const picked = chosen ? names.filter((name) => chosen.has(name)).length : 0
   return (
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every volume shown that nothing mounts"
-              disabled={names.length === 0}
-              checked={picked === 0 ? false : picked === names.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(names, picked < names.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Volume" {...by("name")} />
-        <SortHeading label="Mounted by" {...by("mounted")} />
-        <SortHeading label="State" {...by("standing")} />
-        <SortHeading label="Created" {...by("created")} className="hidden 2xl:block" />
-        <SortHeading label="Size" {...by("size")} align="right" />
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
-      </div>
-    </div>
+    <InventoryHeading
+      columns={columns}
+      label="Choose every volume shown that nothing mounts"
+      ids={names}
+      chosen={chosen}
+      onChoose={onChoose}
+    >
+      <SortHeading label="Volume" {...by("name")} />
+      <SortHeading label="Mounted by" {...by("mounted")} />
+      <SortHeading label="State" {...by("standing")} />
+      <SortHeading label="Created" {...by("created")} className="hidden 2xl:block" />
+      <SortHeading label="Size" {...by("size")} align="right" />
+    </InventoryHeading>
   )
 }
 
@@ -309,7 +293,8 @@ function WideRow({
         ROW,
         BLEED,
         columns,
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         rowGround(chosen, marked),
         arrived && "animate-rise",
       )}
@@ -393,7 +378,7 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
       <VerbMenu verbs={rest.verbs(volume)} label={`More actions for ${volume.name}`} />
       <p
         data-slot="volume-facts"
-        className="col-span-2 col-start-2 mt-1.5 flex h-5 min-w-0 items-center gap-1.5 text-hint text-muted-foreground"
+        className="col-span-2 col-start-2 mt-1.5 flex h-5 min-w-0 items-center gap-1.5 text-hint text-muted-foreground pointer-coarse:mt-2"
       >
         <StandingWord volume={volume} />
         {backup && (
@@ -458,18 +443,20 @@ function Identity({
     )
   }
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="flex min-w-0 flex-1 items-center gap-3 max-xl:pointer-coarse:items-start">
       <span className={MARK}>
         <ProductLogo id={volumeProduct(volume, productOf)} fallback={Database} size="sm" />
       </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex h-6 min-w-0 items-center">
+      <OwnedRowIdentity
+        name={
           <Link
             href={volumeHref(volume.name)}
             {...ROW_NAME}
             title={volume.name}
             className={cn(
               "max-w-full min-w-0 truncate rounded-sm font-mono text-body font-medium focus-ring hover:underline",
+              ROW_PRESS,
+              "leading-6 pointer-coarse:leading-11",
               anonymous && "text-muted-foreground",
             )}
           >
@@ -490,20 +477,18 @@ function Identity({
               </>
             )}
           </Link>
-        </div>
-        {/* A line's height even when it says nothing, so every row is one height. */}
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          <OwnerWords owner={owner} onHolder={onHolder} />
-          {facts.map((fact, index) => (
-            <span key={index} className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
-              <span aria-hidden className="text-faint">
-                ·
-              </span>
-              {fact}
+        }
+      >
+        <OwnerWords owner={owner} onHolder={onHolder} />
+        {facts.map((fact, index) => (
+          <span key={index} className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
+            <span aria-hidden className="text-faint">
+              ·
             </span>
-          ))}
-        </p>
-      </div>
+            {fact}
+          </span>
+        ))}
+      </OwnedRowIdentity>
     </div>
   )
 }
@@ -523,6 +508,7 @@ function OwnerWords({ owner, onHolder }: { owner: VolumeOwner; onHolder: (key: s
       }}
       className={cn(
         "inline-flex max-w-[60%] min-w-0 shrink items-center gap-1 rounded-sm focus-ring hover:text-foreground",
+        ROW_PRESS,
         (owner.kind === "deployment" || owner.kind === "dashboard") && "text-foreground",
       )}
     >
@@ -565,13 +551,19 @@ function MountedBy({ volume, owner }: { volume: VolumeDetail; owner: VolumeOwner
   }
   const { shown, more } = mountLines(volume.usedBy)
   return (
-    <ul className="min-w-0 text-xs">
+    <ul className="-my-1 min-w-0 text-xs pointer-coarse:-my-2">
       {shown.map((u) => (
-        <li key={`${u.id}-${u.destination}`} className="flex h-5 min-w-0 items-center gap-2">
+        <li
+          key={`${u.id}-${u.destination}`}
+          className="flex h-6 min-w-0 items-center gap-2 pointer-coarse:h-11"
+        >
           <Link
             href={`/docker/containers/${u.id}`}
             title={`${u.name} — ${u.state}`}
-            className="inline-flex max-w-[55%] min-w-0 shrink-0 items-center gap-1.5 rounded-sm focus-ring hover:underline"
+            className={cn(
+              "inline-flex max-w-[55%] min-w-0 shrink-0 items-center gap-1.5 rounded-sm focus-ring hover:underline",
+              ROW_PRESS,
+            )}
           >
             <StatusDot state={u.state} />
             <span className="truncate">{u.name}</span>
@@ -586,10 +578,13 @@ function MountedBy({ volume, owner }: { volume: VolumeDetail; owner: VolumeOwner
         </li>
       ))}
       {more > 0 && (
-        <li className="numeric flex h-5 items-center text-hint text-muted-foreground">
+        <li className="numeric flex h-6 items-center text-hint text-muted-foreground pointer-coarse:h-11">
           <Link
             href={volumeHref(volume.name)}
-            className="rounded-sm focus-ring hover:text-foreground hover:underline"
+            className={cn(
+              "inline-flex items-center rounded-sm focus-ring hover:text-foreground hover:underline",
+              ROW_PRESS,
+            )}
           >
             +{plural(more, "more container")}
           </Link>
@@ -739,10 +734,7 @@ function GroupHead({
   )
   if (narrow) return <h2 className={cn("flex h-10 items-center", BLEED)}>{body}</h2>
   return (
-    <div
-      role="row"
-      className={cn("flex h-11 items-end pb-2 [&_:is(a,button)]:scroll-mt-10", BLEED)}
-    >
+    <div role="row" className={cn("flex h-11 items-end pb-2", INVENTORY_FOCUS, BLEED)}>
       <div role="cell" aria-colspan={span} className="min-w-0 flex-1">
         {body}
       </div>
@@ -792,15 +784,14 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
       {GHOSTS.map((width, index) => (
         <div key={index} className={cn(ROW, BLEED, columns)}>
           {choosing && <span />}
-          <span className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span className={MARK}>
               <Skeleton className="size-7 shrink-0 rounded-md" />
             </span>
-            <span className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className={cn("h-3 rounded-sm", width)} />
-              <Skeleton className="h-2.5 w-32 rounded-sm" />
-            </span>
-          </span>
+            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+              <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
+            </OwnedRowIdentity>
+          </div>
           <Skeleton className="h-3 w-40 rounded-sm" />
           <Skeleton className="h-3 w-20 rounded-sm" />
           <span className="hidden 2xl:block" />
@@ -827,11 +818,12 @@ function NarrowGhosts() {
           <span className={MARK}>
             <Skeleton className="size-7 shrink-0 rounded-md" />
           </span>
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-32")}
-            <span className="mt-1.5 block">{line("h-5", "w-28", true)}</span>
-          </span>
+          <div className="min-w-0 flex-1">
+            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+              <Skeleton className="h-2.5 w-32 max-w-full rounded-sm" />
+            </OwnedRowIdentity>
+            <span className="mt-1.5 block pointer-coarse:mt-2">{line("h-5", "w-28", true)}</span>
+          </div>
         </li>
       ))}
     </ul>

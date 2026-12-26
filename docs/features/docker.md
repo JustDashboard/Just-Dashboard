@@ -10,6 +10,7 @@ Every container, stack, image, volume and network on the server, with what each 
 
 - Overview of the containers that matter, the failing ones first, with what each is using, beside what just happened to them, the Compose projects and the cleanup
 - Containers, stacks, images, volumes, networks and events, each a page. On a phone, open **⋯** beside a container, stack, image or volume for its commands.
+- Open the **+** count beside a container's ports to see the remaining bindings, who can reach them and any available links or sharing controls.
 - Create from a template, a pasted `docker run` or a form
 - **Events** shows restart loops, failed exits, out-of-memory kills and unhealthy checks. Select a container to filter the feed, or use **Clear filters** when nothing matches.
 - Live resource limits and CPU use in cores, with the share of the container’s quota when one is set

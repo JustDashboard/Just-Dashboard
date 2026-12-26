@@ -2,6 +2,7 @@ import { expect as baseExpect, test, type Page, type Route } from "@playwright/t
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { head, headMenu, paneBar, showPane } from "./database-workbench"
 import { stillFrame } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * The SQL editor (`/databases/<id>/query`), find-a-value (`…/search`) and code
@@ -1261,7 +1262,9 @@ test("the history, the schema and the snippets lead into the editor without repl
   // The schema writes a name at the cursor.
   await rail.getByRole("button", { name: "Write Mixed Case Table at the cursor" }).click()
   await expect.poll(() => editorText(page)).toBe('select "Mixed Case Table"')
-  await rail.getByRole("button", { name: "Show the columns of customers" }).click()
+  const toggle = rail.getByRole("button", { name: "Show the columns of customers" })
+  await expectPressBox(toggle, 24)
+  await toggle.click()
   await expect(
     rail.getByRole("list", { name: "Columns of customers" }).getByRole("listitem"),
   ).toHaveCount(3)
@@ -1456,6 +1459,73 @@ test("one scan at a time: Enter while it is out starts no second one, and Stop d
 })
 
 /* ------------------------------------------------------------- generate */
+
+test.describe("touch table selection", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+  test("the tables not read and the result filters have separate targets", async ({ page }) => {
+    await mockWork(page)
+    await page.goto("/databases/1/search?q=pro")
+    const help = page.getByRole("button", { name: "The tables not read" })
+    await expectPressBox(help)
+    await expectPressBox(
+      page
+        .getByRole("group", { name: "Narrow to one table" })
+        .getByRole("button", { name: /audit_log/ }),
+    )
+    await help.tap({ position: { x: 22, y: 43 } })
+    await expect(page.getByRole("dialog", { name: "The tables not read" })).toContainText("secrets")
+  })
+
+  test("the schema, table picker and each table have separate targets", async ({ page }) => {
+    await mockWork(page)
+    await page.goto("/databases/1/generate")
+    const tables = page.getByRole("button", { name: /Every table/ })
+    await expect(tables).toBeEnabled()
+    const schema = page.getByRole("button", { name: /^public 4/ })
+    await expectPressBox(schema)
+    await expectPressBox(tables)
+    await tables.tap({ position: { x: 30, y: 1 } })
+    const list = page.getByRole("list", { name: "The tables written" })
+    await expect(list.getByRole("listitem")).toHaveCount(3)
+    for (const row of await list.locator("label").all()) await expectPressBox(row)
+  })
+
+  test("the last checked table stays selected until another is chosen", async ({ page }) => {
+    await mockWork(page)
+    await page.goto("/databases/1/generate")
+    await page.getByRole("button", { name: /Every table/ }).tap()
+    const list = page.getByRole("list", { name: "The tables written" })
+    const customers = list.getByRole("checkbox", { name: "customers" })
+    const orders = list.getByRole("checkbox", { name: "orders" })
+    const find = page.getByLabel("Find a table", { exact: true })
+    await find.fill("customers")
+    // Filtering alone does not change which tables are selected.
+    await expect(customers).toBeEnabled()
+    await page.getByRole("button", { name: "Only this one" }).tap()
+    await expect(customers).toBeDisabled()
+    await find.fill("")
+    // The checkbox is disabled, so press the label as a finger would.
+    const label = await list.getByText("customers", { exact: true }).boundingBox()
+    if (!label) throw new Error("The selected table should still be listed")
+    await page.touchscreen.tap(label.x + label.width / 2, label.y + label.height / 2)
+    await expect(customers).toBeChecked()
+    await expect(orders).not.toBeChecked()
+    await orders.tap()
+    await expect(customers).toBeEnabled()
+    await customers.tap()
+    await expect(orders).toBeDisabled()
+    await page.getByRole("button", { name: "Every one" }).tap()
+    await expect(customers).toBeChecked()
+    await expect(orders).toBeEnabled()
+
+    // The implicit "every table" selection can itself contain only one.
+    await page.goto("/databases/2/generate")
+    await page.getByRole("button", { name: /Every table/ }).tap()
+    await expect(orders).toBeChecked()
+    await expect(orders).toBeDisabled()
+  })
+})
 
 test("every generator the server lists is reachable, and the request carries what was chosen", async ({
   page,
@@ -3171,4 +3241,203 @@ test("the query page, state by state @shots", async ({ page }) => {
     await openEditor(page)
     await shot("readonly")
   }
+})
+
+test.describe("Query with one pane at a time", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("opening or inserting SQL from Results reveals the editor and keeps prior rows", async ({
+    page,
+  }) => {
+    const { sent } = await mockWork(page, {
+      saved: [{ id: 3, name: "Customers", sql: "select * from customers" }],
+    })
+    await openEditor(page)
+    await write(page, "select 1 as total_")
+    await runButton(page).tap()
+    const first = results(page).getByRole("gridcell").first()
+    await expect(first).toBeVisible()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(runButton(page)).toBeHidden()
+
+    const rail = page.locator("[data-slot=query-rail]")
+    await showPane(page, "Saved")
+    await rail.getByRole("tab", { name: /^Schema/ }).tap()
+    await rail.getByRole("button", { name: "Write orders at the cursor" }).tap()
+    await expect(editor(page)).toBeVisible()
+    await expect.poll(() => editorText(page)).toBe("select 1 as total_orders")
+    await showPane(page, "Results")
+    await expect(first).toBeVisible()
+
+    await showPane(page, "Saved")
+    await rail.getByRole("button", { name: "Open Customers", exact: true }).tap()
+    await expect(editor(page)).toBeVisible()
+    await expect.poll(() => editorText(page)).toBe("select * from customers")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await showPane(page, "Results")
+    await openTabs(page).first().tap()
+    await expect(editor(page)).toBeVisible()
+    await showPane(page, "Results")
+    await expect(first).toBeVisible()
+    await page.getByRole("button", { name: "New tab" }).tap()
+    await expect(editor(page)).toBeVisible()
+    await expect(openTabs(page)).toHaveCount(3)
+    expect(sent.query).toHaveLength(1)
+  })
+
+  test("turning the phone keeps the statement and leaves room for the returned rows", async ({
+    page,
+  }) => {
+    const { sent } = await mockWork(page, { capabilities: ["read", "service.control"] })
+    await openEditor(page)
+    await write(page, "select * from customers")
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(paneBar(page)).toBeInViewport({ ratio: 1 })
+    await runButton(page).tap()
+    const first = results(page).getByRole("gridcell").first()
+    for (const viewport of [
+      { width: 844, height: 390 },
+      { width: 780, height: 360 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect(first).toBeInViewport({ ratio: 1 })
+      await expect(runButton(page)).toBeHidden()
+    }
+    expect(sent.query.map((request) => request.query)).toEqual(["select * from customers"])
+    await paneBar(page).getByRole("button", { name: "Editor", exact: true }).tap()
+    await expect.poll(() => editorText(page)).toBe("select * from customers")
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(editor(page)).toBeVisible()
+  })
+
+  test("a wide saved rail gives way to the pane switcher in a short tablet window", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await page.addInitScript(() => {
+      localStorage.setItem("jd.panel.sizes", JSON.stringify({ "databases.query.rail": 520 }))
+    })
+    await mockWork(page)
+    await openEditor(page)
+    const rail = page.locator("[data-slot=query-rail]")
+    await expect(rail).toBeVisible()
+    await expect(paneBar(page)).toBeHidden()
+    await page.setViewportSize({ width: 1024, height: 430 })
+    await expect(paneBar(page)).toBeVisible()
+    await paneBar(page).getByRole("button", { name: "Saved", exact: true }).tap()
+    await expect(rail).toBeVisible()
+    await showPane(page, "Editor")
+    await expect(rail).toBeHidden()
+    await expect(editor(page)).toBeVisible()
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await expect(rail).toBeVisible()
+    await expect(paneBar(page)).toBeHidden()
+  })
+})
+
+test.describe("SQL editor touch targets", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("table, column and saved query actions have room on a tablet", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mockWork(page, { saved: [{ id: 3, name: "Customers", sql: "select * from customers" }] })
+    await openEditor(page)
+    const rail = page.locator("[data-slot=query-rail]")
+    const button = (name: string) => rail.getByRole("button", { name, exact: true })
+    await rail.getByRole("tab", { name: /^Schema/ }).tap()
+    const toggle = button("Show the columns of customers")
+    await expectPressBox(toggle)
+    await expectPressBox(button("Write customers at the cursor"))
+    await expectPressBox(button("Open the first rows of customers in a tab"))
+    await toggle.tap()
+    const columns = rail.getByRole("list", { name: "Columns of customers" })
+    await expectPressBox(columns.getByRole("button").first())
+    await rail.getByRole("tab", { name: /^Saved/ }).tap()
+    await expectPressBox(button("Open Customers"))
+    await expectPressBox(button("Actions for Customers"))
+  })
+
+  test("a tap at a shared edge reaches only the intended tab or command", async ({ page }) => {
+    const { sent } = await mockWork(page)
+    await openEditor(page)
+    const query = "select * from customers"
+    await write(page, query)
+    const button = (name: string) => page.getByRole("button", { name, exact: true })
+    const run = runButton(page)
+    const moreRun = button("More ways to run")
+    const explain = commands(page).getByRole("button", { name: "Explain", exact: true })
+    const moreExplain = button("More ways to explain")
+    const add = button("New tab")
+    const resize = page.getByRole("separator", { name: "Height of the results" })
+    await expect(run).toBeEnabled()
+
+    // The compact faces extend vertically. Check what receives the press,
+    // including the scroller's edges, rather than the size of the face alone.
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 1024, height: 768 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      const split = viewport.width === 1024
+      if (split) await expect(resize).toBeVisible()
+      else await expect(resize).toBeHidden()
+      for (const control of [
+        openTabs(page).first(),
+        button("Close Query 1"),
+        add,
+        run,
+        moreRun,
+        explain,
+        moreExplain,
+        ...(split ? [resize] : []),
+      ]) {
+        await expect(control).toBeInViewport({ ratio: 1 })
+        await expectPressBox(control)
+      }
+      if (split) {
+        const before = await resize.getAttribute("aria-valuenow")
+        await resize.press("ArrowUp")
+        await expect(resize).not.toHaveAttribute("aria-valuenow", before!)
+        await resize.press("Home")
+        await expect(resize).toHaveAttribute("aria-valuenow", before!)
+      }
+    }
+
+    const tapEdge = async (control: ReturnType<typeof button>, edge: "left" | "right") => {
+      await expect(control).toBeEnabled()
+      const box = (await control.boundingBox())!
+      const x = edge === "left" ? box.x + 2 : box.x + box.width - 2
+      await page.touchscreen.tap(x, box.y + box.height / 2)
+    }
+    await tapEdge(add, "left")
+    await expect(openTabs(page)).toHaveCount(2)
+    await tapEdge(button("Close Query 2"), "right")
+    await expect(openTabs(page)).toHaveCount(1)
+    await expect.poll(() => editorText(page)).toBe(query)
+
+    for (const [trigger, item] of [
+      [moreRun, /Run everything/],
+      [moreExplain, /Explain and measure/],
+    ] as const) {
+      await tapEdge(trigger, "left")
+      await expect(page.getByRole("menuitem", { name: item })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("menu")).toHaveCount(0)
+    }
+    expect(sent.query).toHaveLength(0)
+    expect(sent.explain).toHaveLength(0)
+
+    await tapEdge(explain, "right")
+    await expect(results(page).locator("[data-slot=plan-tree]")).toBeVisible()
+    expect(sent.explain).toEqual([{ query, format: "json" }])
+    expect(sent.query).toHaveLength(0)
+    await showPane(page, "Editor")
+    await tapEdge(run, "right")
+    await expect(results(page).getByRole("gridcell").first()).toBeVisible()
+    expect(sent.query.map((request) => request.query)).toEqual([query])
+    expect(sent.explain).toHaveLength(1)
+    expect(sent.script).toHaveLength(0)
+  })
 })

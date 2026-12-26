@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 import Link from "next/link"
-import { ArrowRight, CheckCircle, ChevronDown, Cross } from "@/components/icons"
+import { ArrowRight, CheckCircle, ChevronDown } from "@/components/icons"
 import { Row, RowList } from "@/components/row-list"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -57,20 +57,17 @@ const LEVEL_WORD: Record<Finding["level"], string> = {
  * measured detail, the advice and whatever the caller adds (`extra`: a log
  * sample, a link to copy) are a press away, at the row they belong to.
  *
- * On a narrow column the action and the dismiss move to a line of their own
- * under the words, the same in every state.
+ * In a narrow column the action sits under the words in every state.
  */
 export function FindingList({
   findings,
   emptyLabel = "No problems found in the completed checks",
-  onDismiss,
   anchor,
   defaultOpen,
   emphasize = false,
 }: {
   findings: Finding[]
   emptyLabel?: string
-  onDismiss?: (id: string) => void
   /** The id a finding's row takes, for a link to it (`#…`). */
   anchor?: (id: string) => string
   /** The finding a link pointed at: its row is marked current and its evidence opens. */
@@ -101,7 +98,6 @@ export function FindingList({
           linked={finding.id === linked}
           arrived={arrivals.has(finding.id)}
           primary={finding.id === primaryId}
-          onDismiss={onDismiss}
         />
       ))}
     </RowList>
@@ -114,14 +110,12 @@ function FindingRow({
   linked,
   arrived,
   primary,
-  onDismiss,
 }: {
   finding: Finding
   id?: string
   linked: boolean
   arrived: boolean
   primary: boolean
-  onDismiss?: (id: string) => void
 }) {
   // The reader's own press wins; until then a link's finding stands open,
   // read as it arrives (the hash is read after the list first draws).
@@ -132,7 +126,7 @@ function FindingRow({
   const showSummary = Boolean(summary) && summary !== finding.title
   const showDetail = Boolean(finding.detail) && finding.detail !== finding.title
   const evidence = showDetail || finding.advice || finding.extra
-  const actions = (finding.meta || finding.action || onDismiss) && (
+  const actions = (finding.meta || finding.action) && (
     // Under the words on a narrow column, set in past the dot so they start
     // where the title does; beside them once the column holds both.
     <span className="flex min-w-0 shrink-0 basis-full flex-wrap items-center gap-2 pl-4.5 @xl/finding:basis-auto @xl/finding:pl-0">
@@ -147,17 +141,6 @@ function FindingRow({
           primary={primary}
           onReveal={() => setOpen(true)}
         />
-      )}
-      {onDismiss && (
-        <button
-          type="button"
-          aria-label={`Dismiss ${finding.title}`}
-          title="Dismiss until the next check"
-          onClick={() => onDismiss(finding.id)}
-          className="shrink-0 rounded-sm p-1.5 text-muted-foreground focus-ring transition-colors hover:text-foreground"
-        >
-          <Cross aria-hidden className="size-3.5" />
-        </button>
       )}
     </span>
   )

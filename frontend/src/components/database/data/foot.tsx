@@ -51,7 +51,7 @@ export function Pager({
     !filtered && page.estimatedRows !== null && page.estimatedRows >= 0 ? page.estimatedRows : null
   const facts = pageFacts(page, exact)
   return (
-    <>
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
       <span className="numeric text-hint whitespace-nowrap text-muted-foreground max-lg:hidden">
         {readableDuration(page.duration)}
       </span>
@@ -80,7 +80,7 @@ export function Pager({
           type="button"
           size="xs"
           variant="ghost"
-          className="text-muted-foreground max-sm:hidden"
+          className="text-muted-foreground max-sm:hidden pointer-coarse:min-h-11"
           pending={counting}
           title={countError?.message}
           onClick={onCount}
@@ -98,14 +98,17 @@ export function Pager({
       >
         <PageField page={pageNumber} last={facts.lastPage} onPage={onPage} />
       </PageControls>
-    </>
+    </div>
   )
 }
+
+// An expanded hit area would cover the page field and the adjacent arrow.
+const PAGE_ARROW = "size-6 max-sm:size-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
 
 /**
  * The controls of a pager, the same on every grid of rows or documents: how
  * many a page, and the previous and next page, at one size — 24px on a
- * desktop, 32px under a finger — with the size picker left to a desktop,
+ * desktop, 44px under a finger — with the size picker left to a desktop,
  * where there is room for it. Between the two arrows goes whatever says
  * where the reader is (SQL's page field). What a page is, and the words for
  * its range, are the engine's own and stay with its caller.
@@ -137,7 +140,7 @@ export function PageControls({
         onValueChange={(next) => onPageSize(Number(next))}
         size="sm"
         aria-label={sizeLabel}
-        className="h-6 gap-1 px-1.5 text-hint max-sm:hidden sm:data-[size=sm]:h-6"
+        className="h-6 gap-1 px-1.5 text-hint max-sm:hidden sm:data-[size=sm]:h-6 pointer-coarse:min-h-11"
         align="end"
       >
         {sizes.map((size) => (
@@ -146,10 +149,10 @@ export function PageControls({
           </SelectItem>
         ))}
       </Select>
-      <div className="flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5 pointer-coarse:gap-0">
         <IconAction
           label="Previous page"
-          className="size-6 max-sm:size-8"
+          className={PAGE_ARROW}
           disabled={!onPrevious}
           onClick={() => onPrevious?.()}
         >
@@ -158,7 +161,7 @@ export function PageControls({
         {children}
         <IconAction
           label="Next page"
-          className="size-6 max-sm:size-8"
+          className={PAGE_ARROW}
           disabled={!onNext}
           onClick={() => onNext?.()}
         >

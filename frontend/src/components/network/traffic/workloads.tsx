@@ -1,13 +1,14 @@
 "use client"
 
 import { StaleNotice } from "@/components/stale"
+import { Explain } from "@/components/explain"
 import { InOut } from "@/components/in-out"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Cpu } from "@/components/icons"
 import { get } from "@/lib/api"
-import { bytes, plural, rate } from "@/lib/format"
+import { bytes, compactCount, plural, rate } from "@/lib/format"
 import type { ContainerTraffic, ProcessTraffic } from "@/lib/types"
 
 import { usePoll, type PollState } from "@/hooks/use-poll"
@@ -181,23 +182,24 @@ function readLimits(data: ProcessTraffic) {
   const parts: string[] = []
   if (data.missedOpens !== undefined && data.missedOpens > 0) {
     parts.push(
-      `${plural(data.missedOpens, "TCP connection")} opened and closed between two reads; their bytes are in no rate`,
+      `${plural(data.missedOpens, "TCP connection")} opened and closed between two reads. Rates exclude those bytes`,
     )
   } else if (data.missedOpens === undefined && !data.warming) {
-    parts.push("how many short connections fell between reads is unknown for this read")
+    parts.push("The number of short connections between reads is unknown")
   }
   if ((data.closed ?? 0) > 0)
     parts.push(`${plural(data.closed ?? 0, "socket")} closed since the last read`)
   if (data.udpError) parts.push(data.udpError)
   return [
     data.truncated && "The host has more sockets than are read each time.",
-    parts.length > 0 && `${parts.join("; ")}.`,
-    `${data.note}.`,
+    ...parts,
+    data.note,
     data.history?.recording
-      ? `Earlier traffic is in the socket history, recording${data.history.kernelObserver ? " with the kernel observer" : ""}.`
-      : "Nothing before this page opened is kept; socket history records it once turned on.",
+      ? `Socket history records earlier traffic${data.history.kernelObserver ? " with the kernel observer" : ""}.`
+      : "Nothing before this page opened is kept. Turn on socket history to record it.",
   ]
-    .filter(Boolean)
+    .filter((line): line is string => Boolean(line))
+    .map((line) => (/[.?!]$/.test(line) ? line : `${line}.`))
     .join(" ")
 }
 
@@ -238,7 +240,7 @@ function Reading({
     <Panel plain aria-label={label}>
       <PanelHeader title={title} className="h-10 flex-nowrap" actions={figure || undefined} />
       <PanelBody className="pt-2">
-        <div className="min-h-40">
+        <div className="min-h-40 pointer-coarse:min-h-55">
           {message ? (
             <p className="py-2 text-hint text-muted-foreground">{message}</p>
           ) : (
@@ -304,19 +306,30 @@ function ProgramReading({
       }
       note={
         <>
-          <p
-            aria-label="What the program read could not see"
-            title={limits}
-            className="min-w-0 flex-1 truncate"
-          >
-            {limits}
-          </p>
+          {data && limits && (
+            <Explain
+              face="term"
+              label="What the program read could not see"
+              entry={{ title: "Sampling limits", body: limits }}
+              align="start"
+              className="min-w-0 text-left"
+            >
+              {data.missedOpens
+                ? `${compactCount(data.missedOpens)} missed`
+                : data.truncated || data.udpError
+                  ? "Partial data"
+                  : "Sampling limits"}
+            </Explain>
+          )}
           {ranked.length > named.length && (
             <span className="numeric shrink-0">
               {plural(ranked.length - named.length, "other program")}
             </span>
           )}
-          <Link href="/network/flows" className="shrink-0 underline underline-offset-4">
+          <Link
+            href="/network/flows"
+            className="hit-area ml-auto shrink-0 rounded-sm underline underline-offset-4 focus-ring"
+          >
             Socket history
           </Link>
         </>

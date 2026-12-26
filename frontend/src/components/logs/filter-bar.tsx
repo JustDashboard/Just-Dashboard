@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { IconAction } from "@/components/icon-action"
 import { Check, ChevronDown, Cross, MagnifyingGlass, SettingsSliders } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { useBelow } from "@/lib/breakpoints"
 import { bytes, grouped } from "@/lib/format"
 import type { LogJournalUnit, LogSource } from "@/lib/types"
 import {
@@ -19,10 +20,10 @@ import { LENS_CHOICES, lensFor } from "@/lib/log/lenses"
 import type { LogFilterState, LogMode } from "@/components/logs/types"
 import { ChipCount, FilterChip } from "@/components/chips"
 import { Field, OptionList, OptionRow } from "@/components/form"
+import { Segments } from "@/components/segments"
 import { SidePanel } from "@/components/side-panel"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
@@ -41,7 +42,10 @@ import {
 } from "@/components/ui/command"
 import { Select, SelectItem } from "@/components/ui/select"
 
-const CONTEXT_CHOICES = [0, 2, 5, 10]
+const CONTEXT_CHOICES = [0, 2, 5, 10].map((lines) => ({
+  value: String(lines),
+  label: lines === 0 ? "None" : `±${lines}`,
+}))
 
 // Which workspace "/" belongs to. A page can show two logs at once — a
 // deployment's output beside its proxy's — and one keydown listener per
@@ -84,6 +88,7 @@ function ownsSlash(id: string) {
 export function FilterBar({
   mode,
   compact,
+  short,
   phoneFilters,
   filter,
   onFilterChange,
@@ -109,6 +114,8 @@ export function FilterBar({
 }: {
   mode: LogMode
   compact: boolean
+  /** Share one line with the mode and time window on a rotated phone. */
+  short?: boolean
   /** On the full phone workbench the lens choices and Options share one sheet. */
   phoneFilters?: React.ReactElement
   filter: LogFilterState
@@ -149,6 +156,8 @@ export function FilterBar({
   // Insights ask again, as Enter in the field does.
   const [excludeAtOpen, setExcludeAtOpen] = useState(filter.exclude)
   const queryRef = useRef<HTMLInputElement>(null)
+  const narrow = useBelow("md")
+  const inlineMatch = !phoneFilters || (short && !narrow)
 
   // "/" is the search key everywhere a log is read; without it the operator's
   // hand leaves the keyboard for every narrowing.
@@ -228,25 +237,14 @@ export function FilterBar({
 
       {mode === "search" && (
         <Field label="Lines around each match" group>
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Context lines"
             value={String(context)}
-            onValueChange={(v) => v && onContextChange(Number(v))}
-            variant="outline"
-            size="sm"
-            aria-label="Context lines"
-            className="w-full"
-          >
-            {CONTEXT_CHOICES.map((n) => (
-              <ToggleGroupItem
-                key={n}
-                value={String(n)}
-                className={cn("flex-1 text-hint", phoneFilters && "h-11")}
-              >
-                {n === 0 ? "None" : `±${n}`}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            onChange={(value) => onContextChange(Number(value))}
+            options={CONTEXT_CHOICES}
+            size={phoneFilters ? "field" : "sm"}
+            fill
+          />
         </Field>
       )}
 
@@ -275,9 +273,9 @@ export function FilterBar({
         </Field>
       )}
 
-      {phoneFilters || (windowed && hasArchives) || isJournal ? (
+      {!inlineMatch || (windowed && hasArchives) || isJournal ? (
         <OptionList className="border-t border-hairline pt-3">
-          {phoneFilters && (
+          {!inlineMatch && (
             <>
               <OptionRow
                 title="Regular expression"
@@ -317,7 +315,7 @@ export function FilterBar({
     <div
       className={cn(
         "flex shrink-0 items-center gap-2 border-b border-hairline px-3",
-        phoneFilters ? "py-1.5" : "flex-wrap py-2",
+        short ? "min-w-0 flex-1 border-b-0 px-0" : phoneFilters ? "py-1.5" : "flex-wrap py-2",
       )}
     >
       <form
@@ -327,7 +325,8 @@ export function FilterBar({
           submit()
         }}
       >
-        <InputGroup className={phoneFilters ? "sm:h-11" : "sm:h-8"}>
+        {/* The field clips its children. Keep 44px of press inside the two hairlines. */}
+        <InputGroup className={cn(phoneFilters ? "sm:h-11" : "sm:h-8", "pointer-coarse:h-11.5")}>
           {!(phoneFilters && windowed) && (
             <InputGroupAddon className="border-r-0 pr-0">
               <MagnifyingGlass />
@@ -343,7 +342,7 @@ export function FilterBar({
             className={phoneFilters ? undefined : "sm:text-body"}
           />
           {filter.q && (
-            <InputGroupAddon align="inline-end" className="border-l-0 px-1">
+            <InputGroupAddon align="inline-end" className="border-l-0 px-1 pointer-coarse:px-1.5">
               <IconAction
                 type="button"
                 size="icon-xs"
@@ -359,9 +358,9 @@ export function FilterBar({
               </IconAction>
             </InputGroupAddon>
           )}
-          {(!phoneFilters || windowed) && (
+          {(inlineMatch || windowed) && (
             <InputGroupAddon align="inline-end" className="gap-0 p-0">
-              {!phoneFilters && (
+              {inlineMatch && (
                 <>
                   <MatchToggle
                     active={filter.regex}
@@ -384,7 +383,7 @@ export function FilterBar({
                   type="submit"
                   variant="default"
                   pending={searching}
-                  className="gap-1.5 px-3 font-medium"
+                  className="gap-1.5 px-3 font-medium pointer-coarse:min-w-11"
                 >
                   {phoneFilters ? (
                     <>
@@ -576,25 +575,17 @@ function MatchToggle({
   hint: string
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          aria-pressed={active}
-          onClick={onClick}
-          className={cn(
-            "flex h-full w-9 items-center justify-center font-mono text-hint font-medium focus-ring-inset transition-colors",
-            active
-              ? "bg-accent text-brand"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground",
-          )}
-        >
-          {glyph}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
+    <IconAction
+      type="button"
+      size="icon"
+      label={label}
+      tooltip={hint}
+      aria-pressed={active}
+      onClick={onClick}
+      className="h-full rounded-none font-mono text-hint text-muted-foreground focus-ring-inset hover:text-foreground aria-pressed:text-brand aria-[pressed=false]:hover:bg-accent"
+    >
+      {glyph}
+    </IconAction>
   )
 }
 

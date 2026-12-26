@@ -1237,8 +1237,10 @@ operator was browsing `/home/ubuntu`.
 
 Folder navigation uses native browser history (`use-folder-navigation.ts`, `navigation.ts`). Each
 visit pushes a `?path=` address, so browser Back/Forward and mouse history buttons traverse folders;
-the toolbar and Alt+Left/Right or Cmd+brackets use the same history. The initial home or remembered
-folder replaces its address without creating an extra visit. History survives reload, a new visit
+the toolbar and Alt+Left/Right or Cmd+brackets use the same history. The folder and cursor read
+the native address together. A paste after Enter or a traversal uses the destination even while
+Next is still applying the navigation. The initial home or remembered folder replaces its address
+without creating an extra visit. History survives reload, a new visit
 after Back drops the forward branch, and exhausted folder history lets browser Back leave Files.
 The Parent control, Backspace, Alt+Up and Left in details view use a parent within the server's roots;
 Right in details view enters a folder. During loading, the places response supplies the root limits.
@@ -1265,9 +1267,10 @@ the desktop) and as `application/x-just-dashboard-files` JSON, so another dashbo
 A paste is decided by the system clipboard, the newest thing copied: our format pastes those paths
 through the guarded copy/move; files (desktop files, a copied picture, a screenshot) upload into the
 current folder through the normal upload review; other text uploads as `Pasted text <time>.txt`. A
-screenshot's generic `image.png` is renamed `Pasted image <time>.png`. A copied folder cannot be read
-from a paste event and is reported rather than uploaded empty; so is a clipboard holding only
-`file://` locations without the files, which are never turned into a text file. Chromium reads a file
+screenshot's generic `image.png` is renamed `Pasted image <time>.png`. If a pasted folder is unreadable,
+Files suggests dragging it into the listing. When the browser sends only `file://` locations, the
+warning suggests dragging or using Upload, without displaying the paths or saving them as text.
+Chromium reads a file
 manager's copied files (`text/uri-list`) as real files on Linux as well as Windows and macOS. The browser cannot place a server file on
 the desktop as a file, so copying out of the dashboard gives paths, not contents. A browser that sends no
 clipboard event falls back on a zero-delay timer to the in-memory clipboard.

@@ -1,38 +1,21 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockNewProject, mockProject } from "./deploy-fixture"
+import { mockNetworkPage } from "./docker-network-page-fixture"
 import { modules } from "./fixtures/proxy/streams"
 import { mockGitHubPage } from "./github-fixture"
 import { mockGitHubRepo } from "./github-repo-fixture"
 import { mockDNSServicePage } from "./network-dns-services-fixture"
+import { mockNetwork } from "./network-fixture"
 import { choosePageView } from "./page-views"
 import { json, mockOverview, mockProxy } from "./proxy-fixtures"
 import { instruction, mockRemoteDesktop, OFFICE } from "./remote-desktop-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { mockSystemUsers } from "./system-users-fixture"
 
 const PHONE = { width: 390, height: 844 }
 const SETTINGS = "/github/northwind/api?account=1&tab=settings"
 const INSET = 34
-
-// Probe the actual receiver at each edge. A clipped or covered pseudo-element
-// can have the right computed size and still give the press to its neighbour.
-async function expectPressBox(control: Locator, size = 44) {
-  await expect(control).toBeVisible()
-  await risen(control.page())
-  const missed = await control.evaluate((el, side) => {
-    const box = el.getBoundingClientRect()
-    const x = box.left + box.width / 2
-    const y = box.top + box.height / 2
-    const edge = (side - 1) / 2
-    return [
-      [x - edge, y],
-      [x + edge, y],
-      [x, y - edge],
-      [x, y + edge],
-    ].filter(([left, top]) => !el.contains(document.elementFromPoint(left, top)))
-  }, size)
-  expect(missed).toEqual([])
-}
 
 test("Back keeps the flow header's line and a mouse target on a desk", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -320,3 +303,50 @@ test.describe("above a phone's home indicator", () => {
       .toBe(844 - 44 - 16)
   })
 })
+
+test.describe("Pressing a short name in the header", () => {
+  test.use({ viewport: PHONE, hasTouch: true })
+
+  test("a tunnel's three-letter link has a full target beside its state", async ({ page }) => {
+    await mockNetwork(page)
+    await page.goto("/network/vpn")
+    const header = page.locator("[data-slot=tunnel-identity]")
+    await expectPressBox(header.getByRole("link", { name: "wg0", exact: true }))
+    await expectPressBox(header.getByRole("button", { name: "Add a device", exact: true }))
+  })
+
+  test("a short stack name can be tapped above and below its fact after rotation", async ({
+    page,
+  }) => {
+    await mockNetworkPage(page)
+    await page.goto("/docker/networks/shop_backend")
+    const header = page.locator("[data-slot=network-identity]")
+    const stack = header.getByRole("link", { name: "shop", exact: true })
+    await expectPressBox(stack)
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expectPressBox(stack)
+    const box = (await stack.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y - 10)
+    await expect(page).toHaveURL(/\/docker\/stacks\/shop$/)
+  })
+})
+
+for (const hasTouch of [true, false]) {
+  test.describe(`Wrapped proxy facts with a ${hasTouch ? "finger" : "mouse"}`, () => {
+    test.use({ hasTouch })
+    test("links keep their press area clear of the next line", async ({ page }) => {
+      await mockOverview(page)
+      await page.route("**/api/v1/proxy/modules/**", (route) => json(route, modules))
+      await page.goto("/proxy")
+      const header = page.locator("[data-slot=host-identity]")
+      const missing = header.getByRole("button", { name: /module missing/ })
+      const links = header.getByRole("link")
+      await expect(links.first()).toBeVisible()
+      for (const width of [640, 844, 1024]) {
+        await page.setViewportSize({ width, height: 768 })
+        await expectPressBox(missing, hasTouch ? 44 : 24)
+        for (const link of await links.all()) await expectPressBox(link, hasTouch ? 44 : 24)
+      }
+    })
+  })
+}

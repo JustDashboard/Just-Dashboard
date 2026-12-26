@@ -15,7 +15,10 @@ The address keeps its full touch target even when the domain is shortened.
 
 **New project.** The source tabs cover Git repository, Docker, Template, Stacks and Database.
 On phones, *Use URL* jumps to the clone form and *Change template* returns to
-the catalogue. A Docker selection stays available while filtering.
+the catalogue. A Docker selection stays available while filtering. The selection and Git clone
+options stick within the list, below the filter and the import shortcuts even in landscape.
+`StickyFlowFooter` measures both footers so keyboard focus stays clear of a wrapped selection
+or expanded clone options.
 The [Stacks tab](../../deployments/smart-stacks.md#the-stacks-tab-and-the-stack-page)
 compares presets before the settings and keeps the generated addresses together under the domain.
 The standalone Database tab shows its own progress. Project, Runtime and Variables lead to Review,
@@ -41,6 +44,18 @@ On media sources, DNS record creation and the project assistant the page owns th
 command. The project menu keeps Deploy or the link to the current run. On a phone the run
 header pairs its state with elapsed time and the deployment number. The current step is in
 the release path and the comparison with earlier runs stays in the wider header.
+Below `lg`, *Logs* shows the transcript and *Steps* lists the attempts. Choosing a row opens
+*Step details* and moves focus to its heading. On a touch screen under 30rem tall the deployment
+number, state and commands stay above the pane. *Summary* opens the full header and release
+path. Back returns from *Summary* to the previous pane, or from *Step details* to the chosen
+row. Turning upright closes *Summary* because the header and release path are visible again.
+The console keeps the search, stage and follow state through rotation. Below `md` in the short
+layout, *Build log options* holds the filters
+(`run-panes.tsx`, `build-console.tsx`, `deploy-run.spec.ts`).
+
+On a touch screen the project name opens the project and the address below it opens the
+site. Each gets a separate 44px line. The loading card reserves the same space as the project
+card, including when a phone is rotated (`deploy-touch.spec.ts`).
 
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for
@@ -176,7 +191,8 @@ to* as the editor opens, independent of the menu's exit animation. Escape return
 the redirect button (`settings/domains.tsx`, `tests/browser/deploy-domains-row.spec.ts`).
 On a narrow row the password and redirect controls sit beside the hostname. The redirect
 button shows the code and opens the full destination on tap. The line below has room for
-the route, certificate state and days until expiry.
+the route, certificate state and days until expiry. The proxy site link in the section heading keeps
+a full touch target when *Add domain* wraps below it (`deploy-touch.spec.ts`).
 
 **just-dashboard.com addresses** ([app domains](../../backend/app-domains.md)) meet deployments in
 two places, administrators only. On `/deploy/new` the public address step offers the names as an
@@ -197,8 +213,14 @@ a name is detached is decided in one place, `appDomainStateOf` (`lib/app-domain.
 `appDomain` mark on the observed route first, the server's own address state otherwise
 (`tests/browser/app-domain-deploy.spec.ts`).
 
-A project's Logs reads the hour in the Overview's `ReadingLine`s. A phone shows one pane at a time
-with a bottom bar. For requests, *Filters* groups audience and HTTP method beside the path search.
+A project's Logs opens on *Requests* for routed web traffic and *Output* for workers, game
+servers and projects with no route. *Insights* summarises the selected window and *Events*
+shows container changes. Below
+`md` the four views share a bottom bar. Below `sm`, *Filters* groups audience and HTTP method
+beside the path search. On touch screens under 30rem tall the request filters share one
+scrollable line and *Filters* also holds the active chips. From `md` in this layout the views
+join the project name in the same strip. The totals follow the last request and *Jump to the
+newest* moves into the toolbar to leave room for the rows.
 Response classes stay visible ([request observability](../../deployments/request-observability.md)).
 Deployments shows runs in progress and filtered history before *Delivery*. Its opening sentence
 counts successful releases in the selected window. The facts give frequency, usual time and recovery
@@ -241,13 +263,16 @@ elapsed column, and a thrown error's kind (`TypeError:`) is an error line the Er
 the ones the plan skipped are a list under them, each beside its reason (a skip that did something
 first, such as preview cleanup removing the route and address of a preview with no live release, is a
 row with its record instead, `run-step-rows.ts`), the ones the run did not
-reach — or has not reached yet — one line of names, a stage with no step that ran is not drawn, and
-before any step starts Details is not drawn at all. A step's record shows a failed step's excerpt, a
+reach — or has not reached yet — one line of names. A stage with no step that ran is omitted.
+Before any step starts, the desktop Details section stays hidden and the phone's *Steps* and
+*Step details* panes say that no step has started. A step's record shows a failed step's excerpt, a
 running step's newest lines and a short step's whole output, and leaves a long passing output to the
 console (`run-steps.tsx`).
 
 On Credentials, each saved credential links to the first three projects that use it, with any
-others in a menu (`credentials-page.tsx`). The GitHub App panel shows setup steps while the App
+others in a menu (`credentials-page.tsx`). Each link and the menu have 44px on touch screens.
+In a narrow column the kind stacks above the project marks to leave room for the host.
+On phones the usage count can wrap beside the marks. The GitHub App panel shows setup steps while the App
 still needs to be created or installed. A failed read shows the error and *Try again*.
 Once installed, the panel lists the accounts and their access (`github-app-card.tsx`).
 
@@ -288,7 +313,13 @@ After a refresh a held edit can only resume against its original revision.
 With *Reference* on, the editor offers the project's and then the server's shared variables by
 name beside the linked databases (`SharedReferencePicker`). Choosing a secret makes the variable
 secret too. A variable reading one links `server.NAME` or `project.NAME` to its definition.
-Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts` and
+On touch screens, links to databases, shared variables and secret stores sit on the leading mark.
+The reference name remains visible and the row opens Edit. Preview sheets keep references as text.
+In Settings → Databases, each card groups the names that reach the database into one link back to
+Variables. Multiple names and keys up to 128 characters wrap below the address when needed.
+The stacked card keeps the link's 44px touch target clear of *Test connection*, including after
+scrolling at 320px.
+Checked by `deploy-shared-variables.spec.ts`, `deploy-settings-a.spec.ts`, `deploy-touch.spec.ts` and
 `phone-overlays.spec.ts`.
 
 The Automatic deployment section on General carries the GitHub commit-status switch. `/deploy/drains`
@@ -316,11 +347,12 @@ environment, the region, the tenant), a dot and a word for the newest test or ru
 *Refused 2m ago*, *Not tested*) that opens on the store's own words, and *Read by N*, which opens on every
 variable that reads it by project, each project a link to its Variables. Below the header count
 (*3 stores · 1 refused*), a warning links to Variables for each project whose next run cannot
-read a key. The side panel takes the store, the name (shown as the reference it is read as, fixed once
+read a key. The header reserves the first warning line while loading. Longer project lists can
+wrap without cutting off a link. The side panel takes the store, the name (shown as the reference it is read as, fixed once
 saved), the address, the kind's settings, an optional CA, the sealed credentials and whether previews may read
 it. Choosing the current provider again preserves the fields. Edits can keep the saved
 credentials or replace them. *Test saved connection* uses the saved settings, with an optional
-path and key, and shows the version found without the value. On a phone, Test is also in the
+path and key, and shows the version found without the value. Below `sm`, Test moves into the
 row menu. An environment variable's editor, with *Reference* on, offers the connected stores
 with path, key and an
 optional version (`StoreReferencePicker`, `components/deploy/secret-store-picker.tsx`), which makes the
@@ -341,7 +373,10 @@ everything else about it (its Details panel, a second copy of that page's facts,
 for every non-game deployment, using automatic shell detection and the image's user, without
 `cmd` or `user` overrides (`console-session.ts`). Its toolbar contains only Terminal actions and
 fullscreen; shell, user, container, search, snippet and terminal settings controls are absent.
-Runtime's Console action still selects a service through `?service=`. The shared
+Runtime's Console action still selects a service through `?service=`. The footer names the service
+and release. *What this shell reaches* explains the container boundary and what a new release
+replaces. Its icon reserves a separate 44px touch target beside *Logs* and *Open in Docker*
+(`deploy-project.spec.ts`). The shared
 `TerminalViewport` (`components/terminal/terminal-frame.tsx`) fits the shell and control keys
 to the visible area when a phone keyboard opens, pans or closes. The
 `docker.container.exec.open` audit entry records the exec command and user. A console with nothing

@@ -180,10 +180,15 @@ export function Field({
         aria-describedby={group ? describedBy : undefined}
         className={cn("min-w-0 space-y-1.5", className)}
       >
-        <div className="flex min-w-0 items-center justify-between gap-3">
+        <div
+          className={cn(
+            "flex min-w-0 items-center justify-between gap-3",
+            Boolean(info) && "pointer-coarse:pb-2",
+          )}
+        >
           {/* The tip sits beside the label rather than inside it: a button is
               a labelable element, and a label may not contain one. */}
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 pointer-coarse:gap-4">
             <Label
               id={ids.label}
               htmlFor={group ? undefined : ids.control}

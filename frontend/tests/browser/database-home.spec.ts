@@ -1,3 +1,4 @@
+import { expectPressBoxes } from "./press-box"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import {
   CONNECTIONS,
@@ -790,6 +791,93 @@ test("a longer retention offers the longer ranges and says how long activity is 
     "aria-checked",
     "true",
   )
+})
+
+test.describe("Activity range touch targets", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  const track = (page: Page) =>
+    block(page, "Activity").getByRole("radiogroup", { name: "Activity history range" })
+
+  async function revealRange(page: Page) {
+    const viewport = block(page, "Activity").locator("[data-slot=toggle-group-scroll]")
+    await viewport.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expect(viewport).toBeInViewport({ ratio: 1 })
+    expect(await viewport.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    return viewport
+  }
+
+  test("every edge of a 44px press belongs to its own range", async ({ page }) => {
+    await mockHome(page)
+    await visit(page, "/databases/1")
+    const radios = track(page).getByRole("radio")
+    await expect(radios).toHaveCount(4)
+    await risen(page)
+    for (const size of [
+      { width: 390, height: 844 },
+      { width: 320, height: 640 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(size)
+      await revealRange(page)
+      await expectPressBoxes(radios)
+    }
+
+    // Press right up to either side of the same divider.
+    for (const hours of [6, 24]) {
+      const choice = track(page).getByRole("radio", { name: `${hours} hours` })
+      const asked = page.waitForRequest((request) =>
+        request.url().includes(`stats/history?hours=${hours}`),
+      )
+      const box = (await choice.boundingBox())!
+      const x = hours === 6 ? box.x + box.width - 2 : box.x + 2
+      await page.touchscreen.tap(x, box.y + box.height / 2)
+      await asked
+      await expect(choice).toHaveAttribute("aria-checked", "true")
+    }
+  })
+
+  test("a long record keeps the selection and keyboard focus clear of the scrolling edge", async ({
+    page,
+  }) => {
+    await mockHome(page, { retentionHours: 2160 })
+    await visit(page, "/databases/1")
+    const range = track(page)
+    const first = range.getByRole("radio", { name: "1 hour" })
+    const last = range.getByRole("radio", { name: "90 days" })
+    await last.tap()
+    await expect(last).toHaveAttribute("aria-checked", "true")
+    await page.setViewportSize({ width: 320, height: 640 })
+    const viewport = await revealRange(page)
+    await expect(viewport).toHaveCSS("mask-image", /linear-gradient/)
+    await expect(last).toBeInViewport({ ratio: 1 })
+    const aligned = () =>
+      expect
+        .poll(() =>
+          range.evaluate((el) => {
+            const selected = el.querySelector('[aria-checked="true"]')?.getBoundingClientRect()
+            const face = el.querySelector("[data-slot=toggle-group-face]")?.getBoundingClientRect()
+            return (
+              selected &&
+              face &&
+              Math.abs(selected.left - face.left) < 1 &&
+              Math.abs(selected.right - face.right) < 1
+            )
+          }),
+        )
+        .toBe(true)
+    await aligned()
+    await last.press("Home")
+    await expect(first).toBeFocused()
+    await expect(first).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press("Space")
+    await expect(first).toHaveAttribute("aria-checked", "true")
+    await aligned()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await revealRange(page)
+    await expect(viewport).toHaveCSS("mask-image", "none")
+    await aligned()
+  })
 })
 
 test("a saved long range falls back to the longest one still kept after retention is shortened", async ({

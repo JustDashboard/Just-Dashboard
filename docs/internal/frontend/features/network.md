@@ -86,8 +86,9 @@ newest samples. Help explains why a stale or lone sample can give zero.
 Devices carry alert-only transfer budgets set in a sheet. The programs moving bytes now and the
 containers that moved the most over the window are two `RankList`s with each one's share of what
 moved (`workloads.tsx`; two bar
-readings until #722), programs say what a read could not see and list UDP peers without
-bytes, every container opens its own page (`/network/traffic/containers/[name]`: chart, service,
+readings until #722). Under Programs, an `Explain` shows how many connections fell between
+reads. A tap, keyboard focus or hover reveals the full sampling limits and the socket history
+state. UDP peers have no byte counts. Every container opens its own page (`/network/traffic/containers/[name]`: chart, service,
 attributed peers and a link to Docker), each queue is a one-line card whose sheet holds
 its evidence for any account and the form for an administrator: what the next change does with it
 (kernel default, preserved fq_codel, refused foreign tree) and the parameters drift changed in
@@ -117,6 +118,8 @@ tunnel beside its restore), and each peer has a page of its own since 0.9.22
 **Overview**, **Traffic** and **History** views hold its findings, configuration, trend, endpoint
 history, alert-only budget, site verification and a Linux kill-switch download, with **Edit** (a
 device's regenerated configuration) the line's command and **Remove** behind its menu.
+On a tunnel, the help beside **Check endpoint** has its own touch target. Opening help
+leaves the endpoint unchecked.
 Before **Save Linux kill-switch file**, the page warns that the switch blocks local routes and
 leaves the device offline if the interface drops. Help covers Windows and phones.
 **Forget the saved copy** deletes only the stored configuration. **Remove** revokes the peer's
@@ -198,12 +201,15 @@ none has a `StatGrid`:
   incompletely read. The form warns that unread allocations may overlap a candidate and requires
   acknowledgement of reported source gaps (`network-ipam.spec.ts`). Coverage is a framed table.
   New pool and Reserve are sheets. A reservation's `ChoiceRow` links to Docker or WireGuard
-  creation while reserved (`?ipamReservation=`). Retire and Release need `destructive`.
+  creation while reserved (`?ipamReservation=`). The plan's explanation uses `Explain` in its
+  control layout to leave the actions menu a separate touch target. Retire and Release need `destructive`.
 - **Socket history** (`components/network/flows/`, `components/network/kernel-observer.tsx`): with the
   recorder off and nothing kept, the page is what would be sampled and kept, one sentence and Start
   recording. The three views (`?tab=`, `flows/views.ts`) are **Socket hours** (the default),
   **Kernel observer** and **Latest sample**. Socket hours shows the UTC day's recorded, unrecorded
-  and incomplete hours. The 24-hour strip gives the detail for a selected hour. Gaps are
+  and incomplete hours. The 24-hour strip gives the detail for a selected hour. It fits
+  4, 6, 12 or 24 hours per row to the panel width, leaving each hour at least 44px on
+  touch screens. Its loading state reserves the same rows. Gaps are
   unknown when coverage is capped. Choose a day in the toolbar or
   open **Filters** for the observed peer IP and container identity. **Apply filters** reads the
   selection and **Cancel** discards the edits. The selected socket hour opens below the rows.
@@ -422,6 +428,8 @@ service state. The pages that moved keep their behaviour:
 
 - **Firewall** (`/network/firewall`) offers Enable or Disable in the identity line's `⋯` menu.
   On a desktop the log counts lead into the rules table, defaults, enforcement, changes and log.
+  Preserved access holds the following sections in place until it settles. On a phone, only
+  Rules waits for that read.
   Below `md`, the bar at the foot switches between **Rules** (including preserved access and
   enforcement), **Activity** (`?tab=activity`, log counts, recent changes for administrators and
   the log) and **Defaults** (`?tab=defaults`). Drafts survive a pane change and use one save bar.
@@ -487,7 +495,9 @@ service state. The pages that moved keep their behaviour:
   the glyphs the DNS, Certificates, SSH and Ports pages already wear). A tool with nothing run opens on
   its mark, what it does in one sentence and an example target as a button, which fills the field and
   sends nothing (`tools/tool-frame.tsx`); the sentence that stood under every tool's title is that
-  empty pane and the title's tip. Below `md` the rail and the pane are one full-height pane at a time
+  empty pane and the title's tip. From `md`, the rail sits beside the form, leaving the full
+  height for the selected diagnostic even on a rotated phone. Its touch rows are at least 44px
+  high. Below `md` the rail and the pane are one full-height pane at a time
   with a bar at the foot (`phone-panes.tsx`), opening on the tool. Other tools stay mounted while
   hidden, preserving drafts, results and in-flight requests when switching, but only the tool in view
   has its form fields in the page. Choosing a tool replaces `?tool=` and clears input parameters

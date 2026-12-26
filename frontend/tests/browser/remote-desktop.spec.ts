@@ -14,6 +14,7 @@ import {
   streamView,
 } from "./remote-desktop-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /** The computers' rows, in the list under the picture. */
 const computerRows = (page: Page) =>
@@ -1253,6 +1254,20 @@ test("a stream takes the whole content area in the computer's own shape, its pad
     .poll(picture, { timeout: 1500 })
     .toEqual({ shape: 1.78, height: 0, left: 0, right: 0 })
   expect(loads).toBe(2)
+})
+
+test.describe("switching computers by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+
+  test("each computer in the session rail has its own press target", async ({ page }) => {
+    await mockRemoteDesktop(page, { stream: streamView(PAIRED) })
+    await page.goto(`/remote-desktop/${MAC}?mode=stream`)
+    const list = page.getByRole("navigation", { name: "Computers" })
+    await expectPressBox(list.getByRole("link", { name: "Computers", exact: true }))
+    await expectPressBox(list.getByRole("link", { name: "Add a computer" }))
+    await expectPressBox(list.getByRole("link", { name: /^office-pc/ }))
+    await expectPressBox(list.getByRole("link", { name: /^gaming-pc/ }))
+  })
 })
 
 // Between a phone and a wide screen the computers are a rail and the tools a

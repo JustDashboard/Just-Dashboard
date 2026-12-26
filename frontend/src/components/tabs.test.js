@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { ViewControl, ViewTabs } from "./tabs"
 import { Segments } from "./segments"
+import { WindowPicker } from "./window-picker"
 import { FilterChip } from "./chips"
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 import { Tabs, TabsContent } from "./ui/tabs"
@@ -200,6 +201,24 @@ describe("a strip's tab semantics", () => {
 })
 
 describe("a segmented control", () => {
+  test("a chart's one scrollable track spells out its short windows", () => {
+    const html = renderToStaticMarkup(
+      h(WindowPicker, {
+        value: "1",
+        onChange() {},
+        windows: [
+          { value: "1", label: "1h", ariaLabel: "Last hour" },
+          { value: "24", label: "24h", ariaLabel: "Last 24 hours" },
+        ],
+      }),
+    )
+    expect(html.match(/data-slot="toggle-group-scroll"/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="How far back the charts reach"')
+    expect(html).toMatch(/aria-label="Last hour"[^>]*>1h</)
+    expect(html).toMatch(/aria-label="Last 24 hours"[^>]*>24h</)
+    expect(html).toContain("w-max max-w-none shrink-0")
+  })
+
   test("is one track, with each chosen segment its own fill until the sliding one is measured", () => {
     const html = renderToStaticMarkup(
       h(Segments, {

@@ -213,7 +213,8 @@ What floats at the foot of the window is one stack, in the float layer (`z-float
 it covers anything else.
 
 - **Bars** span the foot: `FloatingBar` (the settings save bar, a proxy site's two-save bar) and a
-  pane page's bottom bar on a phone (`PaneBar`, 56px and the home indicator). A bar reports how far
+  pane page's bottom bar on a phone (`PaneBar`, 56px or 44px plus the home indicator,
+  [depending on the space](tabs-chips-segments.md)). A bar reports how far
   up from the window's edge it reaches (`useStackOccupant(element, "bar")`). A bar of a higher
   `order` stands above the ones under it, lifted by how far they reach: the save bar is order 1 and
   a `PaneBar` order 0, so the two on one phone page stand one above the other rather than one on
@@ -295,6 +296,8 @@ named dismiss action. Put the next step below it using `RAIL_NOTICE_LINK`. Keep 
 on the account card's neutral surface. For success, pair a green check with the result in words.
 Reserve tinted surfaces for warning and danger.
 
-The drawer uses the expanded layout. On the collapsed rail the glyph links to `href`, with
+The drawer uses the expanded layout. Its scroller keeps 4px of scroll padding at both ends so
+the whole notice and the account can each scroll inside the safe area on a short screen
+(`tests/browser/hub-link.spec.ts`). On the collapsed rail the glyph links to `href`, with
 `label` as both accessible name and tooltip. Give the expanded section a name with `section`.
 See `components/update/update-notice.tsx` and its coverage in `tests/browser/dashboard-ui.spec.ts`.

@@ -1,7 +1,8 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test"
 import { heldResponse, recordProgress } from "./progress-recording"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
-import { head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
+import { expectPressBox } from "./press-box"
 import { risen, stillFrame } from "./risen"
 
 /**
@@ -2355,4 +2356,203 @@ test("the table editor, state by state @shots", async ({ page }) => {
     await expect(phone ? card(page, 0) : cell(page, 0, 1)).toContainText("Item 1")
     await shot("readonly")
   }
+})
+
+test.describe("touch JSON fields", () => {
+  test.use({ viewport: { width: 360, height: 800 }, hasTouch: true })
+
+  test("a field keeps its own targets while adding and reordering an array", async ({ page }) => {
+    const { sent } = await mockEditor(page)
+    await page.goto(`${DATA}?schema=public&table=docs`)
+    await card(page, 0).tap()
+    const tree = field(page, "meta").locator("[data-slot=json-doc-tree]")
+    await expect(tree).toContainText("9007199254740993")
+    const actions = (name: string) =>
+      tree.getByRole("button", { name: `Actions for ${name}`, exact: true })
+
+    await actions("theme").tap()
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).tap()
+    const editor = tree.getByRole("textbox", { name: "Value of theme" })
+    await expect(editor).toBeFocused()
+    await expect(editor).toHaveCSS("font-size", "16px")
+    await editor.press("Escape")
+    await expect(editor).toHaveCount(0)
+
+    await actions("tags").tap()
+    await page.getByRole("menuitem", { name: "Add item" }).tap()
+    const input = tree.getByRole("textbox", { name: "New value" })
+    await expect(input).toBeFocused()
+    await input.fill("b")
+    await tree.getByRole("button", { name: "Add", exact: true }).tap()
+    await expect(tree).toContainText("2 items")
+
+    // The controls share a scrolling field. A target reaching outside a
+    // compact row would take the press intended for its neighbour.
+    expect(await tree.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const small = await tree.getByRole("button").evaluateAll((buttons) =>
+      buttons
+        .filter((button) => {
+          const box = button.getBoundingClientRect()
+          return box.width < 44 || box.height < 44
+        })
+        .map((button) => button.getAttribute("aria-label")),
+    )
+    expect(small).toEqual([])
+    await actions("1").tap({ position: { x: 22, y: 2 } })
+    await expect(page.getByRole("menuitem", { name: "Move down" })).toBeDisabled()
+    await page.getByRole("menuitem", { name: "Move up" }).tap()
+    await showPane(page, "Rows")
+    await bar(page).getByRole("button", { name: "Apply", exact: true }).tap()
+    await expect(bar(page)).toHaveCount(0)
+    expect(applied(sent)[0].changes).toEqual([
+      {
+        op: "update",
+        key: { id: "1", meta: DOCUMENT },
+        values: { meta: '{"theme": "dark", "big": 9007199254740993, "tags": ["b", "a"]}' },
+      },
+    ])
+  })
+})
+
+test.describe("touch database rail", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("the toolbar, table links and their menus each have a separate target", async ({ page }) => {
+    await mockEditor(page)
+    await page.goto(ITEMS)
+    const rail = page.getByRole("navigation", { name: "tables of this schema" })
+    const other = rail.getByRole("link", { name: /^other/ })
+    const actions = rail.getByRole("button", { name: "Actions for items" })
+    await expect(actions).toBeVisible()
+    await expect(other).toBeVisible()
+
+    // Both the shared grid cell (link and menu) and adjacent rows used to
+    // overlap. Check the layout boxes even for rows below the scroll edge.
+    const crowded = await rail.locator("button, a").evaluateAll((controls) => {
+      const boxes = controls.map((control) => control.getBoundingClientRect())
+      return controls
+        .filter((_, i) => {
+          const box = boxes[i]
+          return (
+            box.width < 44 ||
+            box.height < 44 ||
+            boxes.some(
+              (next, j) =>
+                j !== i &&
+                box.left < next.right &&
+                box.right > next.left &&
+                box.top < next.bottom &&
+                box.bottom > next.top,
+            )
+          )
+        })
+        .map((control) => control.getAttribute("aria-label") || control.textContent)
+    })
+    expect(crowded).toEqual([])
+
+    await actions.tap({ position: { x: 2, y: 22 } })
+    await expect(page.getByRole("menuitem", { name: "Empty…" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await other.tap({ position: { x: 24, y: 2 } })
+    await expect(title(page)).toContainText("other")
+  })
+})
+
+test.describe("touch database pager", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("the page field keeps both edges and a large total fits at 320px", async ({ page }) => {
+    await mockEditor(page)
+    await page.goto(`${DATA}?schema=public&table=other`)
+    const field = page.getByRole("textbox", { name: "Page", exact: true })
+    const next = page.getByRole("button", { name: "Next page" })
+    const previous = page.getByRole("button", { name: "Previous page" })
+
+    await expect(field).toHaveValue("1")
+    await expect(next).toHaveCSS("width", "44px")
+    await expect(page.getByRole("combobox", { name: "Rows a page" })).toHaveCSS("height", "44px")
+    await field.tap({ position: { x: 40, y: 22 } })
+    await expect(field).toBeFocused()
+    await next.tap({ position: { x: 2, y: 22 } })
+    await expect(foot(page)).toContainText("101–200")
+    await page.getByRole("button", { name: "Count exactly" }).tap()
+    await expect(foot(page)).toContainText("of 2,000,000")
+
+    await page.setViewportSize({ width: 320, height: 720 })
+    const cards = page.locator("[data-slot=row-cards-foot]")
+    await expect(cards).toContainText("of 2,000,000")
+    expect(await cards.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect(previous).toHaveCSS("width", "44px")
+    await field.tap({ position: { x: 2, y: 22 } })
+    await expect(field).toBeFocused()
+    await previous.tap({ position: { x: 41, y: 22 } })
+    await expect(field).toHaveValue("1")
+  })
+})
+
+test.describe("short touch Data", () => {
+  test.use({ hasTouch: true })
+
+  for (const [width, height, visible] of [
+    [568, 320, 1],
+    [844, 390, 2],
+  ]) {
+    test(`rows, filters, staged changes and pagination stay usable at ${width}×${height}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mockEditor(page)
+      await page.goto(ITEMS)
+      await expect(cell(page, 0, 1)).toHaveText("Item 1")
+      await expectCompactHead(page, ["Insert row", "Import", "Export"])
+
+      const viewport = page.locator("[data-slot=data-grid-viewport]")
+      await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto")
+      for (let row = 0; row < visible; row++)
+        await expect(cell(page, row, 1)).toBeInViewport({ ratio: 1 })
+      await page.getByRole("button", { name: "Filter", exact: true }).tap()
+      await expect(page.getByRole("combobox", { name: "Column" })).toBeVisible()
+      await page.keyboard.press("Escape")
+
+      // Scroll the controls, leaving the selected rows in their own viewport.
+      const toFoot = () => grid(page).evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      await edit(page, 0, 1, "Staged")
+      await expect(bar(page)).toContainText("1 edited")
+      await toFoot()
+      const discard = bar(page).getByRole("button", { name: "Discard", exact: true })
+      await expectPressBox(discard)
+      await discard.tap()
+      await expect(bar(page)).toHaveCount(0)
+      await expect.poll(() => inGrid(page)).toBe(true)
+      await toFoot()
+      const next = page.getByRole("button", { name: "Next page" })
+      await expectPressBox(next)
+      await next.tap()
+      await expect(foot(page)).toContainText("101–200")
+      await grid(page).evaluate((el) => el.scrollTo(0, 0))
+      await expect(cell(page, 0, 1)).toHaveText("Item 101")
+      await expect(cell(page, 0, 1)).toBeInViewport({ ratio: 1 })
+    })
+  }
+
+  test("the row cards and pager can scroll clear of the pane bar on a narrow screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 320 })
+    await mockEditor(page)
+    await page.goto(ITEMS)
+    await expect(card(page, 0)).toHaveAccessibleName("Row 1")
+    await card(page, 0).scrollIntoViewIfNeeded()
+    await expectPressBox(card(page, 0))
+    await rows(page).evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    const next = page.getByRole("button", { name: "Next page" })
+    await expectPressBox(next)
+    await next.tap()
+    await expect(card(page, 0)).toHaveAccessibleName("Row 101")
+    await expect(paneBar(page).getByRole("button", { name: "Rows" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    )
+  })
 })

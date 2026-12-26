@@ -139,7 +139,7 @@ export function TopProcesses({
         }
         link={{ href: "/processes", label: "Processes" }}
       />
-      <PanelBody flush className="min-h-66">
+      <PanelBody flush className="min-h-66 pointer-coarse:min-h-90">
         {loading ? (
           <RankSkeleton rows={SHOWN} />
         ) : failed ? (

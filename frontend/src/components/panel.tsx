@@ -152,6 +152,8 @@ export function PanelHeader({
       data-slot="panel-header"
       className={cn(
         "flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3",
+        // A strip between the title and actions can wrap above a compact control.
+        Boolean(children) && "pointer-coarse:gap-y-4",
         plain
           ? "min-h-0 px-0 pt-0 pb-3"
           : "group-data-[plain]/panel:min-h-0 group-data-[plain]/panel:px-0 group-data-[plain]/panel:pt-0 group-data-[plain]/panel:pb-3",
@@ -180,7 +182,7 @@ export function PanelHeader({
           filter past the header, and a row that cannot shrink scrolled the
           page sideways instead of wrapping its own controls. */}
       {(counted || actions || link) && (
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-4">
           {counted && (
             <span data-slot="panel-count" className="numeric mr-1 text-hint text-muted-foreground">
               {count}
@@ -207,7 +209,7 @@ export function PanelToolbar({ className, ...props }: React.ComponentProps<"div"
     <div
       data-slot="panel-toolbar"
       className={cn(
-        "flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-2.5",
+        "flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-2.5 pointer-coarse:gap-y-4",
         "group-data-[plain]/panel:px-0",
         className,
       )}

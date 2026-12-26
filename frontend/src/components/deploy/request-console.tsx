@@ -6,7 +6,7 @@ import { Fact, FactLine } from "@/components/fact-line"
 import {
   BlendMode,
   Bug,
-  ChevronDoubleDown,
+  ChevronDoubleUp,
   ClockRewind,
   Copy,
   Filter,
@@ -43,7 +43,7 @@ import { PaneFooter } from "@/components/panel"
 import { ProductGlyph, ProductLogo } from "@/components/product-logo"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { ToolbarToggle } from "@/components/logs/toolbar-toggle"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import {
   Address,
@@ -54,7 +54,7 @@ import {
   clientName,
   isPrivate,
 } from "@/components/deploy/request-marks"
-import { useBreakpoint } from "@/lib/breakpoints"
+import { useBreakpoint, useShortTouch } from "@/lib/breakpoints"
 
 /**
  * The requests, and the chrome that belongs to them.
@@ -182,7 +182,8 @@ export function RequestConsole({
   const [open, setOpen] = useState<string | null>(null)
   const { highlight } = useLogView()
   const plain = !highlight
-  const wide = useBreakpoint("sm")
+  const shortTouch = useShortTouch()
+  const wide = useBreakpoint(shortTouch ? "md" : "sm")
   const keys = entries.map((entry, i) => requestKey(entry, i))
   const arrived = useArrivals(keys)
   const rising = paused === false && following
@@ -214,6 +215,13 @@ export function RequestConsole({
       ?.scrollIntoView({ block: "nearest" })
   }, [selectedId])
 
+  const away = (!following || Boolean(paging?.held)) && entries.length > 0
+  const newest = () => {
+    paging?.onNewest()
+    setFollowing(true)
+    toTop()
+  }
+
   const copyAll = () =>
     copyText(
       entries
@@ -225,16 +233,40 @@ export function RequestConsole({
       `Copied ${entries.length.toLocaleString()} requests`,
     )
 
+  // In a short pane the totals follow the last request. Pinning them at the
+  // foot of the list can leave less than one row between the two strips.
+  const totals = (
+    <PaneFooter className="gap-x-4 gap-y-1 px-3 font-sans text-hint text-muted-foreground">
+      <FactLine>
+        {status && <Fact>{status}</Fact>}
+        <Fact className="numeric whitespace-nowrap">
+          {paging && paging.total > entries.length
+            ? `${entries.length.toLocaleString()} of ${paging.total.toLocaleString()} shown`
+            : `${entries.length.toLocaleString()} shown`}
+        </Fact>
+      </FactLine>
+      {footer}
+    </PaneFooter>
+  )
+
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Two regions: the chips scroll sideways inside their own, and the
           controls keep a column of their own past a rule, so on a phone the
           last chip can run off the edge but Copy cannot. */}
-      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline">
+      <div className="flex min-h-9 shrink-0 items-stretch border-b border-hairline pointer-coarse:min-h-11">
         <div className="scroll-affordance flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto px-2 py-1 [&::-webkit-scrollbar]:hidden">
           {leading}
         </div>
         <div className="flex shrink-0 items-center gap-0.5 border-l border-hairline px-1">
+          {shortTouch && away && (
+            <ToolbarToggle
+              icon={ChevronDoubleUp}
+              label="Jump to the newest"
+              hint={held > 0 ? `${held.toLocaleString()} held` : "Jump to the newest"}
+              onClick={newest}
+            />
+          )}
           {onPausedChange && (
             <ToolbarToggle
               active={paused}
@@ -272,6 +304,7 @@ export function RequestConsole({
       <div
         ref={scrollRef}
         onScroll={onScroll}
+        data-slot="request-rows"
         className="min-h-0 flex-1 overflow-auto bg-surface-sunken font-mono text-xs leading-relaxed"
       >
         {entries.length === 0 ? (
@@ -310,7 +343,7 @@ export function RequestConsole({
                 // The margins keep the inspected row, walked to with ↑ and ↓,
                 // clear of the sticky head and of the way back that appears
                 // under the list once it has scrolled.
-                "flex cursor-default transition-colors hover:bg-row-hover aria-pressed:scroll-my-10",
+                "flex min-h-6 cursor-default transition-colors hover:bg-row-hover aria-pressed:scroll-my-10 pointer-coarse:min-h-11",
                 // A failed request is washed the way the log console washes an
                 // error line. A 4xx keeps its coloured code only: it is usually the
                 // caller's, and a scanner's forty refusals washed amber would
@@ -341,7 +374,7 @@ export function RequestConsole({
                   key={key}
                   className={
                     wide
-                      ? "[contain-intrinsic-size:auto_22px] [content-visibility:auto]"
+                      ? "[contain-intrinsic-size:auto_24px] [content-visibility:auto]"
                       : "[contain-intrinsic-size:auto_38px] [content-visibility:auto]"
                   }
                 >
@@ -462,34 +495,21 @@ export function RequestConsole({
             {paging && <ListEnd paging={paging} root={scrollRef} />}
           </div>
         )}
+        {shortTouch && totals}
       </div>
 
-      {(!following || paging?.held) && entries.length > 0 && (
+      {!shortTouch && away && (
         <button
           className="flex items-center justify-center gap-1.5 border-t border-hairline py-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
-          onClick={() => {
-            paging?.onNewest()
-            setFollowing(true)
-            toTop()
-          }}
+          onClick={newest}
         >
-          <ChevronDoubleDown className="size-3 rotate-180" />
+          <ChevronDoubleUp className="size-3" />
           Jump to the newest
           {held > 0 && <span className="numeric">· {held.toLocaleString()} held</span>}
         </button>
       )}
 
-      <PaneFooter className="gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground">
-        <FactLine>
-          {status && <Fact>{status}</Fact>}
-          <Fact className="numeric whitespace-nowrap">
-            {paging && paging.total > entries.length
-              ? `${entries.length.toLocaleString()} of ${paging.total.toLocaleString()} shown`
-              : `${entries.length.toLocaleString()} shown`}
-          </Fact>
-        </FactLine>
-        {footer}
-      </PaneFooter>
+      {!shortTouch && totals}
     </div>
   )
 }
@@ -949,41 +969,4 @@ export function curlOf(entry: RequestEntry) {
   ]
     .filter(Boolean)
     .join(" ")
-}
-
-/** A control on the strip above the rows, matching the log console's own. */
-function ToolbarToggle({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-  hint,
-  extra,
-}: {
-  active?: boolean
-  onClick: () => void
-  icon: React.ComponentType<{ className?: string }>
-  label: string
-  hint: string
-  extra?: React.ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 shrink-0 gap-1.5 px-2 text-xs"
-          aria-label={label}
-          aria-pressed={active}
-          onClick={onClick}
-        >
-          <Icon className="size-3" />
-          <span className="hidden 2xl:inline">{label}</span>
-          {extra}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs">{hint}</TooltipContent>
-    </Tooltip>
-  )
 }

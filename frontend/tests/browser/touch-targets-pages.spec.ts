@@ -1,12 +1,17 @@
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
+import { mockKeys } from "./api-keys-fixture"
 import { mockAudit } from "./audit-fixture"
 import { mockDatabases } from "./database-fixture"
 import { mockContainers } from "./docker-containers-fixture"
 import { mockImages } from "./docker-images-fixture"
+import { mockVolumes } from "./docker-volumes-fixture"
 import { mockLensLogs, PG } from "./logs-lens-fixture"
 import { admin, json as networkJson, mockNetwork } from "./network-fixture"
 import { mockOverview, mockProxy, mockShowcase } from "./proxy-fixtures"
 import { risen } from "./risen"
+import { mockServices } from "./services-fixture"
+import { mockSystemUsers } from "./system-users-fixture"
 import { mockWorkbench } from "./workbench-fixture"
 
 /**
@@ -228,6 +233,50 @@ async function expectTargets(scope: Locator, what: string, handedOff: RegExp[] =
 
 const now = new Date().toISOString()
 
+test.describe("wrapped toolbar targets", () => {
+  test.use({ viewport: { width: 360, height: 780 }, hasTouch: true })
+
+  for (const kind of ["image", "volume"]) {
+    test(`Reclaim and the ${kind} filters keep their edges`, async ({ page }) => {
+      if (kind === "image") await mockImages(page)
+      else await mockVolumes(page)
+      await page.goto(`/docker/${kind}s`)
+      const toolbar = page.locator("[data-slot=list-toolbar]")
+      const reclaim = toolbar.locator(`[data-slot=${kind}-reclaim]`)
+      await expect(reclaim).toBeEnabled()
+      const filter = toolbar.getByRole("button", {
+        name: kind === "image" ? /^Not in use/ : /^Filters/,
+      })
+      for (const width of [360, 320, 390]) {
+        await page.setViewportSize({ width, height: 780 })
+        await expectPressBox(reclaim)
+        await expectPressBox(filter)
+        if (kind === "image")
+          await expectPressBox(toolbar.getByRole("button", { name: "Check now" }))
+        // A press can land even when the right side has escaped into the page gutter.
+        const bar = (await toolbar.boundingBox())!
+        const button = (await reclaim.boundingBox())!
+        expect(button.x + button.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
+      }
+    })
+  }
+
+  test("service order and startup filters keep their edges", async ({ page }) => {
+    await mockServices(page)
+    await page.goto("/processes/services")
+    await expectPressBox(page.getByRole("button", { name: "Order: Failed first" }))
+    await expectPressBox(page.getByRole("button", { name: /^Any startup/ }))
+  })
+
+  test("account scope and system accounts keep their edges", async ({ page }) => {
+    await mockSystemUsers(page)
+    await page.goto("/system-users")
+    const bar = page.locator("[data-slot=panel-toolbar]").filter({ hasText: "System accounts" })
+    await expectPressBox(bar.getByRole("button", { name: /^Can sign in/ }))
+    await expectPressBox(bar.getByRole("button", { name: "System accounts" }))
+  })
+})
+
 test.describe("under a finger at 390", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
@@ -356,13 +405,30 @@ test.describe("under a finger at 390", () => {
     })
   }
 
+  test("the phone puts the site's filter and sort choices in one touch menu", async ({ page }) => {
+    await mockShowcase(page)
+    await page.goto("/proxy/sites")
+    const button = page.getByRole("button", { name: "Filters", exact: true })
+    await expectPressBox(button)
+    await button.tap()
+    const menu = page.getByRole("menu", { name: "Site filters" })
+    await expect(menu.getByText("Sort sites")).toBeVisible()
+    await expect(menu.getByText("Filter sites")).toBeVisible()
+    expect(await smallTargets(menu, 44)).toEqual([])
+    const name = menu.getByRole("menuitemradio", { name: "Name", exact: true })
+    await expectPressBox(name)
+    await name.tap()
+    await expect(menu).toBeHidden()
+    await expect(page.getByText("By name", { exact: true })).toBeVisible()
+  })
+
   // A chip's press box reached 8px under its face, which the strip clipped
   // but still held as content: 36px of scroller showing 28, and the chip
   // pressed as its face. The strip makes the room itself now, so each one is
   // its line's height in the layout, holds nothing more, and every chip in it
   // presses as 44px under a finger.
   for (const [path, mock] of [
-    ["/proxy/sites", mockShowcase],
+    ["/proxy/certificates", mockShowcase],
     ["/docker/containers", mockContainers],
     ["/docker/images", mockImages],
   ] as const) {
@@ -718,11 +784,8 @@ test.describe("under a finger at 820", () => {
     expect(await smallTargets(strip, 44), "lens chips under 44px").toEqual([])
   })
 
-  // A strip that wraps from `sm` takes the same room under a finger, which is
-  // drawn over its neighbours and moves nothing: its lines are where they
-  // were and its footprint is theirs. Its lines stand 6px apart, so the next
-  // line's press boxes reach 2px up into the faces above them; those faces
-  // still press their own chips, as every face in a strip does.
+  // The extra reach above and below the strip leaves its first face in
+  // place. Inside the strip each line needs all 44px under a finger.
   test("a wrapped strip keeps its lines' footprint, and its chips press as 44px", async ({
     page,
   }) => {
@@ -764,5 +827,54 @@ test.describe("under a finger at 820", () => {
     expect(read.offset).toBeCloseTo(0, 1)
     expect(read.stolen).toEqual([])
     expect(await smallTargets(strip, 44), "audit chips under 44px").toEqual([])
+  })
+})
+
+test.describe("landscape chip targets", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  // A computed 44px target can still lose its outer pixels to another chip.
+  async function checkEdges(strip: Locator) {
+    await expect(strip).toBeVisible()
+    await risen(strip.page())
+    await strip.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBoxes(strip.getByRole("button"))
+  }
+
+  for (const path of ["/backups/new", "/backups/1/edit"]) {
+    test(`touching either side of a wrapped row picks the right source on ${path}`, async ({
+      page,
+    }) => {
+      await mockWorkbench(page)
+      await page.goto(path)
+      const strip = page.locator("main [data-chip-strip]").filter({ hasText: "Compose stacks" })
+      await checkEdges(strip)
+      const all = strip.getByRole("button", { name: /^All/ })
+      const stacks = strip.getByRole("button", { name: /^Compose stacks/ })
+      expect((await stacks.boundingBox())!.y).toBeGreaterThan((await all.boundingBox())!.y)
+      for (const [chip, offset] of [
+        [stacks, -21],
+        [all, 21],
+      ] as const) {
+        const box = (await chip.boundingBox())!
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + offset)
+        await expect(chip).toHaveAttribute("aria-pressed", "true")
+      }
+    })
+  }
+
+  test("All keeps its right edge beside Administrators", async ({ page }) => {
+    await mockKeys(page)
+    await page.goto("/account/users")
+    const strip = page.getByRole("group", { name: "Show", exact: true })
+    await checkEdges(strip)
+    const all = strip.getByRole("button", { name: "All", exact: true })
+    const box = (await all.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2 + 21, box.y + box.height / 2)
+    await expect(all).toHaveAttribute("aria-pressed", "true")
+    await expect(strip.getByRole("button", { name: /^Administrators/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
   })
 })

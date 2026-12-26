@@ -762,6 +762,7 @@ test("a running Docker Caddy ingress is tested and reloaded inside its container
     caddyVersion: "v2.8.4",
     certbot: false,
     ingressContainer: "edge",
+    ingressId: "a11c4ddd",
     ingressState: "running",
   })
   const kinds: string[] = []
@@ -797,6 +798,11 @@ test("a running Docker Caddy ingress is tested and reloaded inside its container
   const identity = page.locator("[data-slot='host-identity']")
   await expect(identity.getByText("ingress")).toBeVisible()
   await expect(identity.getByText("edge", { exact: true })).toBeVisible()
+  await expect(await inMenu(page, "Container logs")).toHaveAttribute(
+    "href",
+    "/docker/containers/a11c4ddd?tab=logs",
+  )
+  await page.keyboard.press("Escape")
   // The host's Caddyfile path is not the ingress's.
   await expect(identity.getByText("/etc/caddy/Caddyfile")).toHaveCount(0)
 
@@ -835,8 +841,10 @@ test("an ingress the first deployment would start is not offered controls", asyn
   await page.goto("/proxy")
 
   const identity = page.locator("[data-slot='host-identity']")
-  await expect(identity.getByText("nothing found on this host")).toBeVisible()
-  await expect(identity.getByText("a Caddy ingress starts with the first deployment")).toBeVisible()
+  await expect(identity.getByText("No reverse proxy", { exact: true })).toBeVisible()
+  await expect(identity.getByText("Caddy starts with the first deployment")).toBeInViewport({
+    ratio: 1,
+  })
   await expect(identity.getByText("ingress", { exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(0)
   await expect(await inMenu(page, "Test config")).toHaveCount(0)
@@ -916,6 +924,8 @@ test("the routes lead with what needs attention and say how many there are", asy
   await page.setViewportSize({ width: 390, height: 900 })
   await expect(sites.getByText("8 of 10", { exact: true })).toBeVisible()
   await expect(page.getByText(/^Updated (just now|\d+s ago)$/)).toBeVisible()
+  await expect(await inMenu(page, /^Refresh/)).toContainText(/updated (just now|\d+s ago)/)
+  await page.keyboard.press("Escape")
   const overflow = await page
     .locator("[data-slot='page']")
     .evaluate((element) => element.scrollWidth > element.clientWidth + 1)
@@ -1182,6 +1192,7 @@ test("a source that never answers a refresh is named, and Refresh asks it again"
   hang = false
   const again = await inMenu(page, /^Refresh/)
   await expect(again).toBeEnabled()
+  await expect(again).toContainText("No answer from sites")
   await again.click()
   await expect.poll(() => siteReads).toBe(before + 2)
   await expect(header.getByText(/^Updated (just now|[5-9]s ago)$/)).toBeVisible()

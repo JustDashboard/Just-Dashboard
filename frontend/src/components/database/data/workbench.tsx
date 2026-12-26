@@ -16,6 +16,7 @@ import {
   Wrench,
 } from "@/components/icons"
 import { ApiError, post } from "@/lib/api"
+import { useShortTouch } from "@/lib/breakpoints"
 import { copyPending } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -192,6 +193,7 @@ export function TableWorkbench({
   const { id, conn, engine, readOnly, href, goto } = useDatabase()
   const { drivers } = useDatabases()
   const { can } = useAuth()
+  const shortTouch = useShortTouch()
   const info = detail.data
   const kind = rowObjectKind(info?.type)
 
@@ -616,7 +618,7 @@ export function TableWorkbench({
           onClick={() => guard("Importing", () => setImporting(true))}
         >
           <CloudUpload />
-          Import
+          <span data-verb-label="">Import</span>
         </Button>
       )}
       {engine.capabilities.exportFormats.length > 0 && (
@@ -624,7 +626,7 @@ export function TableWorkbench({
           <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="outline" pending={exporting}>
               <Download />
-              Export
+              <span data-verb-label="">Export</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
@@ -938,33 +940,37 @@ export function TableWorkbench({
       )
     )
 
+    const presentation = {
+      label: `${table} rows`,
+      compact: shortTouch,
+      readOnlyReason: reason,
+      rowErrors,
+      loading: browse.loading || detail.loading,
+      error: browse.error ?? detail.error ?? null,
+      onRetry: () => {
+        detail.refresh()
+        browse.refresh()
+      },
+      toolbar,
+      banner,
+      empty,
+      footer,
+    }
     body = cards ? (
       <RowCards
-        label={`${table} rows`}
+        {...presentation}
         source={source}
         offset={page?.offset ?? 0}
         active={activeRow}
-        readOnlyReason={reason}
-        rowErrors={rowErrors}
-        loading={browse.loading || detail.loading}
-        error={browse.error ?? detail.error ?? null}
-        onRetry={() => {
-          detail.refresh()
-          browse.refresh()
-        }}
         onOpenRow={(index) => {
           setActiveRow(index)
           setInspecting(true)
         }}
-        toolbar={toolbar}
-        banner={banner}
-        empty={empty}
-        footer={footer}
       />
     ) : (
       <DataGrid
+        {...presentation}
         ref={grid}
-        label={`${table} rows`}
         columns={columns}
         rows={page?.rows ?? []}
         rowId={rowId}
@@ -979,22 +985,10 @@ export function TableWorkbench({
         editable={editable}
         canDelete={canDelete}
         defaultOnUpdate={engine.can("updateDefault")}
-        readOnlyReason={reason}
-        rowErrors={rowErrors}
-        loading={browse.loading || detail.loading}
-        error={browse.error ?? detail.error ?? null}
-        onRetry={() => {
-          detail.refresh()
-          browse.refresh()
-        }}
         onOpenRow={onOpenRow}
         onFilter={operators.length > 0 ? onFilter : undefined}
         onFollowForeignKey={onFollow}
         onCopySQL={(data) => void onCopySQL(data)}
-        toolbar={toolbar}
-        banner={banner}
-        empty={empty}
-        footer={footer}
       />
     )
   }

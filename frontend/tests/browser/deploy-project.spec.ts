@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import {
   deployment,
   expectSaved,
@@ -941,6 +942,11 @@ test.describe("the deployment shell on a phone", () => {
       const screen = page.locator(".xterm-screen")
       const keys = page.locator("[data-slot=control-keys]")
       await expect(screen).toBeVisible()
+      const footer = page.locator("[data-slot=pane-footer]").filter({
+        has: page.getByRole("button", { name: "What this shell reaches" }),
+      })
+      await expectPressBox(footer.getByRole("button", { name: "What this shell reaches" }))
+      await expectPressBox(footer.getByRole("link", { name: "Logs", exact: true }))
       const full = (await screen.boundingBox())!
       if (keyboard === "resized") {
         await page.setViewportSize({ width: 390, height: 480 })

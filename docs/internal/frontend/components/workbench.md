@@ -87,8 +87,9 @@ one pane, a bottom bar, details as pages).
 
 **Props.** `paneShown(shown, until)` hides unselected panes below the chosen breakpoint
 (`md`, `lg` or `tool`). Above it, every pane is visible. `PaneBar({ label, stops, active, onPick, until })`:
-one 56px stop per pane, the glyph over its word, a `count` on the glyph's shoulder, clear of the
-home indicator, not drawn from the break up. A stop takes `bg-menu-hover` as soon as it is
+each stop is 56px tall. A short touch screen with at least 32rem for the bar uses 44px stops.
+A `count` sits on the glyph's shoulder.
+The bar clears the home indicator and hides from the break up. A stop takes `bg-menu-hover` as soon as it is
 pressed. It is a bar in the bottom stack
 ([`overlays-confirm.md`](overlays-confirm.md)), so a dock opened over the page (held remote
 sessions, the assistant's conversations) rises above its stops instead of covering them; from the
@@ -96,6 +97,10 @@ break up it measures nothing. A settings save bar on the same page stands above 
 of a higher order (`useStackOccupant(el, "bar", { order: 1 })`) is lifted by the bars under it. `PaneBack` in the head of an opened page. The page
 keeps its own state for which pane is shown, and holds its frame to the window below the break
 (`Page fill`) so the pane has a height to be the whole of.
+
+Database workbenches set `until="measured"` on `PaneBar` and mount it only while they
+show one pane. A second window breakpoint can hide the switcher when a saved rail width
+leaves too little room for two columns, including on a wide tablet.
 
 **Accessibility.** The bar is a `nav` named by `label` holding a button for each stop, the shown
 one `aria-current="page"` and its count as a description; `PaneBack` is named "Back to the list"
@@ -109,7 +114,8 @@ the keyboard goes with a run*).
 [`../patterns/keyboard-and-place.md`](../patterns/keyboard-and-place.md): the Git workspace, the
 assistant, Logs, the network tools, Files, the editor, a project's logs, the terminal, a Remote
 Desktop session and the databases map; since 0.9.0 also the server map (Systems, Map, Inspector),
-a deployment run (Logs, Steps, Step) and a database's Logs (its readings). A backup job shows its
+a deployment run (Logs, Steps, Step details, plus Summary on short touch screens) and a database's
+Logs (its readings). A backup job shows its
 runs as rows, and a run picked in their place with `PaneBack`. The assistant's page puts Settings
 on its bar, so one strip picks what is shown.
 

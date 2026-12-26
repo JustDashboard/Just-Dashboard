@@ -1,6 +1,7 @@
 "use client"
 
 import { cn } from "@/lib/utils"
+import { useShortTouch } from "@/lib/breakpoints"
 import { LoadingRows } from "@/components/loading"
 import { Pane } from "@/components/panel"
 import { TabsContent } from "@/components/ui/tabs"
@@ -48,9 +49,12 @@ const BAND = "w-full shrink-0 md:overflow-hidden md:[scrollbar-gutter:stable]"
 const WIDE = "mx-auto w-full max-w-[1640px]"
 
 export function ViewHead({ children }: { children: React.ReactNode }) {
+  const short = useShortTouch()
   return (
     <div className={cn(BAND, WIDE, "pb-1")}>
-      <div className={cn(GUTTER, "flex min-w-0 flex-col gap-4 pt-6")}>{children}</div>
+      <div className={cn(GUTTER, "flex min-w-0 flex-col gap-4", short ? "pt-2" : "pt-6")}>
+        {children}
+      </div>
     </div>
   )
 }
@@ -60,8 +64,13 @@ export function ViewHead({ children }: { children: React.ReactNode }) {
  * accounts for the 4px of room the head already holds for its focus rings.
  */
 export function ViewBody({ children }: { children: React.ReactNode }) {
+  const short = useShortTouch()
   return (
-    <div className={cn(WIDE, GUTTER, "mt-5 flex min-h-0 min-w-0 flex-1 flex-col")}>{children}</div>
+    <div
+      className={cn(WIDE, GUTTER, "flex min-h-0 min-w-0 flex-1 flex-col", short ? "mt-1" : "mt-5")}
+    >
+      {children}
+    </div>
   )
 }
 

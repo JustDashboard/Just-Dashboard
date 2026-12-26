@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { history, host, mockHost, snapshot, storageBox } from "./host-fixture"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import { gpus, mockGpuHost } from "./gpu-fixture"
 
@@ -322,6 +323,37 @@ for (const width of [1280, 1720]) {
     await page.screenshot({ path: `test-results/metrics-${width}.png`, fullPage: true })
   })
 }
+
+test.describe("touch process rankings", () => {
+  test.use({ hasTouch: true })
+
+  test("touch targets keep neighboring process links separate on Metrics", async ({ page }) => {
+    await mockGpuHost(page)
+    await page.goto("/metrics")
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 1366, height: 1024 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport)
+      for (const title of ["Top processes", "On the GPU"]) {
+        const panel = page.locator("[data-slot=panel]", {
+          has: page.getByRole("heading", { name: title, exact: true }),
+        })
+        const ranks = panel.locator("[data-slot=rank-list]")
+        const links = ranks.getByRole("link")
+        await expect(links).toHaveCount(title === "Top processes" ? 8 : 2)
+        await ranks.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+        await expectPressBoxes(links)
+      }
+      // The GPU card readings have no actions. Only their process links need more room.
+      const cards = page.locator("[data-slot=panel]", {
+        has: page.getByRole("heading", { name: "Cards", exact: true }),
+      })
+      await expect(cards.locator("[data-slot=rank-row]").first()).toHaveCSS("height", "32px")
+    }
+  })
+})
 
 test("the controls stay reachable beside the machine facts on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

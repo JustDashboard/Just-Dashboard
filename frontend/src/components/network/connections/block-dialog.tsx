@@ -10,7 +10,7 @@ import { Modal } from "@/components/modal"
 import { Field, FormNote } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { Select, SelectItem } from "@/components/ui/select"
 
 /** The incident choice: none, a new saved run, or an existing one by id. */
@@ -131,21 +131,13 @@ export function BlockDialog({
           />
         </Field>
         <Field label="For">
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="How long the block lasts"
             value={duration}
-            onValueChange={(next) => next && setDuration(next)}
-            variant="outline"
-            size="sm"
-            aria-label="How long the block lasts"
-            className="flex-wrap"
-          >
-            {BLOCK_DURATIONS.map((d) => (
-              <ToggleGroupItem key={d.value} value={String(d.value)} className="px-2.5 text-hint">
-                {d.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            onChange={setDuration}
+            scrollable
+            options={BLOCK_DURATIONS.map(({ value, label }) => ({ value: String(value), label }))}
+          />
         </Field>
         <Field
           label="Incident"

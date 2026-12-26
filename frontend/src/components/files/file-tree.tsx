@@ -22,13 +22,7 @@ import type { FileEntry, FileListing, GitFileChange } from "@/lib/types"
 import { useViewState } from "@/lib/view-state"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import { Spinner } from "@/components/loading"
 import { RowActions } from "@/components/icon-action"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -70,7 +64,7 @@ export function FileTree({
   onNavigate,
   onConfirm,
   onChanged,
-  onOpenInFiles,
+  openInFiles,
   hidden,
   chrome = true,
   refreshTick,
@@ -93,7 +87,8 @@ export function FileTree({
   onNavigate?: (path: string) => void
   onConfirm: (req: ConfirmRequest) => void
   onChanged: () => void
-  onOpenInFiles?: (path: string) => void
+  /** The full editor must guard the destination while it holds an unsaved draft. */
+  openInFiles?: "link" | ((href: string) => void)
   /** Show dotfiles. Controlled by the caller where the page has its own switch. */
   hidden?: boolean
   /** Draw the root strip. The Files page's sidebar has its own, so it drops this one. */
@@ -336,6 +331,31 @@ export function FileTree({
   // them inside something of its own.
   if (!chrome) return <div className={cn("py-1", className)}>{body}</div>
 
+  const start = (kind: "file" | "folder") => {
+    setExpanded((s) => new Set(s).add(root))
+    setCreating({ parent: root, kind })
+  }
+  const more: MenuVerb[] = []
+  if (hidden === undefined) {
+    more.push({
+      key: "hidden",
+      label: "Show hidden files",
+      checked: showHidden,
+      run: () => setOwnHidden(!showHidden),
+    })
+  }
+  if (canWrite) {
+    more.push({ key: "folder", label: "New folder here", run: () => start("folder") })
+  }
+  if (openInFiles) {
+    const href = `/files?path=${encodeURIComponent(root)}`
+    more.push({
+      key: "open",
+      label: "Open in Files",
+      ...(openInFiles === "link" ? { href, internal: true } : { run: () => openInFiles(href) }),
+    })
+  }
+
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
       {/* The root, and what can be done at it. Two verbs inline — a new file
@@ -351,64 +371,36 @@ export function FileTree({
           {truncateMiddle(root, 36)}
         </span>
         {canWrite && (
-          <TreeButton
-            label="New file in this folder"
-            onClick={() => {
-              setExpanded((s) => new Set(s).add(root))
-              setCreating({ parent: root, kind: "file" })
-            }}
-          >
+          <TreeButton label="New file in this folder" onClick={() => start("file")}>
             <PlusSquareSmall className="size-3.5" />
           </TreeButton>
         )}
         <TreeButton label="Refresh" onClick={() => reload(root)}>
           <RefreshClockwise className="size-3.5" />
         </TreeButton>
-        <DropdownMenu>
+        {more.length > 0 && (
           <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label="More for this folder"
-                  className={TREE_BUTTON}
-                >
-                  <MoreHorizontal className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Hidden files, new folder, open in Files</TooltipContent>
+            <VerbMenu
+              modal={false}
+              verbs={more}
+              contentClassName="w-52"
+              trigger={
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label="More for this folder"
+                    className={TREE_BUTTON}
+                  >
+                    <MoreHorizontal className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+              }
+            />
+            <TooltipContent>{more.map((action) => action.label).join(", ")}</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end" className="w-52">
-            {hidden === undefined && (
-              <DropdownMenuCheckboxItem
-                className="text-xs"
-                checked={showHidden}
-                onCheckedChange={(v) => setOwnHidden(v === true)}
-              >
-                Show hidden files
-              </DropdownMenuCheckboxItem>
-            )}
-            {canWrite && (
-              <DropdownMenuItem
-                className="gap-2 text-xs"
-                onSelect={() => {
-                  setExpanded((s) => new Set(s).add(root))
-                  setCreating({ parent: root, kind: "folder" })
-                }}
-              >
-                New folder here
-              </DropdownMenuItem>
-            )}
-            {onOpenInFiles && (
-              <DropdownMenuItem className="gap-2 text-xs" onSelect={() => onOpenInFiles(root)}>
-                Open in Files
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto py-1">{body}</div>
@@ -547,7 +539,7 @@ function TreeNode({ entry, depth, ...props }: LevelProps & { entry: FileEntry })
       >
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1 text-left pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          className="flex min-h-6 min-w-0 flex-1 items-center gap-1 text-left pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           onClick={() => (entry.isDir ? onFolderClick() : props.onOpenFile(entry.path))}
           onDoubleClick={onDoubleClick}
           title={entry.path}

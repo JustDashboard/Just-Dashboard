@@ -52,14 +52,12 @@ export function WorkspaceTools({
   tab,
   onTab,
   onChangedCount,
-  onOpenInFiles,
 }: {
   dir?: string
   tab: ToolsTab
   onTab?: (tab: ToolsTab) => void
   /** How many files git says have changed, for whoever counts them outside the column. */
   onChangedCount?: (count: number) => void
-  onOpenInFiles: (path: string) => void
 }) {
   const { can } = useAuth()
   const [overlay, setOverlay] = useState<Overlay>(null)
@@ -182,7 +180,7 @@ export function WorkspaceTools({
                 onOpenFile={(path) => setOverlay({ kind: "file", path })}
                 onConfirm={setConfirm}
                 onChanged={refreshGit}
-                onOpenInFiles={onOpenInFiles}
+                openInFiles="link"
               />
             </div>
             <div className={cn("flex min-h-0 flex-1 flex-col", tab !== "git" && "hidden")}>

@@ -1,21 +1,16 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Cross,
-  Plus,
-  Route,
-  Trash,
-} from "@/components/icons"
-import { copyText } from "@/lib/clipboard"
+import { ArrowDown, ArrowUp, Check, Cross, Plus, Pencil, Trash } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { RowActions } from "@/components/icon-action"
+import { IconAction } from "@/components/icon-action"
+import { Button } from "@/components/ui/button"
+import {
+  TreeActions,
+  TreeDisclosure,
+  treeCopyVerbs,
+  useTreeMenu,
+} from "@/components/database/tree-controls"
 import { Input } from "@/components/ui/input"
 import { VALUE_KIND_CLASS, jsonPath } from "@/components/database/kit"
 import {
@@ -48,9 +43,6 @@ const HUE: Record<JsonNode["kind"], string> = {
   array: "",
 }
 
-const ACTION =
-  "flex size-5 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground max-sm:size-7"
-
 /**
  * A JSON field's document as a tree — read one level at a time and, when
  * `onChange` is given, edited where it stands: press a value to type another
@@ -79,6 +71,7 @@ export function JsonDocTree({
   expand?: number
   className?: string
 }) {
+  const menu = useTreeMenu()
   const doc = useMemo(() => parseJsonDoc(text), [text])
   if (!doc) {
     // Not JSON: a text column typed as one, or a value the engine let in.
@@ -100,6 +93,7 @@ export function JsonDocTree({
     >
       <Node
         node={doc}
+        menu={menu}
         text={text}
         label={label}
         path={[]}
@@ -113,6 +107,7 @@ export function JsonDocTree({
 
 function Node({
   node,
+  menu,
   name,
   text,
   label,
@@ -124,6 +119,7 @@ function Node({
   onChange,
 }: {
   node: JsonNode
+  menu: boolean
   /** The key or index this value sits under; absent for the document itself. */
   name?: Segment
   text: string
@@ -192,26 +188,74 @@ function Node({
   }
   const siblings = parent?.kind === "array" ? parent.items.length : 0
 
+  const verbs = treeCopyVerbs(
+    what,
+    () => jsonPath(path),
+    () => (node.kind === "string" ? node.value : text.slice(node.start, node.end)),
+  )
+  if (menu && onChange && !container) {
+    verbs.push({ key: "edit", label: "Edit", icon: Pencil, run: () => setEditing(true) })
+  }
+  if (menu && keyed) {
+    verbs.push({ key: "rename", label: "Rename", icon: Pencil, run: () => setRenaming(true) })
+  }
+  if (onChange && container) {
+    verbs.push({
+      key: "add",
+      label: node.kind === "object" ? `Add a key to ${what}` : `Add an item to ${what}`,
+      short: node.kind === "object" ? "Add key" : "Add item",
+      icon: Plus,
+      run: () => {
+        setOpen(true)
+        setAdding(true)
+      },
+    })
+  }
+  if (onChange && parent && index !== undefined) {
+    if (siblings > 1) {
+      verbs.push(
+        {
+          key: "up",
+          label: `Move item ${what} up`,
+          short: "Move up",
+          icon: ArrowUp,
+          disabled: index === 0,
+          run: () => onChange(moveChild(text, parent, index, index - 1)),
+        },
+        {
+          key: "down",
+          label: `Move item ${what} down`,
+          short: "Move down",
+          icon: ArrowDown,
+          disabled: index === siblings - 1,
+          run: () => onChange(moveChild(text, parent, index, index + 1)),
+        },
+      )
+    }
+    verbs.push({
+      key: "remove",
+      label: `Remove ${what}`,
+      short: "Remove",
+      icon: Trash,
+      danger: true,
+      run: () => onChange(removeChild(text, parent, index)),
+    })
+  }
+
   return (
     <div>
       <div
-        className="group flex min-h-6 min-w-0 items-center gap-1 rounded-sm pr-1 hover:bg-row-hover"
-        style={{ paddingLeft: `${indent}px` }}
+        className="group/row flex min-h-6 min-w-0 items-center gap-1 rounded-sm pr-1 hover:bg-row-hover pointer-coarse:min-h-11"
+        style={{ paddingLeft: `clamp(2px, 100% - 14rem, ${indent}px)` }}
       >
         {container ? (
-          <button
-            type="button"
-            // A disclosure, not a tree widget: nothing here is selected, and
-            // every row's controls are reached with Tab as they are drawn.
-            aria-expanded={open}
-            aria-label={`${open ? "Collapse" : "Expand"} ${what}`}
+          <TreeDisclosure
+            expanded={open}
+            label={`${open ? "Collapse" : "Expand"} ${what}`}
             onClick={() => setOpen(!open)}
-            className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground"
-          >
-            {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-          </button>
+          />
         ) : (
-          <span className="size-4 shrink-0" />
+          <span className="size-6 shrink-0 pointer-coarse:size-11" />
         )}
         {name !== undefined &&
           (renaming ? (
@@ -227,13 +271,11 @@ function Node({
               }}
             />
           ) : (
-            // Beside a value the name keeps its place and the value is cut;
-            // beside a count the name is what gives, so "2 keys" is never "2 ke…".
             <span
               title={String(name)}
               className={cn(
-                "flex min-w-0 items-center text-muted-foreground",
-                container ? "min-w-[2ch]" : "max-w-[45%] shrink-0",
+                "flex max-w-[45%] items-center text-muted-foreground",
+                keyed ? "min-w-8 pointer-coarse:min-w-13" : "min-w-[2ch]",
               )}
             >
               {keyed ? (
@@ -241,9 +283,9 @@ function Node({
                   type="button"
                   aria-label={`Rename the key ${what}`}
                   onClick={() => setRenaming(true)}
-                  className="-ml-1 min-w-0 truncate rounded-sm pl-1 text-left focus-ring transition-colors hover:bg-control-hover hover:text-foreground"
+                  className="min-h-6 min-w-6 rounded-sm text-left focus-ring transition-colors hover:bg-control-hover hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
-                  {name}
+                  <span className="block truncate">{name}</span>
                 </button>
               ) : (
                 <span className="min-w-0 truncate">{name}</span>
@@ -252,7 +294,7 @@ function Node({
             </span>
           ))}
         {container ? (
-          <span className="shrink-0 whitespace-nowrap text-faint">
+          <span className="min-w-0 truncate text-faint">
             {node.kind === "array" ? "[ ]" : "{ }"} {nodeSize(node)}
           </span>
         ) : editing ? (
@@ -272,11 +314,13 @@ function Node({
             aria-label={`Edit ${what}`}
             onClick={() => setEditing(true)}
             className={cn(
-              "-mx-1 min-w-0 truncate rounded-sm px-1 text-left focus-ring transition-colors hover:bg-control-hover",
+              "min-h-6 min-w-6 rounded-sm text-left focus-ring transition-colors hover:bg-control-hover pointer-coarse:min-h-11 pointer-coarse:min-w-11",
               HUE[node.kind],
             )}
           >
-            <Scalar node={node} text={text} />
+            <span className="block truncate">
+              <Scalar node={node} text={text} />
+            </span>
           </button>
         ) : (
           <span className={cn("min-w-0 truncate", HUE[node.kind])}>
@@ -284,89 +328,14 @@ function Node({
           </span>
         )}
         {!editing && !renaming && (
-          <RowActions className="ml-auto pl-2">
-            <button
-              type="button"
-              aria-label={`Copy the path to ${what}`}
-              title="Copy path"
-              onClick={() => void copyText(jsonPath(path), "Path copied")}
-              className={ACTION}
-            >
-              <Route className="size-3" />
-            </button>
-            <button
-              type="button"
-              aria-label={`Copy the value of ${what}`}
-              title="Copy value"
-              onClick={() =>
-                void copyText(
-                  node.kind === "string" ? node.value : text.slice(node.start, node.end),
-                  "Value copied",
-                )
-              }
-              className={ACTION}
-            >
-              <Copy className="size-3" />
-            </button>
-            {onChange && container && (
-              <button
-                type="button"
-                aria-label={
-                  node.kind === "object" ? `Add a key to ${what}` : `Add an item to ${what}`
-                }
-                title={node.kind === "object" ? "Add a key" : "Add an item"}
-                onClick={() => {
-                  setOpen(true)
-                  setAdding(true)
-                }}
-                className={ACTION}
-              >
-                <Plus className="size-3" />
-              </button>
-            )}
-            {onChange && parent && index !== undefined && siblings > 1 && (
-              <>
-                <button
-                  type="button"
-                  aria-label={`Move item ${what} up`}
-                  title="Move up"
-                  disabled={index === 0}
-                  onClick={() => onChange(moveChild(text, parent, index, index - 1))}
-                  className={cn(ACTION, "disabled:opacity-30")}
-                >
-                  <ArrowUp className="size-3" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Move item ${what} down`}
-                  title="Move down"
-                  disabled={index === siblings - 1}
-                  onClick={() => onChange(moveChild(text, parent, index, index + 1))}
-                  className={cn(ACTION, "disabled:opacity-30")}
-                >
-                  <ArrowDown className="size-3" />
-                </button>
-              </>
-            )}
-            {onChange && parent && index !== undefined && (
-              <button
-                type="button"
-                aria-label={`Remove ${what}`}
-                title="Remove"
-                onClick={() => onChange(removeChild(text, parent, index))}
-                className={ACTION}
-              >
-                <Trash className="size-3" />
-              </button>
-            )}
-          </RowActions>
+          <TreeActions menu={menu} label={`Actions for ${what}`} verbs={verbs} />
         )}
       </div>
       {error && (
         <p
           role="alert"
           className="font-sans text-hint text-destructive"
-          style={{ paddingLeft: `${indent + 20}px` }}
+          style={{ paddingLeft: `min(${indent + 20}px, 20%)` }}
         >
           {error}
         </p>
@@ -377,6 +346,7 @@ function Node({
             <Node
               key={child.key}
               node={child.node}
+              menu={menu}
               name={child.name}
               text={text}
               label={label}
@@ -389,15 +359,17 @@ function Node({
             />
           ))}
           {children.length > shown && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => setShown(shown + PAGE)}
-              className="rounded-sm py-0.5 font-sans text-hint text-muted-foreground focus-ring hover:text-foreground"
-              style={{ marginLeft: `${indent + 34}px` }}
+              className="font-sans text-hint text-muted-foreground hover:text-foreground pointer-coarse:h-11"
+              style={{ marginLeft: `min(${indent + 34}px, 20%)` }}
             >
               Show {Math.min(PAGE, children.length - shown).toLocaleString()} more of{" "}
               {children.length.toLocaleString()}
-            </button>
+            </Button>
           )}
           {adding && onChange && (
             <AddRow
@@ -429,7 +401,8 @@ function Scalar({ node, text }: { node: JsonNode; text: string }) {
   return text.slice(node.start, node.end)
 }
 
-const FIELD = "h-6 min-w-0 flex-1 rounded-sm px-1 py-0 font-mono sm:h-5 sm:text-xs"
+const FIELD =
+  "min-w-0 flex-1 rounded-sm px-1 py-0 font-mono sm:pointer-fine:h-6 sm:pointer-fine:text-xs"
 
 /** One value being typed: Enter or leaving the field settles it, Escape puts it back. */
 function ScalarInput({
@@ -525,7 +498,7 @@ function AddRow({
     >
       <div
         className="flex min-h-6 min-w-0 items-center gap-1 pr-1"
-        style={{ paddingLeft: `${indent + 20}px` }}
+        style={{ paddingLeft: `min(${indent + 20}px, 20%)` }}
       >
         {keyed && (
           <Input
@@ -551,24 +524,24 @@ function AddRow({
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button type="submit" aria-label="Add" title="Add" className={ACTION}>
+        <IconAction type="submit" label="Add" size="icon-xs" className="pointer-coarse:size-11">
           <Check className="size-3" />
-        </button>
-        <button
+        </IconAction>
+        <IconAction
           type="button"
-          aria-label="Cancel"
-          title="Cancel"
-          className={ACTION}
+          label="Cancel"
+          size="icon-xs"
+          className="pointer-coarse:size-11"
           onClick={onCancel}
         >
           <Cross className="size-3" />
-        </button>
+        </IconAction>
       </div>
       {error && (
         <p
           role="alert"
           className="font-sans text-hint text-destructive"
-          style={{ paddingLeft: `${indent + 20}px` }}
+          style={{ paddingLeft: `min(${indent + 20}px, 20%)` }}
         >
           {error}
         </p>

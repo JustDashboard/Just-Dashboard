@@ -166,7 +166,9 @@ test("issuing from the local CA makes the CA first when there is none, then sign
   // The name is suggested from the first one, and kept unless changed.
   await expect(dialog.getByLabel("Kept as")).toHaveAttribute("placeholder", "nas.lan")
   await dialog.getByRole("button", { name: /^Key/ }).click()
-  await dialog.getByRole("radio", { name: "RSA 2048" }).click()
+  const key = dialog.getByRole("radiogroup", { name: "Key type" })
+  await expect(key.getByRole("radio", { name: "ECDSA P-256" })).toBeChecked()
+  await key.getByRole("radio", { name: "RSA 2048" }).click()
   await submit.click()
 
   await expect(dialog.getByText("nas.lan is on disk")).toBeVisible()

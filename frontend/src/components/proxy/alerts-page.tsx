@@ -73,6 +73,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group"
+import { Segments } from "@/components/segments"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useConfirm } from "@/components/confirm-dialog"
 import { VerbActions, type Verb } from "@/components/verbs"
@@ -838,21 +839,13 @@ function ProxyRuleForm({
 
       {kind === "watch_grade_below" && (
         <Field label="Minimum grade" info="Full scans run in batches while this rule is on.">
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Minimum TLS grade"
+            fill
             value={grade}
-            onValueChange={(next) => next && setGrade(next)}
-            variant="outline"
-            size="sm"
-            className="w-full"
-            aria-label="Minimum TLS grade"
-          >
-            {["A+", "A", "B", "C"].map((value) => (
-              <ToggleGroupItem key={value} value={value} className="numeric flex-1 text-hint">
-                {value}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            options={["A+", "A", "B", "C"].map((value) => ({ value, label: value }))}
+            onChange={setGrade}
+          />
         </Field>
       )}
 

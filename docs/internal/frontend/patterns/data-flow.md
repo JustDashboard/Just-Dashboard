@@ -322,6 +322,9 @@ are dated evidence, not proof of current attachment ownership.
   an endpoint that accepts, reports an error and closes is not redialled every second. `onClose` is
   told `{ byUs }`: true when the hook closed the socket itself (the page left, the path changed,
   React's development double mount), which a page that answers a failed socket with a read ignores.
+  On a query or path change, the hook detaches the old handlers and reports that close during
+  cleanup. A late close or a last frame from the previous query cannot replace the new stream's
+  status or reach its reader.
 - Persisted view/session values use individual Web Storage entries, so changing a small filter does not
   serialize unrelated editor drafts. Writes remain synchronous for reload persistence. Existing single
   documents migrate on first read, with restoration and the old persistence path if splitting exceeds

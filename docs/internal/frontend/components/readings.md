@@ -211,10 +211,12 @@ read `[data-slot=split-bar]`.
 ## RankList
 
 **Purpose.** A ranked list that is read: a name, a figure and the name's share in columns that
-line up and end on the block head's right edge, every row 32px. **Not** `BarList`: bars of
+line up and end on the block head's right edge. Rows are 32px high. On touch screens a row
+with a link or button takes 44px. **Not** `BarList`: bars of
 different lengths are white slabs with figures floating beside them (the `bar-list` lint rule).
 A proportion that wants a picture is a `SplitBar` over the list, a row's `swatch` its legend.
-`RankSkeleton` waits at the list's own height. A row's `share` (0 to 1) is printed by
+`RankSkeleton` waits at the list's own height. Pass `pressable={false}` for a read-only list.
+A row's `share` (0 to 1) is printed by
 `sharePercent` from `lib/format.ts` ("<1%", "42%", ">99%"), the one way the product says a share;
 the `percent` this file used to export is a deprecated name for it.
 

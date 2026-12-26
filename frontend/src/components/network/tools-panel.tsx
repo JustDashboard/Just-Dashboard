@@ -144,11 +144,13 @@ export function ToolsPanel() {
             </span>
           </p>
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+        {/* At md the catalogue already leaves the phone bar. Keep it beside
+            the tool there too, or it takes the entire pane after rotation. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col md:grid md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
           <Pane
             flush
             className={cn(
-              "border-hairline max-md:flex-1 md:max-h-64 md:shrink-0 md:border-b lg:max-h-none lg:border-r lg:border-b-0",
+              "border-hairline max-md:flex-1 md:border-r",
               paneShown(pane === "catalogue", "md"),
             )}
           >
@@ -204,10 +206,7 @@ export function ToolsPanel() {
               )}
             </nav>
           </Pane>
-          <Pane
-            flush
-            className={cn("min-h-0 flex-1 max-md:flex-1", paneShown(pane === "tool", "md"))}
-          >
+          <Pane flush className={cn("min-h-0 flex-1", paneShown(pane === "tool", "md"))}>
             <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
               {admin &&
                 probes.map((tool) => (
@@ -259,7 +258,7 @@ function RailRow({
     <ChoiceCard
       selected={selected}
       onClick={onChoose}
-      className="min-h-0 flex-row items-center gap-2.5 px-2 py-1.5"
+      className="min-h-0 flex-row items-center gap-2.5 px-2 py-1.5 pointer-coarse:min-h-11"
     >
       <ToolMark tool={tool} hue={hue} />
       <span className="truncate text-body font-medium">{label}</span>

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 
 /**
  * The shell on a phone, and what the shell owes a keyboard and a screen
@@ -104,6 +105,26 @@ test.describe("on a phone", () => {
     await rail(page).getByRole("link", { name: "Account security", exact: true }).tap()
     await expect(drawer(page)).toHaveCount(0)
     await expect(page).toHaveURL(/\/account\/security$/)
+  })
+
+  test("pinning and unpinning stay separate from Search and the shortcut", async ({ page }) => {
+    await mockShell(page)
+    await page.setViewportSize({ width: 320, height: 640 })
+    await page.goto("/docker/containers")
+    await openDrawer(page)
+    const pin = drawer(page).getByRole("button", { name: "Pin current page", exact: true })
+    await expectPressBox(drawer(page).getByRole("button", { name: "Search", exact: true }))
+    await expectPressBox(pin)
+    await pin.tap()
+    await rail(page).getByRole("button", { name: "Back to All pages" }).tap()
+    const shortcut = rail(page).getByRole("link", { name: "Containers", exact: true })
+    const remove = rail(page).getByRole("button", { name: "Unpin Containers" })
+    await expectPressBox(shortcut)
+    await expectPressBox(remove)
+    await remove.tap()
+    await expect(shortcut).toHaveCount(0)
+    await expect(pin).toBeVisible()
+    await expect(drawer(page)).toBeVisible()
   })
 
   test("a row that only drills into a panel leaves the drawer open", async ({ page }) => {

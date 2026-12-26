@@ -46,9 +46,12 @@ D11, D12, D13 and D14 ([`../standard.md`](../standard.md)).
 
 The five Docker detail pages and the GitHub repository page combine reading views and
 full-height tools. Keep the resource header and the active view in one
-`Page fill="workspace"` with `DETAIL_FRAME` from `components/detail-frame.ts`. The frame is
-centred, at most 1640px including 20px side insets (32px from `md`). Use `DETAIL_HEAD` for
-the back link and identity. The views begin 24px below the header.
+`DetailFrame` from `components/detail-frame.tsx`. It renders `Page fill="workspace"`,
+centred, at most 1640px including 20px side insets (32px from `md`). Pass the identity
+as children of `DetailHead` with `back` and `title`. The views begin 24px below the header.
+On short touch screens the back link becomes a 44px arrow beside the identity and the
+gaps above and below the picker are 8px. Check the visible height of the reading before
+scrolling and the same panel after rotating back (`tests/browser/detail-frame.spec.ts`).
 
 - Put `ViewTabList` first in `Tabs pageViews="focus"`. From `xl` with 1024px of inner width, the list
   takes 176px and leaves 24px before the panel. In less space the 44px picker sits 16px

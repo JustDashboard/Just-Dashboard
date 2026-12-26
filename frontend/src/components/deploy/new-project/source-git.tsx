@@ -12,7 +12,7 @@ import { useMemoryState, useSessionState } from "@/lib/view-state"
 import { CredentialSelect } from "@/components/deploy/credentials-page"
 import type { DeploymentDraftSource, GitHubAppRepository, GitHubRepoSummary } from "@/lib/types"
 import { Disclosure, Field, OptionList, OptionRow } from "@/components/form"
-import { FlowPanel, FlowPanelBody, FlowPanelHeader } from "@/components/flow"
+import { FlowPanel, FlowPanelBody, FlowPanelHeader, StickyFlowFooter } from "@/components/flow"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow, GroupRule } from "@/components/choice-row"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
@@ -327,7 +327,7 @@ export function SourceGit({
 
   return (
     <div className="grid min-w-0 gap-6 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill">
-      <FlowPanel className="max-xl:overflow-clip xl:max-h-full xl:min-h-0 xl:self-start">
+      <FlowPanel className="xl:max-h-full xl:min-h-0 xl:self-start">
         <FlowPanelHeader
           title="Import Git repository"
           actions={
@@ -350,47 +350,49 @@ export function SourceGit({
             </>
           }
         />
-        <FlowPanelBody className="flex min-h-0 flex-1 flex-col gap-4">
-          {canBrowse && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {showOwner && (
-                <Select
-                  value={owner}
-                  onValueChange={setOwner}
-                  aria-label="Repository owner"
-                  className="w-44 max-sm:flex-1"
-                  displayValue={owner === "all" ? "All owners" : owner}
-                >
-                  <SelectItem value="all">All owners</SelectItem>
-                  {owners.map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </Select>
+        {canBrowse && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pt-4">
+            {showOwner && (
+              <Select
+                value={owner}
+                onValueChange={setOwner}
+                aria-label="Repository owner"
+                className="w-44 max-sm:flex-1"
+                displayValue={owner === "all" ? "All owners" : owner}
+              >
+                <SelectItem value="all">All owners</SelectItem>
+                {owners.map((name) => (
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </Select>
+            )}
+            <SearchInput
+              ref={filterRef}
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              clearable
+              clearLabel="Clear filter"
+              placeholder="Filter repositories"
+              aria-label="Filter repositories"
+              className="sm:h-9"
+              containerClassName={cn(
+                "min-w-0 flex-1 sm:w-auto",
+                showOwner ? "max-sm:order-last" : "max-sm:basis-0",
               )}
-              <SearchInput
-                ref={filterRef}
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                clearable
-                clearLabel="Clear filter"
-                placeholder="Filter repositories"
-                aria-label="Filter repositories"
-                className="sm:h-9"
-                containerClassName={cn(
-                  "min-w-0 flex-1 sm:w-auto",
-                  showOwner ? "max-sm:order-last" : "max-sm:basis-0",
-                )}
-              />
-              <IconAction label="Refresh repositories" onClick={refresh}>
-                <RefreshClockwise />
-              </IconAction>
-            </div>
-          )}
+            />
+            <IconAction label="Refresh repositories" onClick={refresh}>
+              <RefreshClockwise />
+            </IconAction>
+          </div>
+        )}
+        {/* Confine the sticky options to the list. In landscape the header
+            and filter can already reach the bottom of the screen. */}
+        <FlowPanelBody flush className="flex min-h-0 flex-1 flex-col">
           <div
             aria-busy={listing}
-            className="-mx-3 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto max-xl:[&_button]:scroll-mb-16"
+            className="mx-1 my-4 space-y-4 px-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto"
           >
             {!failure?.manual && inspectionError}
             {status.error && (
@@ -475,31 +477,30 @@ export function SourceGit({
                 </div>
               ))}
           </div>
+          <StickyFlowFooter className="border-t border-hairline px-4 py-2">
+            <Disclosure
+              quiet
+              className="pointer-coarse:[&>summary]:min-h-11"
+              summary="Clone options · all imports"
+              facts={[includeSubmodules && "Submodules", includeLfs && "Git LFS"]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              <OptionList>
+                <OptionRow
+                  title="Clone submodules"
+                  checked={includeSubmodules}
+                  onCheckedChange={setIncludeSubmodules}
+                />
+                <OptionRow
+                  title="Download Git LFS objects"
+                  checked={includeLfs}
+                  onCheckedChange={setIncludeLfs}
+                />
+              </OptionList>
+            </Disclosure>
+          </StickyFlowFooter>
         </FlowPanelBody>
-        {/* The switches apply to both routes. Keep them within reach even
-            when the page itself scrolls through a long list on a phone. */}
-        <div className="shrink-0 border-t border-hairline px-4 py-2 max-xl:sticky max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface">
-          <Disclosure
-            quiet
-            summary="Clone options · all imports"
-            facts={[includeSubmodules && "Submodules", includeLfs && "Git LFS"]
-              .filter(Boolean)
-              .join(" · ")}
-          >
-            <OptionList>
-              <OptionRow
-                title="Clone submodules"
-                checked={includeSubmodules}
-                onCheckedChange={setIncludeSubmodules}
-              />
-              <OptionRow
-                title="Download Git LFS objects"
-                checked={includeLfs}
-                onCheckedChange={setIncludeLfs}
-              />
-            </OptionList>
-          </Disclosure>
-        </div>
       </FlowPanel>
 
       {/* Leave room for the fields' focus rings in the scrolling column. */}

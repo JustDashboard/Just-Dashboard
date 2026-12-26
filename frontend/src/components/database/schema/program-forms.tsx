@@ -1,12 +1,11 @@
 "use client"
 
 import { useId, useState } from "react"
-import { ArrowDown, ArrowUp, Plus, Trash } from "@/components/icons"
+import { Plus } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { Segments } from "@/components/segments"
 import { Field, FieldRow, FormNote, FormSection, OptionList, OptionRow } from "@/components/form"
 import { CodeEditor } from "@/components/code-editor"
-import { IconAction } from "@/components/icon-action"
 import { ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -38,6 +37,7 @@ import {
   type TriggerEvent,
   type TriggerTiming,
 } from "@/components/database/schema/programs"
+import { REORDER_GRID, ReorderActions } from "@/components/database/schema/row-actions"
 import type { DbCatalogSchema, DdlAnswer } from "@/components/database/schema/types"
 
 /**
@@ -192,11 +192,6 @@ export function RoutineDialog({
   const word = engine.nouns.container
   const setArg = (key: string, patch: Partial<RoutineDraft["args"][number]>) =>
     set({ args: draft.args.map((arg) => (arg.key === key ? { ...arg, ...patch } : arg)) })
-  const move = (index: number, by: -1 | 1) => {
-    const args = [...draft.args]
-    ;[args[index], args[index + by]] = [args[index + by], args[index]]
-    set({ args })
-  }
   const modes: { value: ArgMode; label: string }[] = [
     { value: "in", label: "IN" },
     ...abilities.modes.map((mode) => ({
@@ -285,7 +280,7 @@ export function RoutineDialog({
         {draft.args.length === 0 ? (
           <FormNote>No parameters.</FormNote>
         ) : (
-          <div className="space-y-1.5">
+          <div className={cn("space-y-1.5", REORDER_GRID)}>
             {draft.args.map((arg, index) => {
               const label = arg.name.trim() || `parameter ${index + 1}`
               const problem = problems.args[arg.key]
@@ -297,12 +292,12 @@ export function RoutineDialog({
                     className={cn(
                       "grid grid-cols-2 items-center gap-2",
                       abilities.modes.length > 0 && abilities.defaults
-                        ? "sm:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)_minmax(0,0.8fr)_4.75rem]"
+                        ? "sm:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)_minmax(0,0.8fr)_var(--reorder-width)]"
                         : abilities.modes.length > 0
-                          ? "sm:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)_4.75rem]"
+                          ? "sm:grid-cols-[minmax(0,1fr)_5rem_minmax(0,1fr)_var(--reorder-width)]"
                           : abilities.defaults
-                            ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_4.75rem]"
-                            : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4.75rem]",
+                            ? "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_var(--reorder-width)]"
+                            : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_var(--reorder-width)]",
                     )}
                   >
                     <Input
@@ -319,7 +314,7 @@ export function RoutineDialog({
                         value={arg.mode}
                         onValueChange={(mode) => setArg(arg.key, { mode: mode as ArgMode })}
                         aria-label={`Mode of ${label}`}
-                        className="h-10 w-full font-mono text-xs sm:h-8"
+                        className="h-10 w-full font-mono text-xs sm:h-8 pointer-coarse:min-h-11"
                       >
                         {modes.map((mode) => (
                           <SelectItem
@@ -345,39 +340,21 @@ export function RoutineDialog({
                         autoComplete="off"
                         spellCheck={false}
                         placeholder="no default"
-                        className="h-10 font-mono text-xs max-sm:col-span-2 sm:h-8"
+                        className={cn(
+                          "h-10 font-mono text-xs sm:h-8",
+                          abilities.modes.length === 0 && "max-sm:col-span-2",
+                        )}
                         value={arg.default}
                         disabled={arg.mode === "out"}
                         onChange={(event) => setArg(arg.key, { default: event.target.value })}
                       />
                     )}
-                    <div className="flex items-center justify-end max-sm:col-span-2">
-                      <IconAction
-                        label={`Move ${label} up`}
-                        className="size-6"
-                        disabled={index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUp />
-                      </IconAction>
-                      <IconAction
-                        label={`Move ${label} down`}
-                        className="size-6"
-                        disabled={index === draft.args.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDown />
-                      </IconAction>
-                      <IconAction
-                        label={`Remove ${label}`}
-                        className="size-6"
-                        onClick={() =>
-                          set({ args: draft.args.filter((row) => row.key !== arg.key) })
-                        }
-                      >
-                        <Trash />
-                      </IconAction>
-                    </div>
+                    <ReorderActions
+                      label={label}
+                      rows={draft.args}
+                      index={index}
+                      onChange={(args) => set({ args })}
+                    />
                   </div>
                   {problem && (
                     <p role="alert" className="pt-1 text-hint text-destructive">

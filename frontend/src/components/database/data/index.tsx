@@ -385,6 +385,7 @@ export function SqlData() {
         bar={
           !railBeside && (
             <PaneBar<DataPane>
+              until="measured"
               label="Table editor"
               active={pane}
               onPick={pickPane}

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { deployment } from "./deploy-fixture"
+import { expectPressBox } from "./press-box"
 
 const now = new Date().toISOString()
 const pixel =
@@ -314,6 +315,21 @@ test("a board opens without saving, keeps its images, and saves inserted live se
 // held to the window under a head bar that reads back, name, save state, then
 // one command and a menu. It had a bar of its own with four equal controls and
 // a bin.
+test.describe("drawing controls on a touch tablet", () => {
+  test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } })
+
+  test("zoom and Back each keep a full press target", async ({ page }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    for (const width of [1366, 1024]) {
+      await page.setViewportSize({ width, height: 768 })
+      for (const name of ["Back to Excalidraw", "Zoom out", "Zoom in"]) {
+        await expectPressBox(page.getByRole("button", { name, exact: true }))
+      }
+    }
+  })
+})
+
 for (const width of [1280, 390]) {
   test(`a drawing is one frame under a head bar with one command, at ${width}px`, async ({
     page,

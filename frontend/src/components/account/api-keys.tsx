@@ -50,7 +50,6 @@ import {
   type KeyFilter,
   type KeyOrder,
 } from "@/components/account/key-list"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { ShellWords } from "@/components/code"
 import { useNow } from "@/hooks/use-now"
@@ -265,7 +264,7 @@ function CallExample() {
         title="Call the API"
         actions={
           <span className="flex items-center gap-2">
-            <Explain label="How a key is sent">
+            <Explain label="How a key is sent" layout="control">
               Send the key as a bearer token on any request; this one answers what the Overview
               shows.
             </Explain>
@@ -1015,26 +1014,14 @@ function KeyDialog({
                   : `The new key expires ${calendarDate(new Date(now + Number(ttl) * 86_400_000).toISOString())}.`
               }
             >
-              <ToggleGroup
-                type="single"
+              <Segments
+                label="Expires"
+                fill
                 value={ttl}
-                onValueChange={(next) => next && !busy && setTtl(next)}
-                variant="outline"
-                size="sm"
-                aria-label="Expires"
-                className="w-full"
-              >
-                {EXPIRY.map((e) => (
-                  <ToggleGroupItem
-                    key={e.value}
-                    value={e.value}
-                    disabled={busy}
-                    className="flex-1 text-xs"
-                  >
-                    {e.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+                options={EXPIRY}
+                disabled={busy}
+                onChange={setTtl}
+              />
             </Field>
             {deploying ? (
               <FormNote>

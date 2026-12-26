@@ -205,7 +205,7 @@ export function ProfileSection({ user }: { user: DashboardUser }) {
               Remove
             </Button>
           )}
-          <Explain label="What happens to the picture">
+          <Explain label="What happens to the picture" layout="control">
             Any image. It is cropped to a square and shrunk to {AVATAR_EDGE} px before it leaves the
             browser.
           </Explain>

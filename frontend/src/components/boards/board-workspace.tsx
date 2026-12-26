@@ -826,7 +826,7 @@ function LoadedBoard({ board }: { board: Board }) {
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <div
             ref={canvasRef}
-            className="min-h-0 min-w-0 flex-1"
+            className="min-h-0 min-w-0 flex-1 pointer-coarse:[&_:is(.zoom-actions,.undo-redo-buttons)]:[--lg-button-size:2.75rem]"
             aria-label={`${name} drawing canvas`}
             onKeyDown={(event) => slideScene(apiRef.current, event)}
           >

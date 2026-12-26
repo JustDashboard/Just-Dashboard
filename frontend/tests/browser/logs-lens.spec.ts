@@ -1,6 +1,7 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
 import { PG, mockLensLogs, type LensMocks } from "./logs-lens-fixture"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -77,6 +78,165 @@ test("EOF releases the held batch, retires Pause and reconnects only when asked"
   await expect(pause).toHaveCount(0)
   send("meta", { lens: "postgres" })
   await expect(state).toContainText("Live")
+})
+
+test.describe("the touch log workbench", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true })
+
+  test("touch targets keep neighboring event filters separate in Logs Insights", async ({
+    page,
+  }) => {
+    const mocks = await mockLensLogs(page)
+    await page.goto(`${pgLog}&mode=insights`)
+    const events = page.getByRole("button", { name: /^Only lines where event is / })
+    await expect(events).toHaveCount(5)
+    await events
+      .nth(2)
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBoxes(events)
+
+    // A tap near the bottom of checkpoint used to pick the following event,
+    // authorized. Use a whole pixel so Chromium cannot round into the next row.
+    const checkpoint = page.getByRole("button", { name: "Only lines where event is checkpoint" })
+    const box = (await checkpoint.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, Math.floor(box.y + box.height / 2 + 21))
+    await expect
+      .poll(() => mocks.searches.find((s) => s.getAll("f").includes("event:checkpoint")))
+      .toBeTruthy()
+  })
+
+  test("touch targets keep the log match controls separate from clear and search", async ({
+    page,
+  }) => {
+    await mockLensLogs(page)
+    await page.goto(pgLog)
+    const regex = page.getByRole("button", { name: "Regular expression", exact: true })
+    const matchCase = page.getByRole("button", { name: "Match case", exact: true })
+    const group = page.locator("[data-slot=input-group]", { has: regex })
+    await expectPressBoxes(group.getByRole("button"))
+    await page.getByRole("textbox", { name: "Filter the stream" }).fill("checkpoint")
+    await regex.tap()
+    await expect(regex).toHaveAttribute("aria-pressed", "true")
+    await expect(matchCase).toHaveAttribute("aria-pressed", "false")
+    await matchCase.tap()
+    await expect(matchCase).toHaveAttribute("aria-pressed", "true")
+    await page.getByRole("button", { name: "History", exact: true }).tap()
+    await expect(group.getByRole("button", { name: "Search", exact: true })).toBeEnabled()
+    await expect(group.getByRole("button", { name: "Clear the search" })).toBeVisible()
+    for (const viewport of [
+      { width: 844, height: 390 },
+      { width: 1366, height: 1024 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await group.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBoxes(group.getByRole("button"))
+    }
+  })
+
+  test("short touch Logs keeps the latest lines and the controls in reach", async ({ page }) => {
+    await page.setViewportSize({ width: 568, height: 320 })
+    await mockLensLogs(page, (socket) => {
+      socket.send(
+        JSON.stringify({
+          type: "logs",
+          data: Array.from({ length: 12 }, (_, i) => ({ text: `checkpoint ${i}`, level: "info" })),
+          ts: Date.now(),
+        }),
+      )
+    })
+    await page.goto(pgLog)
+    const lines = page.getByLabel("Log lines")
+    const latest = lines.locator("[data-row-key]").last()
+    const pane = page.getByRole("navigation", { name: "Logs", exact: true })
+    const controls = page.getByRole("button", {
+      name: /^(Source details for postgresql.*|Export|Time window: Latest lines|Filters|Pause|View)$/,
+    })
+    const mode = page.getByRole("combobox", { name: "Log mode" })
+    const search = page.getByRole("textbox", { name: "Filter the stream" })
+    await expect(latest).toContainText("checkpoint 11")
+    for (const viewport of [
+      { width: 568, height: 320 },
+      { width: 667, height: 375 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(() => lines.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(88)
+      await expectPressBox(latest)
+      await expect(controls).toHaveCount(6)
+      await expectPressBoxes(controls.or(mode).or(search))
+      await expectPressBoxes(pane.getByRole("button"))
+      expect(await lines.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+
+    await lines.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    const jump = page.getByRole("button", { name: "Jump to the end" })
+    await expectPressBox(jump)
+    // The tail follows a resize only if the reader was already following.
+    await page.setViewportSize({ width: 667, height: 375 })
+    await expectPressBox(jump)
+    await expect(lines.getByText("checkpoint 0", { exact: true })).toBeInViewport()
+    await jump.tap()
+    await expectPressBox(latest)
+
+    // The chart can be taller than the remaining pane, so it opens over the lines.
+    await page.setViewportSize({ width: 568, height: 320 })
+    const window = page.getByRole("button", { name: /^Time window:/ })
+    await window.tap()
+    await page.getByRole("button", { name: "6 hours", exact: true }).tap()
+    await expect(mode).toHaveText("History")
+    const timeline = page.getByRole("button", { name: "Timeline", exact: true })
+    await expectPressBox(timeline)
+    await timeline.tap()
+    await expect(page.getByRole("dialog", { name: "Timeline" })).toBeInViewport()
+    await page.keyboard.press("Escape")
+    await window.tap()
+    await page.getByRole("button", { name: "Latest lines", exact: true }).tap()
+    await expect(mode).toHaveText("Stream")
+    await expectPressBox(latest)
+    await latest.tap()
+    await expect(latest).toHaveAttribute("aria-current", "true")
+  })
+
+  test("short touch Logs keeps the source, filter and paused stream through pane changes", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+    const mocks = await mockLensLogs(page)
+    await page.goto(pgLog)
+    const pause = page.getByRole("button", { name: "Pause", exact: true })
+    await expect(pause).toBeVisible()
+    const search = page.getByRole("textbox", { name: "Filter the stream" })
+    await search.fill("checkpoint")
+    await expect.poll(() => mocks.sockets.at(-1)?.get("q")).toBe("checkpoint")
+    await pause.tap()
+    const before = mocks.sockets.length
+    const pane = page.getByRole("navigation", { name: "Logs", exact: true })
+    await pane.getByRole("button", { name: "Sources" }).tap()
+    await expect(page.getByLabel("Log lines")).toBeHidden()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByLabel("Log sources")).toBeVisible()
+    await pane.getByRole("button", { name: "Log", exact: true }).tap()
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expect(search).toHaveValue("checkpoint")
+    await expectPressBox(page.getByRole("button", { name: "Resume", exact: true }))
+    expect(mocks.sockets).toHaveLength(before)
+    await page.getByRole("button", { name: /^Source details for postgresql/ }).tap()
+    await expect(page.getByRole("dialog", { name: "Source details" })).toContainText(PG.slice(5))
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Export", exact: true }).tap()
+    const download = page.getByRole("link", { name: "Download" })
+    await expect(download).toHaveAttribute("href", /\/logs\/download/)
+    const params = new URL((await download.getAttribute("href"))!, page.url()).searchParams
+    expect(params.get("source")).toBe(PG)
+    expect(params.get("q")).toBe("checkpoint")
+    await page.keyboard.press("Escape")
+    await pane.getByRole("button", { name: "Sources" }).tap()
+    await page.getByLabel("Log sources").getByRole("button").filter({ hasText: "syslog" }).tap()
+    await expect(page.getByRole("button", { name: "Source details for syslog" })).toBeInViewport()
+    await expect.poll(() => mocks.sockets.at(-1)?.get("source")).toBe("file:/var/log/syslog")
+  })
 })
 
 test.describe("the phone log workbench", () => {

@@ -14,7 +14,7 @@ import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
-import { SortHeading } from "@/components/docker/sort-heading"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
@@ -213,42 +213,26 @@ function Heading({
   const names = rows
     .filter((row) => choosable(row.line, row.owner))
     .map((row) => row.line.stack.name)
-  const picked = chosen ? names.filter((name) => chosen.has(name)).length : 0
   return (
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every stack shown"
-              disabled={names.length === 0}
-              checked={picked === 0 ? false : picked === names.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(names, picked < names.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Stack" {...by("name")} />
-        <SortHeading label="State" {...by("state")} />
-        <div role="columnheader">Services</div>
-        <SortHeading label="CPU" {...by("cpu")} align="right" />
-        <SortHeading label="Memory" {...by("memory")} align="right" />
-        <div role="columnheader" className="hidden text-right 2xl:block">
-          Network
-        </div>
-        <div role="columnheader" className="hidden 2xl:block">
-          Ports
-        </div>
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
+    <InventoryHeading
+      columns={columns}
+      label="Choose every stack shown"
+      ids={names}
+      chosen={chosen}
+      onChoose={onChoose}
+    >
+      <SortHeading label="Stack" {...by("name")} />
+      <SortHeading label="State" {...by("state")} />
+      <div role="columnheader">Services</div>
+      <SortHeading label="CPU" {...by("cpu")} align="right" />
+      <SortHeading label="Memory" {...by("memory")} align="right" />
+      <div role="columnheader" className="hidden text-right 2xl:block">
+        Network
       </div>
-    </div>
+      <div role="columnheader" className="hidden 2xl:block">
+        Ports
+      </div>
+    </InventoryHeading>
   )
 }
 
@@ -297,7 +281,8 @@ function WideRow({ row, columns, arrived, now, ...rest }: RowProps & { columns: 
         ROW,
         BLEED,
         columns,
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
         arrived && "animate-rise",
       )}

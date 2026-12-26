@@ -1370,19 +1370,27 @@ const clippedToneFacts = (page: Page) =>
   page.evaluate(() => {
     const cut: string[] = []
     let seen = 0
-    for (const line of document.querySelectorAll<HTMLElement>("[data-layout=project]")) {
-      for (const box of line.querySelectorAll<HTMLElement>("*")) {
-        if (getComputedStyle(box).overflowY !== "clip") continue
-        const edge = box.getBoundingClientRect()
-        for (const fact of box.querySelectorAll<HTMLElement>(
-          "[class*=text-destructive], [class*=text-warning]",
-        )) {
-          if (fact.getClientRects().length === 0) continue
-          seen += 1
-          const at = fact.getBoundingClientRect()
-          if (at.top >= edge.bottom - 1 || at.left >= edge.right - 1)
-            cut.push(fact.textContent?.trim() ?? "")
-        }
+    // The facts clip horizontally. Vertical clipping would cut the touch
+    // targets, so the header hides an entire wrapped fact with inert.
+    for (const box of document.querySelectorAll<HTMLElement>("[data-slot=identity-facts]")) {
+      const edge = box.getBoundingClientRect()
+      for (const fact of box.querySelectorAll<HTMLElement>(
+        "[class*=text-destructive], [class*=text-warning]",
+      )) {
+        if (fact.getClientRects().length === 0) continue
+        seen += 1
+        // FactLine intentionally cuts the leading separator and its 16px
+        // gutter. Measure the words, including the end of a long warning.
+        const words = fact.matches("[data-slot=fact]") ? fact.lastElementChild! : fact
+        const at = words.getBoundingClientRect()
+        if (
+          fact.closest("[inert]") ||
+          getComputedStyle(fact).visibility !== "visible" ||
+          at.top >= edge.bottom - 1 ||
+          at.left < edge.left - 0.5 ||
+          at.right > edge.right + 0.5
+        )
+          cut.push(fact.textContent?.trim() ?? "")
       }
     }
     return { seen, cut }

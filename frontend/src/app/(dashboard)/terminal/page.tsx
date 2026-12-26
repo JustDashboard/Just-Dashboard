@@ -9,7 +9,6 @@ import {
   FolderOpen,
   Fullscreen,
   FullscreenClose,
-  MoreHorizontal,
   Layers,
   ShieldOff,
   SidebarLeftClose,
@@ -45,6 +44,7 @@ import { IconAction } from "@/components/icon-action"
 import { Page, WORKBENCH_WAITING } from "@/components/page"
 import { Pane, PaneHeader } from "@/components/panel"
 import { XtermPane, type XtermActions } from "@/components/xterm-pane"
+import { TerminalActionsMenu } from "@/components/terminal/actions-menu"
 import { SplitDivider } from "@/components/terminal/split-divider"
 import { SplitDropOverlay } from "@/components/terminal/split-drop-overlay"
 import { ProgramMark, ActivityMark } from "@/components/terminal/activity-mark"
@@ -868,41 +868,18 @@ export default function TerminalPage() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Terminal actions"
-              disabled={!activeWindow}
-            >
-              <MoreHorizontal className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuLabel>Terminal actions</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => actionsRef.current?.copy()}>
-              Copy selection
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => actionsRef.current?.save()}>
-              Save scrollback
-            </DropdownMenuItem>
-            {currentDir && (
-              <DropdownMenuItem
-                onSelect={() => router.push(`/files?path=${encodeURIComponent(currentDir)}`)}
-              >
-                Open working folder
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => actionsRef.current?.shortcuts()}>
-              Keyboard shortcuts
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => actionsRef.current?.clear()}>
-              Clear screen
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <TerminalActionsMenu
+          disabled={!activeWindow}
+          copy={() => actionsRef.current?.copy()}
+          save={() => actionsRef.current?.save()}
+          clear={() => actionsRef.current?.clear()}
+          shortcuts={() => actionsRef.current?.shortcuts()}
+          folder={
+            currentDir
+              ? { href: `/files?path=${encodeURIComponent(currentDir)}`, internal: true }
+              : undefined
+          }
+        />
         <IconAction
           variant="ghost"
           size="icon-sm"
@@ -1220,7 +1197,6 @@ export default function TerminalPage() {
                 tab={toolsTab}
                 onTab={phone ? undefined : setToolsTab}
                 onChangedCount={setChanged}
-                onOpenInFiles={(path) => router.push(`/files?path=${encodeURIComponent(path)}`)}
               />
             </div>
           )}

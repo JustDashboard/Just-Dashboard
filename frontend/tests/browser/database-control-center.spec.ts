@@ -1,3 +1,4 @@
+import { expectPressBoxes } from "./press-box"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 import { hold } from "./database-fixture"
@@ -1355,6 +1356,41 @@ test.describe("the map", () => {
     return server
   }
 
+  for (const hasTouch of [false, true]) {
+    test.describe(`map frame controls with ${hasTouch ? "touch" : "a mouse"}`, () => {
+      test.use({
+        hasTouch,
+        viewport: { width: 1440, height: 900 },
+        contextOptions: { reducedMotion: "reduce" },
+      })
+
+      test("the edges of Fold and More still press their own buttons when zoomed out", async ({
+        page,
+      }) => {
+        await mockFleet(page)
+        await page.goto("/databases/map")
+        const cache = frame(page, "system:db:4")
+        const fold = cache.getByRole("button", { name: "Fold cache" })
+        const menu = cache.getByRole("button", { name: "More actions for cache" })
+        const checkTargets = async () => {
+          for (const button of [fold, menu]) await expectPressBoxes(button, hasTouch ? 44 : 24, "x")
+        }
+        await expect(page.getByRole("button", { name: /^Zoom 50%/ })).toBeVisible()
+        await checkTargets()
+        await page.getByRole("button", { name: "Zoom out" }).click()
+        await expect(page.getByRole("button", { name: /^Zoom 42%/ })).toBeVisible()
+        await checkTargets()
+        if (hasTouch) await menu.tap()
+        else await menu.click()
+        await expect(page.getByRole("menuitem", { name: "Fold", exact: true })).toBeVisible()
+        await page.keyboard.press("Escape")
+        if (hasTouch) await fold.tap()
+        else await fold.click()
+        await expect(cache.getByRole("button", { name: "Unfold cache" })).toBeVisible()
+      })
+    })
+  }
+
   test("every database is its own diagram on the server map's canvas, listed in the rail by engine", async ({
     page,
   }) => {
@@ -1535,6 +1571,7 @@ test.describe("the map", () => {
       await expect(page.locator(".react-flow__node").first()).toBeVisible()
       const bar = page.locator("[data-slot=pane-bar]")
       await expect(bar.getByRole("button")).toHaveText(["Databases", "Map", "Inspector"])
+      await expect(page.locator(".map-frame-head button")).toHaveCount(0)
       await expect(bar.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page")
       // The canvas is the whole width and stands on the bar, which is at the very foot.
       await expect(rail(page)).toHaveCount(0)

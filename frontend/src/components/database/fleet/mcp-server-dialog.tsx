@@ -31,7 +31,6 @@ import { CopyButton } from "@/components/copy"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { VerbActions } from "@/components/verbs"
 import { useAuth } from "@/hooks/use-auth"
 import { del, post, put } from "@/lib/api"
@@ -579,21 +578,14 @@ function KeyFields({
               : `The key expires ${calendarDate(new Date(now + Number(ttl) * 86_400_000).toISOString())}.`
           }
         >
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Expires"
+            fill
             value={ttl}
-            onValueChange={(next) => next && onChange({ ...draft, ttl: next })}
-            variant="outline"
-            size="sm"
-            aria-label="Expires"
-            className="w-full"
-          >
-            {EXPIRY.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value} className="flex-1 text-xs">
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            options={EXPIRY}
+            disabled={busy}
+            onChange={(ttl) => onChange({ ...draft, ttl })}
+          />
         </Field>
       )}
 

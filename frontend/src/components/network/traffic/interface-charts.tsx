@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Row, RowList, RowsSkeleton } from "@/components/row-list"
 import { Select, SelectItem } from "@/components/ui/select"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { WindowPicker } from "@/components/window-picker"
 import { LinkGlyph, ROLE_LABEL } from "@/components/network/marks"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSessionState, useViewState } from "@/lib/view-state"
@@ -58,7 +58,7 @@ const NO_ROWS: DeviceRow[] = []
  * window, or a range typed here or dragged on a chart. A range stays until
  * another window is chosen, and says what it is in the picker.
  */
-export function WindowPicker({
+export function TrafficRangePicker({
   value,
   onChange,
 }: {
@@ -68,38 +68,26 @@ export function WindowPicker({
   const [typing, setTyping] = useState(false)
   const selected = isRange(value) || typing ? "custom" : value
   return (
-    <span className="flex flex-col items-end gap-2">
-      <ToggleGroup
-        type="single"
+    <span className="flex max-w-full min-w-0 flex-col items-end gap-2">
+      <WindowPicker<TrafficWindow | "custom">
         value={selected}
-        onValueChange={(next) => {
-          // Pressing the chosen Range again reopens its form to change it.
-          if (!next) {
-            if (isRange(value)) setTyping(true)
-            return
-          }
-          if (next === "custom") {
-            setTyping(true)
-            return
-          }
-          setTyping(false)
-          onChange(next as TrafficWindow)
+        windows={[
+          ...WINDOWS.map(({ key, label }) => ({ value: key, label })),
+          { value: "custom", label: "Range" },
+        ]}
+        onReselect={(key) => {
+          if (key === "custom") setTyping(true)
         }}
-        variant="outline"
-        size="sm"
-        aria-label="How far back the charts reach"
-      >
-        {WINDOWS.map((w) => (
-          <ToggleGroupItem key={w.key} value={w.key} className="px-2.5 text-hint">
-            {w.label}
-          </ToggleGroupItem>
-        ))}
-        <ToggleGroupItem value="custom" className="px-2.5 text-hint">
-          Range
-        </ToggleGroupItem>
-      </ToggleGroup>
+        onChange={(next) => {
+          setTyping(next === "custom")
+          if (next !== "custom") onChange(next)
+        }}
+      />
       {isRange(value) && !typing && (
-        <span className="numeric text-hint text-muted-foreground" aria-label="Chosen range">
+        <span
+          className="numeric max-w-full text-hint text-muted-foreground"
+          aria-label="Chosen range"
+        >
           {rangeLabel(value)}
         </span>
       )}
@@ -136,7 +124,7 @@ function RangeForm({
   const problem = rangeProblem(start, end, now)
   return (
     <form
-      className="flex flex-wrap items-end justify-end gap-2"
+      className="flex max-w-full flex-wrap items-end justify-end gap-2"
       aria-label="Recorded range"
       onSubmit={(event) => {
         event.preventDefault()

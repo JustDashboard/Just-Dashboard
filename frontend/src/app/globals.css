@@ -1358,7 +1358,18 @@
      inline controls on a baseline. A workbench with its own toolbar
      (Logs) supplies its own row gap and padding. */
   .identity-rows {
-    @apply gap-y-2 pb-4 sm:gap-y-0.5 max-sm:pointer-coarse:gap-y-5.5 max-sm:pointer-coarse:pb-2;
+    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-6 max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7;
+  }
+
+  /* A link shorter than its press box needs actual space before the next
+     fact's separator. Keep the name aligned with the start of its row. */
+  .identity-rows :is(p, [data-slot="fact"]) :is(a, button) {
+    @apply hit-area;
+  }
+
+  .identity-rows [data-slot="fact"] a,
+  .identity-rows p > a.truncate {
+    @apply inline-block max-w-full align-top;
   }
 
   /* D8: centre the whole form in the space left by navigation. Loading
@@ -1391,6 +1402,42 @@
   .numeric {
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
+  }
+}
+
+/* Clip the leading separator and long names horizontally. Clipping the
+   other axis would cut off a link's press box above and below the text. */
+@layer utilities {
+  .identity-rows :is(p, [data-slot="fact"]) :is(a, button) {
+    @apply pointer-coarse:min-w-11;
+  }
+
+  /* A following fact's dot must not take the last pixel of a short link. */
+  .identity-rows [data-slot="fact"] :is(a, button) {
+    @apply pointer-coarse:z-raised;
+  }
+
+  .identity-rows [data-slot="fact-line"],
+  .identity-rows a.truncate {
+    @apply overflow-visible overflow-x-clip;
+  }
+
+  /* The flex box still wraps past the single visible line. Let taps through
+     those hidden rows reach the view picker below, keeping visible facts live. */
+  .identity-rows [data-slot="fact-line"]:has(> span > [inert]) {
+    pointer-events: none;
+
+    > span > :not([inert]) {
+      pointer-events: auto;
+    }
+  }
+
+  /* After rotation the facts can wrap. Even a second 16px line needs
+     its own 44px of reach. Keep ordinary lines of text together. */
+  .identity-rows [data-slot="fact-line"]:has(a, button) > span,
+  .identity-rows [data-slot="identity-state"]:has(a, button),
+  .identity-rows > div:has(> p :is(a, button)):has(> [data-slot="identity-state"] :is(a, button)) {
+    @apply sm:pointer-coarse:gap-y-7.5 sm:pointer-fine:gap-y-2.5;
   }
 }
 
@@ -1524,9 +1571,9 @@
    above and below, takes 16px back above with its margin and is drawn 8px
    lower: in the layout it is its 28px line, where it was, and every press box
    is all of 44px inside it. Only the margin above, so a `space-y` stack's gap
-   below the strip stays its own (PGP-06). It is the same at every width: a
-   strip that wraps from `sm` is drawn where it was and presses as it did,
-   and one that stays one line (`oneLine`) needs the room on a tablet too.
+   below the strip stays its own (PGP-06). Each extra line needs 16px between
+   the 28px faces, including in a group that wraps inside the strip. With
+   only 6px, the two rows of press boxes shared 10px.
 
    Its padding is drawn over its neighbours, so the strip presses nothing
    itself, only what is in it; a neighbour's press box under the padding keeps
@@ -1543,11 +1590,7 @@
    itself, `box-content px-1 bg-clip-content`, rather than taking a margin no
    press box covers).
 
-   A press box drawn later lies over an earlier one, and over its face too
-   where they meet: a chip narrower than 32px reaches past a 6px gap, and in a
-   strip that wraps from `sm` the next line's boxes reach 8px up across a 6px
-   gap, so the foot of every chip on the line above pressed the chip below it.
-   So the boxes lie under every face (`z-index: -1`, kept inside the strip by
+   The boxes lie under every face (`z-index: -1`, kept inside the strip by
    `isolation`): a face presses its own chip wherever it is drawn, and a box
    presses only where no face is. A group of chips would lie over its chips'
    boxes then, so it presses nothing itself and only its chips do.
@@ -1567,6 +1610,7 @@
     top: 0.5rem;
     margin-top: -1rem;
     padding-block: 0.5rem;
+    row-gap: 1rem;
     pointer-events: none;
     isolation: isolate;
     --strip-reach: calc(var(--strip-gap) / 2 + 1px);
@@ -1575,7 +1619,13 @@
     pointer-events: auto;
   }
   [data-chip-strip] > :not(.hit-area):has(> .hit-area) {
+    row-gap: inherit;
     pointer-events: none;
+  }
+  /* A chart legend uses a 24px face under a mouse. Under a finger it needs
+     the same line as the chips so its press box stays inside the strip. */
+  [data-chip-strip] .hit-area {
+    min-height: 1.75rem;
   }
   [data-chip-strip] > * > .hit-area {
     pointer-events: auto;

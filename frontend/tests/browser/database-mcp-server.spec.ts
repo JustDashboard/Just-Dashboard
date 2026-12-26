@@ -129,6 +129,12 @@ test.describe("MCP server", () => {
     await choice(dialog, "shop").getByRole("checkbox").click()
     await choice(dialog, "shop").getByRole("radio", { name: "Change" }).click()
     await choice(dialog, "notes").getByRole("checkbox").click()
+    const expiry = dialog.getByRole("radiogroup", { name: "Expires" })
+    await expect(expiry.getByRole("radio", { name: "90 days" })).toBeChecked()
+    const month = expiry.getByRole("radio", { name: "30 days" })
+    await month.click()
+    await month.click()
+    await expect(month).toBeChecked()
     await create.click()
 
     await expect
@@ -136,7 +142,7 @@ test.describe("MCP server", () => {
       .toEqual([
         {
           name: "cursor",
-          ttlDays: 90,
+          ttlDays: 30,
           connections: [
             { connectionId: 1, access: "write" },
             { connectionId: 7, access: "read" },

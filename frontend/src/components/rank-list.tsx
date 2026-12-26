@@ -20,6 +20,9 @@ import { Skeleton } from "@/components/ui/skeleton"
  *
  * The rows bleed 8px either side so a row's hover wash has room around its
  * text while the text itself stays on the head's left and right edges.
+ * On touch the name already fills its row, so give the row a full press.
+ * Look for the actual control: a trailing menu needs the room too, a badge
+ * in the very same slot does not.
  */
 export type RankItem = {
   key: string
@@ -98,7 +101,7 @@ export function RankList({
             key={item.key}
             data-slot="rank-row"
             className={cn(
-              "flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover",
+              "flex h-8 min-w-0 items-center gap-3 rounded-sm px-2 transition-colors has-[>a:hover]:bg-row-hover has-[>button:hover]:bg-row-hover has-[>div>[data-slot=rank-press]:hover]:bg-row-hover pointer-coarse:has-[:is(a,button)]:h-11",
               item.pressed && "bg-accent",
             )}
           >
@@ -213,11 +216,26 @@ export function RankList({
  * own height, so nothing moves when the figures land. It is not bled as the
  * list is: its rows have no wash, and the names already start on the edge.
  */
-export function RankSkeleton({ rows = 5, className }: { rows?: number; className?: string }) {
+export function RankSkeleton({
+  rows = 5,
+  className,
+  pressable = true,
+}: {
+  rows?: number
+  className?: string
+  /** Reserve room for the coming controls. Set false for a list of readings only. */
+  pressable?: boolean
+}) {
   return (
     <div className={cn("flex flex-col", className)} aria-hidden data-slot="rank-skeleton">
       {Array.from({ length: rows }).map((_, index) => (
-        <div key={index} className="flex h-8 items-center justify-between gap-3">
+        <div
+          key={index}
+          className={cn(
+            "flex h-8 items-center justify-between gap-3",
+            pressable && "pointer-coarse:h-11",
+          )}
+        >
           <Skeleton className="h-3" style={{ width: `${62 - ((index * 17) % 34)}%` }} />
           <Skeleton className="h-3 w-12 shrink-0" />
         </div>

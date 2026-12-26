@@ -3200,7 +3200,17 @@ run, with secret values masked; an administrator whose assistant is off sets it 
 assistant's settings sheet. The answer is the likely cause, the transcript lines it quoted (each a line
 the run wrote, opening the build logs at it), what to try, who asked and when, and *What was sent* folded
 under it with the exact text; *Ask again* replaces it. An account without `service.control` sees an answer
-somebody asked for, and nothing else. Under that the run is two parts with no strip between them. The build console paints
+somebody asked for, and nothing else.
+
+Below `lg`, `run-panes.tsx` opens on **Logs** while the run is active and **Steps** once it has
+finished. **Step details** opens the selected attempt. Choosing a step moves focus to its heading.
+On touch screens under 30rem tall, **Summary** holds the full identity and release path. Back
+returns from Summary to the previous pane and from Step details to the chosen row. Making the
+screen taller puts the identity above the panes again and dismisses Summary. The build console
+stays mounted across pane changes and rotation, preserving its search, stage and follow state
+(`tests/browser/deploy-run.spec.ts`).
+
+On a wider screen the run has two parts with no strip between them. The build console paints
 its lines through the painter the dashboard's own transcripts use (`components/transcript-line.tsx`),
 numbers them, strips terminal escapes, groups each step's lines under a sticky rule, filters by stage
 and errors (with a count), shows the time since the run began, wraps, follows, copies and downloads

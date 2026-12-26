@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
+import { useId, useState, useSyncExternalStore } from "react"
 import { External, Globe, Linked, LockClosed, Servers, Shield } from "@/components/icons"
 import type { PortExposure } from "@/lib/types"
 import { Tag } from "@/components/tag"
@@ -43,14 +43,18 @@ export function PortTag({
   port,
   containerId,
   className,
+  expanded,
 }: {
   port: PortExposure
   /** The container that publishes it, so a loopback port can be shared on the tailnet. */
   containerId?: string
   className?: string
+  /** The count's popover has room to show the binding's reach beside it. */
+  expanded?: boolean
 }) {
   const style = SCOPE_STYLE[port.scope] ?? SCOPE_STYLE.internal
   const Icon = style.icon
+  const summaryId = useId()
   const local = useOnThisServer()
   const url = portURL(port, local)
 
@@ -74,10 +78,33 @@ export function PortTag({
     </Tag>
   )
 
+  const link = url && (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      aria-describedby={expanded ? summaryId : undefined}
+      className="hit-area rounded-sm focus-ring transition-opacity hover:opacity-80"
+    >
+      {body}
+    </a>
+  )
+  // A second preview on focus swallowed Escape after the reader paused on a link.
+  if (expanded)
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {link || body}
+        <span className="text-hint text-muted-foreground">{port.label}</span>
+        <span id={summaryId} className="w-full text-hint wrap-anywhere text-muted-foreground">
+          {port.summary}
+        </span>
+      </div>
+    )
+
   // A port with no link is only its explanation, so it opens on the shared
   // toggletip a tap reaches. A linked port keeps the hover card: a tap is the
   // link's, and the label it opens on already says where it goes.
-  if (!url)
+  if (!link)
     return (
       <Explain face="wrap" label={port.label} entry={{ title: port.label, body: port.summary }}>
         <button type="button" className="hit-area cursor-help rounded-sm focus-ring">
@@ -87,16 +114,7 @@ export function PortTag({
     )
   return (
     <HoverCard openDelay={150}>
-      <HoverCardTrigger asChild>
-        <a
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-          className="hit-area rounded-sm focus-ring transition-opacity hover:opacity-80"
-        >
-          {body}
-        </a>
-      </HoverCardTrigger>
+      <HoverCardTrigger asChild>{link}</HoverCardTrigger>
       <HoverCardContent className="w-80 space-y-1 text-xs leading-relaxed">
         <p className="text-body font-medium">{port.label}</p>
         <p className="text-muted-foreground">{port.summary}</p>
@@ -155,19 +173,19 @@ export function PortList({
   if (published.length === 0) {
     return <span className="text-hint text-muted-foreground">not published</span>
   }
-  const shown = published.slice(0, max)
-  const rest = published.slice(max)
-  const more = `+${rest.length} more published port${rest.length === 1 ? "" : "s"}`
-  const tag = (port: PortExposure, index: number) => (
+  const tags = published.map((port, index) => (
     <PortTag
       key={`${port.hostIp}-${port.hostPort}-${index}`}
       port={port}
       containerId={containerId}
+      expanded={index >= max}
     />
-  )
+  ))
+  const rest = tags.slice(max)
+  const more = `+${rest.length} more published port${rest.length === 1 ? "" : "s"}`
   return (
     <div className="flex min-w-0 items-center gap-1">
-      {shown.map(tag)}
+      {tags.slice(0, max)}
       {rest.length > 0 && (
         <Popover>
           <PopoverTrigger asChild>
@@ -179,8 +197,8 @@ export function PortList({
               +{rest.length}
             </button>
           </PopoverTrigger>
-          <PopoverContent aria-label={more} className="flex w-72 flex-wrap gap-x-2 gap-y-6">
-            {rest.map(tag)}
+          <PopoverContent aria-label={more} className="flex w-72 flex-col items-start gap-6">
+            {rest}
           </PopoverContent>
         </Popover>
       )}

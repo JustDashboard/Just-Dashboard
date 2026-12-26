@@ -126,6 +126,9 @@ import type {
 /** Rows kept drawn above and below what shows, so a fast wheel never outruns a frame. */
 const ROW_OVERSCAN = 8
 const COLUMN_OVERSCAN = 2
+const FRAME =
+  "flex min-h-0 min-w-0 flex-1 flex-col [--jd-grid-ground:var(--panel-ground,var(--card))]"
+const VIEWPORT = "group/grid relative min-h-0 flex-1 overflow-auto overscroll-contain"
 const EMPTY_SORT: GridSort = []
 const indexId = (_row: GridRow, index: number) => String(index)
 
@@ -238,6 +241,8 @@ export interface DataGridProps {
   footer?: React.ReactNode
   /** Anything the owner needs between the strip and the rows. */
   banner?: React.ReactNode
+  /** Let the controls scroll away before they squeeze out the header and two 30px rows. */
+  compact?: boolean
 
   /** 28, 30 or 32 pixels. Every row is the same height. */
   rowHeight?: number
@@ -330,6 +335,7 @@ export function DataGrid({
   toolbar,
   footer,
   banner,
+  compact,
   rowHeight = 30,
   rowNumberOffset = 0,
   className,
@@ -1599,13 +1605,7 @@ export function DataGrid({
   ) : null
 
   return (
-    <div
-      data-slot="data-grid"
-      className={cn(
-        "flex min-h-0 min-w-0 flex-1 flex-col [--jd-grid-ground:var(--panel-ground,var(--card))]",
-        className,
-      )}
-    >
+    <div data-slot="data-grid" className={cn(FRAME, compact && "overflow-y-auto", className)}>
       {hasStrip && (
         <PaneHeader className="flex-wrap">
           {(toolbar !== undefined || !findable) && (
@@ -1662,7 +1662,7 @@ export function DataGrid({
             ref={viewportRef}
             data-slot="data-grid-viewport"
             style={style as React.CSSProperties}
-            className="group/grid relative min-h-0 flex-1 overflow-auto overscroll-contain"
+            className={cn(VIEWPORT, compact && "min-h-24 overscroll-y-auto")}
             onScroll={syncWindow}
             onFocus={(event) => {
               ownsFocus.current = true

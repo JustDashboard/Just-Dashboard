@@ -373,7 +373,7 @@ export function TwoFactorSection() {
               Turn off
             </Button>
           )}
-          <Explain label="What recovery codes are for">
+          <Explain label="What recovery codes are for" layout="control">
             Recovery codes are the way back in if you lose the authenticator; regenerating issues a
             fresh set and ends the old one at once.
           </Explain>
@@ -383,7 +383,7 @@ export function TwoFactorSection() {
           <Button size="sm" onClick={begin} pending={busy}>
             Enable two-factor
           </Button>
-          <Explain label="Why enable two-factor">
+          <Explain label="Why enable two-factor" layout="control">
             {required
               ? "This install requires an authenticator. Enrol one now — until you do, your session can reach nothing but this page."
               : "Not required on this install, and worth having anyway: a password alone is one stolen credential away from root on this server."}

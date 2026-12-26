@@ -1,6 +1,7 @@
 import { expectSettingsColumn } from "./detail-frame"
 import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -502,6 +503,32 @@ test("users are cards drawn by their faces, under the line that counts them", as
 
 test.describe("account controls on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test("help keeps its touch target clear of account actions after rotation", async ({ page }) => {
+    await mockAccount(page)
+    for (const [route, name] of [
+      ["/account", "What happens to the picture"],
+      ["/account/keys", "How a key is sent"],
+      ["/account/security", "What recovery codes are for"],
+    ]) {
+      await page.goto(route)
+      const help = page.getByRole("button", { name, exact: true })
+      await expect(help).toBeVisible()
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 844, height: 390 },
+      ]) {
+        await page.setViewportSize(viewport)
+        await risen(page)
+        await help.scrollIntoViewIfNeeded()
+        await expectPressBox(help)
+      }
+    }
+    const help = page.getByRole("button", { name: "What recovery codes are for" })
+    await help.tap({ position: { x: 2, y: 22 } })
+    await expect(page.getByRole("dialog", { name: "What recovery codes are for" })).toBeVisible()
+    await expect(page.locator("#disable-pw")).toHaveCount(0)
+  })
 
   test("the full role fits and only another account's sign-in can be switched", async ({
     page,

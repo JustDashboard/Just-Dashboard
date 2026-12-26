@@ -5,7 +5,7 @@ import { External, LockClosed } from "@/components/icons"
 import { API_BASE } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { DeploymentDomainRoute, DeploymentSummary } from "@/lib/types"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { ProjectMark, projectFavicon } from "@/components/project-mark"
 import { WorkloadMark, deploymentURL, hostOf } from "@/components/deploy/vocabulary"
 import { Sweep } from "@/components/loading"
@@ -112,7 +112,7 @@ export function SitePreview({
         />
       )}
       {url && (
-        <div className="relative flex h-9 items-center gap-3 border-b border-hairline bg-surface-header px-3">
+        <div className="relative flex h-9 items-center gap-3 border-b border-hairline bg-surface-header px-3 pointer-coarse:h-11">
           {/* A browser window's three buttons, drawn: not a state. */}
           <span aria-hidden="true" className="flex shrink-0 gap-1">
             {[0, 1, 2].map((dot) => (
@@ -128,21 +128,17 @@ export function SitePreview({
             </span>
           </span>
           {live && (
-            <ToggleGroup
-              type="single"
-              size="sm"
+            <Segments<Device>
+              label="Preview width"
+              size="inline"
               value={device}
-              onValueChange={(value) => value && setDevice(value as Device)}
-              aria-label="Preview width"
-              className="relative z-sticky shrink-0"
-            >
-              <ToggleGroupItem value="desktop" className="h-6 min-w-0 px-2 text-hint">
-                Desktop
-              </ToggleGroupItem>
-              <ToggleGroupItem value="phone" className="h-6 min-w-0 px-2 text-hint">
-                Phone
-              </ToggleGroupItem>
-            </ToggleGroup>
+              onChange={setDevice}
+              options={[
+                { value: "desktop", label: "Desktop" },
+                { value: "phone", label: "Phone" },
+              ]}
+              className="relative z-sticky shrink-0 [&>button]:px-1.25 [&>button]:text-hint"
+            />
           )}
           <span
             aria-hidden="true"

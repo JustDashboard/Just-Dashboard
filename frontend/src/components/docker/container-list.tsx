@@ -15,7 +15,15 @@ import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
-import { SortHeading } from "@/components/docker/sort-heading"
+import {
+  BLEED,
+  OwnedRowIdentity,
+  ROW,
+  ROW_PRESS,
+  RUN_BLEED,
+  RUN_ROW,
+} from "@/components/docker/owned-row"
+import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 
@@ -105,32 +113,6 @@ const COLUMNS = {
   plain:
     "xl:grid-cols-[minmax(0,1fr)_10.5rem_6.5rem_7rem_11rem_6.75rem] 2xl:grid-cols-[minmax(0,1fr)_11rem_7.5rem_7.5rem_7.5rem_11rem_6.75rem]",
 }
-
-/**
- * 57px: the name's 24px line, the 16px one under it, the padding and the
- * hairline. Said here so a ghost, which has no text to make it that tall,
- * stands at a row's height.
- */
-const ROW = "grid min-h-14.25 items-center gap-x-3 border-b border-hairline py-2"
-
-/**
- * The step a row's wash and fill reach past its words on both sides, as a
- * `Row` in a plain panel takes (`ROW_BLEED`). That one applies only under a
- * `Panel plain`, and this list is in no panel (it is the page), so here it is
- * always on: without it the hover and the chosen fill began exactly where
- * the box and the mark did, a bar flush with the text. The page's gutter
- * (20px, 32px from `md`) has the room.
- */
-const BLEED = "-mx-3 rounded-md px-3"
-
-/**
- * The same bleed split for a run of rows on a phone, where the run takes the
- * step out and each row only the inset: the run's top hairline and every
- * row's own then reach as far as the wash, and every row is the same height
- * (a first row with a line of its own on top was a pixel taller).
- */
-const RUN_BLEED = "-mx-3 border-t border-hairline"
-const RUN_ROW = "rounded-md border-b border-hairline px-3"
 
 export function ContainerList({
   rows,
@@ -270,42 +252,23 @@ function Heading({
     onSort: () => onSort(column),
   })
   const ids = rows.map((c) => c.id)
-  const picked = chosen ? ids.filter((id) => chosen.has(id)).length : 0
   return (
-    // The ground reaches as far as the rows' wash does, so a chosen row
-    // scrolling under the heading does not show past its ends; the hairline
-    // under it runs as far as theirs.
-    <div role="rowgroup" className="sticky top-0 z-raised -mx-3 bg-background">
-      <div
-        role="row"
-        className={cn(
-          "grid h-9 items-center gap-x-3 border-b border-hairline px-3 text-hint font-medium text-muted-foreground",
-          columns,
-        )}
-      >
-        {chosen && (
-          <div role="columnheader" className="flex items-center">
-            <Checkbox
-              aria-label="Choose every container shown"
-              disabled={ids.length === 0}
-              checked={picked === 0 ? false : picked === ids.length ? true : "indeterminate"}
-              onCheckedChange={() => onChoose?.(ids, picked < ids.length)}
-            />
-          </div>
-        )}
-        <SortHeading label="Container" {...by("name")} />
-        <SortHeading label="State" {...by("state")} />
-        <SortHeading label="CPU" {...by("cpu")} align="right" />
-        <SortHeading label="Memory" {...by("memory")} align="right" />
-        <div role="columnheader" className="hidden text-right 2xl:block">
-          Network
-        </div>
-        <div role="columnheader">Ports</div>
-        <div role="columnheader">
-          <span className="sr-only">Actions</span>
-        </div>
+    <InventoryHeading
+      columns={columns}
+      label="Choose every container shown"
+      ids={ids}
+      chosen={chosen}
+      onChoose={onChoose}
+    >
+      <SortHeading label="Container" {...by("name")} />
+      <SortHeading label="State" {...by("state")} />
+      <SortHeading label="CPU" {...by("cpu")} align="right" />
+      <SortHeading label="Memory" {...by("memory")} align="right" />
+      <div role="columnheader" className="hidden text-right 2xl:block">
+        Network
       </div>
-    </div>
+      <div role="columnheader">Ports</div>
+    </InventoryHeading>
   )
 }
 
@@ -355,9 +318,8 @@ function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { col
         ROW,
         BLEED,
         columns,
-        // A control reached going up stops below the heading that holds to
-        // the top of the sheet (36px), not under it.
-        "group cursor-pointer transition-colors [&_:is(a,button)]:scroll-mt-10",
+        "group cursor-pointer transition-colors",
+        INVENTORY_FOCUS,
         // Hover is a wash, chosen a fill; the wash stays while the row's ⋯
         // menu is open, so the row the menu acts on is still marked.
         chosen ? "bg-accent" : "hover:bg-row-hover has-aria-expanded:bg-row-hover",
@@ -445,7 +407,7 @@ function NarrowRow({
         <Identity container={container} {...rest} />
       </div>
       <VerbMenu verbs={verbs} label={`More actions for ${container.name}`} />
-      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1.5 text-hint">
+      <div className="col-span-2 col-start-2 mt-1.5 min-w-0 space-y-1.5 text-hint pointer-coarse:mt-2">
         <State
           container={container}
           busy={rest.pending[container.id]}
@@ -520,70 +482,72 @@ function Identity({
   return (
     <div className="flex min-w-0 items-start gap-3 xl:items-center">
       <OwnerMark container={container} owner={owner} />
-      {/* A container of its own, so the second line can drop the image when
-          the column is too narrow for both it and the owner. */}
-      <div className="@container min-w-0 flex-1">
-        <RowLink {...ROW_NAME} title={container.name} onClick={() => onOpen(container.id)}>
-          {container.name}
-        </RowLink>
-        {/* A line's height even when it says nothing (a container started by
-            hand from an image whose tag has moved on is only a digest), so
-            that row is as tall as the rest (list rows never grow). */}
-        <p className="flex h-4 min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          {owner.kind !== "standalone" && (
-            <>
-              <button
-                type="button"
-                // The words it shows first, then what a press does (WCAG 2.5.3):
-                // a person who says "shop/api" is understood.
-                aria-label={`${ownerWords}, only the ${owner.name} ${KIND_WORD[owner.kind]}`}
-                title={`Only the ${owner.name} ${KIND_WORD[owner.kind]}`}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onOwner(owner.key)
-                }}
-                className={cn(
-                  // Where the image gives way (below), its room is the owner's.
-                  "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
-                  owner.kind === "deployment" && "text-foreground",
-                )}
-              >
-                {owner.kind === "stack" && (
-                  <span
-                    aria-hidden
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ background: hueFor(owner.name, LANES) }}
-                  />
-                )}
-                <span className="truncate">{ownerWords}</span>
-              </button>
-              {owner.kind === "deployment" && (service || release) && (
-                <span className="shrink-0 whitespace-nowrap">
-                  {service ?? `release ${release}`}
-                </span>
-              )}
-              {image && (
-                <span aria-hidden className="@max-xs:hidden">
-                  ·
-                </span>
-              )}
-            </>
-          )}
-          {image && (
-            <span
+      <OwnedRowIdentity
+        name={
+          <RowLink
+            {...ROW_NAME}
+            className={ROW_PRESS}
+            title={container.name}
+            onClick={() => onOpen(container.id)}
+          >
+            {container.name}
+          </RowLink>
+        }
+      >
+        {owner.kind !== "standalone" && (
+          <>
+            <button
+              type="button"
+              // The words it shows first, then what a press does (WCAG 2.5.3):
+              // a person who says "shop/api" is understood.
+              aria-label={`${ownerWords}, only the ${owner.name} ${KIND_WORD[owner.kind]}`}
+              title={`Only the ${owner.name} ${KIND_WORD[owner.kind]}`}
+              onClick={(event) => {
+                event.stopPropagation()
+                onOwner(owner.key)
+              }}
               className={cn(
-                "min-w-0 truncate font-mono",
-                // Who it belongs to is what the row is scanned for; where
-                // there is no room for both, the image is a press away.
-                owner.kind !== "standalone" && "@max-xs:hidden",
+                // Where the image gives way (below), its room is the owner's.
+                "inline-flex max-w-[60%] min-w-0 shrink-0 items-center gap-1 rounded-sm focus-ring hover:text-foreground @max-xs:max-w-full @max-xs:shrink",
+                ROW_PRESS,
+                owner.kind === "deployment" && "text-foreground",
               )}
-              title={container.image}
             >
-              {image}
-            </span>
-          )}
-        </p>
-      </div>
+              {owner.kind === "stack" && (
+                <span
+                  aria-hidden
+                  className="size-1.5 shrink-0 rounded-full"
+                  style={{ background: hueFor(owner.name, LANES) }}
+                />
+              )}
+              <span className="truncate">{ownerWords}</span>
+            </button>
+            {owner.kind === "deployment" && (service || release) && (
+              <span className="shrink-0 whitespace-nowrap pointer-coarse:shrink pointer-coarse:truncate">
+                {service ?? `release ${release}`}
+              </span>
+            )}
+            {image && (
+              <span aria-hidden className="@max-xs:hidden">
+                ·
+              </span>
+            )}
+          </>
+        )}
+        {image && (
+          <span
+            className={cn(
+              "min-w-0 truncate font-mono",
+              // Who it belongs to is what the row is scanned for; where
+              // there is no room for both, the image is a press away.
+              owner.kind !== "standalone" && "@max-xs:hidden",
+            )}
+            title={container.image}
+          >
+            {image}
+          </span>
+        )}
+      </OwnedRowIdentity>
     </div>
   )
 }
@@ -672,10 +636,7 @@ function GroupHead({
   // below the sticky heading going up, as a row's controls do.
   if (narrow) return <h2 className={cn("flex h-10 items-center", BLEED)}>{body}</h2>
   return (
-    <div
-      role="row"
-      className={cn("flex h-11 items-end pb-2 [&_:is(a,button)]:scroll-mt-10", BLEED)}
-    >
+    <div role="row" className={cn("flex h-11 items-end pb-2", INVENTORY_FOCUS, BLEED)}>
       <div role="cell" aria-colspan={span} className="min-w-0 flex-1">
         {body}
       </div>
@@ -968,13 +929,12 @@ function WideGhosts({ columns, choosing }: { columns: string; choosing: boolean 
       {GHOSTS.map((width, index) => (
         <div key={index} className={cn(ROW, BLEED, columns)}>
           {choosing && <span />}
-          <span className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Skeleton className="size-8 shrink-0 rounded-lg" />
-            <span className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className={cn("h-3 rounded-sm", width)} />
-              <Skeleton className="h-2.5 w-48 rounded-sm" />
-            </span>
-          </span>
+            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+              <Skeleton className="h-2.5 w-48 max-w-full rounded-sm" />
+            </OwnedRowIdentity>
+          </div>
           <Skeleton className="h-3 w-24 rounded-sm" />
           <Skeleton className="ml-auto h-3 w-12 rounded-sm" />
           <Skeleton className="ml-auto h-3 w-14 rounded-sm" />
@@ -1003,15 +963,16 @@ function NarrowGhosts() {
       {GHOSTS.slice(0, 5).map((width, index) => (
         <li key={index} className={cn("flex gap-3 py-3", RUN_ROW)}>
           <Skeleton className="size-8 shrink-0 rounded-lg" />
-          <span className="min-w-0 flex-1">
-            {line("h-6", width)}
-            {line("h-4", "w-40")}
-            <span className="mt-1.5 block space-y-1.5">
+          <div className="min-w-0 flex-1">
+            <OwnedRowIdentity name={<Skeleton className={cn("h-3 rounded-sm", width)} />}>
+              <Skeleton className="h-2.5 w-40 max-w-full rounded-sm" />
+            </OwnedRowIdentity>
+            <span className="mt-1.5 block space-y-1.5 pointer-coarse:mt-2">
               {line("h-5", "w-28")}
               {line("h-4", "w-44")}
               {line("h-5", "w-20")}
             </span>
-          </span>
+          </div>
         </li>
       ))}
     </ul>

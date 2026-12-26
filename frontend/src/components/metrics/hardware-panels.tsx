@@ -33,7 +33,7 @@ import {
   sensorProduct,
 } from "@/components/product-logo"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 
 /**
  * The parts of the machine, read from the newest frame.
@@ -442,21 +442,15 @@ export function InterfacesPanel({
             <span className="numeric text-hint text-muted-foreground">
               {interfaces.filter((n) => n.isUp).length} up
             </span>
-            <ToggleGroup
-              type="single"
+            <Segments
+              label="Which interfaces to show"
               value={scope}
-              onValueChange={(next) => next && setScope(next as "real" | "all")}
-              variant="outline"
-              size="sm"
-              aria-label="Which interfaces to show"
-            >
-              <ToggleGroupItem value="real" className="px-2 text-hint">
-                Real devices
-              </ToggleGroupItem>
-              <ToggleGroupItem value="all" className="px-2 text-hint">
-                Everything {snapshot.net.length}
-              </ToggleGroupItem>
-            </ToggleGroup>
+              onChange={setScope}
+              options={[
+                { value: "real", label: "Real devices" },
+                { value: "all", label: `Everything ${snapshot.net.length}` },
+              ]}
+            />
           </div>
         }
       />

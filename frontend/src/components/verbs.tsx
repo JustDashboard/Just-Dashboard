@@ -4,8 +4,9 @@ import { Fragment } from "react"
 import Link from "next/link"
 import { Check, MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
-import { DimActions, IconAction, RowActions } from "@/components/icon-action"
+import { DimActions, IconAction, PlainActions, RowActions } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
+import { MenuItemText } from "@/components/ui/menu-item-text"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   ContextMenuItem,
@@ -49,6 +50,8 @@ export type MenuVerb = {
   key: string
   /** The word on the button and in the menu. */
   label: string
+  /** A second line where the choice depends on a literal command or expression. */
+  hint?: React.ReactNode
   /** What pressing it does. A verb with `href` or `submenu` leaves it out. */
   run?: () => void
   /**
@@ -77,8 +80,8 @@ export type MenuVerb = {
    * two short lists. Verbs of one group are declared next to each other.
    */
   group?: string
-  /** The key that does the same from the keyboard, said at the item's end. */
-  shortcut?: string
+  /** The key at the end of the item, or a reading such as the age beside Refresh. */
+  shortcut?: React.ReactNode
   /** The current one of a set of choices — a folder's colour, a sort. */
   checked?: boolean
   /**
@@ -210,10 +213,6 @@ function VerbLink({ verb, children, ...props }: { verb: MenuVerb } & React.Compo
   )
 }
 
-function PlainActions({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex shrink-0 items-center gap-0.5", className)} {...props} />
-}
-
 /**
  * A detail surface's controls: the inline verbs as named buttons, because a
  * sheet has the width for a word (`short`, where the verb has one), and the
@@ -275,16 +274,24 @@ type MenuEntries = { verbs: (MenuVerb | VerbSpec)[] } | { groups: MenuVerb[][] }
 export function VerbMenu({
   align,
   label = "More actions",
+  modal,
   trigger,
+  note,
+  contentClassName,
   ...entries
 }: MenuEntries & {
   align?: "start" | "end"
   label?: string
+  /** Set false when a verb opens an inline field that takes focus during the press. */
+  modal?: boolean
   /** A named trigger instead of the ellipsis, for a menu that stands alone in a header. */
   trigger?: React.ReactNode
+  /** One visible reason shared by the disabled commands above it. */
+  note?: string
+  contentClassName?: string
 }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={modal}>
       <DropdownMenuTrigger asChild>
         {trigger ?? (
           <Button
@@ -298,8 +305,13 @@ export function VerbMenu({
           </Button>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align ?? "end"} className="min-w-44">
+      <DropdownMenuContent align={align ?? "end"} className={cn("min-w-44", contentClassName)}>
         <VerbItems {...entries} kind="dropdown" />
+        {note && (
+          <DropdownMenuLabel className="max-w-64 text-hint leading-snug font-normal whitespace-normal text-muted-foreground">
+            {note}
+          </DropdownMenuLabel>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -402,7 +414,11 @@ function VerbItem({ verb, parts }: { verb: MenuVerb; parts: VerbMenuParts }) {
   const face = (
     <>
       {verb.mark}
-      <span className="min-w-0 flex-1 truncate">{verb.label}</span>
+      {verb.hint ? (
+        <MenuItemText hint={verb.hint}>{verb.label}</MenuItemText>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">{verb.label}</span>
+      )}
       {verb.checked && <Check aria-hidden className="size-3.5" />}
       {verb.shortcut && <Shortcut>{verb.shortcut}</Shortcut>}
     </>

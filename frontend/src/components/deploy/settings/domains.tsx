@@ -689,7 +689,7 @@ function DomainsForm({
               // this environment's own, named by its id.
               <Link
                 href={siteHref(observed.siteName)}
-                className="flex min-w-0 items-center gap-1 rounded-sm font-mono focus-ring transition-colors hover:text-foreground hover:underline"
+                className="hit-area flex min-w-0 items-center gap-1 rounded-sm font-mono focus-ring transition-colors hover:text-foreground hover:underline pointer-coarse:min-h-9"
               >
                 <span className="truncate">{observed.siteName}</span>
                 <ArrowUpRight aria-hidden className="size-3 shrink-0" />
@@ -1979,8 +1979,8 @@ function RouteRulesForm({
           onChange={(allowFrom) => draft.set({ ...rules, allowFrom })}
           hint={
             tunnelled
-              ? "Not with a name served through Cloudflare Tunnel: every request reaches this host from the connector, not the visitor's address. Fence that name with Cloudflare Access or a WAF rule."
-              : "Anyone else is refused with 403, before the password or the sign-in is asked for. Empty lets everyone in."
+              ? "Cloudflare Tunnel sends the connector’s IP. Restrict visitors with Cloudflare Access or a WAF rule."
+              : "Other IPs get a 403 before sign-in. Leave blank to skip IP filtering."
           }
           error={refusal?.rule === "allowFrom" ? refusal.message : undefined}
           // An entry already saved stays removable, which is the way out.
@@ -2531,8 +2531,7 @@ function RoutePagesForm({
                 Add my address
               </Button>
               <FormNote className="mt-1.5">
-                This adds the IP the dashboard sees. The app may see a different IP if you reach it
-                another way.
+                Adds the IP seen here. The app may see a different IP.
               </FormNote>
             </div>
           )}

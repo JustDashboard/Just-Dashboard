@@ -249,9 +249,11 @@ middle of one keeps it under the pointer.
   not also a step of the canvas. A size whose release brings no click, or one that ends where it
   began, is not taken for a click on the frame, and a size that ends where it began is not saved.
 
-The head's chevron and menu (*More actions for monitoring*) have a column of their own, so they are
-always drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`); hidden,
-they kept their width empty. A phone shows neither, since a phone writes nothing. The head is held
+The head's chevron and menu (*More actions for monitoring*) have a column of their own, always
+drawn and quiet until the pointer or the keyboard is on the frame (`DimActions`). Their glyphs
+scale with the map. As the camera pulls away, each button reserves 24px of screen width for a mouse
+and 44px for touch, up to half the header for both buttons together. Their height stays clear of the
+resize grip. A phone shows neither, since a phone writes nothing. The head is held
 in the same element in every outline, so a shape chosen or a Reset pressed from the keyboard keeps
 the keyboard on the menu's button. *Drag to move this system* is said over the head's mark, name and
 state, not over its buttons, which have tips of their own. A key pressed in the menu is the menu's:
@@ -269,7 +271,9 @@ moved or sized.
 Nothing runs over the canvas: no toolbar, no search, no minimap. On a desk the rail starts at the top
 of the frame, under the map's mark and its name (`MapBoard.rail.head`, which the databases map
 shares, so both maps' rails are headed level with the inspector's head), the zoom controls float at the bottom left (with *Fit*, *All* and *Tidy up*), and the
-inspector's toggle and full screen float at the top right. A failed save still says so in a toast.
+inspector's toggle and full screen float at the top right. On a touch screen with the rail
+open, those two controls sit at the bottom right so that the top frame's Fold stays reachable.
+The save status sits above them. A failed save still says so in a toast.
 
 At the bottom right, once the reader moves, sizes, colours or folds something, one word says whether
 it is kept (`SaveWord`, `map-saved`): *Saving* while it is on its way, *Saved* for a moment once it

@@ -402,7 +402,7 @@ export function SqlSearch() {
           key={`${held.q}\u0000${held.scope}\u0000${held.tables}`}
           className="min-w-0 animate-rise space-y-6"
         >
-          <div className="space-y-3">
+          <div className={cn("space-y-3", skipped.length > 0 && "pointer-coarse:space-y-5")}>
             <p role="status" className="text-body">
               {groups.length === 0 ? (
                 <>

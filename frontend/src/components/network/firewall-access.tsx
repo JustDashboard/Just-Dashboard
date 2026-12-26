@@ -48,12 +48,15 @@ function where(check: FirewallAccessCheck) {
  * connection to the dashboard and to SSH, and Caddy's public ingress — each
  * with the verdict the current rules give it and the rule that decides.
  */
-export function FirewallAccessPanel() {
+export function FirewallAccessPanel({ visible }: { visible: boolean }) {
   const phone = useBelow("md")
   const access = usePoll<FirewallAccess>(
     (signal) => get("/firewall/access", undefined, signal),
     30_000,
   )
+  // Keep the read warm, but never hold Activity or Defaults on a phone
+  // for content in a different pane.
+  if (!visible) return null
   const checks = access.data?.checks ?? []
   // Whether there is a way in to list decides whether this is on the page at
   // all: the rules under it wait to find out rather than be pushed down.

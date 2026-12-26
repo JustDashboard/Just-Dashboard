@@ -497,9 +497,10 @@ function FirewallWorkspace({
         </Notice>
       )}
 
+      {/* The access read determines the space above all three sections.
+          Its Hold must be their sibling, even when the panes share a page. */}
+      <FirewallAccessPanel visible={showRules} />
       <div className={showRules ? "contents" : "hidden"}>
-        <FirewallAccessPanel />
-
         {writable && mayDestroy && (
           <FirewallPlanTray
             staged={staged}

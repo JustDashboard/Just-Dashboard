@@ -1,6 +1,15 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import {
+  createContext,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useState,
+} from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Database } from "@/components/icons"
@@ -72,7 +81,7 @@ export type DatabaseSelection = {
  * The id is in the path, so which database a page belongs to is the address
  * and not something a tab remembers; the rest of the reader's place — the
  * schema, the table, the key — is in the query string and read here once.
- * `href`, `goto` and `select` are the only writers of it.
+ * The link builders and navigation helpers below own that address.
  *
  * The provider renders its pages only once the connection is in hand and the
  * server has said what it is, so `conn` is never null, `engine` is the one
@@ -97,6 +106,10 @@ export type DatabaseContextValue = {
    * `params` overrides it; `null` leaves a key out.
    */
   href: (section: SectionId, params?: SectionParams) => string
+  /** Only the sidebar follows an object that has been chosen but has not opened yet. */
+  sidebarHref: (section: SectionId) => string
+  /** Follow a table or collection link as a new entry, keeping the sidebar in step. */
+  openRailRow: (href: string) => void
   /** Go there, as a new history entry. */
   goto: (section: SectionId, params?: SectionParams) => void
   /**
@@ -151,6 +164,19 @@ type Pending = {
 
 const NO_PLACE: Place = {}
 const NOTHING: readonly SelectionKey[] = []
+
+function linksFrom(
+  id: number,
+  engine: Engine | undefined,
+  place: Place,
+): DatabaseContextValue["href"] {
+  return (target, next) => {
+    const carried = Object.fromEntries(
+      (engine?.section(target)?.carries ?? NOTHING).map((key) => [key, place[key]]),
+    )
+    return sectionHref(id, target, { ...carried, ...next })
+  }
+}
 
 export function DatabaseProvider({ id, children }: { id: number; children: React.ReactNode }) {
   const router = useRouter()
@@ -290,14 +316,21 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
     [current],
   )
 
-  const href = useCallback<DatabaseContextValue["href"]>(
-    (target, next) => {
-      const carried = Object.fromEntries(
-        (engine?.section(target)?.carries ?? NOTHING).map((key) => [key, place[key]]),
-      )
-      return sectionHref(id, target, { ...carried, ...next })
+  const href = useMemo(() => linksFrom(id, engine, place), [id, engine, place])
+  // Documents can be pressed while Schema is still opening the selected collection.
+  // Carry it in the sidebar immediately, leaving the workbench's reads, writes and
+  // remembered place with the object on screen until the navigation lands.
+  const [sidebarPlace, setSidebarPlace] = useOptimistic(place)
+  const sidebarHref = useMemo(() => linksFrom(id, engine, sidebarPlace), [id, engine, sidebarPlace])
+  const openRailRow = useCallback(
+    (to: string) => {
+      const selected = saidPlace(new URL(to, window.location.href).searchParams, carries)
+      startTransition(() => {
+        if (selected) setSidebarPlace(rememberedPlace(place, selected))
+        router.push(to)
+      })
     },
-    [id, engine, place],
+    [carries, place, router, setSidebarPlace],
   )
   const goto = useCallback<DatabaseContextValue["goto"]>(
     (target, next) => router.push(href(target, next)),
@@ -335,12 +368,27 @@ export function DatabaseProvider({ id, children }: { id: number; children: React
             selection,
             readOnly: Boolean(conn.readOnly),
             href,
+            sidebarHref,
+            openRailRow,
             goto,
             select,
             param,
           }
         : null,
-    [id, conn, engine, summary.data, status, selection, href, goto, select, param],
+    [
+      id,
+      conn,
+      engine,
+      summary.data,
+      status,
+      selection,
+      href,
+      sidebarHref,
+      openRailRow,
+      goto,
+      select,
+      param,
+    ],
   )
 
   if (found && summary.data && !about) {

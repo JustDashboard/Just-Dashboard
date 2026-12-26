@@ -21,6 +21,9 @@ import { isChanged, type QueryTab } from "@/components/database/query/tabs"
 /** The element id of a tab, so the editor under the strip can say which tab it is the panel of. */
 export const tabElementId = (base: string, tab: string) => `${base}-tab-${tab}`
 
+// A press box outside a slot would cross another tab or be clipped by the scroller.
+const TAB_TARGET = "pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+
 /**
  * The editor's tabs: one statement each, the one in front on a control face.
  *
@@ -129,7 +132,7 @@ export function TabStrip({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 items-stretch">
+    <div className="flex min-w-0 flex-1 items-stretch pointer-coarse:min-h-11">
       <div
         ref={scroller}
         data-slot="query-tabs"
@@ -142,7 +145,7 @@ export function TabStrip({
             const selected = tab.id === active
             if (renaming === tab.id) return null
             return (
-              <ViewControl selected={selected} size="md" key={tab.id}>
+              <ViewControl selected={selected} size="md" key={tab.id} className={TAB_TARGET}>
                 <button
                   type="button"
                   role="tab"
@@ -189,7 +192,7 @@ export function TabStrip({
                   defaultValue={tab.title}
                   maxLength={200}
                   aria-label="Name of this tab"
-                  className="h-10 w-40 bg-transparent px-3 text-body font-medium focus-ring-inset"
+                  className="h-10 w-40 bg-transparent px-3 text-body font-medium focus-ring-inset pointer-coarse:h-11"
                   onFocus={(event) => event.target.select()}
                   onBlur={(event) => {
                     onRename(tab.id, event.target.value)
@@ -208,9 +211,10 @@ export function TabStrip({
                   type="button"
                   aria-label={`Close ${tab.title}`}
                   tabIndex={selected ? 0 : -1}
-                  // 24px, the least a target may be (WCAG 2.5.8), in the muted
-                  // ink at rest: faded to 60% it was a 20px mark half seen.
-                  className="mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8"
+                  className={cn(
+                    "mr-1 flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring transition-colors hover:bg-control-hover hover:text-foreground max-sm:size-8 pointer-coarse:mr-0",
+                    TAB_TARGET,
+                  )}
                   onClick={() => close(tab.id)}
                 >
                   <Cross className="size-3" />
@@ -227,7 +231,7 @@ export function TabStrip({
               size="xs"
               variant="ghost"
               aria-label={`All ${tabs.length} tabs`}
-              className="ml-1 h-7 shrink-0 gap-1 self-center px-1.5 max-sm:h-8"
+              className={cn("ml-1 h-7 shrink-0 gap-1 self-center px-1.5 max-sm:h-8", TAB_TARGET)}
             >
               <ChipCount className="opacity-100">{tabs.length}</ChipCount>
               <ChevronDown className="size-3" />
@@ -259,7 +263,7 @@ export function TabStrip({
       )}
       <IconAction
         label={full ? "No more tabs can be opened" : "New tab"}
-        className="mx-1 size-7 shrink-0 self-center max-sm:size-8"
+        className={cn("mx-1 size-7 shrink-0 self-center max-sm:size-8", TAB_TARGET)}
         disabled={full}
         onClick={onNew}
       >

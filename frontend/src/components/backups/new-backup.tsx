@@ -21,7 +21,14 @@ import {
 } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
-import { FlowActions, FlowHeader, FlowPanel, FlowPanelBody, FlowSteps } from "@/components/flow"
+import {
+  FlowActions,
+  FlowHeader,
+  FlowPanel,
+  FlowPanelBody,
+  FlowSteps,
+  StickyFlowFooter,
+} from "@/components/flow"
 import { Page } from "@/components/page"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { scheduleExpression, scheduleFields, scheduleValid } from "@/components/schedule-builder"
@@ -284,7 +291,7 @@ export function NewBackup() {
         <Skeleton className="h-96 rounded-xl" />
       ) : (
         <div className="grid min-h-0 min-w-0 gap-x-6 gap-y-8 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-fill xl:items-start">
-          <FlowPanel className="max-xl:overflow-clip xl:max-h-full xl:min-h-0">
+          <FlowPanel className="xl:max-h-full xl:min-h-0">
             <FlowPanelBody key={step} className="xl:min-h-0 xl:overflow-y-auto">
               {step === "what" ? (
                 <WhatFields
@@ -318,44 +325,46 @@ export function NewBackup() {
                 />
               )}
             </FlowPanelBody>
-            <FlowActions
-              className="shrink-0 max-xl:sticky max-xl:bottom-0 max-xl:z-sticky max-xl:bg-flow-surface max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
-              note={
-                refusal ? (
-                  <span role="alert" className="text-destructive">
-                    {refusal}
-                  </span>
-                ) : (
-                  problem
-                )
-              }
-              secondary={
-                at > 0 ? (
-                  <Button
-                    variant="ghost"
-                    className="text-muted-foreground"
-                    disabled={busy}
-                    onClick={() => go(at - 1)}
-                  >
-                    Back
+            <StickyFlowFooter>
+              <FlowActions
+                className="max-sm:[&>div]:w-full max-sm:[&>div]:justify-between"
+                note={
+                  refusal ? (
+                    <span role="alert" className="text-destructive">
+                      {refusal}
+                    </span>
+                  ) : (
+                    problem
+                  )
+                }
+                secondary={
+                  at > 0 ? (
+                    <Button
+                      variant="ghost"
+                      className="text-muted-foreground"
+                      disabled={busy}
+                      onClick={() => go(at - 1)}
+                    >
+                      Back
+                    </Button>
+                  ) : (
+                    <span role="status" className="numeric text-xs text-muted-foreground xl:hidden">
+                      {plural(count, "source")} selected
+                    </span>
+                  )
+                }
+              >
+                {last ? (
+                  <Button pending={busy} disabled={Boolean(problem)} onClick={() => void create()}>
+                    Create backup
                   </Button>
                 ) : (
-                  <span role="status" className="numeric text-xs text-muted-foreground xl:hidden">
-                    {plural(count, "source")} selected
-                  </span>
-                )
-              }
-            >
-              {last ? (
-                <Button pending={busy} disabled={Boolean(problem)} onClick={() => void create()}>
-                  Create backup
-                </Button>
-              ) : (
-                <Button disabled={Boolean(problem)} onClick={() => go(at + 1)}>
-                  Continue
-                </Button>
-              )}
-            </FlowActions>
+                  <Button disabled={Boolean(problem)} onClick={() => go(at + 1)}>
+                    Continue
+                  </Button>
+                )}
+              </FlowActions>
+            </StickyFlowFooter>
           </FlowPanel>
           <DraftSummary
             draft={draft}

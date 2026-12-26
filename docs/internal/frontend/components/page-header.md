@@ -163,16 +163,18 @@ shape while it loads and nothing under the line moves when the words land (D11).
 - The identity line is one row and one line of facts. The row holds the tile a step smaller (32px),
   the name, and the verbs at the far end as icon buttons: the command drawn as its icon alone, its
   words kept as its accessible name and said in a tooltip, then `⋯`. Each verb is a 32px square
-  with a 44px press box (`hit-area`), 12px apart so no two boxes overlap, and the row does not grow
+  with a 44px press box (`hit-area`), 14px apart so no two boxes overlap, and the row does not grow
   for them. The name stays whole when it fits; it is the last thing to give way, and truncates only
   when it is too long for the row on its own (MOB-13: "View deployment" beside the address cut it to
   eleven characters on every deploy project page).
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
   measures that before it paints, so it never shows the state in one place and then the other.
-- Touch phones get a wider gap between the two rows (`identity-rows`). Address links and
-  controls in the state or facts keep a 44px press box. Both the header and its
-  `FactLine` clip horizontally so a tap above or below the words reaches the right control.
-  `phone-actions.spec.ts` checks the receiver at the edges of each target.
+- `identity-rows` separates the title from its facts and keeps wrapped controls apart, including
+  after rotation. Names like `wg0` and short links inside a fact keep 44px of width on touch.
+  Both the header and its `FactLine` clip horizontally so a tap above or below the words reaches
+  the right control. Where facts wrap out of sight, their container passes taps through to
+  the next row. `services-ui.spec.ts` checks the view picker below a long header.
+  `phone-actions.spec.ts` checks the receiver at each edge on touch and with a mouse.
 - The facts are one line that never wraps. A fact that does not fit is left off whole, at a fact's
   edge, never cut inside a word, and it is left off for the keyboard and a screen reader too: while
   the line has no room for it the fact is `inert`, so a link in it (Remote Desktop's "over

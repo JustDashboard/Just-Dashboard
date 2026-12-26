@@ -160,6 +160,8 @@ test("desktop navigation stays expanded despite old preferences and sidebar shor
   const sidebar = page.locator('[data-slot="sidebar"][data-state]')
   await expect(sidebar).toHaveAttribute("data-state", "expanded")
   await expect(page.getByRole("button", { name: "Toggle the sidebar", exact: true })).toHaveCount(0)
+  // The old invisible edge button intercepted the first pixels of workspace controls.
+  await expect(page.locator('[data-slot="sidebar-rail"]')).toHaveCount(0)
   for (const key of ["Control+b", "Meta+b"]) {
     await page.keyboard.press(key)
     await expect(sidebar).toHaveAttribute("data-state", "expanded")
@@ -666,7 +668,11 @@ test("folds survive reload and yield to a deep link without losing the preferenc
 test("pin a nested page, follow its shortcut and unpin it from the root", async ({ page }) => {
   await mockShell(page)
   await page.goto("/docker/containers?filter=test")
-  await page.getByRole("button", { name: "Pin current page", exact: true }).click()
+  const pin = page.getByRole("button", { name: "Pin current page", exact: true })
+  await pin.focus()
+  await expect(page.getByRole("tooltip", { name: "Pin current page" })).toBeVisible()
+  await pin.press("Enter")
+  await expect(page.getByRole("button", { name: "Unpin current page" })).toBeVisible()
   await page.goto("/")
   const shortcut = rail(page).getByRole("link", { name: "Containers", exact: true })
   await expect(shortcut).toHaveAttribute("href", "/docker/containers")

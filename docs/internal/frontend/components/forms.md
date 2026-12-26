@@ -129,7 +129,9 @@ clause is the ⓘ's.
 Fields are 44px under a finger and 16px text, so iOS does not zoom (`Input`'s guard). `FieldRow`
 stacks below `sm`. `SecretField`'s Generate and Copy keep their glyphs and lose their words. A
 danger act's button goes full width under its sentence. The pending strip folds its items under its
-headline. The code field keeps its height on a touch screen (`pointer-coarse:`).
+headline. Each linked change and the link to the current deployment get separate 44px
+targets. Where a field has an explanation, the label row reserves room for its full press
+box above the input. The code field keeps its height on a touch screen (`pointer-coarse:`).
 
 ## Accessibility
 
@@ -407,8 +409,8 @@ asked for as if it were open, behind a press that hid the other answers) or as f
 accepted "3.9". The segments not chosen step back to the muted ink, because `bg-accent` on its own
 is one step of ground the reader has to compare against its neighbours rather than a mark; and an
 empty value is ignored, because Radix lets a second press clear the choice and here there is always
-an answer. Two binaries that belong to one row — a domain's HTTPS and its password, a variable's
-Secret or Config — are one outline `ToggleGroup`, not two switches.
+an answer. Use `Segments` for a variable’s Secret or Config choice. A domain’s HTTPS, password
+and tunnel options share an outline `ToggleGroup type="multiple"`.
 
 **A value the operator stores is not a password field.** Chrome ignores `autocomplete="off"` on a form
 with a `type="password"` field: it offers saved sign-ins there and reads the text field before it as
@@ -430,6 +432,18 @@ sentence (`face="term"`), or the consequence behind a control that already does 
 a press, a tap or Enter pins it until Escape or a press outside, so it opens on a phone. Its press
 box is 24px, 44 on a touch screen, without the glyph growing. A `Tooltip` is only the name of an
 icon control, and a `HoverCard` only a decorative preview: neither opens for a finger.
+Hovering another mark cannot replace a pinned explanation, even if the page scrolls
+under the pointer. Escape returns focus to its mark without reopening the tip.
+Tabbing away and back opens it again. A reader who has moved to another control keeps focus
+there (`tooltip-focus.spec.ts`).
+
+An icon beside a button, a segment or a field takes `layout="control"` when its row needs to
+reserve the whole 44px touch target. Account actions, optional features and the IPAM pool header
+use it. Routing keeps that same space while the answer loads. An inline icon (the default) borrows
+15px on each side of its 14px glyph on touch screens. Use it where that space is already clear, as
+in a `Field` label. With an info icon, `Field` adds 8px below that label on touch screens so the
+icon clears even a compact segmented control. The layout option applies only to icons. Terms and wrapped controls keep their
+own layout.
 
 **A run of filter chips is a `ChipStrip`** (`chips.tsx`). On a phone it scrolls sideways and bleeds
 to the page's gutter, so the chip cut off at the edge is the cue that there are more; wrapped, a
@@ -439,6 +453,11 @@ outline every field and outline button beside it has — and chosen, the chosen 
 place of the line. Bare text until chosen, a chip in the log pane's filter row beside bordered fields
 read as a caption: "Errors 238" was a word with a number, not a thing to press. A chip that is a legend — the request log's
 status families — may colour its count for the chosen state, so "5xx 13" says which thirteen.
+
+Keep 16px between wrapped rows of 28px controls on touch screens. Each press area reaches
+8px above and below its face. `PanelToolbar`, `Toolbar` and the filter row in `ListToolbar` reserve
+this space. Use `expectPressBox` in a browser test to check what receives a tap at either edge
+when the controls wrap.
 
 **A confirmation names its subject.** `ConfirmRequest.subject` draws the thing an act touches above
 its sentence — its mark, its name and the facts that tell it from its neighbours — because "Remove

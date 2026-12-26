@@ -9,6 +9,7 @@ import {
   stamp,
   udpRow,
 } from "./network-evidence-fixture"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 import type { FlowReport, FlowRow } from "../../src/lib/network/flows"
 
@@ -277,6 +278,29 @@ test("read-only role sees the privacy boundary without requesting flow metadata"
   await expect(page.locator('[data-slot="page"]').getByRole("button")).toHaveCount(0)
   await expect(page.getByText("worker", { exact: true })).toHaveCount(0)
   expect(requests).toEqual([])
+})
+
+test.describe("recorded hours on touch screens", () => {
+  test.use({ hasTouch: true })
+
+  for (const [width, height] of [
+    [320, 640],
+    [1366, 1024],
+  ]) {
+    test(`each hour can be pressed independently at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await install(page, [], recordingReport)
+      await page.goto("/network/flows")
+      await loaded(page)
+      const strip = page.getByRole("region", { name: "Recorded hours" }).getByRole("list")
+      const hours = strip.getByRole("button")
+      await expect(hours).toHaveCount(24)
+      await strip.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBoxes(hours)
+      await hours.nth(3).tap()
+      await expect(hours.nth(3)).toHaveAttribute("aria-pressed", "true")
+    })
+  }
 })
 
 test("the day's recorded hours are a strip that reads one hour at a time", async ({ page }) => {

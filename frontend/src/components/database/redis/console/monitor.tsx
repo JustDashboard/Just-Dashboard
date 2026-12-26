@@ -81,10 +81,10 @@ export function MonitorView({ redis }: { redis: Redis }) {
         setRunning(false)
       }
     },
-    onClose: () => {
+    onClose: ({ byUs }) => {
       // A socket that closes before it said anything was refused, and the
       // hook would otherwise keep knocking.
-      if (!answered.current) {
+      if (!byUs && !answered.current) {
         setFailed(
           "The feed could not be opened. The server may not allow MONITOR for this account.",
         )

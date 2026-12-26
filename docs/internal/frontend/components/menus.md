@@ -75,7 +75,8 @@ with `run`, the form a caller holds when it presses a verb itself (`verb.run()`)
 | `progressive` | the word a row says while it runs: "Restarting" |
 | `danger`, `disabled`, `reason` | the destructive ink, a held verb and why it is held. A disabled item with a reason stays focusable so the keyboard can reach the explanation. |
 | `group` | the part of a long menu it belongs to; a group opens under its name |
-| `shortcut` | the key that does the same, said at the item's end |
+| `shortcut` | the key at the end of the item, or a short reading such as the age of the data beside Refresh |
+| `hint` | an optional second line for the exact command or default expression a choice will use. Drawn by `MenuItemText`. |
 | `checked` | the current one of a set of choices: a tick, and `menuitemcheckbox` to a screen reader |
 | `mark` | a drawing in front of the word in a menu, which otherwise draws none: a colour's swatch |
 | `submenu` | verbs one level down |
@@ -89,12 +90,17 @@ tab, copied, and middle-clicked.
   `IconAction`s, the rest behind `VerbMenu`. `mode` is `plain` (always there), `reveal` (for a row
   whose last column is shared: they appear with the pointer, and are always there with no hover) or
   `dim` (for controls that own their column: drawn, quiet until the pointer is on the row). The
-  booleans `reveal` and `dim` are the old spelling, deprecated.
+  booleans `reveal` and `dim` are the old spelling, deprecated. All three use `PlainActions`
+  for spacing. On touch screens, leave 4px between 40px controls so each action has its own
+  44px target, including the last action beside the menu.
 - **`VerbBar({ verbs, menuLabel })`** — a detail surface's controls: the inline verbs as named
   `xs` outline buttons (`short` where given), the rest behind the menu.
-- **`VerbMenu({ verbs, align, label, trigger })`** — the overflow menu: the ellipsis, or a
-  named `trigger` for a menu that stands alone in a header. A choice closes the menu. Each verb is
-  its word alone, with its `mark` and its tick where it has them.
+- **`VerbMenu`** opens from an ellipsis with an accessible `label` or a custom `trigger`. A choice
+  closes the menu. Keep the default focus trap unless a verb opens an inline editor during the
+  same press. The database and file trees and the assistant's Rename action use `modal={false}`
+  so the field can take focus. A single `note` under the list explains a restriction shared by
+  several actions, such as the reason a network interface must stay up. Use `contentClassName`
+  for a menu that needs room for a command. Alignment defaults to the end of the trigger.
 - **`VerbItems({ verbs, kind })`** — the items alone, for a menu whose root is the caller's:
   `kind="dropdown"` or `kind="context"` (one right-click root for a whole listing, say).
   `VerbItemList({ verbs, parts })` is the same with parts of the caller's.
@@ -122,6 +128,10 @@ long list, set `[--menu-limit:--spacing(72)]` on `Select`'s `contentClassName` o
 `DropdownMenuContent`'s `className`. The menu uses the smaller of that limit and the available
 height. A `max-h-*` class would replace the available-height check and could put the last choices
 off screen in landscape.
+
+By default, the trigger names its menu. Pass `aria-label` to `DropdownMenuContent` when
+the menu needs its own name. A server name on the trigger then opens **Servers**, and a
+trigger with separate wide and narrow labels announces **Site filters** once.
 
 ## Accessibility
 

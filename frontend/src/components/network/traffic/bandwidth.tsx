@@ -8,7 +8,7 @@ import type { PollState } from "@/hooks/use-poll"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ErrorState } from "@/components/state"
 import type { LiveTraffic } from "@/components/network/use-live-traffic"
-import { InterfaceCharts, WindowPicker } from "./interface-charts"
+import { InterfaceCharts, TrafficRangePicker } from "./interface-charts"
 import { LiveContext } from "./live-context"
 import type { RecordedWindow, TrafficSpan } from "./span"
 import { TrafficWorkloads } from "./workloads"
@@ -50,7 +50,7 @@ export function Bandwidth({
         <PanelHeader
           title="Devices"
           actions={
-            <span className="flex flex-wrap items-start justify-end gap-x-4 gap-y-2">
+            <span className="flex max-w-full min-w-0 flex-wrap items-start justify-end gap-x-4 gap-y-2">
               {/* From `sm`: on a phone the count and the windows are wider than
                   the row beside "Devices", so the count landing put them on a
                   row of their own and moved every device down. The devices
@@ -60,7 +60,7 @@ export function Bandwidth({
                   {plural(shown, "device")}
                 </span>
               )}
-              <WindowPicker value={span} onChange={onSpan} />
+              <TrafficRangePicker value={span} onChange={onSpan} />
             </span>
           }
         />

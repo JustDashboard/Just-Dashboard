@@ -152,7 +152,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
             onChange={choose}
             onReselect={choose}
           />
-          <Explain label="Compare starting points">
+          <Explain label="Compare starting points" layout="control">
             Essentials shows monitoring, Docker, files, terminal, security and administration where
             your role allows. Full adds every optional page and tab.
             {server && " Essentials and Custom start with shorter tab lists."}
@@ -174,7 +174,7 @@ function Editor({ initial }: { initial: ServerFeatures }) {
       <SettingSection
         title="Optional features"
         status={
-          <Explain label="What changes when I hide a feature?">
+          <Explain label="What changes when I hide a feature?" layout="control">
             Hiding a feature keeps its data and scheduled work. Search and direct links still work.
             Showing a feature installs no software.
           </Explain>

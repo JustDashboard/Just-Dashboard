@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,7 +22,6 @@ import {
   FullscreenClose,
   Lightning,
   MagnifyingGlass,
-  MoreHorizontal,
   RotateClockwise,
   SettingsSliders,
   SlashForward,
@@ -63,16 +63,13 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ShortcutsDialog } from "@/components/terminal/shortcuts-dialog"
+import { TerminalActionsMenu, type TerminalMenuActions } from "@/components/terminal/actions-menu"
 import { Modal } from "@/components/modal"
 import { Pane } from "@/components/panel"
 import { overlayOpen } from "@/components/workspace/keys"
 import { copyText, copyTextQuietly, pasteText } from "@/lib/clipboard"
 
-export type XtermActions = {
-  copy: () => void
-  save: () => void
-  clear: () => void
-  shortcuts: () => void
+export type XtermActions = TerminalMenuActions & {
   /** Types a command line into this pane's shell and presses Enter. */
   run: (command: string) => void
 }
@@ -1232,9 +1229,9 @@ export function XtermPane({
     if (visible) fitRef.current?.resync()
   }, [visible])
 
-  useEffect(() => {
-    if (!active || !actionsRef) return
-    const actions: XtermActions = {
+  // A standalone pane and the workspace's active pane share the same commands.
+  const menuActions = useMemo<TerminalMenuActions>(
+    () => ({
       copy: () => {
         if (termRef.current) void copySelection(termRef.current)
       },
@@ -1246,6 +1243,14 @@ export function XtermPane({
         termRef.current?.focus()
       },
       shortcuts: () => setShortcuts(true),
+    }),
+    [],
+  )
+
+  useEffect(() => {
+    if (!active || !actionsRef) return
+    const actions: XtermActions = {
+      ...menuActions,
       run: (command) => {
         const socket = socketRef.current
         if (socket?.readyState !== WebSocket.OPEN) {
@@ -1260,7 +1265,7 @@ export function XtermPane({
     return () => {
       if (actionsRef.current === actions) actionsRef.current = null
     }
-  }, [active, actionsRef])
+  }, [active, actionsRef, menuActions])
 
   // Clipboard images and dragged images take an authenticated HTTP path to
   // the server, then only the returned filename goes through the PTY socket.
@@ -1565,43 +1570,10 @@ export function XtermPane({
                 </>
               )}
 
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Terminal actions">
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60">
-                  <DropdownMenuLabel>Terminal actions</DropdownMenuLabel>
-                  <DropdownMenuItem
-                    onSelect={() => termRef.current && copySelection(termRef.current)}
-                  >
-                    Copy selection
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => termRef.current && downloadScrollback(termRef.current)}
-                  >
-                    Save scrollback
-                  </DropdownMenuItem>
-                  {cwd && onOpenFiles && (
-                    <DropdownMenuItem onSelect={() => onOpenFiles(cwd)}>
-                      Open working folder
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setShortcuts(true)}>
-                    Keyboard shortcuts
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      termRef.current?.clear()
-                      termRef.current?.focus()
-                    }}
-                  >
-                    Clear screen
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <TerminalActionsMenu
+                {...menuActions}
+                folder={cwd && onOpenFiles ? { run: () => onOpenFiles(cwd) } : undefined}
+              />
 
               <PaneButton
                 label={

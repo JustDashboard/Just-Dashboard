@@ -61,13 +61,15 @@ for (const width of [390, 1280, 1720]) {
     ).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`history-${width}.png`) })
 
-    // Put the controls near the top, where narrowing a long list used to
-    // clamp the shell's scroll and move the controls away from the pointer.
-    await scroller.evaluate((element) => {
-      const filters = element.querySelector('[data-slot="panel-toolbar"]')!
-      element.scrollTop +=
-        filters.getBoundingClientRect().top - element.getBoundingClientRect().top - 24
-    })
+    // Keep the first filter in reach as well as the status chips below it.
+    // Starting on the chips would put Environment behind the shell header
+    // and the browser would have to scroll just to press it.
+    const environment = history.getByRole("combobox", { name: "Environment", exact: true })
+    const top = (await environment.boundingBox())!.y
+    await scroller.evaluate((element, y) => {
+      element.scrollTop += y - element.getBoundingClientRect().top - 8
+    }, top)
+    await expect(environment).toBeInViewport({ ratio: 1 })
     const before = await all.boundingBox()
     const scrollTop = await scroller.evaluate((element) => element.scrollTop)
     expect(scrollTop).toBeGreaterThan(0)
@@ -114,7 +116,7 @@ for (const width of [390, 1280, 1720]) {
 
     // The chosen chip stays when an environment leaves nothing in it, and the
     // list says nothing matches, with the way back.
-    await history.getByRole("combobox", { name: "Environment", exact: true }).click()
+    await environment.click()
     await page.getByRole("option", { name: "Environment 13", exact: true }).click()
     await expect(failed).toHaveAttribute("aria-pressed", "true")
     await expect(history.getByText("No deployments match", { exact: true })).toBeVisible()
@@ -129,7 +131,7 @@ for (const width of [390, 1280, 1720]) {
     await expect
       .poll(() => scroller.evaluate((element) => element.scrollTop))
       .toBeCloseTo(scrollTop, 0)
-    await history.getByRole("combobox", { name: "Environment", exact: true }).click()
+    await environment.click()
     await page.getByRole("option", { name: "Production", exact: true }).click()
     await expect(history.getByRole("listitem")).toHaveCount(24)
   })

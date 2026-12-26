@@ -2,6 +2,7 @@ import { choosePageView } from "./page-views"
 import { expect, test, type Page } from "@playwright/test"
 import { legacySpec, sitePreview, siteSpec } from "./fixtures/proxy/siteform"
 import { json, mockProxy, user, vhosts } from "./proxy-fixtures"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -325,6 +326,56 @@ test("a site's Settings are one column of sections, split across parts", async (
   await expect(page.getByRole("tab", { name: "nginx config" })).toBeVisible()
   await expect(page.getByRole("tab", { name: "Checks" })).toBeVisible()
   await expect(page.getByText("/etc/nginx/sites-available/app.example.com")).toBeVisible()
+})
+
+test("a pooled site keeps a single protocol and disables the upstream Host choice", async ({
+  page,
+}) => {
+  await mockProxy(page, { included: true })
+  await inStep(page)
+  await page.goto("/proxy/sites/app.example.com?tab=settings")
+  const servers = page.getByRole("radiogroup", { name: "How many servers" })
+  await servers.getByRole("radio", { name: "Several servers" }).click()
+  const protocol = page.getByRole("radiogroup", { name: "Spoken to over" })
+  const https = protocol.getByRole("radio", { name: "https", exact: true })
+  await https.click()
+  await https.click()
+  await expect(https).toBeChecked()
+  await page.getByRole("button", { name: /Advanced upstream/ }).click()
+  const host = page.getByRole("radiogroup", { name: "Host header" })
+  await expect(host.getByRole("radio", { name: "The visitor's" })).toBeChecked()
+  await expect(host.getByRole("radio", { name: "The upstream's" })).toBeDisabled()
+})
+
+test.describe("touch site settings", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 780 } })
+
+  test("access choices keep their own targets and retain the certificate warning", async ({
+    page,
+  }) => {
+    await mockProxy(page, { included: true })
+    await inStep(page, {
+      spec: siteSpec({
+        clientCert: { caPath: "/etc/nginx/ca.pem" },
+        realIp: { source: "proxies", trusted: ["10.0.0.2"], header: "X-Real-IP" },
+      }),
+    })
+    await page.goto("/proxy/sites/app.example.com?tab=settings&view=access")
+    for (const name of ["Which proxy", "Without a certificate"]) {
+      const group = page.getByRole("radiogroup", { name })
+      await group.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(group.getByRole("radio").first())
+      await expectPressBox(group.getByRole("radio").last())
+    }
+    await page.getByRole("radio", { name: "Let the application decide" }).tap()
+    await expect(
+      page.getByText(/A request without a valid certificate still reaches/),
+    ).toBeVisible()
+    await expect(page.getByRole("switch", { name: "Tell the application" })).toBeDisabled()
+    // Reselecting the current proxy must not reset its trusted header.
+    await page.getByRole("radio", { name: "My own proxies" }).tap()
+    await expect(page.getByRole("combobox", { name: "Address header" })).toContainText("X-Real-IP")
+  })
 })
 
 test("an edit is named where it is, counted on the bar, and saved from any part", async ({

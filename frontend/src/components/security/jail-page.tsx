@@ -19,7 +19,8 @@ import { NeedsAttention } from "@/components/security/attention"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { HOLD_AT_MOST_MS, LoadingRows } from "@/components/loading"
 import { ServiceLogs } from "@/components/logs/service-logs"
-import { Page, PageContext } from "@/components/page"
+import { Page } from "@/components/page"
+import { DetailHead } from "@/components/detail-frame"
 import { Panel } from "@/components/panel"
 import { Section } from "@/components/section"
 import { EmptyNote, EmptyState, ErrorState } from "@/components/state"
@@ -194,32 +195,33 @@ function JailBody() {
   return (
     <>
       <ViewHead>
-        <PageContext back={BACK} title={name} />
-        {!(status.error && !status.data) && !gone && (
-          <IdentityHeader
-            label={`About ${name}`}
-            slot="jail-identity"
-            className={HEAD_LINE}
-            loading={!jail}
-            logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
-            title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
-            state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
-            facts={
-              jail && watch ? (
-                <>
-                  <Fact mono className="truncate">
-                    {watch.journal ? `journal ${watch.text}` : watch.text}
-                  </Fact>
-                  {jail.currentlyFailed > 0 && (
-                    <Fact className="numeric">{jail.currentlyFailed} failing now</Fact>
-                  )}
-                </>
-              ) : undefined
-            }
-            command={jail ? line.command : admin ? true : undefined}
-            menu={jail ? line.menu : admin ? false : undefined}
-          />
-        )}
+        <DetailHead back={BACK} title={name}>
+          {!(status.error && !status.data) && !gone && (
+            <IdentityHeader
+              label={`About ${name}`}
+              slot="jail-identity"
+              className={HEAD_LINE}
+              loading={!jail}
+              logo={<JailMark name={name} className="size-10 rounded-lg [&_img]:size-6" />}
+              title={jail ? name : <TextShimmer>{`Reading ${name}…`}</TextShimmer>}
+              state={jail ? <Status tone={state!.tone} label={state!.word} /> : true}
+              facts={
+                jail && watch ? (
+                  <>
+                    <Fact mono className="truncate">
+                      {watch.journal ? `journal ${watch.text}` : watch.text}
+                    </Fact>
+                    {jail.currentlyFailed > 0 && (
+                      <Fact className="numeric">{jail.currentlyFailed} failing now</Fact>
+                    )}
+                  </>
+                ) : undefined
+              }
+              command={jail ? line.command : admin ? true : undefined}
+              menu={jail ? line.menu : admin ? false : undefined}
+            />
+          )}
+        </DetailHead>
       </ViewHead>
 
       {status.error && !status.data ? (

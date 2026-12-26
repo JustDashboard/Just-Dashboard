@@ -31,6 +31,7 @@ import { useDatabase } from "@/components/database/shell/database-context"
 import { ChangeDialog, type Risk } from "@/components/database/schema/change-dialog"
 import { qualified } from "@/components/database/schema/changes"
 import { notesFor, quoteName } from "@/components/database/schema/engine-notes"
+import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import {
   BLANK_POLICY,
   COMMAND_WORD,
@@ -120,7 +121,6 @@ export function testableRoles(roles: DbRole[] | undefined): string[] {
 const NARROW = 640
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 align-top first:pl-4 last:pr-4"
-const ROW_ACTIONS = "justify-end [&_button]:size-6"
 
 /** What a policy applies to, in the words of the form: "Reading, permissive". */
 function appliesTo(policy: DbPolicy): string {

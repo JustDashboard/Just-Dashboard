@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { expect, test } from "@playwright/test"
 import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
 import { stillFrame } from "./risen"
@@ -643,6 +644,11 @@ test.describe("on a phone", () => {
     // No rail on a phone: the page is the one pane, with the way back.
     await expect(page.getByRole("navigation", { name: "Services" })).toBeHidden()
     await expect(page.getByRole("link", { name: "Services" }).first()).toBeVisible()
+    // Hidden facts still wrap under a one-line header. They must leave every
+    // pixel of the picker directly below free to receive a tap.
+    const picker = page.locator("[data-slot=page-view-picker]")
+    await expect(picker).toBeVisible()
+    await expectPressBox(picker)
     for (const tab of [
       "Overview",
       "Processes",
@@ -653,7 +659,7 @@ test.describe("on a phone", () => {
       "Control",
     ]) {
       await choosePageView(page, new RegExp("^" + tab))
-      await expect(page.locator("[data-slot=page-view-picker]")).toContainText(tab)
+      await expect(picker).toContainText(tab)
 
       await stillFrame(page)
       const overflow = await page.evaluate(

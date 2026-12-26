@@ -78,7 +78,7 @@ function DocumentVerbs({
   const rest = verbs.filter((verb) => !verb.inline)
   const tabIndex = reach ? 0 : -1
   return (
-    <DimActions className={className}>
+    <DimActions className={cn("pointer-coarse:min-h-11 pointer-coarse:gap-1", className)}>
       {inline.map((verb) => (
         <IconAction
           key={verb.key}
@@ -276,8 +276,8 @@ const DocumentBlock = memo(function DocumentBlock({
             adding={adding}
             onAdding={setAdding}
             tabbable={active}
-            // The verbs stand at the end of the first line: it alone gives them room.
-            leadClassName="@lg:pr-32"
+            // Keep the four document actions clear of this field and the one below.
+            leadClassName="@lg:min-h-8 @lg:pr-36 @lg:pointer-coarse:min-h-11 @lg:pointer-coarse:pr-46"
             className="min-w-0"
             editing={
               editable
@@ -301,7 +301,7 @@ const DocumentBlock = memo(function DocumentBlock({
           </pre>
         )}
         <DocumentVerbs
-          className="@max-lg:self-end @lg:absolute @lg:-top-0.5 @lg:right-0"
+          className="@max-lg:self-end @lg:absolute @lg:top-0 @lg:right-0"
           subject={subject}
           reach={active}
           verbs={
@@ -334,6 +334,7 @@ const DocumentBlock = memo(function DocumentBlock({
             <Button
               size="xs"
               variant="ghost"
+              className="pointer-coarse:h-11"
               disabled={busy}
               onClick={() => {
                 setRefused("")
@@ -342,7 +343,13 @@ const DocumentBlock = memo(function DocumentBlock({
             >
               Discard
             </Button>
-            <Button size="xs" pending={busy} disabled={!update} onClick={() => void send()}>
+            <Button
+              size="xs"
+              className="pointer-coarse:h-11"
+              pending={busy}
+              disabled={!update}
+              onClick={() => void send()}
+            >
               Update
             </Button>
           </div>
@@ -485,6 +492,7 @@ function JsonText({ json, depth }: { json: Json; depth: number }): React.ReactNo
  */
 export function TableView({
   label,
+  compact,
   listed,
   layout,
   onLayoutChange,
@@ -498,6 +506,7 @@ export function TableView({
   className,
 }: {
   label: string
+  compact?: boolean
   listed: Listed[]
   layout: GridLayout
   onLayoutChange: (layout: GridLayout) => void
@@ -519,6 +528,7 @@ export function TableView({
   return (
     <DataGrid
       label={label}
+      compact={compact}
       columns={model.columns}
       rows={model.rows}
       sort={onSort ? sort : undefined}

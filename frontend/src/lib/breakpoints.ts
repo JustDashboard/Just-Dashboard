@@ -76,3 +76,8 @@ export function useBreakpoint(name: Breakpoint): boolean {
 export function useBelow(name: Breakpoint): boolean {
   return useMediaQuery(breakpointQuery(name, "below"))
 }
+
+/** A rotated phone can have room for a rail but too little height for stacked panes. */
+export function useShortTouch(): boolean {
+  return useMediaQuery("(pointer: coarse) and (height < 30rem)")
+}

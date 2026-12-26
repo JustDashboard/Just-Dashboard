@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import { deploymentRequests, json, mockProject, user } from "./deploy-fixture"
 
@@ -378,6 +379,46 @@ test.describe("the whole list, and the whole request", () => {
     await expect(page.locator("[data-slot=request-inspector]")).toContainText(
       "log files no longer hold this request",
     )
+  })
+})
+
+test.describe("landscape request controls", () => {
+  test.use({ hasTouch: true, viewport: PHONE })
+
+  test("filters, rows and the inspector stay usable on a rotated phone", async ({ page }) => {
+    await mockProject(page)
+    await page.goto("/deploy/7/logs")
+    const pane = page.locator("[data-slot=request-rows]")
+    const stop = page.getByRole("navigation", { name: "Log view" }).getByRole("button").first()
+    const row = pane.getByRole("button").filter({ hasText: "/api/checkout" }).first()
+    await expect(row).toBeVisible()
+    for (const viewport of [
+      { width: 844, height: 390 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(viewport)
+      if (viewport.width === 568) await expect(stop).toHaveCSS("height", "44px")
+      await expect(pane.getByText(/of 1,284 shown/)).toHaveCount(1)
+      await expectPressBox(page.getByRole("button", { name: "Colour", exact: true }))
+      await expectPressBox(page.getByRole("button", { name: "Copy", exact: true }))
+      await page.getByRole("button", { name: /^Filters/ }).tap()
+      const filters = page.getByRole("dialog", { name: "Request filters" })
+      await expect(filters.getByRole("radio", { name: "People" })).toBeVisible()
+      await filters.getByRole("button", { name: "Done" }).tap()
+      await expect(filters).toBeHidden()
+      await expect(row).toBeInViewport({ ratio: 0.99 })
+      await row.tap()
+      const inspector = page.locator("[data-slot=request-inspector]")
+      await inspector.getByRole("button", { name: "Back to the requests" }).tap()
+      await expect(inspector).toHaveCount(0)
+      await pane.evaluate((el) => (el.scrollTop = el.scrollHeight))
+      await page.getByRole("button", { name: "Jump to the newest" }).tap()
+      await expect(row).toBeInViewport({ ratio: 0.99 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width)
+    }
+    await page.setViewportSize(PHONE)
+    await expect(stop).toHaveCSS("height", "56px")
+    await expect(row).toBeInViewport()
   })
 })
 

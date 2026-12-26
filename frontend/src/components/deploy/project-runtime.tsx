@@ -56,7 +56,7 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import { Button } from "@/components/ui/button"
 import { Select, SelectItem } from "@/components/ui/select"
 import { TextShimmer } from "@/components/ui/text-shimmer"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import {
   ContainerIdentity,
   CpuReading,
@@ -624,36 +624,28 @@ function ServicePicker({
 }) {
   if (services.length <= 4)
     return (
-      <ToggleGroup
-        type="single"
+      <Segments
+        label="Usage of service"
         value={selected}
-        // Radix reports "" when the pressed item is pressed again; the chart
-        // keeps its service rather than drawing nobody's.
-        onValueChange={(next) => next && onSelect(next)}
-        variant="outline"
-        size="sm"
-        aria-label="Usage of service"
-        className="max-w-full overflow-x-auto"
-      >
-        {services.map((service) => {
-          const name = service.service || service.name
+        onChange={onSelect}
+        scrollable
+        options={services.map((service) => {
           const number = releaseOf(service)
-          return (
-            <ToggleGroupItem
-              key={service.containerId}
-              value={service.containerId}
-              disabled={service.state !== "running"}
-              className="gap-1.5 px-2.5 text-hint"
-            >
-              <ProductGlyph id={productOf(service)} />
-              <span className="max-w-32 truncate">{name}</span>
-              {!service.liveRelease && number !== undefined && (
-                <span className="numeric text-muted-foreground">#{number}</span>
-              )}
-            </ToggleGroupItem>
-          )
+          return {
+            value: service.containerId,
+            disabled: service.state !== "running",
+            icon: <ProductGlyph id={productOf(service)} />,
+            label: (
+              <>
+                <span className="max-w-32 truncate">{service.service || service.name}</span>
+                {!service.liveRelease && number !== undefined && (
+                  <span className="numeric text-muted-foreground">#{number}</span>
+                )}
+              </>
+            ),
+          }
         })}
-      </ToggleGroup>
+      />
     )
   return (
     // Its own line on a phone, where a fixed width beside the title would

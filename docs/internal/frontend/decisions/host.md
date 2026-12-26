@@ -785,9 +785,11 @@ volume (the product whose data it holds, its name with a compose prefix a step b
 is under it), the containers that mount it by name with their state's dot and the path they see it
 at (`ro` where they cannot write; past two, the first and a count of the rest), where it stands over
 whether a backup covers it, its age from `2xl`, and its size as a figure; the headings sort and hold
-still under the pointer. Every row is one height (57px wide, 91px on a phone, ghosts too). What the
-band said went where it is read. **Who holds what** is the holder menu beside the chips, each
-holder with its bytes and count, and the list **cut by holder** (List / By holder, from `md` and
+still under the pointer. Every volume row and its ghost share a height. With a mouse the rows
+are 57px tall from `xl` and 91px below it. With a coarse pointer the name and holder each take
+a 44px line, bringing those heights to 89px and 125px. What the band said went where it is read.
+**Who holds what** is the holder menu beside the chips, each holder with its bytes and count,
+and the list **cut by holder** (List / By holder, from `md` and
 only while there are two), each group's head its name, a link to its page, its count and bytes,
 and "nothing of it runs" in amber for a stack or deployment none of whose volumes is mounted; the
 volumes nothing mounts come last. **Where each stands** is the chips: In use, Stopped, Not mounted,

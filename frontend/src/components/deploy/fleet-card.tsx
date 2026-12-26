@@ -74,9 +74,11 @@ import { FAILING_NOTICE, failingTone } from "@/components/deploy/fleet"
 /**
  * A card's height, which every card keeps whatever it says. The card is drawn
  * at it, and its placeholder, on the fleet and on the Overview, takes the
- * same, so a card lands where its ghost stood (§11).
+ * same, so a card lands where its ghost stood (§11). On touch the name and
+ * the external address each need their own 44px line. Some of that room
+ * comes from the padding and gaps between the other lines.
  */
-export const PROJECT_CARD_HEIGHT = "h-42"
+export const PROJECT_CARD_HEIGHT = "h-42 pointer-coarse:h-46"
 
 type Confirm = ReturnType<typeof useConfirm>["confirm"]
 
@@ -200,7 +202,7 @@ function Address({ deployment }: { deployment: DeploymentSummary }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground"
+        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-mb-2 pointer-fine:min-w-6 pointer-fine:pb-2"
       >
         {hostOf(url)}
       </a>
@@ -462,26 +464,29 @@ export function ProjectCard({
                 card draws every part, so a row of them is one height with
                 nothing stretched and no gap opened where one project has
                 less to say than its neighbour. */}
-            <div className="flex min-w-0 flex-col gap-3 p-3.5">
+            <div className="flex min-w-0 flex-col gap-3 p-3.5 pointer-coarse:gap-1.5 pointer-coarse:pt-0.5 pointer-coarse:pb-1">
               {/* The state sits under the name rather than beside it: four
                   cards to a row leave a name beside a state and two verbs
                   about a hundred pixels, and the name is what is read. The
                   verbs take the name's line only, so the state and the host
                   run on under them to the card's edge. */}
-              <div className="grid h-10 min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5">
+              <div className="grid h-10 min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5 pointer-coarse:h-auto pointer-coarse:grid-rows-2">
                 <ProjectMark deployment={deployment} size="md" className="row-span-2" />
                 <Link
                   href={base}
-                  className="block max-w-full min-w-0 self-end truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring"
+                  className="block max-w-full min-w-0 self-end truncate rounded-sm text-title leading-tight font-semibold tracking-tight focus-ring pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pt-4 pointer-fine:-mt-1 pointer-fine:pt-1"
                 >
                   {deployment.name}
                 </Link>
                 {/* No arrow at the head (25 Nov 2026, the operator's word, as on
                     the Databases cards): the whole card and its name open it. */}
-                <span className="-my-2 -mr-1.5 flex items-center self-end">
+                <span className="-my-2 -mr-1.5 flex items-center self-end pointer-coarse:self-center">
                   <VerbActions dim verbs={menu} menuLabel={`Actions for ${deployment.name}`} />
                 </span>
-                <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start text-hint text-muted-foreground">
+                {/* Grow both targets away from each other. Under a mouse the
+                    20px name takes 4px above and the 16px address 8px below,
+                    keeping the words and the 168px card where they were. */}
+                <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start text-hint text-muted-foreground pointer-coarse:h-7">
                   <CardState deployment={deployment} progressive={progressive} />
                   <Address deployment={deployment} />
                 </div>

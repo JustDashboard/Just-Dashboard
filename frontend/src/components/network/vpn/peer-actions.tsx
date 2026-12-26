@@ -391,7 +391,7 @@ export function KillSwitchFile({ tunnel, peer }: { tunnel: WGInterface; peer: WG
           <Download aria-hidden />
           Save Linux kill-switch file
         </Button>
-        <Explain label="Kill switches on Windows and phones">
+        <Explain label="Kill switches on Windows and phones" layout="control">
           Windows has its own kill switch for this configuration. On a phone, turn on the
           system&rsquo;s &ldquo;Block connections without VPN&rdquo; setting.
         </Explain>

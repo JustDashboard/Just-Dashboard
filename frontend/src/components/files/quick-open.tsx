@@ -10,8 +10,8 @@ import { bytes, grouped, plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { FileEntry, FileFindResult, FilePlaces } from "@/lib/types"
 import { indexAge, type FindSource } from "@/components/files/trash"
+import { Segments } from "@/components/segments"
 import { Checkbox } from "@/components/ui/checkbox"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ErrorState } from "@/components/state"
 import { Spinner } from "@/components/loading"
 import { FileIcon } from "@/components/file-icon"
@@ -419,31 +419,25 @@ function SearchBody({
       <PaneFooter className="grid grid-cols-main-end gap-x-4 gap-y-1.5 px-3 py-2 text-hint text-muted-foreground sm:grid-cols-[minmax(0,1fr)_auto_auto] pointer-coarse:gap-y-0 pointer-coarse:px-4 pointer-coarse:py-1 sm:pointer-coarse:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_auto]">
         <div className="col-span-full flex min-w-0 items-center gap-2 sm:col-span-1 pointer-coarse:min-h-11">
           {scopes.length > 1 && (
-            <ToggleGroup
-              type="single"
-              size="sm"
-              variant="outline"
+            <Segments
+              label="Search in"
+              size="inline"
               value={chosen.key}
-              onValueChange={(value) => {
-                if (!value) return
-                setScopeKey(value as SearchScope["key"])
+              onChange={(value) => {
+                setScopeKey(value)
                 setRun(0)
                 input.current?.focus()
               }}
-              aria-label="Search in"
-              className="min-w-0 shrink-0 pointer-coarse:max-w-[calc(100%_-_--spacing(7))] sm:pointer-fine:h-6"
-            >
-              {scopes.map((option) => (
-                <ToggleGroupItem
-                  key={option.key}
-                  value={option.key}
-                  title={option.path}
-                  className="min-w-0 shrink px-2 text-hint pointer-coarse:min-w-11"
-                >
-                  <span className="truncate">{option.label}</span>
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              className="min-w-0 shrink-0 pointer-coarse:max-w-[calc(100%_-_--spacing(7))] [&_[data-slot=toggle-group-item]]:shrink"
+              options={scopes.map(({ key, path, label }) => ({
+                value: key,
+                label: (
+                  <span className="truncate text-hint" title={path}>
+                    {label}
+                  </span>
+                ),
+              }))}
+            />
           )}
           <span className="flex min-w-0 items-center gap-1.5">
             <FolderOpen aria-hidden className="size-3 shrink-0" />

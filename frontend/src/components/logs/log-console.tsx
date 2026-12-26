@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -57,6 +58,7 @@ import type { LogFilterState } from "@/components/logs/types"
 import { PaneFooter } from "@/components/panel"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { ToolbarToggle, logSegment } from "./toolbar-toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import {
   DropdownMenu,
@@ -139,6 +141,7 @@ const COLUMN_WIDTH: Partial<Record<LogFieldKind, string>> = {
 export function LogConsole({
   stateKey,
   phone,
+  short,
   lines,
   filter,
   className,
@@ -164,6 +167,8 @@ export function LogConsole({
   stateKey?: string
   /** The logs page's phone pane keeps its controls in one row. */
   phone?: boolean
+  /** A short workbench keeps its readings and Jump beside the stream state. */
+  short?: boolean
   lines: LogLine[]
   filter: LogFilterState
   className?: string
@@ -235,15 +240,20 @@ export function LogConsole({
     if (following && lines.length > 0) toBottom()
   }, [lines, following, toBottom])
 
+  // The pane can change height without receiving a new line. Keep the
+  // last line clear of the bar only while the reader is following it.
+  const resized = useEffectEvent((el: HTMLDivElement) => {
+    el.style.setProperty("--console-w", `${el.clientWidth}px`)
+    if (following && lines.length > 0) toBottom()
+  })
+
   // The opened line's detail is as wide as the pane, not as the longest line:
   // unwrapped, the lines block is as wide as its widest line and a detail
   // inside it would be too.
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const observer = new ResizeObserver(() => {
-      el.style.setProperty("--console-w", `${el.clientWidth}px`)
-    })
+    const observer = new ResizeObserver(() => resized(el))
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
@@ -425,11 +435,44 @@ export function LogConsole({
     }
   }
 
+  const jump = !following && lines.length > 0 && (
+    <button
+      type="button"
+      className={cn(
+        "flex items-center justify-center gap-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground",
+        short ? "size-11 shrink-0" : "border-t border-hairline py-1.5",
+        phone && "min-h-11",
+      )}
+      onClick={() => {
+        setFollowing(true)
+        toBottom()
+      }}
+    >
+      <ChevronDoubleDown className={short ? "size-4" : "size-3"} />
+      <span className={short ? "sr-only" : undefined}>Jump to the end</span>
+      {held > 0 && !short && <span className="numeric">· {grouped(held)} held</span>}
+    </button>
+  )
+  const summary = (
+    <PaneFooter
+      className={cn(
+        "gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground",
+        short && "mt-0 min-h-0 shrink-0 flex-nowrap border-0 bg-transparent py-0 whitespace-nowrap",
+      )}
+    >
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {status}
+        <span className="numeric whitespace-nowrap">{plural(lines.length, "line")}</span>
+      </span>
+      {footer}
+    </PaneFooter>
+  )
+
   return (
     <div
       className={cn(
         "@container flex min-h-0 min-w-0 flex-1 flex-col",
-        stack && "min-h-48",
+        stack && !short && "min-h-48",
         className,
       )}
     >
@@ -472,7 +515,9 @@ export function LogConsole({
           )}
         >
           {leading}
+          {short && summary}
         </div>
+        {short && jump}
         {onPausedChange && (
           <ToolbarToggle
             phone={phone}
@@ -578,30 +623,8 @@ export function LogConsole({
         )}
       </div>
 
-      {!following && lines.length > 0 && (
-        <button
-          className={cn(
-            "flex items-center justify-center gap-1.5 border-t border-hairline py-1.5 text-xs text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground",
-            phone && "min-h-11",
-          )}
-          onClick={() => {
-            setFollowing(true)
-            toBottom()
-          }}
-        >
-          <ChevronDoubleDown className="size-3" />
-          Jump to the end
-          {held > 0 && <span className="numeric">· {grouped(held)} held</span>}
-        </button>
-      )}
-
-      <PaneFooter className="gap-x-4 gap-y-1 px-3 text-hint text-muted-foreground">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          {status}
-          <span className="numeric whitespace-nowrap">{plural(lines.length, "line")}</span>
-        </span>
-        {footer}
-      </PaneFooter>
+      {!short && jump}
+      {!short && summary}
     </div>
   )
 }
@@ -949,7 +972,7 @@ function ViewControls(props: ViewControlsProps) {
       <div
         role="group"
         aria-label="How the lines are drawn"
-        className="flex h-7 shrink-0 items-stretch divide-x divide-input overflow-hidden rounded-md border border-input @max-md:hidden"
+        className="flex h-7 shrink-0 items-stretch divide-x divide-input overflow-hidden rounded-md border border-input @max-md:hidden pointer-coarse:h-11"
       >
         <ToolbarToggle
           grouped
@@ -1006,7 +1029,10 @@ function ViewMenu({ wrap, time, highlight, dedupe, phone, onCopy, onClear }: Vie
             <Button
               size="sm"
               variant="ghost"
-              className={cn("shrink-0 gap-1.5 px-2 text-xs", phone ? "size-11" : "h-7 @md:hidden")}
+              className={cn(
+                "shrink-0 gap-1.5 px-2 text-xs",
+                phone ? "size-11" : "h-7 @md:hidden pointer-coarse:size-11",
+              )}
               aria-label="View"
             >
               <SettingsSliders className={phone ? "size-4" : "size-3"} />
@@ -1062,11 +1088,7 @@ function TimeMenu({ time }: { time: LogTime }) {
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Time"
-              className={cn(SEGMENT, time !== "off" ? SEGMENT_ON : SEGMENT_OFF)}
-            >
+            <button type="button" aria-label="Time" className={logSegment(time !== "off")}>
               <Clock className="size-3" />
               <span className="hidden @3xl:inline">Time</span>
               <ChevronDown aria-hidden className="size-3 opacity-60" />
@@ -1097,75 +1119,5 @@ function TimeChoices({ time }: { time: LogTime }) {
         ))}
       </DropdownMenuRadioGroup>
     </>
-  )
-}
-
-const SEGMENT =
-  "inline-flex shrink-0 items-center gap-1.5 px-2 text-xs transition-colors focus-ring-inset"
-const SEGMENT_ON = "bg-accent text-foreground"
-const SEGMENT_OFF = "text-muted-foreground hover:bg-accent hover:text-foreground"
-
-/**
- * A switch or a command on the strip above the lines. A switch is a segment
- * of the view group (`grouped`), filled while on; a command — Copy, Clear,
- * Pause — is a glyph with no ground of its own. The word appears once the
- * pane is wide enough for all of them; below that the glyph, the tooltip and
- * the accessible name carry it.
- */
-function ToolbarToggle({
-  active,
-  phone,
-  grouped,
-  onClick,
-  icon: Icon,
-  label,
-  hint,
-  extra,
-}: {
-  active?: boolean
-  phone?: boolean
-  grouped?: boolean
-  onClick: () => void
-  icon: React.ComponentType<{ className?: string }>
-  label: string
-  hint: string
-  /** A reading that stays visible at every width — the held count. */
-  extra?: React.ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {grouped ? (
-          <button
-            type="button"
-            aria-label={label}
-            aria-pressed={active}
-            onClick={onClick}
-            className={cn(SEGMENT, active ? SEGMENT_ON : SEGMENT_OFF)}
-          >
-            <Icon className="size-3" />
-            <span className="hidden @3xl:inline">{label}</span>
-          </button>
-        ) : (
-          <Button
-            size="sm"
-            variant="ghost"
-            className={cn(
-              "h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground",
-              phone && "h-11 min-w-11 [&_svg]:size-4",
-              active && "bg-accent text-foreground",
-            )}
-            aria-label={label}
-            aria-pressed={active}
-            onClick={onClick}
-          >
-            <Icon className="size-3" />
-            <span className="hidden @3xl:inline">{label}</span>
-            {extra}
-          </Button>
-        )}
-      </TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
   )
 }

@@ -5,19 +5,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ReactFlow, useReactFlow, type Edge, type Node, type Viewport } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import {
-  ArrowUpRight,
-  Check,
-  Fullscreen,
-  FullscreenClose,
-  Information,
-  Layers,
-  ServerMap,
-  SidebarRightClose,
-  SidebarRightOpen,
-  Warning,
-} from "@/components/icons"
-import { IconAction } from "@/components/icon-action"
+import { ArrowUpRight, Check, Information, Layers, ServerMap, Warning } from "@/components/icons"
 import { useStackOccupant } from "@/components/dock"
 import { EmptyState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -37,7 +25,7 @@ import { motionMs } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { CANVAS_MOVE, useCanvasPinch, zoomKey } from "@/components/canvas-move"
 import { arrowOf, panned } from "@/components/map/canvas-keys"
-import { CanvasZoom, CanvasZoomWord, FLOAT } from "@/components/canvas-zoom"
+import { CanvasViewControls, CanvasZoom, CanvasZoomWord, FLOAT } from "@/components/canvas-zoom"
 import { SERVER_BOARD, type MapBoard } from "@/components/map/board"
 import { edgeTypes, type WireData } from "@/components/map/edges"
 import { MapInspector, UnreadNotices } from "@/components/map/inspector"
@@ -790,24 +778,14 @@ export function MapCanvas({
           )}
           {!bare && <SaveWord state={saved} />}
           {!bare && (
-            <div className={cn(FLOAT, "top-3 right-3")}>
-              <IconAction
-                label={inspecting ? "Hide the inspector (I)" : "Show the inspector (I)"}
-                aria-pressed={inspecting}
-                className="size-7"
-                onClick={() => setInspectorOpen((open) => !open)}
-              >
-                {inspecting ? <SidebarRightClose /> : <SidebarRightOpen />}
-              </IconAction>
-              <IconAction
-                label={full ? "Leave full screen" : "Full screen"}
-                aria-pressed={full}
-                className="size-7"
-                onClick={onFullscreen}
-              >
-                {full ? <FullscreenClose /> : <Fullscreen />}
-              </IconAction>
-            </div>
+            // Keep the larger controls away from the first frame's Fold and More.
+            <CanvasViewControls
+              inspecting={inspecting}
+              onInspector={() => setInspectorOpen((open) => !open)}
+              full={full}
+              onFullscreen={onFullscreen}
+              className="pointer-coarse:top-auto pointer-coarse:bottom-3"
+            />
           )}
           {bare && wayOn && (!stops || pane === "map") && (
             <MapDestination {...wayOn} aboveBar={stops} />
@@ -983,7 +961,7 @@ function MapDestination({
 function SaveWord({ state }: { state: SaveState }) {
   const landed = state === "saved" ? "Saved" : state === "failed" ? "Not saved" : ""
   return (
-    <div className="pointer-events-none absolute right-3 bottom-3">
+    <div className="pointer-events-none absolute right-3 bottom-3 pointer-coarse:bottom-18">
       {state && (
         <span
           data-slot="map-saved"

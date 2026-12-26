@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { json, mockProject, now } from "./deploy-fixture"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 
 /**
  * The fleet-level Credentials page (`/deploy/credentials`): a page of its
@@ -123,6 +124,38 @@ test("lists credentials as one-line cards drawn as their hosts, with no tiles ov
   await expect(registry.getByText("Registry", { exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("credentials-390.png"), fullPage: true })
 })
+
+for (const touch of [true, false]) {
+  test.describe(`projects on a credential with ${touch ? "touch" : "mouse"}`, () => {
+    test.use({ hasTouch: touch, viewport: { width: 1366, height: 1024 } })
+
+    test("the first three links and the overflow menu have separate targets", async ({ page }) => {
+      await mockProject(page, { showcase: true })
+      await page.route("**/api/v1/deploy/credentials", (route) =>
+        json(route, [{ ...registryLogin, usedBy: 4, usedByProjectIds: [7, 8, 10, 11] }]),
+      )
+      await page.goto("/deploy/credentials")
+      const card = credentialRow(page, "registry-login")
+      const links = card.getByRole("link")
+      const more = card.getByRole("button", { name: "More projects using registry-login" })
+      await expect(links).toHaveCount(3)
+      const size = touch ? 44 : 24
+      await expectPressBoxes(links, size)
+      await expectPressBox(more, size)
+      await page.setViewportSize({ width: 320, height: 640 })
+      await expect(card.getByText("Registry", { exact: true })).toBeVisible()
+      await expectPressBoxes(links, size)
+      await expectPressBox(more, size)
+      expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      if (touch) await more.tap()
+      else await more.click()
+      await expect(page.getByRole("menuitem", { name: "shop-stack" })).toHaveAttribute(
+        "href",
+        "/deploy/11",
+      )
+    })
+  })
+}
 
 test("an installed GitHub App keeps its scope and projects without setup on a phone", async ({
   page,

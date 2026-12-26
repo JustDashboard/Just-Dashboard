@@ -588,6 +588,7 @@ export function ParametersSection() {
                     <Disclosure
                       key={group.name}
                       quiet
+                      className="pointer-coarse:[&>summary]:min-h-11"
                       open={opened.includes(group.name)}
                       onOpenChange={(open) =>
                         setOpened((held) =>
@@ -608,8 +609,7 @@ export function ParametersSection() {
                         </span>
                       }
                     >
-                      {/* Drawn once it is open: a closed heading holds no rows, and
-                          a server has several hundred parameters. */}
+                      {/* A server has hundreds of parameters. Mount only open groups. */}
                       {opened.includes(group.name) && rows(group.parameters)}
                     </Disclosure>
                   )

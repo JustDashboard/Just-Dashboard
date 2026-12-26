@@ -24,7 +24,8 @@ Overview's picks, in `readme-model.test.js`).
 - **The repository header.** `Workspace` names the page "Repository". Refresh reads the repository
   and increments the context's `round`, which each view's lists follow. The back link to
   `/github?account=<connection>` and the shortcuts' `?` sit above the identity line.
-- **One frame.** `Page fill="workspace"` uses `DETAIL_FRAME` from `components/detail-frame.ts`.
+  On a short touch screen the back arrow moves beside the name.
+- **One frame.** `DetailFrame` and `DetailHead` come from `components/detail-frame.tsx`.
   The header and views share a centred frame up to 1640px wide. From `xl` with 1024px of inner width the
   176px list of views sits beside the active panel with a 24px gap. Below that width a picker
   sits above the panel. **Focus** switches to the picker and gives the tool the full sheet

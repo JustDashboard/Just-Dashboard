@@ -17,6 +17,7 @@ import { VerbActions, type Verb } from "@/components/verbs"
 import type { DbColumn, DbTableDetail } from "@/components/database/data/types"
 import { useDatabase } from "@/components/database/shell/database-context"
 import { tableParams } from "@/components/database/schema/address"
+import { ROW_ACTIONS, TOUCH_ACTIONS } from "@/components/database/schema/row-actions"
 import {
   COLUMNS_NARROW,
   columnDefault,
@@ -25,8 +26,6 @@ import {
 
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 first:pl-4 last:pr-4"
-/** A row's controls at the row's own height, so a line of the table is a line of text. */
-const ROW_ACTIONS = "justify-end [&_button]:size-6"
 
 /** What can be done to each column, where the reader may change the table. */
 export type ColumnActions = { verbsFor: (column: DbColumn) => Verb[] }
@@ -121,7 +120,7 @@ export function ColumnsTable({
               <li key={column.name} className="group flex items-start gap-2 py-2 pr-2 pl-4">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="font-mono text-xs font-medium">{column.name}</span>
+                    <span className="font-mono text-xs font-medium break-all">{column.name}</span>
                     <Tag mono className="block max-w-full truncate" title={column.type}>
                       {column.type}
                     </Tag>
@@ -141,7 +140,11 @@ export function ColumnsTable({
                   )}
                 </div>
                 {verbs.length > 0 && (
-                  <VerbActions verbs={verbs} menuLabel={`Actions for ${column.name}`} />
+                  <VerbActions
+                    verbs={verbs}
+                    menuLabel={`Actions for ${column.name}`}
+                    className={TOUCH_ACTIONS}
+                  />
                 )}
               </li>
             )

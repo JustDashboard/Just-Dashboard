@@ -74,7 +74,7 @@ export function IPAMPools({
         }
         actions={
           <span className="flex items-center gap-3">
-            <Explain label="How the blocks are counted">
+            <Explain label="How the blocks are counted" layout="control">
               Counts are exact. A block both planned and observed is counted once as unavailable.
               Free blocks are free within readable evidence; coverage gaps can hide additional
               allocations.

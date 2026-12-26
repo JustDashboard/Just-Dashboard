@@ -53,6 +53,14 @@ test("the reverse proxy is named once, in the identity line", async ({ page }) =
   await identity.getByRole("button", { name: "More nginx actions" }).click()
   for (const verb of ["Test config", "Alerts", "Refresh", "Service details", "Restart nginx"])
     await expect(page.getByRole("menuitem", { name: verb })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Alerts" })).toHaveAttribute(
+    "href",
+    "/proxy/alerts",
+  )
+  await expect(page.getByRole("menuitem", { name: "Service details" })).toHaveAttribute(
+    "href",
+    "/processes/services/nginx.service",
+  )
 })
 
 test("the overview's sites are cards drawn as what they reach, the engine in the corner", async ({

@@ -215,7 +215,7 @@ function Crumb({
       type="button"
       {...drop.handlers}
       className={cn(
-        "rounded-md px-1.5 py-0.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-1",
+        "min-w-6 rounded-md px-1.5 py-0.5 text-body text-muted-foreground focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:px-1",
         last && "font-medium text-foreground",
         drop.over && "bg-wash-brand",
       )}
@@ -249,7 +249,7 @@ function SiblingMenu({ dir, onNavigate }: { dir: string; onNavigate: (path: stri
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-faint focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
+          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-faint focus-ring-inset transition-colors hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
           aria-label={`Folders in ${dir}`}
         >
           <ChevronRight className="size-3.5" />

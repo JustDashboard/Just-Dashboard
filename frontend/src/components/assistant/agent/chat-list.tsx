@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import {
   Database,
@@ -20,13 +20,8 @@ import { useConfirm } from "@/components/confirm-dialog"
 import { rowReveal } from "@/components/icon-action"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
+import { VerbMenu } from "@/components/verbs"
 import {
   deleteAgentChat,
   renameAgentChat,
@@ -235,8 +230,6 @@ function ChatRow({
   onDelete: () => void
 }) {
   const [renaming, setRenaming] = useState(false)
-  // Choosing Rename hands the focus to the field, not back to the menu's button.
-  const toField = useRef(false)
   const title = chat.title || "Untitled chat"
   return (
     <li
@@ -303,8 +296,14 @@ function ChatRow({
         </button>
       )}
       {!renaming && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <VerbMenu
+          // Rename replaces the trigger with an input that takes focus immediately.
+          modal={false}
+          verbs={[
+            { key: "rename", label: "Rename", run: () => setRenaming(true) },
+            { key: "delete", label: "Delete", danger: true, disabled: running, run: onDelete },
+          ]}
+          trigger={
             <Button
               size="icon-sm"
               variant="ghost"
@@ -313,27 +312,8 @@ function ChatRow({
             >
               <MoreHorizontal className="size-3.5" />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            onCloseAutoFocus={(event) => {
-              if (toField.current) event.preventDefault()
-              toField.current = false
-            }}
-          >
-            <DropdownMenuItem
-              onSelect={() => {
-                toField.current = true
-                setRenaming(true)
-              }}
-            >
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" disabled={running} onSelect={onDelete}>
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          }
+        />
       )}
     </li>
   )

@@ -6,10 +6,10 @@
       "Configuration": 683
     },
     "src/app/(dashboard)/logs/page.tsx": {
-      "LogsScreen": 608
+      "LogsScreen": 600
     },
     "src/app/(dashboard)/terminal/page.tsx": {
-      "TerminalPage": 1123
+      "TerminalPage": 1099
     },
     "src/components/boards/board-workspace.tsx": {
       "LoadedBoard": 653
@@ -18,25 +18,25 @@
       "ImportDialog": 706
     },
     "src/components/database/data/workbench.tsx": {
-      "TableWorkbench": 942
+      "TableWorkbench": 935
     },
     "src/components/database/diagram/er-diagram.tsx": {
-      "Canvas": 1034
+      "Canvas": 1014
     },
     "src/components/database/grid/data-grid.tsx": {
-      "DataGrid": 1527
+      "DataGrid": 1522
     },
     "src/components/database/mongo/documents/index.tsx": {
-      "Documents": 725
+      "Documents": 710
     },
     "src/components/database/ops/access-grants.tsx": {
       "GrantsMatrix": 667
     },
     "src/components/database/query/index.tsx": {
-      "SqlQuery": 882
+      "SqlQuery": 872
     },
     "src/components/database/schema/table-view.tsx": {
-      "TableView": 652
+      "TableView": 642
     },
     "src/components/deploy/new-project/configure.tsx": {
       "Configure": 893
@@ -48,13 +48,13 @@
       "ProjectDeployments": 514
     },
     "src/components/deploy/run-page.tsx": {
-      "RunPage": 771
+      "RunPage": 742
     },
     "src/components/deploy/settings/build.tsx": {
       "BuildForm": 1142
     },
     "src/components/deploy/settings/databases.tsx": {
-      "DatabasesBody": 939
+      "DatabasesBody": 928
     },
     "src/components/deploy/settings/runtime.tsx": {
       "RuntimeForm": 1143
@@ -75,25 +75,25 @@
       "GitHubPanel": 638
     },
     "src/components/git/repo-workspace.tsx": {
-      "RepoWorkspace": 1019
+      "RepoWorkspace": 1018
     },
     "src/components/github/list-page.tsx": {
-      "GitHubListPage": 600
+      "GitHubListPage": 578
     },
     "src/components/map/canvas.tsx": {
-      "MapCanvas": 809
+      "MapCanvas": 799
     },
     "src/components/metrics/alerts-page.tsx": {
       "HostAlertsPage": 542
     },
     "src/components/proxy/certbot-panel.tsx": {
-      "IssueDialogBody": 765
+      "IssueDialogBody": 736
     },
     "src/components/proxy/config-editor.tsx": {
       "ConfigEditorBody": 537
     },
     "src/components/proxy/site-form.tsx": {
-      "SiteFormBody": 1775
+      "SiteFormBody": 1750
     },
     "src/components/proxy/tls-report.tsx": {
       "TLSReport": 720
@@ -105,7 +105,7 @@
       "RemoteSession": 762
     },
     "src/components/xterm-pane.tsx": {
-      "XtermPane": 1424,
+      "XtermPane": 1399,
       "XtermPane › useEffect(…)": 611,
       "XtermPane › useEffect(…) › (async () => { const [ { Terminal }, { F(…)": 595
     }

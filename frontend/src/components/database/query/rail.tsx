@@ -29,9 +29,11 @@ import { KindGlyph, rowObjectKind } from "@/components/database/data/kinds"
 import { ContainerPicker } from "@/components/database/kit/container-picker"
 import { useDatabase } from "@/components/database/shell/database-context"
 import {
+  RAIL_ACTION,
   RAIL_ROW,
   RailFind,
   RailGroupHead,
+  RailHead,
   RailNoMatch,
   RailSkeleton,
   RailTitle,
@@ -162,6 +164,8 @@ export function QueryRail({
 
 /* ---------------------------------------------------------------- shared */
 
+const RAIL_LIST = "min-h-0 flex-1 overflow-y-auto p-1.5"
+
 /* ----------------------------------------------------------------- saved */
 
 function SavedList({
@@ -233,7 +237,7 @@ function SavedList({
   return (
     <>
       <RailFind value={find} onChange={setFind} placeholder="Find a saved query" />
-      <ul ref={rows} aria-label="Saved queries" className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <ul ref={rows} aria-label="Saved queries" className={RAIL_LIST}>
         {list.length === 0 && <RailNoMatch as="li" onClear={() => setFind("")} />}
         {list.map((query, at) => {
           const selected = query.id === current
@@ -291,7 +295,7 @@ function SavedList({
                     data-saved={query.id}
                     aria-current={selected ? "true" : undefined}
                     onClick={() => onOpen(query)}
-                    className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset"
+                    className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset"
                   >
                     <span className="truncate text-xs font-medium">{query.name}</span>
                     <StatementLine sql={query.sql} className="text-hint text-muted-foreground" />
@@ -304,7 +308,10 @@ function SavedList({
                         size="icon-xs"
                         variant="ghost"
                         aria-label={`Actions for ${query.name}`}
-                        className={cn("mr-1 shrink-0 max-sm:size-8", rowReveal())}
+                        className={cn(
+                          "mr-1 shrink-0 max-sm:size-8 pointer-coarse:mr-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+                          rowReveal(),
+                        )}
                       >
                         <MoreHorizontal className="size-3.5" />
                       </Button>
@@ -357,7 +364,7 @@ function RenameField({
         maxLength={200}
         aria-label="Name of the saved query"
         disabled={busy}
-        className="h-8 min-w-0 flex-1 px-2 sm:h-8 sm:text-xs"
+        className="h-8 min-w-0 flex-1 px-2 sm:h-8 sm:text-xs pointer-coarse:min-h-11"
         onChange={(event) => setValue(event.target.value)}
         onFocus={(event) => event.target.select()}
         onKeyDown={(event) => {
@@ -367,7 +374,13 @@ function RenameField({
           }
         }}
       />
-      <Button type="submit" size="xs" pending={busy} disabled={!typed}>
+      <Button
+        type="submit"
+        size="xs"
+        className="pointer-coarse:min-h-11"
+        pending={busy}
+        disabled={!typed}
+      >
         Rename
       </Button>
     </form>
@@ -430,7 +443,7 @@ function HistoryList({
           </IconAction>
         }
       />
-      <ul aria-label="Statements that were run" className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <ul aria-label="Statements that were run" className={RAIL_LIST}>
         {list.length === 0 && <RailNoMatch as="li" onClear={() => setFind("")} />}
         {list.slice(0, limit).map((entry) => (
           <li key={entry.id}>
@@ -531,7 +544,7 @@ function SchemaTree({
   const schemas = schema.head?.schemas ?? []
   return (
     <>
-      <div className="flex shrink-0 items-center gap-1 border-b border-hairline p-1">
+      <RailHead>
         {engine.can("schemas") && schemas.length > 1 ? (
           <ContainerPicker
             items={schemas.map((entry) => ({
@@ -551,12 +564,12 @@ function SchemaTree({
         )}
         <IconAction
           label={`Read the ${engine.nouns.objects} again`}
-          className="size-7 shrink-0"
+          className={cn(RAIL_ACTION, "shrink-0")}
           onClick={schema.refresh}
         >
           <RefreshClockwise />
         </IconAction>
-      </div>
+      </RailHead>
       {/* The tree is the last reading: the read just asked for failed. */}
       <Stale
         form="strip"
@@ -569,7 +582,7 @@ function SchemaTree({
         onChange={setFind}
         placeholder={`Find a ${engine.nouns.object} or a column`}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className={RAIL_LIST}>
         {schema.error && model.tables.length === 0 ? (
           <ErrorState retryable error={schema.error} onRetry={schema.refresh} className="m-1" />
         ) : schema.loading && model.tables.length === 0 ? (
@@ -673,7 +686,7 @@ function TableNode({
           aria-expanded={open}
           aria-label={`${open ? "Hide" : "Show"} the columns of ${table.name}`}
           onClick={onToggle}
-          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring-inset max-sm:size-8"
+          className="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground focus-ring-inset max-sm:size-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
           {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
         </button>
@@ -693,7 +706,7 @@ function TableNode({
         <IconAction
           label={`Open the first rows of ${table.name} in a tab`}
           reveal
-          className="mr-0.5 size-6 shrink-0 max-sm:size-8"
+          className="mr-0.5 size-6 shrink-0 max-sm:size-8 pointer-coarse:mr-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           onClick={() => onOpenTable(table)}
         >
           <Table />
@@ -713,7 +726,7 @@ function TableNode({
                   type="button"
                   aria-label={`Write ${column} at the cursor`}
                   onClick={() => onInsert(column)}
-                  className="flex h-6 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover max-sm:h-8"
+                  className="flex h-6 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover max-sm:h-8 pointer-coarse:min-h-11"
                 >
                   <span
                     className={cn(
@@ -775,7 +788,7 @@ function SnippetList({
   return (
     <>
       <RailFind value={find} onChange={setFind} placeholder="Find a snippet" />
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+      <div className={RAIL_LIST}>
         {list.length === 0 && <RailNoMatch as="li" onClear={() => setFind("")} />}
         {SNIPPET_GROUPS.map((group) => {
           const inGroup = list.filter((snippet) => snippet.group === group)
@@ -790,7 +803,7 @@ function SnippetList({
                       type="button"
                       aria-label={`Open in a tab: ${snippet.title}`}
                       onClick={() => onOpen(snippet.sql, snippet.title)}
-                      className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover"
+                      className="flex w-full min-w-0 flex-col justify-center gap-0.5 rounded-md px-2 py-1.5 text-left focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
                     >
                       <span className="truncate text-xs font-medium">{snippet.title}</span>
                       <span className="line-clamp-2 text-hint leading-snug text-muted-foreground">

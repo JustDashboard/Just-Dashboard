@@ -64,6 +64,24 @@ test("the Files and Git tabs split the column's strip between them", async ({ pa
   expect(left!.width + right!.width).toBeGreaterThanOrEqual(strip!.width - 2)
 })
 
+test("the terminal file tree links to its root and returns focus on Escape", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWorkbench(page, "files")
+  await page.goto("/terminal")
+  const trigger = page.getByRole("button", { name: "More for this folder" })
+  await trigger.press("ArrowDown")
+  await expect(page.getByRole("menuitemcheckbox", { name: "Show hidden files" })).toBeFocused()
+  await page.keyboard.press("End")
+  const link = page.getByRole("menuitem", { name: "Open in Files" })
+  await expect(link).toBeFocused()
+  await expect(link).toHaveAttribute(
+    "href",
+    `/files?path=${encodeURIComponent("/home/ubuntu/Just-Dashboard")}`,
+  )
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
+
 test("window tabs that do not fit scroll behind chevrons and edge fades, with no scrollbar", async ({
   page,
 }) => {
@@ -231,6 +249,40 @@ test("an open file offers Save only once it has been changed, floating at its fo
   await expect.poll(() => occupied(page)).toBe(0)
 })
 
+test("Terminal actions links the focused working folder and returns the keyboard", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWorkbench(page, "files")
+  await page.goto("/terminal")
+  const trigger = page.getByRole("button", { name: "Terminal actions", exact: true })
+  await expect(trigger).toBeEnabled()
+  await trigger.press("ArrowDown")
+  const menu = page.getByRole("menu")
+  await expect(menu.getByText("Terminal actions", { exact: true })).toBeVisible()
+  await expect(menu.getByRole("separator")).toHaveCount(1)
+  const items = menu.getByRole("menuitem")
+  await expect(items).toHaveText([
+    "Copy selection",
+    "Save scrollback",
+    "Open working folder",
+    "Keyboard shortcuts",
+    "Clear screen",
+  ])
+  await expect(items.first()).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(items.nth(1)).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  const folder = menu.getByRole("menuitem", { name: "Open working folder" })
+  await expect(folder).toBeFocused()
+  await expect(folder).toHaveAttribute(
+    "href",
+    `/files?path=${encodeURIComponent("/home/ubuntu/Just-Dashboard")}`,
+  )
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
+
 test.describe("on a touch screen", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
@@ -319,6 +371,19 @@ test.describe("on a touch screen", () => {
         "Terminal actions",
         "Fullscreen",
       ])
+      await button("Terminal actions").tap()
+      const menu = page.getByRole("menu")
+      await expect(menu.getByRole("menuitem")).toHaveText([
+        "Copy selection",
+        "Save scrollback",
+        "Keyboard shortcuts",
+        "Clear screen",
+      ])
+      await expect(menu.getByRole("menuitem", { name: "Clear screen" })).toBeInViewport({
+        ratio: 1,
+      })
+      await page.keyboard.press("Escape")
+      await expect(menu).toBeHidden()
       await button(/^Search scrollback/).tap()
       await checkTargets([
         "Match case",

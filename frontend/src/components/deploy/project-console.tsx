@@ -169,7 +169,7 @@ function DockerConsole() {
             </>
           }
         />
-        <PaneFooter>
+        <PaneFooter className="pointer-coarse:py-0">
           {/* One line: where the shell is. That it is not the host, and that
               the next release takes the container and this shell with it, is
               behind the mark beside it rather than a paragraph under every
@@ -179,7 +179,7 @@ function DockerConsole() {
               Inside <span className="font-mono text-muted-foreground">{service.name}</span>
               {number !== undefined && <span className="numeric"> · release #{number}</span>}
             </span>
-            <Explain label="What this shell reaches">
+            <Explain label="What this shell reaches" layout="control">
               Commands run inside the container, not on the host. The next release replaces this
               container, and this shell and anything written in it go with it.
             </Explain>

@@ -82,8 +82,8 @@ export function TtlControl({
           type="button"
           aria-label={`${label}: ${reading}. Change it`}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-sm whitespace-nowrap focus-ring-inset transition-colors hover:bg-row-hover",
-            quiet && "-mx-1 px-1 py-0.5 hover:bg-control",
+            "inline-flex min-h-6 min-w-6 items-center gap-1.5 rounded-sm whitespace-nowrap focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+            quiet && "-mx-1 justify-end px-1 hover:bg-control",
             quiet && !expires && "text-muted-foreground",
           )}
         >
@@ -265,7 +265,7 @@ function TtlForm({
                 <FilterChip
                   key={preset}
                   selected={span.trim() === preset}
-                  className="font-mono"
+                  className="justify-center font-mono pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                   onClick={() => {
                     setSpan(preset)
                     setRefused("")

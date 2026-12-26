@@ -178,8 +178,10 @@ page also needs the result if the write fails, as when showing SQL for manual co
 - `CopyAction({ text, label, reveal })`: the copy icon as an `IconAction`, whose icon becomes a tick.
   For a row's or a value's action.
 - `CopyValue({ value, label, framed, wrap })`: a mono value with its `CopyAction`. `framed` draws the
-  hairline card box, for a value that is the block's subject. `wrap="all"` breaks a hash anywhere;
-  `"anywhere"` breaks a path or a URL at a break opportunity first.
+  hairline card box for a value that is the block's subject. Inline values keep the action beside
+  the text. Each action has 44px of height on touch screens, including adjacent certificate
+  fingerprints. `wrap="all"` breaks a hash anywhere. `"anywhere"` breaks a path or a URL at a
+  break opportunity first.
 
 A label is "Copy" and the thing, with no article: "Copy command", "Copy fingerprint".
 

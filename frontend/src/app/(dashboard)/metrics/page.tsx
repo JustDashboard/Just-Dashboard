@@ -74,7 +74,7 @@ import { IconAction } from "@/components/icon-action"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Bone } from "@/components/bone"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { saveText } from "@/lib/download"
 
 /*
@@ -1165,21 +1165,15 @@ function ProcessorPanel({
               },
             ]}
           />
-          <ToggleGroup
-            type="single"
+          <Segments
+            label="Processor view"
             value={view}
-            onValueChange={(next) => setView((next as "total" | "modes") || view)}
-            variant="outline"
-            size="sm"
-            aria-label="Processor view"
-          >
-            <ToggleGroupItem value="total" className="px-2 text-hint">
-              Total
-            </ToggleGroupItem>
-            <ToggleGroupItem value="modes" className="px-2 text-hint">
-              Breakdown
-            </ToggleGroupItem>
-          </ToggleGroup>
+            onChange={setView}
+            options={[
+              { value: "total", label: "Total" },
+              { value: "modes", label: "Breakdown" },
+            ]}
+          />
         </div>
       }
     />

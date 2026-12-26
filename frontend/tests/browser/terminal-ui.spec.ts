@@ -282,6 +282,23 @@ async function scrollback(page: Page) {
   return Buffer.concat(chunks).toString("utf8")
 }
 
+test("Clear screen returns the keyboard to the focused terminal", async ({ page }) => {
+  const { connections } = await terminalFixture(page, "dom")
+  const input = page.getByRole("textbox", { name: "Terminal input" })
+  const trigger = page.getByRole("button", { name: "Terminal actions", exact: true })
+  const menu = page.getByRole("menu")
+  await expect(input).toBeFocused()
+  await trigger.press("ArrowDown")
+  await expect(menu.getByRole("menuitem").first()).toBeFocused()
+  await page.keyboard.press("End")
+  await expect(menu.getByRole("menuitem", { name: "Clear screen" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(menu).toHaveCount(0)
+  await expect(input).toBeFocused()
+  await page.keyboard.type("next")
+  await expect.poll(() => connections.get("window-a")?.[0].input.join("")).toContain("next")
+})
+
 for (const renderer of ["dom", "webgl"] as const) {
   test(`preserves busy terminal windows and sessions with ${renderer}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })

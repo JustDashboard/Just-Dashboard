@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 
 /**
  * Signing in, as an account meets it.
@@ -87,6 +88,34 @@ test("a forgotten password points at the server's reset script", async ({ page }
   await expect(
     page.getByText("sudo ./scripts/reset-password.sh ion", { exact: true }),
   ).toBeVisible()
+})
+
+test.describe("password actions on touch screens", () => {
+  test.use({ hasTouch: true })
+
+  test("password visibility and reset have independent targets after rotation", async ({
+    page,
+  }) => {
+    await mockSignIn(page, signedOut)
+    await page.goto("/login")
+    const password = page.getByLabel("Password", { exact: true })
+    const forgot = page.getByRole("button", { name: "Forgot it?" })
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await password.scrollIntoViewIfNeeded()
+      const show = page.getByRole("button", { name: "Show password" })
+      await expectPressBox(forgot)
+      await expectPressBox(show)
+      await show.tap({ position: { x: 22, y: 1 } })
+      await expect(password).toHaveAttribute("type", "text")
+      await expect(forgot).toHaveAttribute("aria-expanded", "false")
+      await page.getByRole("button", { name: "Hide password" }).tap()
+      await expect(password).toHaveAttribute("type", "password")
+    }
+  })
 })
 
 test("Tab reaches the password before the link for a forgotten one, still drawn on its label's row", async ({

@@ -57,6 +57,7 @@ import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyNote, EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { PlainActions } from "@/components/icon-action"
 import { VerbBar, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -1582,10 +1583,11 @@ function SiteRow({
         </>
       }
       actions={
-        <>
+        <PlainActions>
           {/* The box keeps its place on a row that cannot be chosen, so the
-              menus stand in one column. */}
-          <span className="flex size-5 items-center justify-center max-sm:hidden">
+              menus stand in one column. On touch it needs the same slot as
+              the menu so their 44px press boxes meet at the gap. */}
+          <span className="flex size-5 items-center justify-center max-sm:hidden pointer-coarse:size-10">
             {selectable && (
               <Checkbox
                 aria-label={`Select ${title}`}
@@ -1597,9 +1599,9 @@ function SiteRow({
           {verbs.length > 0 ? (
             <VerbMenu verbs={verbs} label={`More actions for ${title}`} />
           ) : (
-            <span aria-hidden className="size-8" />
+            <span aria-hidden className="size-8 pointer-coarse:size-10" />
           )}
-        </>
+        </PlainActions>
       }
     />
   )

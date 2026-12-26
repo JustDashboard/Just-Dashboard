@@ -40,6 +40,7 @@ const TITLE_COLUMNS = 2
  */
 export function RowCards({
   label,
+  compact,
   source,
   offset,
   active,
@@ -56,6 +57,7 @@ export function RowCards({
 }: {
   /** What the list is, for a screen reader: "items rows". */
   label: string
+  compact?: boolean
   source: RowSource
   /** How many rows of the table stand before this page's first. */
   offset: number
@@ -82,7 +84,10 @@ export function RowCards({
   )
   const settled = !loading || count > 0
   return (
-    <div data-slot="row-cards" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div
+      data-slot="row-cards"
+      className={cn("flex min-h-0 min-w-0 flex-1 flex-col", compact && "overflow-y-auto")}
+    >
       <PaneHeader className="flex-wrap">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{toolbar}</div>
       </PaneHeader>
@@ -93,7 +98,8 @@ export function RowCards({
         </div>
       )}
       {banner}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* As in the grid, keep two rows together when the controls have to scroll. */}
+      <div className={cn("flex-1 overflow-y-auto", compact ? "min-h-26" : "min-h-0")}>
         {error && count === 0 ? (
           <div className="p-4">
             <ErrorState error={error} onRetry={onRetry} />

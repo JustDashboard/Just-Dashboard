@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import {
   archivedProject,
@@ -17,6 +18,22 @@ import {
  * `mockProject` gives every test a working `/deploy/7` and `/deploy/notifications`
  * backend; each test overrides the fleet/archived list it actually exercises.
  */
+
+test("fleet cards keep separate mouse targets for the project and its address", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/deploy")
+  const fleet = page.getByRole("list", { name: "Deployment projects" })
+  await expect(fleet.getByRole("link", { name: "docs.example.test" })).toBeVisible()
+  const cards = fleet.locator('[data-slot="project-card"]:has(a[target="_blank"])')
+  for (const card of await cards.all()) {
+    await expect(card).toHaveCSS("height", "168px")
+    await expectPressBox(card.locator('a[href^="/deploy/"]'), 24)
+    await expectPressBox(card.locator('a[target="_blank"]'), 24)
+  }
+})
 
 test("the fleet is cards only, a search narrows them, and they fit a phone", async ({
   page,

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, loaded, mockNetwork, routing, type Mutation } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -283,6 +284,36 @@ test("on a phone the first route follows the reply path and the jump reaches ord
 
 test.describe("Compact routes", () => {
   test.use({ hasTouch: true })
+
+  test("answer help stays below Target without moving the next row", async ({ page }) => {
+    await mockNetwork(page)
+    await answerLookups(page)
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.goto("/network/routing")
+      await loaded(page)
+      const target = page.getByRole("textbox", { name: "Target", exact: true })
+      const answer = page.locator('[data-slot="route-answer"]')
+      const checkHelp = async (name: string) => {
+        const help = answer.getByRole("button", { name })
+        await help.scrollIntoViewIfNeeded()
+        await expectPressBox(help)
+        const field = await box(target)
+        expect((await box(help)).y).toBeGreaterThanOrEqual(field.y + field.height)
+      }
+      await checkHelp("How the highlight was decided")
+      const before = await box(answer)
+      await target.fill("invalid")
+      await expect(answer).toContainText("Use an IPv4 or IPv6 address")
+      expect((await box(answer)).height).toBe(before.height)
+      await target.fill("10.8.0.7")
+      await checkHelp("What the answer proves")
+      expect((await box(answer)).height).toBe(before.height)
+    }
+  })
 
   test("a tap gives the whole route without expanding the row or starting an edit", async ({
     page,

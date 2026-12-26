@@ -252,6 +252,14 @@ export default function FileEditorPage() {
                 align="start"
                 aria-label="File path"
                 className="max-h-64 overflow-auto"
+                onOpenAutoFocus={(event) => {
+                  // The path is the subject. Starting on Copy opens its tooltip
+                  // over the path and makes Escape close only the tooltip.
+                  if (event.target instanceof HTMLElement) {
+                    event.preventDefault()
+                    event.target.focus({ preventScroll: true })
+                  }
+                }}
               >
                 <CopyValue value={path} label="Copy path" wrap="anywhere" />
               </PopoverContent>
@@ -346,7 +354,7 @@ export default function FileEditorPage() {
                 }
                 onChanged={() => setRefresh((v) => v + 1)}
                 refreshTick={refresh}
-                onOpenInFiles={(dir) => requestNavigate("/files?path=" + encodeURIComponent(dir))}
+                openInFiles={requestNavigate}
               />
             </aside>
           )}

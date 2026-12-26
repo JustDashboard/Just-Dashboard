@@ -10,6 +10,7 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 
 - A real terminal whose sessions survive the tab closing and dashboard restarts
 - Split panes, drag-and-drop docking and one-click Codex and Claude launchers
+- Use **Terminal actions** to copy the selection, save scrollback or clear the active pane. **Open working folder** takes you to Files when the shell reports its directory.
 
 ## Files and Git
 
@@ -18,7 +19,8 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - Folders and files that know the server: a container's volume, a site's root, a Git checkout with its uncommitted changes, a deployment's source, a database's data, and whether a backup covers it, each linked to its page
 - Markdown shown rendered, CSV as a table; quick thumbnails for every photo, a gallery with a slideshow, and audio that plays as a queue while you browse
 - Folders that follow the disk as other programs change them, uploads of any size that pause and carry on after a dropped connection, and links fetched straight onto the server
-- On a phone, tap a folder to open it or check an item to start selecting. In the editor, tap the file name to see and copy its full path.
+- On a phone, tap a folder to open it or check an item to start selecting. In the editor, tap the file name to see and copy its full path. **Find** searches the open file.
+- In Git or Terminal, Ctrl-click or ⌘-click **Open in Files** in the file tree menu to open that folder in another tab.
 - In the phone image editor, tap the format to change export settings or choose **Save as** to keep the original.
 - Trash keeps recoverable items for 30 days. On a phone, **Restore** on the list shows the original path before you confirm. Open **Details** to delete one item permanently.
 - Use **Undo** (or Ctrl+Z) after moving an item to Trash, moving it to another folder, renaming it or copying it.
@@ -26,7 +28,7 @@ A real terminal, files, Git on the server and on GitHub, drawings and your own c
 - A full Git workspace: staging by line, history, branches, conflicts, PR reviews
 - Use **Stage** or **Unstage** beside a file. In its menu, **Discard** removes only unstaged edits and **Delete** removes an untracked file. Both ask first.
 - GitHub, GitLab and Gitea pull requests and Actions logs, with the screenshots and videos a pull request embeds drawn in place
-- One pane at a time on a phone, with a bottom bar for changes, history, branches, GitHub and files
+- On a phone, the bottom bar switches between changes, history, branches, GitHub and files. When space is short, scroll past the changed files to reach the commit message and author.
 
 ## GitHub
 

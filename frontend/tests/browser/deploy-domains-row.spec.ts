@@ -272,7 +272,9 @@ test("a saved tunnel closes the address list, whose error would refuse every vis
   await seed(page, [name("api.example.test", { tunnel: true })])
   await page.goto("/deploy/7/settings/domains")
   const access = page.getByRole("form", { name: "Access and headers" })
-  await expect(access.getByText(/Not with a name served through Cloudflare Tunnel/)).toBeVisible()
+  await expect(access.getByText(/Cloudflare Tunnel sends the connector’s IP/)).toContainText(
+    "Restrict visitors with Cloudflare Access or a WAF rule.",
+  )
   await expect(access.getByRole("textbox", { name: "Only these addresses" })).toHaveCount(0)
 })
 

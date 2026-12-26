@@ -128,12 +128,12 @@ export function VolumeToolbar({
         />
       }
       actions={
-        <div className="flex shrink-0 items-center gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
           {/* Said only while narrowed, its room held from `sm` either way, so
               the line does not move when a key narrows the list. */}
           <span
             aria-hidden={said ? undefined : true}
-            className="numeric text-hint text-muted-foreground max-sm:order-last sm:min-w-32 sm:text-right"
+            className="numeric text-hint text-muted-foreground max-sm:order-last max-sm:empty:hidden sm:min-w-32 sm:text-right"
           >
             {said ? `${shown} of ${total} shown` : ""}
           </span>

@@ -1,0 +1,208 @@
+import { expect, test } from "@playwright/test"
+import { json, mockNewProject, mockProject } from "./deploy-fixture"
+import { mockSections } from "./deploy-section-fixture"
+import { expectPressBox } from "./press-box"
+
+const PHONE = { width: 390, height: 844 }
+const SETTINGS_SIZES = [{ width: 360, height: 780 }, PHONE, { width: 844, height: 390 }]
+
+test.use({ viewport: PHONE, hasTouch: true })
+
+test("assistant setup stays clear of the source tabs after rotating", async ({ page }) => {
+  await mockNewProject(page)
+  await page.route("**/api/v1/assistant", (route) =>
+    json(route, { configured: false, keySet: false, models: [] }),
+  )
+  await page.goto("/deploy/new")
+  const setup = page.getByRole("link", { name: "Set up the assistant" })
+  const source = page.getByRole("button", { name: "Git repository", exact: true })
+  await expect(setup).toHaveAttribute("href", "/assistant")
+  for (const viewport of [PHONE, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    await expectPressBox(source)
+    await expectPressBox(setup)
+  }
+})
+
+test("a deployment card's name and external address have separate touch targets", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy")
+  const fleet = page.getByRole("list", { name: "Deployment projects" })
+  const project = fleet.getByRole("link", { name: "docs-site", exact: true })
+  const site = fleet.getByRole("link", { name: "docs.example.test", exact: true })
+  await expect(project).toHaveAttribute("href", "/deploy/12")
+  await expect(site).toHaveAttribute("target", "_blank")
+  for (const viewport of [PHONE, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    await site.scrollIntoViewIfNeeded()
+    await expectPressBox(project)
+    await expectPressBox(site)
+  }
+})
+
+test("the running deployment, pending variable and field help keep separate touch targets", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.setViewportSize({ width: 844, height: 390 })
+  for (const view of ["general", "build"]) {
+    await page.goto(`/deploy/7/settings/${view}`)
+    const strip = page.getByRole("region", { name: "Changes not live yet" })
+    await expectPressBox(strip.getByRole("link", { name: /Going live in deployment/ }))
+    await expectPressBox(strip.getByRole("link", { name: /API_TOKEN/ }))
+    if (view === "general") {
+      const help = page
+        .getByRole("form", { name: "Project name" })
+        .getByRole("button", { name: "What this setting does" })
+      await help.scrollIntoViewIfNeeded()
+      await expectPressBox(help)
+    }
+  }
+})
+
+test("the proxy site link stays clear of Add domain when the heading wraps", async ({ page }) => {
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7/settings/domains")
+  const site = page.getByRole("link", { name: "just-dashboard-env-12.conf" })
+  const add = page.getByRole("button", { name: "Add domain", exact: true })
+  await expect(site).toHaveAttribute("href", "/proxy/sites/just-dashboard-env-12.conf")
+  for (const viewport of SETTINGS_SIZES) {
+    await page.setViewportSize(viewport)
+    await site.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(site)
+    await expectPressBox(add)
+  }
+  await add.tap()
+  await expect(page.getByRole("dialog", { name: "Add domain" })).toBeVisible()
+})
+
+test("a variable's database link stays clear of Edit on touch screens", async ({ page }) => {
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7/settings/variables")
+  const edit = page.getByRole("button", { name: "Edit DATABASE_URL", exact: true })
+  const database = page.getByRole("link", { name: "jd-postgres", exact: true })
+  await expect(database).toHaveAttribute("href", "/deploy/7/settings/databases")
+  for (const viewport of SETTINGS_SIZES) {
+    await page.setViewportSize(viewport)
+    await edit.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(edit)
+    await expectPressBox(database)
+  }
+  await edit.tap()
+  await expect(page.getByRole("dialog", { name: "Edit variable" })).toBeVisible()
+})
+
+test("a linked database's variable stays clear of Test connection after scrolling", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.goto("/deploy/7/settings/databases")
+  const row = page.locator('[data-slot="choice-row"]').filter({ hasText: "jd-redis" })
+  const variable = row.getByRole("link", { name: "REDIS_URL", exact: true })
+  const ping = row.getByRole("button", { name: "Test connection", exact: true })
+  await expect(variable).toHaveAttribute("href", "/deploy/7/settings/variables")
+  for (const viewport of [PHONE, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport)
+    await variable.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(ping)
+    await expectPressBox(variable)
+  }
+  // At 320px a tap here used to test the connection instead of opening Variables.
+  const box = (await variable.boundingBox())!
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 - 21)
+  await expect(page).toHaveURL(/\/deploy\/7\/settings\/variables$/)
+})
+
+test("database cards wrap full variable names in a single link", async ({ page }) => {
+  const examples = [
+    {
+      name: "analytics",
+      variables: ["A", "B", "C", "READ_URL", "WRITE_URL", "MIGRATIONS_DATABASE_URL"],
+    },
+    { name: "history", variables: ["HISTORY_".padEnd(128, "X")] },
+  ]
+  await mockProject(page, { showcase: true })
+  await page.route("**/api/v1/deploy/7/environments/12/database-addresses", (route) =>
+    json(
+      route,
+      examples.map((item, index) => ({
+        ...item,
+        connectionId: 31 + index,
+        driver: "postgres",
+        database: "app",
+      })),
+    ),
+  )
+  await page.goto("/deploy/7/settings/databases")
+  const rows = page
+    .getByRole("list", { name: "Linked databases" })
+    .locator('[data-slot="choice-row"]')
+  await expect(rows).toHaveCount(4)
+  for (const viewport of [
+    { width: 320, height: 640 },
+    { width: 844, height: 390 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport)
+    for (const { name, variables } of examples) {
+      const row = rows.filter({ has: page.getByRole("link", { name, exact: true }) })
+      const source = row.locator('a[href="/deploy/7/settings/variables"]')
+      await expect(source).toHaveCount(1)
+      await expect(source).toHaveAccessibleName(variables.join(", "))
+      await expect(source).toHaveText(variables.join(", "))
+      await source.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(source)
+      // WebKit rounds the intersection of a wrapped link to a device pixel.
+      await expect(source).toBeInViewport({ ratio: 0.999 })
+      await expect.poll(() => row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      await expect.poll(() => source.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+    }
+  }
+})
+
+test("testing a secret store and opening its menu have separate targets", async ({ page }) => {
+  await mockSections(page)
+  await page.goto("/deploy/secret-stores")
+  const actions = page.getByRole("button", { name: "Actions for vault-prod" })
+  const store = page.locator('[data-slot="choice-row"]').filter({ has: actions })
+  await expectPressBox(actions)
+  await actions.tap()
+  await expect(page.getByRole("menuitem", { name: "Test", exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  for (const viewport of [
+    { width: 844, height: 390 },
+    { width: 1024, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await actions.scrollIntoViewIfNeeded()
+    await expectPressBox(store.getByRole("button", { name: "Test", exact: true }))
+    await expectPressBox(actions)
+  }
+})
+
+test("fleet commands and filters keep separate touch targets on a narrow phone", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto("/deploy")
+  const toolbar = page.locator('[data-slot="list-toolbar"]')
+  const create = toolbar.getByRole("link", { name: "New project" })
+  const more = toolbar.getByRole("button", { name: "More deployment pages" })
+  const deploying = toolbar.getByRole("button", { name: /^Deploying/ })
+  const failed = toolbar.getByRole("button", { name: /^Failed/ })
+  for (const control of [create, more, deploying, failed]) await expectPressBox(control)
+
+  // The top of Failed used to take the last two pixels of the menu's press.
+  const box = (await more.boundingBox())!
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
+  await expect(page.getByRole("menuitem", { name: /^Archived/ })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(failed).toHaveAttribute("aria-pressed", "false")
+  await failed.tap()
+  await expect(failed).toHaveAttribute("aria-pressed", "true")
+  await expectPressBox(create)
+  await expectPressBox(more)
+})

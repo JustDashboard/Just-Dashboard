@@ -1,12 +1,11 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { ArrowDown, ArrowUp, Key, Plus, Trash } from "@/components/icons"
+import { Key, Plus } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { useSessionState } from "@/lib/view-state"
 import { Field, FieldRow, FormNote, FormSection } from "@/components/form"
-import { IconAction } from "@/components/icon-action"
 import { SidePanel } from "@/components/side-panel"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -26,10 +25,15 @@ import {
 import { TypeField, useColumnTypes } from "@/components/database/schema/fields"
 import { useSurfaceFocusReturn } from "@/components/database/schema/focus"
 import { SchemaSelect } from "@/components/database/schema/object-forms"
+import { REORDER_GRID, ReorderActions } from "@/components/database/schema/row-actions"
 import type { DbCatalogSchema, DdlAnswer } from "@/components/database/schema/types"
 import { runChange, usePreview } from "@/components/database/schema/use-ddl"
 
 const START: TableDraft = { schema: "", name: "", columns: [] }
+const COLUMN_GRID =
+  "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_3rem_max(2.5rem,var(--control-regular))_var(--reorder-width)]"
+const COLUMN_CHECK =
+  "flex items-center justify-center gap-2 max-sm:justify-start pointer-coarse:min-h-11 max-sm:pointer-coarse:pl-3.5"
 
 /** A draft somebody has put work into: a name, or a column that is not blank. */
 function worked(draft: TableDraft): boolean {
@@ -112,12 +116,6 @@ export function NewTablePanel({
     focusRow.current = over.name ? null : column.key
     const held = stated.columns.filter((row, index) => !(index === 0 && first && isBlank(row)))
     set({ columns: first ? [column, ...held] : [...held, column] })
-  }
-  const move = (index: number, by: -1 | 1) => {
-    const next = [...stated.columns]
-    const [column] = next.splice(index, 1)
-    next.splice(index + by, 0, column)
-    set({ columns: next })
   }
 
   const create = async () => {
@@ -243,10 +241,13 @@ export function NewTablePanel({
             </>
           }
         >
-          <div ref={rows} className="space-y-1.5">
+          <div ref={rows} className={cn("space-y-1.5", REORDER_GRID)}>
             <div
               aria-hidden
-              className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_3rem_2.5rem_4.75rem] gap-2 px-px text-hint font-medium text-muted-foreground sm:grid"
+              className={cn(
+                "hidden gap-2 px-px text-hint font-medium text-muted-foreground sm:grid",
+                COLUMN_GRID,
+              )}
             >
               <span>Name</span>
               <span>Type</span>
@@ -263,10 +264,7 @@ export function NewTablePanel({
                   <div
                     role="group"
                     aria-label={`Column ${index + 1}`}
-                    className={cn(
-                      "grid grid-cols-2 items-center gap-2",
-                      "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_3rem_2.5rem_4.75rem]",
-                    )}
+                    className={cn("grid grid-cols-2 items-center gap-2", COLUMN_GRID)}
                   >
                     <Input
                       aria-label={`Name of column ${index + 1}`}
@@ -296,7 +294,7 @@ export function NewTablePanel({
                       value={column.default}
                       onChange={(event) => setColumn(column.key, { default: event.target.value })}
                     />
-                    <label className="flex items-center justify-center gap-2 max-sm:justify-start">
+                    <label className={COLUMN_CHECK}>
                       <Checkbox
                         aria-label={`${label} refuses NULL`}
                         checked={column.notNull || column.primaryKey}
@@ -307,7 +305,7 @@ export function NewTablePanel({
                       />
                       <span className="text-hint text-muted-foreground sm:hidden">Not null</span>
                     </label>
-                    <label className="flex items-center justify-center gap-2 max-sm:justify-start">
+                    <label className={COLUMN_CHECK}>
                       <Checkbox
                         aria-label={`${label} is part of the primary key`}
                         checked={column.primaryKey}
@@ -317,33 +315,12 @@ export function NewTablePanel({
                       />
                       <span className="text-hint text-muted-foreground sm:hidden">Key</span>
                     </label>
-                    <div className="flex items-center justify-end max-sm:col-span-2">
-                      <IconAction
-                        label={`Move ${label} up`}
-                        className="size-6"
-                        disabled={index === 0}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUp />
-                      </IconAction>
-                      <IconAction
-                        label={`Move ${label} down`}
-                        className="size-6"
-                        disabled={index === stated.columns.length - 1}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDown />
-                      </IconAction>
-                      <IconAction
-                        label={`Remove ${label}`}
-                        className="size-6"
-                        onClick={() =>
-                          set({ columns: stated.columns.filter((row) => row.key !== column.key) })
-                        }
-                      >
-                        <Trash />
-                      </IconAction>
-                    </div>
+                    <ReorderActions
+                      label={label}
+                      rows={stated.columns}
+                      index={index}
+                      onChange={(columns) => set({ columns })}
+                    />
                   </div>
                   {problem && (
                     <p role="alert" className="pt-1 text-hint text-destructive">

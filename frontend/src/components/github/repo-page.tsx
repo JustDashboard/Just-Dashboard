@@ -36,14 +36,13 @@ import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { MissingThing } from "@/components/missing-thing"
 import { useHubSession } from "@/components/network/hub-session"
-import { DETAIL_FRAME, DETAIL_HEAD, READING, WORKBENCH_PANE } from "@/components/detail-frame"
-import { Page, PageContext } from "@/components/page"
+import { DetailFrame, DetailHead, READING, WORKBENCH_PANE } from "@/components/detail-frame"
 import { PageViewsWaiting } from "@/components/page-views"
 import { ErrorState } from "@/components/state"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
+import { Workspace } from "@/components/workspace/workspace"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
 import { get } from "@/lib/api"
@@ -104,9 +103,9 @@ export function GitHubRepoPage() {
       search={false}
       rows={false}
     >
-      <Page fill="workspace" className={DETAIL_FRAME}>
+      <DetailFrame>
         <RepoBody key={fullName.toLowerCase()} fullName={fullName} onRefresh={onRefresh} />
-      </Page>
+      </DetailFrame>
     </Workspace>
   )
 }
@@ -187,19 +186,9 @@ function RepoBody({
   const unavailable = Boolean(failure || account.none)
 
   const head = (identity: React.ReactNode) => (
-    <div className={DETAIL_HEAD}>
-      {/* The way back and the shortcuts' `?`, as every detail page opens. */}
-      <PageContext
-        back={back}
-        title={repo?.fullName ?? fullName}
-        actions={
-          <span className="flex items-center max-sm:hidden">
-            <WorkspaceHelp />
-          </span>
-        }
-      />
+    <DetailHead back={back} title={repo?.fullName ?? fullName}>
       {identity}
-    </div>
+    </DetailHead>
   )
 
   if (unavailable) {

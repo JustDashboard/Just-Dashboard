@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { mockFleet, refusal } from "./database-fleet-fixture"
+import { expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 import { busyMap, mockServerMap } from "./server-map-fixture"
 
@@ -31,6 +32,33 @@ for (const [path, query, id, name, mock] of [
   ["/map", "?system=system:project:1", "system:project:1/db:1", "shop-db", mockServerMap],
   ["/databases/map", "?database=1", "system:db:1/db:1", "shop", mockFleet],
 ] as const) {
+  test(`Tablet controls have separate press areas on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await mock(page)
+    await page.goto(path)
+    const canvas = page.locator("[data-slot=server-map]")
+    const actions = canvas.getByRole("button", {
+      name: /^(Zoom |Fit$|All$|Tidy up|Hide the inspector|Show the inspector|Full screen$)/,
+    })
+    await expect(actions).toHaveCount(7)
+    await stillFrame(page)
+    await expectPressBoxes(actions)
+    if (path === "/databases/map") {
+      // The first visible frame used to sit under Full screen on a tablet.
+      const fold = canvas.getByRole("button", { name: "Fold cache" })
+      await expectPressBoxes(fold, 44, "x")
+      await fold.tap()
+      await expect(canvas.getByRole("button", { name: "Unfold cache" })).toBeVisible()
+    }
+    await page.getByRole("button", { name: /^Move .+ right$/ }).tap()
+    await expect(actions).toHaveCount(8)
+    await expectPressBoxes(actions)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectPressBoxes(actions)
+    await canvas.getByRole("button", { name: /Hide the inspector/ }).tap()
+    await expect(canvas.getByRole("button", { name: /Show the inspector/ })).toBeVisible()
+  })
+
   test(`A linked system fits in landscape and its Open action clears the bar on ${path}`, async ({
     page,
   }) => {

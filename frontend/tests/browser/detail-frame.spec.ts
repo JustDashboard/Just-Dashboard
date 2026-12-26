@@ -1,0 +1,51 @@
+import { expect, test, type Page } from "@playwright/test"
+import { mockContainerPage, N8N } from "./container-page-fixture"
+import { mockImages } from "./docker-images-fixture"
+import { mockNetworkPage } from "./docker-network-page-fixture"
+import { mockVolumeFiles } from "./docker-volume-files-fixture"
+import { mockJobs } from "./docker-volume-page-fixture"
+import { mockVolumes } from "./docker-volumes-fixture"
+import { mockGitHubRepo } from "./github-repo-fixture"
+import { expectPressBox } from "./press-box"
+import { risen } from "./risen"
+import { mockIntrusion } from "./security-intrusion-fixture"
+import { mockStackDetail, STACK } from "./stack-detail-fixture"
+
+test.use({ hasTouch: true, viewport: { width: 568, height: 320 } })
+
+async function volume(page: Page) {
+  await mockVolumes(page)
+  await mockJobs(page)
+  await mockVolumeFiles(page)
+}
+
+for (const [url, mock] of [
+  [`/docker/containers/${N8N}`, mockContainerPage],
+  [`/docker/images/${"a1".repeat(32)}`, mockImages],
+  ["/docker/networks/shop_backend", mockNetworkPage],
+  [`/docker/stacks/${STACK}`, mockStackDetail],
+  ["/docker/volumes/shop_uploads", volume],
+  ["/github/northwind/api?account=1", mockGitHubRepo],
+  ["/security/intrusion/jails/sshd", mockIntrusion],
+] as const) {
+  test(`a short phone keeps the reading and Back in view at ${url}`, async ({ page }) => {
+    await mock(page)
+    await page.goto(url)
+    const back = page.locator("[data-slot=page-context]").getByRole("link")
+    const reading = page.locator("[data-page-views] > [role=tabpanel]:visible").first()
+    await expect(reading).toBeVisible()
+    await risen(page)
+    const box = (await reading.boundingBox())!
+    // What can be read now, before either the page or the pane has scrolled.
+    expect(Math.min(box.height, 320 - box.y)).toBeGreaterThanOrEqual(96)
+    await expect(back).toHaveAccessibleName(/\S/)
+    await expectPressBox(back)
+    const mounted = await reading.elementHandle()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(back.locator("span")).toBeInViewport()
+    await expect
+      .poll(() => back.locator("span").evaluate((el) => el.getBoundingClientRect().width))
+      .toBeGreaterThan(12)
+    expect(await reading.evaluate((node, previous) => node === previous, mounted)).toBe(true)
+  })
+}

@@ -151,7 +151,12 @@ export function TargetField({
   )
 }
 
-const mono = "font-mono text-foreground break-all"
+const mono =
+  "font-mono text-foreground break-all pointer-coarse:inline-block pointer-coarse:max-w-full"
+
+// A touch target has its own column beside both lines of a short answer.
+// The words can wrap there without the icon adding another 44px line.
+const answerText = "contents min-w-0 pointer-coarse:block pointer-coarse:wrap-anywhere"
 
 // The kernel's own tables, for an answer from one the page does not list.
 const KERNEL_TABLES: Record<number, string> = { 253: "default", 254: "main", 255: "local" }
@@ -180,7 +185,7 @@ export function AnswerLine({
     <p
       aria-live="polite"
       data-slot="route-answer"
-      className="flex min-h-10 min-w-0 flex-wrap content-start items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground sm:min-h-5"
+      className="flex min-h-10 min-w-0 flex-wrap content-start items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground sm:min-h-5 pointer-coarse:min-h-11 pointer-coarse:flex-nowrap pointer-coarse:gap-x-0"
     >
       {!typed ? (
         <Replies routing={routing} family={family} />
@@ -190,10 +195,10 @@ export function AnswerLine({
         !typed.includes("/") ? (
           <span className="text-destructive">The source is not an address.</span>
         ) : (
-          <>
+          <span className={answerText}>
             <span>Routes covering</span> <span className={mono}>{typed}</span>{" "}
             <span>are marked below · the kernel answers for one address</span>
-          </>
+          </span>
         )
       ) : lookup.state === "asking" ? (
         <TextShimmer>{`Asking the kernel about ${lookup.target}…`}</TextShimmer>
@@ -206,41 +211,43 @@ export function AnswerLine({
         </span>
       ) : (
         <>
-          <span className={mono}>{lookup.result.address}</span>{" "}
-          {lookup.result.local ? (
-            <span>is this host&rsquo;s own address </span>
-          ) : (
-            <>
-              <span>leaves on</span>{" "}
-              <span className={mono}>
-                {lookup.result.device ?? "a device the kernel did not name"}
-              </span>{" "}
-              {lookup.result.source && (
+          <span className={answerText}>
+            <span className={mono}>{lookup.result.address}</span>{" "}
+            {lookup.result.local ? (
+              <span>is this host&rsquo;s own address </span>
+            ) : (
+              <>
+                <span>leaves on</span>{" "}
+                <span className={mono}>
+                  {lookup.result.device ?? "a device the kernel did not name"}
+                </span>{" "}
+                {lookup.result.source && (
+                  <>
+                    <span>from</span> <span className={mono}>{lookup.result.source}</span>{" "}
+                  </>
+                )}
+                {lookup.result.gateway ? (
+                  <>
+                    <span>via</span> <span className={mono}>{lookup.result.gateway}</span>{" "}
+                  </>
+                ) : (
+                  <span>directly </span>
+                )}
+              </>
+            )}
+            <span aria-hidden>·</span>{" "}
+            <span>
+              {lookup.result.table ? (
                 <>
-                  <span>from</span> <span className={mono}>{lookup.result.source}</span>{" "}
-                </>
-              )}
-              {lookup.result.gateway ? (
-                <>
-                  <span>via</span> <span className={mono}>{lookup.result.gateway}</span>{" "}
+                  table <span className="text-foreground">{tableName(lookup.result.table)}</span>
                 </>
               ) : (
-                <span>directly </span>
+                "table not reported"
               )}
-            </>
-          )}
-          <span aria-hidden>·</span>{" "}
-          <span>
-            {lookup.result.table ? (
-              <>
-                table <span className="text-foreground">{tableName(lookup.result.table)}</span>
-              </>
-            ) : (
-              "table not reported"
-            )}
+            </span>{" "}
+            <span aria-hidden>·</span> <span>the kernel&rsquo;s answer</span>
           </span>{" "}
-          <span aria-hidden>·</span> <span>the kernel&rsquo;s answer</span>{" "}
-          <Explain label="What the answer proves">
+          <Explain label="What the answer proves" layout="control">
             The route the kernel would pick now. Nothing was sent, so it does not prove a connection
             succeeds.
           </Explain>
@@ -257,48 +264,52 @@ function Replies({ routing, family }: { routing: NetworkRouting; family: RouteFa
   const highlight = replyHighlight(routing, own)
   return (
     <>
-      <span>Your replies to</span> <span className={mono}>{path.address}</span>{" "}
-      {path.device ? (
-        <>
-          <span>leave on</span> <span className={mono}>{path.device}</span>{" "}
-        </>
-      ) : (
-        <span>have no path the kernel reported </span>
-      )}
-      {path.source && (
-        <>
-          <span>from</span> <span className={mono}>{path.source}</span>{" "}
-        </>
-      )}
-      {path.gateway && (
-        <>
-          <span>via</span> <span className={mono}>{path.gateway}</span>{" "}
-        </>
-      )}
-      {own !== family ? (
-        <>
-          <span aria-hidden>·</span> <span>over {own === "inet6" ? "IPv6" : "IPv4"}</span>{" "}
-        </>
-      ) : (
-        highlight && (
+      <span className={answerText}>
+        <span>Your replies to</span> <span className={mono}>{path.address}</span>{" "}
+        {path.device ? (
           <>
-            <span aria-hidden>·</span>{" "}
-            <span>
-              {highlight.basis === "kernel"
-                ? "table from the kernel, rule evaluated"
-                : highlight.basis === "table"
-                  ? "table from the kernel, rule not named"
-                  : "inferred from the routes"}
-            </span>{" "}
-            <Explain label="How the highlight was decided">
-              {highlight.basis === "kernel"
-                ? "The lit table is the one the kernel reports answering your replies; the lit rule is the one the evaluated rules reach it by."
-                : highlight.basis === "table"
-                  ? `The lit table is the kernel's answer for your replies; the rule is not named: ${highlight.reason ?? "the model could not decide it"}${highlight.candidates.length ? ` Rules looking up that table: ${highlight.candidates.join(", ")}.` : ""}`
-                  : "Highlights infer which rule may answer your replies; they do not evaluate every policy selector."}
-            </Explain>
+            <span>leave on</span> <span className={mono}>{path.device}</span>{" "}
           </>
-        )
+        ) : (
+          <span>have no path the kernel reported </span>
+        )}
+        {path.source && (
+          <>
+            <span>from</span> <span className={mono}>{path.source}</span>{" "}
+          </>
+        )}
+        {path.gateway && (
+          <>
+            <span>via</span> <span className={mono}>{path.gateway}</span>{" "}
+          </>
+        )}
+        {own !== family ? (
+          <>
+            <span aria-hidden>·</span> <span>over {own === "inet6" ? "IPv6" : "IPv4"}</span>{" "}
+          </>
+        ) : (
+          highlight && (
+            <>
+              <span aria-hidden>·</span>{" "}
+              <span>
+                {highlight.basis === "kernel"
+                  ? "table from the kernel, rule evaluated"
+                  : highlight.basis === "table"
+                    ? "table from the kernel, rule not named"
+                    : "inferred from the routes"}
+              </span>
+            </>
+          )
+        )}
+      </span>{" "}
+      {own === family && highlight && (
+        <Explain label="How the highlight was decided" layout="control">
+          {highlight.basis === "kernel"
+            ? "The lit table is the one the kernel reports answering your replies; the lit rule is the one the evaluated rules reach it by."
+            : highlight.basis === "table"
+              ? `The lit table is the kernel's answer for your replies; the rule is not named: ${highlight.reason ?? "the model could not decide it"}${highlight.candidates.length ? ` Rules looking up that table: ${highlight.candidates.join(", ")}.` : ""}`
+              : "Highlights infer which rule may answer your replies; they do not evaluate every policy selector."}
+        </Explain>
       )}
     </>
   )

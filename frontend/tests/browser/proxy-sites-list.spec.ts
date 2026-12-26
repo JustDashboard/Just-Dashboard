@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { availability, json, mockProxy, mockShowcase, user, vhosts } from "./proxy-fixtures"
 import { pendingNone } from "./fixtures/proxy/sites"
 import { siteSpec } from "./fixtures/proxy/siteform"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import type { SiteRead } from "@/lib/proxy/types-siteform"
 
@@ -1470,6 +1471,34 @@ test("a row names the servers behind its upstream block and the logs it writes, 
   for (const word of ["password", "IP-restricted", "WebSockets", "HTTP/2", "maintenance"]) {
     await expect(about(page).getByText(word, { exact: true })).toBeVisible()
   }
+})
+
+test.describe("Sites by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("site selection and the actions menu have separate press areas", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    await serveSites(page, [app])
+    await page.goto("/proxy/sites")
+    const row = card(page, app.name)
+    const choice = row.getByRole("checkbox", { name: `Select ${app.name}` })
+    const actions = row.getByRole("button", { name: `More actions for ${app.name}` })
+    await expectPressBox(actions)
+    await expect(choice).toBeHidden()
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await row.scrollIntoViewIfNeeded()
+    await expectPressBox(choice)
+    await expectPressBox(actions)
+    await choice.tap()
+    await expect(choice).toBeChecked()
+    await expect(page.getByRole("menu")).toHaveCount(0)
+    await actions.tap()
+    await expect(page.getByRole("menu")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(choice).toBeChecked()
+    await expect(page).toHaveURL(/\/proxy\/sites$/)
+  })
 })
 
 for (const width of [390, 1280]) {

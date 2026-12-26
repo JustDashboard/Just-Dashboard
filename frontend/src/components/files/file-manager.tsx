@@ -17,7 +17,7 @@ import { FolderOpen, Information, Location } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { get, put } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { BREAKPOINTS, useMediaQuery } from "@/lib/breakpoints"
+import { BREAKPOINTS, useShortTouch } from "@/lib/breakpoints"
 import type { FileBookmark, FileEntry, FileListing, FilePlaces } from "@/lib/types"
 import { useSessionState, useViewState } from "@/lib/view-state"
 import { usePanelSize } from "@/lib/panel-size"
@@ -104,7 +104,7 @@ function useFileColumns(prefix: string, path: string | null, customBody: boolean
     right,
   } = fileColumns(width, rail, details, showSidebar, inspector && !customBody)
   // A rotated phone can fit a rail, but the wide strip costs two or three rows.
-  const shortTouch = useMediaQuery("(pointer: coarse) and (height < 30rem)")
+  const shortTouch = useShortTouch()
   const landscape = shortTouch && width >= BREAKPOINTS.sm && width < BREAKPOINTS.lg
   const single = narrow || landscape
   // Opening a drawer belongs to this folder and leaves the desktop preference alone.

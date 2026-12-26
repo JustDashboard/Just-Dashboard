@@ -1,6 +1,6 @@
 "use client"
 
-import { Segments } from "@/components/segments"
+import { Segments, type SegmentOption } from "@/components/segments"
 
 /**
  * How far back a chart reaches: a few preset windows, one of them chosen.
@@ -26,7 +26,7 @@ export function WindowPicker<W extends string>({
   label = "How far back the charts reach",
   className,
 }: {
-  windows: { value: W; label: React.ReactNode }[]
+  windows: readonly SegmentOption<W>[]
   value: W | ""
   onChange: (next: W) => void
   /** The chosen window was pressed again: a typed range reopens its form. */
@@ -39,6 +39,7 @@ export function WindowPicker<W extends string>({
     <Segments
       label={label}
       size="sm"
+      scrollable
       value={value}
       options={windows}
       onChange={onChange}

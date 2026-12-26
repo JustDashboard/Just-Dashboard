@@ -35,8 +35,9 @@ timeline:
 | **Requests** | Is it serving traffic, and how well? | The ingress's access log |
 | **Insights** | What does the window add up to — which page fails, who is scanning, where visitors come from, which exception the release keeps throwing? | The same record, faceted, and the output's exceptions and failed starts |
 | **Output** | What did the containers write? | Each container's output, read through its image's lens |
-| **Builds** | What did the builds say? | The recent runs' transcripts |
 | **Events** | What happened to the container? | Docker's own event stream |
+
+Build transcripts belong to each run under **Deployments**.
 
 The container's output was once taken off this page — for a modern framework it is a startup banner
 and then silence, and a tab that never moves teaches the reader to ignore the page — and the first
@@ -786,14 +787,18 @@ and the tiles read the last hour whatever window was chosen below them.
 
 The views are **Requests**, **Insights**, **Output** and **Events**. **Builds** left the page on the
 same day: a build's transcript is its run's page, on Deployments, and an old `?view=builds` link
-opens the page's default view. On a phone the page is one pane the height of the window, the four
-views the stops of a bar along its foot (`components/phone-panes.tsx`).
+opens the page's default view. Below `md` the page is one pane the height of the window, the four
+views the stops of a bar along its foot (`components/phone-panes.tsx`). Touch screens under
+30rem tall omit the address and, from `md`, put the tabs beside the project name to save a row.
 
 Requests and Insights open on the window's controls (`RequestsWorkspace`'s filter bar: the path
 field with Pages only, **Everyone / People / Bots** as `Segments` over the API's `who`, the
 narrowings as chips, the window, Took, Live and Export). Below `sm`, deployment Logs groups the
 audience and HTTP methods under **Filters**, which shows the active choices. The path, Pages only
-and response classes stay visible. On **Requests** the rows follow at once and
+and response classes stay visible. On a touch screen under 30rem tall, **Filters** also holds
+the active filter chips, the filter bar scrolls horizontally and the totals follow the last
+request. Jump to the newest then sits with the other commands so scrolling leaves the same
+height for the rows. On **Requests** the rows follow at once and
 take the whole pane: since 28 Nov 2026, at the operator's request, no sentence and no chart stand
 over them. **Insights** opens on **the window in one sentence**
 (`window-headline.tsx`): how many requests, from how many people and bots (the summary's
@@ -1149,10 +1154,11 @@ the restart folding. `components/deploy/availability-model.test.js` covers the p
 round up to 100%, the downtime wording, the tone, the short-record sentence and a tile's reading.
 `tests/browser/deploy-project.spec.ts` covers the Overview's Availability panel — the three figures,
 the downtime and incidents, the record's reach, its place over Delivery, and the unavailable
-reason in place of a figure. `tests/browser/deploy-requests.spec.ts`
-covers the five views, the readings, the inline lines and Proxy said for Caddy and nginx, a removed
+reason in place of a figure. `tests/browser/deploy-logs-page.spec.ts` covers the four views,
+old Builds links, the request inspector and the filters on rotated phones.
+`tests/browser/deploy-requests.spec.ts` covers the inline lines and Proxy said for Caddy and nginx, a removed
 release, Output's picker (with the proxy that answers last) and `?service=`, Insights' visitors (the
-readings, a person's row drawn as its browser on its system with its trail, narrowing to its address), Builds, the crash loop and Last lines, the agent, referer and
+readings, a person's row drawn as its browser on its system with its trail, narrowing to its address), the crash loop and Last lines, the agent, referer and
 Took narrowings, the query surviving a reload, the alert's moment, chip narrowing, the opened row, the
 absent-record sentence,
 the Events toolbar (kind chips, search, the no-match sentence, the socket), the audit and run links

@@ -372,7 +372,7 @@ export function StreamTimeline({ traffic }: { traffic: StreamTraffic | undefined
         <PanelHeader title="How sessions ended" />
         <PanelBody flush>
           {!traffic ? (
-            <RankSkeleton rows={3} className="mt-2" />
+            <RankSkeleton rows={3} className="mt-2" pressable={false} />
           ) : statuses.length === 0 ? (
             <EmptyNote className="py-6">No session ended in this window.</EmptyNote>
           ) : (
@@ -492,7 +492,7 @@ export function StreamClients({
         {traffic ? (
           <RankList items={items} emptyLabel="No client connected in this window." />
         ) : (
-          <RankSkeleton rows={4} className="mt-2" />
+          <RankSkeleton rows={4} className="mt-2" pressable={editable} />
         )}
       </PanelBody>
       {dialog}

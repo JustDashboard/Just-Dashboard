@@ -201,7 +201,8 @@ stays while the pointer moves onto it (1.4.13), and Escape closes it.
   and its surroundings. Checked and invalid states retain their own colours.
 - **A state is a word as well as a colour.** A dot stands beside its word, a failed line is washed
   and says so, in and out are named as well as coloured (1.4.1).
-- **Small text grows under a finger** (T1): 12px and 11px where a desk has 11 and 10.
+- **Small text** (T1). `text-hint` is 12px and `text-micro` is 11px on every pointer.
+  On touch, the micro line height increases from 14px to 15px.
 - **Motion can be stopped** (2.2.2, 2.3.3). The system's reduced-motion setting and Pause animations
   in the account menu stop every animation; nothing depends on having seen one
   ([`../foundations/motion.md`](../foundations/motion.md)).

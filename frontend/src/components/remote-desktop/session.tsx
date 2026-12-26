@@ -930,10 +930,10 @@ function Rail({
         className,
       )}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline pr-1.5 pl-3">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline pr-1.5 pl-3 pointer-coarse:h-12">
         <Link
           href={REMOTE_DESKTOP_HREF}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-body font-medium focus-ring"
+          className="flex min-h-6 min-w-0 flex-1 items-center gap-2 rounded-sm text-body font-medium focus-ring pointer-coarse:min-h-11"
         >
           <ArrowLeft aria-hidden className="size-3.5 text-muted-foreground" />
           Computers
@@ -954,7 +954,7 @@ function Rail({
                 href={sessionHref(computer.id)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-w-0 items-center gap-2.5 rounded-md py-2 pr-2.5 pl-3 text-body focus-ring-inset transition-colors hover:bg-row-hover",
+                  "flex min-w-0 items-center gap-2.5 rounded-md py-2 pr-2.5 pl-3 text-body focus-ring-inset transition-colors hover:bg-row-hover pointer-coarse:min-h-11",
                   active && "bg-accent font-medium hover:bg-accent",
                 )}
               >

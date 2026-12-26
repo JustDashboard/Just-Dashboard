@@ -365,7 +365,7 @@ function ProjectLine({
             ends in an ellipsis rather than running under the verbs. */}
         <p
           ref={titleRef}
-          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible [&_a]:hit-area"
+          className="flex max-w-full min-w-0 text-lg/6 font-semibold tracking-tight max-sm:block max-sm:truncate max-sm:has-[:is(a,button)]:overflow-x-clip max-sm:has-[:is(a,button)]:overflow-y-visible"
         >
           {title}
         </p>
@@ -394,6 +394,7 @@ function ProjectLine({
           here would also cut off the press boxes on the visible row. */}
       <div
         ref={factsRef}
+        data-slot="identity-facts"
         data-one-line={oneLine || undefined}
         className={cn(
           "col-span-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:col-start-2 [&_[inert]]:invisible [&>a]:hit-area [&>button]:hit-area",
@@ -416,14 +417,14 @@ function ProjectLine({
 
 /**
  * The verbs on a phone: every button a 32px square on the name's row, its
- * press box still 44px under a finger (`hit-area`, 12px apart so no two
+ * press box still 44px under a finger (`hit-area`, 14px apart so no two
  * boxes overlap), and a button with an icon drawn as the icon alone. Its
  * words stay in the button at no size (`font-size: 0`, which is no step of
  * the type scale but the words taking no room), so they are still its
  * accessible name; `CommandTip` says them on hover and focus.
  */
 const PHONE_VERBS = cn(
-  "max-sm:gap-3",
+  "max-sm:gap-3.5",
   // `data-size` is every `Button`'s, the menu's trigger among them, whose
   // `data-slot` is the dropdown's.
   "max-sm:[&_[data-size]]:hit-area max-sm:[&_[data-size]]:[--control-h:2rem]",
@@ -484,7 +485,7 @@ function useStateLeadsFacts(
 
 /**
  * On a phone the facts are one line, and a fact the line has no room for is
- * left off whole: it wraps past the line's foot, where the line clips it. A
+ * left off whole when it would wrap past the line's foot. A
  * link or a button inside it was still a Tab stop, so the focus went where
  * nothing could be seen (Remote Desktop's "over Tailscale" after the count and
  * the ready computers, on a narrow phone). So a fact past the foot is `inert`:
@@ -637,7 +638,7 @@ function CommandTip({ children }: { children: React.ReactNode }) {
     }
   }, [])
   return (
-    <span ref={ref} className="relative flex shrink-0 items-center gap-3 sm:contents">
+    <span ref={ref} className="relative flex shrink-0 items-center gap-3.5 sm:contents">
       {children}
       {tip && (
         // Keyed on the button, so the tip opens again on the other half

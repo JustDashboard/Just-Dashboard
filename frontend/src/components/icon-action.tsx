@@ -91,8 +91,18 @@ export const ROW_REVEAL = rowReveal()
  */
 export const ROW_DIM = "row-dim"
 
+/** Two 40px icons need 4px between them to keep their 44px press boxes separate. */
+export function PlainActions({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      className={cn("flex shrink-0 items-center gap-0.5 pointer-coarse:gap-1", className)}
+      {...props}
+    />
+  )
+}
+
 export function DimActions({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex shrink-0 items-center gap-0.5", ROW_DIM, className)} {...props} />
+  return <PlainActions className={cn(ROW_DIM, className)} {...props} />
 }
 
 /**
@@ -107,16 +117,7 @@ export function RowActions({
   /** The row's group name, where it has one. */
   revealGroup?: RevealGroup
 }) {
-  return (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-0.5",
-        rowReveal(revealGroup, "cluster"),
-        className,
-      )}
-      {...props}
-    />
-  )
+  return <PlainActions className={cn(rowReveal(revealGroup, "cluster"), className)} {...props} />
 }
 
 /**

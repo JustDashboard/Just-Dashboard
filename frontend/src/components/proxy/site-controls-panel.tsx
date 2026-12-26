@@ -144,9 +144,8 @@ export function SiteControls({ name, admin }: { name: string; admin: boolean }) 
               </Button>
             </div>
             <p className="text-hint text-muted-foreground">
-              Sends a bounded set of requests to this nginx on loopback, as a visitor to the site
-              would — at most forty, past the request limit&rsquo;s burst — and they reach the
-              application.
+              Sends up to 40 requests through nginx over loopback to test the burst limit. These
+              requests reach the application.
             </p>
             {pathBad && (
               <p className="text-hint text-destructive">

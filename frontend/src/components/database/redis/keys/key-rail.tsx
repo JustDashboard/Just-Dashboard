@@ -10,7 +10,7 @@ import {
   Plus,
   RefreshClockwise,
 } from "@/components/icons"
-import { useBelow } from "@/lib/breakpoints"
+import { useBelow, useMediaQuery } from "@/lib/breakpoints"
 import { bytes, grouped } from "@/lib/format"
 import { LANES, hueFor } from "@/lib/hue"
 import { useSessionState } from "@/lib/view-state"
@@ -533,8 +533,10 @@ function LevelRows({
 
 const indent = (depth: number) => ({ paddingLeft: `${depth * 14 + 8}px` })
 
-const ROW =
-  "flex h-7 max-sm:h-9 w-full min-w-0 items-center gap-1.5 pr-2 text-left text-xs transition-colors focus-ring-inset hover:bg-row-hover"
+const ROW = cn(
+  RAIL_ROW,
+  "flex w-full min-w-0 items-center gap-1.5 pr-2 text-left text-xs focus-ring-inset transition-colors hover:bg-row-hover",
+)
 
 function FolderRow({
   context,
@@ -619,14 +621,14 @@ function FolderRow({
             // A pointer's shortcut: from the keyboard the row itself does it.
             tabIndex={-1}
             label={`List the keys of ${name}`}
-            className="mr-1 size-6"
+            className="mr-1 size-6 pointer-coarse:size-11"
             onClick={() => onNarrow(listable)}
           >
             <Filter />
           </IconAction>
         ) : (
           // The control's column, kept: every count of the tree ends on one edge.
-          <span className="mr-1 size-6 shrink-0" />
+          <span className="mr-1 size-6 shrink-0 pointer-coarse:size-11" />
         )}
       </div>
       {isOpen &&
@@ -687,7 +689,11 @@ function KeyRow({
       title={entry.ttl >= 0 ? `${label} — expires in ${ttlWord(entry.ttl)}` : label}
       onClick={() => onOpen(entry.key)}
       style={indent(depth)}
-      className={cn(ROW, tree && "pr-9", current && "bg-accent hover:bg-accent")}
+      className={cn(
+        ROW,
+        tree && "pr-9 pointer-coarse:pr-14",
+        current && "bg-accent hover:bg-accent",
+      )}
     >
       {/* The chevron's width, so a key's mark sits under its namespace's name. */}
       {depth > 0 && <span className="w-3 shrink-0" />}
@@ -751,8 +757,9 @@ function ListBody({
   onNew?: () => void
 }) {
   const { attach, onKeyDown, onFocus } = useRovingRows<HTMLDivElement>()
-  // The window counts rows in the pixels they are drawn at: 36px under `sm`.
+  // Count the same pitch as RAIL_ROW or a long list skips keys as it scrolls.
   const phone = useBelow("sm")
+  const touch = useMediaQuery("(pointer: coarse)")
   const keys = list.state?.keys ?? []
   const {
     attach: scroller,
@@ -760,7 +767,10 @@ function ListBody({
     slice,
     height,
     offset,
-  } = useRowWindow(keys.length, phone ? RAIL_ROW_PX.phone : RAIL_ROW_PX.base)
+  } = useRowWindow(
+    keys.length,
+    touch ? RAIL_ROW_PX.touch : phone ? RAIL_ROW_PX.phone : RAIL_ROW_PX.base,
+  )
   return (
     <div
       ref={attach}

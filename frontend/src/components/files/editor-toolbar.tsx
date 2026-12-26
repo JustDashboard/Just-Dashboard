@@ -140,8 +140,8 @@ export function EditorToolbar({
           className="h-full rounded-none px-2.5 focus-ring-inset max-lg:w-(--control-compact) max-lg:has-[>svg]:px-0"
           onClick={() => commands?.run("actions.find")}
         >
-          <MagnifyingGlass className="size-3.5" />
-          <span className="max-lg:hidden">Find</span>
+          <MagnifyingGlass className="size-3.5 max-lg:hidden" />
+          Find
         </Button>
         {canEdit && (
           <Button

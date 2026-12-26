@@ -266,6 +266,7 @@ export function MongoWorkbench({
         bar={
           !column.beside && (
             <PaneBar<"rail" | "work">
+              until="measured"
               label={page?.title ?? "Collections"}
               active={railVisible ? "rail" : "work"}
               onPick={(pane) => setRailOver(pane === "rail")}

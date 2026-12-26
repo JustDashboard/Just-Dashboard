@@ -215,14 +215,15 @@ to the page that holds it, `#databases` to Home. Every connection has an Assista
 `assistant/agent/subject-page.tsx`), for a role with `service.control`: a chat about this connection
 on `POST /databases/{id}/assistant`, filling the window under the header with the connection's chats
 and what the open one did in the rail, suggestions in the engine's own words (keys and commands on
-Redis), and saved chats opened by `?chat=`. Query keeps the same chat — the same session — in a
-column beside the editor (`query/query-assistant.tsx`), for a role that may run statements on an
-engine the capability table offers it to: set up from the column by an administrator, the tab's
-statement, last result (a small text table), error and plan attached by toggles and sent as
-`attached` with their labels drawn as tags, a finished answer's statements opened in a tab or at the
-cursor, and a failed statement or a plan asked about from where it is shown (`query/attachments.ts`,
-unit-tested). A protected connection says on both that nothing about it is sent while it is
-protected. Engine capabilities decide which operations appear; protected connections keep their
+Redis), and saved chats opened by `?chat=`. Query offers the same session to roles with
+`service.control` on engines that support the assistant. The chat opens beside the editor where
+it fits and over it otherwise (`query/query-assistant.tsx`). An administrator can set it up there.
+Toggles attach the tab's statement, last result (a small text table), error and plan. The request
+sends selected items as `attached` and the chat shows their labels as tags. A statement in an
+answer can open in a tab or go at the cursor. The reader can ask about a failed statement or a
+plan where it appears (`query/attachments.ts`, unit-tested). Both surfaces explain why nothing
+about a protected connection goes to the assistant. Engine capabilities decide which operations
+appear. Protected connections keep their
 write restrictions. A PostgreSQL table's Schema view has a *Row security* reading (`rowSecurity`):
 the switches and policies with a template for each common shape and the server's statement before
 every change, and a *Try it as a role* test that runs one SELECT as another role in a transaction
@@ -278,12 +279,24 @@ and MongoDB Query.
 
 MongoDB Aggregations (Pipeline and Command), MongoDB Schema (Analysis, Indexes and Validation)
 and Redis Console (Console, Pub/Sub and Monitor) use `pageViews="workbench"`. Their View picker
-stays in the 40px toolbar even on a wide screen, preserving the space for the collection browser,
+stays in the toolbar even on a wide screen, preserving the space for the collection browser,
 command reference and editor. Local controls such as open SQL statements, result sets and table
 structure still belong to the individual tool. In SQL Schema, a table's tabs become a single
 View picker when the pane is narrower than `sm`. Both use the same `?view=` and stay under one
 tabs root so resizing preserves an open form's draft (`schema/table-view.tsx`,
 `tests/browser/database-schema.spec.ts`).
+
+In Redis Console, **Stop** cancels a Monitor or Pub/Sub feed even while it is opening.
+If the server closes the feed before its first frame, the view reports the failure and
+leaves the start button available. Cancelling the feed yourself returns to idle.
+
+On short touch screens Data and Schema keep the actions beside the database once the
+header has 28rem. Secondary commands keep their accessible names when shown as icons.
+In Schema, **Details** holds the table comment, figures and size breakdown. The reading
+can scroll with its controls if a warning or the keyboard takes space. In SQL Data,
+Query results and MongoDB Documents, the compact `DataGrid` keeps 96px for its column
+header and rows. Scroll the pane to reach the pager or staged changes. The same gesture
+reaches the footer beneath row cards on a narrow phone.
 
 The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,
@@ -293,13 +306,65 @@ and one container picker and mark (`kit/container-picker.tsx`, `kit/marks.tsx`; 
 dozen containers a combobox whose find box has the keyboard as it opens): the database's identity and the open thing's verbs in
 the frame's own bar, the glyph-only controls as words in its one menu, and on a phone one pane with
 a bar at the foot — Tables, Rows and Details on Data, where tapping anywhere on a row opens
-Details (`data/row-cards.tsx`), and Editor, Results and Saved on Query, where Run's menu holds the
+Details (`data/row-cards.tsx`), and Editor, Results, Saved and, when available, Assistant on Query, where Run's menu holds the
 row limit and the head's menu Format and Save. A schema's and a table's figures are one line of
 facts, a table's Statistics are sentences, and the Diagram is zoomed and fitted from the maps' bar
-at the foot of its canvas (no minimap). An empty Diagram names the schema and offers *Show every
+at the foot of its canvas (no minimap). On a short touch screen the Diagram controls scroll
+horizontally and include *Export the diagram*, leaving the height for the canvas.
+An empty Diagram names the schema and offers *Show every
 schema* when filtered. A table the Diagram's inspector reads moves by the four Move
 buttons in its foot as well as by a drag or the arrows, for a pointer that cannot drag (`MoveBar`;
 not on a phone, nor while the layout is locked).
+
+On touch screens, grouped database rails reserve 44px for each header action, group toggle
+and object. A row's action menu has its own space at the end. The tabs in the object header
+line up with the taller rail header. Query's tabs, Close, New tab, Run, Explain and the
+menus beside them have separate 44px targets, including on tablets.
+In the Query rail, expanding columns, inserting a name and opening rows in a tab each have
+their own target. The rail row and its loading state share `RAIL_ROW`. Redis uses the matching
+`RAIL_ROW_PX` to position the visible slice of a long key list. The row height is 44px on a
+touch screen and, with a mouse, 28px or 36px below `sm`.
+
+In Access, privileges on touch screens have a 36px face and 8px between lines for a 44px
+target. Parameters keeps each group heading 44px high. Schema allows the same room for
+Show more and the extension controls. In the database list, scan notes and Scan again have
+separate press targets.
+
+SQL Data and MongoDB Documents share the pager's 44px touch arrows. A long total can wrap
+without separating the SQL page field from its arrows. In Schema, Edit and the row menu
+each have their own target. Table columns and routine parameters use `ReorderActions` in
+`schema/row-actions.tsx`. Move up, Move down and Remove each have 44px of room on touch
+screens. The same actions stay 24px wide for a mouse.
+
+In SQL Query the touch resize grip sits in the command strip, clear of Run. A mouse can
+still drag the divider between editor and results. A touch window under 30rem tall
+(`useShortTouch`) gets the pane bar even when wide enough for side columns. The statement tabs
+and Run stay in Editor, leaving space for rows in Results. A running query shows Stop there
+when the engine supports cancellation. In a compact grid the button for finding rows and
+choosing columns sits beside the row count. A complete single result shows that count once,
+in the grid. The toolbar shows the duration from `sm` up.
+
+With one pane visible, Run and Explain open Results. Opening a statement or inserting text
+from the rail or Assistant reveals Editor, keeping the results for each tab. If the tab limit
+prevents an opening, the current pane stays open. Switching layouts preserves open tabs and
+saved column widths. `database-query.spec.ts` covers these transitions on a rotated phone and
+a short tablet window.
+
+When a reader picks a table or collection, the sidebar immediately links to that object
+(`sidebarHref`, `openRailRow` in `database-context.tsx`). Reads, writes and the remembered place
+stay with the visible object until the navigation completes. A modified click still opens
+the ordinary link. `database-mongo.spec.ts` holds the new schema open request while the reader
+switches to Documents.
+
+SQL JSON, Redis JSON, MongoDB documents and Redis member tables use `TreeActions` from
+`components/database/tree-controls.tsx`. Each tree or table checks the pointer once. A coarse
+pointer or a device without hover gets one labelled `VerbMenu` per row. A mouse gets the same
+commands as inline `IconAction` buttons. `TreeDisclosure` expands a branch independently of its
+menu. The menu is non-modal so an inline editor keeps focus when it opens. Redis member rows
+reserve space for Save and Discard, including when the value wraps below the name. Copy path
+and Copy value work on read-only documents. Engine capabilities and permissions determine which
+edits are available. MongoDB edits remain staged until Update. Enter on Cancel leaves the
+editor without staging a change.
 
 Backups lists dumps in a table, switching to two-line cards below 700px of available width.
 Each shows the filename, age, size and contents. A card puts the origin on the second line.
@@ -313,15 +378,25 @@ asks for a name or number instead. *Back up now* is the one
 command on the title line; *Upload a dump* and *Copy database* are in the menu beside it. Where a
 server's log is not archived, point-in-time recovery says so in one sentence, with where the log
 could be kept (a directory on this server, S3 or Backblaze B2), and *Set up point-in-time
-recovery*, or the server's reason where it cannot be set up. Import's plan names the source beside
-its logo with what it holds as one line, and its copy says the replication in three rows
+recovery*, or the server's reason where it cannot be set up.
+
+In Import, the *Encryption* choices use field-size segments so the help button and the first
+choice have separate touch targets (`import/source.tsx`, `database-import.spec.ts`).
+Import's plan names the source beside its logo with what it holds as one line.
+The copy step shows replication in three rows
 (`import/replication-facts.tsx`, words in the unit-tested `import/model.ts`): the source with how
 far behind the target is, the subscription and whether it applies what it receives, and the
 database here with how many tables are in. Every row stands from the first moment, so the step
-keeps its height when a subscription appears. Generate draws each generator as the
-project it writes for (`generate/options.ts` `logoKeys`; its language's mark where the project has
-none), with its language as a tag only where the language is not the name; before anything is
-written its place is that mark, "Nothing written yet" and the one Generate.
+keeps its height when a subscription appears.
+
+Generate shows the target project's mark (`generate/options.ts`, `logoKeys`), falling back to
+the language's mark. A tag names the language when it differs from the project's name. The
+empty state shows the mark, "Nothing written yet" and the Generate button.
+
+Generate, Seed data and SQL Search share `TablePicker` (`generate/table-picker.tsx`). An empty
+selection means every table. The last checked table stays disabled until another is checked,
+including when the database has only one table. Filtering changes the list alone. *Only this
+one* or *Only these N* selects the matches, and *Every one* restores the full scope.
 SQL Search keeps the scan and row limits in *Search limits* beside the table picker. The summary
 counts the rows shown and the tables it could not read, with their names in a popover.
 A truncated search says *Partial results* for a broad scan or *More matches available* when

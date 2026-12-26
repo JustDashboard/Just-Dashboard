@@ -49,6 +49,8 @@ const SIZE: Record<SegmentsSize, { group: "sm" | "default"; track: string; item:
 export type SegmentOption<T extends string> = {
   value: T
   label: React.ReactNode
+  /** Spell out a short label such as "1h" or name a choice shown as a glyph. */
+  ariaLabel?: string
   /** Drawn before the label at the size the segment's height takes. */
   icon?: React.ReactNode
   mono?: boolean
@@ -65,6 +67,7 @@ export function Segments<T extends string>({
   size = "sm",
   disabled,
   fill,
+  scrollable,
   id,
   className,
 }: {
@@ -75,14 +78,16 @@ export function Segments<T extends string>({
   label?: string
   /** The choice; a value that is not one of the options shows none chosen. */
   value: T | ""
-  options: SegmentOption<T>[]
+  options: readonly SegmentOption<T>[]
   onChange: (value: T) => void
   /** The chosen segment was pressed again. */
   onReselect?: (value: T) => void
   size?: SegmentsSize
   disabled?: boolean
-  /** Share the whole width between the segments, for a field's own line. */
-  fill?: boolean
+  /** Share the field's width equally, or by label width on a phone with "auto". */
+  fill?: boolean | "auto"
+  /** Keep long runs of choices together in a narrow space. */
+  scrollable?: boolean
   id?: string
   className?: string
 }) {
@@ -105,19 +110,25 @@ export function Segments<T extends string>({
       variant="outline"
       size={sized.group}
       {...named}
-      aria-describedby={field?.describedBy}
+      scrollable={scrollable}
       value={value}
       disabled={disabled}
       onValueChange={(next) => {
         if (next) onChange(next as T)
         else if (value) onReselect?.(value)
       }}
-      className={cn("max-w-full", sized.track, fill && "w-full", className)}
+      className={cn(
+        sized.track,
+        fill && "w-full",
+        fill === "auto" && !scrollable && "max-sm:flex-wrap max-sm:pointer-coarse:gap-y-3",
+        className,
+      )}
     >
       {options.map((option) => (
         <ToggleGroupItem
           key={option.value}
           value={option.value}
+          aria-label={option.ariaLabel}
           disabled={option.disabled}
           className={cn(
             "min-w-0 text-xs data-[state=off]:text-muted-foreground",
@@ -125,6 +136,9 @@ export function Segments<T extends string>({
             "data-[state=on]:[--count-ink:currentColor]",
             sized.item,
             fill && "flex-1",
+            // Split the spare space after the words fit. "Through nginx" needs
+            // more of a narrow track than "DNS" does.
+            fill === "auto" && "max-sm:flex-none max-sm:grow max-sm:px-px",
             option.mono && "font-mono",
           )}
         >

@@ -775,8 +775,8 @@ export function CredentialsPage() {
  * their names.
  *
  * On a phone the kind and last use share a line and the projects sit beside
- * their count on the next. A project name can arrive after the credential,
- * so it may take the room beside the count but never add another line.
+ * their count on the next. A narrow touch screen keeps a full press for each
+ * mark and the overflow menu, letting the count wrap if needed.
  *
  * An App credential gets the card without its control: there is nothing on it
  * to edit. Its kind still lines up with the others'.
@@ -808,6 +808,7 @@ function CredentialCard({
       <Tag>{KIND_LABEL[credential.kind]}</Tag>
     )
   const shown = projects.slice(0, 3)
+  const phoneMarks = !wide && shown.length > 2
   const usage = usageLabel(projectsUsing(credential), reportsFor(credential))
   const lastUsed = (
     <span className={cn("shrink-0", !credential.lastUsedAt && "text-warning")}>
@@ -817,8 +818,9 @@ function CredentialCard({
   const readers = shown.length > 0 && (
     <span
       className={cn(
-        "flex min-w-0 items-center gap-2 text-hint text-muted-foreground",
-        wide && "max-w-48 @4xl:max-w-72",
+        "flex min-w-0 items-center gap-2 text-hint text-muted-foreground pointer-coarse:min-h-6 pointer-coarse:gap-1",
+        wide && "max-w-48 @4xl:max-w-72 @max-3xl:pointer-coarse:gap-0",
+        phoneMarks && "@max-md:pointer-coarse:shrink-0 @max-md:pointer-coarse:gap-0",
       )}
     >
       {shown.map((project) => (
@@ -827,10 +829,18 @@ function CredentialCard({
           href={`/deploy/${project.id}`}
           title={project.name}
           aria-label={project.name}
-          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline"
+          className="hit-area inline-flex min-w-0 items-center gap-1.5 rounded-sm focus-ring hover:text-foreground hover:underline pointer-coarse:min-w-11 pointer-coarse:justify-center"
         >
           <ProjectMark deployment={project} size="xs" />
-          <span className={cn("truncate", wide && "@max-3xl:sr-only")}>{project.name}</span>
+          <span
+            className={cn(
+              "truncate",
+              wide && "@max-3xl:sr-only",
+              phoneMarks && "@max-md:pointer-coarse:sr-only",
+            )}
+          >
+            {project.name}
+          </span>
         </Link>
       ))}
       {projects.length > shown.length && (
@@ -839,7 +849,7 @@ function CredentialCard({
             <Button
               size="xs"
               variant="ghost"
-              className="numeric shrink-0"
+              className="numeric shrink-0 pointer-coarse:h-6 pointer-coarse:min-w-11"
               aria-label={`More projects using ${credential.name}`}
             >
               +{projects.length - shown.length}
@@ -890,12 +900,14 @@ function CredentialCard({
       }
       trailing={
         wide && (
-          <>
+          // On a narrow touch column the kind and marks share their width.
+          // Four 44px targets beside the kind would squeeze out the host.
+          <span className="contents @max-3xl:pointer-coarse:flex @max-3xl:pointer-coarse:flex-col-reverse @max-3xl:pointer-coarse:items-end @max-3xl:pointer-coarse:gap-1">
             {readers}
             {/* The widest kind's width, so down a list the kinds end on one
                 edge and the projects before them on another. */}
             <span className="flex w-24 justify-end">{tag}</span>
-          </>
+          </span>
         )
       }
       actions={<VerbActions dim verbs={verbs} menuLabel={`Actions for ${credential.name}`} />}
@@ -906,8 +918,10 @@ function CredentialCard({
             {tag}
             {lastUsed}
           </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="shrink-0">{usage}</span>
+          <div className="flex items-center justify-between gap-3 pointer-coarse:min-h-6">
+            <span className={cn("shrink-0", phoneMarks && "@max-md:pointer-coarse:shrink")}>
+              {usage}
+            </span>
             {readers}
           </div>
         </div>

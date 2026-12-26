@@ -110,6 +110,32 @@ test("three questions, one at a time, and Continue says why it waits", async ({ 
 test.describe("picking sources on a touch phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
+  test("Tab keeps source cards above Continue in portrait and landscape", async ({ page }) => {
+    for (const viewport of [
+      { width: 320, height: 640 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await page.goto("/backups/new")
+      const cards = page.getByRole("group", { name: "On this server" }).getByRole("button")
+      await expect(cards.nth(4)).toBeVisible()
+      await risen(page)
+      await cards.first().focus()
+      for (let i = 1; i <= 4; i++) {
+        await page.keyboard.press("Tab")
+        const card = cards.nth(i)
+        await expect(card).toBeFocused()
+        // A card can be in the viewport and still be hidden under the foot.
+        await expect
+          .poll(async () => {
+            const box = (await card.boundingBox())!
+            return box.y + box.height <= (await foot(page).boundingBox())!.y
+          })
+          .toBe(true)
+      }
+    }
+  })
+
   test("the count stays beside Continue for a database, a folder and a return from Where", async ({
     page,
   }) => {

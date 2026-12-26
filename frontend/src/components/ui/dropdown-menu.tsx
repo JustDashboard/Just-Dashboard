@@ -48,6 +48,9 @@ function DropdownMenuContent({
     <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
+        // Radix names the menu after its trigger, including any hidden label for
+        // another width. An explicit menu name should take precedence.
+        {...(props["aria-label"] ? { "aria-labelledby": undefined } : {})}
         // The exit animation may outlast the press that opens the next control.
         onCloseAutoFocus={keepMovedFocus}
         sideOffset={sideOffset}

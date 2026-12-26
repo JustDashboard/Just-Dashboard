@@ -17,7 +17,7 @@ import {
   Trash,
 } from "@/components/icons"
 import { ApiError } from "@/lib/api"
-import { BREAKPOINTS } from "@/lib/breakpoints"
+import { BREAKPOINTS, useShortTouch } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { bytes, grouped } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -33,6 +33,7 @@ import { Stale } from "@/components/stale"
 import { ViewTabList, type TabView } from "@/components/tabs"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import {
@@ -83,6 +84,7 @@ import {
 } from "@/components/database/schema/policies"
 import { dropPolicyRequest } from "@/components/database/schema/policy"
 import { RoleTester } from "@/components/database/schema/role-test"
+import { ROW_ACTIONS } from "@/components/database/schema/row-actions"
 import { TriggerDialog } from "@/components/database/schema/program-forms"
 import { triggerFunctions } from "@/components/database/schema/programs"
 import { selectStatement } from "@/components/database/schema/select"
@@ -146,10 +148,50 @@ function TableReadings({
       onValueChange={(next) => onView(next as TableViewId)}
       orientation={picker ? "vertical" : "horizontal"}
       activationMode={picker ? "manual" : "automatic"}
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 pointer-coarse:overflow-y-auto"
     >
       <PageViewContext.Provider value={picker ? layout : null}>{children}</PageViewContext.Provider>
     </Tabs>
+  )
+}
+
+/** A long comment can fill a rotated phone before it reaches the first column. */
+function TableSummary({ data, compact }: { data?: DbTableDetail; compact?: boolean }) {
+  const facts = data ? (
+    <div className="animate-rise space-y-3">
+      {data.comment && (
+        <p className="max-w-3xl text-body wrap-anywhere text-muted-foreground">{data.comment}</p>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <FactsLine
+          facts={tableFacts(data)}
+          className={compact ? "wrap-anywhere [&_[data-slot=fact]]:whitespace-normal" : undefined}
+        />
+        {data.dataSize !== undefined && data.indexSize !== undefined && (
+          <Split data={data.dataSize} indexes={data.indexSize} />
+        )}
+      </div>
+    </div>
+  ) : (
+    <div aria-hidden className="flex h-5 items-center">
+      <Skeleton className="h-3 w-72 max-w-full" />
+    </div>
+  )
+  if (!compact) {
+    return <div className="shrink-0 border-b border-hairline px-4 py-3">{facts}</div>
+  }
+  if (!data) return null
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="ghost">
+          Details
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label={`Details of ${data.name}`} className="w-96">
+        {facts}
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -195,6 +237,7 @@ export function TableView({
 }) {
   const { id, engine, href, goto, readOnly } = useDatabase()
   const { can } = useAuth()
+  const shortTouch = useShortTouch()
   const [form, setForm] = useState<Form | null>(null)
   const { destroy, dialog } = useDestroy()
   const data = detail.data
@@ -385,14 +428,14 @@ export function TableView({
             <Button size="sm" variant="outline" asChild>
               <Link href={href("data", { schema: (data?.schema ?? schema) || null, table: name })}>
                 <GridSquare />
-                Open data
+                <span data-verb-label="">Open data</span>
               </Link>
             </Button>
           )}
           {engine.has("query") && (
             <Button size="sm" variant="outline" onClick={openQuery}>
               <Code />
-              Open in Query
+              <span data-verb-label="">Open in Query</span>
             </Button>
           )}
         </HeadVerbs>
@@ -402,7 +445,14 @@ export function TableView({
         prefix={(data?.schema ?? schema) || undefined}
         name={name}
         kind={data?.type && data.type !== "table" ? <Tag>{data.type}</Tag> : undefined}
-        verbs={!missing && <VerbMenu verbs={tableVerbs} label={`Actions for ${name}`} />}
+        verbs={
+          !missing && (
+            <>
+              {shortTouch && <TableSummary data={data} compact />}
+              <VerbMenu verbs={tableVerbs} label={`Actions for ${name}`} />
+            </>
+          )
+        }
       />
 
       {missing ? (
@@ -430,39 +480,16 @@ export function TableView({
           {/* What is below is the last reading: the one just asked for failed. */}
           <Stale
             form="strip"
+            className="pointer-coarse:py-1.5"
             error={data ? detail.error : undefined}
             subject={name}
             onRetry={detail.refresh}
           />
-          {/* What the table amounts to, before any of its parts. */}
-          <div className="shrink-0 space-y-3 border-b border-hairline px-4 py-3">
-            {data ? (
-              <div key="figures" className="animate-rise space-y-3">
-                {data.comment ? (
-                  <p className="max-w-3xl text-body text-muted-foreground">{data.comment}</p>
-                ) : null}
-                {/* One line of what the table is, where four captioned
-                    figures stood; the two tones of the bar are its data and
-                    its indexes, as the words after it say. */}
-                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <FactsLine facts={tableFacts(data)} />
-                  {data.dataSize !== undefined && data.indexSize !== undefined && (
-                    <Split data={data.dataSize} indexes={data.indexSize} />
-                  )}
-                </div>
-              </div>
-            ) : (
-              // The line's own height, so the readings under it do not move
-              // when it arrives.
-              <div aria-hidden className="flex h-5 items-center">
-                <Skeleton className="h-3 w-72 max-w-full" />
-              </div>
-            )}
-          </div>
+          {!shortTouch && <TableSummary data={data} />}
 
           {/* Give the actions their own line only when they cannot fit beside the chooser. */}
           <div className="@container/strip shrink-0 border-b border-hairline px-1.5">
-            <div className="flex min-h-10 flex-wrap items-center max-sm:min-h-11">
+            <div className="flex min-h-10 flex-wrap items-center max-sm:min-h-11 pointer-coarse:min-h-11">
               <ViewTabList
                 label={`Readings of ${name}`}
                 value={open}
@@ -547,7 +574,12 @@ export function TableView({
             </div>
           </div>
 
-          <TabsContent value={open} className="flex min-h-0 min-w-0 flex-col">
+          {/* With a warning or the keyboard taking room, scroll the strip
+              with the reading before its own scroller loses its last row. */}
+          <TabsContent
+            value={open}
+            className="flex min-h-0 min-w-0 flex-col pointer-coarse:min-h-16"
+          >
             {!data ? (
               <TableSkeleton />
             ) : open === "columns" ? (
@@ -875,8 +907,7 @@ function Limits({ lines }: { lines: string[] }) {
 const NARROW = BREAKPOINTS.sm
 const HEAD = "h-8 px-3 first:pl-4 last:pr-4"
 const CELL = "px-3 py-1 first:pl-4 last:pr-4"
-/** A row's controls at the row's own height, so a line of the table is a line of text. */
-const ROW_ACTIONS = "justify-end [&_button]:size-6"
+const ACTION_SPACE = "block size-6 pointer-coarse:size-11"
 
 function Columns({
   detail,
@@ -997,7 +1028,7 @@ function Indexes({
   const drop = (index: Index) =>
     droppable &&
     (index.constraint ? (
-      <span aria-hidden className="block size-6" />
+      <span aria-hidden className={ACTION_SPACE} />
     ) : (
       <VerbActions
         dim={!narrow}
@@ -1142,7 +1173,7 @@ function Keys({
         ]}
       />
     ) : (
-      acts && <span aria-hidden className="block size-6" />
+      acts && <span aria-hidden className={ACTION_SPACE} />
     )
 
   // Every key and constraint as one row of the reading, whichever shape draws it.

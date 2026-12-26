@@ -121,7 +121,9 @@ network and Intrusion specs do. This keeps the exact bounds checks meaningful th
 the transition between waiting and loaded content.
 
 Use `pageViews="focus"` for Docker and GitHub details with full-height tools.
-`DETAIL_FRAME` and `DETAIL_HEAD` keep the identity aligned with the list. `READING`
+`DetailFrame` and `DetailHead` keep the identity aligned with the list. On a short touch
+screen the back arrow sits beside the identity and retains the parent link's accessible name.
+The frame can scroll when a warning or the keyboard takes room from the active panel. `READING`
 and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
 gives the tool the whole width without changing the URL or unmounting the panel. Verify
 the geometry, keyboard behavior and panel lifetime in `page-views.spec.ts`.
@@ -219,10 +221,11 @@ choices (the Containers page's project) keeps the chosen face while one is chose
 `aria-pressed={undefined}`: it is a menu button (`aria-haspopup`, `aria-expanded`), and the choice
 is in its name ("Project: shop").
 
-**Anatomy.** 28px, squared (`rounded-md`), the hint size (12px), an edge at rest
+**Anatomy.** 28px, squared (`rounded-lg`), the hint size (12px), an edge at rest
 (`--input`) and, chosen, the chosen fill (`bg-chosen`) in place of the edge, the face a chosen segment
-has. It presses as 44px under a finger
-(`hit-area`) without growing the row, in a phone's scrolling strip too (below). Pill shapes are reserved for nothing.
+has. Under a finger each chip reserves at least 44px of width, even for a short label such as
+*All* or *1h*. The `hit-area` extends the face vertically to 44px. A single row still takes
+28px in the layout.
 
 `ChipCount` is the count after a chip's or a tab's label: tabular, the micro size, in `--faint`
 (4.5:1 on every ground a chip sits on) and in the label's own ink inside a chosen chip, tab or
@@ -252,7 +255,9 @@ between two chips, or in the bleed before the first, fell through to the page an
 move: each chip's press box reaches a pixel past half the gap to the next (`--strip-gap`, 6px; Ports
 spaces its runs 12px apart and says so there rather than with a `gap-x-*` of its own), 4px inside a
 `role="group"` of chips, and the first's and the last's reach into the strip's bleed or its own
-padding, which it names as `--strip-edge`, also where a group opens or closes the strip. An empty
+padding, which it names as `--strip-edge`, also where a group opens or closes the strip.
+The same inset sets horizontal scroll padding, so moving focus to an end chip brings the whole
+target inside the viewport, including when the text ends at a fractional pixel. An empty
 `aria-hidden` rule between two runs takes the line's 44px and the gap on each side; one that stands
 further off pads itself (`box-content px-1 bg-clip-content`, Backups' coverage and the log lens)
 rather than taking a margin nothing covers. A caller that bleeds by another amount sets
@@ -260,18 +265,17 @@ rather than taking a margin nothing covers. A caller that bleeds by another amou
 lifecycle feed, 8px), a strip in a bar that pads its own ends names that padding (the log lens and a
 database's statements, 8px), and a strip that wraps on a phone sets it to nothing. The press boxes
 lie under every face (`z-index: -1` inside the strip's `isolation`), and a group of chips presses
-nothing itself: a box drawn later used to lie over its neighbour's face, so in a strip wrapped from
-`sm` (6px between its lines) the foot of every chip on a line pressed the chip below it. All of it is
-the `[data-chip-strip]` rules under `@media (pointer: coarse)` in `globals.css`, unlayered so a
+nothing itself. On touch screens wrapped lines leave 16px between their 28px faces. The 8px
+above and below each face bring the targets to 44px without overlap. Groups that wrap inside a
+strip inherit the same gap. The `[data-chip-strip]` rules under `@media (pointer: coarse)`
+in `globals.css` are unlayered so a
 caller's own `py-*` does not undo the room; the strip's position and top margin and its children's
 `pointer-events` are the rules' too, so a strip that should stick or hide stands in a box that does. `pointer: coarse` is the primary pointer, as `hit-area` reads it:
 a mouse's press box is the chip's face, so under one (a touch laptop driven by its touchpad too) the
 strip is the plain 28px scroller it always was, and a wheel anywhere over it scrolls it. A
 `scroll-affordance` strip draws its edges the chips' height. A strip that wants space around it
 stands in a box that has it (API keys, the database access lists, CrowdSec), and a bar that took its
-height from the strip's padding holds it with a `min-h` (the log lens bar). A strip that wraps on a
-phone (Docker Networks' owner and container chips) puts its lines 16px apart (`max-sm:gap-y-4`), so
-the boxes meet rather than overlap.
+height from the strip's padding holds it with a `min-h` (the log lens bar).
 
 A strip in a bar beside other controls (the log lens, a database's statements, a project's request
 log) stays one scrolling line from `sm` up too: `oneLine`.
@@ -282,7 +286,8 @@ from a chip, a gap or the bleed to moving the strip, every point along the line 
 Backups and Audit strips (a wider gap, a rule, a group at either end) to landing in the strip, a
 wheel over a gap on a narrow window under a mouse to scrolling it, and at 820 under a finger the
 lens's one-line strip to 44px press boxes and Audit's wrapped strip to its lines' footprint and
-every point of every face to pressing its own chip.
+every point of every face to pressing its own chip. At 844×390 it tests the edges of the
+filters on the new and edit backup pages and the *All* chip beside *Administrators* on Accounts.
 
 | Prop | What it does |
 | --- | --- |
@@ -314,17 +319,24 @@ A closed choice of two to five short words as one segmented control, the only si
 | --- | --- |
 | `label` | The group's name. Inside a `Field` it may be left out: the field's visible label names the group (`aria-labelledby`), because a `<label for>` cannot name a group. One or the other is required. |
 | `value` | The choice; a value that is none of the options (a dragged chart span) shows none chosen. |
-| `options` | `{ value, label, icon?, mono?, disabled? }[]`. A disabled option is shown and refused. |
+| `options` | `{ value, label, ariaLabel?, icon?, mono?, disabled? }[]`. Use `ariaLabel` to spell out a short time range or name an icon. A disabled option stays visible. |
 | `onChange` | Hears a new choice only. |
 | `onReselect` | Hears the chosen segment pressed again, for one that opens something (a typed range). |
 | `size` | `inline`, 24px (32 under a finger, pressing as 44), in a toolbar or a row; `sm`, 32/40, beside a section title or over a chart (the default); `field`, 36/44, on a form's line beside an input. |
-| `fill` | Shares the whole width between the segments. |
+| `fill` | Shares the whole width equally. With `fill="auto"` on phones each label takes the space it needs first, then the choices share the remaining width. |
+| `scrollable` | Keeps the track on one line with edge fades and brings the active option back into view after rotation. |
 
 Inside a `Field` it is also described by the field's hint and error. Labels are `text-xs`; the
 segments not chosen step back to the muted ink, and the choice is the chosen fill that slides (*The
 look, from Just Hub*). A caller that pinned a segment's height for a dense header (the ER diagram's
 detail, the Data editor's boolean and JSON switches) pins the segment inside the track, so the whole
 control keeps the height it had.
+
+On touch screens each choice reserves at least 44px of width. Certbot methods and the site's
+auth servers use `fill="auto"` to keep every choice visible in a narrow form. Larger text can
+move choices to a second row, with room for a full press on both rows. Use a scrollable track when
+one line of choices can be wider than its header. The scheduling and database variable
+presets wrap as separate buttons with spacing and keep their own `ToggleGroup`.
 
 ```tsx
 <Field label="Python version" hint="The release the build image runs.">
@@ -339,8 +351,9 @@ track cannot wrap.
 
 ## WindowPicker
 
-How far back a chart reaches, as one `Segments` at `sm`, named "How far back the charts reach"
-unless a page with one chart says "How far back the trend reaches".
+How far back a chart reaches. `WindowPicker` uses one scrollable `Segments` at `sm` across
+Metrics, Database Activity, Network Traffic, VPN history and Docker events. The default label is
+"How far back the charts reach". A single chart can give its group a more specific name.
 
 ```tsx
 <WindowPicker windows={WINDOWS} value={zoomed ? "" : window} onChange={setWindow} />
@@ -352,8 +365,10 @@ console's `TimeWindow` is a popover form, not this.
 
 ## PaneBar
 
-The bar at the foot of a phone's frame: one 56px stop per pane, the glyph over its word at the hint
-size, a count on the glyph's shoulder, clear of the home indicator, not drawn from the break up.
+Each stop at the foot of a phone's frame is 56px tall, with the glyph over its word at the hint
+size. On a touch screen under 30rem tall, a bar at least 32rem wide uses 44px stops with the
+glyph beside its word. A narrower bar keeps both the glyph and its count clear of the label.
+The bar clears the home indicator and hides from the break up.
 A press shows the menu hover wash immediately. The frame and its panes are in
 [`workbench.md`](workbench.md).
 

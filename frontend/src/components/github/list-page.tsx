@@ -433,29 +433,7 @@ export function GitHubListPage() {
   }
 
   const accountPicker = current && many && connections.data && (
-    <VerbMenu
-      align="start"
-      verbs={connections.data.map((connection) => ({
-        key: String(connection.id),
-        label: `@${connection.login}${connection.status === "active" ? "" : ` (${connection.status})`}`,
-        icon: GitHubMark,
-        mark: <ForgeFace login={connection.login} provider="github" size="xs" />,
-        checked: connection.id === current.id,
-        run: () => goToAccount(connection.id),
-      }))}
-      trigger={
-        <button
-          type="button"
-          aria-label={`Account @${current.login}, switch account`}
-          // Radix opens on pointer down. Anchor the menu beyond the whole
-          // touch target so releasing a low tap cannot choose its first item.
-          className="inline-flex h-4 items-center gap-1 rounded-sm text-foreground focus-ring hover:underline pointer-coarse:-my-3.5 pointer-coarse:h-11"
-        >
-          @{current.login}
-          <ChevronDown aria-hidden className="size-3" />
-        </button>
-      }
-    />
+    <AccountPicker current={current} connections={connections.data} onSelect={goToAccount} />
   )
 
   const facts = current ? (
@@ -737,6 +715,42 @@ export function GitHubListPage() {
         )}
       </Page>
     </Workspace>
+  )
+}
+
+function AccountPicker({
+  current,
+  connections,
+  onSelect,
+}: {
+  current: GitHubConnection
+  connections: GitHubConnection[]
+  onSelect: (id: number) => void
+}) {
+  return (
+    <VerbMenu
+      align="start"
+      verbs={connections.map((connection) => ({
+        key: String(connection.id),
+        label: `@${connection.login}${connection.status === "active" ? "" : ` (${connection.status})`}`,
+        icon: GitHubMark,
+        mark: <ForgeFace login={connection.login} provider="github" size="xs" />,
+        checked: connection.id === current.id,
+        run: () => onSelect(connection.id),
+      }))}
+      trigger={
+        <button
+          type="button"
+          aria-label={`Account @${current.login}, switch account`}
+          // Radix opens on pointer down. Anchor the menu beyond the whole
+          // touch target so releasing a low tap cannot choose its first item.
+          className="inline-flex h-4 items-center gap-1 rounded-sm text-foreground focus-ring hover:underline pointer-coarse:-my-3.5 pointer-coarse:h-11"
+        >
+          @{current.login}
+          <ChevronDown aria-hidden className="size-3" />
+        </button>
+      }
+    />
   )
 }
 

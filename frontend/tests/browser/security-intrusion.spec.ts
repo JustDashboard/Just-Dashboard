@@ -1501,7 +1501,13 @@ for (const touch of [false, true]) {
     }) => {
       const mutations: Mutation[] = []
       await mockIntrusion(page, mutations)
+      // The fixture advances every expiry to the time of the request. Compare
+      // each source with the timestamp the page actually received.
+      const response = page.waitForResponse((r) =>
+        new URL(r.url()).pathname.endsWith("/security/blocks"),
+      )
       await page.goto("/security/intrusion")
+      const served: typeof blocks = await (await response).json()
       const row = view(page).locator('[data-slot=blocked-row][data-value="203.0.113.9"]')
       const held = row.getByRole("button", { name: /^the sshd jail, CrowdSec/ })
       await expect(held).toBeVisible()
@@ -1520,7 +1526,7 @@ for (const touch of [false, true]) {
         .locator("time")
         .evaluateAll((times) => times.map((time) => time.getAttribute("datetime")))
       expect(expiries).toEqual(
-        blocks.entries[0].sources.map((s) => ("until" in s ? s.until : undefined)),
+        served.entries[0].sources.map((s) => ("until" in s ? s.until : undefined)),
       )
       await expect(details).toContainText("Also inside 203.0.113.0/24")
       await expect(details.getByRole("button")).toHaveCount(0)

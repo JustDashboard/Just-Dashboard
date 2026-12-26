@@ -350,7 +350,7 @@ function Largest({ detail, onStep }: { detail: ImageDetail; onStep: (step?: numb
       }
     >
       <RankList
-        className="mx-0 [&>li]:px-0 pointer-coarse:[&>li]:h-11"
+        className="mx-0 [&>li]:px-0"
         items={largest.map((step) => ({
           key: String(step.step),
           title: `Step ${step.step}: ${[step.verb, step.rest].filter(Boolean).join(" ")}`,

@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { forgetSessionState, useMemoryState, useSessionState } from "@/lib/view-state"
 import { ApiError, del, get, post, put } from "@/lib/api"
+import { useMediaQuery } from "@/lib/breakpoints"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
@@ -81,6 +82,7 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { RevealedValue, ValueType, VariableMark } from "@/components/deploy/settings/variable-type"
 import { SharedReferencePicker, SharedVariables } from "@/components/deploy/shared-variables"
 import { StoreReferenceLabel, StoreReferencePicker } from "@/components/deploy/secret-store-picker"
+import { parseStoreTarget } from "@/components/deploy/secret-stores"
 import { SettingSection } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
 import {
@@ -286,10 +288,10 @@ function VariablesBody({
 }) {
   const router = useRouter()
   const { confirm, dialog } = useConfirm()
-  // A row's readings sit beside its name where the list's own column has room
-  // for both, and under it where it does not.
+  // Measure the list's column, which can be narrower than the page.
   const [column, columnWidth] = useColumnWidth()
   const wide = columnWidth >= 600
+  const touch = useMediaQuery("(pointer: coarse)")
   // Keep the entire draft in memory across navigation. Only list filters
   // belong in session storage, never a variable name, value or pasted .env.
   const draft = `deploy.${projectId}.${environmentId}.variables`
@@ -978,7 +980,7 @@ function VariablesBody({
                 revealed={revealed[variable.name]}
                 rotating={rowBusy === `rotate-${variable.name}`}
                 wide={wide}
-                compact={compact}
+                linkAt={compact ? "none" : touch ? "mark" : "value"}
                 canEdit={canEdit && !editorBusy}
                 onEdit={() => loadIntoForm(variable)}
                 verbs={verbsFor(variable)}
@@ -1167,7 +1169,7 @@ function VariableRow({
   revealed,
   rotating,
   wide,
-  compact,
+  linkAt,
   canEdit,
   index,
   onEdit,
@@ -1182,7 +1184,7 @@ function VariableRow({
   revealed?: string
   rotating: boolean
   wide: boolean
-  compact: boolean
+  linkAt: "none" | "mark" | "value"
   canEdit: boolean
   index: number
   onEdit: () => void
@@ -1221,12 +1223,23 @@ function VariableRow({
       <InitialsMark name={variable.createdBy} size="xs" className="size-4" />
     </span>
   )
+  // The two lines are only 18px apart. On touch the mark has its own press
+  // beside Edit, so following a reference never opens the editor by mistake.
+  const mark = <VariableMark variable={variable} product={product} />
+  const source =
+    linkAt !== "none" && revealed === undefined
+      ? referenceSource(variable.reference, link, projectId)
+      : undefined
   const value =
     revealed !== undefined ? (
       <RevealedValue name={variable.name} value={revealed} />
     ) : (
       <span className="block h-4 truncate leading-4">
-        <ValueLine variable={variable} link={link} projectId={projectId} compact={compact} />
+        <ValueLine
+          variable={variable}
+          link={link}
+          href={linkAt === "value" ? source?.href : undefined}
+        />
       </span>
     )
   return (
@@ -1236,10 +1249,29 @@ function VariableRow({
       disabled={!canEdit}
       onSelect={onEdit}
       busy={rotating}
-      leading={<VariableMark variable={variable} product={product} />}
+      leading={
+        linkAt === "mark" && source ? (
+          <Link
+            href={source.href}
+            aria-label={source.name}
+            className="hit-area inline-flex rounded-lg focus-ring"
+          >
+            {mark}
+            <Linked
+              aria-hidden
+              className="absolute -right-1 -bottom-1 size-4 rounded-full bg-card p-0.5"
+            />
+          </Link>
+        ) : (
+          mark
+        )
+      }
       title={<VariableName name={variable.name} hue={hue} />}
       columns={wide}
-      className={wide ? "min-h-11 py-1.5" : "py-2"}
+      className={cn(
+        wide ? "min-h-11 py-1.5" : "py-2",
+        revealed === undefined && "pointer-coarse:[&_[data-slot=choice-press]]:-inset-y-3",
+      )}
       description={
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 flex-1">{value}</span>
@@ -1273,6 +1305,29 @@ function VariableName({ name, hue }: { name: string; hue?: string }) {
   )
 }
 
+function referenceSource(
+  reference: DeploymentVariable["reference"],
+  link: DeploymentDatabaseLink | undefined,
+  projectId: number,
+) {
+  if (!reference) return
+  const { kind, target } = reference
+  if (kind === "database" && link)
+    return { name: link.name, href: `/deploy/${projectId}/settings/databases` }
+  if (kind === "server" || kind === "project")
+    return {
+      name: `${kind}.${target}`,
+      href:
+        kind === "server"
+          ? "/deploy/variables"
+          : `/deploy/${projectId}/settings/variables#project-variables`,
+    }
+  if (kind === "store") {
+    const store = parseStoreTarget(target)
+    if (store) return { name: store.store, href: "/deploy/secret-stores" }
+  }
+}
+
 /**
  * What the variable holds: a mask, or what it reads. What kind of reference it
  * is goes to a reader by name; the glyph already says so to everyone else.
@@ -1280,13 +1335,11 @@ function VariableName({ name, hue }: { name: string; hue?: string }) {
 function ValueLine({
   variable,
   link,
-  projectId,
-  compact,
+  href,
 }: {
   variable: DeploymentVariable
   link?: DeploymentDatabaseLink
-  projectId: number
-  compact: boolean
+  href?: string
 }) {
   const reference = variable.reference
   return (
@@ -1295,15 +1348,10 @@ function ValueLine({
         link ? (
           <>
             <ProductGlyph id={link.driver} className="inline-block align-[-2px]" />{" "}
-            {compact ? (
-              // A preview environment's links are not the project's
-              // Databases page, and leaving the sheet mid-review loses it.
+            {!href ? (
               <span className="text-foreground">{link.name}</span>
             ) : (
-              <Link
-                href={`/deploy/${projectId}/settings/databases`}
-                className="rounded-sm text-foreground focus-ring hover:underline"
-              >
+              <Link href={href} className="rounded-sm text-foreground focus-ring hover:underline">
                 {link.name}
               </Link>
             )}
@@ -1315,17 +1363,13 @@ function ValueLine({
       ) : reference && (reference.kind === "server" || reference.kind === "project") ? (
         <>
           <Linked className="inline-block size-3 align-[-1px]" />{" "}
-          {compact ? (
+          {!href ? (
             <span className="font-mono text-foreground">
               {reference.kind}.{reference.target}
             </span>
           ) : (
             <Link
-              href={
-                reference.kind === "server"
-                  ? "/deploy/variables"
-                  : `/deploy/${projectId}/settings/variables#project-variables`
-              }
+              href={href}
               className="rounded-sm font-mono text-foreground focus-ring hover:underline"
             >
               {reference.kind}.{reference.target}
@@ -1335,7 +1379,7 @@ function ValueLine({
         </>
       ) : reference?.kind === "store" ? (
         <>
-          <StoreReferenceLabel target={reference.target} compact={compact} />
+          <StoreReferenceLabel target={reference.target} compact={!href} />
           <span className="sr-only"> · secret store</span>
         </>
       ) : reference ? (

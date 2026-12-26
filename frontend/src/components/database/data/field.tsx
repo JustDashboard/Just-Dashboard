@@ -1,7 +1,5 @@
 "use client"
 
-import { MenuItemText } from "@/components/ui/menu-item-text"
-
 import { useId, useRef, useState } from "react"
 import { MoreHorizontal } from "@/components/icons"
 import { cn } from "@/lib/utils"
@@ -9,16 +7,10 @@ import { bytes } from "@/lib/format"
 import { Segments } from "@/components/segments"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem, SelectSeparator } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import {
   DEFAULT_VALUE,
   KIND_HUE,
@@ -90,7 +82,7 @@ export function RowField({
   const text = column.kind === "text" || column.kind === "unknown"
   const editable = lock === null
 
-  const states: { key: string; label: string; detail?: string; run: () => void }[] = []
+  const states: MenuVerb[] = []
   if (editable && column.nullable !== false && value !== null) {
     states.push({ key: "null", label: "NULL", run: () => onStage(null) })
   }
@@ -101,7 +93,7 @@ export function RowField({
     states.push({
       key: "default",
       label: "Default",
-      detail: column.defaultExpr,
+      hint: column.defaultExpr && <span className="font-mono">{column.defaultExpr}</span>,
       run: () => onStage(DEFAULT_VALUE),
     })
   }
@@ -146,8 +138,9 @@ export function RowField({
             widens the moment its value leaves it nothing to be set to. */}
         {states.length === 0 && editable && <span aria-hidden className="size-6 shrink-0" />}
         {states.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          <VerbMenu
+            verbs={states.map((state) => ({ ...state, group: "Set to" }))}
+            trigger={
               <Button
                 type="button"
                 size="icon-xs"
@@ -157,26 +150,8 @@ export function RowField({
               >
                 <MoreHorizontal />
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-44">
-              <DropdownMenuLabel>Set to</DropdownMenuLabel>
-              {states.map((state) => (
-                <DropdownMenuItem key={state.key} onSelect={state.run}>
-                  <MenuItemText
-                    hint={
-                      state.detail && (
-                        <span className="font-mono text-hint text-muted-foreground">
-                          {state.detail}
-                        </span>
-                      )
-                    }
-                  >
-                    <span className="shrink-0">{state.label}</span>
-                  </MenuItemText>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            }
+          />
         )}
       </div>
 

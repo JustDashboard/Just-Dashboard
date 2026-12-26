@@ -1,16 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import {
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  FloppyDisk,
-  Pencil,
-  Plus,
-  Route,
-  Trash,
-} from "@/components/icons"
+import { Copy, FloppyDisk, Pencil, Plus, Trash } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { bytes } from "@/lib/format"
@@ -19,7 +10,6 @@ import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
 import { CodeEditor } from "@/components/code-editor"
 import { Field, FormFact } from "@/components/form"
-import { IconAction, RowActions } from "@/components/icon-action"
 import { PaneFooter } from "@/components/panel"
 import { ErrorState, EmptyState } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
@@ -28,6 +18,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { EngineMark, VALUE_KIND_CLASS, jsonPath } from "@/components/database/kit"
+import {
+  TreeActions,
+  TreeDisclosure,
+  treeCopyVerbs,
+  useTreeMenu,
+} from "@/components/database/tree-controls"
 import { redisDelete, redisJson, redisWrite } from "@/components/database/redis/api"
 import { bytesId, bytesLabel } from "@/components/database/redis/bytes"
 import { EditorStrip } from "@/components/database/redis/keys/editor-parts"
@@ -71,6 +67,7 @@ type Draft = {
  */
 export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditorProps) {
   const { target, db, engine, canWrite, canDestroy } = redis
+  const menu = useTreeMenu()
   const [view, setView] = useState<"tree" | "text">("tree")
   const [path, setPath] = useState("$")
   const [typedPath, setTypedPath] = useState("$")
@@ -311,14 +308,14 @@ export function JsonEditor({ redis, name, epoch, onChanged, confirm }: KeyEditor
           className="min-h-0 flex-1 overflow-auto p-2 font-mono text-xs leading-relaxed"
         >
           {single ? (
-            <Node node={matches[0]} base={path} path={[]} depth={0} actions={actions} />
+            <Node node={matches[0]} base={path} path={[]} depth={0} menu={menu} actions={actions} />
           ) : (
             matches.map((match, index) => (
               <div key={index}>
                 <p className="px-1 pt-2 pb-1 font-sans text-hint text-muted-foreground">
                   Match {index + 1} of {matches.length}
                 </p>
-                <Node node={match} base={path} path={[]} depth={0} />
+                <Node node={match} base={path} path={[]} depth={0} menu={menu} />
               </div>
             ))
           )}
@@ -410,15 +407,13 @@ function leafText(node: JsonNode): string {
   return printJsonDoc(node)
 }
 
-const rowButton =
-  "flex size-5 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground"
-
 function Node({
   name,
   node,
   base,
   path,
   depth,
+  menu,
   actions,
 }: {
   /** The key or position this value sits under; absent for the document itself. */
@@ -428,6 +423,7 @@ function Node({
   base: string
   path: Segment[]
   depth: number
+  menu: boolean
   actions?: NodeActions
 }) {
   const container = node.kind === "object" || node.kind === "array"
@@ -442,28 +438,61 @@ function Node({
         ? node.items.map((item, index) => [index, item])
         : []
 
+  const verbs = treeCopyVerbs(
+    label,
+    () => at,
+    () => (node.kind === "string" ? node.value : printJsonDoc(node, 2)),
+  )
+  if (actions) {
+    if (container) {
+      verbs.push({
+        key: "add",
+        label: `Add to ${label}`,
+        short: node.kind === "object" ? "Add key" : "Add item",
+        icon: Plus,
+        run: () => actions.add(at, node),
+      })
+    }
+    verbs.push({
+      key: "edit",
+      label: `Edit ${label}`,
+      short: "Edit",
+      icon: Pencil,
+      run: () => actions.edit(at, node),
+    })
+    if (actions.remove && path.length > 0) {
+      verbs.push({
+        key: "remove",
+        label: `Remove ${label}`,
+        short: "Remove",
+        icon: Trash,
+        danger: true,
+        run: () => actions.remove?.(at),
+      })
+    }
+  }
+
   return (
     <div>
       <div
-        className="group flex min-h-6 min-w-0 items-center gap-1 rounded-sm pr-1 hover:bg-row-hover"
-        style={{ paddingLeft: `${depth * 14 + 2}px` }}
+        className="group/row flex min-h-6 min-w-0 items-center gap-1 rounded-sm pr-1 hover:bg-row-hover pointer-coarse:min-h-11"
+        style={{ paddingLeft: `clamp(2px, 100% - 14rem, ${depth * 14 + 2}px)` }}
       >
         {container ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
+          <TreeDisclosure
+            expanded={open}
+            label={`${open ? "Collapse" : "Expand"} ${label}`}
             onClick={() => setOpen(!open)}
-            className={cn(rowButton, "size-4 shrink-0")}
-          >
-            {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-          </button>
+          />
         ) : (
-          <span className="size-4 shrink-0" />
+          <span className="size-6 shrink-0 pointer-coarse:size-11" />
         )}
         {name !== undefined && (
-          <span className="shrink-0 text-muted-foreground">
-            {name}
+          <span
+            className="flex max-w-[45%] min-w-0 items-center text-muted-foreground"
+            title={String(name)}
+          >
+            <span className="min-w-0 truncate">{name}</span>
             <span className="text-faint">:</span>
           </span>
         )}
@@ -472,58 +501,7 @@ function Node({
             ? `${node.kind === "array" ? "[ ]" : "{ }"} ${nodeSize(node)}`
             : leafText(node)}
         </span>
-        <RowActions className="ml-auto pl-2">
-          <button
-            type="button"
-            aria-label={`Copy the path to ${label}`}
-            title="Copy path"
-            onClick={() => void copyText(at, "Path copied")}
-            className={rowButton}
-          >
-            <Route className="size-3" />
-          </button>
-          <button
-            type="button"
-            aria-label={`Copy the value of ${label}`}
-            title="Copy value"
-            onClick={() =>
-              void copyText(
-                node.kind === "string" ? node.value : printJsonDoc(node, 2),
-                "Value copied",
-              )
-            }
-            className={rowButton}
-          >
-            <Copy className="size-3" />
-          </button>
-          {actions && container && (
-            <IconAction
-              label={`Add to ${label}`}
-              className="size-5"
-              onClick={() => actions.add(at, node)}
-            >
-              <Plus className="size-3" />
-            </IconAction>
-          )}
-          {actions && (
-            <IconAction
-              label={`Edit ${label}`}
-              className="size-5"
-              onClick={() => actions.edit(at, node)}
-            >
-              <Pencil className="size-3" />
-            </IconAction>
-          )}
-          {actions?.remove && path.length > 0 && (
-            <IconAction
-              label={`Remove ${label}`}
-              className="size-5"
-              onClick={() => actions.remove?.(at)}
-            >
-              <Trash className="size-3" />
-            </IconAction>
-          )}
-        </RowActions>
+        <TreeActions menu={menu} label={`Actions for ${label}`} verbs={verbs} />
       </div>
       {container && open && (
         <div>
@@ -536,19 +514,22 @@ function Node({
               base={base}
               path={[...path, key]}
               depth={depth + 1}
+              menu={menu}
               actions={actions}
             />
           ))}
           {children.length > shown && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               onClick={() => setShown(shown + PAGE)}
-              className="rounded-sm py-0.5 font-sans text-hint text-muted-foreground focus-ring hover:text-foreground"
-              style={{ marginLeft: `${(depth + 1) * 14 + 22}px` }}
+              className="font-sans text-hint text-muted-foreground hover:text-foreground pointer-coarse:h-11"
+              style={{ marginLeft: `min(${(depth + 1) * 14 + 22}px, 20%)` }}
             >
               Show {Math.min(PAGE, children.length - shown).toLocaleString()} more of{" "}
               {children.length.toLocaleString()}
-            </button>
+            </Button>
           )}
         </div>
       )}

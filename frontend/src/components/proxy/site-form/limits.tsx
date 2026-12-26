@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectItem } from "@/components/ui/select"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 import { Field, Part, SiteListField } from "@/components/proxy/site-form/fields"
 import { RequestLimitFields } from "@/components/proxy/site-form/locations"
 
@@ -88,26 +88,20 @@ export function RealIPSection({
           onCheckedChange={(on) => set("realIp", on ? { source: "cloudflare" } : undefined)}
         >
           {realIp && (
-            <ToggleGroup
-              type="single"
-              aria-label="Which proxy"
+            <Segments
+              label="Which proxy"
+              fill
               value={realIp.source}
-              onValueChange={(v) => {
+              options={[
+                { value: "cloudflare", label: "Cloudflare" },
+                { value: "proxies", label: "My own proxies" },
+              ]}
+              onChange={(v) => {
                 if (v === "cloudflare") set("realIp", { source: "cloudflare" })
                 if (v === "proxies")
                   set("realIp", { source: "proxies", trusted: [], header: "X-Forwarded-For" })
               }}
-              variant="outline"
-              size="sm"
-              className="w-full"
-            >
-              <ToggleGroupItem value="cloudflare" className="flex-1 text-hint">
-                Cloudflare
-              </ToggleGroupItem>
-              <ToggleGroupItem value="proxies" className="flex-1 text-hint">
-                My own proxies
-              </ToggleGroupItem>
-            </ToggleGroup>
+            />
           )}
         </OptionRow>
         {cloudflare && (

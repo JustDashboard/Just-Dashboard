@@ -155,6 +155,8 @@ export function Results({
 
   const failures = run ? run.steps.filter((entry) => entry.status === "error").length : 0
   const running = run?.phase === "running"
+  // A grid counts the rows in its footer, including after filtering.
+  const countedInGrid = view === "results" && step?.result?.columns.length && !step.result.truncated
 
   let body: React.ReactNode
   if (view === "messages") {
@@ -378,11 +380,10 @@ export function Results({
           {run && !running && run.steps.length > 0 && view !== "plan" && (
             <span className="numeric text-hint text-muted-foreground max-sm:hidden">
               {run.steps.length > 1
-                ? `${grouped(run.steps.length)} statements`
-                : step
-                  ? stepOutcome(step)
+                ? `${grouped(run.steps.length)} statements · `
+                : step && !countedInGrid
+                  ? `${stepOutcome(step)} · `
                   : ""}
-              {" · "}
               {/* What the engine took, not the round trip: the figure the history keeps. */}
               {spanText(run.steps.reduce((total, entry) => total + entry.durationMs, 0))}
             </span>

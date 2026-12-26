@@ -25,7 +25,7 @@ import { ErrorState, Notice } from "@/components/state"
 import { LoadingPanel } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Segments } from "@/components/segments"
 
 /**
  * What stands between the stream directory and a forwarded port, and the two
@@ -598,21 +598,15 @@ function ConnectSheet({
               />
             </OptionList>
             {data.exists && (
-              <ToggleGroup
-                type="single"
+              <Segments
+                label="Show the file"
                 value={view}
-                onValueChange={(v) => v && setView(v as "after" | "before")}
-                variant="outline"
-                size="sm"
-                aria-label="Show the file"
-              >
-                <ToggleGroupItem value="after" className="text-hint">
-                  After
-                </ToggleGroupItem>
-                <ToggleGroupItem value="before" className="text-hint">
-                  Before
-                </ToggleGroupItem>
-              </ToggleGroup>
+                options={[
+                  { value: "after", label: "After" },
+                  { value: "before", label: "Before" },
+                ]}
+                onChange={setView}
+              />
             )}
           </div>
           {/* The file itself, with the added line marked: what nginx will read. */}

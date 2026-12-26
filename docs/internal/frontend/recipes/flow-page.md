@@ -9,7 +9,7 @@ Its siblings are `/databases/new`, a database's Connect, adding a Remote Desktop
 system account.
 
 **Components:** `Page register="flow"`; `FlowHeader`, `FlowSteps`, `FlowPanel`, `FlowPanelHeader`,
-`FlowPanelBody`, `FlowActions` (`components/flow.tsx`); `ChoiceGrid` and `ChoiceCard` for kinds
+`FlowPanelBody`, `FlowActions`, `StickyFlowFooter` (`components/flow.tsx`); `ChoiceGrid` and `ChoiceCard` for kinds
 ([`../components/choice-card.md`](../components/choice-card.md)); `ChoiceList` and `ChoiceRow` for
 instances ([`../components/card-row.md`](../components/card-row.md)); the form kit
 ([`../components/forms.md`](../components/forms.md)). Which pages are flows is in
@@ -28,6 +28,12 @@ outcome in one sentence, the page is a reading page.
    server found.
 5. **The foot** (`FlowActions`): one brand-faced command that advances, the ways out before it,
    quieter, and a note where the command's word does not say what it is about to do.
+   When a long list has commands or options that apply to the selection, wrap them in
+   `StickyFlowFooter` inside the same `FlowPanel`. Keep it inside the list's section if the filter
+   above must stay clear, as in Git and Docker. Below `xl` it sticks to that section's lower edge.
+   The panel uses its measured height to scroll keyboard focus clear of the footer, even when a
+   note wraps or clone options expand. Tab through the list in both phone orientations to check.
+   For a short form use `FlowActions` on its own.
 
 ## Skeleton
 

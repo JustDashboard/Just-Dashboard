@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { choosePageView } from "./page-views"
 import { CONTAINERS, VOLUMES, mockVolumes, mountLike, volumeLike } from "./docker-volumes-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -185,8 +186,54 @@ test("Reclaim's marks go when the button does, under the pointer", async ({ page
   await expect(marked).toHaveCount(0)
 })
 
+test("the volume, holder and each mount have a full mouse target", async ({ page }) => {
+  await mockVolumes(page)
+  await open(page)
+  const volume = row(page, "minio-data")
+  await expectPressBox(volume.getByRole("link", { name: "minio-data", exact: true }), 24)
+  await expectPressBox(volume.getByRole("button", { name: /only the volumes minio holds/ }), 24)
+  const shared = row(page, "shop_uploads")
+  await expectPressBox(shared.getByRole("link", { name: "shop-web-1" }), 24)
+  await expectPressBox(shared.getByRole("link", { name: "shop-worker-1" }), 24)
+})
+
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true })
+
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [1440, 900],
+  ]) {
+    test(`volume and holder have separate touch targets at ${width}px`, async ({ page }) => {
+      const { release, ghost } = await holdVolumes(page, width, height)
+      const before = await ghost.evaluate((el) => el.getBoundingClientRect().height)
+      release()
+      await expect(rows(page)).toHaveCount(VOLUMES.length)
+      await risen(page)
+      expect(
+        await rows(page).evaluateAll((all) => [
+          ...new Set(all.map((el) => el.getBoundingClientRect().height)),
+        ]),
+      ).toEqual([before])
+      if (width >= 1280) {
+        const shared = row(page, "shop_uploads")
+        await shared.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+        await expectPressBox(shared.getByRole("link", { name: "shop-web-1" }))
+        await expectPressBox(shared.getByRole("link", { name: "shop-worker-1" }))
+      }
+      const volume = row(page, "minio-data")
+      await volume.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      const name = volume.getByRole("link", { name: "minio-data", exact: true })
+      const holder = volume.getByRole("button", { name: /only the volumes minio holds/ })
+      await expectPressBox(name)
+      await expectPressBox(holder)
+      await holder.tap({ position: { x: 12, y: 2 } })
+      await expect(rows(page)).toHaveCount(1)
+      await expect(name).toBeVisible()
+      await expect(page).toHaveURL(/\/docker\/volumes(?:\?|$)/)
+    })
+  }
 
   test("backup coverage is a tap away without scrolling across a phone", async ({ page }) => {
     const mocks = await mockVolumes(page)
@@ -402,26 +449,31 @@ test("a holder that has gone is let go of", async ({ page }) => {
   await expect(chips(page).getByRole("button", { name: "Holder: every holder" })).toBeVisible()
 })
 
+async function holdVolumes(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height })
+  await mockVolumes(page)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route("**/api/v1/docker/volumes/", async (route) => {
+    await held
+    return route.fallback()
+  })
+  await page.goto("/docker/volumes")
+
+  const identity = page.locator("[data-slot=host-identity]")
+  await expect(identity).toContainText("Reading the volumes…")
+  const ghost = page.locator("[data-slot=volume-ghosts] > *").first()
+  await expect(ghost).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await risen(page)
+  return { release, ghost, identity }
+}
+
 for (const width of [1440, 390]) {
   test(`the list waits in its own rows, and lands where they stood, at ${width}px`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 1000 })
-    await mockVolumes(page)
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route("**/api/v1/docker/volumes/", async (route) => {
-      await held
-      return route.fallback()
-    })
-    await page.goto("/docker/volumes")
-
-    const identity = page.locator("[data-slot=host-identity]")
-    await expect(identity).toContainText("Reading the volumes…")
-    const ghost = page.locator("[data-slot=volume-ghosts] > *").first()
-    await expect(ghost).toBeVisible()
-    await page.evaluate(() => document.fonts.ready)
-    await risen(page)
+    const { release, ghost, identity } = await holdVolumes(page, width, 1000)
     const before = { identity: await identity.boundingBox(), row: await ghost.boundingBox() }
 
     release()

@@ -1,5 +1,6 @@
 import { choosePageView } from "./page-views"
 import { expect, test } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { json, vpn, type Mutation } from "./network-fixture"
 import {
   base,
@@ -224,6 +225,23 @@ test("forgetting a saved copy says it does not revoke the peer", async ({ page }
     .toBe("/network/vpn/wireguard/wg0/peers/3/config")
 })
 
+test.describe("kill-switch help on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 780 } })
+
+  test("saving the file and reading the help have separate targets", async ({ page }) => {
+    await open(page, [])
+    await page.goto("/network/vpn/wg0/peers/2")
+    const help = page.getByRole("button", { name: "Kill switches on Windows and phones" })
+    await help.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(help)
+    await expectPressBox(page.getByRole("button", { name: "Save Linux kill-switch file" }))
+    await help.tap({ position: { x: 1, y: 22 } })
+    await expect(
+      page.getByRole("dialog", { name: "Kill switches on Windows and phones" }),
+    ).toBeVisible()
+  })
+})
+
 test("a full-tunnel device offers its Linux kill-switch file as a download", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const calls: string[] = []
@@ -262,6 +280,21 @@ test("exits show how many client connections they translated", async ({ page }) 
   await expect(page.getByLabel("wg0 address family evidence", { exact: true })).toContainText(
     "1,234 client connections translated",
   )
+})
+
+test.describe("endpoint controls on a tablet", () => {
+  test.use({ viewport: { width: 1366, height: 1024 }, hasTouch: true })
+
+  test("explaining a check has its own touch target beside running it", async ({ page }) => {
+    await open(page, [])
+    await page.goto("/network/vpn/wg0")
+    const check = page.getByRole("button", { name: "Check endpoint" })
+    const help = page.getByRole("button", { name: "What the endpoint check does" })
+    await expect(check).toBeVisible()
+    await check.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(help)
+    await expectPressBox(check)
+  })
 })
 
 test("the tunnel's page checks its endpoint and lists its lifecycle with outcomes", async ({

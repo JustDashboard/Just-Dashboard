@@ -42,9 +42,9 @@ import {
   type ViewMode,
 } from "@/components/files/file-manager-parts"
 import { IconAction } from "@/components/icon-action"
+import { Segments } from "@/components/segments"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 export type StripProps = {
   /** Set when the manager is held inside one place (`scope.ts`). */
@@ -272,29 +272,16 @@ export function FileManagerStrip(props: StripProps) {
       </StripGroup>
 
       <div className={cn("flex shrink-0 items-center gap-2", wideOnly)}>
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
+        <Segments
+          label="View"
           value={props.view}
-          onValueChange={(v) => v && props.setView(v as ViewMode)}
-          aria-label="View"
-        >
-          <ToggleGroupItem
-            value="list"
-            aria-label="Details"
-            className="min-w-8 px-0 pointer-coarse:min-w-11"
-          >
-            <ListUnordered className="size-3.5" />
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="grid"
-            aria-label="Tiles"
-            className="min-w-8 px-0 pointer-coarse:min-w-11"
-          >
-            <GridSquare className="size-3.5" />
-          </ToggleGroupItem>
-        </ToggleGroup>
+          onChange={props.setView}
+          className="[&_[data-slot=toggle-group-item]]:px-2"
+          options={[
+            { value: "list", ariaLabel: "Details", label: <ListUnordered className="size-3.5" /> },
+            { value: "grid", ariaLabel: "Tiles", label: <GridSquare className="size-3.5" /> },
+          ]}
+        />
         <ArrangeMenu
           sort={props.sort}
           setSort={props.setSort}

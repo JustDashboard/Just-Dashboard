@@ -141,7 +141,7 @@ export function IPAMReservations({
                       {wide && (
                         <Status tone={STATE_TONE[row.state]} label={reservationState[row.state]} />
                       )}
-                      <Explain label={`About the plan for ${row.resource}`}>
+                      <Explain layout="control" label={`About the plan for ${row.resource}`}>
                         {row.detail ||
                           "No native configuration has been applied by this reservation."}
                         {row.nativeId && (
@@ -150,9 +150,6 @@ export function IPAMReservations({
                           </span>
                         )}
                       </Explain>
-                      {/* Where a row with somewhere to go draws its arrow, so
-                          every row's state ends on one edge. */}
-                      {!link && <span aria-hidden className="size-3.5 shrink-0" />}
                     </span>
                   }
                   actions={

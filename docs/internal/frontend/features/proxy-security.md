@@ -93,7 +93,9 @@ Connected now, and Settings (the form as a settings column with one save bar, ad
 `?tab=` in the address. The view is remembered for the visit, except Settings, which opens only
 from an address that names it, as a site's does. New stream stays a sheet (`stream-form.tsx`); the verbs both places share are
 `stream-verbs.tsx`, and what they say is `stream-facts.ts` (unit-tested). `?stream=<name>` lands on
-the stream's page; checked by `tests/browser/proxy-streams.spec.ts`
+the stream's page. In both New stream and Settings, a narrow access list gives each address or
+CIDR its own line below the rule's Allow or Deny choice and ordering controls. The rule order
+matters because nginx uses the first match. Checked by `tests/browser/proxy-streams.spec.ts`.
 
 Configuration (`/proxy/config`) opens on nginx's directory, with counts for broken links and
 backups read by nginx. **Files** puts the main file first. **Filter by folder** works alongside
@@ -128,7 +130,10 @@ state in aligned columns, every verb in its menu. Where a column is off the row 
 the expiry below `lg`), the line under the title says it instead: the hour always, the expiry only
 for a certificate due or past renewal, in place of a kind the tile already says (its engine and the
 application whose logo it draws; an owner or a leftover keeps its words), and the route takes what is
-left; on a phone with both, the route gives way. The row keeps its one height. New site is the line's command, Import and Export all
+left; on a phone with both, the route gives way. The row keeps its one height. From `sm`, a site
+that supports bulk actions has a checkbox beside its menu. `PlainActions` gives each a separate
+44px touch target, including on a phone turned sideways. Below `sm`, the menu keeps its place
+and the checkbox is hidden. New site is the line's command, Import and Export all
 are behind its menu, and under the list a line saying what an unknown host gets
 (`UnknownHostsFact`, leading to Configuration → Settings, where the catch-all is a section saved
 by the page's bar), then Password files (`auth-files-panel.tsx`), Access lists (`access-lists-panel.tsx`), the URL resolver
@@ -148,6 +153,11 @@ the site's Settings for an administrator and a file the form owns, opens the con
 another file, and lands on the site's page where there is no file. On Settings the identity line does not offer Edit, as its command or in its menu: the
 form is what is on screen. Checked by `tests/browser/proxy-site-page.spec.ts`, `proxy-site-builder.spec.ts`,
 `proxy-sites-list.spec.ts` and `proxy-sites-tools.spec.ts`.
+
+The site form, stream and certificate controls use `Segments` for single choices. Choosing the
+active option again leaves its settings intact, including the trusted proxy addresses and header.
+**Backup** and **Down** on a stream server and the certificate expiry thresholds can each have
+several selections, so those stay multi-select. The history view names its group **Compare revision**.
 
 **New site** and **Duplicate** open `/proxy/new` (`?copy=<name>` for a copy), outside the
 site namespace so a file called `new` keeps its own address. The three questions use the flow
@@ -229,7 +239,10 @@ Every page of the section opens on an identity line laid out as a project's head
 name with its state beside it, the facts under them, one command at the end and the rest behind
 `⋯`. The overview's command is Reload (Start while the engine is stopped), and Test config, Alerts,
 Refresh, Service details, Restart and Stop are in its menu (`useEngineCommands` and `EngineMenu` in
-`engine.tsx`); Alerts' is Add rule, Streams' New stream, Ports' Find a free port, Certificates'
+`engine.tsx`). `VerbMenu` shows the age of the data beside Refresh. When a source times out,
+the menu names it there even if the phone header has room for only the first alert. Alerts, Service details and
+the Docker ingress's Container logs are links that also open in another tab. Alerts' command
+is Add rule, Streams' New stream, Ports' Find a free port, Certificates'
 Issue certificate, the TLS fleet's Scan all sites, Configuration's Test config and Tunnel's Check
 now. Traffic's old `?site=<name>` lands on that site's page at its Logs view; checked by
 `tests/browser/proxy-opening-lines.spec.ts`
@@ -294,6 +307,8 @@ shared save bar and a review dialog; `?setting=<key>` still lands on a directive
 SSH, Intrusion and Logins use the same frame (`view-frame.tsx`). `ViewHead` holds the identity
 above `ViewBody`, which contains the local view list or picker and the active panel. The panel
 scrolls independently, keeping the controls in reach. Each jail uses the same chooser for Overview and Log.
+On short touch screens the frame reduces its top spacing. A jail's `DetailHead` puts the
+back arrow next to its identity, as on a Docker detail page.
 From `md` the header and panel both reserve space for a scrollbar so switching views keeps
 their edges aligned.
 

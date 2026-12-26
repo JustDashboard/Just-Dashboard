@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
 import { Fact } from "@/components/fact-line"
-import { External, LockOpen, MoreHorizontal, ShieldCheck } from "@/components/icons"
+import { External, LockOpen, ShieldCheck } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
 import { calendarDate, plural, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
@@ -39,17 +39,11 @@ import {
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { MenuItemText } from "@/components/ui/menu-item-text"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { VerbMenu } from "@/components/verbs"
 import { ChoiceListSkeleton } from "@/components/choice-row"
 
 /**
@@ -875,12 +869,7 @@ function sectionsOf(changes: { key: keyof DashboardSettings }[]) {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 }
 
-/**
- * The two commands that recreate the stack, behind the identity line's `⋯`:
- * each is its verb, the Compose or Docker command it runs and what it costs,
- * with the mark of what does the work. Neither can be pressed while a restart
- * is in flight; the line's state says which phase that restart is at.
- */
+/** Both commands recreate the stack. Show their cost before asking for confirmation. */
 function StackMenu({
   running,
   onRestart,
@@ -891,44 +880,36 @@ function StackMenu({
   onRebuild: () => void
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Restart or rebuild"
-          className="[&_svg:not([class*='size-'])]:size-3.5"
-        >
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
-        <DropdownMenuItem disabled={running} onSelect={onRestart} className="items-start">
-          <MenuItemText
-            hint={
-              <>
-                <span className="font-mono">docker compose up -d --force-recreate</span>
-                <span className="block">seconds · sessions survive</span>
-              </>
-            }
-          >
-            Restart the dashboard
-          </MenuItemText>
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={running} onSelect={onRebuild} className="items-start">
-          <MenuItemText
-            hint={
-              <>
-                <span className="font-mono">docker compose build</span>
-                <span className="block">minutes · after editing the code</span>
-              </>
-            }
-          >
-            Rebuild and restart
-          </MenuItemText>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <VerbMenu
+      label="Restart or rebuild"
+      contentClassName="w-80 max-w-[calc(100vw-2rem)]"
+      verbs={[
+        {
+          key: "restart",
+          label: "Restart the dashboard",
+          disabled: running,
+          run: onRestart,
+          hint: (
+            <>
+              <span className="font-mono">docker compose up -d --force-recreate</span>
+              <span className="block">seconds · sessions survive</span>
+            </>
+          ),
+        },
+        {
+          key: "rebuild",
+          label: "Rebuild and restart",
+          disabled: running,
+          run: onRebuild,
+          hint: (
+            <>
+              <span className="font-mono">docker compose build</span>
+              <span className="block">minutes · after editing the code</span>
+            </>
+          ),
+        },
+      ]}
+    />
   )
 }
 

@@ -17,7 +17,7 @@ Ask what the reader opened the page for, then put each figure in the first place
 | A count that narrows the log under it | the same line, pressed | `LensReadingLine` |
 | Parts of one whole | one bar with a legend | `SplitBar` |
 | The heaviest few | a ranked list, figures in aligned columns | `RankList`, never a list of growing bars |
-| A series over time | a chart with Min / Mean / Max / Now under it | `ChartPanel` |
+| A series over time | a chart with Min / Mean / Max, then Now for live readings or Last average for recorded traffic. At cursor replaces the last column during inspection. | `ChartPanel` |
 | A pair of label and value about the thing | a stacked list | `DetailList` |
 
 A `StatTile` stays only in the one set read across as a table that the standard names: the

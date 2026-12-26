@@ -297,11 +297,20 @@ test.describe("connected", () => {
     page,
   }) => {
     const href = "/github/northwind/api?account=1"
-    await page
-      .context()
-      .route(/\/github\/northwind\/api\?account=1$/, (route) =>
-        route.fulfill({ contentType: "text/html", body: "<p>Repository</p>" }),
-      )
+    // Chromium can finish a background tab before Playwright attaches to it.
+    // Have that document report its own URL to the still-open original tab.
+    // Counting requests also catches two tabs opened by the same press.
+    const visits: string[] = []
+    await page.context().route(/\/github\/northwind\/api\?account=1$/, (route) => {
+      if (route.request().isNavigationRequest()) visits.push(route.request().url())
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<script>
+          new BroadcastChannel("repository").postMessage(location.href)
+          window.close()
+        </script>`,
+      })
+    })
     await mockGitHubPage(page)
     await page.goto(REPOSITORIES)
     const first = rows(page).first().locator("[data-slot=open-card]")
@@ -328,10 +337,21 @@ test.describe("connected", () => {
       () => title.click({ modifiers: ["ControlOrMeta"] }),
       () => description.click({ modifiers: ["ControlOrMeta"] }),
     ]) {
-      const [tab] = await Promise.all([page.context().waitForEvent("page"), open()])
-      await expect(tab).toHaveURL(href)
-      expect(page.context().pages()).toHaveLength(2)
-      await tab.close()
+      const arrival = page.evaluate(
+        () =>
+          new Promise<string>((resolve) => {
+            const channel = new BroadcastChannel("repository")
+            channel.onmessage = ({ data }) => {
+              channel.close()
+              resolve(data)
+            }
+          }),
+      )
+      await open()
+      const destination = new URL(href, page.url()).href
+      expect(await arrival).toBe(destination)
+      expect(visits.splice(0)).toEqual([destination])
+      await expect.poll(() => page.context().pages().length).toBe(1)
       await expect(page).toHaveURL(REPOSITORIES)
     }
     await description.click()

@@ -1,4 +1,5 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import { CONNECTIONS, SHOP, mockDatabases, type DatabaseMock } from "./database-fixture"
 
 /**
@@ -286,6 +287,21 @@ async function typeSource(page: Page) {
 // ---------------------------------------------------------------------------
 // The source
 // ---------------------------------------------------------------------------
+
+test.describe("touch database import", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("encryption help and the required option have separate targets", async ({ page }) => {
+    await mockImports(page)
+    await visit(page, "/databases/1/import")
+    const help = page.getByRole("button", { name: "What this setting does", exact: true })
+    await help.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(help)
+    await expectPressBox(page.getByRole("radio", { name: "Required", exact: true }))
+    await help.tap({ position: { x: 22, y: 43 } })
+    await expect(page.getByRole("dialog", { name: "What this setting does" })).toBeVisible()
+  })
+})
 
 test("the page opens on a question, in the flow register, with the sequence it is in", async ({
   page,

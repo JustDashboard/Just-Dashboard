@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useEffect, useMemo, useRef, useState } from "react"
-import { Copy, Download, Logs } from "@/components/icons"
+import { Copy, Download, Logs, SettingsSliders } from "@/components/icons"
 import { Pane, PaneFooter, PaneHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
@@ -10,6 +10,8 @@ import { Status } from "@/components/status-dot"
 import { TranscriptRow, useTranscriptDrip } from "@/components/transcript-line"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { TextShimmer } from "@/components/ui/text-shimmer"
+import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectItem } from "@/components/ui/select"
 import {
   RUN_LABELS,
@@ -95,6 +97,7 @@ export const BuildConsole = memo(function BuildConsole({
   onSelectStep,
   focusLine,
   flush,
+  compact,
   deployment,
   className,
 }: {
@@ -127,6 +130,8 @@ export const BuildConsole = memo(function BuildConsole({
   focusLine?: { seq: number; nonce: number }
   /** Inside a pane the page draws — the Logs page's Builds view — with no frame of its own. */
   flush?: boolean
+  /** One control line on a short touch screen, leaving room for the transcript. */
+  compact?: boolean
   /** The project, for the product a waiting step is drawn as (`StepTile`). */
   deployment?: DeploymentSummary
   /** The console's size where the page decides it; the run page's own height otherwise. */
@@ -145,6 +150,7 @@ export const BuildConsole = memo(function BuildConsole({
   // On a phone the elapsed column is a sixth of a 326px line, and its chip the
   // one the toolbar's second row has no room for.
   const wide = useBreakpoint("sm")
+  const inlineFilters = useBreakpoint("md")
   const stamped = time && wide
 
   const { rows } = transcript
@@ -254,7 +260,11 @@ export const BuildConsole = memo(function BuildConsole({
       key={selectedStep ?? "all"}
       size="sm"
       aria-label="Build log stage"
-      className="order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7"
+      className={
+        compact
+          ? "order-2 w-32 data-[size=sm]:h-11"
+          : "order-3 w-32 data-[size=sm]:h-8 sm:order-2 sm:w-44 sm:text-xs sm:data-[size=sm]:h-7"
+      }
       autoFocus={selectedStep !== undefined}
     >
       <SelectItem value="all">All stages</SelectItem>
@@ -276,49 +286,89 @@ export const BuildConsole = memo(function BuildConsole({
     </Select>
   )
 
+  const filters = (
+    <>
+      <FilterChip
+        selected={errorsOnly}
+        disabled={errors === 0 && !errorsOnly}
+        className="disabled:opacity-50 max-sm:h-8"
+        onClick={() => setErrorsOnly(!errorsOnly)}
+      >
+        Errors <ChipCount>{errors}</ChipCount>
+      </FilterChip>
+      <FilterChip selected={wrap} className="max-sm:h-8" onClick={() => setWrap(!wrap)}>
+        Wrap
+      </FilterChip>
+      <FilterChip selected={time} className="max-sm:hidden" onClick={() => setTime(!time)}>
+        Time
+      </FilterChip>
+      <FilterChip
+        selected={follow}
+        className="max-sm:h-8"
+        onClick={() => {
+          setFollow(!follow)
+          if (!follow && body.current) body.current.scrollTop = body.current.scrollHeight
+        }}
+      >
+        Follow
+      </FilterChip>
+    </>
+  )
+
   return (
     <Pane flush={flush} className={cn("relative", className ?? "h-[min(70svh,44rem)] min-h-72")}>
       {/* A flush pane's edges are the screen's (a phone's pane), so a beam
           there would run round the window rather than the console. */}
       {active && !flush && <BorderBeam size={96} duration={7} />}
-      <PaneHeader className="flex-wrap gap-2 py-2">
+      <PaneHeader className={compact ? "gap-2 py-1" : "flex-wrap gap-2 py-2"}>
         <SearchInput
           dense
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search…"
           aria-label="Search build logs"
-          className="max-sm:h-8 max-sm:text-base"
-          containerClassName="order-1 min-w-0 flex-1 max-sm:min-w-32 sm:max-w-64"
+          className={compact ? "h-11" : "max-sm:h-8 max-sm:text-base"}
+          containerClassName={
+            compact
+              ? "order-1 min-w-0 flex-1"
+              : "order-1 min-w-0 flex-1 max-sm:min-w-32 sm:max-w-64"
+          }
         />
         {stagePicker}
-        <ChipStrip bleed={false} className="order-4 flex-1 sm:order-3 sm:flex-none">
-          <FilterChip
-            selected={errorsOnly}
-            disabled={errors === 0 && !errorsOnly}
-            className="disabled:opacity-50 max-sm:h-8"
-            onClick={() => setErrorsOnly(!errorsOnly)}
+        {compact && !inlineFilters ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Build log options"
+                className="order-3"
+              >
+                <SettingsSliders />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              aria-label="Build log options"
+              className="flex w-fit items-center gap-2 p-2 [&_button]:min-h-11"
+            >
+              {filters}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <ChipStrip
+            bleed={false}
+            oneLine={compact}
+            className={compact ? "order-3 min-h-11" : "order-4 flex-1 sm:order-3 sm:flex-none"}
           >
-            Errors <ChipCount>{errors}</ChipCount>
-          </FilterChip>
-          <FilterChip selected={wrap} className="max-sm:h-8" onClick={() => setWrap(!wrap)}>
-            Wrap
-          </FilterChip>
-          <FilterChip selected={time} className="max-sm:hidden" onClick={() => setTime(!time)}>
-            Time
-          </FilterChip>
-          <FilterChip
-            selected={follow}
-            className="max-sm:h-8"
-            onClick={() => {
-              setFollow(!follow)
-              if (!follow && body.current) body.current.scrollTop = body.current.scrollHeight
-            }}
-          >
-            Follow
-          </FilterChip>
-        </ChipStrip>
-        <span className="order-2 ml-auto flex shrink-0 items-center gap-1.5 sm:order-4">
+            {filters}
+          </ChipStrip>
+        )}
+        <span
+          className={cn(
+            "ml-auto flex shrink-0 items-center gap-1.5",
+            compact ? "order-4" : "order-2 sm:order-4",
+          )}
+        >
           <Status
             // How it ended, in the header's own word for it: a rolled-back
             // run is amber "Rolled back" there, not red "Failed".
@@ -427,9 +477,19 @@ export const BuildConsole = memo(function BuildConsole({
               ))}
             </div>
           ) : rows.length === 0 && active ? (
-            <Waiting steps={steps} operation={operation} deployment={deployment} />
+            <Waiting
+              steps={steps}
+              operation={operation}
+              deployment={deployment}
+              compact={compact}
+            />
           ) : (
-            <div className="flex h-full min-h-48 items-center justify-center px-6 text-center text-body text-muted-foreground">
+            <div
+              className={cn(
+                "flex h-full items-center justify-center px-6 text-center text-body text-muted-foreground",
+                !compact && "min-h-48",
+              )}
+            >
               {rows.length
                 ? selectedStep && !needle && !errorsOnly
                   ? `${stepName(stepById.get(selectedStep)?.key ?? "this_stage", operation)} wrote nothing to the build log.`
@@ -440,7 +500,12 @@ export const BuildConsole = memo(function BuildConsole({
         </div>
       </div>
 
-      <PaneFooter className="justify-between text-hint text-muted-foreground">
+      <PaneFooter
+        className={cn(
+          "justify-between text-hint text-muted-foreground",
+          compact && "min-h-6 py-0.5",
+        )}
+      >
         <span className="numeric">
           {visible.length === rows.length
             ? plural(rows.length, "line")
@@ -627,10 +692,12 @@ function useStepSeconds(step: DeploymentStep, stoppedAt?: string) {
  * has begun the page says it is waiting for a slot.
  */
 function Waiting({
+  compact,
   steps,
   operation,
   deployment,
 }: {
+  compact?: boolean
   steps: DeploymentStep[]
   operation?: string
   deployment?: DeploymentSummary
@@ -639,7 +706,10 @@ function Waiting({
   return (
     <div
       data-slot="console-waiting"
-      className="flex h-full min-h-48 flex-col items-center justify-center gap-3 px-6 text-center"
+      className={cn(
+        "flex h-full items-center justify-center gap-3 px-6",
+        compact ? "text-left" : "min-h-48 flex-col text-center",
+      )}
     >
       <span data-slot="console-waiting-mark" className="flex">
         {working ? (

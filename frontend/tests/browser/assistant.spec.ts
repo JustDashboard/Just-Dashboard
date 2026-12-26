@@ -10,6 +10,7 @@ import {
   user,
 } from "./deploy-fixture"
 import { openPageViews } from "./page-views"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { stillFrame } from "./risen"
 
 /**
@@ -1031,6 +1032,67 @@ async function holdFirstAnswer(page: Page) {
   })
   return { sent, release: () => release() }
 }
+
+test.describe("Assistant prompt by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 700 } })
+
+  test("every tool has its own press and queuing a question keeps Stop in place", async ({
+    page,
+  }) => {
+    const { sent, release } = await holdFirstAnswer(page)
+    try {
+      await page.goto("/deploy/7/assistant")
+      const frame = chat(page).locator("[data-slot='prompt-frame']")
+      const box = frame.getByRole("textbox", { name: "Ask the assistant" })
+      const button = (name: string) => frame.getByRole("button", { name, exact: true })
+      await box.fill("Take your time")
+      await button("Ask").tap()
+      const stop = button("Stop")
+      await expect(stop).toBeVisible()
+      for (const [width, height] of [
+        [320, 700],
+        [390, 844],
+        [844, 390],
+      ]) {
+        await page.setViewportSize({ width, height })
+        await expectPressBox(stop)
+        const corner = (await stop.boundingBox())!
+        await box.fill("And then the logs")
+        await expect(button("Ask when it finishes")).toBeVisible()
+        await expect(button("New chat")).toBeVisible()
+        await expect(button("Add an image")).toBeVisible()
+        await expect(button("Model: Claude Opus 5.5")).toBeVisible()
+        await expect(button("Permissions: Ask before changes")).toBeVisible()
+        await expectPressBoxes(frame.getByRole("button"))
+        const after = (await stop.boundingBox())!
+        expect([after.x, after.y]).toEqual([corner.x, corner.y])
+        if (width !== 844) await box.fill("")
+      }
+      await button("Ask when it finishes").tap()
+      await expect(chat(page).locator("[data-slot='agent-queued']")).toHaveCount(1)
+      await stop.tap()
+      await expect(box).toHaveValue("And then the logs")
+      expect(sent).toHaveLength(1)
+    } finally {
+      release()
+    }
+  })
+
+  test("a non-admin can read the model without getting a model switch", async ({ page }) => {
+    const modelLabel = "A model with an unusually long descriptive name"
+    await mockAssistant(page, [], { settings: { ...claude, modelLabel } })
+    await page.route("**/api/v1/auth/session", (route) =>
+      json(route, { ...user, capabilities: ["read", "service.control"] }),
+    )
+    await page.goto("/assistant")
+    const frame = chat(page).locator("[data-slot='prompt-frame']")
+    await expect(frame.getByText(modelLabel, { exact: true })).toBeVisible()
+    await expect(frame.getByRole("button", { name: /^Model:/ })).toHaveCount(0)
+    await frame.getByRole("textbox").fill("How is it?")
+    await expectPressBoxes(frame.getByRole("button"))
+    expect(await frame.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  })
+})
 
 test("what is sent while it answers waits under the answer, and goes once it ends", async ({
   page,

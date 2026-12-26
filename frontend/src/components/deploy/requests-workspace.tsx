@@ -56,7 +56,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Field } from "@/components/form"
 import { TimeWindow } from "@/components/logs/time-window"
 import { Segments } from "@/components/segments"
-import { useBelow } from "@/lib/breakpoints"
+import { useBelow, useShortTouch } from "@/lib/breakpoints"
 import { useRequestBlocks } from "@/components/deploy/use-request-blocks"
 import { RequestChart, type ChartMarker } from "@/components/deploy/request-chart"
 import { RequestConsole } from "@/components/deploy/request-console"
@@ -820,7 +820,8 @@ function RequestFilterBar({
   /** False for a record that cannot be exported: Export is then not drawn. */
   exportable?: boolean
 }) {
-  const grouped = useBelow("sm") && groupOnPhone
+  const shortTouch = useShortTouch()
+  const grouped = (useBelow("sm") && groupOnPhone) || shortTouch
   const network = query.client ? networkOf(query.client) : undefined
   const Place = network ? NETWORK_GLYPH[network.kind] : undefined
   const agent = query.agent ? agentProduct(query.agent) : undefined
@@ -981,10 +982,21 @@ function RequestFilterBar({
   const inlineMethods = grouped ? [] : methodChips
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-hairline px-3 py-2">
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-2 border-b border-hairline px-3",
+        shortTouch
+          ? "scroll-affordance min-w-0 [scrollbar-width:none] overflow-x-auto py-1"
+          : "flex-wrap py-2",
+      )}
+    >
       <InputGroup
         className={
-          grouped ? "flex-1" : "h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0"
+          shortTouch
+            ? "min-w-52 flex-1"
+            : grouped
+              ? "flex-1"
+              : "h-10 basis-full sm:h-8 lg:max-w-md lg:min-w-64 lg:flex-1 lg:basis-0"
         }
       >
         <InputGroupAddon className="border-r-0 pr-0">
@@ -1010,8 +1022,15 @@ function RequestFilterBar({
         </InputGroupAddon>
       </InputGroup>
 
-      {grouped && <PhoneRequestFilters query={query} audience={audience} methods={methodChips} />}
-      {(!grouped || chips.length > 0) && (
+      {grouped && (
+        <PhoneRequestFilters
+          query={query}
+          audience={audience}
+          methods={methodChips}
+          chips={shortTouch ? chips : []}
+        />
+      )}
+      {(!grouped || (!shortTouch && chips.length > 0)) && (
         <div className="flex min-w-0 items-center gap-2 max-sm:basis-full sm:contents">
           {!grouped && audience}
 
@@ -1029,7 +1048,12 @@ function RequestFilterBar({
         </div>
       )}
 
-      <div className="ml-auto flex items-center gap-1.5 max-sm:basis-full">
+      <div
+        className={cn(
+          "ml-auto flex items-center gap-1.5",
+          shortTouch ? "shrink-0" : "max-sm:basis-full",
+        )}
+      >
         <TimeWindow
           presets={[...REQUEST_RANGES]}
           value={query.range}
@@ -1115,14 +1139,18 @@ function PhoneRequestFilters({
   query,
   audience,
   methods,
+  chips,
 }: {
   query: RequestQuery
   audience: React.ReactNode
   methods: React.ReactNode[]
+  chips: React.ReactNode[]
 }) {
   const [open, setOpen] = useState(false)
   const who = WHO_OPTIONS.find((option) => option.value === query.who)?.label
-  const active = [...query.methods, who].filter(Boolean).join(" · ")
+  const active = [...query.methods, who, chips.length > 0 && `+${chips.length}`]
+    .filter(Boolean)
+    .join(" · ")
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -1148,6 +1176,11 @@ function PhoneRequestFilters({
         <Field label="Audience" group>
           {audience}
         </Field>
+        {chips.length > 0 && (
+          <Field label="Active filters" group>
+            <div className="flex flex-wrap gap-x-2 gap-y-4 py-2">{chips}</div>
+          </Field>
+        )}
         {methods.length > 0 && (
           <Field label="HTTP method" group>
             <div className="flex flex-wrap gap-2">{methods}</div>

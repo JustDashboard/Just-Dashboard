@@ -198,8 +198,13 @@ export function ChangesPanel({
     hasIdentity
 
   return (
-    <div data-slot="changes-panel" className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto">
+    <div
+      data-slot="changes-panel"
+      className="[container-type:size] flex min-h-0 flex-1 flex-col overflow-auto"
+    >
+      {/* A short pane scrolls as one. Pinning the form below the list can
+          leave only enough room for the sticky heading, hiding every file. */}
+      <div className="min-h-0 flex-1 overflow-auto [@container(max-height:24rem)]:contents">
         {stashes.length > 0 && (
           <Group label="Set aside" explain="stash" count={stashes.length}>
             {stashes.map((s) => (
@@ -403,40 +408,41 @@ export function ChangesPanel({
               amend ? "New message — leave empty to keep the old one" : "Describe what you changed…"
             }
             rows={3}
-            className="resize-none font-mono text-xs"
+            className="max-h-32 resize-none font-mono text-xs"
           />
-          <div className="flex min-w-0 items-center gap-2">
-            <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-hint text-muted-foreground">
-              <Checkbox
-                checked={amend}
-                onCheckedChange={(v) => setAmend(Boolean(v))}
-                aria-label="Amend the previous commit"
-                className="size-3.5"
-              />
-              Amend
-            </label>
-            {/* Who the commit is recorded as. Missing is said plainly, with
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 @max-sm:min-h-11 @max-sm:basis-full">
+              <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-hint text-muted-foreground">
+                <Checkbox
+                  checked={amend}
+                  onCheckedChange={(v) => setAmend(Boolean(v))}
+                  aria-label="Amend the previous commit"
+                  className="size-3.5"
+                />
+                Amend
+              </label>
+              {/* Who the commit is recorded as. Missing is said plainly, with
                 the fix beside it, because git's own refusal arrives after
                 the message is written — the worst moment to learn it. */}
-            {hasIdentity ? (
-              <button
-                type="button"
-                onClick={() => setIdentityOpen(true)}
-                className={IDENTITY}
-                title={`${identity?.name} <${identity?.email}> — change who commits are recorded as`}
-              >
-                <span className="truncate">as {identity?.name}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIdentityOpen(true)}
-                className={cn(IDENTITY, "text-warning hover:text-warning")}
-              >
-                <span className="truncate">git has no name and address here — set them</span>
-              </button>
-            )}
-            <span className="flex-1" />
+              {hasIdentity ? (
+                <button
+                  type="button"
+                  onClick={() => setIdentityOpen(true)}
+                  className={IDENTITY}
+                  title={`${identity?.name} <${identity?.email}> — change who commits are recorded as`}
+                >
+                  <span className="truncate">as {identity?.name}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIdentityOpen(true)}
+                  className={cn(IDENTITY, "text-warning hover:text-warning")}
+                >
+                  <span className="truncate">git has no name and address here — set them</span>
+                </button>
+              )}
+            </div>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

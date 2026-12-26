@@ -279,7 +279,7 @@ test("a server that does not archive offers it, and the setup shows what the ser
     panel(page).getByRole("list", { name: "Where the log of shop-db would be archived" }),
   ).toHaveCount(0)
   await expect(panel(page)).toContainText(
-    "The log of shop-db is not archived: shop can be recovered only as it was at a dump. It can be kept in a directory on this server, in S3 or in Backblaze B2.",
+    "The log of shop-db is not archived. You can restore shop only to the time of a dump. Archives can use local storage, S3 or Backblaze B2.",
   )
   const setup = panel(page).getByRole("button", { name: "Set up point-in-time recovery" })
   await expect(setup).toHaveCount(1)

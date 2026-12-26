@@ -651,7 +651,13 @@ function Inspector({
     >
       <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1 space-y-1">
-          <Heading className="truncate text-title font-semibold tracking-tight">{name}</Heading>
+          <Heading
+            data-step-heading={bare || undefined}
+            tabIndex={bare ? -1 : undefined}
+            className="truncate text-title font-semibold tracking-tight"
+          >
+            {name}
+          </Heading>
           <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <Status
               tone={STEP_TONE[step.state] ?? "stopped"}
