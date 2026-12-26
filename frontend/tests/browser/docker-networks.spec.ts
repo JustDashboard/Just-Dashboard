@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { NETS, mockNetworks, user } from "./docker-networks-fixture"
 import { risen } from "./risen"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 
 /**
  * The Networks page against a host with eleven networks: Docker's own three,
@@ -272,6 +273,41 @@ test("Remove unused prunes the networks nothing is attached to, after reading th
     .toContain("POST /docker/networks/prune")
   expect(mocks.writes.find((w) => w.path === "/docker/networks/prune")?.body).toEqual({
     ids: [id("old-staging"), id("wiki_default")],
+  })
+})
+
+test.describe("touch network filters", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+  test("the second address opens without filtering or leaving the list", async ({ page }) => {
+    await mockNetworks(page)
+    await page.goto("/docker/networks")
+    const address = page.getByRole("button", { name: "172.21.0.2", exact: true })
+    await address.scrollIntoViewIfNeeded()
+    await expectPressBox(address)
+    await address.tap({ position: { x: 4, y: 40 } })
+    const dialog = page.getByRole("dialog", { name: "Addresses for proxy" })
+    await expect(dialog).toContainText("fd00:dead:beef::2")
+    await dialog.getByText("fd00:dead:beef::2").tap()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveURL(/\/docker\/networks$/)
+  })
+
+  test("two networks in one row have separate press areas", async ({ page }) => {
+    await mockNetworks(page)
+    await page.goto("/docker/networks")
+    const api = page
+      .getByRole("list", { name: "Containers", exact: true })
+      .locator(":scope > li")
+      .filter({ hasText: "shop-api-1" })
+    const choices = api.getByRole("button", { name: /Show the containers on / })
+    await expect(choices).toHaveCount(2)
+    await api.scrollIntoViewIfNeeded()
+    await expectPressBoxes(choices)
+    await api
+      .getByRole("button", { name: "Show the containers on shop_default" })
+      .tap({ position: { x: 12, y: 2 } })
+    await expect(page.getByRole("button", { name: /only shop_default/ })).toBeVisible()
   })
 })
 

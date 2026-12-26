@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { mockHostLogs } from "./host-logs-fixture"
 import { mockHost, installed, inventory, report, user } from "./packages-fixture"
 import { choosePageView, openPageViews } from "./page-views"
+import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
 
 test("running and reopened operations never display the manager command", async ({ page }) => {
@@ -366,8 +367,18 @@ test("a new catalogue query hides old results while it is being read", async ({ 
   )
 })
 
-test.describe("software filters in landscape", () => {
+test.describe("package controls on touch screens", () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true })
+
+  test("each command has its own copy target", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await mockHost(page)
+    await page.goto("/packages/nginx")
+    await choosePageView(page, /^Files/)
+    const commands = page.getByRole("button", { name: /^Copy nginx/ })
+    await expect(commands).toHaveCount(2)
+    await expectPressBoxes(commands)
+  })
 
   test("the whole menu fits and the last software group is reachable", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" })

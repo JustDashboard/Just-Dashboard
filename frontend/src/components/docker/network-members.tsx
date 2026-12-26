@@ -7,6 +7,7 @@ import { ProductLogo, containerProduct } from "@/components/product-logo"
 import { ROW_BLEED } from "@/components/row-list"
 import { Status } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
+import { Button } from "@/components/ui/button"
 import {
   stickyTableHeader,
   Table,
@@ -21,7 +22,8 @@ import { duration } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerNetwork, NetworkEndpoint, NetworkLivePoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { answersTo, bareAddress, networkHue } from "@/components/docker/networks"
+import { answersTo, networkHue } from "@/components/docker/networks"
+import { NetworkAddress } from "./network-address"
 import { useBreakpoint } from "@/lib/breakpoints"
 
 export type Placement = { network: DockerNetwork; endpoint?: NetworkEndpoint }
@@ -108,7 +110,7 @@ export function ContainerNetworkRows({ rows, ...rest }: RowsProps & { rows: Cont
 }
 
 /** Every cell of a row, at the one height a row has: two lines, whatever is in them. */
-const CELL = "h-16 py-0"
+const CELL = "h-16 py-0 pointer-coarse:h-24"
 
 function ContainerTableRow({
   container,
@@ -169,11 +171,12 @@ function ContainerNarrowRow({
       className={cn(
         // A height rather than padding: the hairline over every row but the
         // first is inside it, so the first is not a pixel shorter.
-        "group flex h-[9.5rem] min-w-0 flex-col justify-center gap-2 transition-colors hover:bg-row-hover",
+        "group flex h-[9.5rem] min-w-0 flex-col justify-center gap-2 transition-colors hover:bg-row-hover pointer-coarse:h-44 pointer-coarse:gap-1",
         ROW_BLEED,
         arrived && "animate-rise",
       )}
       onClick={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return
         if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
         onOpen(container)
       }}
@@ -182,7 +185,7 @@ function ContainerNarrowRow({
         <ContainerTitle container={container} onOpen={() => onOpen(container)} />
         <ContainerState container={container} />
       </div>
-      <div className="flex h-11 items-center pl-11">
+      <div className="flex h-12 items-center pl-11 pointer-coarse:h-22">
         <NetworkChips placed={placed} focused={focused} onNetwork={onNetwork} />
       </div>
       <div className="flex h-7 min-w-0 items-center justify-between gap-x-4 pl-11">
@@ -262,11 +265,13 @@ function NetworkChips({
   const shown = placed.length > 2 ? placed.slice(0, 1) : placed
   const rest = placed.slice(shown.length)
   return (
-    <ul className="grid w-full min-w-0 grid-cols-[minmax(0,11rem)_auto] items-center gap-x-4">
+    <ul className="grid w-full min-w-0 grid-cols-[minmax(3rem,11rem)_auto] items-center gap-x-4">
       {shown.map(({ network, endpoint }) => (
-        <li key={network.id} className="col-span-2 grid h-5.5 grid-cols-subgrid items-center">
-          <button
+        <li key={network.id} className="col-span-2 grid grid-cols-subgrid items-center">
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => onNetwork(network)}
             aria-label={
               network.id === focused
@@ -278,16 +283,19 @@ function NetworkChips({
                 ? "Show containers on every network"
                 : `Show the containers on ${network.name}`
             }
-            className="-mx-1 inline-flex h-5.5 min-w-0 items-center gap-1.5 rounded-sm px-1 text-body focus-ring transition-colors hover:bg-row-hover"
+            className="-mx-1 min-w-0 justify-start rounded-sm px-1 text-body font-normal pointer-coarse:h-11"
           >
             <span className="truncate" style={{ color: networkHue(network.name) }}>
               {network.name}
             </span>
-          </button>
-          <span className="numeric font-mono text-hint text-muted-foreground">
-            {bareAddress(endpoint?.ipv4 ?? endpoint?.ipv6) ??
-              (network.driver === "host" ? "host" : network.driver === "null" ? "—" : "no address")}
-          </span>
+          </Button>
+          <NetworkAddress
+            endpoint={endpoint}
+            name={network.name}
+            className="numeric max-w-28 text-muted-foreground"
+          >
+            {network.driver === "host" ? "host" : network.driver === "null" ? "—" : "no address"}
+          </NetworkAddress>
         </li>
       ))}
       {rest.length > 0 && (

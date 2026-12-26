@@ -542,7 +542,10 @@ two minutes of shape, and Attach and Remove drawn disabled with the reason where
 private network) — and every container as a second table: each network it is on in that network's
 colour with its address there, the names it answers to (none on the default bridge, in amber), its
 traffic, chips for the containers that join networks, the default bridge and the stopped ones, and a
-network's chip narrowing the table to it. A network's name is the link to its own page
+network's chip narrowing the table to it. Each chip has a separate 44px touch target.
+`NetworkAddress` (`network-address.tsx`) shows both IPv4 and IPv6 on demand in this list and
+in Members. Opening the address leaves the filter and the selected row alone.
+A network's name is the link to its own page
 (`/docker/networks/[name]`, below) and the row is the pointer's larger target for it;
 `/docker/networks?network=<id>`, the address of the sheet that page replaced, redirects there on the
 server. A row is one height in both tables and in the lists they become below `xl`: a container on
@@ -646,7 +649,8 @@ Configuration share the same panel position. Members and Configuration fill the 
   hovered or focused. A press on a row opens its container in the same tab. Detach reads what it
   disturbs first; the dashboard's own containers and the shared ingress show a focusable lock with the
   reason where the verb would be (the server refuses both with 409 too). In a narrower pane a row is two
-  lines, 64px: name and state, then address and names, nothing sideways. Members unread and the
+  lines, name and state above address and names, nothing sideways. Its 64px becomes 80px on a
+  touch screen to fit the address and alias buttons below the link. Members unread and the
   members' details unread are one warning line each under the strip, the reason behind the mark
   beside it. Nothing attached is an empty state with Attach, with no box round it (the sheet is the
   frame) and no strip over it, which would have nothing to filter or count.
@@ -762,7 +766,8 @@ views or the unit's page; at most four rows each, held to that height for every 
 loading), any reason it cannot be removed, and **About** (summary and description with a
 repeated first line omitted, installed by hand or as a dependency, essential, repository, section,
 architecture, licence, maintainer, homepage); **Files**, what its file list put
-on the server (commands that copy, services opening the unit with `systemctl start` to copy,
+on the server (a separate copy button for each command, 44px high on touch screens,
+services opening the unit with `systemctl start` to copy,
 configuration and documentation opening in Files); **Manual**, its man page and its other pages;
 **Depends**, everything it needs one line each with the version on the host or "not installed" and
 what was asked of it; **Log**, the package manager's logs searched for its name, dpkg's per-package

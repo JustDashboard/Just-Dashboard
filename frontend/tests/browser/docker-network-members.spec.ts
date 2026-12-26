@@ -11,6 +11,7 @@ import {
   withDnsNames,
 } from "./docker-network-page-fixture"
 import { NETWORKS } from "./docker-networks-fixture"
+import { expectPressBox } from "./press-box"
 
 /**
  * A network's Members view: the members as a table that is the pane (D7,
@@ -359,6 +360,22 @@ test("a swarm overlay says how many of its tasks run on other nodes", async ({ p
   await expect(page.getByRole("tooltip")).toContainText("web.3.p9q 10.0.1.5 on 192.0.2.12")
 })
 
+test.describe("touch network members", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } })
+
+  test("every alias opens from the count without opening the container", async ({ page }) => {
+    await mockNetworkPage(page, { inspect: { shop_backend: withDnsNames("shop_backend") } })
+    await page.goto("/docker/networks/shop_backend?tab=members")
+    const more = row(page, "shop-db-1").getByRole("button", {
+      name: /Every name shop-db-1 answers to/,
+    })
+    await expectPressBox(more)
+    await more.tap({ position: { x: 2, y: 22 } })
+    await expect(page.getByRole("dialog").getByText("database", { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/shop_backend\?tab=members$/)
+  })
+})
+
 test("a touch reader can open both addresses without leaving the network", async ({ browser }) => {
   const page = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 } })
   const ipv6 = "2001:db8:1111:2222:3333:4444:5555:6666"
@@ -367,7 +384,9 @@ test("a touch reader can open both addresses without leaving the network", async
   )
   await mockNetworkPage(page, { inspect: { shop_backend: network } })
   await page.goto("/docker/networks/shop_backend?tab=members")
-  await row(page, "shop-db-1").getByRole("button", { name: "172.19.0.2" }).tap()
+  const address = row(page, "shop-db-1").getByRole("button", { name: "172.19.0.2" })
+  await expectPressBox(address)
+  await address.tap()
   const addresses = page.getByRole("dialog", { name: "Addresses for shop-db-1" })
   await expect(addresses).toContainText(ipv6)
   await expect(addresses).toContainText("172.19.0.2")
