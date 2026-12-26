@@ -20,6 +20,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductLogo, programProduct, unitProduct } from "@/components/product-logo"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 
 const HOUR = 3600_000
 
@@ -210,9 +211,9 @@ export function ScheduleBand({
             <div aria-hidden className="divide-y divide-hairline border-t border-hairline">
               {Array.from({ length: SHOWN }, (_, i) => (
                 <div key={i} className="flex h-12 items-center gap-3">
-                  <span className="h-3 w-10 animate-pulse rounded-sm bg-muted/60" />
-                  <span className="size-7 animate-pulse rounded-lg bg-muted/60" />
-                  <span className="h-3 w-48 animate-pulse rounded-sm bg-muted/60" />
+                  <Skeleton className="h-3 w-10 rounded-sm bg-muted/60" />
+                  <Skeleton className="size-7 rounded-lg bg-muted/60" />
+                  <Skeleton className="h-3 w-48 rounded-sm bg-muted/60" />
                 </div>
               ))}
             </div>

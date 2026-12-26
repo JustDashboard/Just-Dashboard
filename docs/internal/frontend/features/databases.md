@@ -318,7 +318,9 @@ not on a phone, nor while the layout is locked).
 
 On touch screens, grouped database rails reserve 44px for each header action, group toggle
 and object. A row's action menu has its own space at the end. The tabs in the object header
-line up with the taller rail header. Query's tabs, Close, New tab, Run, Explain and the
+line up with the taller rail header and wrap below the object at widths below `@xl`.
+Data switches to cards below the same 480px of working room that determines whether the
+rail fits beside the rows. Query's tabs, Close, New tab, Run, Explain and the
 menus beside them have separate 44px targets, including on tablets.
 In the Query rail, expanding columns, inserting a name and opening rows in a tab each have
 their own target. The rail row and its loading state share `RAIL_ROW`. Redis uses the matching

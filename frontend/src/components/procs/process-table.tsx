@@ -697,6 +697,11 @@ type RowsProps = {
   onOpenPid: (pid: number) => void
 }
 
+// The heading and both forms of a row must reveal the same columns.
+// Keep the ranked reading first, then the other readings, then the start time.
+const EXTRA_COLUMN = "hidden @6xl/processes:table-cell"
+const STARTED_COLUMN = "hidden @7xl/processes:table-cell"
+
 /**
  * The rows, wide and narrow. Below `xl` the same rows are drawn down the row
  * instead of across it: a ten-column table keeps three on a phone, and what
@@ -719,32 +724,31 @@ function ProcessRows({ rows, ratesReady, ...rest }: RowsProps & { ratesReady: bo
   const wide = useBreakpoint("xl")
   return wide ? (
     <div className="min-w-0">
-      <Table className="table-fixed" containerClassName="max-h-rail">
+      <Table className="table-fixed" containerClassName="@container/processes max-h-rail">
         <TableHeader className={stickyTableHeader}>
           <TableRow>
             <TableHead className="w-24">PID</TableHead>
             <TableHead>Process</TableHead>
-            <TableHead className="w-40">Owner</TableHead>
-            <TableHead className="hidden w-28 2xl:table-cell">User</TableHead>
+            {/* When Network joins the other readings, let the text columns
+                share the space so the process keeps room for its mark and name. */}
+            <TableHead className={cn("w-40", rest.network && "@6xl/processes:w-1/10")}>
+              Owner
+            </TableHead>
+            <TableHead className={cn("w-1/12", EXTRA_COLUMN)}>User</TableHead>
             <TableHead className="w-28">State</TableHead>
             <TableHead className="w-32 text-right">CPU</TableHead>
             <TableHead className="w-36 text-right">Memory</TableHead>
-            <TableHead
-              className={cn("w-28 text-right", rest.resource !== "disk" && "hidden 2xl:table-cell")}
-            >
+            <TableHead className={cn("w-28 text-right", rest.resource !== "disk" && EXTRA_COLUMN)}>
               Disk I/O
             </TableHead>
             {rest.network && (
               <TableHead
-                className={cn(
-                  "w-28 text-right",
-                  rest.resource !== "network" && "hidden 2xl:table-cell",
-                )}
+                className={cn("w-28 text-right", rest.resource !== "network" && EXTRA_COLUMN)}
               >
                 Network
               </TableHead>
             )}
-            <TableHead className="hidden w-32 min-[1700px]:table-cell">Started</TableHead>
+            <TableHead className={cn("w-1/12", STARTED_COLUMN)}>Started</TableHead>
             <TableHead className="w-16">
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -863,7 +867,7 @@ function ProcessTableRow({
           <TableCell className="py-2">
             <Owner process={process} />
           </TableCell>
-          <TableCell className="hidden truncate py-2 2xl:table-cell">
+          <TableCell className={cn("truncate py-2", EXTRA_COLUMN)}>
             {process.username || "—"}
           </TableCell>
           <TableCell className="py-2">
@@ -878,9 +882,7 @@ function ProcessTableRow({
           <TableCell
             className={cn(
               "numeric py-2 text-right font-mono",
-              resource === "disk"
-                ? "text-foreground"
-                : "hidden text-muted-foreground 2xl:table-cell",
+              resource === "disk" ? "text-foreground" : cn("text-muted-foreground", EXTRA_COLUMN),
             )}
           >
             {!ratesReady ? "—" : io > 0 ? `${bytes(io)}/s` : "—"}
@@ -891,14 +893,14 @@ function ProcessTableRow({
                 "numeric py-2 text-right font-mono",
                 resource === "network"
                   ? "text-foreground"
-                  : "hidden text-muted-foreground 2xl:table-cell",
+                  : cn("text-muted-foreground", EXTRA_COLUMN),
               )}
               title={net.title}
             >
               {net.text}
             </TableCell>
           )}
-          <TableCell className="hidden truncate py-2 text-muted-foreground min-[1700px]:table-cell">
+          <TableCell className={cn("truncate py-2 text-muted-foreground", STARTED_COLUMN)}>
             {relativeTime(process.createTime)}
           </TableCell>
           <TableCell className="py-2">
@@ -915,19 +917,17 @@ function ProcessTableRow({
       ) : (
         <>
           <td className="truncate">{ownerName(process) || managerName(process.manager)}</td>
-          <td className="hidden truncate 2xl:table-cell">{process.username}</td>
+          <td className={cn("truncate", EXTRA_COLUMN)}>{process.username}</td>
           <td>{process.state}</td>
           <td>{process.cpuReady !== false && percent(process.cpuPercent)}</td>
           <td>{bytes(process.rss)}</td>
-          <td className={resource !== "disk" ? "hidden 2xl:table-cell" : undefined}>
+          <td className={resource !== "disk" ? EXTRA_COLUMN : undefined}>
             {ratesReady && rate(io)}
           </td>
           {network && (
-            <td className={resource !== "network" ? "hidden 2xl:table-cell" : undefined}>
-              {net.text}
-            </td>
+            <td className={resource !== "network" ? EXTRA_COLUMN : undefined}>{net.text}</td>
           )}
-          <td className="hidden min-[1700px]:table-cell">{relativeTime(process.createTime)}</td>
+          <td className={STARTED_COLUMN}>{relativeTime(process.createTime)}</td>
           <td />
         </>
       )}

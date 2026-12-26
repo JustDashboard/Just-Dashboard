@@ -6,6 +6,7 @@ import { Pane, PaneFooter, PaneHeader } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { IconAction } from "@/components/icon-action"
+import { Sweep } from "@/components/loading"
 import { Status } from "@/components/status-dot"
 import { TranscriptRow, useTranscriptDrip } from "@/components/transcript-line"
 import { BorderBeam } from "@/components/ui/border-beam"
@@ -408,9 +409,7 @@ export const BuildConsole = memo(function BuildConsole({
       {waiting && (
         // Working, and it cannot say how far along (§11 *sweep*): the build
         // has a slot and has not written its first line.
-        <div aria-hidden className="relative h-0.5 shrink-0 overflow-hidden bg-plot-brand">
-          <span className="absolute inset-y-0 left-0 w-1/3 animate-sweep bg-brand" />
-        </div>
+        <Sweep track={false} className="h-0.5 shrink-0 bg-plot-brand" />
       )}
 
       <div className="flex min-h-0 flex-1">

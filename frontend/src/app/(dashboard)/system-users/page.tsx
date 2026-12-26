@@ -45,6 +45,7 @@ import { AdminOnly, ReadFailed } from "@/components/system-users/read-state"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { VerbMenu, type Verb } from "@/components/verbs"
 import { useHost } from "@/hooks/use-metrics"
@@ -309,7 +310,7 @@ function SystemUsers() {
         <ul aria-hidden className="-mt-3 divide-y divide-hairline md:-mt-5">
           {Array.from({ length: expected.findings }, (_, index) => (
             <li key={index} className="flex h-[38px] items-center">
-              <span className="h-3 w-64 max-w-full animate-pulse rounded-md bg-muted" />
+              <Skeleton className="h-3 w-64 max-w-full" />
             </li>
           ))}
         </ul>

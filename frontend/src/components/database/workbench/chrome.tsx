@@ -506,7 +506,7 @@ export function ObjectHead({
     >
       {/* Match the rail beside it: 40px including its hairline for a mouse,
           or a full 44px tap target above the hairline for a finger. */}
-      <div className="flex min-h-[39px] items-stretch px-1.5 @max-[34rem]/object:flex-wrap pointer-coarse:min-h-11">
+      <div className="flex min-h-[39px] items-stretch px-1.5 @max-xl/object:flex-wrap pointer-coarse:min-h-11">
         <div
           className={cn(
             "flex min-w-0 items-center gap-1.5 py-1 pr-2 pl-1.5",

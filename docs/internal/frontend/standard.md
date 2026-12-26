@@ -134,8 +134,9 @@ outside the Security day counts), `icon-button` (an icon-only button),
 `back-link` (a back link built as a constant), `route-params` (a route segment decoded by hand) and
 `retired-name` (a shim, a re-export, a label helper or a module's old name, retired once its
 callers moved).
-Each message names the replacement and its page under `components/`. A file not yet held to an id is
-listed in `eslint.config.mjs` with its reason, and the list only shrinks.
+Each message names the replacement and its page under `components/`. Feature pages use the same
+rules. The server map's node shapes keep their own corner radii to distinguish an entry, a queue
+and a disk. This geometry exception is confined to `components/map/nodes.tsx` in `eslint.config.mjs`.
 
 `design-system/latency-words` refuses p50, p95 and p99 in text. `eslint.config.mjs` holds every
 `.tsx` to `jsx-a11y`'s recommended rules. Feature code opens `Modal`, `PaletteModal`, `StageModal`

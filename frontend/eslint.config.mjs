@@ -5,73 +5,7 @@ import jsxA11y from "eslint-plugin-jsx-a11y"
 
 import designSystem from "./eslint-rules/design-system.mjs"
 import directives from "./eslint-rules/directives.mjs"
-import retiredApis, { RETIRED_IDS } from "./eslint-rules/retired-apis.mjs"
-
-/*
- * The files a guardrail id does not hold yet, each group with its reason. Both local rules are on
- * everywhere else, and on every other id here; a file leaves this list when its page moves onto
- * the shared component, and nothing joins it (0.9.0, WP-39). A file in several groups is excused
- * from the ids of each.
- */
-const NOT_YET = [
-  {
-    why: "A file WP-45 owns in wave 5, which moves it onto the shared components on its own branch.",
-    files: {
-      "src/app/(dashboard)/system-users/page.tsx": ["animate-pulse-status"],
-      "src/components/database/generate/index.tsx": ["list-skeleton"],
-      "src/components/database/workbench/chrome.tsx": ["container-arbitrary"],
-      "src/components/deploy/build-console.tsx": ["sweep"],
-      "src/components/map/nodes.tsx": ["radius-arbitrary", "status-dot"],
-      "src/components/procs/cron-jobs.tsx": ["status-dot", "toggle-group"],
-      "src/components/procs/pm2-scale-dialog.tsx": ["icon-button"],
-      "src/components/procs/process-table.tsx": ["media-literal"],
-      "src/components/procs/schedule-band.tsx": ["animate-pulse-status"],
-      "src/components/shell/app-sidebar.tsx": ["status-dot"],
-    },
-  },
-  {
-    why: "Database key presets wrap below a free text field on phones (PRM-07).",
-    ids: ["toggle-group"],
-    files: ["src/components/deploy/project-database.tsx"],
-  },
-  {
-    why: "The editor needs an indentation radio group and returns focus to the editor after closing.",
-    ids: ["more-menu"],
-    files: ["src/components/files/editor-toolbar.tsx"],
-  },
-  {
-    why: "A column's width still asked of the window: it becomes a container query with its page (FND-14).",
-    ids: ["media-literal"],
-    files: [
-      "src/components/database/data/index.tsx",
-      "src/components/docker/container-storage-tab.tsx",
-      "src/components/docker/network-views.tsx",
-      "src/components/docker/stack-preview.tsx",
-      "src/components/network/routing/bgp.tsx",
-      "src/components/network/routing/route-tables.tsx",
-      "src/components/network/vpn/tailnet-machines.tsx",
-    ],
-  },
-]
-
-/** The table as config: one block per file, its ids split between the two rules. */
-function notYet(table) {
-  const byFile = new Map()
-  for (const group of table) {
-    const entries = Array.isArray(group.files)
-      ? group.files.map((file) => [file, group.ids])
-      : Object.entries(group.files)
-    for (const [file, ids] of entries) byFile.set(file, [...(byFile.get(file) ?? []), ...ids])
-  }
-  return [...byFile].map(([file, ids]) => {
-    const retired = ids.filter((id) => RETIRED_IDS.includes(id))
-    const tokens = ids.filter((id) => !RETIRED_IDS.includes(id))
-    const rules = {}
-    if (tokens.length > 0) rules["design-system/tokens"] = ["error", { off: tokens }]
-    if (retired.length > 0) rules["retired-apis/retired"] = ["error", { off: retired }]
-    return { files: [file], rules }
-  })
-}
+import retiredApis from "./eslint-rules/retired-apis.mjs"
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -271,7 +205,12 @@ const eslintConfig = defineConfig([
     ],
     rules: { "design-system/tokens": "off", "retired-apis/retired": "off" },
   },
-  ...notYet(NOT_YET),
+  {
+    // A server map distinguishes its entry, queue and disk by their outlines.
+    // These three radii belong to the diagram's geometry.
+    files: ["src/components/map/nodes.tsx"],
+    rules: { "design-system/tokens": ["error", { off: ["radius-arbitrary"] }] },
+  },
   {
     // Where a value is *defined* rather than consumed. The generated shadcn
     // primitives own the control faces; `logo.tsx` owns the wordmark's own ramp;

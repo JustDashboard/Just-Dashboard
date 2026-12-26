@@ -30,7 +30,7 @@ import { UpdateNoticeSlot } from "@/components/update/update-notice-slot"
 import { HubNotice } from "@/components/hub-link/hub-notice"
 import { ServerSwitcher } from "@/components/hub-link/server-switcher"
 import { useShellHub } from "@/hooks/use-hub-link"
-import { Status } from "@/components/status-dot"
+import { Status, StatusDot } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
 import {
@@ -526,10 +526,11 @@ export function AppSidebar() {
                     <button type="button" aria-expanded={open} onClick={toggleGroup}>
                       {group.label}
                       {group.pending && (
-                        <span
+                        <StatusDot
+                          tone="warning"
                           role="img"
                           aria-label="Changes pending"
-                          className="mt-1 size-1.5 shrink-0 rounded-full bg-warning"
+                          className="mt-1"
                         />
                       )}
                       {open ? (
@@ -837,13 +838,7 @@ function NavRow({
           row (`ui/sidebar.tsx` colours the first glyph only). */}
       <Icon />
       <span className="flex-1 truncate">{item.title}</span>
-      {item.pending && (
-        <span
-          role="img"
-          aria-label="Changes pending"
-          className="size-1.5 shrink-0 rounded-full bg-warning"
-        />
-      )}
+      {item.pending && <StatusDot tone="warning" role="img" aria-label="Changes pending" />}
       {"section" in item && (
         // Faint, as the Hub's: it says the rail goes in, and the row's label
         // is what it is. It steps up to the muted ink with the row's hover,

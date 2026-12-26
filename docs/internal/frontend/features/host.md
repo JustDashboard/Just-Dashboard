@@ -822,18 +822,23 @@ measured, a null reading a dash titled "Not measured"), a name narrowing the liv
 not polled under the pin. The inventory table's head counts running, sleeping, blocked and zombie
 as state chips, with owner chips (PM2 and Docker drawn with their marks), the accounts as
 chips beside them (the three with the most processes, the rest behind one more chip, the one in
-force always drawn) and the chosen workload as a chip under it; fixed columns,
-so a long command line never pushes the readings or the row menu past the panel's edge, CPU and
-memory as a figure beside a short bar, Disk I/O and Network as figures (the chosen resource's column
-at every width, the others from `2xl`; Network only where the server reads it, so a server that
-cannot draws no column of dashes; Network is received plus sent per second with the two
-directions in its title, `networkFigure`, and a row not measured is the dash, titled to say why —
-a process in a container's own network says its container's figure carries it — never `0 B/s`), a
-container owner by its name, a kernel thread, a zombie and
-an unreadable command line each saying which it is, and a process that started since the last poll
-rising into place; a row's verbs (open, terminate, kill, pause/resume, hang up, interrupt,
-SIGUSR1/SIGUSR2, open its supervisor, copy) in one menu, none of the signals offered to a kernel
-thread or a zombie, whose menu opens its parent instead; a row opens the process's own page. **A
+force always drawn) and the chosen workload as a chip under it.
+
+Fixed columns keep the readings and menu in view even with a long command. CPU and Memory
+show a figure beside a short bar. Disk I/O and Network show figures when chosen, or alongside
+User at `@6xl` of table width. Started appears at `@7xl`. The header, visible rows and deferred
+rows share the same column rules.
+
+Network appears only where the server measures it. The figure adds received and sent bytes
+per second and names both directions in its title (`networkFigure`). A dash explains why a
+reading is missing. For a process on a container's own network the container carries the
+reading. Showing `0 B/s` there would imply an idle connection.
+
+Rows name the owning container and identify kernel threads, zombies and unreadable commands.
+New processes rise into place after a poll. Each row opens the process's page and has one menu
+for opening, terminating, killing, pausing or resuming, sending HUP, INT, SIGUSR1 or SIGUSR2,
+opening the supervisor and copying. For a kernel thread or a zombie the menu opens its parent
+and omits signals. **A
 process's page** (`/processes/[pid]`, `process-page.tsx`; the old `?pid=` address redirects there):
 the process uses the full width. A link back to Processes sits above the identity line (the
 process as its product with its state in the corner, the PID to copy, its user, its supervisor with that
