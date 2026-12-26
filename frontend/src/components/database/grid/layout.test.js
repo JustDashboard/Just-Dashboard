@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   clampWidth,
+  columnHeaderWidth,
   columnWidths,
   defaultWidth,
   displayOrder,
@@ -56,7 +57,10 @@ describe("column widths", () => {
   })
 
   test("a column opens wide enough for its kind and for its own header", () => {
-    expect(defaultWidth(column("id", "number"))).toBe(112)
+    expect(defaultWidth(column("id", "number"))).toBe(116)
+    const id = column("id", "number", { primaryKey: true, typeName: "bigint" })
+    expect(columnHeaderWidth(id, true) - columnHeaderWidth(id, false)).toBe(20)
+    expect(defaultWidth(id, true)).toBeGreaterThanOrEqual(columnHeaderWidth(id, true, 11))
     expect(defaultWidth(column("external_id", "uuid"))).toBe(292)
     expect(defaultWidth(column("x", "boolean", { width: 300 }))).toBe(300)
     const long = column("a_really_long_column_name_for_a_flag", "boolean")
@@ -88,7 +92,7 @@ describe("which columns are drawn, and where", () => {
     expect(keys(resolved)).toEqual(["id", "email", "tier", "created"])
     expect(resolved.map((entry) => entry.source)).toEqual([0, 1, 2, 3])
     expect(resolved.map((entry) => entry.index)).toEqual([0, 1, 2, 3])
-    expect(offsetsOf(columnWidths(resolved, {})).slice(0, -1)).toEqual([0, 112, 320, 452])
+    expect(offsetsOf(columnWidths(resolved, {})).slice(0, -1)).toEqual([0, 116, 324, 456])
   })
 
   test("order, hidden and pinned are applied together, and each column still knows where its value is", () => {
@@ -167,9 +171,9 @@ describe("moving a column", () => {
     const offsets = offsetsOf(columnWidths(ordered, {}))
     const target = (x) => ordered[dropIndex(offsets, x)]?.column.key ?? null
     expect(target(0)).toBe("id")
-    expect(target(55)).toBe("id")
-    expect(target(56)).toBe("email")
-    expect(target(57)).toBe("email")
+    expect(target(57)).toBe("id")
+    expect(target(58)).toBe("email")
+    expect(target(59)).toBe("email")
     expect(target(330)).toBe("tier")
     expect(target(5000)).toBeNull()
   })

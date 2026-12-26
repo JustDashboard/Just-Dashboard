@@ -2459,6 +2459,27 @@ test.describe("touch database rail", () => {
   })
 })
 
+for (const touch of [false, true]) {
+  test.describe(`column headings with ${touch ? "touch" : "a mouse"}`, () => {
+    test.use({
+      hasTouch: touch,
+      viewport: touch ? { width: 844, height: 390 } : { width: 1440, height: 900 },
+    })
+    test("short types fit beside the key and column menu on first paint", async ({ page }) => {
+      await mockEditor(page)
+      await page.goto(ITEMS)
+      const headers = grid(page).locator("[data-hcol]")
+      await expect(headers).toHaveCount(4)
+      await page.evaluate(() => document.fonts.ready)
+      for (const type of ["bigint", "integer"]) {
+        const tag = headers.getByText(type, { exact: true })
+        await expect(tag).toBeVisible()
+        await expect.poll(() => tag.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      }
+    })
+  })
+}
+
 test.describe("touch database pager", () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
 

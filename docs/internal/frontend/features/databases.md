@@ -299,9 +299,10 @@ header and rows on touch screens. Its header has 44px for each menu plus the bot
 36px in all with a mouse. The grid uses the same height for paging, autoscroll and revealing
 the selected cell. The touch layout leaves at least 96px per column so sorting and opening
 its menu stay separate without rewriting a saved width. Resizing with a pointer or keyboard
-stops at that minimum. **Fit to content** includes the wider menu, and a drag lands at the
-nearest edge of the columns on screen. Scroll the pane to reach the pager or staged changes. The same gesture
-reaches the footer beneath row cards on a narrow phone.
+stops at that minimum. The initial width and **Fit to content** both leave room for the key
+marks, type tag and menu. A drag lands at the nearest edge of the columns on screen.
+Scroll the pane to reach the pager or staged changes. The same gesture reaches the footer
+beneath row cards on a narrow phone.
 
 The four workbenches share one head
 (`components/database/workbench/chrome.tsx`) — with one rail kit (`workbench/rail.tsx`: `RailHead`,

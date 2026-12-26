@@ -1,4 +1,4 @@
-import { clampWidth, fitWidth, TOUCH_MENU_EXTRA, type OrderedColumn } from "./layout"
+import { clampWidth, columnHeaderWidth, fitWidth, type OrderedColumn } from "./layout"
 import { valueAt, type GridModel } from "./model"
 import { formatCell } from "./values"
 
@@ -79,13 +79,7 @@ export function measureColumn(
   if (!canvas) return null
   const { column } = entry
   canvas.font = fontOf(root, "[data-hcol]", "500 11px sans-serif")
-  const marks = (column.primaryKey ? 18 : 0) + (column.foreignKey ? 18 : 0)
-  const header =
-    canvas.measureText(column.name).width +
-    Math.min(column.typeName.length, 18) * 6.2 +
-    marks +
-    64 +
-    (touch ? TOUCH_MENU_EXTRA : 0)
+  const header = columnHeaderWidth(column, touch, canvas.measureText(column.name).width)
   canvas.font = fontOf(root, "[data-col]", "12px monospace")
   const texts: string[] = []
   const end = Math.min(firstRow + 200, model.ids.length)

@@ -34,9 +34,21 @@ const KIND_WIDTH: Record<GridColumnKind, number> = {
 
 /** Rough advance of one character of the header's type, in pixels. */
 const HEADER_CHAR = 7
-const TYPE_CHAR = 6
-// The same menu grows from 24px to 44px in both the initial and fitted header.
-export const TOUCH_MENU_EXTRA = 20
+const TYPE_CHAR = 6.6
+
+/** The initial width and Fit to content differ only in how they measure the name. */
+export function columnHeaderWidth(
+  column: GridColumn,
+  touch: boolean,
+  nameWidth = column.name.length * HEADER_CHAR,
+): number {
+  // Each mark has a 6px gap. The type tag also has 4px of padding on each side.
+  const marks = (column.primaryKey ? 18 : 0) + (column.foreignKey ? 18 : 0)
+  const type = column.typeName ? Math.min(column.typeName.length, 18) * TYPE_CHAR + 14 : 0
+  const menu = touch ? 44 : 24
+  // Two 8px insets, a divider, the name's last pixel and the gap before the menu.
+  return Math.ceil(nameWidth + type + marks + menu + 24)
+}
 
 export function clampWidth(width: number, touch = false): number {
   // Leave room for a finger on either the sort label or the menu.
@@ -51,13 +63,7 @@ export function clampWidth(width: number, touch = false): number {
  */
 export function defaultWidth(column: GridColumn, touch = false): number {
   if (column.width) return clampWidth(column.width, touch)
-  const marks = (column.primaryKey ? 16 : 0) + (column.foreignKey ? 16 : 0)
-  const header =
-    column.name.length * HEADER_CHAR +
-    Math.min(column.typeName.length, 18) * TYPE_CHAR +
-    marks +
-    56 +
-    (touch ? TOUCH_MENU_EXTRA : 0)
+  const header = columnHeaderWidth(column, touch)
   return clampWidth(Math.min(Math.max(KIND_WIDTH[column.kind], header), MAX_AUTO_WIDTH), touch)
 }
 
