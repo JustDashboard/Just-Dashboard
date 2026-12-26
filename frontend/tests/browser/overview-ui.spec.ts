@@ -971,6 +971,9 @@ test("databases lead with the one not answering, and say what each holds", async
 })
 
 test("a failed backup job leads even after a newer run elsewhere succeeded", async ({ page }) => {
+  // The sample is built when the worker starts, which can be hours before
+  // this page opens. Read it just after the fixture's 90-second run ends.
+  await page.clock.setFixedTime(new Date(now + 2 * 60_000))
   let started = ""
   await page.route("**/api/v1/backups/*/run", (route) => {
     started = new URL(route.request().url()).pathname

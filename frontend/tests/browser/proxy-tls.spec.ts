@@ -1523,7 +1523,9 @@ test("the live certificate gives its term, where it came from and its pin", asyn
 
   // A six-day certificate on its last day reads in hours, amber as the
   // Certificates page draws a certificate due for renewal.
-  const soon = Date.now() + 29 * 3_600_000
+  // The report reads the term at scan time, even when this fixture was
+  // imported by another spec hours before this test ran.
+  const soon = Date.parse(scan.checkedAt) + 29 * 3_600_000
   answer = {
     ...scan,
     domain: "short.example.com",
@@ -1542,7 +1544,7 @@ test("the live certificate gives its term, where it came from and its pin", asyn
   await page.getByRole("button", { name: "Scan", exact: true }).click()
   await expect(detail("Lifetime")).toHaveText("160 hours, renewal due in the last 80 hours")
   await expect(page.locator('dt:text-is("OCSP") + dd')).toHaveText("http://ocsp.example.test")
-  await expect(certificate).toContainText(/2[89] hours left/)
+  await expect(certificate).toContainText("29 hours left")
   await expect(certificate).toHaveAttribute("data-tone", "warning")
 })
 

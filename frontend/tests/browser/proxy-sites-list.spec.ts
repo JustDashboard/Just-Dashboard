@@ -1586,6 +1586,9 @@ async function reviewPending(page: Page) {
 test("a reload nginx does not take keeps the strip and says nginx kept what it had", async ({
   page,
 }) => {
+  // The fixture records its load time when the worker imports it. Read the
+  // refusal one hour later even if that worker has run other proxy tests.
+  await page.clock.setFixedTime(new Date(Date.parse(pendingNone.lastReload) + 3_600_000))
   await mockProxy(page, { included: true })
   await serveSites(page, [app])
   // nginx never moves on from the load it had: a port another process
