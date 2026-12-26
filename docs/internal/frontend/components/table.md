@@ -93,6 +93,11 @@ const by = (column: SortKey) => ({
 
 ## The phone
 
+`SortButton` reserves at least 44px in each direction on touch screens, including the button
+inside `SortHead` and the grid headers in Docker. A short heading such as **Size** keeps that
+space when the chevron moves to another column. Keep **Select all** in its own column so tapping
+the edge of a heading never selects the rows.
+
 A table has one phone answer, chosen by what its rows are (MOB-11):
 
 1. **A table of readings** keeps its table and drops the columns a phone can do without:

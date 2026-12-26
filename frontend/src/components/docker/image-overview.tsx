@@ -178,7 +178,13 @@ function Source({
           </Detail>
         )}
         {detail.movingTag && tag && (
-          <Detail label={<Definition name="movingTag">Tag</Definition>}>
+          <Detail
+            label={
+              <Definition name="movingTag" className="text-left pointer-coarse:min-w-11">
+                Tag
+              </Definition>
+            }
+          >
             <span className="font-mono">{splitReference(tag).tag ?? "latest"}</span>
             <span className="text-muted-foreground"> moves</span>
           </Detail>

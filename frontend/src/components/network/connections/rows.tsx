@@ -44,11 +44,13 @@ export function ProgramGlyph({ name }: { name: string }) {
   )
 }
 
-/**
- * The local ports an address reached, each a link to what listens on it —
- * unless the kernel picked it for an outgoing call, where nothing listens and
- * the ports page could only say so.
- */
+/** A local port picked by the kernel for an outgoing call has no listener. */
+export function portDestination(port: number, range?: PortRange | null) {
+  if (chosenPort(port, range)) {
+    return { href: portsHref({ q: `:${port}` }), label: `What listens on port ${port}` }
+  }
+}
+
 export function PortLinks({
   ports,
   range,
@@ -62,26 +64,26 @@ export function PortLinks({
   if (ports.length === 0) return <>—</>
   return (
     <>
-      {ports.map((port, i) => (
-        <Fragment key={port}>
-          {i > 0 && ", "}
-          {chosenPort(port, range) ? (
-            <Link
-              href={portsHref({ q: `:${port}` })}
-              aria-label={`What listens on port ${port}`}
-              className="rounded-sm underline-offset-4 focus-ring hover:text-foreground hover:underline"
-            >
-              {colon && ":"}
-              {port}
-            </Link>
-          ) : (
-            <>
-              {colon && ":"}
-              {port}
-            </>
-          )}
-        </Fragment>
-      ))}
+      {ports.map((port, i) => {
+        const destination = portDestination(port, range)
+        const text = colon ? `:${port}` : port
+        return (
+          <Fragment key={port}>
+            {i > 0 && ", "}
+            {destination ? (
+              <Link
+                href={destination.href}
+                aria-label={destination.label}
+                className="rounded-sm underline-offset-4 focus-ring hover:text-foreground hover:underline"
+              >
+                {text}
+              </Link>
+            ) : (
+              text
+            )}
+          </Fragment>
+        )
+      })}
     </>
   )
 }

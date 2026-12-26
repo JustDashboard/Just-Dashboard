@@ -155,7 +155,7 @@ function FindingRow({
             type="button"
             aria-label={finding.title}
             aria-describedby={`${words}-level${showSummary ? ` ${words}-summary` : ""}`}
-            className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm text-left focus-ring"
+            className="hit-area inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm text-left focus-ring"
           >
             <span className="min-w-0 truncate">{finding.title}</span>
             <ChevronDown

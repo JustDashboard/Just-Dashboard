@@ -64,12 +64,7 @@ export function SortHeading({
     <div
       role="columnheader"
       aria-sort={sortState(sort.active, sort.descending)}
-      className={cn(
-        // A short heading's hit-area must not grow left over Select all.
-        "min-w-0 [&>button]:hit-area pointer-coarse:[&>button]:min-w-11",
-        sort.align === "right" && "text-right",
-        className,
-      )}
+      className={cn("min-w-0", sort.align === "right" && "text-right", className)}
     >
       <SortButton {...sort} />
     </div>

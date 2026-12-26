@@ -164,7 +164,11 @@ export function PanelHeader({
         {eyebrow && <p className="eyebrow mb-0.5">{eyebrow}</p>}
         {title && (
           <Heading className={HEAD_TITLE}>
-            <span className="truncate">{title}</span>
+            {/* A title with help truncates its own words. Clipping the whole
+                line cuts the help button's hit area down to the line height. */}
+            <span className="min-w-0 truncate has-[[data-slot=explain]]:overflow-visible">
+              {title}
+            </span>
             {advanced && (
               <span
                 className="caps shrink-0"

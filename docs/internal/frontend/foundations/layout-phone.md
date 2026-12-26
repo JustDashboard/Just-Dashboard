@@ -79,7 +79,9 @@ reach past the scroller's content: it makes the scroller scroll. Keep it to the 
 (`after:inset-x-0`) or entirely (`after:inset-0`), and size the control instead. Terminal's tab
 strip gives its arrows and New window their own 44px touch slots and keeps the 44px Close
 target within the tab.
-`tests/browser/touch-targets-pages.spec.ts` checks both rules on six pages.
+`tests/browser/touch-targets-pages.spec.ts` checks press areas and scrollers. The checks in
+`tests/browser/touch-edges.spec.ts` also test which element actually receives the outer pixels of
+a press. Include a real tap when it could navigate to a different page or open a different action.
 
 ## Named layout values
 

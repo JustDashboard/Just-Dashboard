@@ -312,7 +312,8 @@ export function EventSource({ event, className }: { event: DockerEvent; classNam
       <button
         type="button"
         className={cn(
-          "flex max-w-full min-w-0 cursor-help items-center gap-1.5 rounded-sm text-xs whitespace-nowrap focus-ring",
+          // Leave the lane below the actor outside the actor's press box.
+          "hit-area flex max-w-full min-w-0 cursor-help items-center gap-1.5 rounded-sm text-xs whitespace-nowrap focus-ring pointer-coarse:min-h-8",
           className,
         )}
       >

@@ -4,7 +4,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import {
-  ArrowRight,
   Clock,
   FolderOpen,
   Key,
@@ -17,6 +16,7 @@ import {
   UserPlus,
   Users,
 } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelToolbar } from "@/components/panel"
@@ -309,7 +309,7 @@ function SystemUsers() {
       {!data && !error && expected.findings > 0 && (
         <ul aria-hidden className="-mt-3 divide-y divide-hairline md:-mt-5">
           {Array.from({ length: expected.findings }, (_, index) => (
-            <li key={index} className="flex h-[38px] items-center">
+            <li key={index} className="flex h-[38px] items-center pointer-coarse:h-11">
               <Skeleton className="h-3 w-64 max-w-full" />
             </li>
           ))}
@@ -321,19 +321,19 @@ function SystemUsers() {
             <li
               key={finding.id}
               // A set height, so the waiting lines are as tall as these.
-              className="flex min-h-[38px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2"
+              className="flex min-h-[38px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 pointer-coarse:min-h-11"
             >
               <Status tone={finding.tone} label={finding.title} className="font-medium" />
               {finding.detail && (
                 <span className="min-w-0 text-hint text-muted-foreground">{finding.detail}</span>
               )}
-              <Link
+              <TextLink
+                face="onward"
                 href={finding.href}
-                className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-foreground focus-ring hover:underline"
+                className="ml-auto shrink-0 text-foreground hover:underline"
               >
                 {finding.action}
-                <ArrowRight className="size-3" />
-              </Link>
+              </TextLink>
             </li>
           ))}
         </ul>

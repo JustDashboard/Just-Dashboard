@@ -581,7 +581,9 @@ export function LogConsole({
                     key={row.key}
                     type="button"
                     onClick={() => toggleFold(row.head)}
-                    className="flex w-full items-center gap-1.5 py-px pr-4 pl-6 text-left text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground"
+                    // Match the positioned log lines so the preceding line
+                    // cannot take the top pixel of a tap at a fractional edge.
+                    className="relative flex min-h-6 w-full items-center gap-1.5 py-px pr-4 pl-6 text-left text-muted-foreground focus-ring-inset transition-colors hover:bg-row-hover hover:text-foreground pointer-coarse:min-h-11"
                   >
                     <ChevronRight
                       aria-hidden

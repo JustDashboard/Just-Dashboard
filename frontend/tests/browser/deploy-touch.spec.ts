@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { json, mockNewProject, mockProject } from "./deploy-fixture"
+import { mockGame } from "./deploy-game-fixture"
 import { mockSections } from "./deploy-section-fixture"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 
@@ -7,6 +8,39 @@ const PHONE = { width: 390, height: 844 }
 const SETTINGS_SIZES = [{ width: 360, height: 780 }, PHONE, { width: 844, height: 390 }]
 
 test.use({ viewport: PHONE, hasTouch: true })
+
+test("the game address keeps its copy target when the edition wraps", async ({ page }) => {
+  await mockGame(page)
+  await page.goto("/deploy/7/players")
+  const copy = page.getByRole("button", { name: "Copy the join address" })
+  for (const viewport of [PHONE, { width: 320, height: 640 }]) {
+    await page.setViewportSize(viewport)
+    await expectPressBox(copy)
+  }
+})
+
+test("the edge of a resource reading explains it and keeps the service in view", async ({
+  page,
+}) => {
+  await mockProject(page, { showcase: true })
+  await page.routeWebSocket(/\/api\/v1\/docker\/containers\/.*\/stats\/stream/, () => {})
+  await page.goto("/deploy/7/runtime")
+  const services = page.getByRole("list", { name: "Runtime services" })
+  for (const [reading, label] of [
+    [/^CPU /i, "What this CPU figure means"],
+    [/^Mem /i, "What this memory figure means"],
+  ] as const) {
+    const control = services.getByRole("button", { name: reading }).first()
+    await expectPressBox(control)
+    const box = (await control.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+    const explanation = page.getByRole("dialog", { name: label })
+    await expect(explanation).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(explanation).toBeHidden()
+    await expect(page).toHaveURL(/\/deploy\/7\/runtime$/)
+  }
+})
 
 test("assistant setup stays clear of the source tabs after rotating", async ({ page }) => {
   await mockNewProject(page)

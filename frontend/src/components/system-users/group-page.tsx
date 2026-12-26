@@ -667,12 +667,12 @@ function MembersForm({
             {group.primary.map((username) => (
               <div
                 key={`primary:${username}`}
-                className="flex min-h-11 min-w-0 items-center justify-between gap-6 py-2 sm:min-h-9"
+                className="flex min-h-11 min-w-0 items-center justify-between gap-6 py-2 sm:pointer-fine:min-h-9"
               >
                 <MemberName user={known.get(username) ?? { username, system: true, uid: -1 }} />
                 <Link
                   href={`${accountHref(username)}?tab=settings`}
-                  className="shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
+                  className="hit-area shrink-0 rounded-sm text-hint text-muted-foreground focus-ring hover:text-foreground"
                 >
                   its main group
                 </Link>

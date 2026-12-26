@@ -112,7 +112,7 @@ function LayerName({ layer }: { layer: Layer }) {
   return (
     <Link
       href={layer.href}
-      className="rounded-sm text-body font-medium text-foreground focus-ring hover:underline"
+      className="hit-area rounded-sm text-body font-medium text-foreground focus-ring hover:underline pointer-coarse:inline-block pointer-coarse:min-w-11"
     >
       {layer.name}
     </Link>

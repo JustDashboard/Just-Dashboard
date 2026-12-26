@@ -650,7 +650,7 @@ export function ApiKeysView({
               ) : shown.length === 0 ? (
                 <EmptyNote className="py-4">No active key matches these filters.</EmptyNote>
               ) : (
-                <ChoiceList className="animate-rise pt-3">{shown.map(row)}</ChoiceList>
+                <ChoiceList className="mt-3 animate-rise">{shown.map(row)}</ChoiceList>
               )}
             </PanelBody>
           </Panel>

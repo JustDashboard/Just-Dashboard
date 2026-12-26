@@ -111,7 +111,10 @@ export function Row({
     <>
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-body font-medium">{title}</span>
+        {/* Clip long words horizontally without cutting a title button's press area. */}
+        <span className="block truncate text-body font-medium has-[button]:overflow-x-clip has-[button]:overflow-y-visible">
+          {title}
+        </span>
         {subtitle && (
           <span
             className={cn("block truncate text-hint text-muted-foreground", mono && "font-mono")}

@@ -316,7 +316,9 @@ function SortButton({ label, active, descending, onSort, align = "left" }: SortP
       type="button"
       onClick={onSort}
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm focus-ring transition-colors hover:text-foreground",
+        "hit-area inline-flex items-center gap-1 rounded-sm focus-ring transition-colors hover:text-foreground",
+        // Reserve the width in the column so a short name cannot reach over Select all.
+        "pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:align-middle",
         align === "right" && "flex-row-reverse",
         active && "text-foreground",
       )}

@@ -1061,6 +1061,8 @@ daemons are a shelf of their own drawn as their products. A row's checkbox selec
 disable, enable, end sessions and delete (one request at a time); its menu goes to that account's
 terminal, files, settings and history. The page has its shape while it waits: the line, the findings
 and the rows are drawn at the height the last read gave them.
+Findings and the link to `/etc/skel` use the onward face of `TextLink`. On touch screens a finding
+and its loading row both reserve at least 44px so adjacent links stay separate.
 
 The whole section is `system.admin`, reads included. An account without the role is shown a closed
 door on every page of it (`read-state.tsx`) rather than controls that fail.

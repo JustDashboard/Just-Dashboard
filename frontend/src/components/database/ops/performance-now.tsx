@@ -117,29 +117,31 @@ export function NowBlock({
                 <li key={state.id} className="min-w-0">
                   <Link
                     href={href("performance", { view: "sessions", state: state.id })}
-                    className="flex min-w-0 items-baseline gap-2 rounded-sm text-body focus-ring hover:underline"
+                    className="hit-area block min-w-0 rounded-sm text-body focus-ring hover:underline"
                   >
-                    <span
-                      className={cn(
-                        "numeric font-semibold",
-                        count > 0 && state.id === "blocked" && "text-destructive",
-                        count > 0 && state.id === "idle_in_transaction" && "text-warning",
-                      )}
-                    >
-                      {waiting ? <Bone className="w-3" /> : count.toLocaleString()}
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <span
+                        className={cn(
+                          "numeric font-semibold",
+                          count > 0 && state.id === "blocked" && "text-destructive",
+                          count > 0 && state.id === "idle_in_transaction" && "text-warning",
+                        )}
+                      >
+                        {waiting ? <Bone className="w-3" /> : count.toLocaleString()}
+                      </span>
+                      {/* Heard as "3 sessions Running a statement": the name is the words
+                          seen, with the noun the figure counts (WCAG 2.5.3). */}
+                      <span className="sr-only">{` ${count === 1 ? "session" : "sessions"} `}</span>
+                      <span className="truncate text-muted-foreground">{state.label}</span>
                     </span>
-                    {/* Heard as "3 sessions Running a statement": the name is the words
-                        seen, with the noun the figure counts (WCAG 2.5.3). */}
-                    <span className="sr-only">{` ${count === 1 ? "session" : "sessions"} `}</span>
-                    <span className="truncate text-muted-foreground">{state.label}</span>
+                    {/* Count and duration open the same sessions. Hold the space even
+                        before a session has been in the state for a full second. */}
+                    <span className="numeric block min-h-4 text-hint text-muted-foreground">
+                      {longest !== undefined && longest >= 1
+                        ? `${state.longest} ${duration(longest)}`
+                        : ""}
+                    </span>
                   </Link>
-                  {/* The line is held while nothing has been in the state a
-                      second, so a count that lands does not move the list. */}
-                  <p className="numeric min-h-4 text-hint text-muted-foreground">
-                    {longest !== undefined && longest >= 1
-                      ? `${state.longest} ${duration(longest)}`
-                      : ""}
-                  </p>
                 </li>
               )
             })}

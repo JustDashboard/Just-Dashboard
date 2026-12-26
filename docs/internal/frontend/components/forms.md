@@ -442,8 +442,10 @@ reserve the whole 44px touch target. Account actions, optional features and the 
 use it. Routing keeps that same space while the answer loads. An inline icon (the default) borrows
 15px on each side of its 14px glyph on touch screens. Use it where that space is already clear, as
 in a `Field` label. With an info icon, `Field` adds 8px below that label on touch screens so the
-icon clears even a compact segmented control. The layout option applies only to icons. Terms and wrapped controls keep their
-own layout.
+icon clears even a compact segmented control. The icon stays above the next line of text so the
+line cannot take a tap on the icon's lower edge. Terms and wrapped controls keep their own layout.
+Give a short term used as a standalone label enough width for touch, as the image page does for
+**Tag**. A wrapped button supplies its own press area.
 
 **A run of filter chips is a `ChipStrip`** (`chips.tsx`). On a phone it scrolls sideways and bleeds
 to the page's gutter, so the chip cut off at the edge is the cue that there are more; wrapped, a
@@ -505,6 +507,9 @@ fold holds, never a caveat the reader needs whether or not they open it.** "Clon
 every import here" keeps its qualifier in the title for exactly that reason — the switches inside
 govern the rows above the fold, so a phone that never sees the second half of the sentence is a
 phone that cloned without submodules and was not told.
+
+Both fold styles reserve at least 44px for a finger, including on a landscape phone or tablet.
+Only a fine pointer at `sm` or wider gets the shorter summary.
 
 The summary carries `role="button"` and `aria-expanded`: a native `<summary>` is a disclosure widget
 the platform knows about but exposes no readable expanded state, and the framed strip this replaced

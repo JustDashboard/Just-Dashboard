@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import { answer, forbidden, json, mockAudit, trail, type Entry } from "./audit-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 
 /**
@@ -463,7 +464,10 @@ test.describe("on a phone", () => {
     const row = rows(page).filter({ hasText: "file.write" })
     await expect(row).toContainText("mira")
     await expect(row).toContainText("200")
-    await row.getByRole("button").tap()
+    const action = row.getByRole("button")
+    await action.scrollIntoViewIfNeeded()
+    await expectPressBox(action)
+    await action.tap()
     const entry = page.getByRole("dialog")
     await expect(entry).toContainText("PUT /api/v1/files/write")
     await expect(entry).toContainText("key ci-deploy")

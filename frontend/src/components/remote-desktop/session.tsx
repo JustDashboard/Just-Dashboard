@@ -655,16 +655,15 @@ export function RemoteSession({
                   {rail ? <SidebarLeftClose /> : <SidebarLeftOpen />}
                 </IconAction>
               )}
-              <Link
-                href={REMOTE_DESKTOP_HREF}
-                aria-label="Back to the computers"
-                className={cn(
-                  "flex size-8 items-center justify-center rounded-md text-muted-foreground focus-ring transition-colors hover:bg-accent hover:text-foreground",
-                  rail && "lg:hidden",
-                )}
+              <IconAction
+                asChild
+                label="Back to the computers"
+                className={cn("text-muted-foreground hover:text-foreground", rail && "lg:hidden")}
               >
-                <ArrowLeft className="size-4" />
-              </Link>
+                <Link href={REMOTE_DESKTOP_HREF}>
+                  <ArrowLeft className="size-4" />
+                </Link>
+              </IconAction>
               {/* On a phone the name stands over the state, and the system's
                   mark is left to the other panes: beside each other they
                   left the name a letter wide. From `lg` the group is not a

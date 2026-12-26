@@ -241,7 +241,9 @@ export function Explain(props: ExplainProps) {
             props.face === "term"
               ? "relative cursor-help underline decoration-dotted underline-offset-4 after:absolute after:inset-x-0 after:top-1/2 after:h-6 after:-translate-y-1/2 hover:text-foreground pointer-coarse:after:h-11"
               : cn(
-                  "-m-1.25 inline-flex p-1.25 align-middle text-faint hover:text-foreground data-[state=open]:text-foreground pointer-coarse:p-3.75",
+                  // With negative margins the next line of text can cover the
+                  // outer part of the button. Paint it above that text.
+                  "relative -m-1.25 inline-flex p-1.25 align-middle text-faint hover:text-foreground data-[state=open]:text-foreground pointer-coarse:p-3.75",
                   props.layout === "control" ? "pointer-coarse:m-0" : "pointer-coarse:-m-3.75",
                 ),
             className,

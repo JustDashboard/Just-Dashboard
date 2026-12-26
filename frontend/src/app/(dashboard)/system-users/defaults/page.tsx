@@ -1,9 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { useState } from "react"
 import { Fact } from "@/components/fact-line"
-import { ArrowRight, FileText, FolderOpen, SettingsSliders, Trash } from "@/components/icons"
+import { FileText, FolderOpen, SettingsSliders, Trash } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
 import { SaveBarProvider } from "@/components/settings/save-bar"
 import { Segments } from "@/components/segments"
@@ -302,14 +302,10 @@ function DefaultsForm({
                   : "Nothing"}
             </p>
           </div>
-          <Link
-            href="/files?path=%2Fetc%2Fskel"
-            className="inline-flex shrink-0 items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-          >
+          <TextLink face="onward" href="/files?path=%2Fetc%2Fskel" className="shrink-0">
             <FolderOpen className="size-3" />
             <span className="font-mono">/etc/skel</span>
-            <ArrowRight className="size-3" />
-          </Link>
+          </TextLink>
         </div>
       </SettingSection>
 

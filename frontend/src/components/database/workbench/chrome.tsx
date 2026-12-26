@@ -233,7 +233,9 @@ function FrameHead({
                 them has the block's whole width for the two words a
                 workbench must not lose on a phone. */}
             <div className="flex min-w-0 items-center gap-2.5">
-              <ConnectionSwitcher inset className="font-semibold" />
+              {/* The facts below position their dots. Keep the full switcher
+                  target above them, including its lower six pixels. */}
+              <ConnectionSwitcher inset className="font-semibold pointer-coarse:z-raised" />
               <DatabaseStatusMark status={status} />
             </div>
             {/* What it is for comes before what it is: "production" and

@@ -227,7 +227,8 @@ is in its name ("Project: shop").
 (`--input`) and, chosen, the chosen fill (`bg-chosen`) in place of the edge, the face a chosen segment
 has. Under a finger each chip reserves at least 44px of width, even for a short label such as
 *All* or *1h*. The `hit-area` extends the face vertically to 44px. A single row still takes
-28px in the layout.
+28px in the layout. Keep the first 8px below the last row clear. For example, API keys uses
+top margin on the following list. Padding on that list would intercept the bottoms of the chips.
 
 `ChipCount` is the count after a chip's or a tab's label: tabular, the micro size, in `--faint`
 (4.5:1 on every ground a chip sits on) and in the label's own ink inside a chosen chip, tab or

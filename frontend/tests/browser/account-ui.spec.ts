@@ -535,6 +535,9 @@ test.describe("account controls on a phone", () => {
   }) => {
     await mockAccount(page)
     await page.goto("/account/users")
+    await expectPressBox(
+      page.getByRole("button", { name: "Only the accounts a password alone opens" }),
+    )
     const role = page
       .getByRole("combobox", { name: "Role of Ion Popescu" })
       .locator("[data-slot=select-value]")

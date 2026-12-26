@@ -107,8 +107,9 @@ height loading and loaded (D11). It replaced the wired pictures those four pages
 ## The phone
 
 Rows keep one line of title and one of subtitle at every width; a narrow face truncates rather than
-wraps. `FindingList` moves its actions under the words below `@xl` of its own width. Touch shows
-every revealed control.
+wraps. `FindingList` moves its actions under the words below `@xl` of its own width. A finding's
+title button uses `hit-area`. Its parent clips long titles horizontally and leaves room above and
+below the text for the full 44px target. Touch shows every revealed control.
 
 ## Accessibility
 

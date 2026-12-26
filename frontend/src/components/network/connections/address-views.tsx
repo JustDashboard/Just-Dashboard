@@ -45,7 +45,7 @@ import {
   transportWords,
 } from "@/components/network/connections/model"
 import { HistoryOff } from "@/components/network/connections/recorded"
-import { PortLinks } from "@/components/network/connections/rows"
+import { portDestination, PortLinks } from "@/components/network/connections/rows"
 
 const endpoint = (addr: string, port: number) =>
   addr.includes(":") ? `[${addr}]:${port}` : `${addr}:${port}`
@@ -79,6 +79,9 @@ export function AddressSummary({
   const programs = peer ? (peer.processes.length > 0 ? peer.processes : [reached(peer)]) : []
   const states = peer && stateWords(peer)
   const transports = peer && transportWords(peer)
+  // When there is just one destination, the whole reading can open it.
+  const listener =
+    listed && peer?.ports.length === 1 ? portDestination(peer.ports[0], range) : undefined
   const product = programs.length === 1 ? processProduct(programs[0]) : undefined
   const waiting = <NoReading>Reading the connections…</NoReading>
   return (
@@ -102,6 +105,7 @@ export function AddressSummary({
           <span className="font-mono">{address}</span>
         </ReadingLine>
         <ReadingLine
+          {...listener}
           mark={<WireHost size="sm" />}
           name="This server"
           hint={
@@ -116,7 +120,11 @@ export function AddressSummary({
             "Not connected"
           ) : peer.ports.length > 0 ? (
             <span className="font-mono">
-              <PortLinks ports={peer.ports} range={range} colon />
+              {listener ? (
+                `:${peer.ports[0]}`
+              ) : (
+                <PortLinks ports={peer.ports} range={range} colon />
+              )}
             </span>
           ) : (
             plural(peer.count, "socket")

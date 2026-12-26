@@ -300,6 +300,10 @@ function Reading({
   )
 }
 
+// The compact reading lives in a card that opens the service. Leave the
+// edges of a press on the reading for its own explanation.
+const READING_BUTTON = "hit-area block min-w-0 rounded-sm focus-ring"
+
 /**
  * CPU, with the denominator said out loud.
  *
@@ -358,10 +362,7 @@ export function CpuReading({
         ),
       }}
     >
-      <button
-        type="button"
-        className={cn("block min-w-0 rounded-sm focus-ring", !compact && "hit-area w-full")}
-      >
+      <button type="button" className={cn(READING_BUTTON, !compact && "w-full")}>
         <Reading
           label="CPU"
           value={percent(stat.cpuPercent)}
@@ -431,10 +432,7 @@ export function MemoryReading({
         ),
       }}
     >
-      <button
-        type="button"
-        className={cn("block min-w-0 rounded-sm focus-ring", !compact && "hit-area w-full")}
-      >
+      <button type="button" className={cn(READING_BUTTON, !compact && "w-full")}>
         <Reading
           label={label}
           compact={compact}

@@ -100,13 +100,14 @@ area on a standalone action and let a link inside prose wrap with its sentence.
 - **Loading.** The head is drawn with the page, because the title is known before the data. A
   count that is not known yet is left out rather than drawn as a bone.
 - **Empty.** The head stays and the body says so ([`states.md`](states.md)). A count of `0` is drawn.
-- **Hover and focus.** Only the link and the actions take them.
+- **Hover and focus.** The link, actions and optional help button take them.
 
 ## The phone
 
-The head wraps: the end of the line goes under the title when both do not fit, and the actions
-wrap inside it. The title truncates rather than wrapping. The link's press target is 44px under a
-finger.
+When space is tight, actions wrap under the title. Keep the title on one line. If it includes
+an `Explain` button, truncate the words inside that title as Generate does. Leave the button
+outside the part that clips. This keeps its 44px touch target intact even in a 20px heading.
+The end link has the same target size.
 
 ## Accessibility
 

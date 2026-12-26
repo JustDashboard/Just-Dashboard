@@ -96,7 +96,7 @@ export function ColumnsTable({
                   })
                 : href("schema", tableParams(reference.schema, reference.table))
             }
-            className="flex items-center gap-1 rounded-sm font-mono text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground"
+            className="hit-area flex items-center gap-1 rounded-sm font-mono text-xs text-muted-foreground focus-ring transition-colors hover:text-foreground pointer-coarse:min-h-9"
           >
             <Linked aria-hidden className="size-3 text-chart-1" />
             {/* A key into another schema says which: the name alone would be

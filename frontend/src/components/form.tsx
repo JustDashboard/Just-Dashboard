@@ -542,7 +542,7 @@ export function Disclosure({
         className={cn(
           "flex min-h-11 cursor-pointer list-none items-center gap-3 focus-ring transition-colors [&::-webkit-details-marker]:hidden",
           quiet
-            ? "-mx-3 rounded-md px-3 py-1 text-body font-medium hover:bg-row-hover sm:min-h-9"
+            ? "-mx-3 rounded-md px-3 py-1 text-body font-medium hover:bg-row-hover sm:pointer-fine:min-h-9"
             : // A section fold gets a control's face at rest.
               //
               // Made to look exactly like a `FormSection`'s head, it *was* one:
@@ -561,7 +561,7 @@ export function Disclosure({
               // a Pane's chrome), a glyph §14 bans and the word "Show", not for
               // having an edge. The chevron is now anchored to that edge
               // instead of floating at the end of a rule.
-              "rounded-lg border border-input bg-control px-3 py-2 text-title font-semibold tracking-tight hover:border-border-strong hover:bg-control-hover active:bg-control-active sm:min-h-10",
+              "rounded-lg border border-input bg-control px-3 py-2 text-title font-semibold tracking-tight hover:border-border-strong hover:bg-control-hover active:bg-control-active sm:pointer-fine:min-h-10",
         )}
       >
         {/* A quiet fold is a peek, not a section, so its marker leads: at the

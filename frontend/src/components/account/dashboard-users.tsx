@@ -255,7 +255,7 @@ function PeopleIdentity({
             <button
               type="button"
               onClick={() => onScope("bare")}
-              className="rounded-sm focus-ring"
+              className="hit-area rounded-sm focus-ring"
               aria-label={
                 require2fa
                   ? "Only accounts requiring enrollment"

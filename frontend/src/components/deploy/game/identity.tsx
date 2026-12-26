@@ -120,7 +120,7 @@ function GameIdentityLine({ overview, aside }: { overview: GameOverview; aside: 
     // No rule of its own: it hangs from the header's, and a second hairline
     // here stacked three within a few lines of the block title's below it.
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
-      <FactLine className="text-xs text-muted-foreground">
+      <FactLine className="text-xs text-muted-foreground pointer-coarse:overflow-visible pointer-coarse:overflow-x-clip">
         {overview.address && (
           <Fact>
             <span className="inline-flex min-w-0 items-center gap-0.5">
@@ -128,7 +128,7 @@ function GameIdentityLine({ overview, aside }: { overview: GameOverview; aside: 
               <CopyAction
                 text={overview.address}
                 label="Copy the join address"
-                className="size-6"
+                className="size-6 pointer-coarse:min-w-11"
               />
             </span>
           </Fact>

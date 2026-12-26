@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { choosePageView, openPageViews } from "./page-views"
 import { mockDatabases, type DatabaseMock } from "./database-fixture"
+import { expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
 
 /**
@@ -1279,6 +1280,22 @@ test("the page opens on recorded activity and offers the views its engine has", 
   expect(
     ops.seen.filter((request) => !/\/(stats|stats\/history|activity|consumers)$/.test(request)),
   ).toEqual([])
+})
+
+test.describe("session counts under a finger", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("the four states open their own sessions from edge to edge", async ({ page }) => {
+    await mockOps(page)
+    await visit(page, "/databases/1/performance")
+    const states = page.getByRole("list", { name: "Doing" }).getByRole("link")
+    await expect(states).toHaveCount(4)
+    await expectPressBoxes(states)
+    const active = states.first()
+    const box = (await active.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)
+    await expect(page).toHaveURL(/state=active/)
+  })
 })
 
 test("the Overview lists who is connected right now as their programs, and a state opens its sessions", async ({

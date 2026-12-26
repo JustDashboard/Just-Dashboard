@@ -785,7 +785,7 @@ function EntryButton({
           type="button"
           data-workspace-primary
           className={cn(
-            "group/entry flex min-w-0 items-center gap-2.5 rounded-md text-left focus-ring",
+            "group/entry hit-area flex min-w-0 items-center gap-2.5 rounded-md text-left focus-ring",
             className,
           )}
         >

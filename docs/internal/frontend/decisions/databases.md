@@ -303,6 +303,7 @@ Databases rule above); what changed, view by view:
   dashed while nothing is in it. It moves with the five-second session poll. Since 14 Dec 2026
   (issue #721) it is words (`NowBlock`, `ops/performance-now.tsx`): the four states counted, each a
   way into Sessions, over the programs connected, what is wrong first and the dashboard's pool last.
+  Each count and its longest duration form a single link to the matching sessions.
 - **Activity** is the home's: each chart through `ViewChart` with its newest reading in the head
   (sessions against the server's ceiling), every line in its measurement's hue, the cache a line,
   and the range presses (`HistoryRange`) over all of them — the Overview had no range before.
