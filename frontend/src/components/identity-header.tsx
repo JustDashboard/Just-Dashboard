@@ -53,12 +53,6 @@ type IdentityHeaderProps = {
   /** The right end of the line: the health verdict. */
   aside?: React.ReactNode
   /**
-   * One compact bar holding the page's own controls as well as the line: the
-   * proxy overview opened on a row of three buttons over the line, a band of
-   * empty ground between them, and the operator asked for one bar.
-   */
-  bar?: boolean
-  /**
    * The thing's state, beside its title: a `Status` dot and its word. With
    * `state`, `command` or `menu` the line is laid out as a project's header.
    * While `loading`, `true` holds the state's place with a bone.
@@ -129,7 +123,6 @@ export function IdentityHeader({
   title,
   facts,
   aside,
-  bar,
   state,
   command,
   menu,
@@ -180,15 +173,11 @@ export function IdentityHeader({
   return (
     <div
       data-slot={slot}
-      data-bar={bar || undefined}
       aria-label={label}
       aria-busy={loading || undefined}
       role={label ? "region" : undefined}
       className={cn(
-        "flex min-w-0 flex-wrap items-center justify-between",
-        bar
-          ? "gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3"
-          : "gap-x-10 gap-y-3 border-b border-hairline pb-6",
+        "flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 border-b border-hairline pb-6",
         className,
       )}
     >
@@ -201,31 +190,18 @@ export function IdentityHeader({
           wide enough to make that happen on a laptop. It keeps 18rem of its
           own, though: with none, a wide aside on a tablet left the facts a
           word wide, one fact to a line, where the aside should go under. */}
-      <div
-        className={cn(
-          "grid min-w-0 grid-cols-start-main items-center gap-y-3 sm:flex sm:flex-[1_1_18rem]",
-          bar ? "gap-x-3" : "gap-x-4",
-        )}
-      >
+      <div className="grid min-w-0 grid-cols-start-main items-center gap-x-4 gap-y-3 sm:flex sm:flex-[1_1_18rem]">
         {logo ??
           (loading && mark === undefined ? (
-            <Skeleton
-              className={cn("shrink-0", bar ? "size-10 rounded-lg" : "size-12 rounded-xl")}
-            />
+            <Skeleton className="size-12 shrink-0 rounded-xl" />
           ) : (
             <ProductLogo
               id={mark}
               fallback={fallback}
-              className={
-                bar
-                  ? "size-10 rounded-lg [&_img]:size-6 [&>svg]:size-5"
-                  : "size-12 rounded-xl [&_img]:size-7 [&>svg]:size-6"
-              }
+              className="size-12 rounded-xl [&_img]:size-7 [&>svg]:size-6"
             />
           ))}
-        <div
-          className={cn("contents sm:block sm:min-w-0", bar ? "sm:space-y-0.5" : "sm:space-y-1")}
-        >
+        <div className="contents sm:block sm:min-w-0 sm:space-y-1">
           {/* A title that takes the focus (`data-ring-room`, the exposure
               grade after a Retry) is clipped 4px out, so its ring has room
               round the words while the line is still cut at its end. */}

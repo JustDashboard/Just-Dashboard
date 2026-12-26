@@ -131,7 +131,6 @@ dropped (0.9.1).
 | `facts` | the line under the name. `Fact` children are drawn through a `FactLine`; anything else as given |
 | `command`, `menu` | from `IdentityVerbs` |
 | `aside` | the far end of a line with no state: a health verdict |
-| `bar` | the compact framed bar (Proxy overview) |
 | `foot` | the command on a row of its own, at the line's foot, wherever the line is narrower than 42rem from `sm` up: for a line beside a rail. On a phone the verbs keep the name's row |
 | `oneLine` | Keep the facts on one line at every width. A phone omits even the first fact if the state leaves too little room. On a desk a single fact wider than the line clips at its end. Use this when facts arrive at different times, as in `DockerIdentity`, so a later fact cannot move the page. Write the facts in the order they matter. |
 | `label` | the landmark name ("About api"); set, the line is a region |
@@ -170,8 +169,9 @@ shape while it loads and nothing under the line moves when the words land (D11).
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
   measures that before it paints, so it never shows the state in one place and then the other.
 - `identity-rows` separates the title from its facts and keeps wrapped controls apart, including
-  after rotation. On a desktop the 8px gap and 10px bottom padding share the same 18px
-  as the compact project header (`deploy-header.spec.ts`). Names like `wg0` and short links
+  after rotation. On a desktop the 6px gap and 12px bottom padding keep the command on the
+  name's line without growing the header (`deploy-header.spec.ts`, `proxy-engine-overview.spec.ts`).
+  Names like `wg0` and short links
   inside a fact keep 44px of width on touch.
   Both the header and its `FactLine` clip horizontally so a tap above or below the words reaches
   the right control. Where facts wrap out of sight, their container passes taps through to

@@ -1354,12 +1354,12 @@
 }
 
 @layer components {
-  /* On desktop, move 6px from the foot to the row gap so links have
-     separate targets without moving the page below. Touch needs 44px,
+  /* On desktop, move 4px from the foot to the gap. The 24px links clear
+     each other and the command still lines up with the name. Touch needs 44px,
      including inline controls on a baseline. The Logs workbench supplies
      its own row gap and padding. */
   .identity-rows {
-    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-6 max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7 sm:pointer-fine:pb-2.5;
+    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-6 max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7 sm:pointer-fine:gap-y-1.5 sm:pointer-fine:pb-3;
   }
 
   /* A link shorter than its press box needs actual space before the next
