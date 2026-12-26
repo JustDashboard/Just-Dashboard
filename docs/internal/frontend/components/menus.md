@@ -145,8 +145,10 @@ The ellipsis is named (`label`, "More actions" by default; `menuLabel` names it 
 surface draws several). Items are Radix menu items: arrows move, Enter chooses, Escape closes and
 the keyboard goes back to the trigger. If the reader has already moved focus during the exit
 animation, the closing dropdown leaves it there. Dropdowns and popovers share
-`keepMovedFocus` for this handoff. The Packages browser spec checks both ordinary Escape
-and opening the view picker while the actions menu is closing.
+`keepMovedFocus` for this handoff. Forwarding an optional handler without a value keeps
+that default. The Packages browser spec checks Escape and the view picker. The domain
+row spec holds the menu open until the redirect editor has focus, then finishes its exit
+and checks that the destination field still has focus.
 
 `PopoverContent` and the detailed form of `Explain` share `popoverSurfaceClasses`. Radix
 measures the room on the chosen side of the trigger. The surface fits that width and height

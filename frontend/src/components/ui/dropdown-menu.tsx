@@ -42,6 +42,8 @@ function DropdownMenuContent({
   className,
   sideOffset = 4,
   collisionPadding = 8,
+  // An optional handler forwarded as undefined must keep the focus handoff.
+  onCloseAutoFocus = keepMovedFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -51,8 +53,7 @@ function DropdownMenuContent({
         // Radix names the menu after its trigger, including any hidden label for
         // another width. An explicit menu name should take precedence.
         {...(props["aria-label"] ? { "aria-labelledby": undefined } : {})}
-        // The exit animation may outlast the press that opens the next control.
-        onCloseAutoFocus={keepMovedFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(

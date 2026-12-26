@@ -187,6 +187,29 @@ test("the redirect editor focuses the destination from the menu and the row", as
   await expect(destination).toBeFocused()
 })
 
+test("a closing domain menu leaves focus in the redirect editor", async ({ page }) => {
+  await seed(page, [name("api.example.test"), name("www.example.test")])
+  await page.goto("/deploy/7/settings/domains")
+  // Keep the menu mounted until the new editor has taken focus.
+  await page.addStyleTag({
+    content:
+      '[data-slot="dropdown-menu-content"][data-state="closed"] { animation-play-state: paused }',
+  })
+  const menu = page.locator("[data-slot=dropdown-menu-content]")
+  await page.getByRole("button", { name: "Actions for www.example.test" }).click()
+  await page.getByRole("menuitem", { name: "Redirect to another domain" }).click()
+  await expect(menu).toHaveAttribute("data-state", "closed")
+  const destination = page.getByRole("combobox", { name: "Sends visitors to" })
+  await expect(destination).toBeFocused()
+  await menu.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()))
+  await expect(menu).toHaveCount(0)
+  await expect(destination).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(
+    page.getByRole("button", { name: "Sends visitors from www.example.test to api.example.test" }),
+  ).toBeFocused()
+})
+
 test("a name that starts redirecting takes the names pointing at it along", async ({ page }) => {
   const fixture = await seed(page, [
     name("a.example.test"),
