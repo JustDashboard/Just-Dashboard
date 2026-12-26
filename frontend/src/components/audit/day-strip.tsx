@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useState } from "react"
 import { grouped, minuteAt } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -95,12 +96,15 @@ export function DayStrip({
         ) : error && !day ? (
           // The identity line over the strip says the day was not read; this
           // is the way to ask again, where the day's words would be.
-          <p className="min-w-0 truncate">
+          <p className="min-w-0">
             {onRetry ? (
               <button
                 type="button"
                 onClick={onRetry}
-                className="rounded-sm font-medium text-foreground underline-offset-2 focus-ring hover:underline"
+                className={cn(
+                  INLINE_LINK,
+                  "min-h-6 font-medium text-foreground pointer-coarse:min-h-11",
+                )}
               >
                 Read again
               </button>

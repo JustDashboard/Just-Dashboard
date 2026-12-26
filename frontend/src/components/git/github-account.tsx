@@ -497,11 +497,11 @@ function SignInDialog({
       title="Sign in to GitHub"
       description={
         <>
-          Commits and pushes made from this page will be yours, and pull requests can be opened from
-          here.
+          Use your GitHub account to commit, push and open pull requests. This server stores the
+          credential for{" "}
           {owner
-            ? ` The credential is stored for the ${owner} account, which owns this repository.`
-            : ""}
+            ? `${owner}, the account that owns this repository.`
+            : "the account that owns this repository."}
         </>
       }
       footer={
@@ -567,21 +567,21 @@ function SignInDialog({
         </div>
       ) : mode === "code" ? (
         <div className="space-y-3">
-          <ol className="space-y-1.5 text-body text-muted-foreground">
-            <li>1. We ask GitHub for a one-time code.</li>
-            <li>2. You enter it on github.com and approve the GitHub CLI.</li>
-            <li>3. The token is stored on this server, for this repository&apos;s account.</li>
-          </ol>
+          <p className="text-body text-muted-foreground">
+            Enter the code on github.com and approve GitHub CLI.
+          </p>
           <Button className="w-full" onClick={start} pending={busy}>
             <GitHubMark className="size-4" />
             Get a one-time code
           </Button>
-          <button
-            className="w-full text-center text-hint text-muted-foreground hover:text-foreground hover:underline"
-            onClick={() => setMode("token")}
-          >
-            Use a token instead — for GitHub Enterprise, or a machine account
-          </button>
+          <div className="text-center">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setMode("token")}>
+              Use a token instead
+            </Button>
+            <p className="text-hint text-muted-foreground">
+              For GitHub Enterprise or a machine account
+            </p>
+          </div>
         </div>
       ) : (
         <div className="space-y-3">

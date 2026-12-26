@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useEffect, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -799,7 +800,7 @@ function HiddenHere({ section }: { section: SectionKey }) {
           type="button"
           onClick={show}
           disabled={busy}
-          className="hit-area rounded-sm font-medium text-foreground underline-offset-2 focus-ring hover:underline disabled:opacity-50"
+          className={cn(INLINE_LINK, "hit-area font-medium text-foreground disabled:opacity-50")}
         >
           Show it
         </button>

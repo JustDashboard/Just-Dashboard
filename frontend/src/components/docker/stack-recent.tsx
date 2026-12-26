@@ -1,5 +1,6 @@
 "use client"
 
+import { ONWARD_LINK } from "@/components/inline-link"
 import { ArrowRight } from "@/components/icons"
 import { timestamp } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -54,11 +55,7 @@ export function StackRecent({
         title="Recent"
         actions={
           onEvents && (
-            <button
-              type="button"
-              onClick={onEvents}
-              className="hit-area flex items-center gap-1 rounded-md text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
-            >
+            <button type="button" onClick={onEvents} className={ONWARD_LINK}>
               All events <ArrowRight className="size-3" />
             </button>
           )

@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import Link from "next/link"
 import { Download } from "@/components/icons"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -293,7 +294,10 @@ export function OverviewFailed({
       <button
         type="button"
         onClick={onRetry}
-        className="shrink-0 rounded-sm font-medium text-foreground focus-ring hover:underline"
+        className={cn(
+          INLINE_LINK,
+          "min-h-6 shrink-0 font-medium text-foreground pointer-coarse:min-h-11",
+        )}
       >
         Try again
       </button>

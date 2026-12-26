@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useRef, useState, useSyncExternalStore } from "react"
 import {
@@ -553,7 +554,7 @@ export function ApiKeysView({
       {error && (
         <Notice tone="warning" title="Could not refresh keys">
           These are the last keys received.{" "}
-          <button className="text-brand hover:underline" onClick={refresh}>
+          <button type="button" className={cn(INLINE_LINK, "hit-area")} onClick={refresh}>
             Retry
           </button>
         </Notice>
@@ -1253,24 +1254,23 @@ function ReachList({
 function CliDownload() {
   return (
     <FormNote>
-      Another Linux machine of this server’s architecture can{" "}
-      <a href={CLI_DOWNLOAD} download="jd" className="text-brand hover:underline">
+      On Linux with the same architecture as this server,{" "}
+      <a href={CLI_DOWNLOAD} download="jd" className={INLINE_LINK}>
         download jd
-      </a>{" "}
-      from this dashboard; for anything else, build it from the repository with{" "}
-      <span className="font-mono">go build ./cmd/jd</span> in{" "}
-      <span className="font-mono">backend</span>. Generate a client from the dashboard’s{" "}
+      </a>
+      . Otherwise, run <code>go build ./cmd/jd</code> in the repository’s <code>backend</code>{" "}
+      directory. To generate a deployment API client, use the{" "}
       {/* A new tab: following it here would leave the dialog that shows the
           secret once. */}
       <a
         href={OPENAPI_DESCRIPTION}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-brand hover:underline"
+        className={INLINE_LINK}
       >
         OpenAPI description
-      </a>{" "}
-      of the deployment API.
+      </a>
+      .
     </FormNote>
   )
 }

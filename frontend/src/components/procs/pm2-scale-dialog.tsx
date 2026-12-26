@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useState } from "react"
 import type { PM2Process } from "@/lib/types"
 import { post } from "@/lib/api"
@@ -130,7 +131,7 @@ export function PM2ScaleDialog({
             This host has {plural(coreCount, "core")}.{" "}
             <button
               type="button"
-              className="font-medium text-foreground underline-offset-2 hover:underline"
+              className={cn(INLINE_LINK, "hit-area font-medium text-foreground")}
               onClick={() => set(coreCount)}
             >
               One worker per core
