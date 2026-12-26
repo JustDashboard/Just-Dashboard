@@ -7,6 +7,7 @@ import { notify } from "@/lib/toast"
 import type { GameOverview, GameReach } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { TextLink } from "@/components/inline-link"
 import { FormNote } from "@/components/form"
 import { CopyAction } from "@/components/copy"
 import { Fact, FactLine } from "@/components/fact-line"
@@ -167,12 +168,12 @@ function ReachNote({
         <span className="font-mono">{reach.bind}</span>. To let players join, choose every interface
         under{" "}
         {projectId ? (
-          <Link
+          <TextLink
             href={`/deploy/${projectId}/settings/runtime`}
-            className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
+            className="hover:text-foreground"
           >
             Runtime
-          </Link>
+          </TextLink>
         ) : (
           "Runtime"
         )}{" "}

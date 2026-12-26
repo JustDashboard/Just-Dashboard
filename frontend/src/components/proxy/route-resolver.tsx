@@ -2,6 +2,8 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { External, MagnifyingGlass, Warning } from "@/components/icons"
 import { errorMessage, get } from "@/lib/api"
 import type { AccessExplanation, RouteOutcome, RouteResolution } from "@/lib/proxy/types-route"
@@ -158,7 +160,7 @@ function AccessLayers({ access }: { access: AccessExplanation }) {
                 </p>
               ))}
               {layer.ownerPath && (
-                <Link href={layer.ownerPath} className="text-hint underline underline-offset-4">
+                <Link href={layer.ownerPath} className={cn(INLINE_LINK, "text-hint")}>
                   {layer.owner}
                 </Link>
               )}

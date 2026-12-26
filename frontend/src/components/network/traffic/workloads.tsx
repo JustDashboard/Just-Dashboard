@@ -1,9 +1,9 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { StaleNotice } from "@/components/stale"
 import { Explain } from "@/components/explain"
 import { InOut } from "@/components/in-out"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Cpu } from "@/components/icons"
@@ -326,12 +326,9 @@ function ProgramReading({
               {plural(ranked.length - named.length, "other program")}
             </span>
           )}
-          <Link
-            href="/network/flows"
-            className="hit-area ml-auto shrink-0 rounded-sm underline underline-offset-4 focus-ring"
-          >
+          <TextLink href="/network/flows" className="hit-area ml-auto shrink-0">
             Socket history
-          </Link>
+          </TextLink>
         </>
       }
       items={named.map((p) => {

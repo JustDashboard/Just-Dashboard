@@ -1,11 +1,11 @@
 "use client"
 
 import { useId, useState } from "react"
-import Link from "next/link"
 import { errorMessage, put } from "@/lib/api"
 import { calendarDate, timestamp } from "@/lib/format"
 import type { DbConnection } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
+import { TextLink } from "@/components/inline-link"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { Field, FormNote, OptionList, OptionRow } from "@/components/form"
 import { Detail, DetailList } from "@/components/detail-list"
@@ -117,9 +117,9 @@ export function ConnectionForm() {
   )
   // Keep the way to a read-only account outside the switch's clickable label.
   const access = engine.has("access") && (
-    <Link href={href("access")} className="hit-area rounded-sm text-xs underline focus-ring">
+    <TextLink href={href("access")} className="hit-area text-xs">
       Access
-    </Link>
+    </TextLink>
   )
   const scope =
     "Only dashboard changes are blocked, for every role. Dumps still work. Use a read-only account to enforce this in the database."

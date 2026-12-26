@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { External, LockClosed, RefreshClockwise, Terminal } from "@/components/icons"
 import { get } from "@/lib/api"
 import { plural, relativeTime } from "@/lib/format"
@@ -438,7 +439,7 @@ export function SourceGit({
                         href={app.data.installUrl}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="rounded-sm underline underline-offset-2 focus-ring"
+                        className={INLINE_LINK}
                       >
                         Adjust repository access
                       </a>
@@ -733,12 +734,9 @@ function GitHubConnections({
                           }
                         />
                         {!signedIn && status.data && status.data.available !== false && (
-                          <Link
-                            href="/git"
-                            className="hit-area rounded-sm text-hint underline underline-offset-2 focus-ring"
-                          >
+                          <TextLink href="/git" className="hit-area text-hint">
                             Sign in
-                          </Link>
+                          </TextLink>
                         )}
                       </>
                     }

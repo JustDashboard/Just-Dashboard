@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { INLINE_LINK } from "@/components/inline-link"
 import { External, Eye, EyeOff, Sparkles } from "@/components/icons"
 import { ApiError, del, errorMessage, post, put } from "@/lib/api"
 import { calendarDate } from "@/lib/format"
@@ -342,7 +343,7 @@ function SettingsForm({
                   href={preset.keyUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 underline"
+                  className={cn(INLINE_LINK, "inline-flex items-center gap-1")}
                 >
                   Get a key from {preset.label} <External className="size-3" />
                 </a>

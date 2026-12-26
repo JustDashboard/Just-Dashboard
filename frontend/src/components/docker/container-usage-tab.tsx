@@ -1,7 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { Cpu, Gauge, ListOrdered, RefreshClockwise, Warning } from "@/components/icons"
 import { minuteAt, relativeTime } from "@/lib/format"
 import { containerRates } from "@/lib/container-usage"
@@ -284,17 +285,17 @@ function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: (
             Limits verb is; a read-only reader is told, with nothing to press. */}
         {onEdit &&
           (compose ? (
-            <Link
-              className="font-medium text-foreground underline underline-offset-2"
+            <TextLink
+              className="font-medium text-foreground"
               href={`/docker/stacks/${encodeURIComponent(compose)}?tab=compose&remedy=nomemorylimit`}
             >
               Set one in compose
-            </Link>
+            </TextLink>
           ) : (
             <button
               type="button"
               onClick={onEdit}
-              className="font-medium text-foreground underline underline-offset-2 focus-ring"
+              className={cn(INLINE_LINK, "font-medium text-foreground")}
             >
               Set one
             </button>

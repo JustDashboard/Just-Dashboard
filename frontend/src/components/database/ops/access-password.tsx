@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { SecretField } from "@/components/secret-field"
 import { useId, useState } from "react"
 import { Key } from "@/components/icons"
@@ -93,7 +94,7 @@ export function ChangePassword({
         {own && (
           <FormNote>
             The connection&rsquo;s address is under{" "}
-            <a href={`${href("settings")}#connection`} className="rounded-sm underline focus-ring">
+            <a href={`${href("settings")}#connection`} className={INLINE_LINK}>
               Settings
             </a>
             .

@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { PageViewsWaiting } from "@/components/page-views"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
@@ -336,10 +337,7 @@ function AccountMain({
               <Notice title="Just Dashboard's own, for a backup partner">
                 It keeps the backups of {partner} and can only use SFTP inside its folder. It
                 changes only with that pairing, in Just Hub or under{" "}
-                <Link href="/backups" className="underline underline-offset-2">
-                  Backups
-                </Link>
-                .
+                <TextLink href="/backups">Backups</TextLink>.
               </Notice>
             )}
             {isDaemon && !editing && !partner && (

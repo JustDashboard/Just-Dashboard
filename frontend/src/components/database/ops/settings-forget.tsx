@@ -7,6 +7,8 @@ import { ApiError, del, get } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DbTopology } from "@/lib/types"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { FormFact } from "@/components/form"
 import { Notice } from "@/components/state"
@@ -90,7 +92,7 @@ export function LinkedNotice({ linked, what }: { linked: Linked; what: string })
             <li key={deployment.href}>
               <Link
                 href={deployment.href}
-                className="rounded-sm font-medium text-foreground underline focus-ring"
+                className={cn(INLINE_LINK, "font-medium text-foreground")}
               >
                 {deployment.name} › Settings › Databases
               </Link>

@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { del } from "@/lib/api"
@@ -101,12 +102,7 @@ export function BlocksPanel({
                     {/* The link first: the line is cut at its end on a phone. */}
                     {b.incidentRunId && (
                       <>
-                        <Link
-                          href={runHref(b.incidentRunId)}
-                          className="rounded-sm underline underline-offset-4 focus-ring"
-                        >
-                          incident
-                        </Link>
+                        <TextLink href={runHref(b.incidentRunId)}>incident</TextLink>
                         {" · "}
                       </>
                     )}

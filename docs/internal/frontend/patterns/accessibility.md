@@ -90,6 +90,8 @@ eyebrow, a tag and a count are not headings. A card's name in a list is not a he
   `role="group"` its label names and its hint describes, each control in it named by its own words.
 - **A link says where it goes.** The way on is "All metrics →", not "More". A link inside a
   sentence is underlined at rest (`TextLink`), never told apart by colour alone (1.4.1).
+  A native anchor or a button in that sentence uses the same underline and keyboard focus ring
+  through [`INLINE_LINK`](../components/section-head.md).
 - **A thing drawn as itself still has words.** A product's logo carries the product's name; a mark
   in a phone's picture carries its node's name; a status dot always stands beside its word.
 - **A table's columns are named**, the ones with no visible title too (`TableHead label`).

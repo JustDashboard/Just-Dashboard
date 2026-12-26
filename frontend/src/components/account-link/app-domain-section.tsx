@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Globe, RefreshClockwise, Warning } from "@/components/icons"
 import { ApiError } from "@/lib/api"
 import {
@@ -218,12 +218,9 @@ function InUse({ uses }: { uses: AppDomainUse[] }) {
     <ul aria-label="Deployments using the address" className="mt-1.5 space-y-0.5">
       {uses.map((use) => (
         <li key={`${use.environmentId}-${use.hostname}`} className="min-w-0 truncate">
-          <Link
-            href={domainsHref(use)}
-            className="font-medium text-foreground underline underline-offset-2"
-          >
+          <TextLink href={domainsHref(use)} className="font-medium text-foreground">
             {use.project}
-          </Link>{" "}
+          </TextLink>{" "}
           · {use.environment} · <span className="font-mono">{use.hostname}</span>
         </li>
       ))}

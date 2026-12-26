@@ -12,6 +12,7 @@ import type {
   RailpackProvider,
   WorkloadProfile,
 } from "@/lib/types"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Disclosure, Field, FieldRow, FormSection, OptionList, OptionRow } from "@/components/form"
 import { Notice } from "@/components/state"
 import { Tag } from "@/components/tag"
@@ -546,7 +547,7 @@ export function StepProject({
               href={`/deploy/new?source=${alternative.kind === "template" ? "template" : "image"}&${
                 alternative.kind === "template" ? "template" : "image"
               }=${encodeURIComponent(alternative.ref)}`}
-              className="rounded-sm underline underline-offset-2 focus-ring"
+              className={INLINE_LINK}
             >
               {alternative.kind === "template" ? "Deploy the template" : "Deploy the image"}
             </a>

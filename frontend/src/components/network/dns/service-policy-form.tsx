@@ -20,6 +20,7 @@ import {
   type DNSRecordAction,
   type DNSRecordErrors,
 } from "@/lib/network/dns-service-policy"
+import { INLINE_LINK } from "@/components/inline-link"
 import { Field } from "@/components/form"
 import { ErrorState, Notice } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -69,7 +70,7 @@ function FormErrors({
                 {fields[key] ? (
                   <a
                     href={`#${fields[key].id}`}
-                    className="underline underline-offset-2"
+                    className={INLINE_LINK}
                     onClick={() => document.getElementById(fields[key].id)?.focus()}
                   >
                     {fields[key].label}: {error}

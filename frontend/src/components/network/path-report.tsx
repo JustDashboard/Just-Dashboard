@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
 import {
   ArrowLeftRight,
   Bridge,
@@ -226,10 +227,7 @@ function Hop({ item, line }: { item: PathEvidence; line?: "solid" | "dashed" }) 
           {item.ownerPath && (
             <>
               {" · "}
-              <Link
-                href={ownerHref(item.ownerPath)}
-                className="text-foreground underline underline-offset-4"
-              >
+              <Link href={ownerHref(item.ownerPath)} className={cn(INLINE_LINK, "text-foreground")}>
                 Open owner
               </Link>
             </>

@@ -1,8 +1,8 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useEffect } from "react"
-import Link from "next/link"
 import { plural } from "@/lib/format"
 import { useSessionState } from "@/lib/view-state"
 import type { SSHDConfig, SSHSetting } from "@/lib/types"
@@ -167,10 +167,7 @@ export function SSHSettings({
         <SaveBarProvider inline>
           {count.known && count.accounts === 0 && (
             <Notice tone="warning" icon={Key} title="No account holds an SSH key">
-              Passwords stay on until one does.{" "}
-              <Link href="/system-users" className="underline underline-offset-2">
-                Add a key
-              </Link>
+              Passwords stay on until one does. <TextLink href="/system-users">Add a key</TextLink>
             </Notice>
           )}
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Code, Connection, Warning } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
@@ -337,25 +337,16 @@ function PortTaken({
     <>
       {message}.{" "}
       {conflict?.kind === "site" && conflict.site ? (
-        <Link
-          href={`/proxy/sites/${encodeURIComponent(conflict.site)}`}
-          className="underline underline-offset-2"
-        >
+        <TextLink href={`/proxy/sites/${encodeURIComponent(conflict.site)}`}>
           Open the site
-        </Link>
+        </TextLink>
       ) : conflict?.kind === "stream" ? null : (
-        <Link href="/proxy/ports" className="underline underline-offset-2">
-          See who holds it
-        </Link>
+        <TextLink href="/proxy/ports">See who holds it</TextLink>
       )}
       {suggest ? (
         <>
           {" "}
-          <button
-            type="button"
-            onClick={() => onUse(suggest)}
-            className="rounded-sm underline underline-offset-2 focus-ring"
-          >
+          <button type="button" onClick={() => onUse(suggest)} className={INLINE_LINK}>
             Use {suggest}
           </button>
         </>

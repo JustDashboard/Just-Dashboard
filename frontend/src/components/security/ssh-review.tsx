@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { get, post } from "@/lib/api"
 import type { Job, SSHDConfig } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
+import { TextLink } from "@/components/inline-link"
 import { Modal } from "@/components/modal"
 import { boundaryVerdict } from "@/components/security/boundary"
 import { BoundaryImpacts, useBoundaryCheck } from "@/components/security/boundary-view"
@@ -153,20 +153,12 @@ export function ApplyReview({
           <ul aria-label="Before sshd moves" className="space-y-1" data-slot="ssh-port-move">
             <li>
               The firewall must already allow <span className="font-mono">{moved.join(", ")}</span>.{" "}
-              <Link href="/network/firewall" className="underline underline-offset-2">
-                Firewall
-              </Link>
+              <TextLink href="/network/firewall">Firewall</TextLink>
             </li>
             {jailed && (
               <li>
                 fail2ban&rsquo;s sshd jail bans on port <span className="font-mono">ssh</span>,
-                which is 22.{" "}
-                <Link
-                  href="/security/intrusion/jails/sshd"
-                  className="underline underline-offset-2"
-                >
-                  Jail
-                </Link>
+                which is 22. <TextLink href="/security/intrusion/jails/sshd">Jail</TextLink>
               </li>
             )}
           </ul>

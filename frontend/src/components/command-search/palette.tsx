@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
+import { INLINE_LINK } from "@/components/inline-link"
 import {
   CheckCircle,
   Logout,
@@ -628,7 +629,10 @@ export default function Palette(props: PaletteProps) {
                   type="button"
                   onClick={() => chooseScope("all")}
                   onKeyDown={controlKeys}
-                  className="min-h-11 rounded-sm text-body text-foreground underline underline-offset-4 focus-ring sm:pointer-fine:min-h-8"
+                  className={cn(
+                    INLINE_LINK,
+                    "min-h-11 text-body text-foreground sm:pointer-fine:min-h-8",
+                  )}
                 >
                   Search everything for “{parsed.text}”
                 </button>
@@ -779,7 +783,10 @@ export default function Palette(props: PaletteProps) {
             <button
               type="button"
               onClick={retry}
-              className="min-h-11 shrink-0 rounded-sm text-body text-foreground underline underline-offset-4 focus-ring sm:pointer-fine:min-h-8"
+              className={cn(
+                INLINE_LINK,
+                "min-h-11 shrink-0 text-body text-foreground sm:pointer-fine:min-h-8",
+              )}
             >
               Retry unavailable sources
             </button>

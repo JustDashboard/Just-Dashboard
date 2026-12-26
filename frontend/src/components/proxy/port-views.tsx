@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react"
 import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Inspect, NetworkDevice } from "@/components/icons"
 import { errorMessage, post } from "@/lib/api"
 import { plural, timestamp } from "@/lib/format"
@@ -410,12 +411,12 @@ function Identification({ result, port }: { result: PortIdentification; port: nu
                 {tls.notAfter && ` · until ${timestamp(tls.notAfter)}`}
               </span>
               {reportName && (
-                <Link
+                <TextLink
                   href={`/proxy/tls?domain=${encodeURIComponent(reportName)}`}
-                  className="block rounded-sm underline underline-offset-2 focus-ring"
+                  className="block"
                 >
                   TLS report for {reportName}
-                </Link>
+                </TextLink>
               )}
             </span>
           ) : (

@@ -1,8 +1,8 @@
 "use client"
 
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Archive, Cpu, File, Globe, LockClosed, Plus } from "@/components/icons"
 import { errorMessage, get, post } from "@/lib/api"
@@ -224,12 +224,9 @@ export function RunsAs({ uptimeSeconds }: { uptimeSeconds?: number }) {
               {/* Not for a compose container: its file owns the limits, and
                   the page would only say so. */}
               {can("system.admin") && !container.composeProject && (
-                <Link
-                  href={settingsPageHref(href("settings"), { path: "resources" })}
-                  className="rounded-sm underline focus-ring"
-                >
+                <TextLink href={settingsPageHref(href("settings"), { path: "resources" })}>
                   Change limits
-                </Link>
+                </TextLink>
               )}
               {limits.data?.restartPolicy && (
                 <span>
@@ -301,7 +298,7 @@ function ContainerLimits({ poll }: { poll: PollState<Container> }) {
     return poll.error ? (
       <>
         <span>The limits could not be read: {poll.error.message}</span>{" "}
-        <button type="button" className="rounded-sm underline focus-ring" onClick={poll.refresh}>
+        <button type="button" className={INLINE_LINK} onClick={poll.refresh}>
           Try again
         </button>
       </>
@@ -426,11 +423,7 @@ export function ReachableFrom() {
           {admin && access.error && !access.data && (
             <span>
               The firewall could not be read: {access.error.message}{" "}
-              <button
-                type="button"
-                className="rounded-sm underline focus-ring"
-                onClick={access.refresh}
-              >
+              <button type="button" className={INLINE_LINK} onClick={access.refresh}>
                 Try again
               </button>
             </span>
@@ -611,7 +604,7 @@ export function BackupsLine({
         ) : backups.error ? (
           <span>
             {errorMessage(backups.error)}{" "}
-            <button type="button" className="rounded-sm underline focus-ring" onClick={refresh}>
+            <button type="button" className={INLINE_LINK} onClick={refresh}>
               Try again
             </button>
           </span>

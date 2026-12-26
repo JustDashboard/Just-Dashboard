@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
 import { CheckCircle, Copy, External, GitHubMark, Plus, Trash, Warning } from "@/components/icons"
 import { del, errorMessage, post } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -128,10 +129,7 @@ export function GitHubAppCallback({
     >
       {outcome.text}{" "}
       {success && (
-        <a
-          href="#github-app"
-          className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-        >
+        <a href="#github-app" className={cn(INLINE_LINK, "hover:text-foreground")}>
           Install it on the account that owns your repositories.
         </a>
       )}

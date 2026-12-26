@@ -202,7 +202,7 @@ function Address({ deployment }: { deployment: DeploymentSummary }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-mb-2 pointer-fine:min-w-6 pointer-fine:pb-2"
+        className="min-w-0 truncate rounded-sm font-mono focus-ring hover:text-foreground pointer-coarse:-mb-4 pointer-coarse:h-11 pointer-coarse:content-center pointer-coarse:pb-4 pointer-fine:-my-1 pointer-fine:min-w-6 pointer-fine:py-1"
       >
         {hostOf(url)}
       </a>
@@ -470,7 +470,7 @@ export function ProjectCard({
                   about a hundred pixels, and the name is what is read. The
                   verbs take the name's line only, so the state and the host
                   run on under them to the card's edge. */}
-              <div className="grid h-10 min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-0.5 pointer-coarse:h-auto pointer-coarse:grid-rows-2">
+              <div className="grid h-10 min-w-0 grid-cols-start-main-end items-center gap-x-3 gap-y-1 pointer-coarse:h-auto pointer-coarse:grid-rows-2 pointer-coarse:gap-y-0.5">
                 <ProjectMark deployment={deployment} size="md" className="row-span-2" />
                 <Link
                   href={base}
@@ -483,9 +483,9 @@ export function ProjectCard({
                 <span className="-my-2 -mr-1.5 flex items-center self-end pointer-coarse:self-center">
                   <VerbActions dim verbs={menu} menuLabel={`Actions for ${deployment.name}`} />
                 </span>
-                {/* Grow both targets away from each other. Under a mouse the
-                    20px name takes 4px above and the 16px address 8px below,
-                    keeping the words and the 168px card where they were. */}
+                {/* Under a mouse the 20px name takes 4px above. The 16px
+                    address takes the 4px gap and 4px below, keeping it
+                    centred beside the state and clear of the name. */}
                 <div className="col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start text-hint text-muted-foreground pointer-coarse:h-7">
                   <CardState deployment={deployment} progressive={progressive} />
                   <Address deployment={deployment} />

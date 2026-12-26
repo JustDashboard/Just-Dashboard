@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { useRouter } from "next/navigation"
 import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import Link from "next/link"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { ArrowRight, Code, FolderOpen, Globe, Warning, type Icon } from "@/components/icons"
 import { notify } from "@/lib/toast"
 import { ApiError, errorMessage, get, post } from "@/lib/api"
@@ -629,12 +630,7 @@ function SiteFormBody({
   const heldNote = !held ? null : page && editing ? (
     <>
       {plural(failed, "check")} failed. Save waits until they pass, or until you{" "}
-      <Link
-        href={siteSettingsHref(editing, "file")}
-        replace
-        scroll={false}
-        className="underline underline-offset-2"
-      >
+      <Link href={siteSettingsHref(editing, "file")} replace scroll={false} className={INLINE_LINK}>
         allow it under Checks
       </Link>
       .
@@ -1302,7 +1298,7 @@ function SiteFormBody({
               <FormNote tone="warning">
                 No certificate is listed at this path. If it does not exist yet, nginx refuses the
                 site at reload —{" "}
-                <Link href={issueHref} className="underline underline-offset-2">
+                <Link href={issueHref} className={INLINE_LINK}>
                   issue one for {spec.domains[0] ?? "these domains"} first
                 </Link>
                 .
@@ -1718,7 +1714,7 @@ function SiteFormBody({
             <FormNote>
               Editing is paused.{" "}
               <Link
-                className="underline"
+                className={INLINE_LINK}
                 href={siteSettingsHref(name, "https")}
                 replace
                 scroll={false}
@@ -1921,9 +1917,9 @@ function SiteFormBody({
             {challenge && !issuing && (
               <FormNote>
                 {challenge.name} was saved over HTTP for the certificate challenge. Retry here or{" "}
-                <Link className="underline" href={siteSettingsHref(challenge.name, "https")}>
+                <TextLink href={siteSettingsHref(challenge.name, "https")}>
                   open its HTTPS settings
-                </Link>
+                </TextLink>
                 .
               </FormNote>
             )}

@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import type { ResolverOwner } from "@/lib/types"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Notice } from "@/components/state"
@@ -26,15 +27,13 @@ const CONFIDENCE: Record<ResolverOwner["confidence"], string> = {
 export function OwnerHandoff({ owner }: { owner: ResolverOwner }) {
   if (!owner.handoffHref) return null
   return owner.handoffHref.startsWith("/") ? (
-    <Link className="underline" href={owner.handoffHref}>
+    <Link className={INLINE_LINK} href={owner.handoffHref}>
       Open the interfaces
     </Link>
   ) : (
     // An anchor of the page's first view, linked whole so it also leads there
     // from the settings, where the same hand-off is said.
-    <Link className="underline" href={`/network/dns${owner.handoffHref}`}>
-      Per-link DNS
-    </Link>
+    <TextLink href={`/network/dns${owner.handoffHref}`}>Per-link DNS</TextLink>
   )
 }
 

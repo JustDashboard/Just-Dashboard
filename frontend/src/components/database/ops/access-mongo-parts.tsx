@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { SecretField } from "@/components/secret-field"
 import { useId, useMemo, useState } from "react"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
@@ -260,7 +261,7 @@ export function UserPassword({
         />
         {user.self && (
           <FormNote>
-            <a href={`${href("settings")}#connection`} className="rounded-sm underline focus-ring">
+            <a href={`${href("settings")}#connection`} className={INLINE_LINK}>
               Open Settings
             </a>
           </FormNote>

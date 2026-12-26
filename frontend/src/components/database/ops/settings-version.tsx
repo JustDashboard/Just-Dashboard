@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import {
   Archive,
   ArrowCircleUp,
@@ -383,12 +383,12 @@ function VersionSection({
 /** A container by name, as the way to its page. */
 function ContainerLink({ name }: { name: string }) {
   return (
-    <Link
+    <TextLink
       href={`/docker/containers/${encodeURIComponent(name)}`}
-      className="rounded-sm font-mono wrap-anywhere underline focus-ring"
+      className="font-mono wrap-anywhere"
     >
       {name}
-    </Link>
+    </TextLink>
   )
 }
 
@@ -747,12 +747,9 @@ function KeptSection({
           <>
             {" "}
             The safety dump is{" "}
-            <Link
-              href={href("backups")}
-              className="rounded-sm font-mono wrap-anywhere underline focus-ring"
-            >
+            <TextLink href={href("backups")} className="font-mono wrap-anywhere">
               {record.safetyDump}
-            </Link>
+            </TextLink>
             .
           </>
         )}

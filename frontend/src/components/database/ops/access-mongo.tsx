@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { SecretField } from "@/components/secret-field"
 import { useConfirm } from "@/components/confirm-dialog"
 import { generatePassword } from "@/lib/password"
@@ -47,7 +48,6 @@ import { usePoll } from "@/hooks/use-poll"
 import { errorMessage, post } from "@/lib/api"
 import { plural } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import Link from "next/link"
 import { useId, useMemo, useState } from "react"
 import { Stale } from "@/components/database/kit/read"
 
@@ -456,9 +456,9 @@ function RolesView() {
                 No role has been made in {database}. One is made in the console with{" "}
                 <span className="font-mono">createRole</span>.{" "}
                 {engine.has("query") && (
-                  <Link href={href("query")} className="rounded-sm underline focus-ring">
+                  <TextLink href={href("query")}>
                     Open {engine.section("query")?.title ?? "the console"}
-                  </Link>
+                  </TextLink>
                 )}
               </FormNote>
             ) : (

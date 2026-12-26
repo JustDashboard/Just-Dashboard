@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { StaleNotice } from "@/components/stale"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
@@ -259,10 +260,8 @@ export function EBPFPrograms() {
           </div>
           <p className="text-hint text-muted-foreground">
             Read with bpftool. The dashboard loads programs only when its kernel observer is on in{" "}
-            <Link href="/network/flows" className="underline underline-offset-4">
-              Socket history
-            </Link>
-            .{!stats && " Run counts are off: kernel.bpf_stats_enabled is 0."}
+            <TextLink href="/network/flows">Socket history</TextLink>.
+            {!stats && " Run counts are off: kernel.bpf_stats_enabled is 0."}
           </p>
         </PanelBody>
       </Panel>

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Connection } from "@/components/icons"
 import { LogoGlyph } from "@/components/logo"
 import { ProductGlyph, hasProductLogo } from "@/components/product-logo"
@@ -152,12 +153,9 @@ export function NowBlock({
             {groups.length > SHOWN && (
               <p className="pt-1 text-hint text-muted-foreground">
                 and{" "}
-                <Link
-                  href={href("performance", { view: "sessions" })}
-                  className="rounded-sm underline focus-ring"
-                >
+                <TextLink href={href("performance", { view: "sessions" })}>
                   {(groups.length - SHOWN).toLocaleString()} more
-                </Link>
+                </TextLink>
               </p>
             )}
           </section>

@@ -1,11 +1,11 @@
 "use client"
 
-import Link from "next/link"
 import { useState } from "react"
 import { post, put } from "@/lib/api"
 import { bytes, calendarDate, compactCount, relativeTime } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { ForwardCheck, GatewayForward } from "@/lib/types"
+import { TextLink } from "@/components/inline-link"
 import { Warning } from "@/components/icons"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Notice } from "@/components/state"
@@ -182,12 +182,9 @@ export function ForwardReadiness({
           forward.protocol !== "udp" && (
             <p>
               No enrolled external source has measured port {forward.ports} since the last change.{" "}
-              <Link
-                href="/network/external"
-                className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-              >
+              <TextLink href="/network/external" className="hover:text-foreground">
                 Run one from External checks
-              </Link>
+              </TextLink>
               .
             </p>
           )

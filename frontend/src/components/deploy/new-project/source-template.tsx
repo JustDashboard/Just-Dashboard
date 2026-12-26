@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
 import { ArrowUpRight, GridMasonry, Warning } from "@/components/icons"
 import { get, post } from "@/lib/api"
 import { bytes, plural } from "@/lib/format"
@@ -681,7 +682,10 @@ function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
           href={definition.docsUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+          className={cn(
+            INLINE_LINK,
+            "inline-flex min-h-9 items-center gap-1 pointer-coarse:min-h-11",
+          )}
         >
           Documentation <ArrowUpRight aria-hidden className="size-3" />
         </Link>
@@ -689,7 +693,10 @@ function TemplateProvenance({ definition }: { definition: BlueprintDetail }) {
           href={definition.provenance.upstreamUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex min-h-9 items-center gap-1 underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+          className={cn(
+            INLINE_LINK,
+            "inline-flex min-h-9 items-center gap-1 pointer-coarse:min-h-11",
+          )}
         >
           Upstream project <ArrowUpRight aria-hidden className="size-3" />
         </Link>
@@ -991,7 +998,10 @@ function ExistingServerImport({ onAdopt }: { onAdopt: (preview: GameImportPrevie
           setOpen(true)
           requestAnimationFrame(() => document.getElementById("game-import-path")?.focus())
         }}
-        className="inline-flex min-h-9 items-center text-body underline underline-offset-4 focus-ring pointer-coarse:min-h-11"
+        className={cn(
+          INLINE_LINK,
+          "inline-flex min-h-9 items-center text-body pointer-coarse:min-h-11",
+        )}
       >
         I already have a server on this machine
       </button>

@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
 import { read } from "@/components/database/home/read"
 import { ProtectedTag, SectionFrame } from "@/components/database/kit"
@@ -257,7 +258,7 @@ export function SqlAccess() {
               No account matches.{" "}
               <button
                 type="button"
-                className="rounded-sm underline focus-ring"
+                className={INLINE_LINK}
                 onClick={() => {
                   setSearch("")
                   select({ show: null })

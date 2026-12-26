@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Clock, FolderOpen } from "@/components/icons"
 import { bytes, relativeTime, timestamp } from "@/lib/format"
 import type { BackupJob } from "@/lib/types"
@@ -62,12 +62,9 @@ export function DumpsLines({
         // the jobs are read, or when they could not be, nobody knows.
         hint={scheduleRead && !schedule ? "Dumps are taken by hand" : undefined}
         action={
-          <Link
-            href={`/backups/new?database=${id}`}
-            className="rounded-sm text-hint underline underline-offset-2 focus-ring"
-          >
+          <TextLink href={`/backups/new?database=${id}`} className="text-hint">
             Manage backup schedule
-          </Link>
+          </TextLink>
         }
       >
         {scheduleRead ? (

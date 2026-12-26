@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
 import { generatePassword } from "@/lib/password"
 import { read } from "@/components/database/home/read"
@@ -153,11 +154,7 @@ export function RedisAccess() {
           ) : shown.length === 0 ? (
             <p className="py-6 text-center text-body text-muted-foreground">
               No user matches.{" "}
-              <button
-                type="button"
-                className="rounded-sm underline focus-ring"
-                onClick={() => select({ show: null })}
-              >
+              <button type="button" className={INLINE_LINK} onClick={() => select({ show: null })}>
                 Show every user
               </button>
             </p>

@@ -54,8 +54,10 @@ layout, *Build log options* holds the filters
 (`run-panes.tsx`, `build-console.tsx`, `deploy-run.spec.ts`).
 
 On a touch screen the project name opens the project and the address below it opens the
-site. Each gets a separate 44px line. The loading card reserves the same space as the project
-card, including when a phone is rotated (`deploy-touch.spec.ts`).
+site. Each gets a separate 44px line. With a mouse the two links have separate 24px
+targets within the 168px card. The address stays centred beside the state
+(`deploy-projects.spec.ts`, `design-system.spec.ts`). The loading card reserves the same
+space as the project card, including when a phone is rotated (`deploy-touch.spec.ts`).
 
 Projects, in-progress runs and native state filters; project Overview, Assistant ([the deployment
 assistant](../../deployments/operator.md)), Deployments, Logs, Runtime, Console and settings, read for

@@ -79,7 +79,7 @@ import {
   ROUTE_TONE,
   hostOf,
 } from "@/components/deploy/vocabulary"
-import { INLINE_LINK } from "@/components/inline-link"
+import { TextLink, INLINE_LINK } from "@/components/inline-link"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsPage } from "@/components/settings/settings-page"
 import {
@@ -368,12 +368,9 @@ function TailnetForm({
                 {blockers.map((blocker) => (
                   <FormNote key={blocker} tone="warning">
                     It cannot be tailnet-only while {blocker}. Change that under{" "}
-                    <Link
-                      href={`/deploy/${project.projectId}/settings/runtime`}
-                      className="underline underline-offset-4"
-                    >
+                    <TextLink href={`/deploy/${project.projectId}/settings/runtime`}>
                       Runtime
-                    </Link>{" "}
+                    </TextLink>{" "}
                     first.
                   </FormNote>
                 ))}
@@ -708,10 +705,8 @@ function DomainsForm({
           {publicBind && (
             <Notice tone="warning" title="This environment binds a public address" icon={Warning}>
               Traffic on {bindAddress} reaches the container directly, ahead of Proxy. Make sure the{" "}
-              <Link href="/network/firewall" className="underline underline-offset-4">
-                firewall
-              </Link>{" "}
-              allows only the traffic you expect.
+              <TextLink href="/network/firewall">firewall</TextLink> allows only the traffic you
+              expect.
             </Notice>
           )}
           {domains.length === 0 && leaving.length === 0 ? (
@@ -1742,9 +1737,9 @@ function AddDomainPanel({
           >
             {suggestion.detail}{" "}
             {!suggestion.covered && !typed.startsWith("*.") && (
-              <Link href="/proxy/tunnel" className="text-foreground underline underline-offset-4">
+              <TextLink href="/proxy/tunnel" className="text-foreground">
                 Open Cloudflare Tunnel
-              </Link>
+              </TextLink>
             )}
           </p>
         )}

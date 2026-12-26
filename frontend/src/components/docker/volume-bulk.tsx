@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import { Fragment, useCallback, useMemo, useState } from "react"
+import { TextLink } from "@/components/inline-link"
 import { FloatingBar } from "@/components/floating-bar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
@@ -323,9 +323,7 @@ function DeploymentsNote({ owners, count }: { owners: VolumeOwner[]; count: numb
         <Fragment key={owner.key}>
           {index > 0 && (index === owners.length - 1 ? " and " : ", ")}
           {owner.project ? (
-            <Link href={`/deploy/${owner.project.id}`} className="underline">
-              {owner.name}
-            </Link>
+            <TextLink href={`/deploy/${owner.project.id}`}>{owner.name}</TextLink>
           ) : (
             owner.name
           )}

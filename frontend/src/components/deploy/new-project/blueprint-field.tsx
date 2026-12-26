@@ -2,6 +2,8 @@
 
 import { useEffect } from "react"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { ArrowUpRight } from "@/components/icons"
 import { get } from "@/lib/api"
 import { usePoll } from "@/hooks/use-poll"
@@ -121,7 +123,7 @@ export function BlueprintField({
               href={input.acceptUrl}
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex items-center gap-1 text-hint font-normal underline underline-offset-4"
+              className={cn(INLINE_LINK, "inline-flex items-center gap-1 text-hint font-normal")}
             >
               Read the agreement <ArrowUpRight className="size-3" />
             </Link>

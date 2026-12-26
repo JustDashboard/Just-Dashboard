@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { Explain } from "@/components/explain"
 import { useAuth } from "@/hooks/use-auth"
 import { useMemo, useRef, useState } from "react"
@@ -380,7 +381,7 @@ function SettingRow({
                     type="button"
                     onClick={onLetGo}
                     aria-label={`Stop keeping ${s.label}`}
-                    className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
+                    className={cn(INLINE_LINK, "hover:text-foreground")}
                   >
                     stop keeping
                   </button>

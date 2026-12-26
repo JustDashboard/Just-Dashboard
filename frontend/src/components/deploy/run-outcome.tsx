@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { CheckCircle, Globe, LockClosed, Logs, SettingsSliders } from "@/components/icons"
 import { duration, relativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -273,12 +274,9 @@ export function RunReady({
           {serving && ungated && (
             <p className="text-xs text-warning">
               Went live without a readiness check: nothing verified it before the cutover.{" "}
-              <Link
-                href={`/deploy/${projectId}/settings/runtime#health-checks`}
-                className="rounded-sm underline underline-offset-2 focus-ring"
-              >
+              <TextLink href={`/deploy/${projectId}/settings/runtime#health-checks`}>
                 Add one
-              </Link>
+              </TextLink>
             </p>
           )}
         </div>

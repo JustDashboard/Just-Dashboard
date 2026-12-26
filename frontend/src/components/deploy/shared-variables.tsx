@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import type { FormEvent } from "react"
-import Link from "next/link"
 import { ApiError, del, get, put } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
 import { plural, relativeTime } from "@/lib/format"
@@ -14,6 +13,7 @@ import { useColumnWidth } from "@/hooks/use-column-width"
 import { useFocusTrail } from "@/hooks/use-focus-return"
 import { usePoll } from "@/hooks/use-poll"
 import type { DeploymentSharedVariable, DeploymentVariable } from "@/lib/types"
+import { TextLink } from "@/components/inline-link"
 import { InitialsMark } from "@/components/user-avatar"
 import { useConfirm } from "@/components/confirm-dialog"
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
@@ -653,12 +653,12 @@ function SharedReaders({
                 key={project.projectId}
                 className="min-w-0 space-y-1 py-2 text-muted-foreground last:pb-0"
               >
-                <Link
+                <TextLink
                   href={`/deploy/${project.projectId}/settings/variables`}
-                  className="hit-area inline-flex min-h-6 max-w-full items-center rounded-sm text-body font-medium text-foreground underline underline-offset-2 focus-ring"
+                  className="hit-area inline-flex min-h-6 max-w-full items-center text-body font-medium text-foreground"
                 >
                   {project.projectName}
-                </Link>
+                </TextLink>
                 {project.uses.map((use) => (
                   <span key={`${use.environmentId}-${use.variable}`} className="block">
                     {use.environmentName} as <span className="font-mono">{use.variable}</span>

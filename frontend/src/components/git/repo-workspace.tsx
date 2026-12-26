@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { TextLink } from "@/components/inline-link"
 import { IconAction } from "@/components/icon-action"
 import { Workspace } from "@/components/workspace/workspace"
 import {
@@ -563,12 +563,12 @@ export function RepoWorkspace({
                   </Button>
                 )}
                 {can("terminal") && (
-                  <Link
+                  <TextLink
                     href={`/terminal?cwd=${encodeURIComponent(repo.path)}`}
-                    className="text-foreground underline underline-offset-4"
+                    className="text-foreground"
                   >
                     Open a shell here
-                  </Link>
+                  </TextLink>
                 )}
               </div>
             </Notice>

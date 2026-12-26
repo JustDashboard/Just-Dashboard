@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
+import { TextLink } from "@/components/inline-link"
 import { Globe, Warning } from "@/components/icons"
 import { ApiError, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -242,17 +243,14 @@ function DNSRecord({ projectId, hostname }: { projectId: number; hostname: strin
             >
               {shown.refusal}{" "}
               {opensCertificates(shown) && (
-                <Link
-                  href="/proxy/certificates"
-                  className="text-foreground underline underline-offset-4"
-                >
+                <TextLink href="/proxy/certificates" className="text-foreground">
                   Open Certificates
-                </Link>
+                </TextLink>
               )}
               {shown.refusalCode === "tunnel_not_connected" && (
-                <Link href="/proxy/tunnel" className="text-foreground underline underline-offset-4">
+                <TextLink href="/proxy/tunnel" className="text-foreground">
                   Open Cloudflare Tunnel
-                </Link>
+                </TextLink>
               )}
             </Notice>
           )}

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { ArrowLeftRight, Gauge, Pause } from "@/components/icons"
 import { ApiError, refusedIndex } from "@/lib/api"
 import { plural } from "@/lib/format"
@@ -821,12 +821,9 @@ function RuntimeForm({
               {exposed && (
                 <FormNote tone="warning" className="animate-rise">
                   Open on every interface — reachable without the proxy. Close it at the{" "}
-                  <Link
-                    href="/network/firewall"
-                    className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-                  >
+                  <TextLink href="/network/firewall" className="hover:text-foreground">
                     firewall
-                  </Link>{" "}
+                  </TextLink>{" "}
                   if only the route should answer.
                 </FormNote>
               )}
@@ -1615,12 +1612,9 @@ function ListenLine({
           {domains.length > 1 && <span className="font-sans"> and {domains.length - 1} more</span>}
         </span>
       ) : (
-        <Link
-          href={`/deploy/${projectId}/settings/domains`}
-          className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-        >
+        <TextLink href={`/deploy/${projectId}/settings/domains`} className="hover:text-foreground">
           No domain
-        </Link>
+        </TextLink>
       )}
       {" · "}
       <span key={hostKind} className="inline-block animate-rise">

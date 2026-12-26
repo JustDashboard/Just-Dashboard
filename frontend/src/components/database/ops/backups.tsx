@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { useConfirm } from "@/components/confirm-dialog"
 import { sectionHref, type Engine } from "@/components/database/engine"
 import { read } from "@/components/database/home/read"
@@ -378,7 +379,7 @@ export function Backups() {
         <FormNote role="status">
           No dump, restore or copy of {conn.name} is kept under that id: the server remembers its
           last fifty operations, and shows a database only its own.{" "}
-          <button type="button" className="rounded-sm underline focus-ring" onClick={dismiss}>
+          <button type="button" className={INLINE_LINK} onClick={dismiss}>
             Dismiss
           </button>
         </FormNote>

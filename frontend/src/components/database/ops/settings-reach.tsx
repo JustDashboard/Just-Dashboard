@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
+import { INLINE_LINK, TextLink } from "@/components/inline-link"
 import { Cross, Router, Warning } from "@/components/icons"
 import { errorMessage, get, post, put } from "@/lib/api"
 import { notify } from "@/lib/toast"
@@ -688,7 +688,7 @@ function AllowedAddresses({
           You are connected from <span className="font-mono text-foreground">{client}</span>.{" "}
           <button
             type="button"
-            className="rounded-sm font-medium text-foreground underline focus-ring"
+            className={cn(INLINE_LINK, "font-medium text-foreground")}
             onClick={() => add(client)}
             disabled={busy}
           >
@@ -803,10 +803,7 @@ function ReachFacts({
           {unguarded ? (
             <span className="text-warning" data-slot="reach-warning">
               not refused: the gateway&rsquo;s table is not loaded.{" "}
-              <Link href="/network/protection" className="rounded-sm underline focus-ring">
-                Protection
-              </Link>{" "}
-              says why
+              <TextLink href="/network/protection">Protection</TextLink> says why
             </span>
           ) : (
             <>
@@ -830,12 +827,12 @@ function ReachFacts({
       )}
       {boxed && (
         <Detail label="Container" className="wrap-anywhere">
-          <Link
+          <TextLink
             href={`/docker/containers/${encodeURIComponent(name ?? "")}`}
-            className="rounded-sm font-mono underline focus-ring"
+            className="font-mono"
           >
             {name}
-          </Link>
+          </TextLink>
           {quiet(
             <>
               {" · "}

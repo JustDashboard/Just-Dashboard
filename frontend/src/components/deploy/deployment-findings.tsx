@@ -1,5 +1,6 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
 import { fixTarget } from "@/components/deploy/failure-cause"
 
 import Link from "next/link"
@@ -122,10 +123,7 @@ export function FindingRow({
             <>
               {" "}
               ·{" "}
-              <Link
-                href={finding.deepLink}
-                className="rounded-sm underline underline-offset-2 focus-ring"
-              >
+              <Link href={finding.deepLink} className={INLINE_LINK}>
                 {findingLinkLabel(finding.deepLink)}
               </Link>
             </>
@@ -134,11 +132,7 @@ export function FindingRow({
             <>
               {" "}
               ·{" "}
-              <button
-                type="button"
-                onClick={() => onOpenRemedy?.(finding)}
-                className="rounded-sm underline underline-offset-2 focus-ring"
-              >
+              <button type="button" onClick={() => onOpenRemedy?.(finding)} className={INLINE_LINK}>
                 Open it
               </button>
             </>
@@ -147,11 +141,7 @@ export function FindingRow({
             <>
               {" "}
               ·{" "}
-              <button
-                type="button"
-                onClick={fixAction.onApply}
-                className="rounded-sm underline underline-offset-2 focus-ring"
-              >
+              <button type="button" onClick={fixAction.onApply} className={INLINE_LINK}>
                 {fixAction.label}
               </button>
             </>

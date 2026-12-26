@@ -1,5 +1,6 @@
 "use client"
 
+import { TextLink } from "@/components/inline-link"
 import { PageViewsWaiting } from "@/components/page-views"
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
@@ -537,17 +538,11 @@ function StateNotice({ stream }: { stream: StreamEntry }) {
         <p className="leading-relaxed break-words">
           {stream.stateReason}{" "}
           {blocker?.kind === "site" && blocker.site ? (
-            <Link href={sitePath(blocker.site)} className="underline underline-offset-2">
-              Open the site
-            </Link>
+            <TextLink href={sitePath(blocker.site)}>Open the site</TextLink>
           ) : blocker?.kind === "program" ? (
-            <Link href="/proxy/ports" className="underline underline-offset-2">
-              See who holds it
-            </Link>
+            <TextLink href="/proxy/ports">See who holds it</TextLink>
           ) : blocker?.kind === "stream" && blocker.name ? (
-            <Link href={streamHref(blocker.name)} className="underline underline-offset-2">
-              Open {blocker.name}
-            </Link>
+            <TextLink href={streamHref(blocker.name)}>Open {blocker.name}</TextLink>
           ) : null}
         </p>
         {stream.bindError && (

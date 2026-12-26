@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { ArrowRight } from "@/components/icons"
 import { plural } from "@/lib/format"
 import type { DeploymentDetectionChange, DeploymentDetectionProposal } from "@/lib/types"
@@ -175,12 +175,12 @@ export function DetectionProposalPanel({
                 {unset.map((variable) => variable.name).join(", ")}
               </span>
               .{" "}
-              <Link
+              <TextLink
                 href={`/deploy/${projectId}/settings/variables`}
-                className="rounded-sm text-foreground underline underline-offset-2 focus-ring"
+                className="text-foreground"
               >
                 Set them in Variables
-              </Link>
+              </TextLink>
               .{" "}
             </>
           )}
@@ -191,12 +191,12 @@ export function DetectionProposalPanel({
                 .map((database) => `${database.engine} through ${database.variable}`)
                 .join(", ")}
               .{" "}
-              <Link
+              <TextLink
                 href={`/deploy/${projectId}/settings/databases`}
-                className="rounded-sm text-foreground underline underline-offset-2 focus-ring"
+                className="text-foreground"
               >
                 Link a database
-              </Link>
+              </TextLink>
               .
             </>
           )}

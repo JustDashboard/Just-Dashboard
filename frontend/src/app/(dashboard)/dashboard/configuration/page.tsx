@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSessionState } from "@/lib/view-state"
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { Fact } from "@/components/fact-line"
 import { External, LockOpen, ShieldCheck } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
@@ -831,7 +833,7 @@ function PendingSettings({
               <button
                 type="button"
                 onClick={onRestart}
-                className="hit-area rounded-sm text-foreground underline underline-offset-4 focus-ring"
+                className={cn(INLINE_LINK, "hit-area text-foreground")}
               >
                 Restart
               </button>
@@ -1042,7 +1044,7 @@ function TailnetAction({
           href="https://login.tailscale.com/admin/dns"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 rounded-sm text-foreground underline underline-offset-2 focus-ring"
+          className={cn(INLINE_LINK, "inline-flex items-center gap-1 text-foreground")}
         >
           login.tailscale.com/admin/dns
           <External aria-hidden className="size-3" />

@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Copy, Eye, External, Key, Warning } from "@/components/icons"
 import { get } from "@/lib/api"
 import { copyText } from "@/lib/clipboard"
@@ -283,12 +284,12 @@ export function FirstSignIn({
           <Notice title="Anyone who reaches this address can use it" icon={Warning} tone="warning">
             It has no accounts and no password of its own. Switch on{" "}
             <strong>Ask visitors for a password</strong> for this address under{" "}
-            <Link
+            <TextLink
               href={`/deploy/${projectId}/settings/domains`}
-              className="rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring"
+              className="font-medium text-foreground"
             >
               Settings → Domains
-            </Link>{" "}
+            </TextLink>{" "}
             and the dashboard&rsquo;s own proxy will ask for one before anything reaches it.
           </Notice>
         )}

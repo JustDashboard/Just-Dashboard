@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Field } from "@/components/form"
 import { Button } from "@/components/ui/button"
 import { Select, SelectItem } from "@/components/ui/select"
@@ -117,9 +117,7 @@ export function IPAMReservationPicker({
       <p className="text-hint text-muted-foreground">
         Selected plans fill an exact name and prefix. Editing either clears that selection.
         Reservations do not reserve native network state.{" "}
-        <Link href="/network/ipam" className="underline underline-offset-4">
-          Review shared address pools
-        </Link>
+        <TextLink href="/network/ipam">Review shared address pools</TextLink>
       </p>
     </div>
   )

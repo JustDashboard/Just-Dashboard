@@ -1,5 +1,7 @@
 "use client"
 
+import { INLINE_LINK } from "@/components/inline-link"
+import { cn } from "@/lib/utils"
 import { Plus, Trash } from "@/components/icons"
 import type { Container, Listener, RequestLimit, LocationMatch, SiteLocation } from "@/lib/types"
 import { Disclosure, FieldRow, FormNote, OptionList, OptionRow } from "@/components/form"
@@ -192,7 +194,7 @@ function LocationCard({
               {" "}
               <button
                 type="button"
-                className="underline underline-offset-2 hover:text-foreground"
+                className={cn(INLINE_LINK, "hover:text-foreground")}
                 onClick={() => update({ rootMode: undefined })}
               >
                 Serve the folder itself at {loc.path || "the path"}

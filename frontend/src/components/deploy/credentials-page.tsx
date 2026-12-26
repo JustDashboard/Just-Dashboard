@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { useMemoryState } from "@/lib/view-state"
 import Link from "next/link"
+import { INLINE_LINK } from "@/components/inline-link"
 import {
   Box,
   CheckCircle,
@@ -614,10 +615,7 @@ export function CredentialsPage() {
                 <Fact>None saved</Fact>
               )}
               <Fact product="github" className="@5xl:hidden">
-                <a
-                  href="#github-app"
-                  className="rounded-sm underline underline-offset-2 focus-ring hover:text-foreground"
-                >
+                <a href="#github-app" className={cn(INLINE_LINK, "hover:text-foreground")}>
                   GitHub App
                 </a>
               </Fact>
