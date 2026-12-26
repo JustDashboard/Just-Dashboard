@@ -19,7 +19,6 @@ import {
   ArrowUpIcon,
   ArrowUpRightIcon,
   ArrowUturnDownIcon,
-  ArrowUturnLeftIcon,
   ArrowsPointingInIcon,
   ArrowsPointingOutIcon,
   ArrowsRightLeftIcon,
@@ -169,7 +168,7 @@ import { cn } from "@/lib/utils"
  * the glyph, because that is what they always were. Where Heroicons has no
  * drawing at all — there is no floppy disk, no git branch — the mapping picks
  * the nearest true thing (`DocumentArrowDown` for save, `Share` for a branch)
- * and says so next to it. The side-panel toggles, restart arrow and loading
+ * and says so next to it. The side-panel toggles, circular arrows and loading
  * ring have their own drawings here.
  *
  * **Both themes come free, and that is a property to protect.** Every glyph
@@ -271,32 +270,35 @@ export const MagnifyingGlassMinus: Icon = adapt(MagnifyingGlassMinusIcon, "Magni
 export const MagnifyingGlassPlus: Icon = adapt(MagnifyingGlassPlusIcon, "MagnifyingGlassPlus")
 export const Filter: Icon = adapt(FunnelIcon, "Filter")
 export const RefreshClockwise: Icon = adapt(ArrowPathIcon, "RefreshClockwise")
-export const RotateClockwise: Icon = function RotateClockwise({
-  size = 16,
-  title,
-  ...props
-}: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.25}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-      data-slot="icon"
-      {...props}
-    >
-      {title && <title>{title}</title>}
-      <path d="M21 3v6h-6M21 9l-2.64-3.36A9 9 0 1 0 20.5 15" />
-    </svg>
-  )
+function circularArrow(name: string, reverse = false): Icon {
+  function CircularArrow({ size = 16, title, ...props }: IconProps) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        width={size}
+        height={size}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.25}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+        data-slot="icon"
+        {...props}
+      >
+        {title && <title>{title}</title>}
+        <path
+          transform={reverse ? "translate(24 0) scale(-1 1)" : undefined}
+          d="M21 3v6h-6M21 9l-2.64-3.36A9 9 0 1 0 20.5 15"
+        />
+      </svg>
+    )
+  }
+  CircularArrow.displayName = name
+  return CircularArrow
 }
-RotateClockwise.displayName = "RotateClockwise"
-export const RotateCounterClockwise: Icon = adapt(ArrowUturnLeftIcon, "RotateCounterClockwise")
+export const RotateClockwise: Icon = circularArrow("RotateClockwise")
+export const RotateCounterClockwise: Icon = circularArrow("RotateCounterClockwise", true)
 export const Backspace: Icon = adapt(BackspaceIcon, "Backspace")
 export const Crop: Icon = adapt(ScissorsIcon, "Crop")
 export const Sparkles: Icon = adapt(SparklesIcon, "Sparkles")
@@ -429,7 +431,7 @@ export const Warning: Icon = adapt(ExclamationTriangleIcon, "Warning")
 export const WarningFill: Icon = adapt(ExclamationTriangleIcon, "WarningFill")
 export const Stopwatch: Icon = adapt(ClockIcon, "Stopwatch")
 export const Clock: Icon = adapt(ClockIcon, "Clock")
-export const ClockRewind: Icon = adapt(ArrowUturnLeftIcon, "ClockRewind")
+export const ClockRewind: Icon = circularArrow("ClockRewind", true)
 export const Bell: Icon = adapt(BellIcon, "Bell")
 export const Bug: Icon = adapt(BugAntIcon, "Bug")
 export const Lightning: Icon = adapt(BoltIcon, "Lightning")
