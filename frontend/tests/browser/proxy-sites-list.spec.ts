@@ -1588,12 +1588,16 @@ test("a reload nginx does not take keeps the strip and says nginx kept what it h
 }) => {
   // The fixture records its load time when the worker imports it. Read the
   // refusal one hour later even if that worker has run other proxy tests.
-  await page.clock.setFixedTime(new Date(Date.parse(pendingNone.lastReload) + 3_600_000))
+  const checkedAt = Date.parse(pendingNone.lastReload) + 3_600_000
+  await page.clock.setFixedTime(new Date(checkedAt))
   await mockProxy(page, { included: true })
   await serveSites(page, [app])
   // nginx never moves on from the load it had: a port another process
   // holds fails in the master, after `nginx -s reload` has exited 0.
-  const afters = await servePending(page, () => ({ ...pendingNone, files: [appEdited] }))
+  const afters = await servePending(page, () => ({
+    ...pendingNone,
+    files: [{ ...appEdited, modified: new Date(checkedAt - 300_000).toISOString() }],
+  }))
   await page.route("**/api/v1/proxy/reload", (route) => json(route, reloadedOk.reload))
   await page.goto("/proxy/sites")
   const strip = await reviewPending(page)

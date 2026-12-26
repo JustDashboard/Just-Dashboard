@@ -1,7 +1,7 @@
 import { choosePageView } from "./page-views"
 import { expectPressBox } from "./press-box"
 import { expect, test } from "@playwright/test"
-import { mockServices, SYSTEMD_LIST, UNITS } from "./services-fixture"
+import { mockServices, NOW, SYSTEMD_LIST, UNITS } from "./services-fixture"
 import { stillFrame } from "./risen"
 import { expectRowIsOneStop } from "./row-name-stop"
 
@@ -25,6 +25,8 @@ const rowNames = (page: import("@playwright/test").Page) =>
 test("the page opens on the host, who is busy and what changed, with no tiles", async ({
   page,
 }) => {
+  // The sample's boot and change times were set when the worker loaded the fixture.
+  await page.clock.setFixedTime(new Date(NOW))
   await mockServices(page)
   await page.goto("/processes/services")
 
