@@ -6,8 +6,7 @@ import { get } from "@/lib/api"
 import type { NetworkPath, NetworkRouting } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
 import { cn } from "@/lib/utils"
-import { IconAction } from "@/components/icon-action"
-import { Cross, SettingsSliders } from "@/components/icons"
+import { SettingsSliders } from "@/components/icons"
 import { Field } from "@/components/form"
 import { SearchInput } from "@/components/search-input"
 import { Button } from "@/components/ui/button"
@@ -91,26 +90,14 @@ export function TargetField({
         aria-label="Target"
         value={question.target}
         onChange={(event) => onChange({ ...question, target: event.target.value })}
-        placeholder="Where does a packet to… go"
+        placeholder="IP address or network"
         className="font-mono placeholder:font-sans"
         containerClassName="sm:w-80"
         spellCheck={false}
         autoCapitalize="none"
         autoCorrect="off"
-        trailing={
-          question.target && (
-            <IconAction
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              className="[&_svg:not([class*='size-'])]:size-3"
-              label="Clear the target"
-              onClick={() => onChange({ ...question, target: "" })}
-            >
-              <Cross aria-hidden />
-            </IconAction>
-          )
-        }
+        clearable
+        clearLabel="Clear the target"
       />
       <Popover>
         <PopoverTrigger asChild>

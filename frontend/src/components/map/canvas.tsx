@@ -811,10 +811,10 @@ export function MapCanvas({
                 unread.map((k) => (
                   <p
                     key={k.key}
-                    className="flex items-start gap-2 rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-hint text-muted-foreground shadow-sm"
+                    className="rounded-md border border-hairline bg-popover px-2.5 py-1.5 text-hint text-muted-foreground shadow-sm"
                   >
-                    <Warning className="mt-0.5 size-3.5 shrink-0 text-warning" />
-                    <span className="min-w-0 wrap-anywhere">
+                    <Warning aria-hidden className="message-mark text-warning" />
+                    <span className="wrap-anywhere">
                       <span className="text-foreground">{k.label}</span> not read
                       {k.reason ? `: ${k.reason}` : ""}
                     </span>

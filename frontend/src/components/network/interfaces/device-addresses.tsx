@@ -155,9 +155,9 @@ export function DeviceAddresses({ link, onChanged }: { link: NetworkLink; onChan
           </form>
         )}
         {admin && link.guard && (
-          <FormNote className="mt-4 flex items-start gap-1.5">
-            <LockClosed aria-hidden className="mt-0.5 size-3 shrink-0" />
-            <span>{link.guard}</span>
+          <FormNote className="mt-4 wrap-anywhere">
+            <LockClosed aria-hidden className="message-mark" />
+            {link.guard}
           </FormNote>
         )}
       </PanelBody>

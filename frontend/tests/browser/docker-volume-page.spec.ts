@@ -234,25 +234,28 @@ test("a volume a stack left behind says what a prune does, and can be backed up 
   await expect(page.getByRole("row", { name: /nextcloud_db/ })).toHaveCount(0)
 })
 
-test("on a phone the warning wraps under its words, the mark on the first line", async ({
-  page,
-}) => {
+test("on a phone the warning wraps to the left edge below its icon", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, "/docker/volumes/nextcloud_db")
   const line = attention(page)
   await expect(line.getByRole("link", { name: "Open nextcloud" })).toBeVisible()
   await risen(page)
-  const [mark, words, link] = await Promise.all([
+  // The styled name and link can split one line into several fragments.
+  // Measure the leading fragment on each line.
+  const [mark, words] = await Promise.all([
     line.locator("svg").boundingBox(),
-    line.getByText(/was taken down/).boundingBox(),
-    line.getByRole("link", { name: "Open nextcloud" }).boundingBox(),
+    line
+      .getByText(/was taken down/)
+      .evaluate((sentence) =>
+        Array.from(sentence.getClientRects(), ({ x, y, height }) => ({ x, y, height })),
+      ),
   ])
-  // Beside the first line, not a line of its own above the sentence.
-  expect(mark!.y).toBeGreaterThanOrEqual(words!.y)
-  expect(mark!.y + mark!.height).toBeLessThanOrEqual(words!.y + 24)
-  expect(mark!.x + mark!.width).toBeLessThan(words!.x)
-  // The sentence and its link wrap under the words, never under the mark.
-  expect(link!.x).toBeGreaterThanOrEqual(words!.x)
+  const lines = words.filter((word, i) => i === 0 || word.y > words[i - 1].y + word.height / 2)
+  expect(lines.length).toBeGreaterThan(1)
+  expect(mark!.x + mark!.width).toBeLessThan(lines[0].x)
+  const centre = lines[0].y + lines[0].height / 2
+  expect(Math.abs(mark!.y + mark!.height / 2 - centre)).toBeLessThanOrEqual(3)
+  for (const part of lines.slice(1)) expect(part.x).toBeCloseTo(mark!.x, 0)
 })
 
 test("a volume whose containers could not be listed says so, and nothing about a prune", async ({

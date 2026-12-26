@@ -204,6 +204,9 @@ function CloneDialogBody({ open, onOpenChange, github, onDone }: CloneDialogProp
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter by name…"
                   aria-label="Filter repositories"
+                  clearable
+                  clearLabel="Clear the repository filter"
+                  stopEscape
                   containerClassName="w-full sm:w-full"
                 />
                 {repos.error && <FormNote tone="warning">{errorMessage(repos.error)}</FormNote>}

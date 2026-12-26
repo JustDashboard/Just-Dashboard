@@ -66,6 +66,7 @@ test.describe("Files that know the server", () => {
     const volume = section.getByRole("link", { name: /Postgres volume of shop-db/ })
     await expect(volume).toHaveText("Postgres volume of shop-db, Docker volume shop_pgdata")
     await expect(volume).toHaveAttribute("href", "/docker/volumes/shop_pgdata")
+    await expect(volume.locator("> svg:last-child")).toHaveCount(0)
     await expect(section.getByRole("link", { name: /Not backed up/ })).toBeVisible()
 
     await row(page, "shop").locator("[data-file-name]").click()

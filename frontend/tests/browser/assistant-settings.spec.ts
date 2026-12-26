@@ -127,6 +127,11 @@ for (const width of [1440, 1280, 390]) {
     const modes = page.getByRole("group", { name: "Default mode" })
     await expect(modes.locator("[data-slot=choice-card]")).toHaveCount(3)
     await expect(modes.locator("[data-selected]")).toContainText("Ask before changes")
+    // Only the chosen mode has a mark after its name, the selection tick.
+    await expect(modes.locator("[data-selected] button + svg")).toHaveCount(1)
+    await expect(
+      modes.locator("[data-slot=choice-card]:not([data-selected]) button + svg"),
+    ).toHaveCount(0)
     await expect(page.getByText("Conversations start on Ask before changes")).toBeVisible()
     // The paragraph that stood under them is behind the head's mark.
     await expect(page.getByText(/stay out of its reach/)).toHaveCount(0)

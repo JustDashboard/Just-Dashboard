@@ -63,16 +63,18 @@ export function RestartProgress({
   return (
     <div className={cn("min-w-0 space-y-4", className)}>
       <div className="flex min-w-0 items-start gap-3">
-        <span className="pt-px">
-          {running && <Spinner className="size-4 text-primary" />}
-          {run.status === "success" && <CheckCircle className="size-4 text-success" />}
-          {run.status === "failed" && <CrossCircle className="size-4 text-destructive" />}
-          {run.status === "rolled_back" && (
-            <RotateCounterClockwise className="size-4 text-warning" />
-          )}
-        </span>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
           <p className="text-sm leading-tight font-semibold tracking-tight">
+            {running && <Spinner className="message-mark text-primary" />}
+            {run.status === "success" && (
+              <CheckCircle aria-hidden className="message-mark text-success" />
+            )}
+            {run.status === "failed" && (
+              <CrossCircle aria-hidden className="message-mark text-destructive" />
+            )}
+            {run.status === "rolled_back" && (
+              <RotateCounterClockwise aria-hidden className="message-mark text-warning" />
+            )}
             {running
               ? restarting
                 ? "Restarting the dashboard"
@@ -204,9 +206,9 @@ function Outcome({
 
 function Line({ children }: { children: React.ReactNode }) {
   return (
-    <p className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-      <Information aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0">{children}</span>
+    <p className="min-w-0 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+      <Information aria-hidden className="message-mark" />
+      {children}
     </p>
   )
 }

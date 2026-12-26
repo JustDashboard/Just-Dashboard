@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight } from "@/components/icons"
 import { Bone } from "@/components/bone"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
@@ -137,7 +136,6 @@ export function ChoiceRow({
   disabled,
   busy,
   index,
-  arrow = false,
   children,
   className,
 }: {
@@ -174,9 +172,8 @@ export function ChoiceRow({
   /**
    * A row that names something with nowhere to go yet — a service compose has
    * not created. It keeps its card and its actions, and loses the pointer and
-   * the control (and the arrow, where one is asked for), because a card that
-   * looks pressable and does nothing is the defect `ChoiceCard`'s own
-   * `disabled` exists to prevent.
+   * the control. A card that looks pressable and does nothing is the defect
+   * `ChoiceCard`'s own `disabled` exists to prevent.
    */
   disabled?: boolean
   /**
@@ -193,12 +190,6 @@ export function ChoiceRow({
    * list that re-renders under a poll.
    */
   index?: number
-  /**
-   * Draw an arrow at the row's end. Off by default: the operator decided a
-   * card or a row draws none (the standard's *No arrow on a card*). Kept for a
-   * row whose press goes somewhere a reader would not expect from its card.
-   */
-  arrow?: boolean
   /**
    * What the row carries beneath its line at the full width of the card — a
    * container's live readings on a screen too narrow to hold them beside its
@@ -275,12 +266,6 @@ export function ChoiceRow({
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {trailing}
-        {!disabled && arrow && (
-          <ArrowRight
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/choice:text-foreground"
-          />
-        )}
         {actions && (
           // The row around these is a click target, so a press that lands
           // on one of them must not also fire it: discarding a draft

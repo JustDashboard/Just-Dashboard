@@ -327,6 +327,7 @@ test("entering a static output directory keeps the build section open", async ({
 test("an invalid project name is flagged beside the field and clears once fixed", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
   await mockNewProject(page)
   await page.goto("/deploy/new")
   await page.getByRole("button", { name: "Import operator/wesmokefish" }).click()
@@ -335,7 +336,17 @@ test("an invalid project name is flagged beside the field and clears once fixed"
   await name.fill("invalid name")
   await name.blur()
   await expect(name).toHaveAttribute("aria-invalid", "true")
-  await expect(page.getByText("Start with a letter or number.", { exact: false })).toBeVisible()
+  const explanation = page.getByText("Start with a letter or number.", { exact: false })
+  await expect(explanation).toBeVisible()
+  const lines = await explanation.evaluate((message) => {
+    const range = document.createRange()
+    range.selectNodeContents(message.lastChild!)
+    return Array.from(range.getClientRects(), (line) => line.left)
+  })
+  const mark = (await explanation.locator("svg").boundingBox())!
+  expect(lines.length).toBeGreaterThan(1)
+  expect(lines[0]).toBeGreaterThan(mark.x + mark.width)
+  for (const x of lines.slice(1)) expect(x).toBeCloseTo(mark.x, 0)
   await name.fill("valid-name")
   await expect(name).toHaveAttribute("aria-invalid", "false")
 

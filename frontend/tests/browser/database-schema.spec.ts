@@ -1227,10 +1227,10 @@ test("keys and constraints: what points where, what is dropped with what", async
   ).toBeVisible()
   await expect(panel.getByRole("row", { name: /orders_status_check/ })).toBeVisible()
   // What points at this table is a way to that table's own keys.
-  await expect(panel.getByRole("link", { name: /^items/ })).toHaveAttribute(
-    "href",
-    /table=items&view=keys/,
-  )
+  const items = panel.getByRole("link", { name: /^items/ })
+  await expect(items).toHaveAttribute("href", /table=items&view=keys/)
+  await expect(items).toContainText("(order_id) → (id)")
+  await expect(items.locator("> svg:last-child")).toHaveCount(0)
 
   await panel.getByRole("button", { name: "Drop orders_customer_id_fkey" }).click()
   const confirm = page.getByRole("dialog", { name: "Drop foreign key" })
@@ -1241,6 +1241,11 @@ test("keys and constraints: what points where, what is dropped with what", async
     path: "/ddl/foreign-key",
     body: { schema: "public", table: "orders", name: "orders_customer_id_fkey" },
   })
+
+  await page.getByRole("tab", { name: /Triggers/ }).click()
+  const trigger = panel.getByRole("link", { name: /^orders_touch/ })
+  await expect(trigger).toHaveAttribute("href", /name=orders_touch/)
+  await expect(trigger.locator("> svg:last-child")).toHaveCount(0)
 
   // An index that enforces the key is not dropped as an index.
   await page.getByRole("tab", { name: /Indexes/ }).click()
@@ -1956,6 +1961,11 @@ test("the inspector opens on what is chosen, and gives the canvas back when noth
   const outside = inspector.getByRole("link", { name: /sales\.regions\.id/ })
   await expect(outside).toContainText("not drawn")
   await expect(outside).toHaveAttribute("href", /schema\?schema=sales&table=regions/)
+  // The arrow between columns describes the relationship. Neither row ends in one.
+  const inside = inspector.getByRole("button", { name: /customer_id → .*customers\.id/ })
+  await expect(inside).toBeVisible()
+  await expect(inside.locator("> svg:last-child")).toHaveCount(0)
+  await expect(outside.locator("> svg:last-child")).toHaveCount(0)
 
   // Closed over the table chosen, it stays closed for that table.
   await inspector.getByRole("button", { name: "Close the inspector" }).click()

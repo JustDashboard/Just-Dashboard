@@ -275,10 +275,10 @@ function NoLimitNotice({ detail, onEdit }: { detail: ContainerDetail; onEdit?: (
   return (
     <p
       data-testid="no-memory-limit"
-      className="flex items-start gap-2 text-hint text-warning"
+      className="text-hint text-warning"
       title="Without a limit, a container short of memory takes it from the whole server, and the kernel then picks what to kill from everything running here."
     >
-      <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+      <Warning aria-hidden className="message-mark" />
       <span>
         No memory limit: when memory runs short, the kernel can kill anything on this server.{" "}
         {/* The fix is offered only to a reader who may change limits, as the

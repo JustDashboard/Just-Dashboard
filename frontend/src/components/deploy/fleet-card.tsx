@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { duration, percent, plural, relativeTime, timestamp } from "@/lib/format"
 import { perMinute } from "@/lib/requests"
 import { cn } from "@/lib/utils"
@@ -12,7 +11,7 @@ import type {
   TrafficPulse,
 } from "@/lib/types"
 import type { useConfirm } from "@/components/confirm-dialog"
-import { CONTROL } from "@/components/choice-row"
+import { useChoicePress } from "@/components/choice-row"
 import { BranchChip } from "@/components/git/marks"
 import { ProductGlyph, ProductGlyphs, imageProducts } from "@/components/product-logo"
 import { Status, StatusDot } from "@/components/status-dot"
@@ -408,7 +407,7 @@ function Figure({ children, muted }: { children: React.ReactNode; muted?: boolea
  * `ChoiceRow`: a card is taller than a row and lays its readings out in
  * lines, not in a row's trailing measures. The press anywhere on it opens the
  * project, except on a control of its own — the name, the address, the verbs
- * (`CONTROL`, the rule `ChoiceRow` keeps) — and the name is the real link a
+ * (`useChoicePress`, the rule `ChoiceRow` keeps) — and the name is the real link a
  * keyboard reaches. While a run is in flight a light runs round the edge.
  */
 export function ProjectCard({
@@ -419,7 +418,6 @@ export function ProjectCard({
   refresh,
   index,
 }: ProjectProps & { index: number }) {
-  const router = useRouter()
   const { verbs, progressive, gate } = useFleetVerbs(deployment, confirm, refresh)
   // The address under the name is already the way to the site, so a card
   // keeps Visit in its menu, first of the ways into the project, rather than
@@ -435,6 +433,7 @@ export function ProjectCard({
   const active = Boolean(deployment.activeRun)
   const now = useNow(1000, active)
   const base = `/deploy/${deployment.id}`
+  const press = useChoicePress({ href: base })
   const recent = deployment.recentRuns ?? []
 
   return (
@@ -450,14 +449,7 @@ export function ProjectCard({
           )}
           {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the card's name is the link or button a keyboard opens it by */}
           <div
-            onClick={(event) => {
-              // React carries a press inside the open menu — a group label,
-              // a separator — up through its portal to here, though it
-              // landed nowhere on the card.
-              const target = event.target as HTMLElement
-              if (!event.currentTarget.contains(target) || target.closest(CONTROL)) return
-              router.push(base)
-            }}
+            onClick={press.onClick}
             className="group group/choice flex h-full min-w-0 cursor-pointer flex-col rounded-xl"
           >
             {/* Every part of the card is drawn at a fixed height and every

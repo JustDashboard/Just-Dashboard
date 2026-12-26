@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { Box, CloudUpload, Servers, Warning } from "@/components/icons"
 import { ApiError, get } from "@/lib/api"
 import { bytes, plural, relativeTime, timestamp } from "@/lib/format"
@@ -11,6 +10,7 @@ import { destinations } from "@/components/backups/marks"
 import { scheduleLabel, targetLabel } from "@/components/backups/shared"
 import { holderHue, holderOf, prunable, standing, type Backup } from "@/components/docker/volumes"
 import { FileIcon } from "@/components/file-icon"
+import { TextLink } from "@/components/inline-link"
 import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { ErrorState } from "@/components/state"
 import { Button } from "@/components/ui/button"
@@ -76,10 +76,10 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
     return (
       <p
         data-slot="volume-attention"
-        className="flex items-center gap-2 text-body text-muted-foreground"
+        className="text-body text-muted-foreground"
         title="Docker's container listing failed, so whether anything mounts it is not known."
       >
-        <Warning aria-hidden className="size-4 shrink-0" />
+        <Warning aria-hidden className="message-mark" />
         Which containers mount it could not be read.
       </p>
     )
@@ -91,7 +91,7 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
     return (
       <p
         data-slot="volume-attention"
-        className="flex items-center gap-2 text-body text-muted-foreground"
+        className="text-body text-muted-foreground"
         // Only what is certain: what removing it does to the data is the
         // driver's business — a CSI or EBS plugin deletes the disk.
         title={`Docker prunes only local volumes without driver options, and this one ${
@@ -107,17 +107,13 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
   return (
     <p
       data-slot="volume-attention"
-      className="flex items-start gap-2 text-body text-warning"
+      className="text-body wrap-anywhere text-warning"
       // The Volumes list's Reclaim asks for every unused volume; Docker's own
       // `docker volume prune` takes only anonymous ones unless given --all.
       title="Reclaim on the Volumes page, like docker volume prune --all, deletes every local volume no container mounts, running or stopped."
     >
-      {/* The mark keeps to the first line, and a wrapped sentence and its
-          link run on under the text rather than under the mark. */}
-      <span className="flex h-[1lh] shrink-0 items-center">
-        <Warning aria-hidden className="size-4" />
-      </span>
-      <span className="min-w-0">
+      <Warning aria-hidden className="message-mark" />
+      <span>
         {s === "down" ? (
           <>
             <span className="font-medium" style={{ color: holderHue(holder) }}>
@@ -134,12 +130,12 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
         {s === "down" && stacks.has(holder.name) && (
           <>
             {" "}
-            <Link
+            <TextLink
               href={`/docker/stacks/${encodeURIComponent(holder.name)}`}
-              className="ml-1 rounded-sm font-medium whitespace-nowrap text-foreground focus-ring hover:underline"
+              className="font-medium text-foreground"
             >
               Open {holder.name}
-            </Link>
+            </TextLink>
           </>
         )}
       </span>

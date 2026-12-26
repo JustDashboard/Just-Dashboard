@@ -1,16 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import {
-  ArrowUpRight,
-  ChevronRight,
-  Copy,
-  Crosshair,
-  Layers,
-  Logs,
-  Warning,
-} from "@/components/icons"
-import { IconAction, rowReveal } from "@/components/icon-action"
+import { ArrowUpRight, Copy, Crosshair, Layers, Logs, Warning } from "@/components/icons"
+import { IconAction } from "@/components/icon-action"
 import { Keycaps } from "@/components/keycaps"
 import { MoveBar } from "@/components/move-bar"
 import { ARROW_CAPS, type Direction } from "@/components/map/canvas-keys"
@@ -243,7 +235,7 @@ function Row({
     <li>
       <button
         type="button"
-        className="group/row flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left focus-ring transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
+        className="flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-left focus-ring transition-colors hover:bg-row-hover pointer-coarse:min-h-11"
         onClick={onPress}
         onMouseEnter={onEnter}
         onMouseLeave={onLeave}
@@ -260,10 +252,6 @@ function Row({
           )}
         </span>
         {trailing}
-        <ChevronRight
-          aria-hidden
-          className={cn("size-3.5 shrink-0 text-muted-foreground", rowReveal("row"))}
-        />
       </button>
     </li>
   )

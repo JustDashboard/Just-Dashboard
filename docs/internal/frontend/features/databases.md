@@ -64,6 +64,10 @@ database is connected yet but discovery found servers on this machine, the empty
 connecting the ready ones. *Scan again* and *Connect N ready* live in *Found on this server*,
 which folds to three rows per shelf when the fleet above is populated.
 
+On a phone, the fleet's **Sort** and **Group** selectors share a 44px row below the search.
+They show the selected values and keep their accessible names. The same toolbar is disabled
+during the first fleet check (`tests/browser/database-control-center.spec.ts`).
+
 The map (`/databases/map`) is the server map's canvas with one diagram for each database
 — what reads it, the database, the container it runs in, the volume that keeps it and the backups
 that take it — its rail by engine, its arrangement kept per account under its own name,

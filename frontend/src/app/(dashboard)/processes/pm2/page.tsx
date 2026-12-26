@@ -398,6 +398,7 @@ function PM2Applications() {
             <SearchInput
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search PM2 applications"
               placeholder="Name, script or account"
               containerClassName="sm:w-64"
             />

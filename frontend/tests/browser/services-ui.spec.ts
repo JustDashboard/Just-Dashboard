@@ -7,6 +7,12 @@ import { expectRowIsOneStop } from "./row-name-stop"
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
+// Other specs can load this fixture long before a worker reaches Services.
+// Read every sample at the instant its boot and change times were measured.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date(NOW))
+})
+
 /**
  * The Services page against a host whose services carry their live readings:
  * the identity line and its verdict, what changed in the last day, the
@@ -25,8 +31,6 @@ const rowNames = (page: import("@playwright/test").Page) =>
 test("the page opens on the host, who is busy and what changed, with no tiles", async ({
   page,
 }) => {
-  // The sample's boot and change times were set when the worker loaded the fixture.
-  await page.clock.setFixedTime(new Date(NOW))
   await mockServices(page)
   await page.goto("/processes/services")
 
@@ -577,7 +581,7 @@ test.describe("on a phone", () => {
     await page.goto("/processes/services")
     const failed = page.locator("li[data-workspace-item='postgresql.service']")
     await expect(failed.getByRole("button", { name: "Start", exact: true })).toBeVisible()
-    const reason = failed.getByText(/start limit hit · \d+m ago/)
+    const reason = failed.getByText("start limit hit · 12m ago")
     await expect(reason).toBeVisible()
     expect(
       await reason.evaluate((node) => {

@@ -1969,7 +1969,7 @@ function RouteRulesForm({
         <ListField
           id="route-allow-from"
           label="Only these addresses"
-          placeholder="203.0.113.7 or 10.0.0.0/8"
+          placeholder="IP or 10.0.0.0/8"
           values={rules.allowFrom}
           onChange={(allowFrom) => draft.set({ ...rules, allowFrom })}
           hint={
@@ -2507,7 +2507,7 @@ function RoutePagesForm({
           <ListField
             id="route-maintenance-bypass"
             label="Bypass maintenance"
-            placeholder="203.0.113.7 or 10.0.0.0/8"
+            placeholder="IP or 10.0.0.0/8"
             values={pages.bypassFrom}
             onChange={(bypassFrom) => set({ bypassFrom })}
             hint="These IP addresses and networks can still reach the app."

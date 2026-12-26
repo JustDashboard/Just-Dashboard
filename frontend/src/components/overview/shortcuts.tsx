@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowRight, FolderOpen, Plus, Rocket, type Icon } from "@/components/icons"
+import { FolderOpen, Plus, Rocket, type Icon } from "@/components/icons"
 import { post } from "@/lib/api"
 import type { Board } from "@/lib/board/boards"
 import { plural } from "@/lib/format"
@@ -85,8 +85,7 @@ export function Shortcuts({ shortcuts }: { shortcuts: Shortcut[] }) {
  * Not a `ProductCard`, which is a button you pick one of in a form. Three of
  * these go somewhere, so they are links the whole way across: a middle press or
  * a modified one opens a new tab, which a button pushing the route never could.
- * The glyph at the end says which of the two a card does, and gives way
- * wherever the card is narrow, because the label needs the width more.
+ * A plus marks creation where the label leaves room for it.
  */
 function ShortcutCard({
   shortcut,
@@ -99,7 +98,6 @@ function ShortcutCard({
   idle: boolean
   onCreate: (kind: "drawing") => void
 }) {
-  const Verb = shortcut.verb === "new" ? Plus : ArrowRight
   const face = (
     <>
       <ProductLogo
@@ -116,10 +114,12 @@ function ShortcutCard({
             the pointer when the answer arrives. */}
         <span className="truncate text-hint text-muted-foreground">{shortcut.detail ?? " "}</span>
       </span>
-      <Verb
-        aria-hidden
-        className="hidden size-4 shrink-0 text-muted-foreground transition-colors group-hover/shortcut:text-foreground @md:block @2xl:hidden @4xl:block"
-      />
+      {shortcut.verb === "new" && (
+        <Plus
+          aria-hidden
+          className="hidden size-4 shrink-0 text-muted-foreground transition-colors group-hover/shortcut:text-foreground @md:block @2xl:hidden @4xl:block"
+        />
+      )}
       {working && (
         <span aria-hidden className="pointer-events-none absolute -inset-px rounded-xl">
           <BorderBeam size={60} duration={4} />

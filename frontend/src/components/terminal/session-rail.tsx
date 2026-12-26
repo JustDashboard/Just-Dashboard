@@ -77,6 +77,7 @@ export function SessionRail({
             value={filter}
             spellCheck={false}
             onChange={(event) => setFilter(event.target.value)}
+            aria-label="Filter sessions"
             placeholder="Filter sessions"
             containerClassName="sm:w-full"
           />

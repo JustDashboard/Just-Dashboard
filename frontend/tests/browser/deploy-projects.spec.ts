@@ -33,6 +33,24 @@ test("fleet cards keep separate mouse targets for the project and its address", 
     await expectPressBox(card.locator('a[href^="/deploy/"]'), 24)
     await expectPressBox(card.locator('a[target="_blank"]'), 24)
   }
+
+  // Selecting a value leaves the fleet in place. A modified press on the
+  // same surface follows the real project link in another tab.
+  const card = cards.first()
+  const link = card.locator('a[href^="/deploy/"]')
+  const destination = await link.getAttribute("href")
+  const surface = link.locator("..")
+  await link.selectText()
+  await surface.dispatchEvent("click")
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(await link.innerText())
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+  const [tab] = await Promise.all([
+    page.waitForEvent("popup"),
+    surface.dispatchEvent("click", { ctrlKey: true }),
+  ])
+  await expect(tab).toHaveURL(destination!)
+  await tab.close()
+  await expect(page).toHaveURL(/\/deploy$/)
 })
 
 test("the fleet is cards only, a search narrows them, and they fit a phone", async ({

@@ -512,7 +512,7 @@ function EdgeRuleRow({
           <ListField
             id={`${id}-clients`}
             label="From addresses"
-            placeholder="203.0.113.7 or 10.0.0.0/8"
+            placeholder="IP or 10.0.0.0/8"
             values={rule.match.clientFrom ?? []}
             onChange={(clientFrom) =>
               setMatch({ clientFrom: clientFrom.length ? clientFrom : undefined })

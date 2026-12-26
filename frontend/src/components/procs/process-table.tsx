@@ -432,7 +432,8 @@ export function LiveProcesses() {
               <SearchInput
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Name, command, PID, user or owner"
+                aria-label="Search processes"
+                placeholder="Name, command, PID, user, owner"
                 containerClassName="sm:w-64"
               />
               <ChipStrip aria-label="Owner">

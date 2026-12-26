@@ -112,6 +112,7 @@ export function ContainerToolbar({
         <SearchInput
           value={query}
           onChange={(event) => onQuery(event.target.value)}
+          aria-label="Search containers"
           placeholder="Name, image or project"
         />
       }

@@ -91,6 +91,18 @@ for (const [width, height, touch] of [
       }
       const copy = toast.locator("[data-content]")
       expect(await copy.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+      // A separate icon cell would indent the reason and recovery action,
+      // even after the title has scrolled out of view.
+      await expect(toast.locator("[data-icon]")).toHaveCount(0)
+      const mark = (await copy.locator("[data-title] svg").boundingBox())!
+      const reason = await copy.locator("[data-description]").evaluate((node) => {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        return Array.from(range.getClientRects(), (line) => line.left)
+      })
+      expect(reason.length).toBeGreaterThan(1)
+      for (const x of reason) expect(x).toBeCloseTo(mark.x, 0)
+      expect((await action.boundingBox())!.x).toBeCloseTo(mark.x, 0)
       const words = (await copy.boundingBox())!
       expect((await action.boundingBox())!.y).toBeGreaterThanOrEqual(words.y + words.height)
       await expectTarget(close, touch ? 44 : 32)

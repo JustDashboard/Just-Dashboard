@@ -296,7 +296,8 @@ diagram use it.
 
 Use `RailNotice` for news that stays above the sidebar account across pages. A transient
 confirmation belongs in a toast. The first line pairs a 16px glyph with `head` and an optional
-named dismiss action. Put the next step below it using `RAIL_NOTICE_LINK`. Keep brand and success
+named dismiss action. Versions, details and the next step span the full width below that line.
+Use `RAIL_NOTICE_LINK` for the next step. Keep brand and success
 on the account card's neutral surface. For success, pair a green check with the result in words.
 Reserve tinted surfaces for warning and danger.
 

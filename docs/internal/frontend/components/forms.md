@@ -27,8 +27,9 @@ and a screen reader hears its hint and its error wherever it is.
 ## Anatomy
 
 - **`Field`**: the label (`text-body`, medium), an optional ⓘ (`info`) beside it, an optional
-  `trailing` control at the label row's far end, the control, then one line: the hint, or the error
-  (`role="alert"`, a warning glyph) while there is one. The field makes the ids and hands them to its
+  `trailing` control at the label row's far end, the control, then the hint or the error
+  (`role="alert"`). The warning glyph starts the first line. Later lines use the full field width.
+  The field makes the ids and hands them to its
   control through a context (`useFieldControl`). `Input`, `Textarea`, [`Select`](menus.md#select),
   `InputGroupInput`, `Switch` and `Checkbox` read it, and `ToggleGroup` takes the label's id as its
   name (`useField()?.labelId`), since a group is not a control a `for` can point at.

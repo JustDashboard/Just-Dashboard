@@ -243,11 +243,14 @@ function Resolution({ result }: { result: RouteResolution }) {
           <li key={i} className="flex min-w-0 gap-3 text-body">
             <span className="numeric w-5 shrink-0 text-right text-muted-foreground">{i + 1}</span>
             <div className="min-w-0 space-y-0.5">
-              <p className="flex items-start gap-1.5">
+              <p className="wrap-anywhere">
                 {step.caution && (
-                  <Warning aria-label="Caution" className="mt-0.5 size-4 shrink-0 text-warning" />
+                  <>
+                    <Warning aria-hidden className="message-mark text-warning" />
+                    <span className="sr-only">Caution. </span>
+                  </>
                 )}
-                <span>{step.message}</span>
+                {step.message}
               </p>
               {step.file && (
                 <p className="font-mono text-hint break-all text-muted-foreground">

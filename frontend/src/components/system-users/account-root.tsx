@@ -348,6 +348,10 @@ function GroupsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: 
         <SearchInput
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+          aria-label="Find a group"
+          clearable
+          clearLabel="Clear the group filter"
+          stopEscape
           placeholder="Find a group"
         />
         <div className="max-h-96 overflow-y-auto">

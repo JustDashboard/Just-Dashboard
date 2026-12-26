@@ -298,6 +298,7 @@ export default function GitPage() {
                 <SearchInput
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
+                  aria-label="Search local repositories"
                   placeholder="Filter by name, path, branch or pull request"
                 />
                 {/* A state nothing is in does not get a chip: a filter that can

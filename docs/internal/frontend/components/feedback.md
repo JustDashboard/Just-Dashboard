@@ -28,8 +28,10 @@ tick `useCopy` ([Values](values.md)).
 takes the error itself and unwraps it (`failureReason`), so a toast never reads "ApiError: …" or
 "Could not save" with no reason.
 
-**Anatomy.** The `Toaster` draws on the popover ground like every floating panel, the state carried
-by its icon alone (no flooded green or red card). It stands above the bottom stack
+**Anatomy.** The `Toaster` draws on the popover ground. Say the result in the title.
+`notify` uses `toastTitle` to place one decorative `message-mark` on the first line. Leave the
+Sonner icon slot empty. Wrapped lines, the reason and the action start at the left edge under
+the mark. A long message scrolls with its mark. The toast stands above the bottom stack
 ([overlays-confirm.md](overlays-confirm.md#the-bottom-stack-save-bar-and-docks)): its bottom edge
 is `--bottom-stack` and a 12px gap, never under sonner's own 24px (16px on a phone) counted from
 the top of a phone's home indicator (`safe-area-inset-bottom`), so a failure left standing never
@@ -43,8 +45,8 @@ Close stays at the top right and an outline action has its own line. Both have a
 32px under a fine pointer from `sm` up. Sonner keeps the stack, live region and keyboard handling.
 
 **Props.** `notify.success(title, options)`, `info`, `warning`, `error(title, cause, options)`,
-`loading` (with an `id` the later `success` or `error` replaces), `dismiss(id)`; `notify.raw` reaches
-the rest of sonner.
+`loading` and `dismiss(id)`. Pass the id returned by `loading` to the next `loading` call to
+update progress without losing Cancel. Dismiss it before showing the result.
 
 **How long.** A failure stays until it is dismissed; raised again with the same title and reason
 it replaces its copy. Success, info and warning leave on the toaster's own timer (4 seconds). A

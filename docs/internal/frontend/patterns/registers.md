@@ -37,7 +37,7 @@ A page where the reader is **deciding** has almost none, and spends what it has 
 The 2026-09-20 pass on `/deploy/new` applied §15 and produced a screen on which the 24px step fired
 exactly once — the two-word title — against fourteen times on the Overview; both buttons were
 `variant="outline"`, so the only brand ink on the page was a 14px icon on the active tab; and
-twenty-two repository rows were hand-laid without the arrow `Row` draws through `rowReveal`, so a
+twenty-two repository rows lacked the hover cue that `Row` used at the time, so a
 page of click targets looked like a read-only listing. The complaint that arrived — "no life,
 doesn't look good" — was right.
 
@@ -147,9 +147,8 @@ Each of these is bought against a specific failure, and each is the smallest thi
   grid of twenty-two 13px names is a wall, and a flat row is the listing this register exists to stop
   a decision from looking like. Both keep §12's shape — the title is a real `<button>` carrying the
   verb in its accessible name, the surrounding press is a convenience for the pointer — and add
-  the thing a reading row does not have: an edge that answers the pointer. They drew an arrow at the
-  end too until the operator took it off every card and row (the standard's *No arrow on a card*,
-  14 Dec 2026).
+  an edge that answers the pointer. Even when choosing advances the flow, the card or row draws
+  no arrow. A tick can mark the choice already made (the standard's *No arrow on a card*).
 - **The lit edge.** `ui/spotlight-border.tsx` turns a card's whole one-pixel border from its own
   `--border` to `--flow-lit` while the pointer is on the card, with `transition-colors` and nothing
   else; a selected card keeps its full `--brand` edge. It began as Magic UI's `magic-card` with the

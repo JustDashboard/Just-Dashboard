@@ -592,7 +592,7 @@ function NetworkToolbar({
             value={query}
             onChange={(event) => onQuery(event.target.value)}
             aria-label="Find networks and containers"
-            placeholder="Network, subnet, container or address"
+            placeholder="Network, subnet, container, IP"
             containerClassName="sm:w-72"
           />
         }

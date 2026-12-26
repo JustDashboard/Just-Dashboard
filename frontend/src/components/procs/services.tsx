@@ -386,6 +386,7 @@ export function Services() {
             <SearchInput
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              aria-label="Search services"
               placeholder="Name or description"
               containerClassName="sm:w-64"
             />

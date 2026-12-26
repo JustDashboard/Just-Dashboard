@@ -1344,10 +1344,6 @@ function Keys({
                       on delete {reference.onDelete.toLowerCase()}
                     </span>
                   )}
-                  <ArrowRight
-                    aria-hidden
-                    className="ml-auto size-3 shrink-0 text-muted-foreground"
-                  />
                 </Link>
               </li>
             ))}
@@ -1407,7 +1403,6 @@ function Triggers({
                   {trigger.detail}
                 </span>
               )}
-              <ArrowRight aria-hidden className="ml-auto size-3 shrink-0 text-muted-foreground" />
             </Link>
           </li>
         ))}

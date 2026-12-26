@@ -247,6 +247,7 @@ export default function DashboardVersionPage() {
             <SearchInput
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
+              aria-label="Search version history"
               placeholder="Find a change"
             />
           }

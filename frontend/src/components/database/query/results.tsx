@@ -457,12 +457,7 @@ function Refusal({
       data-slot="query-refusal"
       className="min-h-0 flex-1 overflow-auto p-3"
     >
-      <Notice
-        tone={tone}
-        icon={tone === "default" ? undefined : Warning}
-        title={title}
-        className="[&>div]:flex-1"
-      >
+      <Notice tone={tone} icon={tone === "default" ? undefined : Warning} title={title}>
         <div className="space-y-2">
           <p className="font-mono break-words whitespace-pre-wrap text-foreground">{text}</p>
           {children}

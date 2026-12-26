@@ -888,6 +888,11 @@ test("the shortcuts start something, each counting what it adds to", async ({ pa
     /New drawing.*1 drawing/,
     /Browse files.*atlas/,
   ])
+  // New items keep their plus. A destination needs only its name and mark.
+  const files = cards.filter({ hasText: "Browse files" })
+  await expect(files).toHaveAttribute("href", "/files")
+  await expect(files.locator("> svg")).toHaveCount(0)
+  await expect(cards.filter({ hasText: /New / }).locator("> svg")).toHaveCount(3)
   // One line of four at this width, and no taller than the label and its count need.
   const boxes = await Promise.all([0, 1, 2, 3].map((n) => cards.nth(n).boundingBox()))
   expect(new Set(boxes.map((box) => box!.y)).size).toBe(1)

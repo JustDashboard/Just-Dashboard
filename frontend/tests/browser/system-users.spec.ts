@@ -532,6 +532,36 @@ test.describe("an account", () => {
     expect((await sent).postDataJSON()).toEqual({ githubUser: "octocat" })
   })
 
+  test("Escape clears a group filter before it dismisses unsaved choices", async ({ page }) => {
+    await open(page, "/system-users/user/ion")
+    await page
+      .getByRole("region", { name: "Groups", exact: true })
+      .getByRole("button", { name: "Edit" })
+      .click()
+    const dialog = page.getByRole("dialog", { name: "Groups for ion" })
+    const filter = dialog.getByRole("textbox", { name: "Find a group" })
+    const docker = dialog.getByRole("switch", { name: "docker" })
+    await expect(docker).toBeChecked()
+    await docker.click()
+    await filter.fill("sudo")
+    await expect(docker).toHaveCount(0)
+    // Dismissing an input method's candidate list leaves the draft and the dialog alone.
+    await filter.dispatchEvent("keydown", { key: "Escape", isComposing: true })
+    await expect(filter).toHaveValue("sudo")
+    await filter.press("Escape")
+    await expect(filter).toHaveValue("")
+    await expect(filter).toBeFocused()
+    await expect(docker).toBeVisible()
+    await expect(docker).not.toBeChecked()
+
+    await filter.fill("adm")
+    await dialog.getByRole("button", { name: "Clear the group filter" }).click()
+    await expect(filter).toHaveValue("")
+    await expect(filter).toBeFocused()
+    await filter.press("Escape")
+    await expect(dialog).toHaveCount(0)
+  })
+
   test("root access names the file each rule is in, and what removes it", async ({ page }) => {
     await open(page, "/system-users/user/ubuntu")
     const routes = rowsIn(page, "Root access")
@@ -1531,6 +1561,44 @@ test.describe("on a phone", () => {
     await expectOneHeight(members.getByRole("listitem"))
     await members.getByRole("link", { name: "Open zoro" }).tap()
     await expect(page).toHaveURL(/\/system-users\/user\/zoro$/)
+  })
+
+  test("sign-in, root access and the SSH key stay inside a narrow account form", async ({
+    page,
+  }) => {
+    await open(page, "/system-users/new")
+    const panel = page.locator("[data-slot=flow-panel]")
+    const choices = panel.locator("[data-slot=toggle-group-item]")
+    await expect(choices).toHaveCount(7)
+    for (const width of [390, 360, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await risen(page)
+      // The panel clips overflow, so the page width alone cannot catch a lost choice.
+      const username = await box(page.getByLabel("Username", { exact: true }))
+      const key = await box(page.getByLabel("SSH public key"))
+      expect(key.x).toBeCloseTo(username.x, 0)
+      expect(key.width).toBeCloseTo(username.width, 0)
+      const clipped = await choices.evaluateAll(
+        (items, { x, width }) =>
+          items
+            .filter((item) => {
+              const rect = item.getBoundingClientRect()
+              return (
+                rect.left < x - 1 ||
+                rect.right > x + width + 1 ||
+                item.scrollWidth > item.clientWidth + 1
+              )
+            })
+            .map((item) => item.textContent),
+        username,
+      )
+      expect(clipped, "Every choice fits at " + width).toEqual([])
+    }
+    for (const name of [/^Nobody/, /^No password$/]) {
+      const choice = panel.getByRole("radio", { name })
+      await choice.tap()
+      await expect(choice).toBeChecked()
+    }
   })
 
   test("the five account types form one column with every access rule readable", async ({

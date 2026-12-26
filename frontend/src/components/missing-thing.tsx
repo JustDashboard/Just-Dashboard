@@ -125,20 +125,18 @@ export function MissingThing({
         data-size="block"
         data-thing={thing}
         data-reason={reason}
-        className={cn("flex min-w-0 items-start gap-3.5 py-4", className)}
+        className={cn("min-w-0 space-y-3 py-4 wrap-anywhere", className)}
       >
-        {mark}
-        <div className="min-w-0 flex-1 space-y-3">
-          <div className="space-y-1">
-            <p className="text-body font-medium">{title}</p>
-            <p className="max-w-xl text-xs leading-relaxed text-pretty text-muted-foreground">
-              {children}
-            </p>
-          </div>
-          {steps}
-          {said}
-          {after}
+        <div className="flex min-w-0 items-center gap-2.5">
+          {mark}
+          <p className="min-w-0 text-body font-medium">{title}</p>
         </div>
+        <p className="max-w-xl text-xs leading-relaxed text-pretty text-muted-foreground">
+          {children}
+        </p>
+        {steps}
+        {said}
+        {after}
       </div>
     )
   }

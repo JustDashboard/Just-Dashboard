@@ -132,7 +132,7 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
         // install is silently three versions behind on.
         onDismiss={mode === "failed" ? () => dismiss().catch(() => {}) : undefined}
         head={
-          <BlurFade className="space-y-1.5">
+          <BlurFade>
             <p
               className={cn(
                 "eyebrow leading-none",
@@ -146,21 +146,21 @@ export function UpdateNotice({ collapsed }: { collapsed: boolean }) {
                   ? "Update failed"
                   : "New version"}
             </p>
-            {/* The two versions said, "0.9.21 to 0.9.22": no line joins them
-                (no diagrams, #721). The stage of a run is said below. */}
-            <p className="min-w-0 text-xs text-muted-foreground" data-slot="update-versions">
-              <span className="numeric">
-                {run && mode !== "available" ? run.fromVersion : report.version}
-              </span>{" "}
-              to{" "}
-              <span className="numeric text-sm leading-tight font-semibold text-foreground">
-                {run && mode !== "available" ? run.toVersion : target}
-              </span>
-            </p>
           </BlurFade>
         }
       >
         <BlurFade delay={0.06} className="space-y-2.5">
+          {/* The two versions said, "0.9.21 to 0.9.22": no line joins them
+                (no diagrams, #721). The stage of a run is said below. */}
+          <p className="min-w-0 text-xs text-muted-foreground" data-slot="update-versions">
+            <span className="numeric">
+              {run && mode !== "available" ? run.fromVersion : report.version}
+            </span>{" "}
+            to{" "}
+            <span className="numeric text-sm leading-tight font-semibold text-foreground">
+              {run && mode !== "available" ? run.toVersion : target}
+            </span>
+          </p>
           {mode === "running" ? (
             <>
               <p className="truncate text-xs font-medium">

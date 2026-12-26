@@ -292,6 +292,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `ToolbarToggle`, `logSegment` | [Feedback](feedback.md) | `components/logs/toolbar-toggle.tsx` | Shared view switches and commands for log lines and HTTP requests. | keep |
 | `LOG_PANE_SIZE`, `LogPaneSize` (type) | [Feedback](feedback.md) | `components/logs/service-logs.tsx` | The three heights of a service's log: section, sheet and fill. | keep |
 | `Toaster` | [Feedback](feedback.md) | `components/ui/sonner.tsx` | The one place a toast is drawn; raise one with `notify` from `lib/toast.ts`. | keep |
+| `toastTitle` | [Feedback](feedback.md) | `components/ui/toast-title.tsx` | Puts the status mark in the first line for `notify`. Callers only supply words. | keep |
 | `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`, `stickyTableHeader`, `ROW_NAME`, `SECONDARY_COLUMN` | [Table](table.md) | `components/ui/table.tsx` | Tables, for readings only: hairlines, a row wash, a header that can stay put. `ROW_NAME` marks a row's name control, so the row is no tab stop; `SECONDARY_COLUMN` (`secondary` on `TableHead` and `TableCell`) drops a column below `sm`. | keep |
 | `SortHead` | [Table](table.md) | `components/ui/table.tsx` | A sortable column head with `aria-sort` and one chevron. | keep |
 | `SortButton`, `sortState` | [Table](table.md) | `components/ui/table.tsx` | `SortHead`'s button and its `aria-sort` word, for a head that is not a `th` (a grid read as a table). | keep |
@@ -448,8 +449,8 @@ layout. The rules are in [`../standard.md`](../standard.md) and [`../foundations
   tree, a log console — and its strips keep a faint tint. Neither lifts; the distinction is semantic
   and shows in how the two are composed and in their header heights.
 - `components/row-list.tsx` — `RowList` and `Row`: the list-of-rows you *read*. A leading mark, a
-  title, an optional second line and whatever sits at the right edge; a row with `href` is a link
-  (an arrow only where a caller asks for one), with `onClick` a button, with neither inert.
+  title, an optional second line and whatever sits at the right edge. A row with `href` is a link
+  and one with `onClick` is a button. Neither adds an arrow. With neither prop the row is inert.
   Its counterpart is `ChoiceList`/`ChoiceRow` in `components/choice-row.tsx`, for a row you *take* — a
   project to enter, a site to open, a stack to look inside. Same anatomy, plus a border that lights
   under the pointer. Which one a list gets is decided by whether its rows are destinations, not by

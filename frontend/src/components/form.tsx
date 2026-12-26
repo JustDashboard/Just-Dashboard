@@ -212,10 +212,10 @@ export function Field({
           <p
             id={ids.error}
             role="alert"
-            className="flex animate-rise items-start gap-1 text-hint leading-relaxed text-destructive"
+            className="animate-rise text-hint leading-relaxed wrap-anywhere text-destructive"
           >
-            <Warning aria-hidden className="mt-0.75 size-3 shrink-0" />
-            <span className="min-w-0">{error}</span>
+            <Warning aria-hidden className="mr-1 glyph-inline size-3" />
+            {error}
           </p>
         ) : (
           shownHint &&

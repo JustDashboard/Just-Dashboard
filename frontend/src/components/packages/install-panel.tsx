@@ -188,6 +188,7 @@ export function InstallPanel({
         clearable
         autoFocus
         aria-label="Search available packages"
+        className={searching ? "pr-14 pointer-coarse:pr-17" : undefined}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="What do you need?"
         trailing={searching ? <Spinner className="mr-1.5 size-3.5 text-muted-foreground" /> : null}

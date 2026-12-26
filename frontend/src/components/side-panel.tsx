@@ -3,6 +3,7 @@
 import { createContext, useContext, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
+import { keepSearchOpen } from "@/lib/keys"
 import { useFocusReturn } from "@/hooks/use-focus-return"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import { useWorkspaceFocus } from "@/components/workspace/workspace"
@@ -118,6 +119,7 @@ export function SidePanel({
       <SheetContent
         ref={surface}
         side="right"
+        onEscapeKeyDown={keepSearchOpen}
         className={cn(
           "top-[var(--overlay-top,0px)] right-[env(safe-area-inset-right,0px)] flex h-[var(--overlay-height,100dvh)] w-[calc(100%-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] flex-col gap-0 p-0",
           WIDTHS[size ?? "lg"],

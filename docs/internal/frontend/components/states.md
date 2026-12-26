@@ -113,7 +113,9 @@ Each draws nothing without an `error`.
 
 ## Notice
 
-A banner for context, not failure: a glyph on the banner's own ground, a title and a body.
+A banner for context has a title and an optional body. In both `Notice` and `ErrorState`,
+the optional glyph belongs to the first line. Use `message-mark` so a wrapped title, reason,
+server detail or retry action can use the width under the glyph. State the result in words.
 `live="status"` or `live="alert"` makes it its own live region, so a caller does not wrap it in a
 `<div role="alert">`. Other props reach the root (`data-slot="notice"`, `data-tone`). A danger
 `Notice` is not an alert by default yet, because several callers still wrap theirs in one; the

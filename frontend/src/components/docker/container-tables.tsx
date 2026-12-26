@@ -179,14 +179,14 @@ export function PortsTable({
         </Table>
       </Panel>
       {bypassed && (
-        <p className="flex items-start gap-2 text-hint text-warning">
-          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <p className="text-hint text-warning">
+          <Warning aria-hidden className="message-mark" />
           Docker can bypass a firewall deny rule. Bind to loopback to restrict direct access.
         </p>
       )}
       {skippable && (
-        <p className="flex items-start gap-2 text-hint text-warning">
-          <Warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <p className="text-hint text-warning">
+          <Warning aria-hidden className="message-mark" />
           Direct connections may bypass the proxy. Bind to loopback to prevent this.
         </p>
       )}

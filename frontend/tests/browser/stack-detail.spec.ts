@@ -405,6 +405,7 @@ test("a row opens its container", async ({ page }) => {
 })
 
 test("on a phone each service is drawn down the row, with nothing dropped", async ({ page }) => {
+  await page.clock.setFixedTime(fixtureTime)
   await mockStackDetail(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/docker/stacks/shop")

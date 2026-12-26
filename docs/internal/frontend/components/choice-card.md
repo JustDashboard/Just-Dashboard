@@ -17,11 +17,12 @@ you open): it is a button that happens to be large, and its selection is its edg
 
 - **Compact** (no `verb`): the card is the `<button>` and its contents are its name — right when they
   are two short lines. `ProductCard` is this shape with a logo in front.
-- **With a sentence** (`verb`): the control moves onto the title, named by `verb`, and the arrow is
-  drawn; the press on the card around it is the pointer's convenience (`useChoicePress`, the rule
-  [`card-row.md`](card-row.md#the-press) describes). `mark` is a kind's glyph, `logo` the product
-  itself beside the words, `description` one or two lines, `trailing` a reading.
-- Selection is `border-brand` over `bg-accent` with a `Check`; the lit edge is the hover (§3, §6).
+- **With a sentence** (`verb`) the control moves onto the title. `verb` names the button or, with
+  `href`, the link. The whole card takes the same press through
+  [`useChoicePress`](card-row.md#the-press). `mark` is a kind's glyph and `logo` the product
+  itself beside the words. `description` holds one or two lines and `trailing` a reading.
+- The edge lights on hover (§3, §6). Neither shape draws an arrow, even when choosing advances
+  the flow or opens another page.
 
 ## ChoiceGrid
 
@@ -36,7 +37,8 @@ A grid of single-choice cards without `mode="single"` is a row of toggle buttons
 
 ## States
 
-- **Selected**: brand edge, accent ground, the tick. A chosen card is never faded, disabled or not.
+- **Selected** cards have a brand edge and accent ground. The `verb` shape adds a `Check` after the
+  name. A chosen card keeps its contrast even when disabled.
 - **Disabled**: set in the faint ink, never an opacity; a sentence-shaped card loses its control
   entirely, because a disabled button still announces itself as the way to use the thing.
 - **Working** (`ProductCard working`): a light round the edge while the thing picked is made.

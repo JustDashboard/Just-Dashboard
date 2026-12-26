@@ -524,10 +524,10 @@ export function ApprovalCard({
             : "agent-attention [--agent-attention:var(--warning)]"),
       )}
     >
-      <p className="flex items-center gap-2 text-body font-medium">
+      <p className="text-body font-medium">
         <Warning
           aria-hidden
-          className={cn("size-4", destructive ? "text-destructive" : "text-warning")}
+          className={cn("message-mark", destructive ? "text-destructive" : "text-warning")}
         />
         {paused
           ? "It has taken many steps since you last asked. Carry on?"

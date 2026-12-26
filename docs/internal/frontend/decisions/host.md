@@ -990,8 +990,9 @@ of their own, `ShortcutCard` in `overview/shortcuts.tsx`, rather than `ProductCa
 you pick one of in a form, and these go somewhere, so each is a link across its whole face that opens
 in a new tab like any other. The run is laid out against the content's width by a container query, two
 by two until 42rem and four across after it, because the sidebar makes the window's width no guide to
-what a card has. A card stays about 56px tall on a phone and 60px beside a wide run, and its end glyph
-— `Plus` to make, `ArrowRight` to go — gives way wherever the label needs the room.
+what a card has. A card stays about 56px tall on a phone and 60px beside a wide run. The three
+creation shortcuts show a `Plus` where the label leaves room. Browse files opens without a trailing
+arrow, like every other destination card.
 
 Under Deployments, three
 **pairs**: the shells open on the server (`workspace.tsx`

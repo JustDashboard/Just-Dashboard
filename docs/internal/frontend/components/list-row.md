@@ -20,7 +20,7 @@ and each line merely links to its detail, as an activity feed does.
 ## Anatomy
 
 ```
-[leading]  Title ............................  [trailing]  [→ revealed]  [children]
+[leading]  Title ............................  [trailing]  [children]
            second line (hint, muted, truncated)
 ```
 
@@ -37,8 +37,7 @@ and each line merely links to its detail, as an activity feed does.
 
 | Prop | Does |
 | --- | --- |
-| `href` | The row is a `Link`, the whole row the target |
-| `arrow` | Draws an arrow at a link row's end, revealed through `rowReveal` (always on touch). Off by default and passed by no caller (*No arrow on a card* in the [standard](../standard.md), product-wide since 14 Dec 2026) |
+| `href` | The whole row is a `Link` with no trailing arrow, including on hover and touch |
 | `onClick` | The row is a `<button>` spanning the row |
 | neither | The row is inert and takes no hover |
 | `current` | The one row open beside the list (a revision in the editor, the finding a link pointed at): `aria-current` (`page` on a link, `true` otherwise) and the selection ground `bg-accent` (§3). Never type `bg-accent` on a row by hand |

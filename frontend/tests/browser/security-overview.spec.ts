@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { exposure } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { risen, stillFrame } from "./risen"
 import { rowHeights } from "./row-heights"
 import {
@@ -934,6 +935,21 @@ const STATES: {
   },
   { name: "readonly", session: viewer },
 ]
+
+test.describe("Protection on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("adjacent layer names keep separate tap targets", async ({ page }) => {
+    await mockLogins(page)
+    await page.goto("/security")
+    await settledPage(page)
+    for (const id of ["firewall", "intrusion", "ssh", "access", "signed-in", "connections"]) {
+      const name = layer(page, id).getByRole("link")
+      await name.evaluate((link) => link.scrollIntoView({ block: "center" }))
+      await expectPressBox(name)
+    }
+  })
+})
 
 test.describe("captures", () => {
   test.skip(!SHOTS, "set JD_OVERVIEW_SHOTS to a folder to take the captures")

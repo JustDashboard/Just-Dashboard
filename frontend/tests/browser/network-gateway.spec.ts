@@ -97,6 +97,9 @@ test("the gateway reads its forwards and both lists, with no picture", async ({ 
   ]) {
     await expect(page.getByRole("link", { name })).toHaveAttribute("href", href)
   }
+  const handoffs = page.locator("[data-slot=choice-card] a")
+  await expect(handoffs).toHaveCount(3)
+  await expect(page.locator("[data-slot=choice-card] a + svg")).toHaveCount(0)
 })
 
 test("a forward made by hand sends exactly what the form says", async ({ page }) => {

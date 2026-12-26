@@ -260,12 +260,9 @@ function Notes({ network, addresses }: { network: DockerNetwork; addresses?: Add
       {names && <NamesNote />}
       {addresses && (
         <li
-          className={cn(
-            "numeric flex items-center gap-2 text-body",
-            addresses.full ? "text-warning" : "text-foreground",
-          )}
+          className={cn("numeric text-body", addresses.full ? "text-warning" : "text-foreground")}
         >
-          {addresses.full && <Warning aria-hidden className="size-4 shrink-0" />}
+          {addresses.full && <Warning aria-hidden className="message-mark" />}
           {addresses.taken.toLocaleString()} of {addresses.capacity.toLocaleString()} addresses
           taken
         </li>
@@ -278,8 +275,10 @@ function Notes({ network, addresses }: { network: DockerNetwork; addresses?: Add
 function NamesNote() {
   return (
     <li className="flex items-center gap-2 text-body text-warning">
-      <Warning aria-hidden className="size-4 shrink-0" />
-      No names on the default bridge
+      <span>
+        <Warning aria-hidden className="message-mark" />
+        No names on the default bridge
+      </span>
       <Explain label="Why members have no names here">
         Docker&apos;s default bridge gives its containers no names to call each other by, so a
         connection string has to carry an address, which changes when the container is recreated. On

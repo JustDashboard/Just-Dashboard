@@ -419,7 +419,7 @@ function TLSReport() {
                 value={fields.domain}
                 onChange={(event) => edit({ domain: event.target.value })}
                 onFocus={() => setOffering(true)}
-                placeholder="app.example.com"
+                placeholder="site.test"
                 aria-invalid={fieldError ? true : undefined}
                 autoComplete="off"
                 spellCheck={false}

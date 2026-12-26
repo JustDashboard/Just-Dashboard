@@ -94,6 +94,7 @@ export function StackToolbar({
         <SearchInput
           value={query}
           onChange={(event) => onQuery(event.target.value)}
+          aria-label="Search stacks"
           placeholder="Stack, service or image"
         />
       }

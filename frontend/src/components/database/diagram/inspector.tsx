@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Code,
   Cross,
-  External,
   Eye,
   Fingerprint,
   GridSquare,
@@ -454,7 +453,6 @@ function RelationList({
                 >
                   <span className="min-w-0 flex-1 truncate font-mono">{describe(e)}</span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
-                  <ArrowRight aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                 </Button>
               ) : (
                 // Not in this picture: the row leads to the table itself.
@@ -466,7 +464,6 @@ function RelationList({
                   <span className="min-w-0 flex-1 truncate font-mono">{describe(e)}</span>
                   {e.cardinality === "one-to-one" && <Tag>1:1</Tag>}
                   <Tag>not drawn</Tag>
-                  <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                 </Link>
               )}
             </li>

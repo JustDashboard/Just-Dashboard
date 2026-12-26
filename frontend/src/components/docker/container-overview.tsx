@@ -62,8 +62,8 @@ function Reach({ detail, routes }: { detail: ContainerDetail; routes?: PortRoute
   if (detail.networkMode === "host") {
     return (
       <Section title={<Definition name="networkMode">Network</Definition>}>
-        <p className="flex items-center gap-2 text-body text-warning">
-          <Warning aria-hidden className="size-4 shrink-0" />
+        <p className="text-body text-warning">
+          <Warning aria-hidden className="message-mark" />
           The server&rsquo;s own network: every port it opens is open on the server.
         </p>
       </Section>

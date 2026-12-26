@@ -1100,6 +1100,8 @@ permitted changes stay in the key's menu. **Revoke** asks for confirmation.
 
 Under **Root access**, press a route's title to read the whole warning or the allowed commands
 and sudoers path. The popover is read-only. **Leave group** and **Remove** stay separate.
+In the **Groups** editor, Escape clears a filled filter and keeps the unsaved memberships.
+Escape on the empty filter closes the editor.
 
 **Implementation:** `components/system-users/account-page.tsx` and the
 `account-*.tsx` views
@@ -1113,7 +1115,9 @@ in Create with Save as template beside it. The column beside the form (`NewAccou
 below `xl`) says what the answers add up to as a record: the way in, the account, how far it will
 reach, so an account that could become root with nothing asked, or one nobody can sign in to, is
 seen before Create. An
-account nobody can sign in to has to be asked for by name.
+account nobody can sign in to has to be asked for by name. On a narrow phone the sign-in and
+root access choices share space by label width and can wrap, so the last choice stays inside
+the form and the SSH key field lines up with the username (`tests/browser/system-users.spec.ts`).
 
 **Implementation:** `components/system-users/new-account.tsx`, `new-account-summary.tsx`
 

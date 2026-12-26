@@ -539,7 +539,7 @@ export function SourceGit({
                     spellCheck={false}
                     value={manualUrl}
                     onChange={(event) => setManualUrl(event.target.value)}
-                    placeholder="https://git.test/app.git"
+                    placeholder="https://git.test/app"
                     className="font-mono"
                   />
                 </InputGroup>

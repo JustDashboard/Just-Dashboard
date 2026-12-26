@@ -1605,6 +1605,42 @@ test("a field opens on what its column holds: a bit string as text, a zone-less 
   ])
 })
 
+test("incoming references link to the rows and table without a trailing arrow", async ({
+  page,
+}) => {
+  await mockEditor(page, {
+    details: {
+      items: {
+        referencedBy: [
+          {
+            name: "other_qty_fkey",
+            schema: "public",
+            table: "other",
+            columns: ["qty"],
+            refColumns: ["id"],
+          },
+        ],
+      },
+    },
+  })
+  await page.goto(ITEMS)
+  await cell(page, 0, 1).click()
+  await page.keyboard.press("Space")
+  const reference = page.getByRole("region", { name: "Referenced by" }).getByRole("link")
+  await expect(reference).toHaveAttribute("href", /table=other/)
+  await expect(reference).toHaveAttribute("href", /filters=/)
+  await expect(reference.locator("> svg:last-child")).toHaveCount(0)
+
+  await page
+    .getByRole("complementary", { name: "Row" })
+    .getByRole("button", { name: "Hide the row" })
+    .click()
+  await page.getByRole("tab", { name: "Structure" }).click()
+  await expect(reference).toContainText("(qty) → (id)")
+  await expect(reference).toHaveAttribute("href", /table=other/)
+  await expect(reference.locator("> svg:last-child")).toHaveCount(0)
+})
+
 test("a foreign key is chosen from the rows it can point at", async ({ page }) => {
   const { sent } = await mockEditor(page, {
     details: {

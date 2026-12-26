@@ -286,12 +286,12 @@ export function NewAccount() {
 
               {!isService && (
                 <Field label="How do they sign in?" group>
-                  <div className="grid gap-3">
+                  <div className="grid min-w-0 grid-cols-1 gap-3">
                     <Segments
                       label="How they sign in"
                       value={way}
                       onChange={setWay}
-                      fill
+                      fill="auto"
                       options={[
                         {
                           value: "key",
@@ -383,6 +383,8 @@ export function NewAccount() {
                 <Field label="Root access">
                   <Segments
                     label="Root access"
+                    fill="auto"
+                    className="sm:w-fit sm:[&>[data-slot=toggle-group-item]]:flex-none"
                     value={sudo}
                     onChange={setSudo}
                     options={[
@@ -401,7 +403,7 @@ export function NewAccount() {
               )}
 
               {!isService && (
-                <Field label="Groups">
+                <Field label="Groups" group>
                   <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-body">
                     {(hostGroups ?? [])
                       .filter((g) => (g.rootEquivalent || !g.system) && !isPrivateGroup(g))
@@ -409,7 +411,7 @@ export function NewAccount() {
                         <label
                           key={group.name}
                           title={groupGrant(group.name)}
-                          className="inline-flex cursor-pointer items-center gap-1.5"
+                          className="inline-flex cursor-pointer items-center gap-1.5 pointer-coarse:min-h-11"
                         >
                           <Checkbox
                             aria-label={group.name}
@@ -454,6 +456,7 @@ export function NewAccount() {
             secondary={
               <Button
                 variant="ghost"
+                className="max-sm:px-2.5"
                 onClick={() => void saveTemplate()}
                 disabled={!comment.trim() && !username.trim()}
               >
@@ -461,7 +464,12 @@ export function NewAccount() {
               </Button>
             }
           >
-            <Button onClick={() => void create()} disabled={!ready} pending={busy}>
+            <Button
+              className="max-sm:px-2.5"
+              onClick={() => void create()}
+              disabled={!ready}
+              pending={busy}
+            >
               Create account
             </Button>
           </FlowActions>

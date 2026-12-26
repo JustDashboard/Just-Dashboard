@@ -22,6 +22,7 @@ import type { usePoll } from "@/hooks/use-poll"
 import type { ConfirmRequest } from "@/components/confirm-dialog"
 import { SourceCommit } from "@/components/git/glyphs"
 import { FileIcon } from "@/components/file-icon"
+import { FormNote } from "@/components/form"
 import { GitExplain } from "@/components/git/help"
 import { IdentityDialog } from "@/components/git/identity-dialog"
 import type { GitPreview } from "@/components/git/preview-panel"
@@ -389,11 +390,11 @@ export function ChangesPanel({
       {canControl && (
         <div className="shrink-0 space-y-2 border-t border-hairline bg-surface-header/60 p-3">
           {conflicts > 0 && (
-            <p className="flex items-center gap-1.5 text-hint text-destructive">
-              <Warning className="size-3.5 shrink-0" />
+            <FormNote tone="danger" role="status">
+              <Warning aria-hidden className="message-mark" />
               {conflicts} conflicted file{conflicts === 1 ? "" : "s"}. Select each file to resolve
               it.
-            </p>
+            </FormNote>
           )}
           <Textarea
             value={message}

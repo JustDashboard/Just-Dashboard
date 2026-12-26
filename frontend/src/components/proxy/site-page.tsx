@@ -640,8 +640,10 @@ function SiteOriginLine({
         leftover ? "text-body" : "text-hint text-muted-foreground",
       )}
     >
-      {leftover && <Warning aria-hidden className="size-4 shrink-0 text-warning" />}
-      <span className="min-w-0">{origin.text}</span>
+      <span className="min-w-0 wrap-anywhere">
+        {leftover && <Warning aria-hidden className="message-mark text-warning" />}
+        {origin.text}
+      </span>
       {origin.link && <TextLink href={origin.link.href}>{origin.link.label}</TextLink>}
       {onRemove && (
         <Button size="xs" variant="outline" disabled={busy} onClick={onRemove}>

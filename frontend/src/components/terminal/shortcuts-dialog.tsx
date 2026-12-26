@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Cross, RotateCounterClockwise, Warning } from "@/components/icons"
 import { Modal } from "@/components/modal"
+import { Notice } from "@/components/state"
 import { ShortcutList } from "@/components/keycaps"
 import { cn } from "@/lib/utils"
 import {
@@ -112,10 +113,7 @@ export function ShortcutsDialog({
       }
     >
       {rejected && (
-        <p className="flex items-center gap-2 rounded-md border border-rule-warning bg-wash-warning px-2.5 py-1.5 text-xs text-warning">
-          <Warning className="size-3.5 shrink-0" />
-          {rejected}
-        </p>
+        <Notice tone="warning" icon={Warning} live="alert" title={rejected} className="mb-3" />
       )}
 
       <div className="max-h-[55svh] space-y-4 overflow-y-auto pr-1">

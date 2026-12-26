@@ -317,8 +317,8 @@ export function FirewallRules({
                           </span>
                         )}
                         {rule.danger && (
-                          <span className="flex items-start gap-1 text-hint text-destructive">
-                            <Warning aria-hidden className="mt-px size-3 shrink-0" />
+                          <span className="block text-hint wrap-anywhere text-destructive">
+                            <Warning aria-hidden className="message-mark" />
                             {rule.danger}
                           </span>
                         )}

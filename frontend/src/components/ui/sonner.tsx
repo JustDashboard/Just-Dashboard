@@ -2,14 +2,7 @@
 
 import { createPortal } from "react-dom"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import {
-  CheckCircle,
-  Cross,
-  CrossCircle,
-  Information,
-  LoaderCircle,
-  Warning,
-} from "@/components/icons"
+import { Cross } from "@/components/icons"
 import { buttonVariants } from "@/components/ui/button"
 import { OVERLAY_CLOSE } from "@/components/ui/overlay-styles"
 import { usePortalContainer } from "@/lib/portal-container"
@@ -39,7 +32,7 @@ const ABOVE_THE_STACK_ON_A_PHONE = {
 // still has room to wrap, with a full button even on a landscape phone.
 const toastAction = cn(
   buttonVariants({ variant: "outline", size: "sm" }),
-  "col-start-2 h-auto min-h-11 max-w-full min-w-11 justify-self-start whitespace-normal sm:pointer-fine:min-h-8",
+  "h-auto min-h-11 max-w-full min-w-11 justify-self-start wrap-anywhere whitespace-normal sm:pointer-fine:min-h-8",
 )
 
 // A native scroll ends with pointercancel. Sonner waits for pointerup and
@@ -64,11 +57,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
       mobileOffset={ABOVE_THE_STACK_ON_A_PHONE}
       icons={{
         close: <Cross className="size-4" />,
-        success: <CheckCircle className="size-4 text-success" />,
-        info: <Information className="size-4 text-muted-foreground" />,
-        warning: <Warning className="size-4 text-warning" />,
-        error: <CrossCircle className="size-4 text-destructive" />,
-        loading: <LoaderCircle className="size-4 animate-spin text-muted-foreground" />,
+        // toastTitle renders these inside the message's first line.
+        success: null,
+        info: null,
+        warning: null,
+        error: null,
+        loading: null,
       }}
       toastOptions={{
         // Keep Sonner's stack, keyboard handling and live region. Its styled
@@ -81,15 +75,17 @@ const Toaster = ({ ...props }: ToasterProps) => {
         },
         classNames: {
           toast: cn(
-            "grid w-full grid-cols-start-main grid-rows-1 gap-x-2.5 gap-y-3 rounded-xl border bg-popover px-4 py-3 text-body font-normal text-popover-foreground shadow-float focus-ring!",
-            "has-[[data-close-button]]:pr-13 sm:pointer-fine:has-[[data-close-button]]:pr-12",
+            "group/toast grid w-full grid-cols-1 grid-rows-1 gap-y-3 rounded-xl border bg-popover px-4 py-3 text-body font-normal text-popover-foreground shadow-float focus-ring!",
             // A collapsed toast takes the front one's height. Keep its hidden
             // controls from reaching below a shorter one and swallowing Save.
             "data-[front=false]:data-[expanded=false]:overflow-clip data-[front=false]:data-[expanded=false]:*:opacity-0",
           ),
-          icon: "relative mt-0.5 size-4",
-          content:
-            "col-start-2 row-start-1 min-h-0 min-w-0 touch-pan-y space-y-0.5 overflow-y-auto overscroll-contain",
+          // The action has its own line below Close. Only the copy needs to
+          // leave space for that control, including while scrolling.
+          content: cn(
+            "row-start-1 min-h-0 min-w-0 touch-pan-y space-y-0.5 overflow-y-auto overscroll-contain wrap-anywhere",
+            "group-has-[[data-close-button]]/toast:pr-9 sm:pointer-fine:group-has-[[data-close-button]]/toast:pr-8",
+          ),
           title: "font-medium",
           // Sonner's unlayered dark theme sets these colours even when unstyled.
           description: "text-muted-foreground!",

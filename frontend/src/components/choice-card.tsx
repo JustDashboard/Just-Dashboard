@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useLayoutEffect, useRef } from "react"
 import Link from "next/link"
-import { ArrowRight, Check, type Icon } from "@/components/icons"
+import { Check, type Icon } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
 import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
@@ -76,7 +76,7 @@ export function ChoiceCard({
   onClick?: () => void
   /**
    * The accessible name of the control, for a card carrying more than a name.
-   * Supplying it moves the control onto the title and draws the arrow.
+   * Supplying it moves the control onto the title.
    */
   verb?: string
   title?: React.ReactNode
@@ -101,7 +101,7 @@ export function ChoiceCard({
     : { "aria-pressed": selected }
   const press = useChoicePress({ href, onSelect: onClick, disabled })
   const shape = cn(
-    "group/choice flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-xl p-3 text-left transition-colors",
+    "flex min-h-20 min-w-0 flex-col items-start gap-1.5 rounded-xl p-3 text-left transition-colors",
     selected && "bg-accent",
     // The chosen card is never faded, disabled or not: to a reader who may
     // not change it, or on a choice that can no longer be taken again, it is
@@ -191,16 +191,7 @@ export function ChoiceCard({
                   {title}
                 </button>
               )}
-              {selected ? (
-                <Check aria-hidden className="size-4 shrink-0 text-brand" />
-              ) : (
-                !disabled && (
-                  <ArrowRight
-                    aria-hidden
-                    className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/choice:text-foreground"
-                  />
-                )
-              )}
+              {selected && <Check aria-hidden className="size-4 shrink-0 text-brand" />}
             </span>
             {description && (
               // Clamped beside a logo: a grid of these is compared card against

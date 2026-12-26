@@ -703,6 +703,63 @@ test.describe("the control center", () => {
     expect(server.asked).not.toContain("GET /databases/inventory")
   })
 
+  test.describe("a narrow fleet toolbar", () => {
+    test.use({ hasTouch: true, viewport: { width: 320, height: 844 } })
+
+    test("sort and group share a full row under search, including during the first check", async ({
+      page,
+    }) => {
+      const first = hold()
+      const server = await mockFleet(page, { rows: { 1: { environment: "production" } } })
+      server.answer("GET /databases/fleet", async () => {
+        await first.until
+      })
+      await page.goto("/databases")
+      const bar = page
+        .locator("[data-slot=list-toolbar]")
+        .filter({ has: page.getByLabel("Filter databases") })
+      const sort = bar.getByRole("combobox", { name: "Sort databases" })
+      const group = bar.getByRole("combobox", { name: "Group databases" })
+      await expect(sort).toBeDisabled()
+      await expect(group).toBeDisabled()
+      const waiting = (await bar.boundingBox())!
+      first.release()
+      await expect(card(page, "shop")).toBeVisible()
+      await expect(group).toBeEnabled()
+      await risen(page)
+      expect((await bar.boundingBox())!.height).toEqual(waiting.height)
+
+      for (const width of [390, 360, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        await bar.scrollIntoViewIfNeeded()
+        await expectPressBoxes(bar.getByRole("combobox"))
+        const search = (await bar.getByLabel("Filter databases").boundingBox())!
+        const left = (await sort.boundingBox())!
+        const right = (await group.boundingBox())!
+        expect(left.y).toBeGreaterThanOrEqual(search.y + search.height)
+        expect(right.y).toBeCloseTo(left.y, 0)
+        expect(left.x).toBeCloseTo(search.x, 0)
+        expect(right.x + right.width).toBeCloseTo(search.x + search.width, 0)
+        expect(left.height).toBe(44)
+        expect(right.height).toBe(44)
+      }
+      const values = bar.locator("[data-slot=select-value]")
+      const clipped = () =>
+        values.evaluateAll((items) =>
+          items.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+        )
+      await expect(values).toHaveCount(2)
+      expect(await clipped()).toEqual([])
+      await sort.tap()
+      await page.getByRole("option", { name: "Oldest backup" }).tap()
+      await group.tap()
+      await page.getByRole("option", { name: "Environment" }).tap()
+      await expect(page.getByRole("list", { name: "production" })).toBeVisible()
+      await expect(sort).toContainText("Oldest backup")
+      expect(await clipped()).toEqual([])
+    })
+  })
+
   test("a saved link keeps keyboard focus when the fleet groups its cards", async ({ page }) => {
     const first = hold()
     const server = await mockFleet(page)

@@ -3,6 +3,7 @@
 import { useRef } from "react"
 import { Cross } from "@/components/icons"
 import { cn } from "@/lib/utils"
+import { keepSearchOpen } from "@/lib/keys"
 import { useFocusReturn } from "@/hooks/use-focus-return"
 import { usePhoneOverlay } from "@/hooks/use-phone-overlay"
 import { Button } from "@/components/ui/button"
@@ -154,6 +155,7 @@ export function Modal({
         // own `role="dialog"`, and an undefined one would take the role away.
         {...(alert && { role: role ?? "alertdialog" })}
         data-variant={variant}
+        onEscapeKeyDown={keepSearchOpen}
         className={cn(
           CENTERED_INSET,
           "top-[calc(var(--overlay-top,0px)+var(--overlay-height,100%)/2)] flex w-[calc(100%-2*var(--overlay-inset))] flex-col gap-0 overflow-hidden rounded-xl p-0",

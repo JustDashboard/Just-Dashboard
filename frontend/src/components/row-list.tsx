@@ -1,9 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { ArrowRight } from "@/components/icons"
 import { Bone } from "@/components/bone"
-import { rowReveal } from "@/components/icon-action"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
@@ -53,11 +51,8 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
  * One row: a leading mark, a title with an optional second line, and whatever
  * sits at the right edge — a `Status`, a `Tag`, a figure, a menu.
  *
- * A row with an `href` is a link and the whole row is the target. It draws no
- * arrow unless `arrow` asks for one (the standard's *No arrow on a card*); the
- * arrow then appears through `rowReveal`, so it is permanently visible on
- * touch. A row with `onClick` is a button. A row with neither is inert, and
- * takes no hover.
+ * A row with an `href` is a link and the whole row is the target. A row
+ * with `onClick` is a button. A row with neither is inert and takes no hover.
  *
  * Inside a plain `Panel` the row's wash extends a step past the text on both
  * sides, so the hover reads as a highlight behind the words rather than a bar
@@ -77,7 +72,6 @@ export const TABLE_BLEED = "group-data-[plain]/panel:-mx-4"
 export function Row({
   href,
   onClick,
-  arrow = false,
   current,
   leading,
   title,
@@ -90,8 +84,6 @@ export function Row({
 }: Omit<React.ComponentProps<"li">, "title" | "onClick" | "children"> & {
   href?: string
   onClick?: () => void
-  /** The revealed arrow of a link row. Off by default: a row is plainly a press. */
-  arrow?: boolean
   /** This row is the one open beside the list: `aria-current` and the selection ground. */
   current?: boolean
   leading?: React.ReactNode
@@ -124,12 +116,6 @@ export function Row({
         )}
       </span>
       {trailing && <span className="flex shrink-0 items-center gap-2">{trailing}</span>}
-      {href && arrow && (
-        <ArrowRight
-          aria-hidden
-          className={cn("size-3.5 shrink-0 text-muted-foreground", rowReveal())}
-        />
-      )}
       {children}
     </>
   )

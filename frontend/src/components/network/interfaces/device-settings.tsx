@@ -106,9 +106,9 @@ export function DeviceSettings({
     <SaveBarProvider>
       <div className="settings-column pb-(--form-foot-lg)">
         {admin && link.guard && (
-          <FormNote className="mb-6 flex items-start gap-1.5">
-            <LockClosed aria-hidden className="mt-0.5 size-3 shrink-0" />
-            <span>{link.guard}</span>
+          <FormNote className="mb-6 wrap-anywhere">
+            <LockClosed aria-hidden className="message-mark" />
+            {link.guard}
           </FormNote>
         )}
         <FormSections>

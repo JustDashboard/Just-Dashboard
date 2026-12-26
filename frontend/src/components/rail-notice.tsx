@@ -37,11 +37,10 @@ const INK: Record<RailNoticeTone, string> = {
  * A notice in the rail, above the account card: the dashboard's own update,
  * what a linked hub has to say. Drawn as Just Hub's own rail notices are
  * (Spoke's `BannerCard`): a compact card in the notice's tone, a 16px glyph in
- * the tone's ink at the start of its first line, the words in one column
- * beside it, and the dismiss at that line's end.
+ * the tone's ink at the start of its first line and the dismiss at that line's end.
  *
  * `head` is the first line, which shares its row with the dismiss; `children`
- * are the lines under it, which take the column's whole width back.
+ * are the lines under it, which take the card's full width.
  *
  * Collapsed, it is the tile alone, a link to where the notice is read in
  * full, named and tipped by `label`. `beam` runs a light round the edge while
@@ -145,9 +144,7 @@ export function RailNotice({
         ) : (
           <span className="pr-1" />
         )}
-        {children && (
-          <div className="col-span-2 col-start-2 min-w-0 space-y-2 pr-1">{children}</div>
-        )}
+        {children && <div className="col-span-full min-w-0 space-y-2 pr-1">{children}</div>}
       </div>
     </section>
   )

@@ -53,6 +53,8 @@ export function SearchInput({
   ref,
   ...props
 }: React.ComponentProps<typeof Input> & {
+  /** Keep the name available while the operator is typing. */
+  "aria-label": string
   /** The filter box inside a pane's own chrome, where 32px is too tall. */
   dense?: boolean
   /** Controls pinned inside the box — a regex toggle. */
@@ -184,7 +186,9 @@ function SearchBox({
     else if (own.current) emptyInput(own.current)
     own.current?.focus()
   }
-  const showClear = clearable && filled && !props.disabled && !props.readOnly
+  const editable = !props.disabled && !props.readOnly
+  const showClear = clearable && filled && editable
+  const holdEscape = stopEscape && editable && (clearable || onClear)
   return (
     <div className={cn("relative flex items-center", BOX, !dense && BOX_PAGE, containerClassName)}>
       <MagnifyingGlass
@@ -197,17 +201,20 @@ function SearchBox({
         ref={attach}
         // A page's own filter, not one inside a pane's chrome, is what `/` focuses.
         data-page-search={dense ? undefined : ""}
+        data-search-escape={holdEscape ? "" : undefined}
         className={cn(
           dense ? `${FIELD_DENSE} pl-7 text-xs pointer-coarse:pl-8` : `${FIELD_PAGE} pl-8`,
-          showClear && "pr-8",
+          showClear && "pr-8 pointer-coarse:pr-11",
           className,
         )}
         onKeyDown={(event) => {
+          // An overlay has already cancelled dismissal for this press.
+          const held = holdEscape && event.defaultPrevented
           onKeyDown?.(event)
-          if (event.defaultPrevented || event.key !== "Escape") return
+          if (event.key !== "Escape" || (event.defaultPrevented && !held)) return
           // Escape while composing dismisses the input method's candidates.
           if (isComposingKey(event.nativeEvent)) return
-          if ((clearable || onClear) && filled) {
+          if (editable && (clearable || onClear) && filled) {
             if (stopEscape) event.stopPropagation()
             clear()
           }
@@ -215,13 +222,18 @@ function SearchBox({
         {...props}
       />
       {(showClear || trailing) && (
-        <div className="absolute right-1 flex items-center gap-0.5">
+        <div
+          className={cn(
+            "absolute right-1 flex items-center gap-0.5",
+            showClear && "pointer-coarse:right-0",
+          )}
+        >
           {showClear && (
             <button
               type="button"
               aria-label={clearLabel}
               onClick={clear}
-              className="hit-area flex size-6 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground"
+              className="hit-area flex size-6 items-center justify-center rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:size-11"
             >
               <Cross className="size-3" />
             </button>

@@ -583,7 +583,7 @@ export function ApiKeysView({
               <div className="flex flex-wrap items-center gap-2 pt-3">
                 <SearchInput
                   aria-label="Search keys"
-                  placeholder="Search name, prefix, role or owner…"
+                  placeholder="Name, prefix, role or owner"
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value)
@@ -1161,6 +1161,9 @@ export function DeploymentChoice({
               {fleet.length > 6 && (
                 <SearchInput
                   aria-label="Search deployments"
+                  clearable
+                  clearLabel="Clear the deployment filter"
+                  stopEscape
                   placeholder="Search deployments…"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}

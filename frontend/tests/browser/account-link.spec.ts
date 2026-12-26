@@ -373,6 +373,10 @@ test("linking switched off explains the switch and offers nothing", async ({ pag
     await expect(notice).toHaveCount(1)
     await expect(notice.getByText("JD_ACCOUNT_LINK=false")).toBeVisible()
     await expect(notice).toContainText("restart the dashboard")
+    const mark = (await notice.locator("svg").boundingBox())!
+    const body = (await notice.getByText(/restart the dashboard/).boundingBox())!
+    expect(body.x).toBeCloseTo(mark.x, 0)
+    expect(body.y).toBeGreaterThanOrEqual(mark.y + mark.height)
     await expect(line).not.toContainText("JD_ACCOUNT_LINK")
   }
   await expect(page.getByRole("button", { name: "Link this server", exact: true })).toHaveCount(0)

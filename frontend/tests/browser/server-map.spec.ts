@@ -167,6 +167,7 @@ test("choosing a box lights its wiring and the inspector names each line", async
   ]) {
     await expect(wired.getByRole("button", { name: new RegExp(`${name}.*${via}`) })).toBeVisible()
   }
+  await expect(wired.locator("li > button > svg:last-child")).toHaveCount(0)
   await expect(inspector(page).getByRole("link", { name: "Open" })).toHaveAttribute(
     "href",
     "/databases/1",

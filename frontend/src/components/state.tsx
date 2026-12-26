@@ -301,26 +301,25 @@ export function ErrorState({
         // A notice's anatomy (§14): the fence step, and the glyph on the
         // banner's own ground — the tinted plate it stood on was a fourth
         // object in the one hue, on a box that already had a wash and a rule.
-        "flex min-w-0 items-start gap-2.5 rounded-lg border p-3",
+        "min-w-0 rounded-lg border p-3 wrap-anywhere",
         calm ? "border-hairline bg-card" : "border-rule-danger bg-wash-danger",
         className,
       )}
     >
-      <Glyph
-        aria-hidden
-        className={cn(
-          "mt-0.5 size-4 shrink-0",
-          calm ? "text-muted-foreground" : "text-destructive",
-        )}
-      />
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 space-y-1">
         {/*
           "Something went wrong" is the fallback, not the headline. Where the
           server said what was being attempted and why it failed, that is what
           is shown — and the subsystem's own words go behind a disclosure so
           they are available without being the first thing read.
         */}
-        <p className="text-body font-medium">{headline}</p>
+        <p className="text-body font-medium">
+          <Glyph
+            aria-hidden
+            className={cn("message-mark", calm ? "text-muted-foreground" : "text-destructive")}
+          />
+          {headline}
+        </p>
         {(api?.operation || !api || what) && error.message && (
           <p className="text-xs leading-relaxed break-words text-muted-foreground">
             {asSentence(error.message)}
@@ -343,10 +342,10 @@ export function ErrorState({
               : "The server asked for a pause. It answers again in a moment."}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-3 pt-0.5">
+        <div className="flex flex-wrap items-center gap-3 pt-0.5 empty:hidden">
           {api?.raw && api.raw !== api.message && (
             <details className="min-w-0 basis-full text-xs">
-              <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              <summary className="cursor-pointer rounded-sm text-muted-foreground focus-ring hover:text-foreground pointer-coarse:py-3">
                 What the server said
               </summary>
               <pre className="mt-1 overflow-x-auto rounded-sm border border-hairline bg-surface-header/40 p-2 font-mono text-micro break-words whitespace-pre-wrap">
@@ -410,7 +409,7 @@ export function Notice({
       data-tone={tone}
       {...props}
       className={cn(
-        "flex min-w-0 items-start gap-2.5 rounded-lg border p-3",
+        "min-w-0 rounded-lg border p-3 wrap-anywhere",
         tone === "default" && "border-hairline bg-card",
         tone === "warning" && "border-rule-warning bg-wash-warning",
         tone === "danger" && "border-rule-danger bg-wash-danger",
@@ -418,26 +417,24 @@ export function Notice({
         className,
       )}
     >
-      {Icon && (
-        <Icon
-          aria-hidden
-          className={cn(
-            // No nudge: the title is `leading-tight`, a 16px line box, so a
-            // 16px glyph at the top edge already shares its centre. The
-            // `mt-0.5` this carried dropped the glyph two pixels below it.
-            "size-4 shrink-0",
-            tone === "default" && "text-muted-foreground",
-            tone === "warning" && "text-warning",
-            tone === "danger" && "text-destructive",
-            tone === "success" && "text-success",
+      <div className="min-w-0 space-y-1">
+        <p className="flow-root text-body leading-tight font-medium">
+          {/* Some titles are a flex row with their own action. Float the mark
+              on the first line so those titles also start beside it. */}
+          {Icon && (
+            <Icon
+              aria-hidden
+              className={cn(
+                "float-start message-mark",
+                tone === "default" && "text-muted-foreground",
+                tone === "warning" && "text-warning",
+                tone === "danger" && "text-destructive",
+                tone === "success" && "text-success",
+              )}
+            />
           )}
-        />
-      )}
-      {/* The notice's width, not its words': content laid out across it —
-          a title with a reading at its end, two lists side by side — had the
-          width of its longest line and hugged the left of a wide box. */}
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-body leading-tight font-medium">{title}</p>
+          {title}
+        </p>
         {children && (
           <div className="text-xs leading-relaxed text-muted-foreground">{children}</div>
         )}

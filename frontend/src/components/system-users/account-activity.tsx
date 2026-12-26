@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useMemo, useState } from "react"
-import { ArrowRight, Notes, ShieldCheck, SignIn, Terminal, Warning } from "@/components/icons"
+import { ChevronDown, Notes, ShieldCheck, SignIn, Terminal, Warning } from "@/components/icons"
 import { useConfirm } from "@/components/confirm-dialog"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { ProductGlyph, ProductLogo, processProduct } from "@/components/product-logo"
@@ -311,14 +311,16 @@ export function HistoryPanel() {
           </ol>
         )}
         {filtered.length > SHOWN && (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={more}
             onClick={() => setMore((value) => !value)}
-            className="mt-2 inline-flex items-center gap-1 rounded-sm text-hint font-medium text-muted-foreground focus-ring hover:text-foreground"
+            className="mt-2 text-muted-foreground"
           >
             {more ? "Fewer" : `${filtered.length - SHOWN} more`}
-            <ArrowRight className={cn("size-3", more && "rotate-90")} />
-          </button>
+            <ChevronDown aria-hidden className={cn("size-3", more && "rotate-180")} />
+          </Button>
         )}
       </PanelBody>
     </Panel>

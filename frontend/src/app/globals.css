@@ -1246,6 +1246,16 @@
   vertical-align: -0.125em;
 }
 
+/* A message starts with its mark. Every line after the first can use the
+ * whole measure, including a long cause or a recovery action on a phone. */
+@utility message-mark {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-end: 0.5rem;
+  vertical-align: -0.1875rem;
+}
+
 /* A word of code inside a sentence: the mono face a step smaller, because mono
  * at the sentence's size reads as larger than the words around it. */
 @utility code-inline {

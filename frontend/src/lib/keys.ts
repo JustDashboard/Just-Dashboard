@@ -110,6 +110,21 @@ export function isComposingKey(event: Pick<KeyboardEvent, "isComposing" | "keyCo
 }
 
 /**
+ * Radix decides whether to dismiss an overlay in document capture, before the
+ * search box sees Escape. Leave that press to the field or its input method.
+ */
+export function keepSearchOpen(event: KeyboardEvent) {
+  const input = event.target
+  if (
+    input instanceof HTMLInputElement &&
+    input.hasAttribute("data-search-escape") &&
+    (input.value || isComposingKey(event))
+  ) {
+    event.preventDefault()
+  }
+}
+
+/**
  * The names a key press answers to: its exact chord, and the `Mod` spelling
  * when one of Ctrl or ⌘ is held, so `Ctrl/⌘+K` is Ctrl+K on Linux and ⌘K on
  * a Mac without the page asking which it is on.
