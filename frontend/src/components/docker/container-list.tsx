@@ -14,7 +14,7 @@ import { Status, StatusDot } from "@/components/status-dot"
 import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
-import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
 import {
   BLEED,
   OwnedRowIdentity,
@@ -34,7 +34,7 @@ import type { Container, ContainerSparkline, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
 import { useContainerVerbs, type PendingMap } from "@/components/docker/container-actions"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
 import {
   bucketTone,
   containerBucket,
@@ -204,7 +204,7 @@ export function ContainerList({
             role="rowgroup"
             key={section.owner?.key ?? "all"}
             aria-label={section.owner?.name}
-            onClick={(event) => pressRow(event, rest.onOpen)}
+            onClick={(event) => pressInventoryRow(event, rest.onOpen)}
           >
             {section.owner && (
               <GroupHead owner={section.owner} rows={section.rows} span={span} {...rest} />
@@ -282,23 +282,6 @@ function useRowVerbs(container: Container, rest: ListProps) {
     onOpenTab: (tab) => rest.onOpen(container.id, tab),
     onChanged: rest.onChanged,
   })
-}
-
-/**
- * A press on a row's surface opens it. It is caught once, on the rows'
- * group, rather than on each row: a row is not a stop of its own (its name
- * is), and a press that lands on a control in the row (`INTERACTIVE`, the
- * table's own list), or that ends a text selection, is left alone. So is a
- * press in a menu or a confirmation a row opened: those are portalled out of
- * the row, but React still hands their presses up through it.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (id: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const row = target.closest<HTMLElement>("[data-workspace-item]")
-  if (row?.dataset.workspaceItem) onOpen(row.dataset.workspaceItem)
 }
 
 function WideRow({ container, columns, arrived, now, ...rest }: RowProps & { columns: string }) {
@@ -401,7 +384,7 @@ function NarrowRow({
         RUN_ROW,
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
       <div className="col-span-2 min-w-0">
         <Identity container={container} {...rest} />

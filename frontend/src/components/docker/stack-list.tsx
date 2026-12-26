@@ -13,7 +13,7 @@ import { Status, StatusDot } from "@/components/status-dot"
 import { Sparkline } from "@/components/sparkline"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
-import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { VerbActions, VerbMenu } from "@/components/verbs"
 import { TextShimmer } from "@/components/ui/text-shimmer"
@@ -23,7 +23,7 @@ import { bytes, percent } from "@/lib/format"
 import type { PortExposure } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { PortList } from "@/components/docker/exposure"
-import type { ConfirmFn } from "@/components/docker/shared"
+import { pressInventoryRow, type ConfirmFn } from "@/components/docker/shared"
 import type { NetRate } from "@/components/docker/containers"
 import { stackLabel, stackTone } from "@/components/docker/stack-state"
 import { ServiceStrip, stackProducts } from "@/components/docker/stack-row"
@@ -169,7 +169,7 @@ export function StackList({
         <WideGhosts columns={columns} choosing={choosing} />
       ) : (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the link a keyboard opens it by
-        <div role="rowgroup" onClick={(event) => pressRow(event, rest.onOpen)}>
+        <div role="rowgroup" onClick={(event) => pressInventoryRow(event, rest.onOpen, "stack:")}>
           {rows.map((row) => (
             <WideRow
               key={row.line.stack.name}
@@ -237,21 +237,6 @@ function Heading({
 }
 
 type RowProps = StackListProps & { row: StackRow; arrived: boolean; now: number }
-
-/**
- * A press on a row's surface opens it, caught once on the rows' group. A
- * press on a control in the row, one that ends a text selection, or one in a
- * menu or a confirmation the row opened, is left alone.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (name: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const row = target.closest<HTMLElement>("[data-workspace-item]")
-  const item = row?.dataset.workspaceItem
-  if (item?.startsWith("stack:")) onOpen(item.slice("stack:".length))
-}
 
 function useRowVerbs(row: StackRow, rest: StackListProps) {
   return useStackRowVerbs({
@@ -360,7 +345,7 @@ function NarrowRow({ row, arrived, now, maxPorts, ...rest }: RowProps & { maxPor
         RUN_ROW,
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen, "stack:")}
     >
       <div className="col-span-2 min-w-0">
         <Identity row={row} {...rest} compact />

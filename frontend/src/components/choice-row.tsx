@@ -7,54 +7,9 @@ import { BlurFade } from "@/components/ui/blur-fade"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SpotlightBorder } from "@/components/ui/spotlight-border"
+import { surfacePress } from "@/lib/choice-press"
 import { nameSays } from "@/lib/label-words"
 import { cn } from "@/lib/utils"
-
-/**
- * Anything inside a row that owns its own press — mirrors `TableRow`'s rule.
- * Exported for a card that is a click target without being a `ChoiceRow` — a
- * grid card built on `SpotlightBorder` directly — so the rule of which presses
- * it skips is written once.
- */
-export const CONTROL =
-  "a, button, input, select, textarea, label, [role='menuitem'], [role='switch']"
-
-/** What a press on a choice's surface does: nothing, open a new tab, or the choice's own act. */
-export type ChoicePress = "ignore" | "tab" | "go"
-
-/**
- * The one rule for a press on a surface that is a convenience for the pointer
- * — a `ChoiceRow`, a `ChoiceCard` that carries a sentence, an `OpenCard` —
- * written once because the copies drifted: the row navigated on a press that
- * ended a text selection and on Cmd-click, which the card already did not.
- *
- * A press is ignored when the choice is disabled, when it landed on a control
- * of its own inside the surface (a menu, a switch, a copy button), when React
- * carried it up from a portal that is not on the surface at all (a group label
- * in an open menu), and when it ends a text selection — selecting a path to
- * copy it is not asking to open it. A press with Cmd, Ctrl or Shift held opens
- * a destination in a new tab, as a link does. Pure, so the rule has a test.
- */
-export function choicePress(
-  event: {
-    target: EventTarget | null
-    currentTarget: EventTarget | null
-    metaKey: boolean
-    ctrlKey: boolean
-    shiftKey: boolean
-  },
-  { href, disabled, selection }: { href?: string; disabled?: boolean; selection?: string },
-): ChoicePress {
-  if (disabled) return "ignore"
-  const target = event.target as Element | null
-  const surface = event.currentTarget as Element | null
-  if (target && surface && target !== surface) {
-    if (!surface.contains(target) || target.closest(CONTROL)) return "ignore"
-  }
-  if (selection) return "ignore"
-  if (href && (event.metaKey || event.ctrlKey || event.shiftKey)) return "tab"
-  return "go"
-}
 
 /**
  * The press of a choice's surface, and `go` for the control on its title — the
@@ -79,15 +34,8 @@ export function useChoicePress({
     if (href) router.push(href)
     else onSelect?.()
   }
-  const onClick = (event: React.MouseEvent<HTMLElement>) => {
-    const press = choicePress(event, {
-      href,
-      disabled,
-      selection: window.getSelection()?.toString(),
-    })
-    if (press === "tab" && href) window.open(href, "_blank")
-    else if (press === "go") go()
-  }
+  const onClick = (event: React.MouseEvent<HTMLElement>) =>
+    surfacePress(event, go, { href, disabled })
   return { onClick, go }
 }
 

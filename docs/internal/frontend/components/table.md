@@ -5,7 +5,7 @@ page and with no frame where it is the page (D7).
 
 **Members:** `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `SortHead`,
 `SortButton`, `sortState`, `TableRow`, `TableCell`, `TableCaption`, `stickyTableHeader`, `ROW_NAME`,
-`SECONDARY_COLUMN`, `INTERACTIVE` (`components/ui/table.tsx`); `TABLE_BLEED`
+`SECONDARY_COLUMN` (`components/ui/table.tsx`); `TABLE_BLEED`
 (`components/row-list.tsx`); `RowLink` (`components/row-link.tsx`).
 
 ## Purpose
@@ -56,7 +56,7 @@ a name and a state is a `RowList` ([`list-row.md`](list-row.md)).
 | `SortHead` | `align` | `"right"` for a column of figures: the chevron goes before the words, so the words keep the figures' edge. |
 | `SortHead` | `after`, `secondary`, `className` | Something beside the button and not in it (an `Explain`); the phone rule; the `th`'s width. |
 | `SortButton`, `sortState` | as `SortHead` | The head's button alone, and the `aria-sort` word for the head it sits in, for a list laid out as a grid and read as a table (`role="columnheader"`). One button, so a grid's heads are not a sixth hand copy of it. |
-| `INTERACTIVE` | | The selector of what in a row has a press of its own (links, buttons, fields, labels, boxes, menu items of every kind). A row that opens on a press, `TableRow`'s or one laid out by hand, leaves a press inside one of these to it, and a press from outside the row's own elements too: React hands a portalled menu's or dialog's clicks up through the row, and a press on its label, separator or padding is no press on the row. |
+| `surfacePress` | `event`, `onActivate` | The [shared press rule](card-row.md#the-press) in `lib/choice-press.ts` leaves selected text, nested controls, menu separators and dialog contents alone. `TableRow` runs it before `onActivate`. Use the same rule in a custom row. |
 
 ```tsx
 const by = (column: SortKey) => ({

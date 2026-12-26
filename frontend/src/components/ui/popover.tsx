@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { keepSearchOpen } from "@/lib/keys"
 import { popoverSurfaceClasses } from "@/components/ui/menu-styles"
 import { usePortalContainer } from "@/lib/portal-container"
 
@@ -72,6 +73,7 @@ function PopoverContent({
   sideOffset = 4,
   collisionPadding = 8,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   const state = React.useContext(OpenContext)
@@ -86,6 +88,10 @@ function PopoverContent({
         key={state?.opens}
         data-slot="popover-content"
         aria-hidden={state?.open === false ? true : undefined}
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event)
+          keepSearchOpen(event)
+        }}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
           if (!event.defaultPrevented) keepMovedFocus(event)

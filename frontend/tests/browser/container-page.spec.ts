@@ -561,7 +561,7 @@ test("a container that goes away sends the page back to the list; a bad address 
   )
   await page.goto(`/docker/containers/${missing}`)
   await expect(
-    page.getByRole("alert").filter({ hasText: "It may have been removed or renamed" }),
+    page.getByRole("status").filter({ hasText: "It may have been removed or renamed" }),
   ).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${missing}$`))
   await expect(page.locator("[data-page-views=focus]")).toHaveCount(0)

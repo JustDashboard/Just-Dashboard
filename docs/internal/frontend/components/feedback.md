@@ -72,6 +72,8 @@ run that outlives the dialog (a `JobConsole`), nor inside a page body.
 **Purpose.** Where a restart or an upgrade is, as the release path on a deployment draws it: one bar
 per stage, coloured by what happened there, the stage at work sweeping and its name lit. The stages
 are equal, because these runs record their phase and not how long each took.
+Place the phase mark on the first line of its name. A long name can wrap under the mark
+on a phone. Mark the current step with `aria-current="step"` and give each outcome in words.
 `phaseStates(labels, at, outcome)` gives each stage its state: everything before `at` done, `at`
 itself running or where the run failed, everything after waiting.
 

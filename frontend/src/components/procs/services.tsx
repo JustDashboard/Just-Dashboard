@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/table"
 import { Workspace, WorkspaceHelp } from "@/components/workspace/workspace"
 import { get, post } from "@/lib/api"
+import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { SystemdList, SystemdUnit } from "@/lib/types"
@@ -658,11 +659,7 @@ function UnitNarrowRow({
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        const target = event.target as HTMLElement
-        if (!event.currentTarget.contains(target) || target.closest("a, button")) return
-        onOpen(unit)
-      }}
+      onClick={(event) => surfacePress(event, () => onOpen(unit))}
     >
       <UnitMark unit={unit} />
       <div className="min-w-0">

@@ -66,9 +66,8 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `useColumnWidth` | [List row](list-row.md) | `hooks/use-column-width.ts` | The width a list is drawn in, for a row that sets its readings beside its name or under it. | keep |
 | `ChoiceList`, `ChoiceRow` | [Card row](card-row.md) | `components/choice-row.tsx` | The card row you take: a project to enter, a site to open; no arrow (the standard's *No arrow on a card*). | keep |
 | `GroupRule` | [Card row](card-row.md) | `components/choice-row.tsx` | What the next run of cards is and how many, as a rule over them. | keep |
-| `CONTROL` | [Card row](card-row.md) | `components/choice-row.tsx` | The selector for anything inside a card that owns its own press. | keep |
 | `ChoiceListSkeleton` | [Card row](card-row.md) | `components/choice-row.tsx` | Card rows that have not arrived, at the card's own box. | keep |
-| `useChoicePress`, `choicePress`, `ChoicePress` (type) | [Card row](card-row.md) | `components/choice-row.tsx` | A card's press: skips inner controls and a text selection, and opens a new tab on a modified click; `choicePress` is the rule as a pure step. | keep |
+| `useChoicePress` | [Card row](card-row.md) | `components/choice-row.tsx` | A card skips inner controls and text selection and opens a new tab on a modified click. Rows use the same rule from `lib/choice-press.ts`. | keep |
 | `CHOICE_ROW_BOX` | [Card row](card-row.md) | `components/choice-row.tsx` | A `ChoiceRow`'s box inside its edge, shared with its skeleton so both are 58px. | keep |
 | `ChoiceGrid`, `ChoiceCard`, `ChoiceCardTitle`, `ChoiceCardHint`, `choiceStep` | [Choice card](choice-card.md) | `components/choice-card.tsx` | A block you pick one of, in a grid of choices; `choiceStep` is where a bare key moves a single choice. | keep |
 | `ProductCard` | [Choice card](choice-card.md) | `components/choice-card.tsx` | One product as a picker of products draws it: its logo, name and a line. | keep |
@@ -296,7 +295,6 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`, `stickyTableHeader`, `ROW_NAME`, `SECONDARY_COLUMN` | [Table](table.md) | `components/ui/table.tsx` | Tables, for readings only: hairlines, a row wash, a header that can stay put. `ROW_NAME` marks a row's name control, so the row is no tab stop; `SECONDARY_COLUMN` (`secondary` on `TableHead` and `TableCell`) drops a column below `sm`. | keep |
 | `SortHead` | [Table](table.md) | `components/ui/table.tsx` | A sortable column head with `aria-sort` and one chevron. | keep |
 | `SortButton`, `sortState` | [Table](table.md) | `components/ui/table.tsx` | `SortHead`'s button and its `aria-sort` word, for a head that is not a `th` (a grid read as a table). | keep |
-| `INTERACTIVE` | [Table](table.md) | `components/ui/table.tsx` | What in a row has a press of its own, which the row's press leaves to it. | keep |
 | `FlowHeader`, `FlowSteps`, `FlowPanel`, `FlowPanelHeader`, `FlowPanelBody`, `FlowActions`, `StickyFlowFooter` | [Flow pages](../recipes/flow-page.md) | `components/flow.tsx` | The question, steps, focused surface and actions. A long picker can keep its footer in reach while its choices scroll. | keep |
 | `BlurFade` | [Motion](../foundations/motion.md) | `components/ui/blur-fade.tsx` | A block arriving by fading in from a blur, staggered by its place. | keep |
 | `BorderBeam` | [Motion](../foundations/motion.md) | `components/ui/border-beam.tsx` | A light travelling round a frame: work is happening inside it. | keep |

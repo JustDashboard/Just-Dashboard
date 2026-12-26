@@ -127,7 +127,7 @@ an address or a quoted value. A page does not reword an API message itself.
 | --- | --- | --- |
 | `failed` | anything else | the danger wash and rule, the message as the headline |
 | `unavailable` | this host has no Docker, nginx, terminal | neutral: "Not available on this host" |
-| `missing` | 404 | neutral: the message, then "It may have been removed or renamed since this link was made." An old link to something deleted is a normal event |
+| `missing` | 404 | Say what is missing, then "It may have been removed or renamed." An old link to something deleted is a normal event. |
 | `throttled` | 429 | neutral: the message, "The server asked for a pause", **Try again** whenever `onRetry` is given, and `onRetry` called by itself once the answer's `Retry-After` (ten seconds without one) and a short grace have passed |
 
 Pass `onRetry` wherever the read can be repeated: it is what makes a throttled page come back without

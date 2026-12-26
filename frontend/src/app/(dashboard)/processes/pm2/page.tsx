@@ -6,6 +6,7 @@ import { forgetSessionState, useSessionState } from "@/lib/view-state"
 import { Fact, FactLine } from "@/components/fact-line"
 import { ChartActivity, Plus } from "@/components/icons"
 import { get } from "@/lib/api"
+import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural, relativeTime } from "@/lib/format"
 import type { PM2Daemon, PM2Inventory, PM2Process } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -810,11 +811,7 @@ function PM2NarrowRow(props: RowProps) {
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        const target = event.target as HTMLElement
-        if (!event.currentTarget.contains(target) || target.closest("a, button")) return
-        onOpen(process)
-      }}
+      onClick={(event) => surfacePress(event, () => onOpen(process))}
     >
       <ApplicationMark process={process} />
       <div className="min-w-0">

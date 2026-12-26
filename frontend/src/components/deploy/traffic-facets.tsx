@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { Bug, DesktopDevice, Globe, Terminal, Warning } from "@/components/icons"
 import { cn } from "@/lib/utils"
 import { bytes, clock, percent as formatPercent, plural, sharePercent } from "@/lib/format"
@@ -576,27 +576,22 @@ function Scanners({
       icon={Warning}
       className="p-4"
       title={
-        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <span>
-            <span>Scanners</span>
-            <span className="font-normal text-muted-foreground">
-              {" "}
-              · {plural(scanners.length, "address", "addresses")} · {plural(probed, "probe")}{" "}
-              refused
-            </span>
+        <>
+          <span>Scanners</span>
+          <span className="font-normal text-muted-foreground">
+            {" "}
+            · {plural(scanners.length, "address", "addresses")} · {plural(probed, "probe")} refused
           </span>
-          {onBlock && (blockUnavailable || dockerIngress) && (
-            <span className="text-hint font-normal text-muted-foreground">
-              {blockUnavailable ||
-                "Block saves a host firewall deny. Docker-published ingress ports can bypass it."}{" "}
-              <Link href="/network/firewall" className="text-link hover:underline">
-                Open Firewall
-              </Link>
-            </span>
-          )}
-        </span>
+        </>
       }
     >
+      {onBlock && (blockUnavailable || dockerIngress) && (
+        <p className="pb-2 text-hint">
+          {blockUnavailable ||
+            "Block saves a host firewall deny. Docker-published ingress ports can bypass it."}{" "}
+          <TextLink href="/network/firewall">Open Firewall</TextLink>
+        </p>
+      )}
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           <p className="pb-1 text-hint text-muted-foreground">Addresses, by probes</p>

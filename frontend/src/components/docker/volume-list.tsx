@@ -11,7 +11,7 @@ import { Tag } from "@/components/tag"
 import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
-import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
 import {
   BLEED,
   OwnedRowIdentity,
@@ -20,6 +20,7 @@ import {
   RUN_BLEED,
   RUN_ROW,
 } from "@/components/docker/owned-row"
+import { pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { useBreakpoint } from "@/lib/breakpoints"
@@ -177,7 +178,7 @@ export function VolumeList({
             role="rowgroup"
             key={section.share?.owner.key ?? "all"}
             aria-label={section.share?.owner.name}
-            onClick={(event) => pressRow(event, rest.onOpen)}
+            onClick={(event) => pressInventoryRow(event, rest.onOpen)}
           >
             {section.share && (
               <GroupHead
@@ -245,20 +246,6 @@ function Heading({
       <SortHeading label="Size" {...by("size")} align="right" />
     </InventoryHeading>
   )
-}
-
-/**
- * A press on a row's surface opens it, caught once on the rows' group. A
- * press on a control in the row, one that ends a text selection, or one in a
- * menu or a confirmation the row opened, is left alone.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (name: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const name = target.closest<HTMLElement>("[data-workspace-item]")?.dataset.workspaceItem
-  if (name) onOpen(name)
 }
 
 type RowProps = VolumeListProps & { volume: VolumeDetail; arrived: boolean }
@@ -370,7 +357,7 @@ function NarrowRow({ volume, arrived, ...rest }: RowProps) {
         rowGround(false, marked),
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
       <div className="col-span-2 min-w-0">
         <Identity volume={volume} widest={false} {...rest} />

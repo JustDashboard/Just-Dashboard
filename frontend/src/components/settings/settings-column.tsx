@@ -2,6 +2,7 @@
 
 import { Explain } from "@/components/explain"
 import { useId } from "react"
+import { surfacePress } from "@/lib/choice-press"
 import { cn } from "@/lib/utils"
 import { FormSections } from "@/components/form"
 import { Status, type DotTone } from "@/components/status-dot"
@@ -108,8 +109,8 @@ export function SwitchRow({
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the pointer's larger target: the name is the label a keyboard and a reader reach the switch by */}
       <div
         onClick={(event) => {
-          if (disabled || (event.target as HTMLElement).closest(CONTROL)) return
-          onCheckedChange(!checked)
+          // The label and Radix's hidden form checkbox each carry their own click.
+          surfacePress(event, () => onCheckedChange(!checked), { disabled })
         }}
         className={cn(
           "-mx-3 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-3 transition-colors hover:bg-row-hover sm:min-h-10",
@@ -142,14 +143,6 @@ export function SwitchRow({
     </div>
   )
 }
-
-/**
- * What in a row owns its own press, so a press on it is not a press on the
- * row. `input` is there for the switch's own: inside a `<form>` Radix keeps a
- * hidden checkbox beside the switch and dispatches a `click` on it after each
- * change, which bubbled here and threw the switch straight back.
- */
-const CONTROL = "a, button, input, label, [role='switch']"
 
 /** A section holding a change that is not applied yet, in git's colour for a modified file. */
 export function EditedTag() {

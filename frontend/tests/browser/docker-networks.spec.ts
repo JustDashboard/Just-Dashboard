@@ -370,6 +370,44 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   await expect(page).toHaveURL(/\/docker\/networks\/shop_backend$/)
 })
 
+test("a phone network row leaves selected text alone and honours a modified press", async ({
+  page,
+}) => {
+  await mockNetworks(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/docker/networks")
+
+  const row = page
+    .getByRole("list", { name: "Networks", exact: true })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name: "shop_backend", exact: true }) })
+  const owner = row.getByText("compose · shop", { exact: true })
+  await owner.selectText()
+  await owner.dispatchEvent("click")
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain("compose · shop")
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
+  // A popup has no access to this page's mocked session.
+  const destination = /\/docker\/networks\/shop_backend$/
+  await page
+    .context()
+    .route(
+      destination,
+      (route) => route.fulfill({ contentType: "text/html", body: "shop_backend" }),
+      { times: 1 },
+    )
+  const [tab] = await Promise.all([
+    page.waitForEvent("popup"),
+    owner.click({ modifiers: ["ControlOrMeta"] }),
+  ])
+  await expect(tab).toHaveURL(destination)
+  await tab.close()
+  await expect(page).toHaveURL(/\/docker\/networks$/)
+
+  await owner.click()
+  await expect(page).toHaveURL(destination)
+})
+
 test("a reader sees every network and is offered no change", async ({ page }) => {
   await mockNetworks(page)
   await page.route("**/api/v1/auth/session", (route) =>

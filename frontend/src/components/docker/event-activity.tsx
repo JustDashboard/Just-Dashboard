@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
+import { surfacePress } from "@/lib/choice-press"
 import { duration, plural, relativeTime, timestamp } from "@/lib/format"
 import {
   axisTicks,
@@ -389,10 +390,7 @@ export function ActivityTable({
               ROW_BLEED,
               arrived.has(row.key) && "animate-rise",
             )}
-            onClick={(event) => {
-              if ((event.target as HTMLElement).closest("a, button")) return
-              onSelect(row.key)
-            }}
+            onClick={(event) => surfacePress(event, () => onSelect(row.key))}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.target !== event.currentTarget) return
               event.preventDefault()

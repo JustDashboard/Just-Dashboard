@@ -3,6 +3,7 @@
 import { Cross, Play } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useNow } from "@/hooks/use-now"
+import { surfacePress } from "@/lib/choice-press"
 import { bytes, percent } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { HUE } from "@/components/live-figure"
@@ -359,16 +360,9 @@ function ServiceNarrowRow({
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if (!reading.containerId) return
-        const target = event.target as HTMLElement
-        if (
-          !event.currentTarget.contains(target) ||
-          target.closest("a, button, [role^='menuitem']")
-        )
-          return
-        onOpen(reading)
-      }}
+      onClick={(event) =>
+        surfacePress(event, () => onOpen(reading), { disabled: !reading.containerId })
+      }
     >
       <ServiceMark reading={reading} />
       <div className="col-start-2 row-start-1 min-w-0">

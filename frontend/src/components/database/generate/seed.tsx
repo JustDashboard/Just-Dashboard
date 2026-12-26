@@ -776,13 +776,11 @@ function Written({
     <Notice
       tone={report.inserted === 0 ? "warning" : refused ? "warning" : "success"}
       icon={refused || report.inserted === 0 ? Warning : CheckCircle}
-      title={
-        <span className="flex min-w-0 items-baseline gap-3">
-          <span className="min-w-0 flex-1">{reportTitle(report)}</span>
-          <Button size="xs" variant="ghost" onClick={onDismiss}>
-            Dismiss
-          </Button>
-        </span>
+      title={reportTitle(report)}
+      action={
+        <Button size="xs" variant="ghost" onClick={onDismiss}>
+          Dismiss
+        </Button>
       }
     >
       <ul aria-label="What was written" className="space-y-1">

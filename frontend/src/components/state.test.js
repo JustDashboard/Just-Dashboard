@@ -21,9 +21,10 @@ describe("ErrorState", () => {
   test("an item that is not there is said calmly, as a sentence", () => {
     const html = draw(new ApiError(404, "not_found", "not found"))
     expect(html).toContain('data-kind="missing"')
+    expect(html).toContain('role="status"')
     expect(html).toContain(">Not found</p>")
     expect(html).not.toContain(">not found<")
-    expect(html).toContain("It may have been removed or renamed since this link was made.")
+    expect(html).toContain("It may have been removed or renamed.")
     // Not the red box of something broken.
     expect(html).not.toContain("border-rule-danger")
     expect(html).not.toContain("text-destructive")
@@ -35,6 +36,7 @@ describe("ErrorState", () => {
     })
     const html = draw(error, { onRetry: retry })
     expect(html).toContain('data-kind="throttled"')
+    expect(html).toContain('role="status"')
     expect(html).toContain(">Too many requests, slow down</p>")
     expect(html).toContain("This is asked again by itself in 32 seconds.")
     expect(html).toContain("Try again")

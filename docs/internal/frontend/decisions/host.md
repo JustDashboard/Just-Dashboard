@@ -872,7 +872,9 @@ would go. The daemon takes a reference for every container that mounts a volume,
 and its prune removes only the local volumes without driver options that nothing references
 (`volume/service.Prune`, `ByReferenced(false)`). What it does take is a volume whose containers
 were *removed* — the stack taken down with `docker compose down` is the common case, and its
-Compose labels still name it, so the page says which stack left it. A volume's standing is read
+Compose labels still name it, so the page says which stack left it. The warning names the
+**Reclaim** action and the amount of data it will delete when the size is known. When mounts
+could not be read, the warning says so and makes no claim about deletion. A volume's standing is read
 from the container listing rather than Docker's reference count, which comes from a disk-usage
 walk the server caches for minutes and still says *held* after a `docker compose down` in a
 shell. The list route says what a volume's driver options mount (`mountType`) without carrying

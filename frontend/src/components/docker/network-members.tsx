@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
+import { surfacePress } from "@/lib/choice-press"
 import { duration } from "@/lib/format"
 import { hueFor, LANES } from "@/lib/hue"
 import type { Container, DockerNetwork, NetworkEndpoint, NetworkLivePoint } from "@/lib/types"
@@ -175,11 +176,7 @@ function ContainerNarrowRow({
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if (!event.currentTarget.contains(event.target as Node)) return
-        if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
-        onOpen(container)
-      }}
+      onClick={(event) => surfacePress(event, () => onOpen(container))}
     >
       <div className="flex h-10 min-w-0 items-center justify-between gap-3">
         <ContainerTitle container={container} onOpen={() => onOpen(container)} />

@@ -293,7 +293,7 @@ export function ErrorState({
 
   return (
     <div
-      role="alert"
+      role={calm ? "status" : "alert"}
       data-slot="error-state"
       data-kind={kind}
       {...props}
@@ -332,7 +332,7 @@ export function ErrorState({
         )}
         {missing && (
           <p className="text-xs leading-relaxed break-words text-muted-foreground">
-            It may have been removed or renamed since this link was made.
+            It may have been removed or renamed.
           </p>
         )}
         {throttled && (
@@ -391,6 +391,7 @@ export function ErrorState({
 export function Notice({
   title,
   icon: Icon,
+  action,
   tone = "default",
   live,
   children,
@@ -399,6 +400,8 @@ export function Notice({
 }: Omit<React.ComponentProps<"div">, "title"> & {
   title: React.ReactNode
   icon?: Glyph
+  /** An independent action next to the title, such as Dismiss. */
+  action?: React.ReactNode
   tone?: Tone
   live?: "status" | "alert"
 }) {
@@ -417,15 +420,18 @@ export function Notice({
         className,
       )}
     >
-      <div className="min-w-0 space-y-1">
-        <p className="flow-root text-body leading-tight font-medium">
-          {/* Some titles are a flex row with their own action. Float the mark
-              on the first line so those titles also start beside it. */}
+      <div
+        className={cn(
+          "min-w-0",
+          action ? "flex flex-wrap items-center justify-between gap-x-3 gap-y-1" : "space-y-1",
+        )}
+      >
+        <p className="min-w-0 text-body leading-tight font-medium">
           {Icon && (
             <Icon
               aria-hidden
               className={cn(
-                "float-start message-mark",
+                "message-mark",
                 tone === "default" && "text-muted-foreground",
                 tone === "warning" && "text-warning",
                 tone === "danger" && "text-destructive",
@@ -435,8 +441,11 @@ export function Notice({
           )}
           {title}
         </p>
+        {action}
         {children && (
-          <div className="text-xs leading-relaxed text-muted-foreground">{children}</div>
+          <div className="min-w-0 basis-full text-xs leading-relaxed text-muted-foreground">
+            {children}
+          </div>
         )}
       </div>
     </div>

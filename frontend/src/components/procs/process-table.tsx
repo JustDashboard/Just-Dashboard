@@ -52,6 +52,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { get } from "@/lib/api"
+import { surfacePress } from "@/lib/choice-press"
 import { bytes, duration, percent, plural, rate, relativeTime } from "@/lib/format"
 import type { HostInfo, ProcessList, ProcessRow, Snapshot } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -966,11 +967,7 @@ function ProcessNarrowRow({
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        const target = event.target as HTMLElement
-        if (!event.currentTarget.contains(target) || target.closest("a, button")) return
-        onOpen(process)
-      }}
+      onClick={(event) => surfacePress(event, () => onOpen(process))}
     >
       <ProcessMark process={process} />
       <div className="min-w-0 flex-1">

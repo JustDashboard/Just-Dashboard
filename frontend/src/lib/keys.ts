@@ -109,19 +109,29 @@ export function isComposingKey(event: Pick<KeyboardEvent, "isComposing" | "keyCo
   return event.isComposing || event.keyCode === 229
 }
 
-/**
- * Radix decides whether to dismiss an overlay in document capture, before the
- * search box sees Escape. Leave that press to the field or its input method.
- */
+// Radix decides dismissal during document capture. Only a press we held for
+// the search field may still clear it. A nested menu owns its own Escape.
+const searchEscapes = new WeakSet<KeyboardEvent>()
+
 export function keepSearchOpen(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
+  if (isComposingKey(event)) {
+    event.preventDefault()
+    return
+  }
   const input = event.target
   if (
     input instanceof HTMLInputElement &&
     input.hasAttribute("data-search-escape") &&
-    (input.value || isComposingKey(event))
+    input.value
   ) {
+    searchEscapes.add(event)
     event.preventDefault()
   }
+}
+
+export function heldForSearch(event: KeyboardEvent) {
+  return searchEscapes.has(event)
 }
 
 /**

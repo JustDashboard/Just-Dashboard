@@ -721,6 +721,45 @@ test("the settings are one centred column, a switch is one line, and nothing exp
   }
 })
 
+test("reading switch help or selecting its name leaves the setting alone", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/dashboard/configuration")
+  const row = page.locator("[data-slot=switch-row]", { hasText: "Web terminal" })
+  const toggle = row.getByRole("switch", { name: "Web terminal" })
+  const bar = page.getByRole("region", { name: "Save changes" })
+  await expect(toggle).toBeChecked()
+
+  // React carries a press on the explanation back through the row from the portal.
+  const explain = row.getByRole("button", { name: "What this setting does" })
+  await explain.click()
+  const help = page.getByRole("dialog", { name: "What this setting does" })
+  await help.getByText(/A root shell in the browser/).click()
+  await expect(toggle).toBeChecked()
+  await expect(bar).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(help).toBeHidden()
+  // The closing fade hides the dialog before the trigger takes back focus.
+  await expect(explain).toBeFocused()
+
+  // End a selection over the spare space between the label and switch.
+  const title = row.getByText("Web terminal", { exact: true })
+  const surface = row.locator(":scope > div")
+  // selectText follows the label to its associated switch, which has no text.
+  await title.evaluate((words) => window.getSelection()!.selectAllChildren(words))
+  await surface.dispatchEvent("click")
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain("Web terminal")
+  await expect(toggle).toBeChecked()
+  await expect(bar).toHaveCount(0)
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+
+  await surface.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(bar.getByText("1 unsaved change")).toBeVisible()
+  await title.click()
+  await expect(toggle).toBeChecked()
+  await expect(bar).toHaveCount(0)
+})
+
 test("an edit raises the floating bar, and Apply asks what it always asked and sends what it always sent", async ({
   page,
 }) => {

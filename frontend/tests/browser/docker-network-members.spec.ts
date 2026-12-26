@@ -221,7 +221,33 @@ test("a press on a row's surface opens its container, in the same tab", async ({
   await mockNetworkPage(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/docker/networks/shop_backend?tab=members")
-  await row(page, "shop-redis-1").getByText("172.19.0.5", { exact: true }).click()
+  const redis = row(page, "shop-redis-1")
+  const name = redis.getByRole("link", { name: "shop-redis-1", exact: true })
+  await expect(name).toHaveAttribute("data-workspace-primary", "")
+  await expect(redis).not.toHaveAttribute("tabindex")
+  await name.focus()
+  await page.keyboard.press("Shift+Tab")
+  await expect(redis).not.toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(name).toBeFocused()
+  const address = redis.getByText("172.19.0.5", { exact: true })
+  const href = await name.getAttribute("href")
+  // A new tab needs only the destination, without the opener's mocked session.
+  await page
+    .context()
+    .route(
+      new URL(href!, page.url()).href,
+      (route) => route.fulfill({ contentType: "text/html", body: "shop-redis-1" }),
+      { times: 1 },
+    )
+  const [tab] = await Promise.all([
+    page.waitForEvent("popup"),
+    address.click({ modifiers: ["ControlOrMeta"] }),
+  ])
+  await expect(tab).toHaveURL(href!)
+  await tab.close()
+  await expect(page).toHaveURL(/\/docker\/networks\/shop_backend\?tab=members$/)
+  await address.click()
   await expect(page).toHaveURL(new RegExp(`/docker/containers/${ctId("shop-redis-1")}`), {
     timeout: 15_000,
   })
@@ -371,7 +397,11 @@ test.describe("touch network members", () => {
     })
     await expectPressBox(more)
     await more.tap({ position: { x: 2, y: 22 } })
-    await expect(page.getByRole("dialog").getByText("database", { exact: true })).toBeVisible()
+    const alias = page.getByRole("dialog").getByText("database", { exact: true })
+    await expect(alias).toBeVisible()
+    // React also carries presses inside the popover back to the row.
+    await alias.tap()
+    await expect(alias).toBeVisible()
     await expect(page).toHaveURL(/shop_backend\?tab=members$/)
   })
 })

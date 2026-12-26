@@ -87,9 +87,12 @@ export function agoFrom(then: number, now: number): string {
  */
 function Ago({ then }: { then: number }) {
   const now = useNow(15_000)
+  const timestamp = fullTime(then)
   return (
-    <time dateTime={new Date(then).toISOString()} title={fullTime(then)}>
-      {agoFrom(then, Math.max(now, then))}
+    <time dateTime={new Date(then).toISOString()} title={timestamp}>
+      {/* The alert needs to announce a failed read only once, even as its age advances. */}
+      <span className="sr-only">{timestamp}</span>
+      <span aria-hidden>{agoFrom(then, Math.max(now, then))}</span>
     </time>
   )
 }

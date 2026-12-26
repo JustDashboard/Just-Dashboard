@@ -4,6 +4,7 @@ import * as React from "react"
 
 import { ChevronDown } from "@/components/icons"
 import { useRevealOnWheel } from "@/hooks/use-reveal-on-wheel"
+import { surfacePress } from "@/lib/choice-press"
 import { cn } from "@/lib/utils"
 
 /**
@@ -103,18 +104,6 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
 }
 
 /**
- * Anything inside a row that owns its own click, which the row's press leaves
- * to it: a menu's items of every kind (`menuitem`, `menuitemradio`,
- * `menuitemcheckbox`) among them. A row laid out by hand (the containers
- * list) asks the same question, and both leave alone a press that did not
- * land in the row's own elements: React hands a portalled menu's or dialog's
- * clicks up through the row it was opened from, and a press on such a menu's
- * label, separator or padding is no press on the row.
- */
-const INTERACTIVE =
-  "a, button, input, select, textarea, label, [role='checkbox'], [role^='menuitem'], [contenteditable='true']"
-
-/**
  * Spread on the control that is a row's name, the one that opens what the
  * row's press opens (a `RowLink`, the name's link): `<Link {...ROW_NAME}>`.
  * A row holding one leaves the keyboard to it and is no tab stop itself. It
@@ -190,11 +179,7 @@ function TableRow({
       )}
       onClick={(event) => {
         onClick?.(event)
-        if (!onActivate || event.defaultPrevented) return
-        const target = event.target as HTMLElement
-        if (!event.currentTarget.contains(target)) return
-        if (target.closest(INTERACTIVE)) return
-        onActivate()
+        if (onActivate) surfacePress(event, onActivate)
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
@@ -374,7 +359,6 @@ function TableCaption({ className, ...props }: React.ComponentProps<"caption">) 
 }
 
 export {
-  INTERACTIVE,
   ROW_NAME,
   SECONDARY_COLUMN,
   SortButton,

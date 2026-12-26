@@ -4,7 +4,8 @@ import Link from "next/link"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
-import { INTERACTIVE, ROW_NAME } from "@/components/ui/table"
+import { ROW_NAME } from "@/components/ui/table"
+import { pressInventoryRow } from "@/components/docker/shared"
 import { INVENTORY_FOCUS, InventoryHeading, SortHeading } from "@/components/docker/sort-heading"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { StatusDot } from "@/components/status-dot"
@@ -135,7 +136,7 @@ export function ImageList({
         <WideGhosts columns={columns} choosing={choosing} />
       ) : (
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: each row's name is the link a keyboard opens it by
-        <div role="rowgroup" onClick={(event) => pressRow(event, rest.onOpen)}>
+        <div role="rowgroup" onClick={(event) => pressInventoryRow(event, rest.onOpen)}>
           {rows.map((image) => (
             <WideRow
               key={image.id}
@@ -191,21 +192,6 @@ function Heading({
       <SortHeading label="Size" {...by("size")} align="right" />
     </InventoryHeading>
   )
-}
-
-/**
- * A press on a row's surface opens it, caught once on the rows' group. A
- * press on a control in the row, one that ends a text selection, or one in a
- * menu or a dialog the row opened, is left alone.
- */
-function pressRow(event: React.MouseEvent<HTMLElement>, onOpen: (id: string) => void) {
-  const target = event.target as HTMLElement
-  if (!event.currentTarget.contains(target)) return
-  if (target.closest(INTERACTIVE)) return
-  if (window.getSelection()?.toString()) return
-  const row = target.closest<HTMLElement>("[data-workspace-item]")
-  const item = row?.dataset.workspaceItem
-  if (item) onOpen(item)
 }
 
 type RowProps = ImageListProps & { image: DockerImage; arrived: boolean }
@@ -298,7 +284,7 @@ function NarrowRow({ image, arrived, ...rest }: RowProps) {
         RUN_ROW,
         arrived && "animate-rise",
       )}
-      onClick={(event) => pressRow(event, rest.onOpen)}
+      onClick={(event) => pressInventoryRow(event, rest.onOpen)}
     >
       <div className="col-span-2 min-w-0">
         <Identity image={image} />

@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { ArrowRight, Copy, Slash } from "@/components/icons"
+import { TextLink } from "@/components/inline-link"
 import { copyText } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import { ProductGlyph, ProductLogo, hasProductLogo } from "@/components/product-logo"
@@ -349,31 +350,29 @@ export function MissingLine({
       data-slot="missing-line"
       data-thing={thing}
       className={cn(
-        "flex min-w-0 items-start gap-2 text-hint leading-snug text-muted-foreground",
+        "min-w-0 text-hint leading-snug wrap-anywhere text-muted-foreground",
         className,
       )}
     >
-      {/* The mark keeps the first line's height, so it sits beside the
-          sentence's first line when the link wraps under it. */}
-      <span aria-hidden className="flex h-[1.375em] shrink-0 items-center">
+      <span aria-hidden className="mr-2 inline-flex align-[-0.1875rem]">
         {hasProductLogo(thing) ? (
           <ProductGlyph id={thing} />
         ) : (
           <Icon className="size-3.5 shrink-0" />
         )}
       </span>
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        <span className="min-w-0 text-pretty">{children}</span>
-        {href && label && (
-          <Link
+      {children}
+      {href && label && (
+        <>
+          {" "}
+          <TextLink
             href={href}
-            className="inline-flex shrink-0 items-center gap-1 rounded-sm font-medium text-foreground focus-ring hover:underline"
+            className="inline-flex max-w-full items-center font-medium text-foreground"
           >
             {label}
-            <ArrowRight className="size-3" />
-          </Link>
-        )}
-      </span>
+          </TextLink>
+        </>
+      )}
     </p>
   )
 }

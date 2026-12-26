@@ -293,9 +293,8 @@ test.describe("an answer that is not a failure", () => {
     await expect(box).toHaveAttribute("data-kind", "missing")
     // The API's two lower-case words were the page's headline.
     await expect(box.getByText("Not found", { exact: true })).toBeVisible()
-    const explanation = box.getByText(
-      "It may have been removed or renamed since this link was made.",
-    )
+    await expect(box).toHaveRole("status")
+    const explanation = box.getByText("It may have been removed or renamed.")
     await expect(explanation).toBeVisible()
     const mark = (await box.locator("p svg").boundingBox())!
     expect((await explanation.boundingBox())!.x).toBeCloseTo(mark.x, 0)

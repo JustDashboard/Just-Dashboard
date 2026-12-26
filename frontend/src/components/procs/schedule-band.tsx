@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { Clock, Stopwatch } from "@/components/icons"
+import { surfacePress } from "@/lib/choice-press"
 import { cn } from "@/lib/utils"
 import { plural } from "@/lib/format"
 import {
@@ -546,9 +547,7 @@ function UpNextRow({
       )}
       // The whole row answers the pointer; the name is the button a keyboard
       // reaches (§12).
-      onClick={(event) => {
-        if (!(event.target as HTMLElement).closest("button")) onOpen()
-      }}
+      onClick={(event) => surfacePress(event, onOpen)}
     >
       <span
         className="numeric flex items-baseline gap-1.5 text-body"

@@ -132,8 +132,9 @@ toolbar of a workbench (the query editor, the grid) is that workbench's own bar
   field after it.
 - Escape inside a sheet empties the box first and closes the sheet on the next press only where
   `stopEscape` is set. Set it in sheets and dialogs with `clearable` or `onApply`. Radix checks
-  Escape before the field receives it. `Modal` and `SidePanel` call `keepSearchOpen` during that
-  check so the field can clear its text without losing the operator's other changes.
+  Escape before the field receives it. `Modal`, `SidePanel` and `PopoverContent` call
+  `keepSearchOpen` during that check. Only an Escape held for this field can clear its text
+  after an overlay handles the key. Closing a nested menu leaves the filter alone.
 - A key an input method is composing with is never the box's: Escape while composing does not
   empty it, and Enter does not apply it.
 

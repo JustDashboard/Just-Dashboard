@@ -3,6 +3,7 @@
 import { RX, InOut, TX } from "@/components/in-out"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useChoicePress } from "@/components/choice-row"
 import { Linked, Trash } from "@/components/icons"
 import { useArrivals } from "@/hooks/use-arrivals"
 import { useAuth } from "@/hooks/use-auth"
@@ -183,7 +184,7 @@ function NetworkNarrowRow({
   onAttach,
   onRemove,
 }: RowsProps & { network: DockerNetwork; arrived: boolean }) {
-  const router = useRouter()
+  const { onClick } = useChoicePress({ href: networkHref(network.name) })
   const verbs = useNetworkVerbs({ network, onAttach, onRemove })
   const rate = rates.get(network.id)
   const carrying = network.bridge && rate && !(membersKnown(network) && network.usedBy.length === 0)
@@ -197,10 +198,7 @@ function NetworkNarrowRow({
         ROW_BLEED,
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if ((event.target as HTMLElement).closest("a, button, [role='menuitem']")) return
-        router.push(networkHref(network.name))
-      }}
+      onClick={onClick}
     >
       <div className="min-w-0 flex-1">
         <NetworkTitle network={network} />

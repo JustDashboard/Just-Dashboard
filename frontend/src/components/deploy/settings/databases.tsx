@@ -1321,16 +1321,14 @@ function BackupPolicy({
                 // The title is the fact and the button its remedy; why a dump
                 // matters is one press away rather than three lines between
                 // the two.
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0 wrap-anywhere">
-                    {job.name} takes no native dump of {name}
-                  </span>
+                <>
+                  {job.name} takes no native dump of {name}{" "}
                   <Explain label="Why a native dump matters">
                     The release falls back to this database&rsquo;s data directory and refuses if
                     the job does not cover it. A dump is a transaction boundary the engine chose; a
                     copy of its files while it runs is not.
                   </Explain>
-                </span>
+                </>
               }
               className="animate-rise"
             >

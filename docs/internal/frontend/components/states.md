@@ -89,8 +89,8 @@ The outer boundaries use `StandaloneState` and add a full navigation back to the
 | `retryable` | Forces the offer on (or off) |
 | `every` | "It is asked again by itself every <every>." beside Try again |
 
-Try again stays pending until the read it started settles. A 404 is calm ("It may have been removed
-or renamed since this link was made."). A 429 is calm, says when it asks again, and does so by
+Try again stays pending until the read it started settles. A 404 and a 429 use `role="status"`.
+A 404 says "It may have been removed or renamed." A 429 says when it asks again and does so by
 itself past the server's `Retry-After`; Try again pressed before then is pending until that same
 moment, so a press never shortens the pause or adds a request the limiter counts. Anything else is the danger wash with `role="alert"`. Other
 props reach the root (`data-slot="error-state"`, `data-kind` missing, throttled or failed).
@@ -107,7 +107,8 @@ When a poll fails over data already drawn, the data stays and says it is old. On
 - `<StaleNotice error={…} refresh={…} lastSuccess={…} reading="packet captures" />` is a page's
   banner: "Showing the last known <reading>", how long ago the last good read was (advancing, with
   the date in its `title`), the server's words as a sentence and one verb (`verb`, default
-  Refresh). It is a warning `Notice` with `live="alert"`.
+  Refresh). It is a warning `Notice` with `live="alert"`. Give assistive technology the
+  full timestamp once. Only the visible age changes as the clock ticks.
 
 Each draws nothing without an `error`.
 
@@ -116,6 +117,8 @@ Each draws nothing without an `error`.
 A banner for context has a title and an optional body. In both `Notice` and `ErrorState`,
 the optional glyph belongs to the first line. Use `message-mark` so a wrapped title, reason,
 server detail or retry action can use the width under the glyph. State the result in words.
+Keep the title in normal text flow. Use `action` for a separate command such as Dismiss.
+Put a longer caution above the readings in the body.
 `live="status"` or `live="alert"` makes it its own live region, so a caller does not wrap it in a
 `<div role="alert">`. Other props reach the root (`data-slot="notice"`, `data-tone`). A danger
 `Notice` is not an alert by default yet, because several callers still wrap theirs in one; the

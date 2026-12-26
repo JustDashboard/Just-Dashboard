@@ -209,7 +209,7 @@ test("a volume a stack left behind says what a prune does, and can be backed up 
 
   // One line, whose it was and what a prune does, the way to the stack after it.
   await expect(attention(page)).toHaveText(
-    /nextcloud was taken down and left it\. A prune deletes it and its 1\.9 GB\./,
+    /nextcloud left this volume behind\. Reclaim deletes it and 1\.9 GB of data\./,
   )
   // Docker's own prune spares a named volume without --all; the page's Prune does not.
   await expect(attention(page)).toHaveAttribute("title", /docker volume prune --all/)
@@ -245,7 +245,7 @@ test("on a phone the warning wraps to the left edge below its icon", async ({ pa
   const [mark, words] = await Promise.all([
     line.locator("svg").boundingBox(),
     line
-      .getByText(/was taken down/)
+      .getByText(/left this volume behind/)
       .evaluate((sentence) =>
         Array.from(sentence.getClientRects(), ({ x, y, height }) => ({ x, y, height })),
       ),
@@ -271,7 +271,7 @@ test("a volume whose containers could not be listed says so, and nothing about a
   await expect(line.getByText("mounts not read")).toBeVisible()
   await expect(line.getByText("prune deletes it")).toHaveCount(0)
   await expect(attention(page)).toHaveText("Which containers mount it could not be read.")
-  await expect(page.getByText(/A prune deletes it/)).toHaveCount(0)
+  await expect(page.getByText(/Reclaim deletes it/)).toHaveCount(0)
 
   await line.getByRole("button", { name: "More actions for nextcloud_db" }).click()
   await page.getByRole("menuitem", { name: "Remove" }).click()

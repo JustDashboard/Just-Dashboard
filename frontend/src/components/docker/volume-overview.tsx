@@ -119,14 +119,14 @@ function Unmounted({ volume, stacks }: { volume: VolumeDetail; stacks: Set<strin
             <span className="font-medium" style={{ color: holderHue(holder) }}>
               {holder.name}
             </span>{" "}
-            was taken down and left it.
+            left this volume behind.
           </>
         ) : s === "anonymous" ? (
-          "Made for a container that has since been removed."
+          "The container that used this volume was removed."
         ) : (
-          "Nothing mounts it."
+          "No container mounts this volume."
         )}{" "}
-        A prune deletes it{volume.size > 0 ? ` and its ${bytes(volume.size)}` : ""}.
+        Reclaim deletes it{volume.size > 0 ? ` and ${bytes(volume.size)} of data` : ""}.
         {s === "down" && stacks.has(holder.name) && (
           <>
             {" "}

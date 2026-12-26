@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useChoicePress } from "@/components/choice-row"
 import { Box } from "@/components/icons"
 import type { Container, ContainerStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -119,7 +120,6 @@ export function ContainerCompany({
               stat={stats[one.id]}
               href={href(one.id)}
               arrived={arrived.has(one.id)}
-              onOpen={() => router.push(href(one.id))}
             />
           ))}
         </ul>
@@ -221,15 +221,14 @@ function CompanyRow({
   stat,
   href,
   arrived,
-  onOpen,
 }: {
   one: Container
   self: boolean
   stat?: ContainerStats
   href: string
   arrived: boolean
-  onOpen: () => void
 }) {
+  const { onClick } = useChoicePress({ href, disabled: self })
   const name = one.composeService ?? one.name
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link a keyboard opens it by
@@ -241,10 +240,7 @@ function CompanyRow({
         self ? "bg-accent" : "cursor-pointer hover:bg-row-hover",
         arrived && "animate-rise",
       )}
-      onClick={(event) => {
-        if (self || (event.target as HTMLElement).closest("a, button")) return
-        onOpen()
-      }}
+      onClick={onClick}
     >
       <ProductLogo id={containerProduct(one)} size="sm" fallback={Box} />
       <div className="min-w-0 flex-1">

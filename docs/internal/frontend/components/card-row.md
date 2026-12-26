@@ -4,7 +4,8 @@ A thing you open: a bordered, rounded row with a logo tile, a name over a mono l
 columns, and no arrow (D5).
 
 **Members:** `ChoiceList`, `ChoiceRow`, `ChoiceListSkeleton`, `GroupRule`, `useChoicePress`,
-`choicePress`, `CONTROL`, `CHOICE_ROW_BOX` (`components/choice-row.tsx`); `OpenCard`
+`CHOICE_ROW_BOX` (`components/choice-row.tsx`), `surfacePress`, `choicePress`, `CONTROL`
+(`lib/choice-press.ts`) and `OpenCard`
 (`components/open-card.tsx`).
 
 ## Purpose
@@ -59,15 +60,22 @@ The box is `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) inside its 1px edge,
 
 `useChoicePress({ href, onSelect, disabled })` is the one press of a card's surface, used by
 `ChoiceRow`, `ChoiceCard` and `OpenCard`. It returns `onClick` for the surface and `go` for the title
-control. The rule (`choicePress`, unit-tested) ignores a press:
+control. A row with an existing callback, including `TableRow`, a setting switch and the phone
+lists, calls `surfacePress(event, onOpen, { disabled })` from `lib/choice-press.ts`.
+Both paths use the same rule. Ignore a press
 
-- on a control of the card's own (`CONTROL`: links, buttons, inputs, labels, menu items, switches);
-- carried up by React from a portal that is not on the surface (an open menu's group label);
-- that ends a text selection, so selecting a path to copy it does not open it;
+- on a nested control, including fields, labels, switches, checkboxes and menu items
+- already handled with `preventDefault()`
+- carried up by React from a portal outside the surface, such as a menu's group label
+- that ends a text selection, so selecting a path to copy it does not open it
 - on a disabled card.
 
 With Cmd, Ctrl or Shift held, a card with `href` opens it in a new tab. The surface is never a second
 tab stop: the title is the keyboard's way in.
+
+Docker inventories handle a whole group through `pressInventoryRow` in
+`components/docker/shared.tsx`. The primary link supplies the destination for modified
+clicks. A button that opens a detail pane keeps its own callback.
 
 ## OpenCard
 

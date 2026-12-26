@@ -1709,6 +1709,23 @@ test("every icon-only control on /files has an accessible name", async ({ page }
 test.describe("with no hover available", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
+  test("Name and Size sort without taking the edge of Select all", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await mockFiles(page)
+    await openFiles(page)
+    const all = page.getByRole("checkbox", { name: "Select all", exact: true })
+    const name = page.getByRole("columnheader", { name: "Name" })
+    const size = page.getByRole("columnheader", { name: "Size" })
+    await expectPressBox(all)
+    await expectPressBox(name.getByRole("button"))
+    await expectPressBox(size.getByRole("button"))
+    await size.getByRole("button").tap()
+    await expect(size).toHaveAttribute("aria-sort", "ascending")
+    await expectPressBox(name.getByRole("button"))
+    await expectPressBox(size.getByRole("button"))
+    await expect(all).not.toBeChecked()
+  })
+
   test("row actions on /files are visible without a pointer", async ({ page }) => {
     await mockFiles(page)
     await openFiles(page)
