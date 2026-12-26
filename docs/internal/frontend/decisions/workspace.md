@@ -186,10 +186,11 @@ The reads behind every wire, chip and verdict are `components/account/access.ts`
 
 Every picture on these pages went on 14 Dec 2026 (issue #721), when the operator took the diagrams
 out: `AccessPicture` (removed), `KeyMap` (removed), `SessionMap` (removed) and `SignInPath` (removed).
-The profile lists what is signed in as the account as two short lists, sessions and
-keys, each a way to its page (`account/signed-in.tsx`); Sessions opens on this device over the
-rest; the keys page is its list; Security is its sections in one centred column, the second
-factor's state in its own section's facts.
+The profile puts the editable name and picture first. Its **Signed in** section shows counts,
+direct links to both inventories and an expandable preview of the account's sessions and keys
+(`account/signed-in.tsx`). Sessions opens on this device over the rest. The keys page is its
+list. Security groups the sign-in settings in one centred column with the second factor's
+state and controls together.
 
 ## Connect and Hub (§15 pass 2)
 

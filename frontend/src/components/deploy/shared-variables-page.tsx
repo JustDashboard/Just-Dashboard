@@ -1,7 +1,9 @@
 "use client"
 
 import { Page, PageContext } from "@/components/page"
-import { Panel, PanelBody, PanelHeader } from "@/components/panel"
+import { Fact } from "@/components/fact-line"
+import { Linked } from "@/components/icons"
+import { IdentityHeader } from "@/components/identity-header"
 import { SharedVariables } from "@/components/deploy/shared-variables"
 import { sharedCount } from "@/components/deploy/shared-variables-reading"
 
@@ -16,16 +18,26 @@ export function SharedVariablesPage() {
       <PageContext back={{ href: "/deploy", label: "Deployments" }} title="Shared variables" />
       <SharedVariables
         scope={{ kind: "server" }}
-        frame={({ variables, actions, body }) => (
-          <Panel plain>
-            <PanelHeader
+        frame={({ variables, failed, actions, body }) => (
+          <>
+            <IdentityHeader
+              slot="panel-header"
+              label="About server variables"
               title="Server variables"
-              className="gap-x-2"
-              count={variables && variables.length > 0 ? sharedCount(variables) : undefined}
-              actions={actions}
+              fallback={Linked}
+              oneLine
+              loading={!variables && !failed}
+              facts={
+                variables ? (
+                  <Fact>{sharedCount(variables)}</Fact>
+                ) : failed ? (
+                  <Fact className="text-warning">Server variables unavailable</Fact>
+                ) : undefined
+              }
+              command={variables ? (actions ?? false) : Boolean(actions)}
             />
-            <PanelBody>{body}</PanelBody>
-          </Panel>
+            {body}
+          </>
         )}
       />
     </Page>

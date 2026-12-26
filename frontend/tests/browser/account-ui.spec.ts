@@ -211,20 +211,27 @@ test("the profile opens on the account's identity line and what is signed in as 
   // The verdict stands beside the name, as a project's state does.
   await expect(page.locator("[data-slot=host-identity]")).toHaveAttribute("data-layout", "project")
 
-  // The four tiles went, and the wired picture after them: what they
-  // counted is two short lists, each the way to its page.
+  // The counts and both destinations stay in view while the details are closed.
   await expect(page.locator("[data-slot=stat-tile]")).toHaveCount(0)
   await expect(page.locator("[data-slot=wire-flow]")).toHaveCount(0)
+  const activity = page.locator("[data-slot=setting]", { hasText: "Signed in" })
+  const preview = activity.getByRole("button", { name: /3 sessions.*2 API keys/ })
+  await expect(preview).toHaveAttribute("aria-expanded", "false")
+  await expect(activity.getByRole("link", { name: "All sessions" })).toHaveAttribute(
+    "href",
+    "/account/sessions",
+  )
+  await expect(activity.getByRole("link", { name: "All keys" })).toHaveAttribute(
+    "href",
+    "/account/keys",
+  )
+  await preview.click()
   const signedIn = page.getByRole("region", { name: "Sessions" })
   for (const logo of ["chrome", "safari", "curl"]) {
     await expect(signedIn.locator(`img[src="/logos/${logo}.svg"]`)).toBeVisible()
   }
   await expect(signedIn).toContainText("this device")
   await expect(signedIn).toContainText("203.0.113.7")
-  await expect(signedIn.getByRole("link", { name: "All sessions" })).toHaveAttribute(
-    "href",
-    "/account/sessions",
-  )
   const keyring = page.getByRole("region", { name: "API keys" })
   await expect(keyring.locator('img[src="/logos/github.svg"]')).toBeVisible()
   // Maria's grafana key is hers, not something signed in as this account.
@@ -233,7 +240,11 @@ test("the profile opens on the account's identity line and what is signed in as 
   // Each key says its role beside when it was used.
   await expect(keyring).toContainText("Limited")
 
-  // The ladder lights up to this account's role and says what each adds.
+  await preview.press("Enter")
+  await expect(signedIn).toBeHidden()
+  await expect(keyring).toBeHidden()
+
+  // The role comparison shows what each adds.
   const ladder = page.getByRole("list", { name: "Roles" })
   await expect(ladder).toContainText("your role")
   await expect(ladder.getByText("Open a shell")).toBeVisible()
@@ -252,10 +263,14 @@ test("the profile opens on the account's identity line and what is signed in as 
     /Everything: a root shell/,
   )
 
-  // The profile and the ladder are two sections of one centred column.
+  // The form comes first. All three sections share its edges.
   const column = page.locator("[data-slot=settings-column]")
   const sections = column.locator("[data-slot=setting]")
-  await expect(sections).toHaveCount(2)
+  await expect(sections.getByRole("heading", { level: 2 })).toHaveText([
+    "Profile",
+    "Signed in",
+    "What this account can do",
+  ])
   await risen(page)
   const boxes = await sections.evaluateAll((nodes) =>
     nodes.map((node) => {
@@ -263,7 +278,7 @@ test("the profile opens on the account's identity line and what is signed in as 
       return { x: Math.round(box.x), width: Math.round(box.width) }
     }),
   )
-  expect(boxes[1]).toEqual(boxes[0])
+  for (const box of boxes.slice(1)) expect(box).toEqual(boxes[0])
   expect(boxes[0].width).toBeLessThanOrEqual(768)
   await expectSettingsColumn(column, page.locator("[data-slot=page]"))
   // No sentence under a section or a field.
@@ -271,7 +286,7 @@ test("the profile opens on the account's identity line and what is signed in as 
   await expect(page.getByText(/cropped to a square/)).toHaveCount(0)
 
   // A rename raises the floating Save rather than a button under the fields,
-  // and moves nothing: the head's line is the rail's card, drawn from the draft.
+  // and the name stays in place while the preview changes.
   const name = page.getByLabel("Name", { exact: true })
   const placed = await name.boundingBox()
   await name.fill("Ion P.")
@@ -354,6 +369,14 @@ for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await mockAccount(page)
     await page.goto("/account")
+    const profile = page.locator("[data-slot=setting]").first()
+    await expect(profile.getByRole("heading", { name: "Profile" })).toBeVisible()
+    await expect(profile.locator("[data-slot=user-avatar]")).toHaveCount(1)
+    await expect(profile.getByLabel("Username", { exact: true })).toBeInViewport({ ratio: 1 })
+    await expectTextFits(profile.getByText("in the audit log", { exact: true }))
+    const activity = page.getByRole("button", { name: /3 sessions.*2 API keys/ })
+    await expectTextFits(activity)
+    await expect(activity).toHaveAttribute("aria-expanded", "false")
     const bar = page.getByRole("region", { name: "Save changes" })
     await page.getByLabel("Name", { exact: true }).fill("Ion P.")
     await expect(
@@ -374,6 +397,21 @@ for (const width of [1280, 390]) {
     await mockAccount(page)
     await page.goto("/account/security")
     const regenerate = page.getByRole("button", { name: "Regenerate recovery codes" })
+    const protection = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
+    await expect(protection.locator("[data-slot=panel-header]")).toContainText(
+      "Regenerate recovery codes",
+    )
+    await expectTextFits(regenerate)
+    await expectTextFits(protection.getByRole("button", { name: "Turn off", exact: true }))
+    await expect(page.getByText("Signs out all sessions, including this one")).toBeVisible()
+    await risen(page)
+    const fields = await page
+      .getByRole("form", { name: "Password" })
+      .locator('input[type="password"]')
+      .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().y)))
+    expect(fields).toHaveLength(3)
+    if (width >= 640) expect(new Set(fields).size).toBe(1)
+    else expect(fields[2]).toBeGreaterThan(fields[1])
     await regenerate.click()
     await expect(regenerate).toBeDisabled()
     await expect(page.getByLabel("Current password", { exact: true })).toHaveCount(2)
@@ -575,7 +613,7 @@ test("security is a form with its state under each head", async ({ page }) => {
   // No picture of a sign-in's path: the Two-factor section's facts say it.
   await expect(page.getByRole("list", { name: "What a sign-in passes" })).toHaveCount(0)
   await expect(page.getByRole("heading", { name: "Two-factor" })).toBeVisible()
-  // The state is the head's one line of facts; the verb is under it and why behind its ⓘ.
+  // The section header carries both the reading and its action.
   const twoFactor = page.locator("[data-slot=setting]", { hasText: "Two-factor" })
   await expect(
     twoFactor.getByText("your password is the only factor · optional on this install"),
@@ -654,7 +692,11 @@ test("security keeps its sections where they are as a factor is read, and fits a
     twoFactor.getByText("asked at every sign-in · optional on this install"),
   ).toBeVisible()
   await expect(twoFactor.getByRole("button", { name: "Regenerate recovery codes" })).toBeVisible()
-  await expect(twoFactor.getByRole("button", { name: "Turn off" })).toBeVisible()
+  await twoFactor.getByRole("button", { name: "Turn off" }).click()
+  await expect(twoFactor.getByText("Your password becomes the only factor")).toBeVisible()
+  await expect(twoFactor.getByRole("button", { name: "Turn two-factor off" })).toBeDisabled()
+  await twoFactor.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.locator("#disable-pw")).toHaveCount(0)
   // Discard empties what was typed.
   await page.getByLabel("New password", { exact: true }).fill("x")
   const bar = page.getByRole("region", { name: "Save changes" })
@@ -672,6 +714,20 @@ test("security keeps its sections where they are as a factor is read, and fits a
   ).toBe(false)
 
   await expect(page.getByText("3 sessions signed in · 1 awaiting a second factor")).toBeVisible()
+  const methods = page.getByRole("button", { name: "Sign-in methods" })
+  await expect(methods).toHaveAttribute("aria-expanded", "false")
+  await methods.click()
+  const phone = page.locator("[data-slot=row]", { hasText: "Safari on iOS" })
+  await expect(phone).toContainText("recovery code")
+  await phone.scrollIntoViewIfNeeded()
+  await expectTextFits(phone.getByText("192.168.1.20", { exact: true }))
+  await expect(page.locator("[data-slot=row]", { hasText: "curl" })).toContainText("owes a code")
+
+  // An install requiring two-factor still offers recovery, never the off switch.
+  await mockAccount(page, session(true))
+  await page.goto("/account/security")
+  await expect(twoFactor.getByRole("button", { name: "Regenerate recovery codes" })).toBeVisible()
+  await expect(twoFactor.getByRole("button", { name: "Turn off" })).toHaveCount(0)
 })
 
 for (const width of [1280, 1720, 390]) {

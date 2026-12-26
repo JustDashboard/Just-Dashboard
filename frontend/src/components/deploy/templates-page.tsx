@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { TextLink } from "@/components/inline-link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { CloudUpload, Download, Plus, Rocket, Trash } from "@/components/icons"
+import { CloudUpload, Download, Layers, Plus, Rocket, Trash } from "@/components/icons"
 import { ApiError, del, get, getText, post } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { plural, relativeTime } from "@/lib/format"
@@ -18,6 +18,8 @@ import type {
   UserTemplate,
   UserTemplateDetail,
 } from "@/lib/types"
+import { Fact } from "@/components/fact-line"
+import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import { PaneBack } from "@/components/phone-panes"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
@@ -34,7 +36,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import { Detail, DetailList } from "@/components/detail-list"
 import { ProjectMark } from "@/components/project-mark"
 import { useFleet } from "@/components/deploy/use-fleet"
@@ -216,6 +218,8 @@ export function TemplatesPage() {
   }
 
   const chooseFile = () => file.current?.click()
+  const loading = !list && !templates.error
+  const canAdd = admin && Boolean(list?.length)
   const inUse = list?.filter((template) => template.deployments > 0).length ?? 0
 
   return (
@@ -224,6 +228,55 @@ export function TemplatesPage() {
         back={detail ? undefined : { href: "/deploy", label: "Deployments" }}
         title={detail ? selected?.name : "Templates"}
       />
+      {!detail && (
+        <IdentityHeader
+          slot="panel-header"
+          label="About templates"
+          title="Your templates"
+          fallback={Layers}
+          oneLine
+          loading={loading}
+          facts={
+            list ? (
+              <>
+                <Fact>{plural(list.length, "template")}</Fact>
+                {inUse > 0 && <Fact>{inUse} in use</Fact>}
+              </>
+            ) : templates.error ? (
+              <Fact className="text-warning">Templates unavailable</Fact>
+            ) : undefined
+          }
+          command={
+            canAdd ? (
+              <Button
+                size="sm"
+                aria-label="Add from Compose file"
+                onClick={() => setComposeOpen(true)}
+              >
+                <Plus className="size-3.5" /> Add from Compose file
+              </Button>
+            ) : (
+              admin && loading
+            )
+          }
+          menu={
+            canAdd && (
+              <VerbMenu
+                label="More ways to add a template"
+                verbs={[
+                  {
+                    key: "import",
+                    label: "Import a template file",
+                    icon: CloudUpload,
+                    disabled: importing,
+                    run: chooseFile,
+                  },
+                ]}
+              />
+            )
+          }
+        />
+      )}
       {list && (
         <Stale
           form="strip"
@@ -249,133 +302,86 @@ export function TemplatesPage() {
       ) : (
         <div
           className={cn(
-            selected &&
-              "md:grid md:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)] md:items-start md:gap-8",
+            // Reserve the same card tracks while the catalogue is loading.
+            (selected || loading) &&
+              "md:grid md:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)] md:items-start md:gap-6",
           )}
         >
-          <Panel plain className={detail ? "hidden" : undefined}>
-            <PanelHeader
-              title="Your templates"
-              count={
-                list && list.length > 0 ? (
-                  <>
-                    {plural(list.length, "template")}
-                    {inUse > 0 && ` · ${inUse} in use`}
-                  </>
-                ) : undefined
-              }
-              actions={
-                admin &&
-                (!list ? (
-                  <Skeleton className="h-10 w-24 sm:h-8 sm:w-48" />
-                ) : (
-                  list.length > 0 && (
-                    <span className="flex items-center gap-1">
-                      {/* A phone's head has room for the count, one word and
-                        the ⋯: the button keeps its name. */}
-                      <Button
-                        size="sm"
-                        aria-label="Add from Compose file"
-                        onClick={() => setComposeOpen(true)}
-                      >
-                        <Plus className="size-3.5" />
-                        <span className="sm:hidden">Add</span>
-                        <span className="max-sm:hidden">Add from Compose file</span>
-                      </Button>
-                      {/* The section's one Add; a file is the other way in. */}
-                      <VerbActions
-                        verbs={[
-                          {
-                            key: "import",
-                            label: "Import a template file",
-                            icon: CloudUpload,
-                            disabled: importing,
-                            run: chooseFile,
-                          },
-                        ]}
-                        menuLabel="More ways to add a template"
-                      />
-                    </span>
-                  )
-                ))
-              }
-            />
-            <PanelBody>
-              {!list ? (
-                <ChoiceGrid columns="fill" className={TEMPLATE_GRID} aria-hidden>
-                  {[0, 1, 2].map((card) => (
-                    <Skeleton
-                      key={card}
-                      className="h-[6.625rem] rounded-xl pointer-coarse:h-[7.125rem]"
-                    />
-                  ))}
+          <div className={detail ? "hidden" : "min-w-0"}>
+            {!list ? (
+              <ChoiceGrid columns="fill" className={TEMPLATE_GRID} aria-hidden>
+                {[0, 1, 2].map((card) => (
+                  <Skeleton
+                    key={card}
+                    className="h-[6.625rem] rounded-xl pointer-coarse:h-[7.125rem]"
+                  />
+                ))}
+              </ChoiceGrid>
+            ) : list.length === 0 ? (
+              admin ? (
+                // The empty page is the first question: where it comes from.
+                <ChoiceGrid columns={3} className="animate-rise">
+                  <ChoiceCard
+                    index={0}
+                    logo={<ProductLogo id="docker-compose" />}
+                    verb="Add a template from a Compose file"
+                    title="From a Compose file"
+                    description="Paste the YAML for your services."
+                    onClick={() => setComposeOpen(true)}
+                  />
+                  <ChoiceCard
+                    index={1}
+                    logo={
+                      // A project of this server where there is one: it is
+                      // what would be saved.
+                      fleet.projects[0] ? (
+                        <ProjectMark deployment={fleet.projects[0]} />
+                      ) : (
+                        <ProductLogo fallback={Rocket} />
+                      )
+                    }
+                    verb="Save a deployment as a template"
+                    title="From a running deployment"
+                    description="Settings → General → Save as template"
+                    href="/deploy"
+                  />
+                  <ChoiceCard
+                    index={2}
+                    logo={
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-brand">
+                        <LogoGlyph className="h-5 w-auto" />
+                      </span>
+                    }
+                    verb="Import a template file"
+                    title="Import a file"
+                    description="Choose an exported JSON template."
+                    disabled={importing}
+                    onClick={chooseFile}
+                  />
                 </ChoiceGrid>
-              ) : list.length === 0 ? (
-                admin ? (
-                  // The empty page is the first question: where it comes from.
-                  <ChoiceGrid columns={3} className="animate-rise">
-                    <ChoiceCard
-                      index={0}
-                      logo={<ProductLogo id="docker-compose" />}
-                      verb="Add a template from a Compose file"
-                      title="From a Compose file"
-                      description="Paste the YAML for your services."
-                      onClick={() => setComposeOpen(true)}
-                    />
-                    <ChoiceCard
-                      index={1}
-                      logo={
-                        // A project of this server where there is one: it is
-                        // what would be saved.
-                        fleet.projects[0] ? (
-                          <ProjectMark deployment={fleet.projects[0]} />
-                        ) : (
-                          <ProductLogo fallback={Rocket} />
-                        )
-                      }
-                      verb="Save a deployment as a template"
-                      title="From a running deployment"
-                      description="Settings → General → Save as template"
-                      href="/deploy"
-                    />
-                    <ChoiceCard
-                      index={2}
-                      logo={
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-background text-brand">
-                          <LogoGlyph className="h-5 w-auto" />
-                        </span>
-                      }
-                      verb="Import a template file"
-                      title="Import a file"
-                      description="Choose an exported JSON template."
-                      disabled={importing}
-                      onClick={chooseFile}
-                    />
-                  </ChoiceGrid>
-                ) : (
-                  <EmptyNote>No templates</EmptyNote>
-                )
               ) : (
-                <ChoiceGrid
-                  columns="fill"
-                  role="group"
-                  aria-label="Your templates"
-                  className={cn(TEMPLATE_GRID, "animate-rise")}
-                >
-                  {list.map((template, index) => (
-                    <TemplateCard
-                      key={template.id}
-                      index={index}
-                      template={template}
-                      selected={template.id === selected?.id}
-                      verbs={verbsFor(template)}
-                      onSelect={() => choose(template.id)}
-                    />
-                  ))}
-                </ChoiceGrid>
-              )}
-            </PanelBody>
-          </Panel>
+                <EmptyNote>No templates</EmptyNote>
+              )
+            ) : (
+              <ChoiceGrid
+                columns="fill"
+                role="group"
+                aria-label="Your templates"
+                className={cn(TEMPLATE_GRID, "animate-rise")}
+              >
+                {list.map((template, index) => (
+                  <TemplateCard
+                    key={template.id}
+                    index={index}
+                    template={template}
+                    selected={template.id === selected?.id}
+                    verbs={verbsFor(template)}
+                    onSelect={() => choose(template.id)}
+                  />
+                ))}
+              </ChoiceGrid>
+            )}
+          </div>
           {selected && (
             <TemplateFacts
               template={selected}
@@ -515,7 +521,8 @@ function TemplateFacts({
       // swapping words under the reader.
       key={template.id}
       data-testid="template-facts"
-      className="animate-rise md:sticky md:top-6"
+      aria-label={`Details for ${template.name}`}
+      className="animate-rise md:sticky md:top-6 md:border-l md:border-hairline md:pl-6"
     >
       <div data-template-navigation="" className="flex items-start gap-2">
         {back && <PaneBack label="Back to templates" until="md" onClick={back} />}

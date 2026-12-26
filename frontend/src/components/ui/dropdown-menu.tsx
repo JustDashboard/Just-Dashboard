@@ -16,8 +16,30 @@ import {
 import { keepMovedFocus } from "@/components/ui/popover"
 import { usePortalContainer } from "@/lib/portal-container"
 
-function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+const ToggleOnTap = React.createContext<(() => void) | null>(null)
+
+function DropdownMenu({
+  open,
+  defaultOpen = false,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const [localOpen, setLocalOpen] = React.useState(defaultOpen)
+  const shown = open ?? localOpen
+  function change(next: boolean) {
+    if (open === undefined) setLocalOpen(next)
+    onOpenChange?.(next)
+  }
+  return (
+    <ToggleOnTap.Provider value={() => change(!shown)}>
+      <DropdownMenuPrimitive.Root
+        data-slot="dropdown-menu"
+        open={shown}
+        onOpenChange={change}
+        {...props}
+      />
+    </ToggleOnTap.Provider>
+  )
 }
 
 function DropdownMenuPortal({
@@ -33,9 +55,42 @@ function DropdownMenuPortal({
 }
 
 function DropdownMenuTrigger({
+  onPointerDown,
+  onPointerCancel,
+  onClick,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+  // A menu in a short viewport can cover its trigger. Opening on touch-down
+  // lets the release pick the item under the finger. Wait for a completed
+  // tap instead. A scroll cancels it and mouse/keyboard keep Radix's handling.
+  const toggle = React.useContext(ToggleOnTap)
+  const tap = React.useRef(false)
+  return (
+    <DropdownMenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      {...props}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        if (event.pointerType !== "touch") {
+          tap.current = false
+          return
+        }
+        tap.current =
+          event.isPrimary && event.button === 0 && !event.ctrlKey && !event.defaultPrevented
+        event.preventDefault()
+      }}
+      onPointerCancel={(event) => {
+        tap.current = false
+        onPointerCancel?.(event)
+      }}
+      onClick={(event) => {
+        const tapped = tap.current
+        tap.current = false
+        onClick?.(event)
+        if (tapped && !event.defaultPrevented && !props.disabled) toggle?.()
+      }}
+    />
+  )
 }
 
 function DropdownMenuContent({

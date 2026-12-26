@@ -76,7 +76,7 @@ for (const viewport of [
       const identity = page.getByRole("region", { name: "About the traffic" })
       const context = page.getByRole("group", { name: "Live context" })
       const devices = page.getByRole("region", { name: "Bandwidth by device" })
-      const movers = page.getByRole("region", { name: "Who is moving them" })
+      const movers = page.getByRole("region", { name: "Traffic by workload" })
       await expect(identity).toContainText("Reading the devices…")
       await expect(identity).toContainText("waiting for the first reading")
       await expect(context).toContainText("Reading the uplink…")

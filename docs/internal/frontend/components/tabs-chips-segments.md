@@ -223,6 +223,8 @@ means the result is unknown. Keep an applied filter in the list even when its co
 Networks and Volumes use the same choices as individual chips from `sm` up. Pressing the active chip
 clears it. On a phone **Filters** opens the entire set as radio items with the clearing option first.
 The trigger names the applied filter. Keep independent switches outside this menu.
+Use `menuLabel` to keep this same menu at every width when the filter is secondary to
+another choice, such as **Source type** next to **All** and **Picked** in a backup's settings.
 
 ## FilterChip, ChipStrip and ChipCount
 

@@ -841,27 +841,49 @@ test.describe("landscape chip targets", () => {
     await expectPressBoxes(strip.getByRole("button"))
   }
 
-  for (const path of ["/backups/new", "/backups/1/edit"]) {
-    test(`touching either side of a wrapped row picks the right source on ${path}`, async ({
-      page,
-    }) => {
-      await mockWorkbench(page)
-      await page.goto(path)
-      const strip = page.locator("main [data-chip-strip]").filter({ hasText: "Compose stacks" })
-      await checkEdges(strip)
-      const all = strip.getByRole("button", { name: /^All/ })
-      const stacks = strip.getByRole("button", { name: /^Compose stacks/ })
-      expect((await stacks.boundingBox())!.y).toBeGreaterThan((await all.boundingBox())!.y)
-      for (const [chip, offset] of [
-        [stacks, -21],
-        [all, 21],
-      ] as const) {
-        const box = (await chip.boundingBox())!
-        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + offset)
-        await expect(chip).toHaveAttribute("aria-pressed", "true")
-      }
-    })
-  }
+  test("touching either side of a wrapped row picks the right source on /backups/new", async ({
+    page,
+  }) => {
+    await mockWorkbench(page)
+    await page.goto("/backups/new")
+    const strip = page.locator("main [data-chip-strip]").filter({ hasText: "Compose stacks" })
+    await checkEdges(strip)
+    const all = strip.getByRole("button", { name: /^All/ })
+    const stacks = strip.getByRole("button", { name: /^Compose stacks/ })
+    expect((await stacks.boundingBox())!.y).toBeGreaterThan((await all.boundingBox())!.y)
+    for (const [chip, offset] of [
+      [stacks, -21],
+      [all, 21],
+    ] as const) {
+      const box = (await chip.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + offset)
+      await expect(chip).toHaveAttribute("aria-pressed", "true")
+    }
+  })
+
+  test("the backup editor keeps the full touch targets in a single row of filters", async ({
+    page,
+  }) => {
+    await mockWorkbench(page)
+    await page.goto("/backups/1/edit")
+    const strip = page.locator("main [data-chip-strip]").filter({ hasText: "Picked" })
+    await checkEdges(strip)
+    const all = strip.getByRole("button", { name: /^All/ })
+    const type = strip.getByRole("button", { name: /^Source type/ })
+    const trigger = (await type.boundingBox())!
+    expect(trigger.y).toBe((await all.boundingBox())!.y)
+    // In landscape the open menu can cover the trigger. A tap must open it
+    // without choosing the row that happens to land under the finger.
+    await page.touchscreen.tap(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2 - 21)
+    await expect(type).toHaveAttribute("aria-expanded", "true")
+    await expect(type).toHaveAccessibleName("Source type")
+    await page.getByRole("menuitemradio", { name: /^Compose stacks/ }).tap()
+    await expect(type).toHaveAccessibleName("Source type: Compose stacks")
+    await checkEdges(strip)
+    const box = (await all.boundingBox())!
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 21)
+    await expect(all).toHaveAttribute("aria-pressed", "true")
+  })
 
   test("All keeps its right edge beside Administrators", async ({ page }) => {
     await mockKeys(page)

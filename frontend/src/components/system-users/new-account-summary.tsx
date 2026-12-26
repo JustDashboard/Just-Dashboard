@@ -71,8 +71,8 @@ export function NewAccountSummary({
   const other = groups.filter((name) => !rootGroups.includes(name))
 
   return (
-    <section aria-label="What it makes" data-slot="new-account-summary" className="min-w-0">
-      <h2 className="pb-3 text-title font-semibold tracking-tight">What it makes</h2>
+    <section aria-label="Account summary" data-slot="new-account-summary" className="min-w-0">
+      <h2 className="pb-3 text-title font-semibold tracking-tight">Account summary</h2>
       <DetailList ruled size="body" className="pt-2">
         <Detail label="Signs in with">
           {service ? "Nobody" : WAY[way].title}
@@ -80,7 +80,7 @@ export function NewAccountSummary({
             {service ? "a service's account has no login" : WAY[way].hint}
           </span>
         </Detail>
-        <Detail label="The account">
+        <Detail label="Account">
           <span className="font-mono">
             {username || <span className="text-muted-foreground">not named yet</span>}
           </span>
@@ -95,7 +95,7 @@ export function NewAccountSummary({
             </span>
           )}
         </Detail>
-        <Detail label="Reaches">
+        <Detail label="Access">
           <span
             className={cn(
               reach.tone === "danger" && "text-destructive",

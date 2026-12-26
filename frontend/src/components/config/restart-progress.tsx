@@ -60,6 +60,35 @@ export function RestartProgress({
     run.finishedAt &&
     duration((new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime()) / 1000)
 
+  const stages = (
+    <>
+      {run.changes && run.changes.length > 0 && (
+        <ul className="flex min-w-0 flex-wrap gap-x-5 gap-y-1 text-xs">
+          {run.changes.map((change) => (
+            <li key={change.key} className="flex min-w-0 items-baseline gap-1.5">
+              <span className="text-muted-foreground">{change.label}</span>
+              <span className="truncate font-mono text-hint text-muted-foreground line-through">
+                {change.from || "—"}
+              </span>
+              <span className="text-muted-foreground">→</span>
+              <span className="truncate font-mono text-hint">{change.to || "—"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <RunPhases phases={phases(run, log)} />
+    </>
+  )
+  const transcript = log && (
+    <RunTranscript
+      text={log}
+      live={running}
+      source="/dashboard/config/log"
+      label={transcriptLabel(run)}
+    />
+  )
+
   return (
     <div className={cn("min-w-0 space-y-4", className)}>
       <div className="flex min-w-0 items-start gap-3">
@@ -100,44 +129,28 @@ export function RestartProgress({
 
       <Outcome run={run} running={running} moved={Boolean(moved)} />
 
-      {run.changes && run.changes.length > 0 && (
-        <ul className="flex min-w-0 flex-wrap gap-x-5 gap-y-1 text-xs">
-          {run.changes.map((change) => (
-            <li key={change.key} className="flex min-w-0 items-baseline gap-1.5">
-              <span className="text-muted-foreground">{change.label}</span>
-              <span className="truncate font-mono text-hint text-muted-foreground line-through">
-                {change.from || "—"}
-              </span>
-              <span className="text-muted-foreground">→</span>
-              <span className="truncate font-mono text-hint">{change.to || "—"}</span>
-            </li>
-          ))}
-        </ul>
+      {/* The result, any caveat and a changed address always stay in view.
+          A successful run's history need not push the settings down. */}
+      {run.status === "success" ? (
+        <Disclosure quiet summary={log ? "Transcript and restart details" : "Restart details"}>
+          <div className="min-w-0 space-y-4">
+            {stages}
+            {transcript}
+          </div>
+        </Disclosure>
+      ) : (
+        <>
+          {stages}
+          {log &&
+            (running || run.status === "failed" ? (
+              transcript
+            ) : (
+              <Disclosure quiet summary="Transcript">
+                {transcript}
+              </Disclosure>
+            ))}
+        </>
       )}
-
-      <RunPhases phases={phases(run, log)} />
-
-      {/* Open while the run is live, because that is when it is read; folded
-          once there is an outcome above it — unless the outcome is a failure,
-          where the transcript is the answer to the only question left. */}
-      {log &&
-        (running || run.status === "failed" ? (
-          <RunTranscript
-            text={log}
-            live={running}
-            source="/dashboard/config/log"
-            label={transcriptLabel(run)}
-          />
-        ) : (
-          <Disclosure quiet summary="Transcript" facts="the whole run, line by line">
-            <RunTranscript
-              text={log}
-              live={false}
-              source="/dashboard/config/log"
-              label={transcriptLabel(run)}
-            />
-          </Disclosure>
-        ))}
     </div>
   )
 }
@@ -182,6 +195,7 @@ function Outcome({
             Open the new address
           </a>
         </Button>
+        {run.note && <Detail tone="warning">{run.note}</Detail>}
       </div>
     )
   }

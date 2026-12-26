@@ -1,8 +1,9 @@
 "use client"
 
 import { ChoiceList, ChoiceListSkeleton, ChoiceRow } from "@/components/choice-row"
+import { Detail, DetailList } from "@/components/detail-list"
 import { Fact } from "@/components/fact-line"
-import { Lifebuoy } from "@/components/icons"
+import { Lifebuoy, RotateClockwise } from "@/components/icons"
 import { IdentityHeader } from "@/components/identity-header"
 import { Page, PageContext } from "@/components/page"
 import {
@@ -34,16 +35,18 @@ const tone: Record<Check["status"], DotTone> = {
 
 function Checks({ rows }: { rows: Check[] }) {
   return (
-    <ChoiceList>
+    <ChoiceList className="@container/recovery">
       {rows.map((row, index) => (
         <ChoiceRow
           key={`${row.title}-${index}`}
           title={row.title}
+          wrapTitle
           verb={`Review ${row.title}`}
           href={row.href}
           trailing={<Status label={row.status} tone={tone[row.status]} />}
+          className="gap-0.5 py-2 @2xl/recovery:grid @2xl/recovery:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] @2xl/recovery:items-center @2xl/recovery:gap-6"
         >
-          <p className="text-xs leading-relaxed break-words text-muted-foreground">
+          <p className="min-w-0 text-hint wrap-anywhere text-muted-foreground @2xl/recovery:text-body">
             {row.evidence}
           </p>
         </ChoiceRow>
@@ -137,6 +140,7 @@ function Recovery() {
             variant="outline"
             onClick={() => reads.forEach((read) => read.refresh())}
           >
+            <RotateClockwise aria-hidden />
             Refresh
           </Button>
         }
@@ -167,14 +171,23 @@ function Recovery() {
           <Checks rows={advice} />
         </Section>
       )}
-      <Section title="Recovery checklist">
-        {loading && !coverage.data ? <ChoiceListSkeleton rows={4} /> : <Checks rows={checks} />}
+      <Section title="Recovery checklist" link={{ href: "/backups", label: "Backups" }}>
+        {loading && !coverage.data ? (
+          <ChoiceListSkeleton rows={4} mark={false} />
+        ) : (
+          <Checks rows={checks} />
+        )}
       </Section>
       <Section title="Prepare for server loss">
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Secure the matching <code>.env</code> master key separately from backups. Check you can
-          reach the backups without this server. Test a restore on an isolated machine.
-        </p>
+        <DetailList ruled>
+          <Detail label="Master key">
+            Keep the matching <code>.env</code> master key separate from backups.
+          </Detail>
+          <Detail label="Backup access">
+            Check you can reach the backups without this server.
+          </Detail>
+          <Detail label="Restore test">Test a restore on an isolated machine.</Detail>
+        </DetailList>
       </Section>
     </>
   )

@@ -332,15 +332,16 @@ The security section has four reading pages (§15–16): the overview, SSH, Intr
 The firewall, connections, interfaces and tools moved to the Network section in 0.7.1 and are
 described with it below; the overview's Firewall and Connections rows open them there. The overview
 (0.9.22, `app/(dashboard)/security/page.tsx`) is four blocks and no picture. The identity line
-(`ExposureIdentity`) says how the dashboard is reached as its title, in red when the allowlist admits
-every address. It labels the addresses *you* and *this host*, omitting the client's network mark
+(`ExposureIdentity`) keeps **Server security** as its name in every state. The grade beside it
+says how the dashboard is reached, in red when the allowlist admits every address. It labels the addresses *you* and *this host*, omitting the client's network mark
 and label only when both the grade and the client network say Tailscale. A failed read says
 "Unreadable" with Retry on the line, and a read refused for the reader's role says "Unreadable"
 with no Retry. **Needs attention** lists what to fix, worst first, as the
 section's one findings block (`components/security/attention.tsx`: the product's `FindingList` under
 that head, with its count, on every Security page): a tone dot, a few words, the sentence behind
 them, and one button to the control that fixes it (a setting on SSH's page by `?setting=`, Firewall,
-Intrusion's engine view, the allowlist in Configuration); the first button takes the command face. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
+Intrusion's engine view, the allowlist in Configuration). Review actions share one quiet treatment.
+The order and severity dots say which to read first. The findings are computed in the browser by `overview-model.ts` (pure, unit-tested in
 `overview-model.test.js`) from the reads the page already makes. The overall verdict waits
 until each read has answered, failed or timed out. If no finding applies, the line says
 "Nothing needs attention". If a relevant read failed, it says "Not every layer could be read"
@@ -352,8 +353,7 @@ only" (`held`), on its row and on the boundary, with no Retry. Any other 403 (an
 allowlist stopped admitting, a password that must be changed) is unreadable, with Retry. A Retry
 answered takes its button away, so the focus goes to the row's name, the boundary's checks or the
 identity line's grade, without scrolling, rather than the page (`useRetryFocus`); a reader who
-pressed or focused anything else since has moved on, and keeps their place. The grade's ring is
-drawn 4px round its words, which the cut title lets show (`data-ring-room`). **Protection**
+pressed or focused anything else since has moved on, and keeps their place. The grade takes an inset focus ring so it stays visible beside a long title. **Protection**
 (`overview-protection.tsx`) is one framed table, a row per layer (Firewall, Intrusion prevention,
 SSH, Dashboard access, Signed in, Connections): the name opens its page, the state is a dot and a
 word, then *through*, *now* and *open to*. Each layer and the access boundary fill their own

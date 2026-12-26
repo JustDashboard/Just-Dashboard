@@ -18,47 +18,70 @@ type FilterOption<T extends string> = {
   count?: number
   mark?: React.ReactNode
   warning?: boolean
+  danger?: boolean
   title?: string
 }
 
 /** One active filter. A short menu keeps the search and first results together on a phone. */
 export function FilterChoices<T extends string>({
   all,
+  menuLabel,
   options,
   value,
   onChange,
 }: {
-  all: FilterOption<T>
   options: FilterOption<T>[]
   value: T
   onChange: (next: T) => void
-}) {
+} & (
+  | { all: FilterOption<T>; menuLabel?: never }
+  // For a narrow column with its own All chip, keep the same menu on a desk.
+  | { all?: never; menuLabel: string }
+)) {
   const phone = useBelow("sm")
-  const face = ({ label, count, warning, mark }: FilterOption<T>) => (
+  const menu = phone || !all
+  const face = ({ label, count, warning, danger, mark }: FilterOption<T>) => (
     <>
       {mark}
       {label}
       {count !== undefined && (
-        <ChipCount className={cn(phone && "ml-auto pl-4", warning && "text-warning")}>
+        <ChipCount
+          className={cn(
+            menu && "ml-auto pl-4",
+            warning && "text-warning",
+            danger && "text-destructive",
+          )}
+        >
           {count}
         </ChipCount>
       )}
     </>
   )
   if (!options.length) return null
-  if (phone) {
+  if (menu) {
     const active = options.find((item) => item.value === value)
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <FilterChip selected={!!active} aria-pressed={undefined}>
-            Filters{active && ` · ${active.label}`}
-            <ChevronDown aria-hidden className="size-3" />
+          <FilterChip
+            selected={!!active}
+            aria-pressed={undefined}
+            aria-label={menuLabel && active ? `${menuLabel}: ${active.label}` : undefined}
+            className={menuLabel ? "min-w-0 shrink" : undefined}
+          >
+            <span className="truncate">
+              {menuLabel
+                ? (active?.label ?? menuLabel)
+                : active
+                  ? `Filters · ${active.label}`
+                  : "Filters"}
+            </span>
+            <ChevronDown aria-hidden className="size-3 shrink-0" />
           </FilterChip>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-56">
           <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next as T)}>
-            {[all, ...options].map((option) => (
+            {(all ? [all, ...options] : options).map((option) => (
               <DropdownMenuRadioItem key={option.value} value={option.value} title={option.title}>
                 {face(option)}
               </DropdownMenuRadioItem>

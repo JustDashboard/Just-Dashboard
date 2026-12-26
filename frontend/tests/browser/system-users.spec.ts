@@ -1621,7 +1621,7 @@ test.describe("on a phone", () => {
       ["Administrator", "Root access with a password"],
       ["Developer", "Docker grants root access"],
       ["Deploy bot", "CI key without root access"],
-      ["Service", "Runs a service without sign-in"],
+      ["Service", "No interactive sign-in"],
     ]) {
       await expect(types.getByRole("radio", { name, exact: true })).toHaveAccessibleDescription(
         detail,

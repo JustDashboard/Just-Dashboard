@@ -62,6 +62,21 @@ for (const width of [1280, 390]) {
     await expect(line).toContainText("Partial results")
     await expect(line).toContainText("4 unknown checks")
     await expect(line).not.toContainText("0 need attention")
+    const report = page.locator("[data-slot=page]")
+    await expect(report.getByRole("link", { name: "Backups", exact: true })).toHaveAttribute(
+      "href",
+      "/backups",
+    )
+    const coverage = report.getByRole("link", { name: "Review Scheduled coverage" })
+    await expect(coverage).toHaveAttribute("href", "/backups#coverage")
+    const evidence = report.getByText("No local inventory was reported.")
+    await expect(evidence).toBeVisible()
+    const name = (await coverage.boundingBox())!
+    const detail = (await evidence.boundingBox())!
+    if (width === 390) expect(detail.y).toBeGreaterThanOrEqual(name.y + name.height)
+    else expect(detail.x).toBeGreaterThan(name.x + name.width)
+    await expect(report.getByText(/matching .* master key separate from backups/)).toBeVisible()
+    await expect(report.getByText("Test a restore on an isolated machine.")).toBeVisible()
     firing = true
     await line.getByRole("button", { name: "Refresh" }).click()
     await expect(line).toContainText("1 needs attention")

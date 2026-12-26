@@ -149,13 +149,32 @@ for (const size of WIDTHS) {
     const names = ["Shop front", "Plausible", "Valkey"]
     await expect(card("Valkey")).toBeVisible()
     await opensOnSection(page, "Your templates")
+    const identity = page.getByRole("region", { name: "About templates" })
     await expect(head(page, "Your templates")).toContainText("3 templates · 1 in use")
+    const add = identity.getByRole("button", { name: "Add from Compose file" })
+    const more = identity.getByRole("button", { name: "More ways to add a template" })
+    await expect(add).toBeVisible()
+    await expect(more).toBeVisible()
+    await more.click()
+    await expect(page.getByRole("menuitem", { name: "Import a template file" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(more).toBeFocused()
 
     const phone = size.width === 390
     const back = page.getByRole("button", { name: "Back to templates" })
     if (phone) {
       await expect(facts(page)).toHaveCount(0)
       await card("Shop front").getByRole("button", { name: "Show Shop front" }).click()
+      await expect(identity).toBeHidden()
+      await expect(back).toBeFocused()
+    } else {
+      // The catalogue commands span both columns. Selecting another card
+      // should never move either column to make room for them.
+      const details = await box(page, facts(page))
+      const catalogue = await box(page, grid)
+      expect(details.y).toBeCloseTo(catalogue.y, 0)
+      expect((await box(page, add)).x).toBeGreaterThan(catalogue.x + catalogue.width)
+      await expect(facts(page)).toHaveCSS("border-left-width", "1px")
     }
     await expect(facts(page).getByText("user-shop-front · v1.0.0")).toBeVisible()
     await expect(facts(page).getByText("2 deployments use it")).toBeVisible()
@@ -210,7 +229,9 @@ for (const size of WIDTHS) {
     await open(page, "/deploy/variables", size)
     await expect(row(page, "Server variables", "PUBLIC_API_URL")).toBeVisible()
     await opensOnSection(page, "Server variables")
+    const identity = page.getByRole("region", { name: "About server variables" })
     await expect(head(page, "Server variables")).toContainText("5 variables · 2 not live yet")
+    await expect(identity.getByRole("button", { name: "Add variable" })).toBeVisible()
     expect(await overflow(page)).toBeLessThanOrEqual(1)
   })
 
@@ -232,7 +253,12 @@ for (const size of WIDTHS) {
       ).toBeVisible()
       // Nothing stands over the list to grow when the data lands.
       await expect(picture(page)).toHaveCount(0)
-      expect((await box(page, head(page, title))).y).toBe(waitingHead.y)
+      const loaded = await box(page, head(page, title))
+      expect(loaded.y).toBe(waitingHead.y)
+      if (path === "/deploy/templates" || path === "/deploy/variables") {
+        expect(loaded.height).toBe(waitingHead.height)
+        expect(loaded.width).toBe(waitingHead.width)
+      }
     })
   }
 }
@@ -290,7 +316,13 @@ test("a read-only account sees the four pages and no control it cannot use", asy
   await expect(grid.locator("[data-slot=choice-card]")).toHaveCount(3)
   // Exporting a definition is a read; deploying and removing are not offered.
   await expect(grid.getByRole("button", { name: "Export as JSON" })).toHaveCount(3)
-  for (const name of [/^Deploy /, /^Actions for/, "Import…", "Add from Compose file"]) {
+  for (const name of [
+    /^Deploy /,
+    /^Actions for/,
+    "Import…",
+    "More ways to add a template",
+    "Add from Compose file",
+  ]) {
     await expect(page.getByRole("button", { name })).toHaveCount(0)
   }
 

@@ -145,9 +145,10 @@ beside the reviewed catalogue ([implementation](../../deployments/implementation
 `/deploy/new` opens on *Your templates* above the shelves, with a *Yours* chip, each a card like a
 built-in's drawn by its public image's product, and its empty state saying the two ways to make one
 with a link to Templates; a chosen one says *Added … on this dashboard* where a built-in says
-*Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) draws them as the
-picker does, a card each (the product its image is, what it runs, Compose stack or image, *Used by
-N*). The selection (`?template=<id>`) opens beside the grid, defaulting to the first card. Below
+*Reviewed*. `/deploy/templates` (Deployments → Templates, `templates-page.tsx`) opens on **Your templates**
+with the count and creation actions. The cards use the picker's layout (the product its image is, what it runs, Compose stack or image, *Used by
+N*). The selection (`?template=<id>`) opens beside the grid across a divider,
+defaulting to the first card. Below
 `md` the catalogue fills the page until a card opens in its place. Back restores the scroll position
 and focuses the selected card's title, including after a tap elsewhere on the card. On a direct
 link, *Back to templates* clears the selection in place. The details show
@@ -293,7 +294,8 @@ delivered 2xx responses. Recent messages and daily counts group retries by run a
 `alertDeliveryId` for queued alerts. Each explicit test stands alone (`components/alerts/delivery.ts`).
 
 Deployments → Shared variables (`/deploy/variables`, `shared-variables-page.tsx`) and Settings →
-Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page counts
+Variables → *Project variables* use the same list (`shared-variables.tsx`). The server page puts the count and
+the action to add a variable on its **Server variables** identity line. It counts
 variables with readers still running an earlier value (*4 variables · 2 not live yet*, `sharedCount`
 in `shared-variables-reading.ts`). At every width, *Read by N* or *Not read* opens the reference
 (`${{server.NAME}}` or `${{project.NAME}}`), type, last change and readers by project and environment.

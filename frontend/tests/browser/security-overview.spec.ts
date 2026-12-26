@@ -127,9 +127,9 @@ test("the overview has no picture: identity, findings, the protection table and 
     "access-boundary",
   ])
 
-  // The line: the grade, you and this host; the ranges are the table's.
-  const line = main.locator("[data-slot=host-identity]")
-  await expect(line).toContainText("Tailscale only")
+  const line = main.getByRole("region", { name: "About server security" })
+  await expect(line.getByText("Server security", { exact: true })).toBeVisible()
+  await expect(line.locator("[data-slot=identity-state]")).toContainText("Tailscale only")
   await expect(line).toContainText("100.110.34.9")
   await expect(line).toContainText("100.110.34.31")
   await expect(line).not.toContainText("100.64.0.0/10")
@@ -260,6 +260,7 @@ test("an unprotected server leads with what to do, each button going to its cont
     await expect(row).toHaveAttribute("data-level", level)
     const button = row.getByRole("link", { name: label, exact: true })
     await expect(button).toHaveAttribute("href", href)
+    await expect(button).toHaveAttribute("data-variant", "outline")
   }
   await expect(layer(page, "firewall").locator("[data-slot=status]")).toContainText("not enforcing")
   await expect(layer(page, "intrusion").locator("[data-slot=status]")).toContainText(
@@ -318,6 +319,32 @@ test("the boundary counts what holds and names the broken part, which is also a 
   await expect(page.locator("[data-finding='logins.failed-day']")).toContainText(
     "failed sign-ins in the last day",
   )
+})
+
+test("long access boundary evidence stays readable on desktop and phone", async ({ page }) => {
+  const boundary = HEALTHY["/security/boundary"]
+  const detail =
+    "Caddy holds port 8443 on " +
+    Array.from({ length: 10 }, (_, index) => `[2001:db8::${index + 1}]:8443`).join(", ")
+  await mockLogins(page, [], {
+    overrides: {
+      ...HEALTHY,
+      "/security/boundary": {
+        ...boundary,
+        checks: boundary.checks.map((check) =>
+          check.id === "ingress" ? { ...check, detail } : check,
+        ),
+      },
+    },
+  })
+  await page.goto("/security")
+  const evidence = page.getByRole("list", { name: "Access boundary" }).getByText(detail)
+  await expect(evidence).toBeVisible()
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect.poll(() => evidence.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await overflow(page)).toBeLessThanOrEqual(0)
+  }
 })
 
 test("a read that failed is unreadable on its row with Retry, at the row's height", async ({
@@ -870,17 +897,14 @@ test("a failed exposure read says so on the line, with Retry", async ({ page }) 
   await page.keyboard.press("Enter")
   const grade = line.locator("[data-slot=exposure-grade]")
   await expect(grade).toBeFocused()
-  // Its ring has room round the words, and the cut line lets it show: the
-  // box reaches past the words by 4px, inside what the title clips.
+  // The state leaves room for a complete focus ring around the grade.
   const room = await grade.evaluate((el) => {
     const box = el.getBoundingClientRect()
     const words = el.firstElementChild!.getBoundingClientRect()
-    const title = el.parentElement!
-    const clip = title.getBoundingClientRect()
-    const margin = parseFloat(getComputedStyle(title).overflowClipMargin) || 0
+    const clip = el.parentElement!.getBoundingClientRect()
     return {
       inside: words.left - box.left >= 4 && box.bottom - words.bottom >= 2,
-      shown: box.left >= clip.left - margin && box.top >= clip.top - margin,
+      shown: box.left >= clip.left && box.top >= clip.top,
     }
   })
   expect(room).toEqual({ inside: true, shown: true })

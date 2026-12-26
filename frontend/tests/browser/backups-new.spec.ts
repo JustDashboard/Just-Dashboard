@@ -516,12 +516,54 @@ test("a job that cannot be read says so on its edit page", async ({ page }) => {
   await expect(page.getByRole("textbox")).toHaveCount(0)
 })
 
+for (const width of [320, 390, 1440]) {
+  test(`source filters leave the saved selection intact at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto("/backups/1/edit")
+    const search = field(page, "Find something to back up")
+    const filters = page.locator("[data-chip-strip]").filter({ hasText: "Picked" })
+    const type = filters.getByRole("button", { name: /^Source type/ })
+    const grid = page.getByRole("group", { name: "On this server" })
+    const choices = grid.getByRole("button", { name: /^Back up / })
+    const nginx = grid.getByRole("button", { name: pickName("Nginx configuration") })
+    await expect(nginx).toHaveAttribute("aria-pressed", "true")
+    await type.click()
+    await page.getByRole("menuitemradio", { name: /^Compose stacks/ }).click()
+    await expect(type).toHaveAccessibleName("Source type: Compose stacks")
+    await expect(choices).toHaveCount(2)
+    await expect(nginx).toHaveCount(0)
+    await risen(page)
+    expect(await filters.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    if (width === 1440) {
+      const fieldBox = (await search.boundingBox())!
+      const typeBox = (await type.boundingBox())!
+      expect(typeBox.y + typeBox.height / 2).toBeCloseTo(fieldBox.y + fieldBox.height / 2, 0)
+    }
+    await search.fill("epgjauto")
+    await expect(grid.getByRole("button", { name: pickName("epgjauto") })).toBeVisible()
+    await expect(choices).toHaveCount(1)
+    await search.press("Escape")
+    await expect(search).toHaveValue("")
+    await expect(choices).toHaveCount(2)
+    await filters.getByRole("button", { name: /^Picked/ }).click()
+    await expect(nginx).toHaveAttribute("aria-pressed", "true")
+    await expect(choices).toHaveCount(1)
+    await filters.getByRole("button", { name: /^All/ }).click()
+    await expect(grid.getByRole("button", { name: pickName("epgjauto") })).toBeVisible()
+    await expect(nginx).toHaveAttribute("aria-pressed", "true")
+    await expect(saveBar(page)).toHaveCount(0)
+  })
+}
+
 for (const width of [390, 1440]) {
   test(`saved values stay distinct from the draft through Discard and Save at ${width}`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto("/backups/1/edit")
+    const identity = page.getByRole("region", { name: "About Nginx configuration" })
+    await expect(identity).toContainText("Scheduled")
+    await expect(identity.getByText("Every day at 03:00")).toBeVisible()
     const section = (name: string) =>
       page.locator("[data-slot=setting]", { has: page.getByRole("heading", { name }) })
     const where = section("Where the copies go")
@@ -535,6 +577,10 @@ for (const width of [390, 1440]) {
     await time.fill("06:15")
     await expect(when).toContainText("Saved · Every day at 03:00 · Keeps last 7 archives")
     await expect(when).toContainText("Every day at 06:15")
+    await expect(identity.getByText("Every day at 03:00")).toBeVisible()
+    await expect(identity).not.toContainText("06:15")
+    if (width === 1440)
+      await expect(identity.getByText("/var/backups/just-dashboard")).toBeVisible()
     await expect(when).toContainText("Unsaved changes")
     await expect(section("What it backs up")).not.toContainText("Unsaved changes")
     await expect(saveBar(page)).toHaveCount(1)

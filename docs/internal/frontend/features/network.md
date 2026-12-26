@@ -76,8 +76,11 @@ the type filter in its link back to Traffic). Search the program list by name, t
 the container list by name, including quiet containers. Totals and shares still describe the
 whole inventory or window. Both lists remember the search and focused row, and the return link
 keeps the exact chart span, even when the container read needs a wider named window.
-Uplink packets and TCP's resent share and round trip are two reading lines, the
-window is in the address (`?window=`, or a typed or dragged `?from=&to=`) and a recorded one says
+Bandwidth leads with the device chart and its window. **Live on this server** follows that
+first chart, before any other devices. Its three readings keep traffic on the uplink, TCP
+retransmissions and round-trip times separate. Their labels make clear that they describe the
+server now, even when the chart is showing a different device or a past window.
+The window is in the address (`?window=`, or a typed or dragged `?from=&to=`) and a recorded one says
 its throughput spread in words with (admin) change/incident marks. Below `sm`, **Chart device**
 switches a single chart between devices when several qualify. The tab remembers the choice,
 falling back to the uplink or first device. The other rates use the same window and flag missing

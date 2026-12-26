@@ -28,14 +28,12 @@ export function TrafficIdentity({
   links,
   linksError,
   recording,
-  className,
 }: {
   live: LiveTraffic
   links: NetworkLink[] | undefined
   linksError?: Error
   /** Whether the metrics retention keeps any history; undefined until it is known. */
   recording: boolean | undefined
-  className?: string
 }) {
   const now = useNow(1000) / 1000
   const uplink = links?.find((l) => l.role === "uplink")
@@ -54,7 +52,6 @@ export function TrafficIdentity({
   return (
     <IdentityHeader
       label="About the traffic"
-      className={className}
       // Titled by the page, not by one device: the page charts every device,
       // and the uplink is a fact of its line (design-system §16).
       fallback={ChartActivity}

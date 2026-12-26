@@ -580,7 +580,12 @@ test("the configuration page edits in place and says where it lives", async ({ p
   // transcript is the whole file rather than the tail the report carries.
   const record = page.locator("[data-slot=setting]", { hasText: "Last restart" })
   await expect(record.locator(".bg-wash-warning, .bg-wash-success")).toHaveCount(0)
-  await record.getByRole("button", { name: /Transcript/ }).click()
+  const details = record.getByRole("button", { name: /Transcript/ })
+  await expect(details).toHaveAttribute("aria-expanded", "false")
+  await expect(record.getByText("New settings applied")).toBeVisible()
+  await expect(record.getByText("Write the settings")).toBeHidden()
+  await details.click()
+  await expect(record.getByText("Write the settings")).toBeVisible()
   const transcript = record.getByRole("list", { name: "Apply transcript" })
   await expect(transcript.getByText("Applying Just Dashboard requested by operator")).toBeVisible()
   await expect(transcript.getByText("earlier output trimmed")).toHaveCount(0)
@@ -598,6 +603,31 @@ test("the configuration page edits in place and says where it lives", async ({ p
   await expect(page.getByText("unsaved change")).toHaveCount(0)
 
   expect(await framedPanels(page)).toEqual([])
+})
+
+test("a changed address and certificate caveat stay above the folded restart history", async ({
+  page,
+}) => {
+  await mockApi(page)
+  const note = "The tailnet could not issue a certificate."
+  await page.route("**/api/v1/dashboard/config", (route) =>
+    json(route, {
+      ...config,
+      run: { ...config.run, endpoint: config.endpoint, note },
+    }),
+  )
+  await page.goto("/dashboard/configuration")
+  const record = page.locator("[data-slot=setting]", { hasText: "Last restart" })
+  await expect(record.getByRole("button", { name: /Transcript/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await expect(record.getByRole("link", { name: "Open the new address" })).toHaveAttribute(
+    "href",
+    config.endpoint,
+  )
+  await expect(record.getByText(note)).toBeVisible()
+  await expect(record.getByRole("button", { name: "Dismiss" })).toBeVisible()
 })
 
 test("the stack is the path a request takes, and the allowlist is its networks", async ({
@@ -679,9 +709,18 @@ test("the settings are one centred column, a switch is one line, and nothing exp
         return { x: Math.round(box.x), y: box.y, bottom: box.bottom, width: Math.round(box.width) }
       }),
     )
-    // The last restart is the column's first section now, on the same edge as the rest (PGW-25).
-    expect(sections).toHaveLength(8)
-    await expect(column.locator("[data-slot=setting]").first()).toContainText("Last restart")
+    const identity = page.getByRole("region", { name: "About configuration" })
+    await expect(identity.getByText("Configuration", { exact: true })).toBeVisible()
+    await expect(identity.getByRole("link")).toHaveAttribute("href", config.endpoint)
+    await expect(identity.getByRole("link")).toBeInViewport()
+    // Even with a pending change and a restart record, the settings start on screen.
+    await expect(column.getByRole("heading", { name: "Certificate", exact: true })).toBeInViewport()
+    expect(sections).toHaveLength(9)
+    const settings = column.locator("[data-slot=setting]")
+    await expect(settings.first()).toContainText("Last restart")
+    await expect(settings.nth(1)).toContainText("Certificate")
+    await expect(settings.nth(-2)).toContainText("Stack")
+    await expect(settings.last()).toContainText("Danger zone")
     for (const [index, section] of sections.entries()) {
       expect(section.x).toBe(sections[0].x)
       expect(section.width).toBe(sections[0].width)
@@ -870,28 +909,23 @@ test("the configuration page opens where it will stand, and an install nobody ca
     })
   })
   await page.goto("/dashboard/configuration")
-  // The identity line's outline: a card's ghost where the page draws one, a bare skeleton before.
-  const outline = page.locator("[data-slot=choice-list-skeleton], [data-slot=skeleton]").first()
-  await expect(outline).toBeVisible()
-  const waiting = await outline.boundingBox()
+  const line = page.getByRole("region", { name: "About configuration" })
+  await expect(line.getByText("Configuration", { exact: true })).toBeVisible()
+  await expect(line).toHaveAttribute("aria-busy", "true")
+  const waiting = await line.boundingBox()
   const frame = page.locator("[data-slot=page]")
   const placeholders = frame.locator(":scope > [data-slot=skeleton]")
   await expect(placeholders).toHaveCount(2)
   for (const placeholder of await placeholders.all()) await expectSettingsColumn(placeholder, frame)
   release()
-  const line = page.locator("[data-slot=host-identity]")
-  await expect(line).toBeVisible()
+  await expect(line.getByText("Read-only")).toBeVisible()
   await risen(page)
   expect((await line.boundingBox())!.y).toBe(waiting!.y)
 
   // Read-only, said once in the line; one line says why, and nothing can be pressed.
-  await expect(line.getByText("Read-only")).toBeVisible()
-  const notice = page
-    .locator("[data-slot=panel-body]")
-    .filter({
-      has: page.locator("[data-slot=stack-facts]"),
-    })
-    .locator("[data-slot=notice-lines]")
+  const notice = frame.locator("[data-slot=notice-lines]").filter({ hasText: "Configured by hand" })
+  const column = frame.locator("[data-slot=settings-column]")
+  expect((await notice.boundingBox())!.y).toBeLessThan((await column.boundingBox())!.y)
   await expectSettingsColumn(notice, frame)
   await expect(notice).toContainText("Configured by hand")
   await expect(notice).toContainText("The dashboard is not running under Docker Compose.")

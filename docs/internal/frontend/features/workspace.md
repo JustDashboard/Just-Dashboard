@@ -216,6 +216,8 @@ Enabled rules without a reading are Unknown. Any retained firing subjects are la
 known. A failed refresh labels the retained answers. With *Partial results* the header counts
 unknown checklist and health entries, or unavailable sources if no entry is marked Unknown.
 It still counts any Urgent and Review entries. Only a complete read can say none need attention.
+**Recovery checklist** links directly to Backups. Each check keeps its evidence beside the
+title and status in a wide list and under them on a phone. The full check title can wrap.
 
 Coverage excludes externally managed volumes and distinguishes a current scheduled archive from a
 matching restore check. Count distinct current archive runs across all the jobs for each resource.
@@ -265,17 +267,16 @@ migration. Checked by `components/migration/plan.test.js` and `tests/browser/ser
 
 ## `/dashboard/configuration`
 
-The panel's own settings. An identity line first, laid out as a project's header: the address it
-answers at (scheme, host and port each in their hue) with Running or the restart's phase beside it,
-the checkout with Compose's mark, its compose and `.env` files and the last restart as the facts,
-and Restart and Rebuild behind its `⋯`, each with the `docker compose` command it runs and what it
-costs. Under that full-width line, the Stack, restart record and settings share one centred
-column up to 48rem wide. On a manually configured install, the Stack ends with *Configured by hand*,
-which explains why the dashboard cannot manage the project and how to edit `.env` over SSH.
-The Stack follows the path a request takes, one row each in order — this browser, the tailnet (or
-loopback, or the network), Caddy on its port with the certificate's issuer, and Next.js and Go on
-their loopback ports with a state dot, amber during a restart — and the
-run record under it with its stages and whole transcript, followed across the restart it describes.
+The panel's own settings. The **Configuration** identity line shows the current state, the
+address the dashboard answers at and the installation's details. Its menu offers Restart
+and Rebuild with the Compose command and the impact of each action. The settings use a
+single column up to 48rem wide. A manual installation explains how to change `.env` over SSH.
+Pending work and the latest restart outcome come before the settings. A successful run keeps
+the result, caveats and any changed address in view, with stages and transcript in **Restart
+details**. A running or failed restart keeps its stages and output open.
+
+**Stack** precedes the danger zone and follows the request through the browser, tailnet,
+loopback or other network, Caddy and the Next.js and Go processes with their ports and states.
 The settings follow the same sections as a project's settings
 (`components/settings/settings-column.tsx` around `SettingSection`): Certificate (three cards with their
 products' logos; picking one carries the address, listening interface and allowlist with it, filled
@@ -500,18 +501,19 @@ chips and verdicts use the readings in `components/account/access.ts` (unit-test
 line (`IdentityHeader` with the picture as its mark — the sign-in name and role, member since, last
 sign-in, the browser and network this session came in through drawn as themselves, for
 `system.admin` the accounts as their faces linking to Users, and the two-factor verdict beside the
-name); everything signed in as the account as two short lists side by side (`signed-in.tsx`):
-*Sessions*, each as its browser or program with what it is doing and where it is from, and *API
-keys*, the account's own usable keys with their role and when each was used, each list showing
-four and counting the rest as the way to its page; then one
-centred column of two sections: the profile (picture cropped and shrunk in the browser before
-upload, display name and sign-in name as a draft on the floating Save bar with *Edited* in the
-section head, whose line of facts is the rail's own account card drawn from the draft, and what each
-field is for behind its ⓘ); and what the role can do as a ladder (`role-ladder.tsx`) — read-only,
-limited, administrator, each rung's bar lit in its hue up to the account's role, each listing the
-powers it adds as a glyph on the rung's tint, a name and the products it reaches (Docker, systemd
-and PM2 for Start and stop), powers past the role dimmed, and the sentence each rung and power had
-as its name's tooltip. Security: an identity line as its siblings open on (a shield, the second
+name). A single settings column starts with **Profile**. One live preview shows the picture
+and how the edited name and username will appear in the rail and the audit log. The browser
+crops and shrinks the picture before upload. The two names share a draft, an *Edited* marker
+and the floating save bar. The help beside each explains where it is used.
+
+**Signed in** (`signed-in.tsx`) shows counts and direct links to **All sessions** and **All
+keys**. Expanding the summary previews up to four sessions and four usable keys belonging
+to the account. Sessions identify the client and the network. Keys show the role and last use.
+The compact **Roles** comparison (`role-ladder.tsx`) marks the current role and shows what each
+one adds. Each permission keeps its product marks, short name and explanation. A lock marks
+powers the signed-in account lacks.
+
+Security: an identity line as its siblings open on (a shield, the second
 factor as its state, then *required on this install* while it is off and required, the passkeys and
 the sessions as facts), then one centred
 column of four sections (a picture of what a sign-in passes stood over them until 14 Dec 2026;
@@ -523,7 +525,7 @@ with when it was added and last signed in, whether it is synced, and the name it
 that is not the one open; Add a passkey on the title line asks for the password and, with an
 authenticator, its code before the browser's prompt; rename and remove from each row's menu; at an
 IP address, or where the page's Permissions-Policy forbids passkeys, the reason instead of the
-button), then password (three empty fields, the server's rule lit as it is met, `lib/password.ts`;
+button), then password (three empty fields sharing a row where there is room, the server's rule lit as it is met, `lib/password.ts`;
 typing a new one raises the floating bar, whose command is *Change password* and whose line says
 what is still missing; the current password alone does not raise it), then where the account is
 signed in, each session a row drawn as its client with its network and what let it in, with the

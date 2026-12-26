@@ -48,7 +48,7 @@ const MARKS: Record<string, { icon?: Icon; product?: string; hint: string }> = {
   administrator: { icon: Shield, hint: "Root access with a password" },
   developer: { product: "docker", hint: "Docker grants root access" },
   deploy: { product: "github", hint: "CI key without root access" },
-  service: { icon: SettingsGear, hint: "Runs a service without sign-in" },
+  service: { icon: SettingsGear, hint: "No interactive sign-in" },
 }
 
 const USERNAME = /^[a-z_][a-z0-9_-]{0,31}$/

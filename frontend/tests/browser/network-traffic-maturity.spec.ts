@@ -2,6 +2,7 @@ import { choosePageView } from "./page-views"
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 import { json, loaded, type Mutation } from "./network-fixture"
 import { expectPressBox } from "./press-box"
+import { expectTextFits } from "./text-fit"
 import { blocks, ebpf, liveRoute, openMaturity as open } from "./network-traffic-maturity-fixture"
 
 // Traffic, bandwidth and shaping, and the Connections page's operator
@@ -42,11 +43,53 @@ test("the page says how old its reading is, with packets and TCP's health in wor
   await expect(context).toContainText("packets a second")
   await expect(context).toContainText("TCP health")
   // 30 of every 1000 segments are sent again, past the 2% warning.
-  await expect(context).toContainText("3.0% resent · round trips half inside 23 ms")
+  await expect(context).toContainText("3.0% resent")
+  await expect(context).toContainText("2 resets in the last minute")
+  await expect(context).toContainText("Round trips")
+  await expect(context).toContainText("half inside 23 ms")
   await expect(context).toContainText("9 in 10 inside 118 ms · 37 sockets")
   await expect(page.getByLabel("ens3 packets")).toContainText("packets in")
   await expect(page.getByLabel("ens3 packets")).toContainText("3 drops in 15 min")
   expect(requests.some((u) => u.includes("latency=1"))).toBe(true)
+})
+
+test.describe("traffic chart layout", () => {
+  test.use({ hasTouch: true })
+  for (const width of [320, 390, 1440]) {
+    test(`the selected device leads and live health stays separate at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 640 : 900 })
+      await open(page, [])
+      await visit(page, "/network/traffic")
+      const plot = page.locator("[data-slot=device-chart]").first()
+      const health = page.getByRole("group", { name: "Live context" })
+      await expect(health).toContainText("9 in 10 inside 118 ms")
+      await expect(health.getByText("3.0% resent")).toBeVisible()
+      await expect(health.getByText("half inside 23 ms")).toBeVisible()
+      await expect(health.locator("[data-slot=reading-line]")).toHaveCount(3)
+      const track = page.getByRole("radiogroup", { name: "How far back the charts reach" })
+      await expect(track.getByRole("radio", { name: "Range", exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+      const windows = track.getByRole("radio")
+      await expect(windows).toHaveCount(6)
+      for (const option of await windows.all()) await expectPressBox(option)
+      const chart = (await plot.boundingBox())!
+      expect(chart.y).toBeLessThan(width < 640 ? 350 : 260)
+      expect((await health.boundingBox())!.y).toBeGreaterThan(chart.y + chart.height)
+      const latency = health.getByText(/9 in 10 inside 118 ms/)
+      await latency.scrollIntoViewIfNeeded()
+      await expectTextFits(latency)
+      if (width < 640) {
+        const device = page.getByRole("combobox", { name: "Chart device" })
+        await device.click()
+        await page.getByRole("option", { name: /^wg0/ }).click()
+        await expect(device).toContainText("wg0")
+        await expect(health).toContainText("Packets on ens3")
+      }
+    })
+  }
 })
 
 test("a stopped sampler reads as stale, not as a quiet link", async ({ page }) => {

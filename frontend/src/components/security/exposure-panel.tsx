@@ -1,15 +1,13 @@
 "use client"
 
 import { Fact } from "@/components/fact-line"
-import { Connection, Globe, Router, type Icon } from "@/components/icons"
+import { Connection, Globe, RotateClockwise, Router, type Icon } from "@/components/icons"
 import type { Exposure } from "@/lib/types"
 import { IdentityHeader } from "@/components/identity-header"
-import { Bone } from "@/components/bone"
 import { NetworkFact } from "@/components/client-mark"
 import { networkOf } from "@/lib/clients"
 import { Status, type Verdict } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Stale } from "@/components/stale"
 import { useRetryFocus } from "@/components/security/retry-focus"
 
@@ -41,7 +39,7 @@ const GRADE_GLYPH: Record<Exposure["grade"], Icon> = {
  * reachable from the internet says so here instead of waiting to be found.
  *
  * It is the section's identity line: the way in drawn as itself (Tailscale's
- * mark on a tailnet-only panel), the grade as the title in the colour of its
+ * mark on a tailnet-only panel), the grade beside the title in the colour of its
  * verdict (an allowlist that admits every address is "Open to the internet"
  * in red), and after it only what the line is read for: the address this
  * browser arrived from, which every lockout guard on these pages compares
@@ -72,50 +70,38 @@ export function ExposureIdentity({
   if (!exposure && failed) {
     return (
       <IdentityHeader
+        label="About server security"
+        title="Server security"
         fallback={Globe}
-        title={
-          <span className="flex h-6 min-w-0 items-center gap-2.5">
-            <Status tone="warning" label="Unreadable" className="text-title" />
-          </span>
-        }
-        facts={
-          <Fact>
-            <span className="inline-flex items-center gap-2 align-top">
-              <span>how the dashboard is reached</span>
-              {onRetry && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  aria-label="Retry how the dashboard is reached"
-                  onClick={() => {
-                    pressed("exposure")
-                    onRetry()
-                  }}
-                >
-                  Retry
-                </Button>
-              )}
-            </span>
-          </Fact>
+        state={<Status tone="warning" label="Unreadable" />}
+        facts={<Fact>How the dashboard is reached</Fact>}
+        command={
+          onRetry && (
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label="Retry how the dashboard is reached"
+              onClick={() => {
+                pressed("exposure")
+                onRetry()
+              }}
+            >
+              <RotateClockwise aria-hidden />
+              Retry
+            </Button>
+          )
         }
         aside={aside}
       />
     )
   }
-  // Waiting, it is the line itself with bones for its words: a title and the
-  // two facts a tailnet-only panel has, the grade the install sets up, so
-  // what is under it does not move when the exposure lands.
   if (!exposure) {
     return (
       <IdentityHeader
-        logo={<Skeleton className="size-12 rounded-xl" />}
-        title={<Bone className="w-36" />}
-        facts={
-          <>
-            <Bone className="w-32" />
-            <Bone className="w-40" />
-          </>
-        }
+        loading
+        label="About server security"
+        title="Server security"
+        state
         aside={aside}
       />
     )
@@ -133,19 +119,17 @@ export function ExposureIdentity({
     <IdentityHeader
       mark={exposure.grade === "tailscale" ? "tailscale" : undefined}
       fallback={GRADE_GLYPH[exposure.grade]}
-      title={
-        // A flex box of the name's own 24px line: inline, the grade's 22px
-        // line stood on the name's baseline and made the line 26px, two more
-        // than the bone it waits as. It takes the focus after an answered
-        // Retry; the line is cut at its end, so the ring is drawn inside a box
-        // 4px wider than the words, which the line lets show (`data-ring-room`).
+      label="About server security"
+      title="Server security"
+      state={
+        // Retry disappears when the read lands. Leave room for the focus
+        // ring on the grade that replaces it.
         <span
           data-slot="exposure-grade"
-          data-ring-room=""
           tabIndex={-1}
-          className="-mx-1 -my-0.5 flex h-7 w-fit max-w-[calc(100%+0.5rem)] min-w-0 items-center gap-2.5 rounded-sm px-1 focus-ring-inset"
+          className="inline-flex min-w-0 items-center gap-2 rounded-sm px-1 py-0.5 focus-ring-inset"
         >
-          <Status verdict={grade.verdict} label={grade.label} className="text-title" />
+          <Status verdict={grade.verdict} label={grade.label} />
           <Stale error={stale} />
         </span>
       }

@@ -35,10 +35,9 @@ const Programs = memo(EBPFPrograms)
  * fresh that is, whether history is kept — and its four subjects are four
  * views in the address (`?tab=`):
  *
- * - **Bandwidth**: two readings in words (packets, TCP's health), each
- *   device's chart over the window in the address (`?window=`, `?from=&to=`),
- *   then who is moving the bytes, programs now and containers over the
- *   window;
+ * - **Bandwidth**: the selected chart, live host readings, the other devices
+ *   and the programs and containers moving traffic. The period lives in the
+ *   address (`?window=`, `?from=&to=`).
  * - **Budgets**: the transfer budgets as bands, set from the section's verb;
  * - **Shaping**: each device's queue and limits as a card, the evidence on
  *   its sheet, and how TCP paces itself;
@@ -91,7 +90,6 @@ export function TrafficPage() {
         <PageContext title="Traffic" />
 
         <TrafficIdentity
-          className="border-b-0 pb-0"
           live={live}
           links={links.data}
           linksError={links.error}

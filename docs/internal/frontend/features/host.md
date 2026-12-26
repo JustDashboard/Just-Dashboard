@@ -183,7 +183,10 @@ answers or keys to a different pick. It replaced a dialog of five sections and s
 the operator called intimidating.
 
 **A job's settings are a page** (`/backups/[job]/edit`, `components/backups/edit-backup.tsx`): the
-same three groups as sections of one settings column under the save bar. Each heading summarises
+saved job's identity line gives its name, state, schedule, destination and encryption status.
+Below it the three groups share one settings column and save bar. **All** and **Picked** stay
+beside a **Source type** menu so the list starts close to its controls. The new-job flow
+keeps its own source picker. Each heading summarises
 the original values as *Saved*, or *Saved when opened* during a revision conflict. The same field
 differences drive the save bar count and the unsaved or refused state on changed sections.
 The job is saved whole with the revision it was opened at; a save the server

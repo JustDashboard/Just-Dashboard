@@ -86,7 +86,7 @@ export function BoundaryImpacts({ impacts }: { impacts: BoundaryImpact[] | undef
  * SSH for a tunnel, and previews that stay on the tailnet. The five things
  * every change on these pages is judged against.
  *
- * A section of rows read across: the check, its one line of evidence, its
+ * A section of rows read across: the check, the server's evidence, its
  * state. Plain, not framed: five rows that never scroll need no edge (§2). A broken one is also a
  * finding at the top of the page, with the button that mends it; here it is
  * the record. While the read is out the five rows stand as bones at their
@@ -152,12 +152,8 @@ export function BoundaryPanel({
               <span className="min-w-0 text-body font-medium text-foreground">
                 {data ? check.title : <Bone className="w-52" />}
               </span>
-              <span className="col-start-1 row-start-2 min-w-0 text-hint text-muted-foreground @3xl/boundary:col-start-2 @3xl/boundary:row-start-1 @3xl/boundary:truncate @3xl/boundary:text-body">
-                {data ? (
-                  <span title={check.detail}>{check.detail}</span>
-                ) : (
-                  <Bone className="w-64" />
-                )}
+              <span className="col-span-2 col-start-1 row-start-2 min-w-0 text-hint wrap-anywhere text-muted-foreground @3xl/boundary:col-span-1 @3xl/boundary:col-start-2 @3xl/boundary:row-start-1">
+                {data ? check.detail : <Bone className="w-64 max-w-full" />}
               </span>
               <span className="col-start-2 row-start-1 justify-self-end @3xl/boundary:col-start-3">
                 {data ? (

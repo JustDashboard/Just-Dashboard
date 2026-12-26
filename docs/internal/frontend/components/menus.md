@@ -135,6 +135,12 @@ long list, set `[--menu-limit:--spacing(72)]` on `Select`'s `contentClassName` o
 height. A `max-h-*` class would replace the available-height check and could put the last choices
 off screen in landscape.
 
+Dropdowns wait for a completed tap on a touch screen. In a short window the menu can cover
+the trigger. Opening on touch-down let the same finger choose an item on release. A scroll
+leaves the menu closed. Mouse and keyboard use the library's trigger behaviour. A form
+select also has a native control hidden after its trigger. Keep that control one pixel
+wide so WebKit excludes its option labels from the page's scroll width.
+
 By default, the trigger names its menu. Pass `aria-label` to `DropdownMenuContent` when
 the menu needs its own name. A server name on the trigger then opens **Servers**, and a
 trigger with separate wide and narrow labels announces **Site filters** once.

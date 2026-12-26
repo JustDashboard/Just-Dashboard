@@ -130,15 +130,19 @@ function UserCard({
     </span>
   )
   const signIn = (
-    <span className="inline-flex shrink-0 items-center gap-2 text-hint text-muted-foreground">
+    <label
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 text-hint text-muted-foreground"
+      htmlFor={`account-sign-in-${user.id}`}
+    >
       <span aria-hidden>Sign-in</span>
       <Switch
+        id={`account-sign-in-${user.id}`}
         checked={!user.disabled}
         disabled={me}
         aria-label={`${name} can sign in`}
         onCheckedChange={(v) => onUpdate({ disabled: !v })}
       />
-    </span>
+    </label>
   )
   const security = (
     <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 xl:gap-x-5">
@@ -167,7 +171,13 @@ function UserCard({
           {/* An account that cannot sign in is said in words on the line
               under it and set in the faint ink here — not faded, which took
               its readings under 4.5:1. */}
-          <span className={cn("min-w-0", wide && "truncate", user.disabled && "text-faint")}>
+          <span
+            className={cn(
+              "min-w-0",
+              wide ? "truncate" : "text-balance",
+              user.disabled && "text-faint",
+            )}
+          >
             {name}
           </span>
           {me && <Tag>you</Tag>}

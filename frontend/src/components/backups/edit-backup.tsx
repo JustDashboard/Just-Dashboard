@@ -14,7 +14,10 @@ import type {
 import { forgetMemoryState, useMemoryState } from "@/lib/view-state"
 import { useAuth } from "@/hooks/use-auth"
 import { usePoll } from "@/hooks/use-poll"
+import { Fact } from "@/components/fact-line"
 import { FormNote } from "@/components/form"
+import { Archive } from "@/components/icons"
+import { IdentityHeader } from "@/components/identity-header"
 import { LoadingRows } from "@/components/loading"
 import { Page, PageContext } from "@/components/page"
 import { scheduleExpression, scheduleFields, scheduleValid } from "@/components/schedule-builder"
@@ -22,6 +25,7 @@ import { SaveBarProvider } from "@/components/settings/save-bar"
 import { SettingForm, SettingSection, settingStatus } from "@/components/settings/setting-card"
 import { SettingsColumn } from "@/components/settings/settings-column"
 import { ErrorState, NeedsAdmin, Notice } from "@/components/state"
+import { Status } from "@/components/status-dot"
 import { Button } from "@/components/ui/button"
 import {
   draftBody,
@@ -39,6 +43,7 @@ import { JobSaveReview } from "@/components/backups/job-save-review"
 import { WhatFields } from "@/components/backups/job-what"
 import { WhenFields } from "@/components/backups/job-when"
 import { WhereFields } from "@/components/backups/job-where"
+import { destinationProduct, JobMark, jobProducts, jobProject } from "@/components/backups/marks"
 import {
   contentsLabel,
   retentionLabel,
@@ -149,12 +154,18 @@ export function EditBackup() {
     return (
       <Page>
         <PageContext back={{ href: home, label: "Backup" }} title="Edit backup" />
-        <LoadingRows rows={6} />
+        <IdentityHeader loading state oneLine />
+        <SettingsColumn>
+          <LoadingRows rows={6} />
+        </SettingsColumn>
       </Page>
     )
   }
 
   const { opened, draft, first } = held
+  const products = jobProducts(opened, resources, docker.data ?? [])
+  const project = jobProject(opened, resources)
+  const manual = !opened.schedule.trim()
   const change = (patch: Partial<JobDraft>) =>
     setHeld((current) =>
       current ? { ...current, draft: { ...current.draft, ...patch } } : current,
@@ -215,7 +226,42 @@ export function EditBackup() {
 
   return (
     <Page rise>
-      <PageContext back={{ href: home, label: opened.name }} title={`Edit ${opened.name}`} />
+      <PageContext back={{ href: home, label: "Backup" }} title={`Edit ${opened.name}`} />
+      {/* Keep the opened job in view while the fields below describe the draft. */}
+      <IdentityHeader
+        label={`About ${opened.name}`}
+        className="wrap-anywhere"
+        oneLine
+        title={opened.name}
+        mark={products[0]}
+        fallback={Archive}
+        logo={
+          project !== undefined || products.length > 1 ? (
+            <JobMark products={products} project={project} size="lg" />
+          ) : undefined
+        }
+        state={
+          conflict ? (
+            <Status tone="warning" label="Changed elsewhere" />
+          ) : manual ? (
+            <Status tone="stopped" label="Manual only" />
+          ) : opened.enabled ? (
+            <Status tone="notice" label="Scheduled" />
+          ) : (
+            <Status tone="stopped" label="Paused" />
+          )
+        }
+        facts={
+          <>
+            {conflict && <Fact>{saved}</Fact>}
+            {!manual && <Fact>{scheduleLabel(opened.schedule)}</Fact>}
+            <Fact product={destinationProduct(opened)} mono={opened.targetKind === "local"}>
+              {targetLabel(opened)}
+            </Fact>
+            {opened.encrypt && <Fact>Encrypted</Fact>}
+          </>
+        }
+      />
       <SaveBarProvider>
         <SettingsColumn
           strip={
@@ -289,6 +335,7 @@ export function EditBackup() {
               )}
             >
               <WhatFields
+                compactFilters
                 draft={draft}
                 onPicks={(picks) =>
                   setHeld((current) =>

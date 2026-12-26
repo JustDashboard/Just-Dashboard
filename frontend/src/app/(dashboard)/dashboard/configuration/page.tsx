@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 import { Fact } from "@/components/fact-line"
 import { External, LockOpen, ShieldCheck } from "@/components/icons"
 import { errorMessage } from "@/lib/api"
-import { calendarDate, plural, relativeTime } from "@/lib/format"
+import { calendarDate, plural } from "@/lib/format"
 import { notify } from "@/lib/toast"
 import type { DashboardConfigReport, DashboardSettings, TailscaleIdentity } from "@/lib/types"
 import { useAuth } from "@/hooks/use-auth"
@@ -46,7 +46,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TextShimmer } from "@/components/ui/text-shimmer"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VerbMenu } from "@/components/verbs"
-import { ChoiceListSkeleton } from "@/components/choice-row"
 
 /**
  * The dashboard's own configuration: where it listens, how it is trusted, who
@@ -62,9 +61,9 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * the rule is that **the page shows state and controls; the prose is one line
  * each, and the reasoning lives behind the ⓘ next to the label**.
  *
- * It opens on **the install's identity line** — the address it answers at as
- * its name, the checkout and the two files that configure it as its facts, and
- * whether it is running at the far end — the shape the Version page opens on.
+ * The page names the configuration and the live state together. The address
+ * stays tied to the running install, even while an edit previews a different
+ * address further down the page.
  *
  * **The stack** is the path a request takes to reach it, one row each in
  * order: this browser, the network it arrives on, Caddy with the
@@ -73,7 +72,8 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  * until 13 Dec 2026, when every such diagram went. The two commands that
  * recreate it are the identity line's `⋯`, each with the Compose or Docker
  * command it runs and what it costs: they were two framed cards beside the
- * path, the loudest things on a page they are rarely pressed on. The restart they start is watched under the path.
+ * path, the loudest things on a page they are rarely pressed on. The restart
+ * stays above the settings, while the path follows them.
  *
  * **The settings** are one centred column of sections, as a project's
  * settings are (`components/settings/setting-card.tsx`), the certificate first
@@ -91,7 +91,7 @@ import { ChoiceListSkeleton } from "@/components/choice-row"
  *
  * **Four readings used to sit under the title** — Answers at, Certificate,
  * Port, Two-factor — and §15 pass 2 is dropped here the way `/git` drops it,
- * by naming where each went. The address is the identity line's name and the
+ * by naming where each went. The address is the identity line's first fact and the
  * Address section's head, beside the field that sets it. The certificate's
  * state is the Certificate section's head, with its issuer's mark, and the
  * issuer again on the proxy's row of the stack. The port is on the proxy's
@@ -250,10 +250,10 @@ function Configuration() {
       <PageState
         title="Configuration"
         error={error ?? undefined}
-        // The identity line, the path and the column, at about their heights.
+        // Keep the page title above the column while its state is read.
         skeleton={
           <>
-            <ChoiceListSkeleton rows={1} mark={false} aside={false} />
+            <ConfigurationIdentity />
             <Skeleton className="settings-column h-64 rounded-xl" />
             <Skeleton className="settings-column h-96 rounded-xl" />
           </>
@@ -352,29 +352,8 @@ function Configuration() {
       {dialog}
       <PageContext title="Configuration" />
 
-      {/* The install's identity line, laid out as a project's: the address
-          it answers at is the name with its state beside it, the checkout it
-          runs from and the files that configure it are the facts, and the
-          two commands that recreate the stack are its `⋯`. */}
-      <IdentityHeader
-        logo={
-          <span
-            aria-hidden
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
-          >
-            <LogoGlyph className="h-5 w-auto text-brand" />
-          </span>
-        }
-        title={
-          <a
-            href={report.endpoint}
-            title={report.endpoint}
-            className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
-          >
-            <EndpointText url={report.endpoint} />
-            <External aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-          </a>
-        }
+      <ConfigurationIdentity
+        report={report}
         state={
           <>
             {removing ? (
@@ -398,30 +377,6 @@ function Configuration() {
             )}
             <ReadOnlyNote supported={report.supported} admin={admin} running={running} />
           </>
-        }
-        facts={
-          report.dir ? (
-            <>
-              <Fact product="docker-compose">
-                <span className="font-mono text-foreground">{report.dir}</span>
-              </Fact>
-              {report.compose && (
-                <Fact className="font-mono">{within(report.dir, report.compose)}</Fact>
-              )}
-              {report.envPath && (
-                <Fact className="font-mono">{within(report.dir, report.envPath)}</Fact>
-              )}
-              {run && !running && (
-                <Fact>
-                  restarted {relativeTime(run.finishedAt ?? run.updatedAt)} by {run.actor}
-                </Fact>
-              )}
-            </>
-          ) : (
-            <span>
-              No compose project · settings read from <span className="font-mono">.env</span>
-            </span>
-          )
         }
         menu={
           commands ? (
@@ -452,26 +407,20 @@ function Configuration() {
         </Panel>
       )}
 
-      <Panel plain hidden={removing} className="settings-column">
-        <PanelHeader title="Stack" />
-        <PanelBody>
-          <StackFacts report={report} restarting={running} />
-          {!report.supported && !removing && (
-            <NoticeLines className="mt-2 md:mt-2">
-              <NoticeLine
-                tone="warning"
-                title="Configured by hand"
-                detail={
-                  <>
-                    {report.reason ?? "No compose project was found for this install."} Edit{" "}
-                    <code className="font-mono">.env</code> over SSH to change these settings.
-                  </>
-                }
-              />
-            </NoticeLines>
-          )}
-        </PanelBody>
-      </Panel>
+      {!removing && !report.supported && (
+        <NoticeLines className="settings-column">
+          <NoticeLine
+            tone="warning"
+            title="Configured by hand"
+            detail={
+              <>
+                {report.reason ?? "No compose project was found for this install."} Edit{" "}
+                <code className="font-mono">.env</code> over SSH to change these settings.
+              </>
+            }
+          />
+        </NoticeLines>
+      )}
 
       {/* One centred column, a section to a row, as a project's settings
           are. The certificate is first because picking one fills the
@@ -490,8 +439,6 @@ function Configuration() {
             )
           }
         >
-          {/* Keep the restart on the same edges as the Stack and the fields
-              it put into effect. */}
           {run && (
             <SettingSection title={running ? "Restarting" : "Last restart"}>
               <RestartProgress
@@ -527,7 +474,7 @@ function Configuration() {
                 logo={<ProductLogo id="tailscale" />}
                 description={
                   tailnetIssues
-                    ? "A real Let's Encrypt certificate for your MagicDNS name."
+                    ? "Let's Encrypt for your MagicDNS name."
                     : tailnet.running && tailnet.hostname
                       ? "Self-signed until your tailnet issues certificates."
                       : (tailnet.detail ?? "This machine is not on a tailnet.")
@@ -541,7 +488,7 @@ function Configuration() {
                 verb="Use a self-signed certificate"
                 title="Self-signed"
                 logo={<ProductLogo id="caddy" />}
-                description="Caddy's own CA — encrypted, and browsers warn once."
+                description="Encrypted. Browsers may warn about Caddy’s CA."
                 trailing={<ModeReading>any address · HTTPS</ModeReading>}
                 index={1}
                 selected={draft.tls === "internal"}
@@ -552,8 +499,8 @@ function Configuration() {
                 verb="Serve plain HTTP on localhost"
                 title="Plain HTTP"
                 logo={<ProductLogo fallback={LockOpen} />}
-                description="Localhost only — an SSH tunnel is the encryption."
-                trailing={<ModeReading>localhost · HTTP</ModeReading>}
+                description="An SSH tunnel provides encryption."
+                trailing={<ModeReading>localhost only · HTTP</ModeReading>}
                 index={2}
                 selected={draft.tls === "off"}
                 disabled={!editable}
@@ -781,6 +728,10 @@ function Configuration() {
 
           {admin && <UsagePingSection />}
 
+          <SettingSection title="Stack">
+            <StackFacts report={report} restarting={running} />
+          </SettingSection>
+
           {admin && removal.report?.supported && !running && (
             <SettingSection title="Danger zone" tone="danger">
               <UninstallRow onUninstall={() => setUninstalling(true)} />
@@ -796,6 +747,67 @@ function Configuration() {
         />
       )}
     </Page>
+  )
+}
+
+function ConfigurationIdentity({
+  report,
+  state,
+  menu,
+}: {
+  report?: DashboardConfigReport
+  state?: React.ReactNode
+  menu?: React.ReactNode
+}) {
+  return (
+    <IdentityHeader
+      loading={!report}
+      label="About configuration"
+      title="Configuration"
+      logo={
+        <span
+          aria-hidden
+          className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface-sunken"
+        >
+          <LogoGlyph className="h-5 w-auto text-brand" />
+        </span>
+      }
+      state={report ? state : true}
+      facts={
+        report && (
+          <>
+            <Fact className="max-sm:min-w-0!">
+              <a
+                href={report.endpoint}
+                title={report.endpoint}
+                className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm focus-ring transition-colors hover:[&_svg]:text-foreground"
+              >
+                <EndpointText url={report.endpoint} />
+                <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+              </a>
+            </Fact>
+            {report.dir ? (
+              <>
+                <Fact product="docker-compose">
+                  <span className="font-mono text-foreground">{report.dir}</span>
+                </Fact>
+                {report.compose && (
+                  <Fact className="font-mono">{within(report.dir, report.compose)}</Fact>
+                )}
+                {report.envPath && (
+                  <Fact className="font-mono">{within(report.dir, report.envPath)}</Fact>
+                )}
+              </>
+            ) : (
+              <Fact>
+                No compose project · settings read from <span className="font-mono">.env</span>
+              </Fact>
+            )}
+          </>
+        )
+      }
+      menu={menu}
+    />
   )
 }
 
@@ -963,12 +975,7 @@ function TailnetReading({ tailnet }: { tailnet: TailscaleIdentity }) {
   return (
     <span className="flex min-w-0 flex-col gap-1 pt-1">
       <span className="truncate font-mono text-hint text-foreground">{tailnet.hostname}</span>
-      {tailnet.httpsEnabled ? (
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-hint text-muted-foreground">
-          <ProductGlyph id="lets-encrypt" className="size-3" />
-          issues Let&rsquo;s Encrypt certificates
-        </span>
-      ) : (
+      {!tailnet.httpsEnabled && (
         <Status tone="warning" label="HTTPS off in your tailnet" className="text-hint" />
       )}
     </span>

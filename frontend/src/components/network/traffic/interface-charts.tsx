@@ -1,7 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useMemo, useState } from "react"
+import { Children, useEffect, useMemo, useState } from "react"
+import { PanelHeader } from "@/components/panel"
 import { get } from "@/lib/api"
 import { useBelow } from "@/lib/breakpoints"
 import { dateFormatter } from "@/lib/format"
@@ -68,8 +69,9 @@ export function TrafficRangePicker({
   const [typing, setTyping] = useState(false)
   const selected = isRange(value) || typing ? "custom" : value
   return (
-    <span className="flex max-w-full min-w-0 flex-col items-end gap-2">
+    <span className="flex max-w-full min-w-0 flex-col items-end gap-2 max-sm:items-stretch max-sm:[&_[data-slot=toggle-group-scroll]]:w-full">
       <WindowPicker<TrafficWindow | "custom">
+        className="max-sm:w-full max-sm:gap-0 max-sm:p-0.5 max-sm:[&_[data-slot=toggle-group-item]]:min-w-11 max-sm:[&_[data-slot=toggle-group-item]]:flex-1 max-sm:[&_[data-slot=toggle-group-item]]:px-0"
         value={selected}
         windows={[
           ...WINDOWS.map(({ key, label }) => ({ value: key, label })),
@@ -185,11 +187,13 @@ function RangeForm({
  * reading landed.
  */
 export function InterfaceCharts({
+  health,
   links,
   live,
   span,
   onSpan,
 }: {
+  health: React.ReactNode
   /** Undefined until the first inventory lands. */
   links: NetworkLink[] | undefined
   live: Record<string, NetworkLivePoint[]>
@@ -263,7 +267,7 @@ export function InterfaceCharts({
 
   if (!devices) {
     return (
-      <ChartGrid>
+      <ChartGrid health={health} count={remembered}>
         {Array.from({ length: phone ? 1 : Math.max(1, remembered) }, (_, i) => (
           <ChartGhost
             key={i}
@@ -277,42 +281,51 @@ export function InterfaceCharts({
     )
   }
   if (recorded && !history.data && history.error) {
-    return <ErrorState error={history.error} onRetry={history.refresh} retryable />
+    return (
+      <ChartGrid health={health}>
+        <ErrorState error={history.error} onRetry={history.refresh} retryable />
+      </ChartGrid>
+    )
   }
   if (recorded && history.data && !history.data.recording) {
     return (
-      <EmptyState
-        icon={ChartActivity}
-        title="Nothing is recorded"
-        description={
-          <>
-            The metrics retention is zero (<span className="font-mono">JD_METRICS_RETENTION</span>),
-            so the server keeps no history of any device. Live still shows the last fifteen minutes.
-          </>
-        }
-        action={
-          <Button size="sm" onClick={() => onSpan("live")}>
-            Show live
-          </Button>
-        }
-      />
+      <ChartGrid health={health}>
+        <EmptyState
+          icon={ChartActivity}
+          title="Nothing is recorded"
+          description={
+            <>
+              The metrics retention is zero (<span className="font-mono">JD_METRICS_RETENTION</span>
+              ), so the server keeps no history of any device. Live still shows the last fifteen
+              minutes.
+            </>
+          }
+          action={
+            <Button size="sm" onClick={() => onSpan("live")}>
+              Show live
+            </Button>
+          }
+        />
+      </ChartGrid>
     )
   }
   if (devices.length === 0) {
     return (
-      <EmptyState
-        icon={ChartActivity}
-        title="No device is up"
-        description="Every device that carries traffic of its own is down, or belongs to a container."
-        action={
-          <Link
-            href="/network/interfaces"
-            className="text-body font-medium text-brand hover:underline"
-          >
-            Interfaces
-          </Link>
-        }
-      />
+      <ChartGrid health={health}>
+        <EmptyState
+          icon={ChartActivity}
+          title="No device is up"
+          description="Every device that carries traffic of its own is down, or belongs to a container."
+          action={
+            <Link
+              href="/network/interfaces"
+              className="text-body font-medium text-brand hover:underline"
+            >
+              Interfaces
+            </Link>
+          }
+        />
+      </ChartGrid>
     )
   }
   const events = annotations.data
@@ -339,7 +352,7 @@ export function InterfaceCharts({
           was pruned, not because nothing moved.
         </Notice>
       )}
-      <ChartGrid>
+      <ChartGrid health={health} count={devices.length}>
         {(phone ? [chosen] : devices).map((link, i) => (
           <DeviceChart
             key={phone ? "selected" : link.name}
@@ -354,7 +367,7 @@ export function InterfaceCharts({
                   value={link.name}
                   onValueChange={select}
                   aria-label="Chart device"
-                  className="w-48 font-mono"
+                  className="w-36 font-mono"
                 >
                   {devices.map((device) => (
                     <SelectItem
@@ -436,15 +449,32 @@ const plot = (lead: boolean, picker: boolean) =>
   }) as React.CSSProperties
 
 /** The uplink across the page, then two to a row. */
-function ChartGrid({ children }: { children: React.ReactNode }) {
+/** The leading chart stays above the fold. Keep live context in the same
+ * place whether the rest of the inventory is charts, rows or placeholders. */
+function ChartGrid({
+  count = 0,
+  health,
+  children,
+}: {
+  count?: number
+  health: React.ReactNode
+  children: React.ReactNode
+}) {
+  const [lead, ...others] = Children.toArray(children)
   return (
-    <div className="grid min-w-0 gap-x-10 gap-y-8 lg:grid-cols-2 lg:*:first:col-span-2">
-      {children}
+    <div className="flex min-w-0 flex-col gap-8">
+      {lead}
+      {health}
+      {others.length > 0 && (
+        <section className="min-w-0 border-t border-hairline pt-5">
+          <PanelHeader plain level={3} title="Other devices" count={count - 1} />
+          <div className="grid min-w-0 gap-x-10 gap-y-8 lg:grid-cols-2">{others}</div>
+        </section>
+      )}
     </div>
   )
 }
 
-/** A device's block before the devices are known. */
 function ChartGhost({
   lead,
   recorded,

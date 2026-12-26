@@ -13,6 +13,7 @@ import { SearchInput } from "@/components/search-input"
 import { EmptyNote } from "@/components/state"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { FilterChoices } from "@/components/filter-choices"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -59,6 +60,7 @@ type Shown = BackupResourceKind | "all" | "picked"
  * what it holds while it is shut.
  */
 export function WhatFields({
+  compactFilters,
   draft,
   onPicks,
   resources,
@@ -66,6 +68,8 @@ export function WhatFields({
   connections,
   dockerDown,
 }: {
+  /** Keep the type filters to one control in a settings column. */
+  compactFilters?: boolean
   draft: JobDraft
   onPicks: (picks: ResourcePicks) => void
   resources: BackupResource[]
@@ -85,7 +89,10 @@ export function WhatFields({
   const things = useMemo(() => ordered(pickable(resources), first), [resources, first])
   const inputs = pickedInputs(draft.picks)
   const picked = (resource: BackupResource) => Boolean(draft.picks.picks[resourceKey(resource)])
-  const kinds = RESOURCE_KIND_ORDER.filter((kind) => things.some((r) => r.kind === kind))
+  const kinds = RESOURCE_KIND_ORDER.map((kind) => ({
+    kind,
+    count: things.filter((resource) => resource.kind === kind).length,
+  })).filter(({ count }) => count > 0)
   const pickedCount = things.filter(picked).length
   // The Picked chip is only there while something is picked: taking the last
   // pick away while it is chosen shows everything again rather than nothing.
@@ -118,7 +125,12 @@ export function WhatFields({
     <div className="flex min-w-0 flex-col gap-5">
       {things.length > 0 && (
         <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div
+            className={cn(
+              "min-w-0 items-center gap-2",
+              compactFilters ? "grid grid-cols-1 sm:grid-cols-2" : "flex flex-wrap",
+            )}
+          >
             <SearchInput
               dense
               clearable
@@ -127,7 +139,7 @@ export function WhatFields({
               onChange={(event) => setFilter(event.target.value)}
               placeholder="Find by name or path"
               aria-label="Find something to back up"
-              containerClassName="w-full sm:w-64"
+              containerClassName={compactFilters ? "w-full sm:w-full" : "w-full sm:w-64"}
             />
             <ChipStrip className="min-w-0 flex-1">
               <FilterChip selected={view === "all"} onClick={() => setShown("all")}>
@@ -141,11 +153,24 @@ export function WhatFields({
                 </FilterChip>
               )}
               {kinds.length > 1 &&
-                kinds.map((kind) => (
-                  <FilterChip key={kind} selected={view === kind} onClick={() => setShown(kind)}>
-                    {RESOURCE_KIND_GROUP[kind]}
-                    <ChipCount>{things.filter((r) => r.kind === kind).length}</ChipCount>
-                  </FilterChip>
+                (compactFilters ? (
+                  <FilterChoices<Shown>
+                    menuLabel="Source type"
+                    value={view}
+                    onChange={setShown}
+                    options={kinds.map(({ kind, count }) => ({
+                      value: kind,
+                      label: RESOURCE_KIND_GROUP[kind],
+                      count,
+                    }))}
+                  />
+                ) : (
+                  kinds.map(({ kind, count }) => (
+                    <FilterChip key={kind} selected={view === kind} onClick={() => setShown(kind)}>
+                      {RESOURCE_KIND_GROUP[kind]}
+                      <ChipCount>{count}</ChipCount>
+                    </FilterChip>
+                  ))
                 ))}
             </ChipStrip>
           </div>

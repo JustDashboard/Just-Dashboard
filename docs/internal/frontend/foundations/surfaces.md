@@ -232,10 +232,10 @@ taking a frame:
   much is covered — every thing on it is taken, opening the job that covers it or a new backup with
   it picked — with a job's own page opening on an identity line and what it takes, one line each, over its
   reading, and its runs one frame around a rail of the runs and an inspector of the picked one,
-  the run page's Details shape; the six account pages — no tiles on any of them: the profile's identity line over everything
-  signed in as the account as two short lists (sessions, keys) and the roles as a ladder, Sessions' identity line over
-  this device and rows that carry each session's life on a shared axis, the keys as rows under
-  chips, the users' identity line and band over cards in a
+  the run page's Details shape; the six account pages — no tiles on any of them: the profile's identity line over the
+  editable profile, session and key previews behind their counts, and a compact role comparison,
+  Sessions' identity line over this device and the remaining sessions, the keys as rows under
+  filters, the users' identity line over cards in a
   `ChoiceList` under chips, Security's sections in one centred column (its picture of what a
   sign-in passes, like the profile's, Sessions' and the keys', went on 14 Dec 2026, issue #721), and Workspace as the first-run purposes'
   lit cards, the experimental one carrying its amber tag, beside the rail itself, the one frame, in the
@@ -296,7 +296,8 @@ phone, where four facts wrap and a single bar in their place did not.
 
 **A section page beside Notifications reads as Notifications does.** Log drains, Secret stores, Shared
 variables and Templates each open on their list: one-line `ChoiceRow`s, or the picker's cards for
-templates. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` (removed) picture of the projects, this
+templates. Templates and server variables keep the inventory count and creation action
+on the identity line above their lists. Until 14 Dec 2026 (issue #721) each opened on a `WireFlow` (removed) picture of the projects, this
 server and its items; what it said that no row does is a line under the list (the projects no drain
 copies, the projects whose next run cannot read a key) or, for Templates, the chosen card's facts
 under the grid. A row's

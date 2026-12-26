@@ -104,6 +104,9 @@ function SelectTrigger({
         variant="outline"
         size={size === "sm" ? "sm" : "default"}
         className={cn(
+          // Radix leaves a hidden 1px native control after the button. WebKit
+          // can include its intrinsic width in a form's scrollable area.
+          "[&+select[aria-hidden=true]]:max-w-px",
           "w-fit min-w-0 justify-between text-body font-normal data-[placeholder]:text-faint *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate max-sm:h-11 max-sm:text-base pointer-coarse:text-base [&_svg:not([class*='text-'])]:text-muted-foreground",
           size === "sm" && "max-sm:h-10",
           className,

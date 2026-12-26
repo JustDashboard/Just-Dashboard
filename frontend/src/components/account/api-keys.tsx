@@ -1063,13 +1063,13 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
   {
     value: "api",
     title: "API key",
-    hint: "Scripts and tools can use every API your role allows.",
+    hint: "Scripts and tools get the permissions of the role you choose.",
     Mark: Key,
   },
   {
     value: "deploy",
     title: "Deploy key",
-    hint: "Only deploys and configures projects through jd or CI.",
+    hint: "Only deploy and configure the projects you allow.",
     Mark: Rocket,
   },
 ]
