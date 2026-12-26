@@ -1,4 +1,5 @@
 import { choosePageView } from "./page-views"
+import { expectPressBox } from "./press-box"
 import { expectNetworkDetail } from "./network-detail"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork, type Mutation } from "./network-fixture"
@@ -1046,6 +1047,19 @@ test.describe("a group's page", () => {
       await expect(page.getByRole("button", { name: `View: ${tab}` })).toBeFocused()
       expect(await sideways(page)).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+test.describe("the group on a touch screen", () => {
+  test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
+
+  test("failover help clears the members table in landscape", async ({ page }) => {
+    await openGroup(page, "providers")
+    const help = page.getByRole("button", { name: "How failover works" })
+    await help.evaluate((button) => button.scrollIntoView({ block: "center" }))
+    await expectPressBox(help)
+    await help.tap()
+    await expect(page.getByRole("dialog", { name: "How failover works" })).toBeVisible()
   })
 })
 

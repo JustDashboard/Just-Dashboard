@@ -155,7 +155,11 @@ function PreviewDetail({
           </FormFacts>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-hint">
             {address && (
-              <AddressLine url={address} published={preview.address?.published ?? true} />
+              <AddressLine
+                url={address}
+                published={preview.address?.published ?? true}
+                standalone
+              />
             )}
             <PreviewTags preview={preview} />
           </div>

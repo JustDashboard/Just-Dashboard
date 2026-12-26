@@ -155,6 +155,12 @@ Both maps and the database diagram put `CanvasViewControls` at the top right. Th
 and full-screen buttons each expose their pressed state. The shared `FLOAT` class gives each
 button its own 44px square on touch so adjacent press areas stay separate.
 
+Excalidraw keeps its own commands. `boards/board-touch.css` sizes its controls inside the
+drawing canvas. Under a finger the tools scroll horizontally with **More tools** pinned at
+the end. Menus scroll within the canvas height left below the workbench header. In short
+landscape windows the library, lock and hand share the bottom edge with the canvas menu
+and undo controls so the hand stays reachable.
+
 Every canvas moves as a whiteboard (Excalidraw) does: two fingers on a trackpad slide it, a pinch
 zooms about the fingers, a mouse drags it by open ground or its middle button, Ctrl or ⌘ with the
 wheel zooms, Space held makes any drag a slide, and nothing on it changes size but by the zoom. Each

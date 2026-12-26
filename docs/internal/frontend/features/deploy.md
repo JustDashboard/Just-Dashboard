@@ -38,8 +38,9 @@ re-reads older pages as needed and focuses the row. A missing row stops the sear
 one page beyond the old depth. Both pages use `useStandaloneProjectNav`
 in `project-shell.tsx` to keep project navigation available outside the layout. A preview
 environment opens at full width with a link back to Automation. Its header shows the pull request,
-revision and any *tailnet* or *production variables* tags above the runs. Preview and DNS record pages
-keep shortcut help beside Back on desktop.
+revision and any *tailnet* or *production variables* tags above the runs. Once published, its
+address has a dedicated 44px touch target. It stays inline in the preview card so long addresses
+can truncate. Preview and DNS record pages keep shortcut help beside Back on desktop.
 On media sources, DNS record creation and the project assistant the page owns the primary
 command. The project menu keeps Deploy or the link to the current run. On a phone the run
 header pairs its state with elapsed time and the deployment number. The current step is in
@@ -133,7 +134,9 @@ be done: one row per rebuild or upgrade that fixes something at the floor, with 
 route's own `force_build` of the live commit — or, with nothing to do, one sentence on where the
 findings are (tools the start command runs, development tools shipped with the app, the base image), no
 total and no bar. *Report* leads to `/deploy/[id]/vulnerabilities` (`vulnerability-report.tsx`).
-It offers *Scan now* and groups findings by origin, showing groups with listed packages at or
+The report and scanning terms use the shared onward link. Each linked finding has a separate
+44px target on touch screens, including when its title wraps. The report offers *Scan now*
+and groups findings by origin, showing groups with listed packages at or
 above the severity floor before those with counts alone. Deployments marks a release only with
 what can be fixed on it ("2 to fix"), and Build settings carries the scanning terms
 (`settings/vulnerability-scan.tsx`) ([image

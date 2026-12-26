@@ -309,7 +309,7 @@ function Containers({ detail, onRemove }: { detail: ImageDetail; onRemove?: () =
                     <Link
                       href={`/docker/stacks/${encodeURIComponent(user.stack)}`}
                       title={user.stack}
-                      className="truncate rounded-sm leading-10 focus-ring hover:underline pointer-coarse:leading-11"
+                      className="truncate rounded-sm leading-10 focus-ring hover:underline pointer-coarse:min-w-11 pointer-coarse:leading-11"
                     >
                       {user.stack}
                     </Link>

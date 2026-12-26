@@ -324,6 +324,7 @@ test.describe("under a finger at 390", () => {
     await expect(loop.getByText(/^×8 in .+ · exit 1$/)).toBeVisible()
     await expect(activity.getByText("operator", { exact: true }).first()).toBeVisible()
     const source = loop.getByRole("button", { name: /where this event came from/ })
+    await expectPressBox(loop.getByRole("link", { name: /shop-db-1/ }))
     await expectPressBox(source)
     const box = (await source.boundingBox())!
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 20)

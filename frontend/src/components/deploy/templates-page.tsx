@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { CloudUpload, Download, Plus, Rocket, Trash } from "@/components/icons"
 import { ApiError, del, get, getText, post } from "@/lib/api"
@@ -530,12 +530,9 @@ function TemplateFacts({
             {template.source === "deployment" && from ? (
               <>
                 Saved from{" "}
-                <Link
-                  href={`/deploy/${from.id}`}
-                  className="rounded-sm font-medium focus-ring hover:underline"
-                >
+                <TextLink href={`/deploy/${from.id}`} className="font-medium">
                   {from.name}
-                </Link>
+                </TextLink>
               </>
             ) : (
               templateOrigin(template)

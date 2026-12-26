@@ -57,7 +57,8 @@ group (the carrying member, how many members are down, how it switches, its verb
 command, then views in the address (`?tab=`). **Members** shows the measuring cadence, round
 trip, loss, recent samples, advice, readiness and bindings. Each member's state is separate
 from **Last probe**. A probe can fail while the member is still up. **How failover works** explains
-the failure and recovery thresholds and the hold between switches. **Probes and connections**
+the failure and recovery thresholds and the hold between switches. Its 44px touch target ends
+above the table, including on a phone in landscape. **Probes and connections**
 shows the targets, protected addresses and what happens to connections on a switch.
 The other views are Decisions (a timeline whose evidence opens on the routes
 before and after, the measurements and the connections moved, pinned and flushed) and Simulation

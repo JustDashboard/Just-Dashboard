@@ -62,7 +62,7 @@ export function DumpsLines({
         // the jobs are read, or when they could not be, nobody knows.
         hint={scheduleRead && !schedule ? "Dumps are taken by hand" : undefined}
         action={
-          <TextLink href={`/backups/new?database=${id}`} className="text-hint">
+          <TextLink href={`/backups/new?database=${id}`} face="onward">
             Manage backup schedule
           </TextLink>
         }

@@ -62,6 +62,17 @@ test("Back to the computers keeps its edges when the screen rotates", async ({ p
   await expect(page).toHaveURL(/\/remote-desktop$/)
 })
 
+test("the listening port count can be tapped beside the heading", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await openMaturity(page, [])
+  await page.goto("/network/connections")
+  const ports = page.getByRole("link", { name: /^\d+ listening ports$/ })
+  await ports.evaluate((link) => link.scrollIntoView({ block: "center" }))
+  await expectPressBox(ports)
+  await ports.tap()
+  await expect(page).toHaveURL(/\/proxy\/ports\?q=$/)
+})
+
 test("the server reading opens its single listening port", async ({ page }) => {
   await openMaturity(page, [])
   await page.goto("/network/connections/198.51.100.23")

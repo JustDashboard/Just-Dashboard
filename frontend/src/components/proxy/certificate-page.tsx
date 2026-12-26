@@ -16,6 +16,7 @@ import type { Certificate } from "@/lib/types"
 import { DetailPage, useDetailTab } from "@/components/detail-page"
 import { Fact } from "@/components/fact-line"
 import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
+import { TextLink } from "@/components/inline-link"
 import { Detail, DetailList } from "@/components/detail-list"
 import { Section } from "@/components/section"
 import { ProductLogo } from "@/components/product-logo"
@@ -399,13 +400,13 @@ function CertificateOverview({
             {users.length > 0 ? (
               <span className="flex flex-col gap-1">
                 {users.map((user) => (
-                  <Link
+                  <TextLink
                     key={user.key}
                     href={user.href}
-                    className="break-all text-brand hover:underline"
+                    className="flex items-center break-all text-brand pointer-coarse:min-h-11"
                   >
                     {user.label}
-                  </Link>
+                  </TextLink>
                 ))}
               </span>
             ) : cert.error ? (

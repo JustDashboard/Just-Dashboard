@@ -325,8 +325,7 @@ export function FilterBar({
           submit()
         }}
       >
-        {/* The field clips its children. Keep 44px of press inside the two hairlines. */}
-        <InputGroup className={cn(phoneFilters ? "sm:h-11" : "sm:h-8", "pointer-coarse:h-11.5")}>
+        <InputGroup className={phoneFilters ? "sm:h-11" : "sm:h-8"}>
           {!(phoneFilters && windowed) && (
             <InputGroupAddon className="border-r-0 pr-0">
               <MagnifyingGlass />

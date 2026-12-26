@@ -98,6 +98,12 @@ inside `SortHead` and the grid headers in Docker. A short heading such as **Size
 space when the chevron moves to another column. Keep **Select all** in its own column so tapping
 the edge of a heading never selects the rows.
 
+Give an action inside a row its own 44px target when the rest of the row does something else.
+In Docker Events, the name opens a container and the row filters the feed. The name uses
+`hit-area` with truncation on the text inside it so the link keeps its edges. In an image's
+Containers table the project link can be a single letter. Its minimum width keeps a short
+name as easy to press as a long one.
+
 A table has one phone answer, chosen by what its rows are (MOB-11):
 
 1. **A table of readings** keeps its table and drops the columns a phone can do without:

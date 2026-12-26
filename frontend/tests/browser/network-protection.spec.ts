@@ -475,7 +475,7 @@ test("discard drops what is staged, and a kept setting can be let go", async ({ 
   })
 })
 
-test("every verb a row had still works", async ({ page }) => {
+test("blocklist rows refresh, switch on and off, and remove a list", async ({ page }) => {
   const mutations: Mutation[] = []
   await open(page, "/network/protection", { mutations })
   const last = () => mutations.at(-1)
@@ -498,8 +498,13 @@ test("every verb a row had still works", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click()
   await expect.poll(() => last()?.method).toBe("DELETE")
   expect(last()?.path).toBe("/network/protection/blocklists/4")
+})
 
-  // A limit: its menu opens its editor and removes it, its switch asks first.
+test("rate limit rows open the editor and confirm disabling and removing", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/protection", { mutations })
+  const last = () => mutations.at(-1)
+
   await page.getByRole("button", { name: "SSH actions" }).click()
   await page.getByRole("menuitem", { name: "Edit" }).click()
   await expect(page.getByRole("dialog").getByLabel("Ports")).toHaveValue("22")
@@ -514,6 +519,12 @@ test("every verb a row had still works", async ({ page }) => {
   await expect
     .poll(() => `${last()?.method} ${last()?.path}`)
     .toBe("DELETE /network/protection/limits/1")
+})
+
+test("exceptions and trusted addresses can each be removed from their row", async ({ page }) => {
+  const mutations: Mutation[] = []
+  await open(page, "/network/protection", { mutations })
+  const last = () => mutations.at(-1)
 
   // An exception is removed from its row.
   await page.getByRole("button", { name: "Remove the exception for 198.51.100.7/32" }).click()

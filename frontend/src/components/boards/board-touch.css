@@ -1,0 +1,94 @@
+/* Keep Excalidraw's own tools, keyboard bindings and menus. Its mobile defaults
+   shrink tools to 24px to fit one row and size menus against the whole window.
+   Only the space below our workbench header belongs to the drawing. */
+@media (pointer: coarse) {
+  [data-slot="drawing-canvas"] {
+    container: drawing / size;
+
+    :is(.zoom-actions, .undo-redo-buttons) {
+      --lg-button-size: 2.75rem;
+    }
+
+    .excalidraw--mobile {
+      :is(.dropdown-menu-button--mobile, .App-toolbar-content, .mobile-misc-tools-container) {
+        --default-button-size: 2.75rem;
+      }
+
+      .App-toolbar--mobile > .Stack {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        scroll-padding-right: 3.5rem;
+        touch-action: pan-x;
+      }
+
+      .App-toolbar--mobile .ToolIcon {
+        flex-shrink: 0;
+      }
+
+      /* The tools slide behind More. Keep its menu outside the scroller. */
+      .App-toolbar--mobile .dropdown-menu-button {
+        position: sticky;
+        right: 0;
+        flex-shrink: 0;
+        background-color: var(--island-bg-color);
+        box-shadow:
+          -8px 0 0 var(--island-bg-color),
+          -9px 0 0 var(--sidebar-border-color);
+      }
+
+      .App-toolbar--mobile .ToolIcon__icon,
+      .mobile-misc-tools-container .default-sidebar-trigger,
+      :is(.mobile-misc-tools-container, .App-toolbar-content)
+        :is(.ToolIcon, .ToolIcon__icon, .ToolIcon_type_button) {
+        width: 2.75rem;
+        height: 2.75rem;
+      }
+
+      .App-top-bar:has(.App-toolbar__extra-tools-dropdown) {
+        z-index: 5;
+      }
+
+      .App-toolbar-content .dropdown-menu--mobile {
+        bottom: 4rem;
+      }
+
+      .dropdown-menu--mobile .dropdown-menu-container {
+        max-height: calc(100cqh - 5.25rem);
+        overscroll-behavior: contain;
+      }
+
+      .dropdown-menu--mobile .dropdown-menu-item {
+        min-height: 2.75rem;
+      }
+    }
+  }
+
+  /* On a short canvas the side stack otherwise ends underneath Undo.
+     Share the bottom edge until the reader opens a properties panel. */
+  @container drawing (max-height: 18rem) and (min-width: 29rem) {
+    [data-slot="drawing-canvas"] .excalidraw--mobile {
+      .mobile-misc-tools-container {
+        flex-direction: row;
+        top: auto;
+        bottom: 0.4rem;
+        right: 0;
+        border: 1px solid var(--sidebar-border-color);
+        border-radius: var(--border-radius-lg);
+      }
+
+      .App-bottom-bar > .Island:not(:has(.App-mobile-menu)) {
+        width: max-content;
+        min-width: 0;
+      }
+
+      .App-toolbar-content .main-menu-trigger {
+        margin-right: 0.75rem;
+      }
+
+      .App-toolbar-content .dropdown-menu--mobile {
+        width: min(24rem, calc(100cqw - 2rem));
+      }
+    }
+  }
+}

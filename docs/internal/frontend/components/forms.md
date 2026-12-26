@@ -385,7 +385,9 @@ a 36px `Button` standing in one wrapping flex, so a single decision — *this ho
 it* — was three boxes at three heights, and the smallest of them was the one that decides whether
 the site answers on 443. Inside a group there is one border, one height and one focus ring: the
 group takes `focus-ring-within` and the field drops its own, because the border it would hang a ring
-on now belongs to the group. A binary inside a group is a `Toggle` the height of the field (pressed
+on now belongs to the group. On a touch screen the group paints its border over the field so both
+the field and the buttons receive all 44px, including their edges. A binary inside a group is a
+`Toggle` the height of the field (pressed
 is `bg-accent` and a `text-brand` mark, which is §3's selection), never a `Switch` — a switch is the
 control for an option in a list of options, where a sentence names it and it answers. That toggle is
 `InputGroupToggle`, in the same file: it began as `/deploy/new`'s HTTPS segment, and the settings

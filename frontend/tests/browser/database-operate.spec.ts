@@ -679,6 +679,18 @@ const where = (page: Page) => new URL(page.url()).pathname + new URL(page.url())
 // Backups
 // ---------------------------------------------------------------------------
 
+test.describe("backup actions on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("the schedule link stays separate from the dump list", async ({ page }) => {
+    await mockOperate(page)
+    await visit(page, "/databases/1/backups")
+    const schedule = page.getByRole("link", { name: "Manage backup schedule" })
+    await schedule.scrollIntoViewIfNeeded()
+    await expectPressBoxes(schedule)
+  })
+})
+
 test("backups show their schedule action and every dump without metric cards", async ({ page }) => {
   await mockOperate(page)
   await visit(page, "/databases/1/backups")

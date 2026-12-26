@@ -875,10 +875,12 @@ test("on a phone each view is one pane, and a step opens as a page with the way 
 test.describe("on a touch phone", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
-  test("Tag has a full touch target at the edge of Source", async ({ page }) => {
+  test("Tag and short project names each have a full touch target", async ({ page }) => {
     await mockImages(page)
     await page.goto(`/docker/images/${NGINX}`)
     const tag = page.getByRole("button", { name: "Tag", exact: true })
+    const users = page.getByRole("region", { name: "Containers made from it" })
+    await expectPressBox(users.getByRole("link", { name: "site", exact: true }).first())
     await expectPressBox(tag)
     await tag.tap()
     await expect(page.getByRole("dialog", { name: "What is Moving tag?" })).toBeVisible()

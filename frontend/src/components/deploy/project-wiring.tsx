@@ -3,7 +3,6 @@
 import { useRef } from "react"
 import Link from "next/link"
 import {
-  ArrowRight,
   Box,
   ChevronDown,
   External,
@@ -24,6 +23,7 @@ import type {
   DeploymentTailnetAddress,
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { TextLink } from "@/components/inline-link"
 import { Status, StatusDot, type DotTone } from "@/components/status-dot"
 import { Tag } from "@/components/tag"
 import { AnimatedBeam } from "@/components/ui/animated-beam"
@@ -230,13 +230,14 @@ export function ProjectWiring({
                   <BranchChip branch={branch} className="max-w-40 shrink-0" />
                   {reading?.interval ? <span>checked every {reading.interval}s</span> : null}
                   {deployment.sourceKind === "git" && (
-                    <Link
+                    <TextLink
+                      face="onward"
                       href={`/deploy/${projectId}/settings/general#automatic-deployment`}
                       aria-label="Manage automatic deployment"
-                      className="inline-flex items-center gap-1 rounded-sm focus-ring hover:text-foreground"
+                      className="inline-flex rounded-sm font-normal"
                     >
-                      Manage <ArrowRight className="size-3" />
-                    </Link>
+                      Manage
+                    </TextLink>
                   )}
                 </span>
               ) : (
@@ -295,7 +296,7 @@ export function ProjectWiring({
                 {runs.length > 0 && (
                   <Link
                     href={`/deploy/${projectId}/deployments`}
-                    className="inline-flex rounded-sm py-1 focus-ring"
+                    className="hit-area inline-flex rounded-sm py-1 focus-ring"
                   >
                     <DeploymentRuns runs={runs.slice(0, STRIP)} />
                   </Link>
@@ -376,7 +377,7 @@ export function ProjectWiring({
                   {listed.hidden > 0 && (
                     <Link
                       href={`/deploy/${projectId}/runtime`}
-                      className="numeric rounded-sm focus-ring hover:text-foreground"
+                      className="numeric hit-area rounded-sm focus-ring hover:text-foreground"
                     >
                       {listed.hidden} more
                     </Link>
@@ -425,16 +426,8 @@ export function ProjectWiring({
                 ) : (
                   <DomainLines domains={domains} />
                 )
-              ) : host ? (
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
-                >
-                  <span className="truncate font-mono">{host}</span>
-                  <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-                </a>
+              ) : host && url ? (
+                <AddressLink href={url} name={host} />
               ) : (
                 <span className="text-muted-foreground">
                   {deployment.liveReleaseId
@@ -451,17 +444,26 @@ export function ProjectWiring({
 }
 
 /** A name as a way to it, in a new tab. */
-function DomainLink({ domain }: { domain: DeploymentDomainRoute }) {
+function AddressLink({ href, name }: { href: string; name: string }) {
   return (
     <a
-      href={`${domain.https ? "https" : "http"}://${domain.hostname}/`}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
+      className="hit-area inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
     >
-      <span className="truncate font-mono">{domain.hostname}</span>
+      <span className="truncate font-mono">{name}</span>
       <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
     </a>
+  )
+}
+
+function DomainLink({ domain }: { domain: DeploymentDomainRoute }) {
+  return (
+    <AddressLink
+      href={`${domain.https ? "https" : "http"}://${domain.hostname}/`}
+      name={domain.hostname}
+    />
   )
 }
 
@@ -476,7 +478,10 @@ function DomainLines({ domains }: { domains: DeploymentDomainRoute[] }) {
       {domains.map((domain) => (
         <li
           key={domain.hostname}
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 sm:col-span-2 sm:grid sm:grid-cols-subgrid"
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 sm:col-span-2 sm:grid sm:grid-cols-subgrid",
+            domains.length > 1 && "pointer-coarse:min-h-11",
+          )}
         >
           <DomainLink domain={domain} />
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 font-normal">
@@ -503,7 +508,7 @@ function AllDomains({ domains }: { domains: DeploymentDomainRoute[] }) {
             so the node stands as tall as Runtime over it. */}
         <button
           type="button"
-          className="numeric -my-0.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-hint font-normal text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground aria-expanded:bg-row-hover aria-expanded:text-foreground"
+          className="numeric hit-area -my-0.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-hint font-normal text-muted-foreground focus-ring transition-colors hover:bg-row-hover hover:text-foreground aria-expanded:bg-row-hover aria-expanded:text-foreground"
         >
           {more} more<span className="sr-only"> domains</span>
           <ChevronDown aria-hidden className="size-3" />
@@ -520,7 +525,7 @@ function AllDomains({ domains }: { domains: DeploymentDomainRoute[] }) {
           {domains.map((domain) => (
             <li
               key={domain.hostname}
-              className="flex min-h-8 min-w-0 flex-col justify-center px-1 py-1 text-body sm:col-span-2 sm:grid sm:grid-cols-subgrid sm:items-center sm:py-0"
+              className="flex min-h-8 min-w-0 flex-col justify-center px-1 py-1 text-body sm:col-span-2 sm:grid sm:grid-cols-subgrid sm:items-center sm:py-0 pointer-coarse:min-h-11"
             >
               <DomainLink domain={domain} />
               <span className="flex min-w-0 flex-wrap items-center gap-x-2">
@@ -569,17 +574,9 @@ function TailnetNode({
       }
       eyebrow="Tailnet only"
       title={
-        address ? (
+        address && tailnet.url ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-            <a
-              href={tailnet.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-w-0 items-center gap-1 rounded-sm focus-ring hover:underline"
-            >
-              <span className="truncate font-mono">{address}</span>
-              <External aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-            </a>
+            <AddressLink href={tailnet.url} name={address} />
             {!tailnet.published && (
               <Status tone="warning" label="Not reachable · redeploy" className="font-normal" />
             )}

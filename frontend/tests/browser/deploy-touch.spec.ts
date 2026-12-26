@@ -9,6 +9,34 @@ const SETTINGS_SIZES = [{ width: 360, height: 780 }, PHONE, { width: 844, height
 
 test.use({ viewport: PHONE, hasTouch: true })
 
+test("the mount field and its Read only toggle have the full group height", async ({ page }) => {
+  await mockProject(page, { normalized: true, showcase: true })
+  await page.goto("/deploy/7/settings/storage")
+  const toggle = page.getByRole("button", { name: "Read only", exact: true })
+  const group = page.locator("[data-slot=input-group]", { has: toggle }).first()
+  await toggle.first().evaluate((button) => button.scrollIntoView({ block: "center" }))
+  await expectPressBox(group.getByRole("textbox"))
+  await expectPressBox(toggle.first())
+})
+
+test("project links keep their edges on a narrow phone", async ({ page }) => {
+  await mockProject(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto("/deploy/7")
+  const wiring = page.getByRole("list", { name: "How the project is wired" })
+  for (const name of ["Manage automatic deployment", /Last .*run.*failed/, "api.example.test"]) {
+    const link = wiring.getByRole("link", { name })
+    await link.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await expectPressBox(link)
+  }
+  await page.goto("/deploy/7/settings/general")
+  const repository = page.getByRole("form", { name: "Source" }).getByRole("link", {
+    name: "acme/api",
+  })
+  await repository.evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await expectPressBox(repository)
+})
+
 test("the game address keeps its copy target when the edition wraps", async ({ page }) => {
   await mockGame(page)
   await page.goto("/deploy/7/players")

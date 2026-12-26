@@ -12,7 +12,7 @@
       "TerminalPage": 1099
     },
     "src/components/boards/board-workspace.tsx": {
-      "LoadedBoard": 653
+      "LoadedBoard": 598
     },
     "src/components/database/data/import-dialog.tsx": {
       "ImportDialog": 706
@@ -102,7 +102,7 @@
       "SitesPage": 1128
     },
     "src/components/remote-desktop/session.tsx": {
-      "RemoteSession": 762
+      "RemoteSession": 761
     },
     "src/components/xterm-pane.tsx": {
       "XtermPane": 1399,

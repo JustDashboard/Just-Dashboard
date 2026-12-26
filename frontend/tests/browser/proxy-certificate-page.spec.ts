@@ -245,6 +245,17 @@ for (const width of [1280, 390]) {
 test.describe("copying a certificate on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 780 } })
 
+  test("each site using the certificate has a separate tap target", async ({ page }) => {
+    await mockProxy(page, { included: true })
+    await mockCertificates(page)
+    await page.goto("/proxy/certificates/wide.example.com")
+    for (const name of ["wide.example.com", "a.wide.example.com", "b.wide.example.com"]) {
+      const link = page.getByRole("link", { name, exact: true })
+      await link.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(link)
+    }
+  })
+
   test("each copy press stays on its own value", async ({ page }) => {
     await mockProxy(page, { included: true })
     await mockCertificates(page)

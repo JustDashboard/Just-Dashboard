@@ -35,7 +35,8 @@ table where it is read:
   where the callers are and what they reached (`connections/readings.tsx`); an address's live view
   opens on three lines (`AddressSummary`). For a single listening port, the whole **This server**
   line opens the filtered port list. With several ports the individual links pick the listener.
-  Ports chosen by the kernel for outbound connections stay plain text.
+  The listening count beside **Where the callers are** opens the full port list, with its own
+  44px touch target. Ports chosen by the kernel for outbound connections stay plain text.
 - **DNS**: the resolver chain is the programs on this server, then each upstream as a line with its
   address and encryption (`resolver-chain.tsx`).
 - **Drift**: `drift-picture.tsx` (removed); the table's domain chips and the identity line say it.

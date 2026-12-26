@@ -315,6 +315,48 @@ test("a board opens without saving, keeps its images, and saves inserted live se
 // held to the window under a head bar that reads back, name, save state, then
 // one command and a menu. It had a bar of its own with four equal controls and
 // a bin.
+test.describe("drawing tools on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("the tool strip scrolls without losing More tools or covering a menu", async ({ page }) => {
+    await mockBoards(page)
+    await openBoard(page)
+    const menu = page.getByRole("button", { name: "Canvas menu", exact: true })
+    const more = page.getByRole("button", { name: "More tools", exact: true })
+    await expectPressBox(menu)
+    await expectPressBox(more)
+    const strip = page.locator(".App-toolbar--mobile > .Stack")
+    const first = strip.locator(".ToolIcon").first()
+    const last = strip.locator(".ToolIcon").last()
+    await expectPressBox(first)
+    await strip.evaluate((row) => {
+      row.scrollLeft = row.scrollWidth
+    })
+    await expectPressBox(last)
+    await expectPressBox(more)
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expectPressBox(more)
+    await more.tap()
+    const tool = page.getByText("Mermaid to Excalidraw", { exact: true })
+    await tool.evaluate((item) => item.scrollIntoView({ block: "nearest" }))
+    await expect(tool).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(() =>
+        tool.evaluate((item) => {
+          const box = item.getBoundingClientRect()
+          return item.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          )
+        }),
+      )
+      .toBe(true)
+    await page.keyboard.press("Escape")
+    await expectPressBox(menu)
+    await menu.tap()
+    await expect(page.getByText("Save to this server", { exact: true })).toBeInViewport()
+  })
+})
+
 test.describe("drawing controls on a touch tablet", () => {
   test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } })
 

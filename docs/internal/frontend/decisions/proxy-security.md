@@ -236,7 +236,7 @@ The operator's *No illustrations* decision of 13 Dec 2026 ([`../standard.md`](..
 the proxy's last pictures in 0.9.22; the stories below that describe them are history:
 
 - **A certificate**: `certificate-picture.tsx` (removed). Its facts list names who uses it and the
-  identity line its issuer.
+  identity line its issuer. **Used by** gives each site or stream its own 44px link on touch screens.
 - **Configuration**: `config-picture.tsx` (removed) is `config-reach.tsx`, what nginx reads as rows by folder,
   a row's press narrowing the files to it.
 - **Ports and a port**: `ports-picture.tsx` (removed) and `port-path.tsx` (removed). The socket list's reach

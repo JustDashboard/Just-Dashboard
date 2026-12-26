@@ -853,7 +853,7 @@ function GitSourceState({
             href={page}
             target="_blank"
             rel="noreferrer"
-            className="flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:text-foreground"
+            className="hit-area flex max-w-full min-w-0 items-center gap-1.5 rounded-sm focus-ring transition-colors hover:text-foreground"
           >
             {name}
             <External aria-hidden className="size-3 shrink-0" />

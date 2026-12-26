@@ -53,7 +53,7 @@ export function EgressMembers({ group }: { group: EgressGroup }) {
       )}
       {/* The tab is already called Members: its first line says how they
           are measured, and the table follows with no second title over it. */}
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2 pointer-coarse:gap-3.5">
         <div className="flex items-center gap-2 text-hint text-muted-foreground">
           <span className="numeric">
             Measured every {egressDuration(group.thresholds.intervalSeconds)} · group table{" "}

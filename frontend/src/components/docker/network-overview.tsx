@@ -448,9 +448,9 @@ function MoverName({ mover, containers }: { mover: Mover; containers: Map<string
     <Link
       href={`/docker/containers/${encodeURIComponent(mover.id)}`}
       title={mover.name}
-      className="truncate rounded-sm focus-ring-inset hover:underline"
+      className="hit-area min-w-0 rounded-sm focus-ring-inset hover:underline"
     >
-      {mover.name}
+      <span className="block truncate">{mover.name}</span>
     </Link>
   )
 }

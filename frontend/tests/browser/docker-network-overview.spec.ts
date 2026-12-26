@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { ctId, mockNetworkPage, netId } from "./docker-network-page-fixture"
 import { NETWORKS } from "./docker-networks-fixture"
 import { risen } from "./risen"
+import { expectPressBox } from "./press-box"
 
 /**
  * A network's Overview, against `docker-networks-fixture`'s host: what it is
@@ -56,6 +57,19 @@ const SHOP_BACKEND_EVENTS = [
   // Another network's join never reaches this page.
   netEvent(MIN, "connect", "proxy", ctId("caddy")),
 ]
+
+test.describe("the network on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("a container name in Recent keeps its tap target", async ({ page }) => {
+    await mockNetworkPage(page, { events: SHOP_BACKEND_EVENTS })
+    await page.goto("/docker/networks/shop_backend")
+    const recent = section(page, "Recent")
+    const name = recent.getByRole("link", { name: "shop-api-1" })
+    await name.evaluate((link) => link.scrollIntoView({ block: "center" }))
+    await expectPressBox(name)
+  })
+})
 
 test("the Overview says what it carries, what happened and where it leads — no picture", async ({
   page,

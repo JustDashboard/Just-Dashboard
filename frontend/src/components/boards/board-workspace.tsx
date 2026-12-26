@@ -31,6 +31,7 @@ import type {
   OrderedExcalidrawElement,
 } from "@excalidraw/excalidraw/element/types"
 import "@excalidraw/excalidraw/index.css"
+import "./board-touch.css"
 import {
   ArrowLeft,
   CloudUpload,
@@ -621,7 +622,7 @@ function LoadedBoard({ board }: { board: Board }) {
     )
   }, [])
 
-  function insertCard(kind: "server" | "project" | "database", link: string, resourceId?: number) {
+  const insertCard: InsertResource = (kind, link, resourceId) => {
     const api = apiRef.current
     if (!api || !canWrite) return
     const state = api.getAppState()
@@ -826,7 +827,8 @@ function LoadedBoard({ board }: { board: Board }) {
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <div
             ref={canvasRef}
-            className="min-h-0 min-w-0 flex-1 pointer-coarse:[&_:is(.zoom-actions,.undo-redo-buttons)]:[--lg-button-size:2.75rem]"
+            data-slot="drawing-canvas"
+            className="min-h-0 min-w-0 flex-1"
             aria-label={`${name} drawing canvas`}
             onKeyDown={(event) => slideScene(apiRef.current, event)}
           >
@@ -897,70 +899,14 @@ function LoadedBoard({ board }: { board: Board }) {
             </LiveCardProvider>
           </div>
           {insertOpen && canWrite && (
-            // A column beside the canvas from `sm`; on a phone it takes the
-            // canvas's place, since a 320px panel left a strip of canvas no
-            // finger could draw on.
-            <aside
-              className="absolute inset-0 z-raised flex min-h-0 flex-col border-hairline bg-card sm:relative sm:inset-auto sm:w-80 sm:shrink-0 sm:border-l"
-              aria-label="Server items"
-            >
-              <PaneHeader className="h-10 py-0 pl-3">
-                <h2 className="min-w-0 flex-1 truncate text-body font-medium">
-                  Add from this server
-                </h2>
-                <IconAction label="Close" onClick={() => setInsertOpen(false)}>
-                  <Cross />
-                </IconAction>
-              </PaneHeader>
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
-                {catalogError && (
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 text-hint text-warning">
-                    Some of this server could not be read.
-                    <Button variant="outline" size="xs" onClick={() => void loadCatalog()}>
-                      Try again
-                    </Button>
-                  </p>
-                )}
-                <section>
-                  <h3 className="eyebrow px-2 pt-1 pb-1.5">Host</h3>
-                  <ResourceButton
-                    icon={Servers}
-                    title="This server"
-                    detail="Dashboard overview"
-                    onClick={() => insertCard("server", "/")}
-                  />
-                </section>
-                <section>
-                  <h3 className="eyebrow px-2 pt-1 pb-1.5">Deployments</h3>
-                  {projects.length === 0 && <EmptyNote dense>No projects yet.</EmptyNote>}
-                  {projects.map((project) => (
-                    <ResourceButton
-                      key={project.id}
-                      icon={CloudUpload}
-                      projectId={project.id}
-                      title={project.name}
-                      detail={project.enabled ? "Active project" : "Paused project"}
-                      onClick={() => insertCard("project", `/deploy/${project.id}`, project.id)}
-                    />
-                  ))}
-                </section>
-                <section>
-                  <h3 className="eyebrow px-2 pt-1 pb-1.5">Databases</h3>
-                  {databases.length === 0 && (
-                    <p className="px-2 text-hint text-muted-foreground">No saved connections yet</p>
-                  )}
-                  {databases.map((database) => (
-                    <ResourceButton
-                      key={database.id}
-                      icon={Database}
-                      title={database.name}
-                      detail={`${database.driver} · ${database.ok ? "reachable" : "unreachable"}`}
-                      onClick={() => insertCard("database", sectionHref(database.id), database.id)}
-                    />
-                  ))}
-                </section>
-              </div>
-            </aside>
+            <ServerItems
+              projects={projects}
+              databases={databases}
+              failed={Boolean(catalogError)}
+              onRetry={loadCatalog}
+              onClose={() => setInsertOpen(false)}
+              onInsert={insertCard}
+            />
           )}
         </div>
       </div>
@@ -993,6 +939,87 @@ function LoadedBoard({ board }: { board: Board }) {
         </p>
       </Modal>
     </Page>
+  )
+}
+
+type InsertResource = (kind: "server" | "project" | "database", link: string, id?: number) => void
+
+function ServerItems({
+  projects,
+  databases,
+  failed,
+  onRetry,
+  onClose,
+  onInsert,
+}: {
+  projects: DeployProject[]
+  databases: DbFleet["connections"]
+  failed: boolean
+  onRetry: () => void
+  onClose: () => void
+  onInsert: InsertResource
+}) {
+  return (
+    // A column beside the canvas from `sm`; on a phone it takes the
+    // canvas's place, since a 320px panel left a strip of canvas no
+    // finger could draw on.
+    <aside
+      className="absolute inset-0 z-raised flex min-h-0 flex-col border-hairline bg-card sm:relative sm:inset-auto sm:w-80 sm:shrink-0 sm:border-l"
+      aria-label="Server items"
+    >
+      <PaneHeader className="h-10 py-0 pl-3">
+        <h2 className="min-w-0 flex-1 truncate text-body font-medium">Add from this server</h2>
+        <IconAction label="Close" onClick={onClose}>
+          <Cross />
+        </IconAction>
+      </PaneHeader>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
+        {failed && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 text-hint text-warning">
+            Some of this server could not be read.
+            <Button variant="outline" size="xs" onClick={onRetry}>
+              Try again
+            </Button>
+          </p>
+        )}
+        <section>
+          <h3 className="eyebrow px-2 pt-1 pb-1.5">Host</h3>
+          <ResourceButton
+            icon={Servers}
+            title="This server"
+            detail="Dashboard overview"
+            onClick={() => onInsert("server", "/")}
+          />
+        </section>
+        <section>
+          <h3 className="eyebrow px-2 pt-1 pb-1.5">Deployments</h3>
+          {projects.length === 0 && <EmptyNote dense>No projects yet.</EmptyNote>}
+          {projects.map((project) => (
+            <ResourceButton
+              key={project.id}
+              icon={CloudUpload}
+              projectId={project.id}
+              title={project.name}
+              detail={project.enabled ? "Active project" : "Paused project"}
+              onClick={() => onInsert("project", `/deploy/${project.id}`, project.id)}
+            />
+          ))}
+        </section>
+        <section>
+          <h3 className="eyebrow px-2 pt-1 pb-1.5">Databases</h3>
+          {databases.length === 0 && <EmptyNote dense>No saved connections yet.</EmptyNote>}
+          {databases.map((database) => (
+            <ResourceButton
+              key={database.id}
+              icon={Database}
+              title={database.name}
+              detail={`${database.driver} · ${database.ok ? "reachable" : "unreachable"}`}
+              onClick={() => onInsert("database", sectionHref(database.id), database.id)}
+            />
+          ))}
+        </section>
+      </div>
+    </aside>
   )
 }
 

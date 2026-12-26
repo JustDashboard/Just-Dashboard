@@ -456,7 +456,7 @@ function Identity({ row, container }: { row: ContainerActivity; container?: Cont
         {container ? (
           <Link
             href={`/docker/containers/${encodeURIComponent(container.id)}`}
-            className="flex max-w-full min-w-0 items-center gap-1 rounded-sm text-body font-medium focus-ring hover:underline"
+            className="hit-area flex max-w-full min-w-0 items-center gap-1 rounded-sm text-body font-medium focus-ring hover:underline"
             title={`Open ${row.name}`}
           >
             <span className="truncate">{row.name}</span>

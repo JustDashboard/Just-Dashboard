@@ -76,7 +76,7 @@ export function OverviewProtection({
           <TableBody>
             {layers.map((layer) => (
               <TableRow key={layer.id} data-layer={layer.id} data-state={layer.state.kind}>
-                <TableCell className="py-2.5 pl-5 whitespace-nowrap">
+                <TableCell className="py-2.5 pl-5 whitespace-nowrap pointer-coarse:py-3">
                   <LayerName layer={layer} />
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-nowrap">

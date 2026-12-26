@@ -14,8 +14,7 @@ import { WireMark } from "@/components/wire/wire"
 import { TileTrend } from "@/components/sparkline"
 import { NoReading, ReadingLine, ReadingLines, ReadingMark } from "@/components/reading-line"
 import { Panel, PanelBody, PanelHeader } from "@/components/panel"
-import { INLINE_LINK } from "@/components/inline-link"
-import Link from "next/link"
+import { TextLink } from "@/components/inline-link"
 import { PLACES, foldPeers, type Place, type Program } from "@/components/network/connections/model"
 
 /** The programs said before the rest fold into "N more". */
@@ -80,14 +79,14 @@ export function ConnectionsReadings({
               <span className="numeric text-hint text-muted-foreground">
                 {/* Listening goes to the page that names each socket: this
                     page is who arrived, that one is what was open for them. */}
-                <Link
+                <TextLink
                   href={portsHref({})}
                   // Its words first, then where it leads (WCAG 2.5.3).
                   aria-label={`${data.listening} listening ports`}
-                  className={INLINE_LINK}
+                  className="hit-area inline-block"
                 >
                   {data.listening} listening
-                </Link>{" "}
+                </TextLink>{" "}
                 · {data.loopback} on loopback
               </span>
             )

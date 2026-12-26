@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { expectPressBox } from "./press-box"
 import {
   expectSaved,
   json,
@@ -87,6 +88,21 @@ test("a release whose findings are all in tools and the newest base is quiet", a
   await expect(base.getByText("brace-expansion", { exact: true })).toBeVisible()
   await expect(report.getByRole("region", { name: "Your app's packages" })).toHaveCount(0)
   await expect(report.getByRole("button", { name: "Rebuild" })).toHaveCount(0)
+})
+
+test.describe("the report on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+
+  test("links to findings keep their tap area when the title wraps", async ({ page }) => {
+    await mockProject(page, { vulnerabilities: vulnerableScanReading() })
+    await page.goto("/deploy/7/vulnerabilities")
+    const report = page.locator("#vulnerability-report")
+    for (const name of ["Scanning terms", "CVE-2022-37434"]) {
+      const link = report.getByRole("link", { name, exact: true })
+      await link.evaluate((el) => el.scrollIntoView({ block: "center" }))
+      await expectPressBox(link)
+    }
+  })
 })
 
 test("the report lists the base's fixes a rebuild takes, and Scan now asks for one", async ({

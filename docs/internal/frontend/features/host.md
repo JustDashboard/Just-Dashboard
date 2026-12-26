@@ -615,7 +615,8 @@ Configuration share the same panel position. Members and Configuration fill the 
   `bridge` names Docker's default bridge alone), and the addresses line for a network with no
   bridge. **Recent**: the network's own Docker events (`/docker/events?network=<id>`, followed on
   its stream), newest first, up to six — Created, *web* joined, *db* left, Removed — the container
-  named from the live listing or the inspect (a link to its page while it exists, its short id once
+  named from the live listing or the inspect (a link to its page with a 44px press area on touch
+  while it exists, its short id once
   gone), a container leaving and rejoining twice or more in a run folded to one row (*web left and
   rejoined ×5 in 12 min*), each container's run found past the others' joins so two looping at once
   are a row each, every row where its newest event is so the times read down in order, and **this
@@ -1063,6 +1064,8 @@ terminal, files, settings and history. The page has its shape while it waits: th
 and the rows are drawn at the height the last read gave them.
 Findings and the link to `/etc/skel` use the onward face of `TextLink`. On touch screens a finding
 and its loading row both reserve at least 44px so adjacent links stay separate.
+In the Security overview, Protection reserves that space for each layer in the table too.
+On a landscape phone, pressing the lower edge of Firewall must still open Firewall.
 
 The whole section is `system.admin`, reads included. An account without the role is shown a closed
 door on every page of it (`read-state.tsx`) rather than controls that fail.

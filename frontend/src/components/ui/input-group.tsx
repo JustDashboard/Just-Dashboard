@@ -47,6 +47,9 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
         // ring says which control has it.
         // Same control face, hairline border and lit top catch `Input` uses.
         "group/input-group flex h-11 w-full min-w-0 items-stretch overflow-hidden rounded-lg border border-border bg-control shadow-edge focus-ring-within transition-[background-color,border-color] duration-fast hover:border-border-strong sm:h-9 pointer-coarse:h-11",
+        // Paint over the field on touch screens. A border in the layout
+        // would take two of the toggle's 44px, even at the centre of its edge.
+        "pointer-coarse:relative pointer-coarse:border-0 pointer-coarse:after:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:rounded-[inherit] pointer-coarse:after:border pointer-coarse:after:border-inherit",
         "has-[[data-slot=input-group-control][aria-invalid=true]]:border-destructive",
         className,
       )}
