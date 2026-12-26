@@ -715,6 +715,9 @@ test("a failed save lets the operator leave on purpose, and a board deleted else
   await dialog.getByRole("button", { name: "Stay" }).click()
   await expect(page).toHaveURL(/\/excalidraw\/1$/)
   const failure = page.getByText("Drawing was not saved")
+  // Back retries the save. Sonner keeps the first failure in the DOM through
+  // its exit transition, then only the retry's failure should remain.
+  await expect(failure).toHaveCount(1)
   await expect(failure).toBeVisible()
 
   // A save that failed offers the way to try it again beside its words.
