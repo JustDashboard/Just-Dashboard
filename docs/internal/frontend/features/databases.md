@@ -298,7 +298,9 @@ Query results and MongoDB Documents, the compact `DataGrid` keeps 108px for its 
 header and rows on touch screens. Its header has 44px for each menu plus the bottom rule,
 36px in all with a mouse. The grid uses the same height for paging, autoscroll and revealing
 the selected cell. The touch layout leaves at least 96px per column so sorting and opening
-its menu stay separate without rewriting a saved width. Scroll the pane to reach the pager or staged changes. The same gesture
+its menu stay separate without rewriting a saved width. Resizing with a pointer or keyboard
+stops at that minimum. **Fit to content** includes the wider menu, and a drag lands at the
+nearest edge of the columns on screen. Scroll the pane to reach the pager or staged changes. The same gesture
 reaches the footer beneath row cards on a narrow phone.
 
 The four workbenches share one head

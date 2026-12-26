@@ -4,7 +4,6 @@ import {
   columnWidths,
   defaultWidth,
   displayOrder,
-  dropTarget,
   EMPTY_LAYOUT,
   fitWidth,
   isLayout,
@@ -13,13 +12,13 @@ import {
   MIN_COLUMN_WIDTH,
   moveColumn,
   resetColumnWidth,
-  resolveColumns,
+  orderColumns,
   setColumnHidden,
   setColumnPinned,
   setColumnWidth,
 } from "./layout"
 import { cycleSort, findIndexes, setSort, sortedIndexes, sortState } from "./sort"
-import { columnSlice, offsetsOf, revealOffset, rowSlice, sameSlice } from "./window"
+import { columnSlice, dropIndex, offsetsOf, revealOffset, rowSlice, sameSlice } from "./window"
 
 const column = (key, kind = "text", extra = {}) => ({
   key,
@@ -39,7 +38,7 @@ const keys = (resolved) => resolved.map((entry) => entry.column.key)
 describe("column widths", () => {
   test("the touch menu has room beside sort without changing the saved width", () => {
     const saved = { id: 48, email: 260 }
-    const ordered = resolveColumns(COLUMNS, EMPTY_LAYOUT)
+    const ordered = orderColumns(COLUMNS, EMPTY_LAYOUT)
     expect(columnWidths(ordered, saved, true).slice(0, 2)).toEqual([96, 260])
     expect(columnWidths(ordered, saved).slice(0, 2)).toEqual([48, 260])
     expect(defaultWidth(COLUMNS[0], true)).toBeGreaterThan(defaultWidth(COLUMNS[0]))
@@ -50,6 +49,10 @@ describe("column widths", () => {
     expect(clampWidth(5000)).toBe(MAX_COLUMN_WIDTH)
     expect(clampWidth(180.6)).toBe(181)
     expect(clampWidth(NaN)).toBe(MIN_COLUMN_WIDTH)
+    expect(clampWidth(NaN, true)).toBe(96)
+    expect(clampWidth(70, true)).toBe(96)
+    expect(clampWidth(110, true)).toBe(110)
+    expect(clampWidth(5000, true)).toBe(MAX_COLUMN_WIDTH)
   })
 
   test("a column opens wide enough for its kind and for its own header", () => {
@@ -81,11 +84,11 @@ describe("column widths", () => {
 
 describe("which columns are drawn, and where", () => {
   test("with no layout the table's own order stands, each column at its default width", () => {
-    const resolved = resolveColumns(COLUMNS, EMPTY_LAYOUT)
+    const resolved = orderColumns(COLUMNS, EMPTY_LAYOUT)
     expect(keys(resolved)).toEqual(["id", "email", "tier", "created"])
     expect(resolved.map((entry) => entry.source)).toEqual([0, 1, 2, 3])
     expect(resolved.map((entry) => entry.index)).toEqual([0, 1, 2, 3])
-    expect(resolved.map((entry) => entry.offset)).toEqual([0, 112, 320, 452])
+    expect(offsetsOf(columnWidths(resolved, {})).slice(0, -1)).toEqual([0, 112, 320, 452])
   })
 
   test("order, hidden and pinned are applied together, and each column still knows where its value is", () => {
@@ -95,17 +98,18 @@ describe("which columns are drawn, and where", () => {
       hidden: ["email"],
       pinned: ["id"],
     }
-    const resolved = resolveColumns(COLUMNS, layout)
+    const resolved = orderColumns(COLUMNS, layout)
     expect(keys(resolved)).toEqual(["id", "created", "tier"])
     expect(resolved.map((entry) => entry.source)).toEqual([0, 3, 2])
     expect(resolved.map((entry) => entry.pinned)).toEqual([true, false, false])
-    expect(resolved[2].width).toBe(100)
-    expect(resolved[2].offset).toBe(resolved[0].width + resolved[1].width)
+    const widths = columnWidths(resolved, layout.widths)
+    expect(widths[2]).toBe(100)
+    expect(offsetsOf(widths)[2]).toBe(widths[0] + widths[1])
   })
 
   test("a column the layout has never heard of follows the ones it names", () => {
     const layout = { ...EMPTY_LAYOUT, order: ["tier", "id"] }
-    expect(keys(resolveColumns(COLUMNS, layout))).toEqual(["tier", "id", "email", "created"])
+    expect(keys(orderColumns(COLUMNS, layout))).toEqual(["tier", "id", "email", "created"])
     expect(displayOrder(COLUMNS, layout)).toEqual(["tier", "id", "email", "created"])
   })
 
@@ -116,7 +120,7 @@ describe("which columns are drawn, and where", () => {
       hidden: ["dropped"],
       pinned: ["dropped", "id"],
     }
-    expect(keys(resolveColumns(COLUMNS, stale))).toEqual(["id", "email", "tier", "created"])
+    expect(keys(orderColumns(COLUMNS, stale))).toEqual(["id", "email", "tier", "created"])
     expect(displayOrder(COLUMNS, stale)).toEqual(["email", "id", "tier", "created"])
   })
 
@@ -152,19 +156,33 @@ describe("moving a column", () => {
     const layout = { ...EMPTY_LAYOUT, pinned: ["id"] }
     const into = moveColumn(COLUMNS, layout, "tier", "id")
     expect(into.pinned).toEqual(["tier", "id"])
-    expect(keys(resolveColumns(COLUMNS, into))).toEqual(["tier", "id", "email", "created"])
+    expect(keys(orderColumns(COLUMNS, into))).toEqual(["tier", "id", "email", "created"])
     const out = moveColumn(COLUMNS, into, "id", "created")
     expect(out.pinned).toEqual(["tier"])
-    expect(keys(resolveColumns(COLUMNS, out))).toEqual(["tier", "email", "id", "created"])
+    expect(keys(orderColumns(COLUMNS, out))).toEqual(["tier", "email", "id", "created"])
   })
 
   test("the drop goes before whichever column's middle the pointer has not passed", () => {
-    const resolved = resolveColumns(COLUMNS, EMPTY_LAYOUT)
-    expect(dropTarget(resolved, 0)).toBe("id")
-    expect(dropTarget(resolved, 55)).toBe("id")
-    expect(dropTarget(resolved, 57)).toBe("email")
-    expect(dropTarget(resolved, 330)).toBe("tier")
-    expect(dropTarget(resolved, 5000)).toBeNull()
+    const ordered = orderColumns(COLUMNS, EMPTY_LAYOUT)
+    const offsets = offsetsOf(columnWidths(ordered, {}))
+    const target = (x) => ordered[dropIndex(offsets, x)]?.column.key ?? null
+    expect(target(0)).toBe("id")
+    expect(target(55)).toBe("id")
+    expect(target(56)).toBe("email")
+    expect(target(57)).toBe("email")
+    expect(target(330)).toBe("tier")
+    expect(target(5000)).toBeNull()
+  })
+
+  test("a touch drop follows the drawn widths, including the edges outside the grid", () => {
+    const ordered = orderColumns(COLUMNS, EMPTY_LAYOUT)
+    const widths = columnWidths(ordered, { id: 48, email: 48, tier: 48, created: 48 }, true)
+    const edges = offsetsOf(widths)
+    expect(dropIndex(edges, -1)).toBe(0)
+    expect(dropIndex(edges, 210)).toBe(2)
+    expect(dropIndex(edges, 240)).toBe(3)
+    expect(dropIndex(edges, 384)).toBe(4)
+    expect(dropIndex(offsetsOf([]), 10)).toBe(0)
   })
 })
 

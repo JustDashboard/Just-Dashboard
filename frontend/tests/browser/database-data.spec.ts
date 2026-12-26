@@ -2462,6 +2462,86 @@ test.describe("touch database rail", () => {
 test.describe("touch database pager", () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
 
+  const stored = "jd.view.state.entry.databases.1.data.layout.public.items"
+
+  async function narrowColumns(page: Page) {
+    await mockEditor(page)
+    await page.addInitScript((key) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          widths: { id: 48, name: 48, note: 48, qty: 48 },
+          order: [],
+          pinned: [],
+          hidden: [],
+        }),
+      )
+    }, stored)
+    await page.goto(ITEMS)
+    const headers = grid(page).locator("[data-hcol]")
+    await expect(headers).toHaveCount(4)
+    await expect(headers.first()).toHaveCSS("width", "96px")
+    return headers
+  }
+
+  test("a drag lands beside the visible column despite narrower saved widths", async ({ page }) => {
+    const headers = await narrowColumns(page)
+    const from = (await headers.first().boundingBox())!
+    const to = (await headers.nth(2).boundingBox())!
+    await page.mouse.move(from.x + 18, from.y + 16)
+    await page.mouse.down()
+    await page.mouse.move(to.x + 18, to.y + 16, { steps: 12 })
+    await expect(headers.first()).toHaveCSS("opacity", "0.5")
+    await page.mouse.up()
+    await expect(headers.nth(1).getByRole("button", { name: "id column options" })).toBeVisible()
+    await expect(headers.nth(2).getByRole("button", { name: "note column options" })).toBeVisible()
+  })
+
+  test("the touch width limit leaves saved widths alone and fitting includes the menu", async ({
+    page,
+  }) => {
+    const headers = await narrowColumns(page)
+    await cell(page, 0, 0).click()
+    await page.keyboard.press("ArrowUp")
+    await expect(headers.first()).toBeFocused()
+    await page.keyboard.press("Alt+ArrowLeft")
+    // Wait for a change in another column to be stored before reading both.
+    await page.keyboard.press("ArrowRight")
+    await page.keyboard.press("Alt+ArrowRight")
+    const savedWidths = () =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).widths, stored)
+    await expect.poll(savedWidths).toMatchObject({ id: 48, name: 112 })
+    await headers.first().getByRole("button", { name: "id column options" }).tap()
+    await page.getByRole("menuitem", { name: "Fit to content" }).tap()
+    const header = headers.first()
+    const type = header.getByText("bigint", { exact: true })
+    await expect(type).toBeVisible()
+    await expect.poll(() => type.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expectPressBox(header.getByRole("button", { name: "id column options" }))
+  })
+
+  test("a resize drag stores the width shown on the touch screen", async ({ page }) => {
+    const headers = await narrowColumns(page)
+    const handle = headers.first().locator("[data-resize]")
+    const resize = async (by: number) => {
+      const box = (await handle.boundingBox())!
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + by, y, { steps: 6 })
+      await page.mouse.up()
+    }
+    const saved = () =>
+      page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).widths.id, stored)
+    await resize(48)
+    await expect.poll(saved).toBe(144)
+    await expect(headers.first()).toHaveCSS("width", "144px")
+    await resize(-80)
+    await expect.poll(saved).toBe(96)
+    await expect(headers.first()).toHaveCSS("width", "96px")
+  })
+
   test("the column menu stays clear of sort, resize and the first data row", async ({ page }) => {
     await mockEditor(page)
     await page.goto(ITEMS)

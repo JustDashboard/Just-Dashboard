@@ -35,10 +35,14 @@ const KIND_WIDTH: Record<GridColumnKind, number> = {
 /** Rough advance of one character of the header's type, in pixels. */
 const HEADER_CHAR = 7
 const TYPE_CHAR = 6
+// The same menu grows from 24px to 44px in both the initial and fitted header.
+export const TOUCH_MENU_EXTRA = 20
 
-export function clampWidth(width: number): number {
-  if (!Number.isFinite(width)) return MIN_COLUMN_WIDTH
-  return Math.round(Math.min(Math.max(width, MIN_COLUMN_WIDTH), MAX_COLUMN_WIDTH))
+export function clampWidth(width: number, touch = false): number {
+  // Leave room for a finger on either the sort label or the menu.
+  const minimum = touch ? 96 : MIN_COLUMN_WIDTH
+  if (!Number.isFinite(width)) return minimum
+  return Math.round(Math.min(Math.max(width, minimum), MAX_COLUMN_WIDTH))
 }
 
 /**
@@ -46,14 +50,15 @@ export function clampWidth(width: number): number {
  * own name and type, so a header is never cut off before anything was dragged.
  */
 export function defaultWidth(column: GridColumn, touch = false): number {
-  if (column.width) return clampWidth(column.width)
+  if (column.width) return clampWidth(column.width, touch)
   const marks = (column.primaryKey ? 16 : 0) + (column.foreignKey ? 16 : 0)
   const header =
     column.name.length * HEADER_CHAR +
     Math.min(column.typeName.length, 18) * TYPE_CHAR +
     marks +
-    (touch ? 80 : 56)
-  return clampWidth(Math.min(Math.max(KIND_WIDTH[column.kind], header), MAX_AUTO_WIDTH))
+    56 +
+    (touch ? TOUCH_MENU_EXTRA : 0)
+  return clampWidth(Math.min(Math.max(KIND_WIDTH[column.kind], header), MAX_AUTO_WIDTH), touch)
 }
 
 export interface OrderedColumn {
@@ -63,12 +68,6 @@ export interface OrderedColumn {
   /** Position among the visible columns: the `col` of a cell reference. */
   index: number
   pinned: boolean
-}
-
-export interface ResolvedColumn extends OrderedColumn {
-  width: number
-  /** Distance from the first visible column's left edge to this one's. */
-  offset: number
 }
 
 /**
@@ -115,26 +114,9 @@ export function columnWidths(
   widths: Readonly<Record<string, number>>,
   touch = false,
 ): number[] {
-  // Leave room for a finger on either the sort label or the menu, even
-  // with a mouse-sized saved layout. Keep the reader's saved widths intact.
-  const minimum = touch ? 96 : MIN_COLUMN_WIDTH
-  return ordered.map(({ column }) =>
-    Math.max(minimum, clampWidth(widths[column.key] ?? defaultWidth(column, touch))),
-  )
-}
-
-/** Order and widths together, with each column's distance from the left. */
-export function resolveColumns(
-  columns: readonly GridColumn[],
-  layout: GridLayout,
-): ResolvedColumn[] {
-  const ordered = orderColumns(columns, layout)
-  const widths = columnWidths(ordered, layout.widths)
-  let offset = 0
-  return ordered.map((entry, i) => {
-    const resolved = { ...entry, width: widths[i], offset }
-    offset += widths[i]
-    return resolved
+  return ordered.map(({ column }) => {
+    const width = widths[column.key]
+    return width === undefined ? defaultWidth(column, touch) : clampWidth(width, touch)
   })
 }
 
@@ -234,17 +216,4 @@ export function fitWidth(
     if (width > widest) widest = width
   }
   return Math.round(Math.min(Math.max(widest, MIN_COLUMN_WIDTH), MAX_AUTO_WIDTH))
-}
-
-/**
- * Where a dragged column would land: the key of the column it goes before, or
- * null for the end. `x` is the pointer in the grid's own content coordinates
- * (the gutter excluded); the drop goes before whichever column's middle it has
- * not yet passed.
- */
-export function dropTarget(columns: readonly ResolvedColumn[], x: number): string | null {
-  for (const entry of columns) {
-    if (x < entry.offset + entry.width / 2) return entry.column.key
-  }
-  return null
 }

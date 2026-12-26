@@ -424,15 +424,10 @@ export function DataGrid({
   // must all see the same space below the column menu as the reader does.
   const touch = useMediaQuery("(pointer: coarse)")
   const headerHeight = touch ? 45 : 36
-  const widths = useMemo(
-    () =>
-      columnWidths(
-        ordered,
-        draft ? { ...storedWidths, [draft.key]: draft.width } : storedWidths,
-        touch,
-      ),
-    [ordered, storedWidths, draft, touch],
-  )
+  const widths = useMemo(() => {
+    const current = draft ? { ...storedWidths, [draft.key]: draft.width } : storedWidths
+    return columnWidths(ordered, current, touch)
+  }, [ordered, storedWidths, draft, touch])
   const offsets = useMemo(() => offsetsOf(widths), [widths])
   const total = offsets[offsets.length - 1]
 
@@ -552,6 +547,7 @@ export function DataGrid({
     pinnedCount,
     pinnedWidth,
     headerHeight,
+    touch,
     rowHeight,
     rowWin,
     colWin,
@@ -1086,7 +1082,7 @@ export function DataGrid({
       const state = liveRef.current
       const entry = state.ordered.find((candidate) => candidate.column.key === column.key)
       if (!root || !entry) return
-      const width = measureColumn(root, state.model, entry, state.rowWin.start)
+      const width = measureColumn(root, state.model, entry, state.rowWin.start, state.touch)
       if (width !== null) state.setLayout(setColumnWidth(state.layout, column.key, width))
     },
     [liveRef],
