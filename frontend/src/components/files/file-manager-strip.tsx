@@ -27,11 +27,10 @@ import { FolderColourMenu } from "@/components/files/folder-colour"
 import type { TileSize } from "@/components/files/grid-view"
 import { PathBar } from "@/components/files/path-bar"
 import { PlacesMenu } from "@/components/files/places-menu"
-import { MoreMenu } from "@/components/files/more-menu"
 import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
 import type { FileSearchMode } from "@/components/files/quick-open"
 import { homeFor } from "@/components/files/search"
-import type { MenuVerb } from "@/components/verbs"
+import { VerbMenu, type MenuVerb } from "@/components/verbs"
 import type { DropMode } from "@/components/files/dnd"
 import type { ScopeRoot } from "@/components/files/scope"
 import {
@@ -335,7 +334,7 @@ export function FileManagerStrip(props: StripProps) {
         >
           {props.showInspector ? <SidebarRightClose /> : <SidebarRightOpen />}
         </IconAction>
-        {compact && <MoreMenu groups={props.moreVerbs} />}
+        {compact && <VerbMenu label="More" variant="outline" groups={props.moreVerbs} />}
       </div>
     </PaneHeader>
   )

@@ -67,7 +67,7 @@ opened in the full workspace beside a collapsible tree.
 Files shows one pane at a time below 680px of workspace width. On a touch screen under
 30rem tall that extends to 1024px. The bar at the foot (`phone-panes.tsx`) switches between
 Places, Folder and Details. The strip keeps Back, the path (scrolled to the open folder),
-Find, New and a `MoreMenu` in one row. The shared `VerbItems` lists the other commands in
+Find, New and an outlined `VerbMenu` in one row. The shared `VerbItems` lists the other commands in
 that menu. The inspector says what a folder holds as a
 sentence ("12 folders, 40 files, 1.2 GB", `files/counts.ts`), the size joining once it is measured,
 instead of two boxed figures.

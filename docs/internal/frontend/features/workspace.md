@@ -25,7 +25,9 @@ One card on plain Ground (`bg-ground`, as Just Hub's sign-in): the form (passwor
 challenge, enrolment where the install requires it, recovery codes, a forced password change that
 signs straight back in, and partial-session states) beside the product orbit from `lg` (on
 `.auth-art`'s one soft pool of signal). On a phone the orbit is a strip. At heights up to 32rem
-that strip disappears and the form closes up to make room for **Continue**. The spine names only
+that strip disappears and the form closes up to make room for **Continue**. On a touch screen
+that short, Username and Password share a line when the form has at least 28rem of space.
+The top and bottom insets stay clear of the phone controls. The spine names only
 the steps the account has. *Forgot it?* gives the host's reset command. It stays on the label's
 line, after the field and Show password in keyboard order. The two actions have separate 44px
 targets on touch screens. At an IP address the page
@@ -659,7 +661,7 @@ Escape returns focus to the button. When the row widens, the saved Details prefe
 again. Below 680px the bar at the foot switches between Places, Folder and Details.
 A touch screen under 30rem tall keeps this one-pane layout up to 1024px of workspace width
 so rotating a phone leaves room for the listing. The strip keeps Back, the path,
-Find and New in one row and puts the other commands in `more-menu.tsx`. In this single pane,
+Find and New in one row and puts the other commands in an outlined `VerbMenu`. In this single pane,
 tap a folder once to open it in either list or grid view. Start a selection with a checkbox and
 subsequent taps toggle entries, including folders. Back restores the folder's place and selection.
 `entryPress` in `selection.ts` prevents a second tap from opening a folder just unchecked.

@@ -103,6 +103,10 @@ tab, copied, and middle-clicked.
   for a menu that needs room for a command. Alignment defaults to the end of the trigger.
   Set `side` when the toolbar leaves more room in one direction. Terminal actions opens to the
   left on short touch screens so Clear screen stays within reach.
+  Use `variant="outline"` for an ellipsis in an outlined strip, as in Files.
+  The file editor passes children and `onCloseAutoFocus` for the indentation radio group,
+  checkboxes and text size commands. They keep their keyboard behavior and return focus to
+  the editor when a command takes over. Use verb lists for ordinary commands.
 - **`VerbItems({ verbs, kind })`** — the items alone, for a menu whose root is the caller's:
   `kind="dropdown"` or `kind="context"` (one right-click root for a whole listing, say).
   `VerbItemList({ verbs, parts })` is the same with parts of the caller's.

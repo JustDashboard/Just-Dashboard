@@ -270,6 +270,14 @@ export function VerbBar({
 /** Files groups commands with separators alone. Named sections use a flat list and `group`. */
 type MenuEntries = { verbs: (MenuVerb | VerbSpec)[] } | { groups: MenuVerb[][] }
 
+/** An editor also has radio groups, checkboxes and commands that leave the menu open. */
+type MenuControls = {
+  children: React.ReactNode
+  verbs?: never
+  groups?: never
+  onCloseAutoFocus: React.ComponentProps<typeof DropdownMenuContent>["onCloseAutoFocus"]
+}
+
 /** The overflow menu, where a verb is a word rather than a glyph. */
 export function VerbMenu({
   align,
@@ -277,10 +285,11 @@ export function VerbMenu({
   label = "More actions",
   modal,
   trigger,
+  variant = "ghost",
   note,
   contentClassName,
   ...entries
-}: MenuEntries & {
+}: (MenuEntries | MenuControls) & {
   align?: "start" | "end"
   /** A short toolbar can leave more room beside its trigger than above or below it. */
   side?: "top" | "right" | "bottom" | "left"
@@ -289,6 +298,8 @@ export function VerbMenu({
   modal?: boolean
   /** A named trigger instead of the ellipsis, for a menu that stands alone in a header. */
   trigger?: React.ReactNode
+  /** Match a strip of outlined controls. */
+  variant?: "ghost" | "outline"
   /** One visible reason shared by the disabled commands above it. */
   note?: string
   contentClassName?: string
@@ -299,7 +310,7 @@ export function VerbMenu({
         {trigger ?? (
           <Button
             size="icon-sm"
-            variant="ghost"
+            variant={variant}
             aria-label={label}
             onClick={(event) => event.stopPropagation()}
             className="[&_svg:not([class*='size-'])]:size-3.5"
@@ -312,8 +323,9 @@ export function VerbMenu({
         align={align ?? "end"}
         side={side}
         className={cn("min-w-44", contentClassName)}
+        onCloseAutoFocus={"children" in entries ? entries.onCloseAutoFocus : undefined}
       >
-        <VerbItems {...entries} kind="dropdown" />
+        {"children" in entries ? entries.children : <VerbItems {...entries} kind="dropdown" />}
         {note && (
           <DropdownMenuLabel className="max-w-64 text-hint leading-snug font-normal whitespace-normal text-muted-foreground">
             {note}

@@ -11,18 +11,16 @@ import {
   FullscreenClose,
   Location,
   MagnifyingGlass,
-  MoreHorizontal,
   RotateCounterClockwise,
   Sparkles,
 } from "@/components/icons"
 import type { EditorCommands } from "@/components/code-editor"
 import { IconAction } from "@/components/icon-action"
+import { VerbMenu } from "@/components/verbs"
 import { StripGroup, STRIP_SEGMENT } from "@/components/files/strip"
 import { Button } from "@/components/ui/button"
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -30,7 +28,6 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Select, SelectItem } from "@/components/ui/select"
 
@@ -240,109 +237,101 @@ export function EditorToolbar({
         </IconAction>
       )}
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-sm" variant="outline" aria-label="More editor commands">
-            <MoreHorizontal className="size-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="w-56"
-          onCloseAutoFocus={(event) => {
-            const run = afterClose.current
-            afterClose.current = null
-            if (!run) return
+      <VerbMenu
+        label="More editor commands"
+        variant="outline"
+        contentClassName="w-56"
+        onCloseAutoFocus={(event) => {
+          const run = afterClose.current
+          afterClose.current = null
+          if (!run) return
+          event.preventDefault()
+          run()
+        }}
+      >
+        {/* What the strip draws from `lg` and has no room for below it. */}
+        <div className="lg:hidden">
+          {canEdit && (
+            <DropdownMenuItem
+              disabled={!commands}
+              onSelect={() => {
+                afterClose.current = replace
+              }}
+            >
+              Replace
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuCheckboxItem checked={wrap} onCheckedChange={onWrap}>
+            Wrap long lines
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={minimap} onCheckedChange={onMinimap}>
+            Minimap
+          </DropdownMenuCheckboxItem>
+          {canEdit && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={!commands} onSelect={onFormat}>
+                Format this document
+              </DropdownMenuItem>
+              <DropdownMenuCheckboxItem
+                checked={reviewing}
+                disabled={!dirty}
+                onCheckedChange={onReview}
+              >
+                Review the changes
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuItem disabled={!dirty} onSelect={onRevert}>
+                Discard changes
+              </DropdownMenuItem>
+            </>
+          )}
+          <DropdownMenuSeparator />
+        </div>
+        {/* The size is pressed more than once, so the menu stays for it. */}
+        <DropdownMenuItem
+          disabled={fontSize <= FONT.min}
+          onSelect={(event) => {
             event.preventDefault()
-            run()
+            onFontSize(Math.max(FONT.min, fontSize - 1))
           }}
         >
-          {/* What the strip draws from `lg` and has no room for below it. */}
-          <div className="lg:hidden">
-            {canEdit && (
-              <DropdownMenuItem
-                disabled={!commands}
-                onSelect={() => {
-                  afterClose.current = replace
-                }}
-              >
-                Replace
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuCheckboxItem checked={wrap} onCheckedChange={onWrap}>
-              Wrap long lines
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem checked={minimap} onCheckedChange={onMinimap}>
-              Minimap
-            </DropdownMenuCheckboxItem>
-            {canEdit && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={!commands} onSelect={onFormat}>
-                  Format this document
-                </DropdownMenuItem>
-                <DropdownMenuCheckboxItem
-                  checked={reviewing}
-                  disabled={!dirty}
-                  onCheckedChange={onReview}
-                >
-                  Review the changes
-                </DropdownMenuCheckboxItem>
-                <DropdownMenuItem disabled={!dirty} onSelect={onRevert}>
-                  Discard changes
-                </DropdownMenuItem>
-              </>
-            )}
-            <DropdownMenuSeparator />
-          </div>
-          {/* The size is pressed more than once, so the menu stays for it. */}
-          <DropdownMenuItem
-            disabled={fontSize <= FONT.min}
-            onSelect={(event) => {
-              event.preventDefault()
-              onFontSize(Math.max(FONT.min, fontSize - 1))
-            }}
-          >
-            Smaller text
-            <span className="numeric ml-auto text-hint text-muted-foreground">{fontSize}px</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={fontSize >= FONT.max}
-            onSelect={(event) => {
-              event.preventDefault()
-              onFontSize(Math.min(FONT.max, fontSize + 1))
-            }}
-          >
-            Larger text
-          </DropdownMenuItem>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              Indentation
-              <span className="numeric ml-auto text-hint text-muted-foreground">
-                {indent} spaces
-              </span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-36">
-              <DropdownMenuRadioGroup value={indent} onValueChange={onIndent}>
-                {INDENTS.map((size) => (
-                  <DropdownMenuRadioItem key={size} value={size}>
-                    {size} spaces
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={!commands}
-            onSelect={() => {
-              afterClose.current = () => commands?.run("editor.action.quickCommand")
-            }}
-          >
-            Commands
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          Smaller text
+          <span className="numeric ml-auto text-hint text-muted-foreground">{fontSize}px</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={fontSize >= FONT.max}
+          onSelect={(event) => {
+            event.preventDefault()
+            onFontSize(Math.min(FONT.max, fontSize + 1))
+          }}
+        >
+          Larger text
+        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            Indentation
+            <span className="numeric ml-auto text-hint text-muted-foreground">{indent} spaces</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-36">
+            <DropdownMenuRadioGroup value={indent} onValueChange={onIndent}>
+              {INDENTS.map((size) => (
+                <DropdownMenuRadioItem key={size} value={size}>
+                  {size} spaces
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={!commands}
+          onSelect={() => {
+            afterClose.current = () => commands?.run("editor.action.quickCommand")
+          }}
+        >
+          Commands
+        </DropdownMenuItem>
+      </VerbMenu>
 
       {onOpenFull && (
         <Button
