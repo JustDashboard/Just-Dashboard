@@ -8,7 +8,7 @@ between them, the page's keys and place, the terminal, the editor and the canvas
 `useWorkspaceFocus` (`components/workspace/`); `XtermPane` (`xterm-pane.tsx`); `CodeEditor`
 (`code-editor.tsx`); `CANVAS_MOVE`, `zoomKey`, `zoomAbout`, `useCanvasPinch` (`canvas-move.ts`);
 `useIsPhone`, `useMediaQuery` (`hooks/use-mobile.ts`); `WorkbenchHeader` (`workbench-header.tsx`);
-`CanvasZoom` (`canvas-zoom.tsx`), `MoveBar` (`move-bar.tsx`) and `useFullscreen`
+`CanvasZoom`, `CanvasViewControls` (`canvas-zoom.tsx`), `MoveBar` (`move-bar.tsx`) and `useFullscreen`
 (`hooks/use-fullscreen.ts`). The page frame
 is `Page fill="workspace"` (`components/page.tsx`), with no inset at any width: the working surface
 runs to the sheet's edges and draws no border of its own, since the sheet is its frame
@@ -150,6 +150,10 @@ message, the palette read from the theme's tokens through a probe (xterm underst
 one schema-aware completion provider per language.
 
 ## Canvases
+
+Both maps and the database diagram put `CanvasViewControls` at the top right. The inspector
+and full-screen buttons each expose their pressed state. The shared `FLOAT` class gives each
+button its own 44px square on touch so adjacent press areas stay separate.
 
 Every canvas moves as a whiteboard (Excalidraw) does: two fingers on a trackpad slide it, a pinch
 zooms about the fingers, a mouse drags it by open ground or its middle button, Ctrl or ⌘ with the
