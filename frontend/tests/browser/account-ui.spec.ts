@@ -3,6 +3,7 @@ import { expect, test, type Page, type Route } from "@playwright/test"
 import { readTip } from "./read-tip"
 import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The account pages after their 0.7.5 pass, against a mocked API: no page
@@ -291,6 +292,23 @@ test("the profile opens on the account's identity line and what is signed in as 
   )
   await bar.getByRole("button", { name: /^Save/ }).click()
   expect((await patched).postDataJSON()).toEqual({ displayName: "Ion P." })
+})
+
+test("other sessions keep the full address and sign-in time beside their own action", async ({
+  page,
+}) => {
+  await mockAccount(page)
+  await page.goto("/account/sessions")
+  const phone = page.locator("[data-slot=row]", { hasText: "Safari on iOS" })
+  const address = phone.getByText("192.168.1.20", { exact: true })
+  const when = phone.getByText(/^signed in \d/)
+  for (const width of [320, 360, 390, 820, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await risen(page)
+    await expectTextFits(address)
+    await expectTextFits(when)
+    await expect(phone.getByRole("button", { name: /Sign out Safari/ })).toBeVisible()
+  }
 })
 
 test("sessions are the browser, the system and the network each came from", async ({ page }) => {
@@ -818,5 +836,43 @@ test("profile and security distinguish required enrollment from a password-only 
     await expect(twoFactor).toContainText(
       required ? "required on this install" : "optional on this install",
     )
+  }
+})
+
+test("a long account name and sign-in controls have their own space", async ({ page }) => {
+  await mockAccount(page)
+  const name = "Alexandra Ionescu · Platform Operations"
+  await page.route("**/api/v1/dashboard-users/", (route) =>
+    json(
+      route,
+      users.map((user) => (user.id === 2 ? { ...user, displayName: name } : user)),
+    ),
+  )
+  await page.goto("/account/users")
+  const header = page.locator("[data-slot=host-identity]")
+  await expect(header.getByRole("button", { name: "New user" })).toBeVisible()
+  const account = page.locator("[data-slot=choice-row]").filter({ hasText: name })
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await risen(page)
+    await expectTextFits(account.getByText(name, { exact: true }))
+    await expectTextFits(account.getByText("password only", { exact: true }))
+    const role = account.getByRole("combobox")
+    await expectTextFits(role.getByText("Administrator", { exact: true }))
+    const toggle = account.getByRole("switch")
+    const menu = account.getByRole("button", { name: /^More actions/ })
+    await expect(toggle).toBeEnabled()
+    const [roleBox, toggleBox, menuBox] = await Promise.all([
+      role.boundingBox(),
+      toggle.boundingBox(),
+      menu.boundingBox(),
+    ])
+    expect(roleBox!.x + roleBox!.width).toBeLessThan(toggleBox!.x)
+    if (width < 1280) {
+      expect(toggleBox!.y).toBeGreaterThan(menuBox!.y + menuBox!.height)
+      expect(
+        Math.abs(roleBox!.y + roleBox!.height / 2 - toggleBox!.y - toggleBox!.height / 2),
+      ).toBeLessThan(2)
+    }
   }
 })

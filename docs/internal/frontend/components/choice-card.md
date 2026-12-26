@@ -28,12 +28,19 @@ you open): it is a button that happens to be large, and its selection is its edg
 
 | Prop | Does |
 | --- | --- |
+| `join` | For `mode="single"`, `always` places the choices on one surface. `narrow` uses that surface below `xl` and a five-column grid on desktop. |
 | `columns` | `2`, `3`, `fill` (as many 16rem columns as the grid holds, equal rows) or `compact` (a run of `ProductCard`s) |
 | `mode="single"` | One choice out of the set: a `radiogroup` named by `label`, each card's control a `radio` with `aria-checked`, one tab stop (the picked card, or the first), and the arrow keys, Home and End move the pick as a native radio does. Only a bare key does (`choiceStep`): Alt+←, Ctrl/⌘ and Shift with a key stay the browser's and the page's |
 | `mode="multi"` (default) | Several may be taken: each card is a toggle with `aria-pressed` |
 | `label` | The set's name, which a single-choice grid needs ("Alert kind") |
 
 A grid of single-choice cards without `mode="single"` is a row of toggle buttons with no name (PRM-10).
+
+Use joined options for account templates, roles and key kinds. Each option is one radio button.
+The name stays paired with its mark and the hint is its accessible description. The whole row
+selects it, including the hint. Keep links, extra actions and further settings outside this group.
+The chosen row has a check at the end and a distinct ground. On wide template grids the selected
+border carries the same meaning as in the Build settings.
 
 ## States
 

@@ -250,7 +250,8 @@ the cache (`reading.ts`, unit-tested), with **Resolve a name** as the command an
 verbs in the menu. Under it are five views named in the address (`?tab=`, `views.ts`); the anchors
 older links carry (`#dns-links`, `#dns-upstreams`) open the view their section moved to.
 
-- **Resolver** shows what programs ask and groups global upstreams by configured DNS transport
+- **Resolver** opens with **Lookup health** where resolved reports statistics. The **Resolver chain**
+  shows what programs ask and groups global upstreams by configured DNS transport
   (`resolver-chain.tsx`). It keeps the active global server within eight rows, marks current
   servers **in use** and keeps each TLS name where set. Fallback, link and tunnel servers keep
   their scopes. The other views summarise transport in the identity line. The view also shows
@@ -353,9 +354,9 @@ the inventory fails. Its listing status reports the failure and offers a separat
 A device is a page,
 `/network/interfaces/[name]` (`device-page.tsx`; the old `?device=` address redirects there), on the
 process page's shape: its line with its state and guard, **Set up** as the command of a device that
-is down, **Set down** and **Delete** in the menu; the views **Traffic** (what it leads to and what is on
-this server as two panels of reading lines (`device-ends.tsx`), with the address count linking
-to **Addresses**, the last fifteen minutes, what it carried since it was made, link errors, a tunnel's
+is down, **Set down** and **Delete** in the menu; the views **Traffic** (any missing Docker evidence,
+the last fifteen minutes, then the remote and local ends as two panels of single-column readings
+in `device-ends.tsx` with a link to **Addresses**, lifetime counters, link errors, a tunnel's
 readiness), **Addresses**, **Ports** (a bridge's ports as cards, the switch and its forwarding
 database), **Settings** (MTU, bridge membership, VLANs and flood ends as sections under one save bar,
 each its own write and a destructive one confirmed; the driver) and, for an administrator,

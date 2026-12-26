@@ -44,11 +44,11 @@ import type {
 type Way = "key" | "github" | "password" | "none"
 
 const MARKS: Record<string, { icon?: Icon; product?: string; hint: string }> = {
-  person: { icon: UserSettings, hint: "Signs in and works here. No root." },
-  administrator: { icon: Shield, hint: "Signs in and can become root with its password." },
-  developer: { product: "docker", hint: "Signs in and runs containers." },
-  deploy: { product: "github", hint: "A key for CI to sign in with. No root." },
-  service: { icon: SettingsGear, hint: "Runs a program. Nobody signs in as it." },
+  person: { icon: UserSettings, hint: "Sign-in without root access" },
+  administrator: { icon: Shield, hint: "Root access with a password" },
+  developer: { product: "docker", hint: "Docker grants root access" },
+  deploy: { product: "github", hint: "CI key without root access" },
+  service: { icon: SettingsGear, hint: "Runs a service without sign-in" },
 }
 
 const USERNAME = /^[a-z_][a-z0-9_-]{0,31}$/
@@ -236,25 +236,30 @@ export function NewAccount() {
         back={{ href: "/system-users", label: "System users" }}
         question="Who is this account for?"
       />
-      <ChoiceGrid columns="compact" mode="single" label="Account type" className="grid-cols-1">
-        {(templates ?? []).map((option, index) => {
+      <ChoiceGrid mode="single" join="narrow" label="Account type">
+        {(templates ?? []).map((option) => {
           const mark = MARKS[option.id]
           return (
             <ChoiceCard
               key={option.id}
-              index={index}
               verb={option.name}
               selected={option.id === templateId}
               onClick={() => pick(option)}
               logo={
                 mark?.product ? (
-                  <ProductLogo id={mark.product} />
+                  <ProductLogo id={mark.product} size="sm" />
                 ) : (
-                  <ProductLogo fallback={mark?.icon ?? Key} />
+                  <ProductLogo fallback={mark?.icon ?? Key} size="sm" />
                 )
               }
               title={option.name}
-              description={mark?.hint ?? `${option.groups.join(", ") || "No extra groups"}`}
+              description={
+                option.id === "developer" &&
+                hostGroups &&
+                !hostGroups.some((group) => group.name === "docker")
+                  ? "No Docker group on this host"
+                  : (mark?.hint ?? (option.groups.join(", ") || "No extra groups"))
+              }
             />
           )
         })}

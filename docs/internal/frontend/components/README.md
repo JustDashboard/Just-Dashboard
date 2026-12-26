@@ -79,6 +79,7 @@ page you are building ([`../recipes/`](../recipes/README.md)).
 | `railRowClass`, `railInk` | [Rail](rail.md) | `components/rail.tsx` | A rail row's one 48px class, and a reading's tone as its ink, for a row drawn by hand. | keep |
 | `DockerRail`, `DockerRailRow` | [Rail](rail.md) | `components/docker/item-rail.tsx` | The Docker item pages' rail; `Rail` and `RailRow` draw it. | retired (0.9.0) |
 | `DetailShell`, `DetailRail`, `RailRow`, `steps` | [Rail](rail.md) | `components/network/traffic/detail-shell.tsx` | The network detail pages now use `DetailPage`. | retired (0.9.0) |
+| `FilterChoices` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/filter-choices.tsx` | One filter at a time. The same choices appear as chips on a desk and a counted menu on a phone. | keep |
 | `FilterChip`, `ChipStrip`, `ChipCount` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/chips.tsx` | A filter chip, the run chips sit in (scrolling on a phone), and a count beside a label. | keep |
 | `Segments`, `SegmentOption` (type), `SegmentsSize` (type) | [Tabs, chips, segments](tabs-chips-segments.md) | `components/segments.tsx` | A closed choice of two to five short words as one segmented control. | keep |
 | `ViewControl` | [Tabs, chips, segments](tabs-chips-segments.md) | `components/tabs.tsx` | The view face around a link or a control with its own keyboard handling. | keep |

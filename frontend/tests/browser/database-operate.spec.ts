@@ -3,6 +3,7 @@ import { choosePageView } from "./page-views"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectPressBoxes } from "./press-box"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 import { tallShot } from "./database-settings-shots"
 
 /**
@@ -3568,6 +3569,24 @@ const box = async (page: Page, selector: string) => {
   const rect = await page.locator(selector).first().boundingBox()
   return rect && { y: Math.round(rect.y), height: Math.round(rect.height) }
 }
+
+test("the connection, administrator role and session count fit together on the account", async ({
+  page,
+}) => {
+  await mockOperate(page)
+  await visit(page, "/databases/1/access")
+  const app = account(page, "app")
+  for (const width of [320, 360, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const line = app.locator("[data-slot=account-tags]")
+    if (width < 640) await expect(line).toBeVisible()
+    else await expect(line).toHaveCount(0)
+    await risen(page)
+    for (const word of ["3 sessions", "this connection", "administrator"]) {
+      await expectTextFits(app.getByText(word, { exact: true }))
+    }
+  }
+})
 
 for (const width of [1280, 390]) {
   test(`an account's row is one height with and without what is optional, and does not move when it lands, at ${width}`, async ({

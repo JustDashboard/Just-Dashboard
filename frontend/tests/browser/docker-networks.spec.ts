@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { NETS, mockNetworks, user } from "./docker-networks-fixture"
+import { NETS, NETWORKS, mockNetworks, user } from "./docker-networks-fixture"
 import { risen } from "./risen"
 import { expectPressBox, expectPressBoxes } from "./press-box"
 
@@ -91,6 +91,15 @@ test("the opening line is where it will be before the list lands, on a desk and 
     await expect(identity).toBeVisible()
     await risen(page)
     const line = await identity.boundingBox()
+    const waiting = page.locator("[data-network-ghosts] > *")
+    await expect(waiting.first()).toBeVisible()
+    const positions = (rows: Element[]) =>
+      rows.slice(0, 3).map((row) => {
+        const { top, height } = row.getBoundingClientRect()
+        return [Math.round(top), Math.round(height)]
+      })
+    const before = await waiting.evaluateAll(positions)
+    expect(before).toHaveLength(3)
 
     release()
     await expect(identity.getByRole("button", { name: "2 networks unused" })).toBeVisible()
@@ -98,6 +107,9 @@ test("the opening line is where it will be before the list lands, on a desk and 
     await expect(page.getByRole("link", { name: "proxy", exact: true }).first()).toBeVisible()
     await risen(page)
     expect(await identity.boundingBox()).toEqual(line)
+    await expect(waiting).toHaveCount(0)
+    const rows = page.locator("[data-network-list] > [data-workspace-item]")
+    expect(await rows.evaluateAll(positions)).toEqual(before)
   }
 })
 
@@ -333,8 +345,22 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   )
   expect(overflow).toBeLessThanOrEqual(1)
 
-  // Every chip of both strips is on the screen: they wrap rather than run off its edge.
-  for (const strip of ["Made by", "Which containers"]) {
+  // A single control opens every network filter without displacing the first rows.
+  const filters = page.getByLabel("Made by", { exact: true }).getByRole("button")
+  await expect(filters).toHaveCount(1)
+  await filters.click()
+  const categories = page.getByRole("menuitemradio")
+  await expect(categories).toHaveCount(6)
+  await page.getByRole("menuitemradio", { name: /^Compose\s*4$/ }).click()
+  await expect(networks.locator(":scope > li")).toHaveCount(4)
+  await expect(filters).toContainText("Compose")
+  await filters.click()
+  await page.getByRole("menuitemradio", { name: /^All networks/ }).click()
+  await expect(filters).toHaveText("Filters")
+  await expect(networks.locator(":scope > li").nth(4)).toBeVisible()
+
+  // Every container filter is still in reach without a sideways scroll.
+  for (const strip of ["Which containers"]) {
     const chips = page.getByLabel(strip, { exact: true }).getByRole("button")
     const edges = await chips.evaluateAll((all) =>
       all.map((chip) => {
@@ -368,6 +394,134 @@ test("on a phone both lists read down the row and nothing scrolls sideways", asy
   // A row opens the network's page.
   await networks.getByRole("link", { name: "shop_backend", exact: true }).click()
   await expect(page).toHaveURL(/\/docker\/networks\/shop_backend$/)
+})
+
+test.describe("network row touch targets", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 700 } })
+
+  test("the name, subnet, members and both traffic rates fit the same row", async ({ page }) => {
+    await mockNetworks(page)
+    await page.goto("/docker/networks")
+    const networks = page.getByRole("list", { name: "Networks", exact: true })
+    const first = networks.locator(":scope > li").first()
+    const name = "jd-e6-db-gqfymsmso5i7"
+    const link = first.getByRole("link", { name, exact: true })
+    const menu = first.getByRole("button", { name: `More actions for ${name}` })
+    await expect(first.getByText("a deployment's database network")).toBeVisible()
+    await expect(first.getByText("172.22.0.0/16", { exact: true })).toBeVisible()
+    await expect(first.getByText("2 containers", { exact: true })).toBeVisible()
+    await expect(first.getByText(/↓ .*\/s/)).toBeVisible({ timeout: 10_000 })
+    await expect(first.getByText(/↑ .*\/s/)).toBeVisible()
+    await expect(first.getByRole("button")).toHaveCount(1)
+    await expect(first).not.toHaveAttribute("tabindex", "0")
+    await expect(networks.locator('[data-workspace-name="proxy"]').getByText("+1")).toBeVisible()
+    for (const width of [320, 360, 390, 820, 1024]) {
+      await page.setViewportSize({ width, height: 700 })
+      await first.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+      await expectPressBox(link)
+      await expectPressBox(menu)
+      // A page that fits can still hide half a CIDR or wrap a live rate.
+      const cut = await networks
+        .locator("[data-slot=network-facts]")
+        .evaluateAll((all) =>
+          all.flatMap((facts) =>
+            [facts, ...facts.querySelectorAll("div, span, p")]
+              .filter(
+                (el) =>
+                  el.clientWidth > 0 &&
+                  (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1),
+              )
+              .map((el) => el.textContent),
+          ),
+        )
+      expect(cut, `readings at ${width}px`).toEqual([])
+      const facts = await first.locator("[data-slot=network-facts]").boundingBox()
+      const title = await link.boundingBox()
+      if (width < 640) {
+        expect(facts!.x).toBe(title!.x)
+        expect(facts!.y).toBeGreaterThanOrEqual(title!.y + title!.height)
+      } else {
+        expect(facts!.x).toBeGreaterThanOrEqual(title!.x + title!.width)
+        expect(facts!.y).toBeLessThan(title!.y + title!.height)
+      }
+      const heights = await networks
+        .locator(":scope > li")
+        .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height))
+      expect(new Set(heights).size).toBe(1)
+    }
+  })
+
+  test("the menu explains a refusal and opens only the requested dialog", async ({ page }) => {
+    const mocks = await mockNetworks(page)
+    await page.goto("/docker/networks")
+    const actions = page.getByRole("button", { name: "More actions for shop_backend" })
+    await actions.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await expectPressBox(actions)
+    await actions.tap({ position: { x: 12, y: 2 } })
+    const menu = page.getByRole("menu")
+    const remove = menu.getByRole("menuitem", { name: /^Remove/ })
+    await expect(remove).toBeDisabled()
+    const why = remove.getByText("In use by 4 containers — cannot be removed while attached")
+    await expect(why).toBeInViewport({ ratio: 1 })
+    expect(await why.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await menu.getByRole("menuitem", { name: "Attach a container", exact: true }).tap()
+    const attach = page.getByRole("dialog", { name: "Attach a container" })
+    await expect(attach).toBeVisible()
+    await expect(attach.getByRole("combobox")).toBeEnabled()
+    await expect(attach.getByRole("button", { name: "Attach", exact: true })).toBeDisabled()
+    await page.keyboard.press("Escape")
+    await expect(attach).toBeHidden()
+    await page.getByRole("button", { name: "More actions for old-staging" }).tap()
+    await menu.getByRole("menuitem", { name: "Remove", exact: true }).tap()
+    await expect(page.getByRole("dialog", { name: "Remove old-staging" })).toBeVisible()
+    await expect(page).toHaveURL(/\/docker\/networks$/)
+    expect(mocks.writes.filter((write) => write.path.startsWith("/docker/networks"))).toEqual([])
+  })
+
+  test("both refusals stay readable when membership is unknown", async ({ page }) => {
+    const network = NETWORKS.find((n) => n.name === "shop_backend")!
+    await mockNetworks(page, {
+      networks: [{ ...network, scope: "swarm", membersKnown: false, usedBy: [] }],
+    })
+    await page.goto("/docker/networks")
+    const row = page.locator('[data-workspace-name="shop_backend"]')
+    await expect(row.getByText("members unread")).toBeVisible()
+    await expect(row).not.toContainText("nothing attached")
+    await row.getByRole("button", { name: "More actions for shop_backend" }).tap()
+    const menu = page.getByRole("menu")
+    for (const reason of [/made without --attachable/, /cannot judge a removal/]) {
+      await expect(menu.getByRole("menuitem", { name: reason })).toBeDisabled()
+      await expect(menu.getByText(reason)).toBeInViewport({ ratio: 1 })
+    }
+    await page.keyboard.press("Escape")
+    await expect(menu).toBeHidden()
+    await expect(page).toHaveURL(/\/docker\/networks$/)
+  })
+})
+
+test("traffic, containers and controls stay inside their desktop columns", async ({ page }) => {
+  await mockNetworks(page)
+  await page.goto("/docker/networks")
+  for (const width of [1280, 1366, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const table = page.getByRole("table").first()
+    await expect(table.getByText(/↓ .*\/s/).first()).toBeVisible()
+    await risen(page)
+    const cut = await table
+      .getByRole("cell")
+      .evaluateAll((cells) =>
+        cells
+          .filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
+          .map((cell) => cell.textContent),
+      )
+    expect(cut, `network columns at ${width}px`).toEqual([])
+    const counts = table.getByText(/^\d+ containers?$/)
+    const starts = await counts.evaluateAll((all) =>
+      all.map((item) => Math.round(item.getBoundingClientRect().left)),
+    )
+    expect(starts.length).toBeGreaterThan(3)
+    expect(new Set(starts).size).toBe(1)
+  }
 })
 
 test("a phone network row leaves selected text alone and honours a modified press", async ({
@@ -429,6 +583,11 @@ test("a reader sees every network and is offered no change", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Create network" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "More actions for networks" })).toHaveCount(0)
   await expect(table.getByRole("button")).toHaveCount(0)
+
+  await page.setViewportSize({ width: 320, height: 700 })
+  const networks = page.getByRole("list", { name: "Networks", exact: true })
+  await expect(networks.getByRole("link", { name: "shop_backend", exact: true })).toBeVisible()
+  await expect(networks.getByRole("button")).toHaveCount(0)
 })
 
 test("a host that lists no networks says so, and gives no verdict on none", async ({ page }) => {

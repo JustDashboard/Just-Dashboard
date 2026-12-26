@@ -59,13 +59,6 @@ export function EncryptionNote({
  */
 const LINE = "block truncate [&>*]:align-top"
 
-/** Where an upstream with no provider's name comes from, in place of repeating its address. */
-function origin(up: Upstream) {
-  if (up.scope === "resolv.conf") return "listed in resolv.conf"
-  if (up.scope === "global") return up.fallback ? "fallback server" : "global server"
-  return `handed out on ${up.scope}`
-}
-
 /**
  * How a name gets resolved on this server, said as lines (#721; a wiring
  * picture of the chain until 0.9.22): what programs ask, as resolv.conf
@@ -97,9 +90,9 @@ export function ResolverChain({
   const resolvConf = view?.resolvConf
   return (
     <div data-slot="dns-chain" data-loading={view ? undefined : ""} aria-busy={!view || undefined}>
-      <ReadingLines>
+      <ReadingLines className="xl:grid-cols-1">
         <ReadingLine
-          mark={<WireHost size="sm" />}
+          mark={<WireHost size="md" />}
           name={
             <>
               Programs on this server
@@ -229,15 +222,9 @@ function UpstreamLine({ up, view, grouped }: { up: Upstream; view: DNSView; grou
           </span>
         ) : (
           <span className={LINE}>
-            {!identity.bare || tlsName ? (
-              <span className="font-mono">
-                {address}
-                {tlsName && <span className="text-faint">#{tlsName}</span>}
-              </span>
-            ) : (
-              origin(up)
-            )}
-            {" · "}
+            {!identity.bare && <span className="font-mono">{address}</span>}
+            {tlsName && <span className="font-mono text-faint">#{tlsName}</span>}
+            {(!identity.bare || tlsName) && " · "}
             {identity.tunnel ? "inside the tailnet" : <EncryptionNote encryption={up.encryption} />}
             {detail}
           </span>

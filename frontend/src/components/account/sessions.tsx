@@ -3,6 +3,7 @@
 import { Fact, FactLine } from "@/components/fact-line"
 import { DesktopDevice, Terminal } from "@/components/icons"
 import { del, get, post } from "@/lib/api"
+import { useBelow } from "@/lib/breakpoints"
 import { notify } from "@/lib/toast"
 import { plural, relativeTime } from "@/lib/format"
 import { describeClient, parseAgent } from "@/lib/clients"
@@ -85,6 +86,7 @@ export function CurrentSession({ session }: { session: SessionInfo }) {
  */
 export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSessions> }) {
   const { data, refresh } = sessions
+  const stacked = useBelow("lg")
   const now = useNow(15_000)
   const others = (data ?? [])
     .filter((s) => !s.current)
@@ -102,54 +104,70 @@ export function OtherSessions({ sessions }: { sessions: ReturnType<typeof useSes
           <EmptyNote className="py-4">Signed in nowhere else.</EmptyNote>
         ) : (
           <RowList className="animate-rise">
-            {others.map((session) => (
-              <Row
-                key={session.id}
-                className="group"
-                leading={<ClientMark userAgent={session.userAgent} />}
-                title={<span title={session.userAgent}>{describeClient(session.userAgent)}</span>}
-                subtitle={
-                  <FactLine nowrap>
-                    <Fact>
-                      <NetworkFact ip={session.ip} />
-                    </Fact>
-                    <Fact className="shrink-0">signed in {relativeTime(session.createdAt)}</Fact>
-                    <Fact className="hidden shrink-0 md:block">{factorLabel(session)}</Fact>
-                  </FactLine>
-                }
-                trailing={
-                  <span className="flex justify-end sm:w-24">
-                    {activeNow(session, now) ? (
-                      <Status tone="running" label="active now" />
-                    ) : (
-                      <span className="hidden text-xs text-muted-foreground sm:inline">
-                        seen {relativeTime(session.lastSeenAt)}
-                      </span>
-                    )}
-                  </span>
-                }
-              >
-                <DimActions>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="text-destructive"
-                    aria-label={`Sign out ${describeClient(session.userAgent)} from ${session.ip}`}
-                    onClick={async () => {
-                      try {
-                        await del(`/account/sessions/${session.id}`)
-                        notify.success("Session signed out")
-                        refresh()
-                      } catch (err) {
-                        notify.error("Could not sign that session out", err)
-                      }
-                    }}
-                  >
-                    Sign out
-                  </Button>
-                </DimActions>
-              </Row>
-            ))}
+            {others.map((session) => {
+              const signedIn = `signed in ${relativeTime(session.createdAt)}`
+              const seen = activeNow(session, now) ? (
+                <Status tone="running" label="active now" />
+              ) : (
+                <span className="text-hint text-muted-foreground">
+                  seen {relativeTime(session.lastSeenAt)}
+                </span>
+              )
+              return (
+                <Row
+                  key={session.id}
+                  className="group max-lg:flex-wrap max-lg:gap-y-2"
+                  leading={<ClientMark userAgent={session.userAgent} />}
+                  title={<span title={session.userAgent}>{describeClient(session.userAgent)}</span>}
+                  subtitle={
+                    <FactLine nowrap>
+                      {!stacked && (
+                        <Fact>
+                          <NetworkFact ip={session.ip} />
+                        </Fact>
+                      )}
+                      <Fact className="shrink-0">{signedIn}</Fact>
+                      <Fact className="hidden shrink-0 md:block">{factorLabel(session)}</Fact>
+                    </FactLine>
+                  }
+                  trailing={!stacked && <span className="flex w-24 justify-end">{seen}</span>}
+                >
+                  <DimActions>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      className="text-destructive"
+                      aria-label={`Sign out ${describeClient(session.userAgent)} from ${session.ip}`}
+                      onClick={async () => {
+                        try {
+                          await del(`/account/sessions/${session.id}`)
+                          notify.success("Session signed out")
+                          refresh()
+                        } catch (err) {
+                          notify.error("Could not sign that session out", err)
+                        }
+                      }}
+                    >
+                      Sign out
+                    </Button>
+                  </DimActions>
+                  {stacked && (
+                    // A network and a full address cannot share the name's width with Sign out.
+                    <span className="flex min-w-0 basis-full items-center justify-between gap-3 text-hint text-muted-foreground">
+                      <NetworkFact
+                        ip={session.ip}
+                        address={
+                          <span className="min-w-0 font-mono wrap-anywhere text-faint">
+                            {session.ip}
+                          </span>
+                        }
+                      />
+                      <span className="shrink-0">{seen}</span>
+                    </span>
+                  )}
+                </Row>
+              )
+            })}
           </RowList>
         )}
       </PanelBody>

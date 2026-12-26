@@ -37,7 +37,7 @@ import { IdentityHeader } from "@/components/identity-header"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { cn } from "@/lib/utils"
 import { RoleChoice } from "@/components/account/role-choice"
-import { AvatarRun, UserAvatar, displayNameOf } from "@/components/user-avatar"
+import { UserAvatar, displayNameOf } from "@/components/user-avatar"
 import { useBreakpoint } from "@/lib/breakpoints"
 import { scrollIntoViewRespectingMotion } from "@/lib/motion"
 
@@ -71,7 +71,7 @@ function RolePicker({
       value={value}
       onValueChange={(v) => onChange(v as Role)}
       size="sm"
-      className="w-36 text-xs max-sm:w-44 pointer-coarse:w-44"
+      className="w-full max-w-44 text-xs xl:w-36 xl:pointer-coarse:w-44"
       aria-label={label}
       leading={<Mark aria-hidden className="size-3.5" style={{ color: ROLE_HUE[value] }} />}
       contentClassName="w-72"
@@ -113,20 +113,36 @@ function UserCard({
   onUpdate: (body: Record<string, unknown>) => void
   verbs: Verb[]
 }) {
-  const wide = useBreakpoint("lg")
+  const wide = useBreakpoint("xl")
   const name = displayNameOf(user)
-  const readings = (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
-      {/* The options open in a portal, and React carries a press on one back
-          up through the card, which would open the editor behind the menu. */}
-      <span role="presentation" onClick={(event) => event.stopPropagation()}>
-        <RolePicker
-          label={`Role of ${name}`}
-          value={user.role}
-          onChange={(role) => onUpdate({ role })}
-        />
-      </span>
-      <span className="flex w-36">
+  const access = (
+    // Role options live in a portal. Keep their events out of the account editor.
+    <span
+      role="presentation"
+      className="min-w-0 flex-1 xl:flex-none"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <RolePicker
+        label={`Role of ${name}`}
+        value={user.role}
+        onChange={(role) => onUpdate({ role })}
+      />
+    </span>
+  )
+  const signIn = (
+    <span className="inline-flex shrink-0 items-center gap-2 text-hint text-muted-foreground">
+      <span aria-hidden>Sign-in</span>
+      <Switch
+        checked={!user.disabled}
+        disabled={me}
+        aria-label={`${name} can sign in`}
+        onCheckedChange={(v) => onUpdate({ disabled: !v })}
+      />
+    </span>
+  )
+  const security = (
+    <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 xl:gap-x-5">
+      <span className="flex xl:w-36">
         <Status
           tone={user.totpEnabled ? "running" : user.role === "admin" ? "warning" : "notice"}
           label={
@@ -134,7 +150,7 @@ function UserCard({
           }
         />
       </span>
-      <span className="w-36 truncate text-xs text-muted-foreground">
+      <span className="text-hint text-muted-foreground xl:w-36">
         {neverSignedIn(user) ? "never signed in" : `signed in ${relativeTime(user.lastLoginAt)}`}
       </span>
     </span>
@@ -145,12 +161,15 @@ function UserCard({
       verb={`Edit ${name}`}
       onSelect={onEdit}
       leading={<UserAvatar user={user} scope="admin" size="md" />}
+      wrapTitle={!wide}
       title={
         <span className="inline-flex max-w-full min-w-0 items-center gap-2">
           {/* An account that cannot sign in is said in words on the line
               under it and set in the faint ink here — not faded, which took
               its readings under 4.5:1. */}
-          <span className={cn("truncate", user.disabled && "text-faint")}>{name}</span>
+          <span className={cn("min-w-0", wide && "truncate", user.disabled && "text-faint")}>
+            {name}
+          </span>
           {me && <Tag>you</Tag>}
         </span>
       }
@@ -161,20 +180,14 @@ function UserCard({
           {user.mustChangePassword && " · Must reset password"}
         </>
       }
-      // The switch is an inline control, so it stands before the menu: the
-      // control, then ⋯, the order every card ends in.
       trailing={
-        <>
-          {wide && readings}
-          <DimActions>
-            <Switch
-              checked={!user.disabled}
-              disabled={me}
-              aria-label={`${name} can sign in`}
-              onCheckedChange={(v) => onUpdate({ disabled: !v })}
-            />
-          </DimActions>
-        </>
+        wide && (
+          <span className="flex items-center gap-5">
+            {access}
+            {security}
+            {signIn}
+          </span>
+        )
       }
       actions={
         <DimActions>
@@ -182,7 +195,15 @@ function UserCard({
         </DimActions>
       }
     >
-      {!wide && <div className="pl-12">{readings}</div>}
+      {!wide && (
+        <>
+          {security}
+          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-hairline pt-2">
+            {access}
+            {signIn}
+          </div>
+        </>
+      )}
     </ChoiceRow>
   )
 }
@@ -198,14 +219,7 @@ const SCOPES: { key: UserScope; label: string; warn?: boolean }[] = [
   { key: "disabled", label: "Disabled" },
 ]
 
-/**
- * The accounts as one identity line, the shape the Overview gives the machine
- * and System users gives the host's people: their faces where the tile would
- * be, how many, who can sign in and who administers, and the last sign-in
- * among the facts; at the right end the verdict — how many accounts a
- * password alone opens and whether an administrator is one of them, a press
- * of which narrows the cards to exactly those — beside New user.
- */
+/** Keep the accounts with the most urgent sign-in risk one press away. */
 function PeopleIdentity({
   users,
   require2fa,
@@ -225,23 +239,41 @@ function PeopleIdentity({
   const verdict = peopleVerdict(users, require2fa)
   return (
     <IdentityHeader
-      logo={<FaceStack users={[...admins, ...active.filter((u) => u.role !== "admin")]} />}
-      title={plural(users.length, "account")}
+      fallback={Users}
+      title="Dashboard users"
+      command={action}
       facts={
         <>
+          <Fact>
+            {verdict.bare > 0 ? (
+              <button
+                type="button"
+                onClick={() => onScope("bare")}
+                className="hit-area inline-flex items-center rounded-sm align-top focus-ring"
+                aria-label={
+                  require2fa
+                    ? "Only accounts requiring enrollment"
+                    : "Only the accounts a password alone opens"
+                }
+              >
+                <Status
+                  tone={verdict.tone}
+                  label={`${plural(verdict.admins > 0 ? verdict.admins : verdict.bare, verdict.admins > 0 ? "administrator" : "account")} ${require2fa ? "must enrol before signing in" : "on a password alone"}`}
+                />
+              </button>
+            ) : (
+              <Status verdict="ok" label="every enabled account asks for a code" />
+            )}
+          </Fact>
+          <Fact>{plural(users.length, "account")}</Fact>
           <Fact>
             {require2fa
               ? plural(active.length, "enabled account")
               : active.length === users.length
-                ? "every one can sign in"
+                ? "all enabled"
                 : `${active.length} can sign in`}
           </Fact>
-          <Fact>
-            <span className="inline-flex items-center gap-1.5 align-top">
-              <AvatarRun users={admins} />
-              {plural(admins.length, "administrator")}
-            </span>
-          </Fact>
+          <Fact>{plural(admins.length, "administrator")}</Fact>
           {latest && (
             <Fact>
               last sign-in {displayNameOf(latest)} {relativeTime(latest.lastLoginAt)}
@@ -249,58 +281,7 @@ function PeopleIdentity({
           )}
         </>
       }
-      aside={
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {verdict.bare > 0 ? (
-            <button
-              type="button"
-              onClick={() => onScope("bare")}
-              className="hit-area rounded-sm focus-ring"
-              aria-label={
-                require2fa
-                  ? "Only accounts requiring enrollment"
-                  : "Only the accounts a password alone opens"
-              }
-            >
-              <Status
-                className="text-body"
-                tone={verdict.tone}
-                label={`${plural(verdict.admins > 0 ? verdict.admins : verdict.bare, verdict.admins > 0 ? "administrator" : "account")} ${require2fa ? "must enrol before signing in" : "on a password alone"}`}
-              />
-            </button>
-          ) : (
-            <Status
-              className="text-body"
-              verdict="ok"
-              label="every enabled account asks for a code"
-            />
-          )}
-          {action}
-        </span>
-      }
     />
-  )
-}
-
-/**
- * The people a line is about, as their faces overlapping on the identity
- * line's tile — the first whole, each after it tucked under — so the users
- * page opens on who rather than on a glyph for "users".
- */
-function FaceStack({ users }: { users: DashboardUser[] }) {
-  const shown = users.slice(0, 3)
-  return (
-    <span aria-hidden className="flex h-12 shrink-0 items-center">
-      {shown.map((user, index) => (
-        <span
-          key={user.id}
-          className={cn("relative flex rounded-full ring-2 ring-background", index > 0 && "-ml-3")}
-          style={{ zIndex: shown.length - index }}
-        >
-          <UserAvatar user={user} scope="admin" size="md" />
-        </span>
-      ))}
-    </span>
   )
 }
 

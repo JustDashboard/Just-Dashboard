@@ -48,6 +48,10 @@ The box is `CHOICE_ROW_BOX` (`min-h-14` with `px-3 py-2.5`) inside its 1px edge,
 
 ## Props worth knowing
 
+Use `wrapTitle` on a narrow account or key row so the name has a second line. Give the title
+and menu the first line of the card. Put status, owner and last activity below at full width.
+Place any inline role or sign-in control in a separate row inside the same card.
+
 | Prop | Does |
 | --- | --- |
 | `onSelect` / `href` | Chooses in place, or navigates |

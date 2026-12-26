@@ -142,7 +142,6 @@ export function DeviceIdentity({
       <IdentityHeader
         slot="device-identity"
         label={`About ${link.name}`}
-        className="border-b-0 pb-0"
         logo={<LinkMark link={link} className={TILE} />}
         title={<span className="truncate font-mono">{link.name}</span>}
         state={
@@ -209,7 +208,6 @@ export function DeviceIdentityLoading({ name }: { name: string }) {
     <IdentityHeader
       loading
       slot="device-identity"
-      className="border-b-0 pb-0"
       title={<span className="truncate font-mono">{name}</span>}
       // What the line is doing is said, as a state word, until it has one.
       state={<TextShimmer className="text-xs font-medium">Reading…</TextShimmer>}

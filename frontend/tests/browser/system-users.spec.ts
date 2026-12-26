@@ -1614,9 +1614,21 @@ test.describe("on a phone", () => {
       all.map((card) => Math.round(card.getBoundingClientRect().left)),
     )
     expect(new Set(left).size).toBe(1)
-    const hints = types.getByText(/^(Signs in|A key for CI|Runs a program)/)
+    const hints = cards.locator("[id]")
     await expect(hints).toHaveCount(5)
-    await expect(hints.nth(1)).toHaveText("Signs in and can become root with its password.")
+    for (const [name, detail] of [
+      ["Person", "Sign-in without root access"],
+      ["Administrator", "Root access with a password"],
+      ["Developer", "Docker grants root access"],
+      ["Deploy bot", "CI key without root access"],
+      ["Service", "Runs a service without sign-in"],
+    ]) {
+      await expect(types.getByRole("radio", { name, exact: true })).toHaveAccessibleDescription(
+        detail,
+      )
+    }
+    const height = (await types.boundingBox())!.height
+    expect(height, "All five choices leave room for the first field").toBeLessThan(340)
     for (const text of [options, hints]) {
       expect(
         await text.evaluateAll((all) =>
@@ -1627,7 +1639,8 @@ test.describe("on a phone", () => {
       ).toBe(true)
     }
     const administrator = options.filter({ hasText: "Administrator" })
-    await administrator.tap()
+    // The explanation is part of the same touch target.
+    await administrator.getByText("Root access with a password").tap()
     await expect(administrator).toBeChecked()
     await expect(page.getByRole("radio", { name: "Asks for password" })).toBeChecked()
   })

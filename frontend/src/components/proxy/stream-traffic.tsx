@@ -477,26 +477,14 @@ export function StreamClients({
   }))
 
   return (
-    <Panel plain>
-      <PanelHeader
-        title="Busiest clients"
-        actions={
-          traffic && (
-            <span className="numeric text-hint text-muted-foreground">
-              {plural(traffic.clients.length, "address", "addresses")}
-            </span>
-          )
-        }
-      />
-      <PanelBody flush className="pt-1">
-        {traffic ? (
-          <RankList items={items} emptyLabel="No client connected in this window." />
-        ) : (
-          <RankSkeleton rows={4} className="mt-2" pressable={editable} />
-        )}
-      </PanelBody>
+    <>
+      {traffic ? (
+        <RankList items={items} emptyLabel="No client connected in this window." />
+      ) : (
+        <RankSkeleton rows={4} className="mt-2" pressable={editable} />
+      )}
       {dialog}
-    </Panel>
+    </>
   )
 }
 

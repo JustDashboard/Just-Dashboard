@@ -77,6 +77,7 @@ export function ChoiceRow({
   verb,
   description,
   columns,
+  wrapTitle,
   trailing,
   actions,
   onSelect,
@@ -99,6 +100,8 @@ export function ChoiceRow({
    * value on another, as long as the row's edge is the same width on each row.
    */
   columns?: boolean
+  /** A name can take a second line when the menu leaves little room. */
+  wrapTitle?: boolean
   trailing?: React.ReactNode
   /**
    * A second thing you can do to this row — discard it, rename it — drawn
@@ -147,6 +150,11 @@ export function ChoiceRow({
   className?: string
 }) {
   const press = useChoicePress({ href, onSelect, disabled })
+  const nameClass = cn(
+    CHOICE_ROW_TITLE,
+    "block max-w-full min-w-0",
+    wrapTitle ? "line-clamp-2 wrap-anywhere" : "truncate",
+  )
   const line = (
     <>
       {leading && <span className="flex shrink-0 items-center">{leading}</span>}
@@ -157,7 +165,7 @@ export function ChoiceRow({
         )}
       >
         {disabled ? (
-          <span className={cn(CHOICE_ROW_TITLE, "block max-w-full min-w-0 truncate")}>{title}</span>
+          <span className={nameClass}>{title}</span>
         ) : (
           // The press is laid over the title rather than wrapped round it: a
           // title holds more than its name (a `Tag`, a kind, a port), and a
@@ -166,10 +174,7 @@ export function ChoiceRow({
           // could not press it (WCAG 2.5.3, axe `label-content-name-mismatch`).
           // The title stays readable unless the verb says every word of it.
           <span className="relative block max-w-full min-w-0">
-            <span
-              aria-hidden={nameSays(verb, title) || undefined}
-              className={cn(CHOICE_ROW_TITLE, "block max-w-full min-w-0 truncate")}
-            >
+            <span aria-hidden={nameSays(verb, title) || undefined} className={nameClass}>
               {title}
             </span>
             {href ? (

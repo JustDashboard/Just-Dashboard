@@ -247,12 +247,11 @@ a table of readings with a destination on its name, and it keeps its frame (§2)
 The networks list left the cards on 2026-10-08, at the operator's request, by the argument the
 containers made: eleven networks are compared down their columns — which is busy, which has nothing
 on it, which subnet each holds — far more often than one is opened, and the cards were eleven grey
-copies of one line. It is a table of fixed columns from `xl` whose name is the button and whose row
-takes Enter, without the lit edge, drawn down the row below `xl` (`components/docker/network-table.tsx`).
-Since 0.8.7 the name is a link to the network's own page (`/docker/networks/[name]`) rather than the
-button of a sheet, and a row is one height in the table and in the list it becomes: what a network
-or a container has more or less of (a second network, a second name, traffic) is drawn inside the
-row's two lines or counted, never added under them.
+copies of one line. In `components/docker/network-table.tsx` the name links to
+`/docker/networks/[name]`. The fixed columns from `xl` give the subnet, members, traffic and
+actions separate space. Below `xl` the menu holds the actions. Below `sm` the subnet, count and
+rates move together under the name. Empty and unread counts are distinct. The skeleton uses
+the same row boxes at each width.
 
 **The deployment section's rows took the same rule, and it moved the breakpoint twice more.** A run
 (`deploy/run-row.tsx`), a runtime service and a channel set their readings beside the name in fixed

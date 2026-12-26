@@ -890,6 +890,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     },
     { enabled: keysFree },
   )
+  const phone = useBelow("sm")
   // j and k walk the list while focus is in it: letters that answer only
   // there are the list's own, so they work with single-key shortcuts off.
   const listRef = useRef<HTMLDivElement>(null)
@@ -928,10 +929,8 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
     return (
       <Page>
         {header}
-        {/* The page's own silhouette: the line it opens on and the rows
-            under it, so nothing moves when the sites land. */}
-        {/* It keeps a place for the verdict and the verbs, as the loaded
-            line has them, so on a phone it is as tall as the line it becomes. */}
+        {/* Reserve the verdict and actions while loading to keep the header
+            the same height on a phone. */}
         <IdentityHeader
           loading
           fallback={Globe}
@@ -1245,6 +1244,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
                       {group.sites.map((vhost, index) => (
                         <SiteRow
                           key={siteKey(vhost)}
+                          phone={phone}
                           index={index}
                           vhost={vhost}
                           {...stateOf(vhost.name)}
@@ -1341,6 +1341,7 @@ export function SitesPage({ hasNginx }: { hasNginx: boolean }) {
 }
 
 type CardProps = {
+  phone: boolean
   vhost: VHost
   busy?: string
   /** Changed by a verb, and not read back since: see `ServingStatus`. */
@@ -1387,7 +1388,7 @@ type CardProps = {
 }
 
 /**
- * A site as one line, the same height whatever it holds: what it fronts with
+ * A site at the same height whatever it holds: what it fronts with
  * the engine serving it in the tile's corner, as the overview's Routes list
  * draws it, its name over what it is and where its requests go,
  * then in aligned columns its last hour, the ports it listens on, its TLS
@@ -1399,9 +1400,11 @@ type CardProps = {
  *
  * The state is one word: an upstream that refuses is what its visitors meet,
  * so it takes the place of "serving"; anything the switch or nginx says about
- * the site itself is said first.
+ * the site itself is said first. On a phone the state sits under the name,
+ * leaving the full width below them for the hour, expiry and route.
  */
 function SiteRow({
+  phone,
   vhost,
   busy,
   unread,
@@ -1453,6 +1456,88 @@ function SiteRow({
       : tileSaysKind && narrowCert
         ? "max-lg:hidden"
         : "max-sm:hidden"
+  const state = down ? (
+    <UpstreamHealth targets={health} />
+  ) : (
+    <ServingStatus
+      vhost={vhost}
+      busy={busy}
+      unread={unread}
+      stopped={stopped}
+      unloaded={unloaded}
+      notLive={notLive}
+    />
+  )
+  const details = (
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-1.5",
+        phone && "h-5 text-hint text-muted-foreground",
+      )}
+    >
+      {/* Renewals and failed requests take precedence over the route.
+          The tile already identifies the engine and application. */}
+      {narrowHour && <HourWords hour={narrowHour} compact className="shrink-0 xl:hidden" />}
+      {narrowHour && narrowCert && (
+        <span aria-hidden className="shrink-0 lg:hidden">
+          ·
+        </span>
+      )}
+      {narrowCert && (
+        <span className="flex shrink-0 items-center lg:hidden">
+          <ExpiryStatus cert={narrowCert} />
+        </span>
+      )}
+      {(narrowHour || narrowCert) && (
+        <span
+          aria-hidden
+          className={cn(
+            "shrink-0",
+            narrowHour ? "xl:hidden" : "lg:hidden",
+            narrowHour && narrowCert && "max-sm:hidden",
+          )}
+        >
+          ·
+        </span>
+      )}
+      <span className={cn("min-w-0 truncate", !linkOnly && "max-w-1/2", kindHidden)} title={kind}>
+        {kind}
+      </span>
+      {linkOnly && phone && <span className="truncate font-mono">{vhost.linkTarget || kind}</span>}
+      {!linkOnly && (
+        <>
+          <span aria-hidden className={cn("shrink-0", kindHidden)}>
+            ·
+          </span>
+          <span
+            data-slot="site-route"
+            className={cn(
+              "@container/route flex min-w-0 flex-1 items-center gap-1.5 font-mono",
+              narrowHour && narrowCert && "max-sm:hidden",
+            )}
+            title={`${beside || names || "Default host"} → ${destination}`}
+          >
+            {/* A file name may use the room left by the destination.
+                When the route itself is narrow, retain it in the title. */}
+            {beside && (
+              <span className="flex min-w-0 items-center gap-1.5 @max-3xs/route:hidden">
+                <span className={cn("truncate", !names && "font-sans")}>{beside}</span>
+                <ArrowRight aria-hidden className="size-3 shrink-0" />
+              </span>
+            )}
+            <span
+              className={cn(
+                "max-w-full shrink-0 truncate text-foreground",
+                beside && "@3xs/route:max-w-3/4",
+              )}
+            >
+              {destination}
+            </span>
+          </span>
+        </>
+      )}
+    </span>
+  )
   return (
     <ChoiceRow
       href={sitePath(vhost.name)}
@@ -1486,101 +1571,33 @@ function SiteRow({
         </>
       }
       title={title}
-      description={
-        <span className="flex min-w-0 items-center gap-1.5">
-          {/* Where the hour's and the expiry's columns are off the row, the
-              line under the name says them first, short, in place of a kind
-              the tile already says, and the route takes
-              what is left: a narrow screen still reads each site's traffic
-              and a certificate that wants renewing, which the band over the
-              list said at every width until #722. A phone has room for the
-              two or for one and the route: with both, the route gives way. */}
-          {narrowHour && <HourWords hour={narrowHour} compact className="shrink-0 xl:hidden" />}
-          {narrowHour && narrowCert && (
-            <span aria-hidden className="shrink-0 lg:hidden">
-              ·
-            </span>
-          )}
-          {narrowCert && (
-            <span className="flex shrink-0 items-center lg:hidden">
-              <ExpiryStatus cert={narrowCert} />
-            </span>
-          )}
-          {(narrowHour || narrowCert) && (
-            <span
-              aria-hidden
-              className={cn(
-                "shrink-0",
-                narrowHour ? "xl:hidden" : "lg:hidden",
-                narrowHour && narrowCert && "max-sm:hidden",
-              )}
-            >
-              ·
-            </span>
-          )}
-          <span className={cn("shrink-0", kindHidden)}>{kind}</span>
-          {!linkOnly && (
-            <>
-              <span aria-hidden className={cn("shrink-0", kindHidden)}>
-                ·
-              </span>
-              <span
-                data-slot="site-route"
-                className={cn(
-                  "flex min-w-0 items-center gap-1.5 font-mono",
-                  narrowHour && narrowCert && "max-sm:hidden",
-                )}
-                title={`${names || "Default host"} → ${destination}`}
-              >
-                {beside && (
-                  <>
-                    <span className={cn("truncate", !names && "font-sans")}>{beside}</span>
-                    <ArrowRight aria-hidden className="size-3 shrink-0" />
-                  </>
-                )}
-                <span className="truncate text-foreground">{destination}</span>
-              </span>
-            </>
-          )}
-        </span>
-      }
+      description={phone ? <span className="flex h-5 items-center">{state}</span> : details}
       trailing={
-        <>
-          {/* The hour's column is there on a host whose traffic summary
+        !phone && (
+          <>
+            {/* The hour's column is there on a host whose traffic summary
               answers, on every row or on none, so the columns after it stand
               in one line down the list. */}
-          {handlers.traffic && (
-            <span className="flex w-36 justify-end max-xl:hidden">
-              {hour && !linkOnly && <HourWords hour={hour} />}
-            </span>
-          )}
-          <span
-            className="w-16 truncate text-right font-mono text-hint text-muted-foreground max-lg:hidden"
-            title={vhost.listen.join(" · ")}
-          >
-            {linkOnly ? "" : ports.map((port) => `:${port}`).join(" ")}
-          </span>
-          <span className="flex w-24 text-hint max-md:hidden">
-            {!linkOnly && <SiteTLS vhost={vhost} />}
-          </span>
-          <span className="flex w-20 text-hint max-lg:hidden">
-            {cert && !linkOnly && <ExpiryStatus cert={cert} />}
-          </span>
-          <span className="flex justify-end sm:w-36">
-            {down ? (
-              <UpstreamHealth targets={health} />
-            ) : (
-              <ServingStatus
-                vhost={vhost}
-                busy={busy}
-                unread={unread}
-                stopped={stopped}
-                unloaded={unloaded}
-                notLive={notLive}
-              />
+            {handlers.traffic && (
+              <span className="flex w-36 justify-end max-xl:hidden">
+                {hour && !linkOnly && <HourWords hour={hour} />}
+              </span>
             )}
-          </span>
-        </>
+            <span
+              className="w-16 truncate text-right font-mono text-hint text-muted-foreground max-lg:hidden"
+              title={vhost.listen.join(" · ")}
+            >
+              {linkOnly ? "" : ports.map((port) => `:${port}`).join(" ")}
+            </span>
+            <span className="flex w-24 text-hint max-md:hidden">
+              {!linkOnly && <SiteTLS vhost={vhost} />}
+            </span>
+            <span className="flex w-20 text-hint max-lg:hidden">
+              {cert && !linkOnly && <ExpiryStatus cert={cert} />}
+            </span>
+            <span className="flex w-36 justify-end">{state}</span>
+          </>
+        )
       }
       actions={
         <PlainActions>
@@ -1603,7 +1620,9 @@ function SiteRow({
           )}
         </PlainActions>
       }
-    />
+    >
+      {phone && details}
+    </ChoiceRow>
   )
 }
 

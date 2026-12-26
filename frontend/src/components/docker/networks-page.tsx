@@ -11,9 +11,9 @@ import { Fact } from "@/components/fact-line"
 import { Page, PageContext } from "@/components/page"
 import { SearchInput } from "@/components/search-input"
 import { Panel, PanelBody, PanelFooter, PanelHeader, PanelToolbar } from "@/components/panel"
+import { FilterChoices } from "@/components/filter-choices"
 import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
-import { LoadingPanel } from "@/components/loading"
 import { Status, StatusDot } from "@/components/status-dot"
 import { ListToolbar } from "@/components/toolbar"
 import { Button } from "@/components/ui/button"
@@ -247,6 +247,16 @@ export function Networks() {
   // A failed container listing leaves members unread, which is not none.
   const unread = networks.filter((n) => !membersKnown(n))
   const version = info.data?.ServerVersion
+  const toolbar = (
+    <NetworkToolbar
+      total={list.data ? networks.length : undefined}
+      query={query}
+      onQuery={setQuery}
+      counts={counts}
+      shelf={shelf}
+      onShelf={setShelf}
+    />
+  )
 
   return (
     <Workspace
@@ -382,7 +392,13 @@ export function Networks() {
         />
 
         {list.loading && !list.data ? (
-          <LoadingPanel />
+          // Keep the table's own frame and toolbar while Docker counts the networks.
+          <Panel framed inert aria-busy>
+            {toolbar}
+            <PanelBody flush>
+              <NetworkRows loading />
+            </PanelBody>
+          </Panel>
         ) : list.error && !list.data ? (
           <ErrorState error={list.error} />
         ) : (
@@ -393,13 +409,7 @@ export function Networks() {
               // Framed: a table: the frame is the edge of its scroll (§2).
               framed
             >
-              <NetworkToolbar
-                query={query}
-                onQuery={setQuery}
-                counts={counts}
-                shelf={shelf}
-                onShelf={setShelf}
-              />
+              {toolbar}
               <PanelBody flush>
                 {networks.length === 0 ? (
                   <EmptyState
@@ -572,6 +582,7 @@ export function Networks() {
 }
 
 function NetworkToolbar({
+  total,
   query,
   onQuery,
   counts,
@@ -581,6 +592,7 @@ function NetworkToolbar({
   query: string
   onQuery: (next: string) => void
   counts: Record<string, number>
+  total?: number
   shelf: Shelf
   onShelf: (next: Shelf) => void
 }) {
@@ -598,7 +610,12 @@ function NetworkToolbar({
         }
         actions={
           shelf && (
-            <FilterChip selected aria-label="Show every network" onClick={() => onShelf("")}>
+            <FilterChip
+              selected
+              className="max-sm:hidden"
+              aria-label="Show every network"
+              onClick={() => onShelf("")}
+            >
               {shelfLabel(shelf)}
               <Cross aria-hidden className="size-3" />
             </FilterChip>
@@ -606,32 +623,26 @@ function NetworkToolbar({
         }
         chips={
           <ChipStrip aria-label="Made by" bleed={false} className={CHIPS_WRAP}>
-            {OWNER_KINDS.map(({ kind, label, title }) => {
-              const count = counts[kind] ?? 0
-              if (count === 0 && shelf !== kind) return null
-              return (
-                <FilterChip
-                  key={kind}
-                  selected={shelf === kind}
-                  title={title}
-                  onClick={() => onShelf(shelf === kind ? "" : kind)}
-                >
-                  {label}
-                  <ChipCount>{count}</ChipCount>
-                </FilterChip>
-              )
-            })}
-            {(counts.unused > 0 || shelf === "unused") && (
-              <FilterChip
-                selected={shelf === "unused"}
-                title="Nothing attached: each holds a block of the address pool"
-                onClick={() => onShelf(shelf === "unused" ? "" : "unused")}
-              >
-                <StatusDot tone="warning" />
-                Unused
-                <ChipCount className="text-warning opacity-100">{counts.unused}</ChipCount>
-              </FilterChip>
-            )}
+            <FilterChoices<Shelf>
+              all={{ value: "", label: "All networks", count: total }}
+              options={[
+                ...OWNER_KINDS.map(({ kind, label, title }) => ({ value: kind, label, title })),
+                {
+                  value: "unused" as const,
+                  label: "Unused",
+                  title: "Nothing attached: each holds a block of the address pool",
+                  mark: <StatusDot tone="warning" />,
+                  warning: true,
+                },
+              ]
+                .filter(({ value }) => total === undefined || counts[value] > 0 || shelf === value)
+                .map((filter) => ({
+                  ...filter,
+                  count: total === undefined ? undefined : (counts[filter.value] ?? 0),
+                }))}
+              value={shelf}
+              onChange={onShelf}
+            />
           </ChipStrip>
         }
       />

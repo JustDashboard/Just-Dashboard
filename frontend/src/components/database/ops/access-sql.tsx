@@ -318,7 +318,7 @@ export function SqlAccess() {
                     >
                       {!beside && (
                         <TagsUnder>
-                          {words}
+                          {/* Keep sessions visible even when the role has more tags than fit. */}
                           <QuietWord>
                             <span className="numeric">
                               {role.connections > 0
@@ -326,6 +326,7 @@ export function SqlAccess() {
                                 : "no session"}
                             </span>
                           </QuietWord>
+                          {words}
                         </TagsUnder>
                       )}
                     </ChoiceRow>

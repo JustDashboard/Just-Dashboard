@@ -37,6 +37,7 @@ import { IdentityHeader, IdentityVerbs } from "@/components/identity-header"
 import { ProductLogo, portProduct } from "@/components/product-logo"
 import { EmptyState, ErrorState, Notice } from "@/components/state"
 import { LoadingRows } from "@/components/loading"
+import { Panel, PanelBody, PanelHeader } from "@/components/panel"
 import { Status, StatusDot, type DotTone } from "@/components/status-dot"
 import { ViewTabList } from "@/components/tabs"
 import { Button } from "@/components/ui/button"
@@ -231,7 +232,6 @@ function StreamMain({
       return frame(
         <IdentityHeader
           loading
-          className="border-b-0 pb-0"
           fallback={Connection}
           title={<TextShimmer>{`Reading ${name}…`}</TextShimmer>}
           state
@@ -327,42 +327,52 @@ function StreamMain({
         <TabsContent value="overview">
           {tab === "overview" && readable && (
             <div className="flex min-w-0 flex-col gap-8">
-              <div>{windowChoice}</div>
-              {window && <LogState traffic={window} settingsHref={settingsHref} />}
-              {traffic.error && !window && (
-                <ErrorState error={traffic.error} onRetry={traffic.refresh} />
-              )}
-              <StreamReadings
-                name={name}
-                traffic={window}
-                span={span}
-                error={traffic.error}
-                engine={{ ...streamEngineReading(status!, stream), path: stream.path }}
-              />
+              <Panel plain aria-label="Session activity">
+                <PanelHeader title="Session activity" actions={windowChoice} />
+                <PanelBody flush className="space-y-4">
+                  {window && <LogState traffic={window} settingsHref={settingsHref} />}
+                  {traffic.error && !window && (
+                    <ErrorState error={traffic.error} onRetry={traffic.refresh} />
+                  )}
+                  <StreamReadings
+                    name={name}
+                    traffic={window}
+                    span={span}
+                    error={traffic.error}
+                    engine={{ ...streamEngineReading(status!, stream), path: stream.path }}
+                  />
+                </PanelBody>
+              </Panel>
               <StreamTimeline traffic={window} />
             </div>
           )}
         </TabsContent>
         <TabsContent value="clients">
           {tab === "clients" && readable && (
-            <div className="flex min-w-0 flex-col gap-6">
-              <div>{windowChoice}</div>
-              {window && <LogState traffic={window} settingsHref={settingsHref} />}
-              {traffic.error && !window ? (
-                <ErrorState error={traffic.error} onRetry={traffic.refresh} />
-              ) : (
-                <StreamClients
-                  traffic={window}
-                  stream={stream}
-                  admin={admin}
-                  live={live}
-                  onSaved={() => {
-                    refresh()
-                    traffic.refresh()
-                  }}
-                />
-              )}
-            </div>
+            <Panel plain aria-label="Busiest clients">
+              <PanelHeader
+                title="Busiest clients"
+                count={window?.clients.length}
+                actions={windowChoice}
+              />
+              <PanelBody flush className="space-y-4">
+                {window && <LogState traffic={window} settingsHref={settingsHref} />}
+                {traffic.error && !window ? (
+                  <ErrorState error={traffic.error} onRetry={traffic.refresh} />
+                ) : (
+                  <StreamClients
+                    traffic={window}
+                    stream={stream}
+                    admin={admin}
+                    live={live}
+                    onSaved={() => {
+                      refresh()
+                      traffic.refresh()
+                    }}
+                  />
+                )}
+              </PanelBody>
+            </Panel>
           )}
         </TabsContent>
         <TabsContent value="connections">
@@ -457,7 +467,7 @@ function StreamIdentity({
   const urgent = who.tone === "danger" || who.tone === "warning"
   return (
     <IdentityHeader
-      className="animate-rise border-b-0 pb-0"
+      className="animate-rise"
       label={`About ${stream.name}`}
       slot="host-identity"
       logo={

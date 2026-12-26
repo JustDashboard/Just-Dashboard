@@ -131,7 +131,8 @@ History: its time, calls, time per call (how long half, 19 in 20 and 99 in 100 t
 engine keeps run times) and rows. Access
 opens on the accounts with counted filters, one card to an account and one height in every state.
 On a phone, SQL Access puts *New account* beside *Accounts* and *Filter by name* on its own
-line above the filters. **An account
+line above the filters. Give session counts the start of the full-width facts row below the name
+so a long administrator label leaves the count visible. **An account
 is a page of its own** (`/databases/[id]/access/[account]`, `ops/account-page.tsx` and
 `account-frame.tsx`; the sheet's `?account=` address redirects there). The account uses
 `DetailPage` (`components/detail-page.tsx`). Back returns to the engine's Access list,

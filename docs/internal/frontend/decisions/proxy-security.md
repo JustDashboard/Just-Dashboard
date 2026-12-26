@@ -844,10 +844,9 @@ In 0.8.7 the card became a row. A site was about 190px of card — its route bet
 its notes, and Edit, Raw config and a menu at its foot — two to a line, each as tall as the
 tallest thing it held. It is one `ChoiceRow` now, one height in every state: the overview's
 `RouteMark` (what it fronts, the engine in the corner), its name over its kind and
-`names → destination` in mono, then its hour, ports, TLS, certificate and state in aligned
-columns, and every verb in its menu (since 0.9.22, with the band gone, a narrow screen says the
-hour and a certificate due for renewal on the line under the name where their columns are off the
-row). The state is one word: an upstream that refuses takes the
+the destination in mono ahead of any filename, then the hour, ports, TLS, certificate and state
+in aligned columns. The menu holds every verb. A phone keeps state under the name and gives
+the hour and any certificate due for renewal the full width below. An upstream that refuses takes the
 place of *serving*, since that is what its visitors meet. The notes and the feature words are on
 the site's page; the Cards/Table switch went, since a row read down its columns is the table.
 The verdict moved beside the host's name, New site is the line's command, and Import and Export

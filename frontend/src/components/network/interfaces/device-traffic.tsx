@@ -19,8 +19,8 @@ import { axisRate, formatRate, inOutSeries, RX, TX } from "@/components/in-out"
 const SERIES = inOutSeries()
 
 /**
- * A device's first view: what it is wired to, what it carried over the last
- * fifteen minutes, what it has carried since it was made, and what the kernel
+ * A device's first view: what it carried over the last fifteen minutes,
+ * what it is wired to, its lifetime counters, and what the kernel
  * counted going wrong on it. A tunnel or a virtual device adds what this host
  * can establish about whether it can carry anything at all.
  */
@@ -52,7 +52,6 @@ export function DeviceTraffic({
           {link.dockerJoinReason}
         </Notice>
       )}
-      <DeviceEnds link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
       <ChartPanel
         plain
         title="Last 15 minutes"
@@ -64,6 +63,7 @@ export function DeviceTraffic({
         height={180}
         note="Collecting: the first readings arrive within a few seconds."
       />
+      <DeviceEnds link={link} links={links} onOpenNamespace={onOpenNamespace} onTab={onTab} />
       <Panel plain>
         <PanelHeader title="Since it was created" />
         <PanelBody className="pt-1">

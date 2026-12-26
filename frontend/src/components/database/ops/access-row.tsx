@@ -11,17 +11,14 @@ export const TAGS_BESIDE_FROM = 640
  * What an account is, on the line under its name where the list is too
  * narrow to hold it beside: a phone's card.
  *
- * Always one line of one height, whatever it holds. It was drawn only for the
- * accounts that had a tag, or drawn empty for the ones that had none, so two
- * cards of one list were two heights; and a fourth tag wrapped to a second
- * line. What does not fit is cut at the card's edge: the account's own page
- * has all of it.
+ * Give the facts the full width below the identity. Extra tags wrap out
+ * of the reserved line as whole words. The account page lists all of them.
  */
 export function TagsUnder({ children }: { children: React.ReactNode }) {
   return (
     <span
       data-slot="account-tags"
-      className="flex h-[1.125rem] min-w-0 items-center gap-x-2.5 overflow-hidden pl-12 whitespace-nowrap"
+      className="flex h-[1.125rem] min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 overflow-hidden whitespace-nowrap"
     >
       {children}
     </span>

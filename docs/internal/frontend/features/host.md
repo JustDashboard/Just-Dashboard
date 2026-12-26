@@ -551,7 +551,11 @@ A network's name is the link to its own page
 server. A row is one height in both tables and in the lists they become below `xl`: a container on
 more than two networks names the first and counts the rest, its names stay on one line with the rest
 behind a count, and a network's traffic below `xl` has its place whether or not it carries any. On a
-phone the two strips of chips wrap. **Remove unused** appears in the page header's `⋯` menu
+phone **Filters** shows each owner and the unused inventory with counts. **All networks** clears the
+filter. One menu beside each network name contains Attach and Remove with the reason for any
+refusal. The subnet, member count and live rates share the full width below the name. From `sm` to
+`xl` they sit between the name and menu. The loading rows reserve the same columns and heights.
+The container chips wrap. **Remove unused** appears in the page header's `⋯` menu
 for accounts with `destructive` when there are unused networks. Attach a container, Remove
 and Remove unused each preview what they would affect (`network-dialogs.tsx`, `network-conflicts.tsx`
 and the unit-tested types and ordering in `lib/docker-networks.ts`). Refusals are the server's
@@ -1109,7 +1113,9 @@ Escape on the empty filter closes the editor.
 ## `/system-users/new`
 
 The **Account type** templates include the operator's own and the built-in ones. They form one
-radio group with arrow-key navigation and stack in a single column on a phone. The flow then asks
+radio group with arrow-key navigation. Below `xl` they share one surface with a check on the chosen
+row. On a desktop five compact cards fit across. Each hint says what access the account starts with,
+including Docker's root access or the absence of the Docker group. The flow then asks
 for the name, sign-in method, root access, groups and shell in the one focused surface, ending
 in Create with Save as template beside it. The column beside the form (`NewAccountSummary`; under it
 below `xl`) says what the answers add up to as a record: the way in, the account, how far it will

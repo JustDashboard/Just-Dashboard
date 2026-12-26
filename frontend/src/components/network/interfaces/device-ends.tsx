@@ -23,7 +23,7 @@ const DRAWN = 5
  * on its own page, and the address opens the device's own Addresses.
  *
  * A wiring picture with the device in the middle stood here until 0.9.22
- * (#721); the device's in and out are the chart under it.
+ * (#721); the chart above shows the device's traffic.
  */
 export function DeviceEnds({
   link,
@@ -90,7 +90,9 @@ export function DeviceEnds({
         {nodes.length === 0 ? (
           <p className="text-hint text-muted-foreground">{empty}</p>
         ) : (
-          <ReadingLines>
+          // The sides already split the page. Splitting each side again
+          // left no space for an address next to a reading's trend slot.
+          <ReadingLines className="xl:grid-cols-1">
             {nodes.slice(0, DRAWN).map(line)}
             {nodes.length > DRAWN && more && (
               <ReadingLine

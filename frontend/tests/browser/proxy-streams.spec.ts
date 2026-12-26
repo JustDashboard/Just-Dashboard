@@ -2122,6 +2122,15 @@ for (const width of [1280, 390]) {
     // On a phone too: the loading line keeps a place for the state and the
     // verbs the loaded line has, so the views under it do not jump.
     expect(Math.abs(loaded!.height - loading!.height)).toBeLessThan(1)
+
+    const heading = page.getByRole("heading", { name: "Session activity", level: 2 })
+    const period = page.getByRole("radiogroup", { name: "Window" })
+    await expect(heading).toBeInViewport()
+    await expect(period).toBeInViewport()
+    const title = (await heading.boundingBox())!
+    const choice = (await period.boundingBox())!
+    expect(choice.x).toBeGreaterThan(title.x + title.width)
+    expect(Math.abs(title.y + title.height / 2 - (choice.y + choice.height / 2))).toBeLessThan(2)
   })
 }
 
@@ -2249,7 +2258,10 @@ test("a stream's page reads what it carried in words, with no tiles and no p-num
   // The Clients line is a way to the ranked clients, the view in the address.
   await lines.filter({ hasText: /^Clients/ }).click()
   await expect(page).toHaveURL(/\?tab=clients$/)
-  await expect(page.locator("[data-slot='rank-row']")).toHaveCount(3)
+  const clients = page.getByRole("region", { name: "Busiest clients" })
+  await expect(clients.getByRole("heading", { name: "Busiest clients", level: 2 })).toBeVisible()
+  await expect(clients.getByRole("radio", { name: "Day" })).toBeChecked()
+  await expect(clients.locator("[data-slot='rank-row']")).toHaveCount(3)
   await page.getByRole("tab", { name: "Connected now" }).click()
   await expect(page).toHaveURL(/\?tab=connections$/)
   await expect(page.getByText("2 TCP connections open")).toBeVisible()

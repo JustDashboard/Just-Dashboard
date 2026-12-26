@@ -87,8 +87,8 @@ Without nginx it is the overview's install screen (`engine-setup.tsx`),
 except behind the Caddy ingress: there it says "Streams need nginx" (`MissingThing`), that the sites
 are served by the ingress, and links to Sites, with no install offered.
 A stream's page (`/proxy/streams/<name>`, `stream-page.tsx`) holds what the traffic sheet and the edit form did: Overview (the forward on its identity line,
-what it carried as reading lines, the last whether nginx reads it and from which file, and its
-sessions and outcomes), Clients (with Deny or Allow),
+**Session activity** with its period, traffic readings, nginx status and file, sessions and outcomes),
+Clients (**Busiest clients** with the same period and Deny or Allow),
 Connected now, and Settings (the form as a settings column with one save bar, administrators only),
 `?tab=` in the address. The view is remembered for the visit, except Settings, which opens only
 from an address that names it, as a site's does. New stream stays a sheet (`stream-form.tsx`); the verbs both places share are
@@ -122,15 +122,13 @@ the site total while the toolbar shows the matching count. From `xl` the first f
 selected filter sit beside search. Below `md`, **Filters** also holds the sort order. **Reset**
 clears search and filters and restores urgency order.
 
-Sites (`/proxy/sites`, 0.8.7) lists every site as a one-line row (`SiteRow` in `vhosts-panel.tsx`):
+Sites (`/proxy/sites`, 0.8.7) lists every site as a card (`SiteRow` in `vhosts-panel.tsx`):
 what it fronts with its engine in the tile's corner, its title over who writes it and where its
 requests go, then its hour in words (`HourWords`: requests an hour and the 5xx share; read wherever
 nginx or the ingress container is, since `/proxy/traffic` covers both), ports, TLS, certificate and
-state in aligned columns, every verb in its menu. Where a column is off the row (the hour below `xl`,
-the expiry below `lg`), the line under the title says it instead: the hour always, the expiry only
-for a certificate due or past renewal, in place of a kind the tile already says (its engine and the
-application whose logo it draws; an owner or a leftover keeps its words), and the route takes what is
-left; on a phone with both, the route gives way. The row keeps its one height. From `sm`, a site
+state in aligned columns, every verb in its menu. Keep the destination ahead of a long filename.
+On a phone the hostname and menu lead, state sits under the name and the hour uses the width
+of the card. Expiry takes priority over the route when a certificate needs attention. The row keeps its one height. From `sm`, a site
 that supports bulk actions has a checkbox beside its menu. `PlainActions` gives each a separate
 44px touch target, including on a phone turned sideways. Below `sm`, the menu keeps its place
 and the checkbox is hidden. New site is the line's command, Import and Export all
@@ -196,8 +194,7 @@ sees the files directly. Each detail's back link returns to the list, which keep
 A site is called by its domain, not its file (0.9.1). `siteTitle` (`site-details.ts`) is the first
 real server name (not `_`, not empty) and falls back to the file name; the Sites row, the Overview's
 routes, the site page's heading and every confirmation and toast say it. The file name
-stays in the address (`/proxy/sites/<name>`), on the row's mono line where it differs from the
-title, as a mono fact on the page's identity line, and in search. Under the title, `siteKind` (the
+stays in the address (`/proxy/sites/<name>`), in the row where room permits, as a mono fact on the page's identity line, and in search. Under the title, `siteKind` (the
 Overview's cards say it too, through `cardKind`) says who writes the site: `<project> · <environment>`
 for a live deployment's route, `Leftover · its deployment was deleted` or `Leftover · <project> is
 archived`, `Caddyfile`, `Ingress Caddyfile` for a `docker-caddy:` row, `Caddy route`, or `nginx

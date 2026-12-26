@@ -529,7 +529,8 @@ what is still missing; the current password alone does not raise it), then where
 signed in, each session a row drawn as its client with its network and what let it in, with the
 way to Sessions on its title line. Sessions: this device as an identity line; every other session as a row drawn as its
 browser with its system in the tile's corner, the network its address is on (`lib/clients.ts`),
-whether it passed a code and when it was last seen. **Other sessions** shows a count and **Sign out
+whether it passed a code and when it was last seen. Below `lg` the address and activity use a full
+line under the session name and action. **Other sessions** shows a count and **Sign out
 other sessions** only when there are others. Each can also be signed out individually.
 
 The profile picture, recovery code and API key help controls reserve their own touch targets
@@ -541,10 +542,10 @@ state. Usable keys appear as cards of one height, as Users
 draws an account (a key opens nothing, so a card carries no arrow and its verbs are behind its `⋯`),
 under chips that count and narrow (All, Used this week, Never used and Expiring soon in amber, each
 while it has a match or is selected) and the revoked or expired ones as the same cards behind a
-folded history, with the owner's face on
-a key an administrator reads that is not theirs and the role in its rung's hue, the request that
-uses a key coloured as a command, and a create dialog whose roles are cards and whose name field
-shows the mark the key will carry. The list has search over name, prefix, role and owner, an
+folded history. In each card the name leads and the prefix stays visible. The next two columns
+pair the owner with last use and the key's scope with its expiry. Below `lg` those pairs move to
+full-width lines. **You** marks the signed-in owner. The example request is formatted as a command.
+The create dialog groups its role options and shows the key's mark beside its name. The list has search over name, prefix, role and owner, an
 administrator's Yours filter, newest/last-used/expiry/name order, and chips for use older than 30
 days or no expiry. The shared verb menu distinguishes Revoke from Delete record (an administrator's
 inactive-only deletion, audited separately); Replace key is offered only for the signed-in owner's
@@ -552,7 +553,7 @@ keys, opens the create form prefilled at an equal or narrower role capped by the
 role (an MCP key, drawn through an *MCP only* door, is replaced with the same databases and the same
 reach over the deployments, its chosen deployments and generated tools included; a deploy key with
 the same deployments), and keeps the previous key working until explicitly revoked after the new
-secret is copied into the tool. An administrator's create dialog also offers the kind as two cards,
+secret is copied into the tool. An administrator's create dialog also offers the kind as two radio options,
 *API key* and *Deploy key*: a deploy key takes every deployment or a checklist of the fleet, says in
 two short lists what it can and can never do, and after minting shows the `jd login` line, the jd
 download and a link to the deployment API's OpenAPI description (`/api/v1/deploy/openapi.json`, for
@@ -561,17 +562,18 @@ deployments it reaches (`components/account/deploy-keys.ts`, unit-tested). The A
 dialogs share the **Expires** choices through `Segments` and `EXPIRY` in `account/api-keys.tsx`.
 The default is 90 days. A fixed term, starting at seven days, previews its expiry date.
 The secret dialog stays mounted through the first-key refresh and
-cannot close while creation is pending. With no keys the empty state says what one is for. Users:
-the accounts as an identity line (their faces overlapping on the tile, how many, enabled accounts,
-the administrators, the last sign-in; the verdict names missing enrollment under required two-factor
-or password-only accounts under optional two-factor — amber for required enrollment or a
-password-only administrator — a press narrowing the cards to exactly those — beside New user), then
-the accounts as cards drawn by their faces that open the editor under chips for each role,
-Enrollment required or Password only according to policy, Never signed in and Disabled, with role
-and sign-in inline, policy-aware factor status and 2FA reset guidance and ordinary confirmation for
-deletion in the card's menu. On touch screens the editor makes room for the full role name and
+cannot close while creation is pending. With no keys the empty state says what one is for.
+
+**Dashboard users** puts **New user** on the title line. The first fact flags missing enrollment
+or password-only access according to policy. Press it to show the affected accounts. Counts and
+the last sign-in follow as space allows. Accounts open in the editor from a card with their face,
+name and menu. Below `xl`, two-factor status and recent sign-in share a line. The role picker and
+labelled sign-in switch have their own row below. On a desktop these readings and controls align
+in columns. The chips filter by role,
+Enrollment required or Password only according to policy, Never signed in and Disabled. The menu
+keeps two-factor reset guidance and the ordinary deletion confirmation. On touch screens the editor makes room for the full role name and
 flags a required password change with *Must reset password*. An account cannot disable its own
-sign-in. A new account's role is picked from cards.
+sign-in. A new account's role is picked from a radio group with a description for each role.
 
 **Implementation:** `components/account/` (`access.ts` and its test; `role.tsx`, a role's name, mark
 and hue and `RoleTag`, the one way a role is shown — the picker, a key's card, the profile's header

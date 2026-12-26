@@ -234,6 +234,27 @@ for (const width of [1280, 390]) {
       expect(landed?.height).toBe(waiting?.height)
     })
 
+    test("current traffic leads the page and the two ends have room for their values", async ({
+      page,
+    }) => {
+      await mockNetwork(page)
+      await page.goto("/network/interfaces/ens3")
+      const chart = device(page).getByRole("heading", { name: "Last 15 minutes", level: 2 })
+      await expect(chart).toBeInViewport({ ratio: 1 })
+      const away = device(page).getByRole("region", { name: "Leads to" })
+      const here = device(page).getByRole("region", { name: "On this server" })
+      expect(await top(chart)).toBeLessThan(await top(away))
+      expect(await top(chart)).toBeLessThan(await top(here))
+      // Splitting each half into two more columns left the endpoint names
+      // in the document but no space to paint them.
+      for (const value of [away.getByText("The internet"), here.getByText(/203\.0\.113\.20\/32/)]) {
+        await expect(value).toBeVisible()
+        expect(
+          await value.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth),
+        ).toBe(true)
+      }
+    })
+
     test("a device's views are in the address, and one it does not have opens on traffic", async ({
       page,
     }) => {
@@ -503,7 +524,7 @@ test.describe("a device's page", () => {
     await mockNetwork(page)
     await page.goto("/network/interfaces/ens3")
     await loaded(page)
-    // What the device is wired to is reading lines too, above the chart (#721).
+    // The endpoints above these counters also use reading lines.
     const since = device(page).locator(
       "[data-slot=reading-lines][aria-label='Since it was created']",
     )
@@ -511,7 +532,26 @@ test.describe("a device's page", () => {
     await expect(since).toContainText("Received")
     await expect(since).toContainText("packets")
     await expect(since).toContainText("Faults")
-    await expect(device(page).getByText("Last 15 minutes")).toBeVisible()
+  })
+
+  test("an incomplete Docker join stays above the device's traffic", async ({ page }) => {
+    const name = "veth6e4f828"
+    const reason = "The Docker endpoint could not be matched."
+    await mockNetwork(page, [], {
+      overrides: {
+        "/network/links": links.map((link) =>
+          link.name === name
+            ? { ...link, dockerJoin: "unresolved", dockerJoinReason: reason }
+            : link,
+        ),
+      },
+    })
+    await page.goto(`/network/interfaces/${name}`)
+    const warning = device(page).getByText(reason)
+    await expect(warning).toBeVisible()
+    expect(await top(warning)).toBeLessThan(
+      await top(device(page).getByRole("heading", { name: "Last 15 minutes" })),
+    )
   })
 
   test("sets a device that is down up from its line, and one that is up down from its menu", async ({

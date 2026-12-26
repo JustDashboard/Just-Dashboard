@@ -2,7 +2,8 @@
 
 import { useEffect } from "react"
 import { ChevronDown, Cross, Trash } from "@/components/icons"
-import { ChipCount, ChipStrip, FilterChip } from "@/components/chips"
+import { FilterChoices } from "@/components/filter-choices"
+import { ChipStrip, FilterChip } from "@/components/chips"
 import { SearchInput } from "@/components/search-input"
 import { Segments } from "@/components/segments"
 import { ListToolbar } from "@/components/toolbar"
@@ -17,9 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useBelow } from "@/lib/breakpoints"
 import { bytes, plural } from "@/lib/format"
-import { cn } from "@/lib/utils"
 import {
   STANDING_COLOR,
   holderHue,
@@ -208,7 +207,6 @@ function VolumeFilters({
   Parameters<typeof VolumeToolbar>[0],
   "counts" | "show" | "onShow" | "total" | "loaded" | "failed"
 >) {
-  const phone = useBelow("sm")
   // Keep an active filter available to clear, even when a poll fails or
   // empties it. An absent count means the question cannot be answered.
   const filters = CHIPS.filter(({ value }) => {
@@ -218,52 +216,26 @@ function VolumeFilters({
     const count = counts[value]
     return count !== undefined && (value === "running" || count > 0)
   })
-  if (!filters.length) return null
-  const face = ({ value, label, dot, warning }: (typeof CHIPS)[number]) => (
-    <>
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: dot }} />
-      {label}
-      {loaded && (
-        <ChipCount className={cn(phone && "ml-auto pl-4", warning && "text-warning opacity-100")}>
-          {counts[value] ?? 0}
-        </ChipCount>
-      )}
-    </>
+  return (
+    <FilterChoices<Show>
+      all={{ value: "all", label: "All volumes", count: loaded ? total : undefined }}
+      options={filters.map(({ value, label, dot, warning }) => ({
+        value,
+        label,
+        warning,
+        count: loaded ? (counts[value] ?? 0) : undefined,
+        mark: (
+          <span
+            aria-hidden
+            className="size-1.5 shrink-0 rounded-full"
+            style={{ background: dot }}
+          />
+        ),
+      }))}
+      value={show}
+      onChange={onShow}
+    />
   )
-  if (phone) {
-    const active = filters.find(({ value }) => value === show)
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <FilterChip selected={!!active} aria-pressed={undefined}>
-            Filters{active && ` · ${active.label}`}
-            <ChevronDown aria-hidden className="size-3" />
-          </FilterChip>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-56">
-          <DropdownMenuRadioGroup value={show} onValueChange={(next) => onShow(next as Show)}>
-            <DropdownMenuRadioItem value="all">
-              All volumes{loaded && <Figures count={total} />}
-            </DropdownMenuRadioItem>
-            {filters.map((filter) => (
-              <DropdownMenuRadioItem key={filter.value} value={filter.value}>
-                {face(filter)}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    )
-  }
-  return filters.map((filter) => (
-    <FilterChip
-      key={filter.value}
-      selected={show === filter.value}
-      onClick={() => onShow(show === filter.value ? "all" : filter.value)}
-    >
-      {face(filter)}
-    </FilterChip>
-  ))
 }
 
 /**

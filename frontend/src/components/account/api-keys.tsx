@@ -17,7 +17,7 @@ import {
 import { copyText } from "@/lib/clipboard"
 import { del, get, post } from "@/lib/api"
 import { notify } from "@/lib/toast"
-import { calendarDate, plural, relativeTime } from "@/lib/format"
+import { calendarDate, duration, plural, relativeTime } from "@/lib/format"
 import { keyProduct } from "@/lib/clients"
 import type { ApiToken, DashboardUser, DbConnection, Role } from "@/lib/types"
 import { usePoll } from "@/hooks/use-poll"
@@ -28,6 +28,7 @@ import { ChoiceList, ChoiceRow } from "@/components/choice-row"
 import { Field, FormNote } from "@/components/form"
 import { IdentityHeader } from "@/components/identity-header"
 import { Fact } from "@/components/fact-line"
+import { ListToolbar } from "@/components/toolbar"
 import { Modal } from "@/components/modal"
 import { Panel, PanelBody, PanelHeader, Well } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
@@ -67,7 +68,7 @@ import {
   grantsWithin,
 } from "@/components/database/fleet/mcp-server"
 import { UserAvatar, displayNameOf } from "@/components/user-avatar"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { Segments } from "@/components/segments"
 import { ProjectMark } from "@/components/project-mark"
 import { useProjects } from "@/hooks/use-projects"
@@ -153,8 +154,9 @@ async function replacementGrants(token: ApiToken | undefined, role: Role) {
 function keyStatus(token: ApiToken, now: number) {
   if (token.revoked) return <Status tone="stopped" label="revoked" />
   if (expired(token, now)) return <Status tone="stopped" label="expired" />
-  if (expiringSoon(token, now)) {
-    return <Status tone="warning" label={`expires ${relativeTime(token.expiresAt)}`} />
+  if (token.expiresAt && expiringSoon(token, now)) {
+    const left = duration((Date.parse(token.expiresAt) - now) / 1000)
+    return <Status tone="warning" label={`expires in ${left}`} />
   }
   if (token.expiresAt) {
     return <Status tone="running" label={`until ${calendarDate(token.expiresAt)}`} />
@@ -169,46 +171,50 @@ function keyStatus(token: ApiToken, now: number) {
  * part of the secret a log line shows, so it is the second line's literal;
  * an administrator reading everyone's keys also sees whose each one is.
  *
- * A card, as the Users page draws an account: the mark, the name over its
- * literal line, and the three readings a reader compares down the list in
- * columns of one width — when it was last used, what it may do, when it
- * stops. A key opens nothing, so the card carries no arrow and takes no
- * press; what is done to one is behind its `⋯`. From `lg` the readings sit
- * beside the name; below it they go beneath it, on every card alike.
+ * The key, its owner and its access follow the same order at every width.
+ * The last two groups go below the name when its column gets narrow.
  */
 function KeyRow({
   token,
   now,
   owner,
+  mine,
   verbs,
 }: {
   token: ApiToken
   now: number
   owner?: DashboardUser
+  mine: boolean
   verbs: Verb[]
 }) {
   const wide = useBreakpoint("lg")
   const usage = token.lastUsedAt ? `used ${relativeTime(token.lastUsedAt)}` : "never used"
-  // A key narrowed to one job says the job, where the role beneath it would
-  // read as the key being able to do everything that role can.
   const job = scopeWords(token)
   const spent = token.revoked || expired(token, now)
   const readings = (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
-      <span
-        className="w-32 truncate text-xs text-muted-foreground"
-        title={token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString() : undefined}
-      >
-        {usage}
+    <span className="grid min-w-0 gap-2 text-hint lg:grid-cols-[11rem_11rem] lg:gap-6 xl:grid-cols-[14rem_13rem]">
+      <span className="flex min-w-0 items-center justify-between gap-x-2 lg:flex-col lg:items-start">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {owner && <UserAvatar user={owner} scope="admin" size="xs" />}
+          <span className="truncate">
+            {mine ? "You" : owner ? displayNameOf(owner) : `User #${token.userId}`}
+          </span>
+        </span>
+        <span
+          className="shrink-0 text-muted-foreground"
+          title={token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString() : undefined}
+        >
+          {usage}
+        </span>
       </span>
-      <span className="flex w-32">
+      <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-hairline pt-2 lg:flex-col lg:items-start lg:gap-y-0 lg:border-0 lg:pt-0">
         {job ? <Tag hue={ROLE_HUE[token.role]}>{job}</Tag> : <RoleTag role={token.role} />}
-      </span>
-      <span
-        className="flex w-44"
-        title={token.expiresAt ? new Date(token.expiresAt).toLocaleString() : undefined}
-      >
-        {keyStatus(token, now)}
+        <span
+          className="flex"
+          title={token.expiresAt ? new Date(token.expiresAt).toLocaleString() : undefined}
+        >
+          {keyStatus(token, now)}
+        </span>
       </span>
     </span>
   )
@@ -216,7 +222,7 @@ function KeyRow({
     <ChoiceRow
       disabled
       verb={token.name}
-      className={spent ? "opacity-60" : undefined}
+      wrapTitle={!wide}
       leading={
         <ProductLogo
           id={keyProduct(token.name)}
@@ -229,12 +235,6 @@ function KeyRow({
       description={
         <span className="inline-flex max-w-full min-w-0 items-center gap-2">
           <span className="shrink-0 font-mono">{token.prefix}…</span>
-          {owner && (
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <UserAvatar user={owner} scope="admin" size="xs" />
-              <span className="truncate">{displayNameOf(owner)}</span>
-            </span>
-          )}
           <span className="hidden shrink-0 sm:inline">made {calendarDate(token.createdAt)}</span>
           {/* Which deployments is the first thing asked of a deploy key that
               leaked, so the row answers it without opening anything. */}
@@ -246,7 +246,7 @@ function KeyRow({
       trailing={wide ? readings : undefined}
       actions={<VerbActions dim verbs={verbs} menuLabel={`More actions for ${token.name}`} />}
     >
-      {!wide && <div className="pl-10">{readings}</div>}
+      {!wide && readings}
     </ChoiceRow>
   )
 }
@@ -537,7 +537,8 @@ export function ApiKeysView({
       key={token.id}
       token={token}
       now={now}
-      owner={token.userId === me ? undefined : ownerOf(token)}
+      mine={token.userId === me}
+      owner={ownerOf(token)}
       verbs={verbsOf(token)}
     />
   )
@@ -580,67 +581,76 @@ export function ApiKeysView({
               }
             />
             <PanelBody flush>
-              <div className="flex flex-wrap items-center gap-2 pt-3">
-                <SearchInput
-                  aria-label="Search keys"
-                  placeholder="Name, prefix, role or owner"
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    if (event.target.value.trim()) setHistoryOpen(true)
-                  }}
-                  containerClassName="sm:flex-1"
-                />
-                <Select
-                  value={order}
-                  onValueChange={(value) => setOrder(value as KeyOrder)}
-                  size="sm"
-                  aria-label="Sort keys"
-                >
-                  {ORDERS.map((option) => (
-                    <SelectItem key={option.key} value={option.key}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </Select>
-                {can("system.admin") && data.some((token) => token.userId !== me) && (
-                  <FilterChip selected={mine} onClick={() => setMine(!mine)}>
-                    Yours
-                    <ChipCount>{usable.filter((token) => token.userId === me).length}</ChipCount>
-                  </FilterChip>
-                )}
-                {filtered && (
-                  <Button size="xs" variant="ghost" onClick={clear}>
-                    Clear filters
-                  </Button>
-                )}
-              </div>
-              {usable.length > 0 && (
-                // The space is the box's: the strip's own padding is the room
-                // its chips' press boxes take under a finger (`ChipStrip`).
-                <div className="pt-3 pb-1">
-                  <ChipStrip role="group" aria-label="Show">
-                    {SCOPES.map(({ key, label, warn }) => {
-                      const count = candidates.filter((token) =>
-                        inKeyFilter(token, key, now),
-                      ).length
-                      if (key !== "all" && count === 0 && scope !== key) return null
-                      return (
-                        <FilterChip
-                          key={key}
-                          selected={scope === key}
-                          onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
-                        >
-                          {label}
-                          <ChipCount className={cn(warn && count > 0 && "text-warning")}>
-                            {count}
-                          </ChipCount>
-                        </FilterChip>
-                      )
-                    })}
-                  </ChipStrip>
-                </div>
-              )}
+              <ListToolbar
+                className="pt-3"
+                search={
+                  <SearchInput
+                    aria-label="Search keys"
+                    placeholder="Name, prefix, role or owner"
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value)
+                      if (event.target.value.trim()) setHistoryOpen(true)
+                    }}
+                    containerClassName="sm:flex-1"
+                  />
+                }
+                sort={
+                  <Select
+                    value={order}
+                    onValueChange={(value) => setOrder(value as KeyOrder)}
+                    size="sm"
+                    aria-label="Sort keys"
+                  >
+                    {ORDERS.map((option) => (
+                      <SelectItem key={option.key} value={option.key}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                }
+                actions={
+                  <>
+                    {can("system.admin") && data.some((token) => token.userId !== me) && (
+                      <FilterChip selected={mine} onClick={() => setMine(!mine)}>
+                        Yours
+                        <ChipCount>
+                          {usable.filter((token) => token.userId === me).length}
+                        </ChipCount>
+                      </FilterChip>
+                    )}
+                    {filtered && (
+                      <Button size="xs" variant="ghost" onClick={clear}>
+                        Clear filters
+                      </Button>
+                    )}
+                  </>
+                }
+                chips={
+                  usable.length > 0 && (
+                    <ChipStrip role="group" aria-label="Show">
+                      {SCOPES.map(({ key, label, warn }) => {
+                        const count = candidates.filter((token) =>
+                          inKeyFilter(token, key, now),
+                        ).length
+                        if (key !== "all" && count === 0 && scope !== key) return null
+                        return (
+                          <FilterChip
+                            key={key}
+                            selected={scope === key}
+                            onClick={() => setScope(scope === key && key !== "all" ? "all" : key)}
+                          >
+                            {label}
+                            <ChipCount className={cn(warn && count > 0 && "text-warning")}>
+                              {count}
+                            </ChipCount>
+                          </FilterChip>
+                        )
+                      })}
+                    </ChipStrip>
+                  )
+                }
+              />
               {usable.length === 0 ? (
                 <EmptyState
                   icon={Key}
@@ -1053,13 +1063,13 @@ const KINDS: { value: KeyKind; title: string; hint: string; Mark: typeof Key }[]
   {
     value: "api",
     title: "API key",
-    hint: "Calls the whole API as the role you give it, from scripts and tools.",
+    hint: "Scripts and tools can use every API your role allows.",
     Mark: Key,
   },
   {
     value: "deploy",
     title: "Deploy key",
-    hint: "For jd and CI: ships and configures deployments, and reaches nothing else.",
+    hint: "Only deploys and configures projects through jd or CI.",
     Mark: Rocket,
   },
 ]
@@ -1072,28 +1082,19 @@ function KindChoice({ value, onChange }: { value: KeyKind; onChange: (kind: KeyK
   return (
     <fieldset className="min-w-0 space-y-1.5">
       <legend className="mb-1.5 text-body font-medium">Kind</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {KINDS.map(({ value: kind, title, hint, Mark }) => {
-          const selected = value === kind
-          return (
-            <ChoiceCard
-              key={kind}
-              selected={selected}
-              onClick={() => onChange(kind)}
-              className="min-h-0 flex-row items-center gap-3 px-3 py-2.5"
-            >
-              <Mark
-                aria-hidden
-                className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
-              />
-              <span className="flex min-w-0 flex-col">
-                <ChoiceCardTitle>{title}</ChoiceCardTitle>
-                <ChoiceCardHint>{hint}</ChoiceCardHint>
-              </span>
-            </ChoiceCard>
-          )
-        })}
-      </div>
+      <ChoiceGrid mode="single" join="always" label="Kind">
+        {KINDS.map(({ value: kind, title, hint, Mark }) => (
+          <ChoiceCard
+            key={kind}
+            selected={value === kind}
+            onClick={() => onChange(kind)}
+            title={title}
+            verb={title}
+            description={hint}
+            mark={Mark}
+          />
+        ))}
+      </ChoiceGrid>
     </fieldset>
   )
 }

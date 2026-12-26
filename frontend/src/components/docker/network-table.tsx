@@ -1,6 +1,6 @@
 "use client"
 
-import { RX, InOut, TX } from "@/components/in-out"
+import { InOut } from "@/components/in-out"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useChoicePress } from "@/components/choice-row"
@@ -10,7 +10,8 @@ import { useAuth } from "@/hooks/use-auth"
 import { ProductLogos, containerProduct } from "@/components/product-logo"
 import { ROW_BLEED } from "@/components/row-list"
 import { Tag } from "@/components/tag"
-import { VerbActions, type Verb } from "@/components/verbs"
+import { Skeleton } from "@/components/ui/skeleton"
+import { VerbActions, VerbMenu, type Verb } from "@/components/verbs"
 import {
   stickyTableHeader,
   Table,
@@ -23,7 +24,7 @@ import {
 import { Cidr } from "@/components/address"
 
 import { membersKnown } from "@/lib/docker-networks"
-import { plural, rate as formatRate } from "@/lib/format"
+import { plural } from "@/lib/format"
 import type { Container, DockerNetwork, NetworkLivePoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import {
@@ -61,6 +62,14 @@ type RowsProps = {
   onRemove: (network: DockerNetwork) => void
 }
 
+// The menu owns one column. On a phone the readings take the full line below
+// it. With room for all three, compare the readings down the middle instead.
+const NARROW_ROW =
+  "grid h-26 min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 sm:h-16 sm:grid-cols-[minmax(0,1fr)_17rem_auto] lg:grid-cols-[minmax(0,1fr)_24rem_auto] pointer-coarse:h-28 sm:pointer-coarse:h-18"
+const FACTS =
+  "col-span-full row-start-2 grid min-w-0 grid-cols-[minmax(0,1fr)_6rem] items-center gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1 lg:grid-cols-[minmax(0,1fr)_12rem]"
+const WAITING = ["w-40", "w-24", "w-36", "w-28", "w-32", "w-36", "w-24", "w-32"]
+
 /**
  * The networks, wide and narrow.
  *
@@ -80,20 +89,40 @@ type RowsProps = {
  * one carrying megabytes take the same lines, so the row under the pointer
  * does not move when a bridge starts or stops carrying.
  */
-export function NetworkRows({ rows, ...rest }: RowsProps & { rows: DockerNetwork[] }) {
-  const arrived = useArrivals(rows.map((n) => n.id))
+export function NetworkRows(
+  props: { loading: true } | (RowsProps & { rows: DockerNetwork[]; loading?: false }),
+) {
+  const arrived = useArrivals(props.loading ? [] : props.rows.map((n) => n.id))
   const wide = useBreakpoint("xl")
+  const trend = useBreakpoint("lg")
   if (!wide) {
     return (
-      <ul aria-label="Networks" className="divide-y divide-hairline px-4">
-        {rows.map((network) => (
-          <NetworkNarrowRow
-            key={network.id}
-            network={network}
-            arrived={arrived.has(network.id)}
-            {...rest}
-          />
-        ))}
+      <ul
+        aria-label="Networks"
+        data-network-list=""
+        data-network-ghosts={props.loading || undefined}
+        className="divide-y divide-hairline px-4"
+      >
+        {props.loading
+          ? WAITING.map((width, index) => (
+              <li key={index} aria-hidden className={NARROW_ROW}>
+                <WaitingPair width={width} />
+                <div className="col-start-2 row-start-1 size-11 sm:col-start-3" />
+                <div className={FACTS}>
+                  <WaitingPair width="w-28" />
+                  <Skeleton className="h-6 w-16 justify-self-end" />
+                </div>
+              </li>
+            ))
+          : props.rows.map((network) => (
+              <NetworkNarrowRow
+                key={network.id}
+                network={network}
+                arrived={arrived.has(network.id)}
+                trend={trend}
+                {...props}
+              />
+            ))}
       </ul>
     )
   }
@@ -102,30 +131,57 @@ export function NetworkRows({ rows, ...rest }: RowsProps & { rows: DockerNetwork
       <TableHeader className={stickyTableHeader}>
         <TableRow>
           <TableHead>Network</TableHead>
-          <TableHead className="w-52">Subnet</TableHead>
-          <TableHead className="w-44">Containers</TableHead>
-          <TableHead className="w-48 text-right">Traffic</TableHead>
-          <TableHead className="w-24">
+          <TableHead className="w-48">Subnet</TableHead>
+          <TableHead className="w-56">Containers</TableHead>
+          <TableHead className="w-56 text-right">Traffic</TableHead>
+          <TableHead className="w-24 pointer-coarse:w-28">
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
       </TableHeader>
-      <TableBody>
-        {rows.map((network) => (
-          <NetworkTableRow
-            key={network.id}
-            network={network}
-            arrived={arrived.has(network.id)}
-            {...rest}
-          />
-        ))}
+      <TableBody data-network-list="" data-network-ghosts={props.loading || undefined}>
+        {props.loading
+          ? WAITING.map((width, index) => (
+              <TableRow key={index} aria-hidden>
+                <TableCell className={CELL}>
+                  <WaitingPair width={width} />
+                </TableCell>
+                <TableCell className={CELL}>
+                  <WaitingPair width="w-28" />
+                </TableCell>
+                <TableCell className={CELL}>
+                  <Skeleton className="h-3 w-24" />
+                </TableCell>
+                <TableCell className={CELL}>
+                  <Skeleton className="ml-auto h-6 w-16" />
+                </TableCell>
+                <TableCell className={CELL} />
+              </TableRow>
+            ))
+          : props.rows.map((network) => (
+              <NetworkTableRow
+                key={network.id}
+                network={network}
+                arrived={arrived.has(network.id)}
+                {...props}
+              />
+            ))}
       </TableBody>
     </Table>
   )
 }
 
-/** Every cell of a row, at the one height a row has: two lines, whatever is in them. */
-const CELL = "h-16 py-0"
+function WaitingPair({ width }: { width: string }) {
+  return (
+    <div className="grid h-9 min-w-0 content-center gap-2">
+      <Skeleton className={cn("h-3 max-w-full", width)} />
+      <Skeleton className="h-2.5 w-20 max-w-full" />
+    </div>
+  )
+}
+
+// The name needs a separate 44px touch target above the owner line.
+const CELL = "h-16 py-0 pointer-coarse:h-18"
 
 function NetworkTableRow({
   network,
@@ -160,22 +216,14 @@ function NetworkTableRow({
       <TableCell className={CELL}>
         <TrafficReading network={network} rate={rates.get(network.id)} />
       </TableCell>
-      <TableCell className={CELL}>
-        <VerbActions dim verbs={verbs} className="justify-end" />
+      <TableCell className={cn(CELL, "px-3")}>
+        <VerbActions mode="dim" verbs={verbs} className="justify-end" />
       </TableCell>
     </TableRow>
   )
 }
 
-/**
- * A network drawn down rather than across. Still a row, not a card: no frame,
- * a hairline to the next, a wash under the pointer. Three lines on the left —
- * its name, who made it, its subnet and how many are on it — and on the right
- * its verbs over what its bridge carries, in a box of one height, so a
- * network with traffic and one without are the same row. The name is the
- * link; the surrounding press is a convenience for the pointer that skips any
- * press landing on a control of its own.
- */
+/** Keep the link, the actions and the live figures in separate places. */
 function NetworkNarrowRow({
   network,
   arrived,
@@ -183,40 +231,40 @@ function NetworkNarrowRow({
   containers,
   onAttach,
   onRemove,
-}: RowsProps & { network: DockerNetwork; arrived: boolean }) {
+  trend,
+}: RowsProps & { network: DockerNetwork; arrived: boolean; trend: boolean }) {
   const { onClick } = useChoicePress({ href: networkHref(network.name) })
-  const verbs = useNetworkVerbs({ network, onAttach, onRemove })
-  const rate = rates.get(network.id)
-  const carrying = network.bridge && rate && !(membersKnown(network) && network.usedBy.length === 0)
+  const verbs = useNetworkVerbs({ network, onAttach, onRemove, menu: true })
   return (
-    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the row's name is the link a keyboard opens it by
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the pointer's larger target: the name is the keyboard's link
     <li
       data-workspace-item={network.id}
       data-workspace-name={network.name}
       className={cn(
-        "group relative flex h-[5.5rem] min-w-0 items-center gap-3 transition-colors hover:bg-row-hover",
+        NARROW_ROW,
+        "group cursor-pointer transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover",
         ROW_BLEED,
         arrived && "animate-rise",
+        isUnused(network) && "text-muted-foreground",
       )}
       onClick={onClick}
     >
-      <div className="min-w-0 flex-1">
-        <NetworkTitle network={network} />
-        <p className="mt-1 flex min-w-0 items-center gap-x-3 text-hint">
+      <NetworkTitle network={network} />
+      {verbs.length > 0 && (
+        <div className="col-start-2 row-start-1 grid size-11 place-items-center sm:col-start-3">
+          <VerbMenu
+            label={`More actions for ${network.name}`}
+            verbs={verbs}
+            contentClassName="w-64 [&_[data-disabled]]:text-muted-foreground [&_[data-disabled]]:opacity-100"
+          />
+        </div>
+      )}
+      <div data-slot="network-facts" className={FACTS}>
+        <div className="grid h-9 min-w-0 grid-rows-[1.25rem_1rem] items-center">
           <SubnetReading network={network} inline />
           <MembersReading network={network} containers={containers} inline />
-        </p>
-      </div>
-      <div className="flex h-full shrink-0 flex-col items-end justify-center gap-1">
-        {verbs.length > 0 && <VerbActions verbs={verbs} />}
-        <span className="numeric grid h-7 content-center text-right font-mono text-micro leading-tight">
-          {carrying && (
-            <>
-              <span style={{ color: RX }}>↓ {formatRate(rate.rx)}</span>
-              <span style={{ color: TX }}>↑ {formatRate(rate.tx)}</span>
-            </>
-          )}
-        </span>
+        </div>
+        <TrafficReading network={network} rate={rates.get(network.id)} trend={trend} />
       </div>
     </li>
   )
@@ -236,8 +284,8 @@ function NetworkTitle({ network }: { network: DockerNetwork }) {
         ? "no network"
         : network.driver
   return (
-    <div className="min-w-0">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="min-w-0 pointer-coarse:-mt-2">
+      <div className="flex min-w-0 items-center gap-2 pointer-coarse:items-baseline">
         <Link
           data-workspace-primary
           href={networkHref(network.name)}
@@ -245,7 +293,7 @@ function NetworkTitle({ network }: { network: DockerNetwork }) {
           // The row's own press already opens it for the pointer; this is the
           // link, and must not open it twice.
           onClick={(event) => event.stopPropagation()}
-          className="max-w-full min-w-0 truncate rounded-sm text-body font-medium focus-ring hover:underline"
+          className="max-w-full min-w-6 truncate rounded-sm text-body leading-6 font-medium focus-ring hover:underline pointer-coarse:min-w-11 pointer-coarse:pt-4 pointer-coarse:leading-7"
         >
           {network.name}
         </Link>
@@ -265,7 +313,7 @@ function NetworkTitle({ network }: { network: DockerNetwork }) {
   )
 }
 
-/** The first IPv4 subnet with its prefix in the port hue, and the gateway under it. */
+/** The first subnet and the count of any others, with the gateway below on a desk. */
 function SubnetReading({ network, inline }: { network: DockerNetwork; inline?: boolean }) {
   const [first, ...more] = network.subnets
   if (!first) {
@@ -277,7 +325,7 @@ function SubnetReading({ network, inline }: { network: DockerNetwork; inline?: b
   }
   const subnet = (
     <span
-      className="inline-flex min-w-0 items-center gap-1.5 text-body"
+      className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-body"
       title={network.subnets.join(", ")}
     >
       <Cidr cidr={first} className="truncate" />
@@ -286,7 +334,7 @@ function SubnetReading({ network, inline }: { network: DockerNetwork; inline?: b
       )}
     </span>
   )
-  if (inline) return <span className="min-w-0 shrink truncate">{subnet}</span>
+  if (inline) return subnet
   return (
     <div className="min-w-0">
       {subnet}
@@ -326,21 +374,29 @@ function MembersReading({
       </span>
     )
   }
+  if (inline) {
+    return (
+      <span className="numeric text-hint" title={network.usedBy.join(", ")}>
+        {plural(count, "container")}
+      </span>
+    )
+  }
   const running = (network.endpoints ?? []).filter(
     (e) => containers.get(e.container)?.state === "running",
   ).length
   const products = memberProducts(network, containers)
+  // A fixed place for the marks lines up the counts, even on a network with
+  // one product next to one with three.
   return (
-    <span
-      className={cn("flex min-w-0 items-center gap-2.5", inline && "shrink-0")}
-      title={network.usedBy.join(", ")}
-    >
-      {products.length > 0 && !inline && <ProductLogos ids={products} />}
-      <span className="min-w-0">
-        <span className={cn("numeric block", inline ? "text-hint" : "text-body")}>
-          {plural(count, "container")}
+    <span className="flex min-w-0 items-center gap-2.5" title={network.usedBy.join(", ")}>
+      {containers.size > 0 && (
+        <span className="flex w-18 shrink-0">
+          {products.length > 0 && <ProductLogos ids={products} room={3} />}
         </span>
-        {!inline && containers.size > 0 && (
+      )}
+      <span className="min-w-0">
+        <span className="numeric block text-body">{plural(count, "container")}</span>
+        {containers.size > 0 && (
           <span
             className={cn(
               "numeric block text-hint",
@@ -361,7 +417,15 @@ function MembersReading({
  * of its own to read, and one with nothing attached carries nothing; both say
  * so with a dash rather than drawing a zero.
  */
-function TrafficReading({ network, rate }: { network: DockerNetwork; rate?: NetworkRate }) {
+function TrafficReading({
+  network,
+  rate,
+  trend = true,
+}: {
+  network: DockerNetwork
+  rate?: NetworkRate
+  trend?: boolean
+}) {
   if (!network.bridge || (membersKnown(network) && network.usedBy.length === 0) || !rate) {
     return (
       <p
@@ -369,9 +433,9 @@ function TrafficReading({ network, rate }: { network: DockerNetwork; rate?: Netw
         title={
           !network.bridge
             ? "No bridge on this host carries it"
-            : membersKnown(network)
+            : membersKnown(network) && network.usedBy.length === 0
               ? "Nothing attached to carry"
-              : "Who is attached could not be read"
+              : "Waiting for traffic readings"
         }
       >
         —
@@ -384,8 +448,8 @@ function TrafficReading({ network, rate }: { network: DockerNetwork; rate?: Netw
       layout="stacked"
       rx={rate.rx}
       tx={rate.tx}
-      trend={rate.points}
-      className="justify-end"
+      trend={trend ? rate.points : undefined}
+      className="justify-end whitespace-nowrap [&>.numeric]:text-hint [&>.numeric]:leading-4"
     />
   )
 }
@@ -400,7 +464,9 @@ function useNetworkVerbs({
   network,
   onAttach,
   onRemove,
+  menu = false,
 }: {
+  menu?: boolean
   network: DockerNetwork
   onAttach: (network: DockerNetwork) => void
   onRemove: (network: DockerNetwork) => void
@@ -411,7 +477,10 @@ function useNetworkVerbs({
   if (can("service.control") && !refusal?.hidden) {
     verbs.push({
       key: "attach",
-      label: refusal?.reason ?? `Attach a container to ${network.name}`,
+      label: menu
+        ? "Attach a container"
+        : (refusal?.reason ?? `Attach a container to ${network.name}`),
+      hint: menu ? refusal?.reason : undefined,
       icon: Linked,
       inline: true,
       disabled: refusal !== undefined,
@@ -422,7 +491,8 @@ function useNetworkVerbs({
     const blocked = removeRefusal(network)
     verbs.push({
       key: "remove",
-      label: blocked ?? `Remove ${network.name}`,
+      label: menu ? "Remove" : (blocked ?? `Remove ${network.name}`),
+      hint: menu ? blocked : undefined,
       icon: Trash,
       inline: true,
       danger: !blocked,

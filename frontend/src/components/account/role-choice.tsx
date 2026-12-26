@@ -1,8 +1,7 @@
 "use client"
 
 import type { Role } from "@/lib/types"
-import { cn } from "@/lib/utils"
-import { ChoiceCard, ChoiceCardHint, ChoiceCardTitle } from "@/components/choice-card"
+import { ChoiceCard, ChoiceGrid } from "@/components/choice-card"
 import { ROLE_SUMMARY } from "@/components/account/capabilities"
 import { ROLE_MARK, ROLE_NAME } from "@/components/account/role"
 
@@ -30,29 +29,19 @@ export function RoleChoice({
   return (
     <fieldset className="min-w-0 space-y-1.5">
       <legend className="mb-1.5 text-body font-medium">{label}</legend>
-      <div className="grid gap-2">
-        {roles.map((role) => {
-          const Mark = ROLE_MARK[role]
-          const selected = value === role
-          return (
-            <ChoiceCard
-              key={role}
-              selected={selected}
-              onClick={() => onChange(role)}
-              className="min-h-0 flex-row items-center gap-3 px-3 py-2.5"
-            >
-              <Mark
-                aria-hidden
-                className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
-              />
-              <span className="flex min-w-0 flex-col">
-                <ChoiceCardTitle>{ROLE_NAME[role]}</ChoiceCardTitle>
-                <ChoiceCardHint>{ROLE_SUMMARY[role]}</ChoiceCardHint>
-              </span>
-            </ChoiceCard>
-          )
-        })}
-      </div>
+      <ChoiceGrid mode="single" join="always" label={label}>
+        {roles.map((role) => (
+          <ChoiceCard
+            key={role}
+            selected={value === role}
+            onClick={() => onChange(role)}
+            title={ROLE_NAME[role]}
+            verb={ROLE_NAME[role]}
+            description={ROLE_SUMMARY[role]}
+            mark={ROLE_MARK[role]}
+          />
+        ))}
+      </ChoiceGrid>
     </fieldset>
   )
 }

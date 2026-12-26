@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useLayoutEffect, useRef } from "react"
+import { createContext, useContext, useId, useLayoutEffect, useRef } from "react"
 import Link from "next/link"
 import { Check, type Icon } from "@/components/icons"
 import { useChoicePress } from "@/components/choice-row"
@@ -111,6 +111,27 @@ export function ChoiceCard({
   )
   const edge = selected ? "brand" : "border"
 
+  // A group with one selection is one surface on a phone. Keep the hint
+  // attached to the radio, including when the title is its accessible name.
+  if (typeof single === "string") {
+    return (
+      <JoinedChoice
+        {...props}
+        {...choice}
+        aria-label={verb}
+        selected={selected}
+        disabled={disabled}
+        onClick={onClick}
+        className={className}
+        split={single === "narrow"}
+        label={title}
+        hint={description}
+        mark={mark}
+        logo={logo}
+      />
+    )
+  }
+
   // The compact shape: the card is the control, and its contents are its name.
   if (!verb) {
     return (
@@ -209,7 +230,70 @@ export function ChoiceCard({
 }
 
 /** Whether the cards inside are one choice out of the set, read by `ChoiceCard`. */
-const SingleChoice = createContext(false)
+type Join = "always" | "narrow"
+const SingleChoice = createContext<boolean | Join>(false)
+
+function JoinedChoice({
+  selected,
+  label,
+  hint,
+  logo,
+  mark: Mark,
+  split,
+  className,
+  ...props
+}: React.ComponentProps<"button"> & {
+  selected?: boolean
+  label: React.ReactNode
+  hint?: React.ReactNode
+  logo?: React.ReactNode
+  mark?: React.ComponentType<{ className?: string }>
+  split: boolean
+}) {
+  const detail = useId()
+  return (
+    <button
+      type="button"
+      data-slot="choice-card"
+      data-selected={selected || undefined}
+      aria-describedby={hint ? detail : undefined}
+      className={cn(
+        "flex min-h-14 min-w-0 items-center gap-3 px-3 py-2 text-left focus-ring transition-colors focus-visible:-outline-offset-2",
+        split && "xl:rounded-xl xl:border xl:bg-choice-surface xl:hover:border-flow-lit",
+        selected ? "bg-accent" : "hover:bg-accent/60",
+        split && selected && "xl:border-brand xl:bg-accent",
+        className,
+      )}
+      {...props}
+    >
+      {logo}
+      {Mark && (
+        <Mark
+          aria-hidden
+          className={cn("size-4 shrink-0", selected ? "text-brand" : "text-muted-foreground")}
+        />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">
+        <ChoiceCardTitle>{label}</ChoiceCardTitle>
+        {hint && (
+          <ChoiceCardHint id={detail} className="leading-4">
+            {hint}
+          </ChoiceCardHint>
+        )}
+      </span>
+      <span
+        aria-hidden
+        className={cn(
+          "grid size-4 shrink-0 place-items-center rounded-full border",
+          selected ? "border-brand bg-brand text-brand-foreground" : "border-input",
+          split && "xl:hidden",
+        )}
+      >
+        {selected && <Check className="size-3" />}
+      </span>
+    </button>
+  )
+}
 
 const NEXT_KEYS: Record<string, 1 | -1 | "first" | "last"> = {
   ArrowRight: 1,
@@ -247,6 +331,7 @@ export function ChoiceGrid({
   className,
   columns = 3,
   mode = "multi",
+  join,
   label,
   onKeyDown,
   ...props
@@ -265,6 +350,8 @@ export function ChoiceGrid({
   columns?: 2 | 3 | "fill" | "compact"
   /** `single`: one choice out of the set, a named radiogroup. */
   mode?: "single" | "multi"
+  /** One surface for related radio options with a title and a hint. Narrow splits back into cards on desktop. */
+  join?: Join
   /** The set's name, which a single-choice grid needs: "Alert kind". */
   label?: string
 }) {
@@ -285,7 +372,7 @@ export function ChoiceGrid({
     if (single) rove()
   })
   return (
-    <SingleChoice.Provider value={single}>
+    <SingleChoice.Provider value={single && (join ?? true)}>
       <div
         ref={grid}
         data-slot="choice-grid"
@@ -312,13 +399,19 @@ export function ChoiceGrid({
         }}
         className={cn(
           "grid min-w-0 gap-3",
-          columns === "fill"
-            ? "auto-rows-fr grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
-            : columns === "compact"
-              ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
-              : columns === 2
-                ? "sm:grid-cols-2"
-                : "sm:grid-cols-2 lg:grid-cols-3",
+          single && join
+            ? cn(
+                "grid-cols-1 gap-0 divide-y divide-hairline overflow-hidden rounded-xl border bg-choice-surface",
+                join === "narrow" &&
+                  "xl:grid-cols-5 xl:gap-3 xl:divide-y-0 xl:overflow-visible xl:rounded-none xl:border-0 xl:bg-transparent",
+              )
+            : columns === "fill"
+              ? "auto-rows-fr grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+              : columns === "compact"
+                ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
+                : columns === 2
+                  ? "sm:grid-cols-2"
+                  : "sm:grid-cols-2 lg:grid-cols-3",
           className,
         )}
         {...props}

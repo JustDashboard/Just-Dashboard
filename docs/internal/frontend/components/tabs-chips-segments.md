@@ -213,6 +213,17 @@ See the Files search for a switch that returns focus to the input.
 `size` control the face. The child keeps its own semantics and keyboard handling. Use the full
 strip for ordinary views. The tab-strip rule guards the shared implementation.
 
+## FilterChoices
+
+Use `FilterChoices` for a single applied filter when all the chips would occupy several lines
+above the results. Give it the `all` option, the other `options`, the selected `value` and
+`onChange`. Each item keeps its label, count, mark and warning tone at both sizes. A missing count
+means the result is unknown. Keep an applied filter in the list even when its count reaches zero.
+
+Networks and Volumes use the same choices as individual chips from `sm` up. Pressing the active chip
+clears it. On a phone **Filters** opens the entire set as radio items with the clearing option first.
+The trigger names the applied filter. Keep independent switches outside this menu.
+
 ## FilterChip, ChipStrip and ChipCount
 
 A chip narrows a list to a subset. It is a toggle button (`aria-pressed`), so several can be on.

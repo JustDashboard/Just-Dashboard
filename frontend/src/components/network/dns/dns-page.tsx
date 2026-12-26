@@ -359,7 +359,6 @@ function Identity({
     return (
       <IdentityHeader
         fallback={Globe}
-        className="border-b-0 pb-0"
         label="About the resolver"
         title={failed ? "DNS" : <TextShimmer>Reading the resolver…</TextShimmer>}
         state={
@@ -393,7 +392,6 @@ function Identity({
     <IdentityHeader
       mark={resolver.product}
       fallback={Globe}
-      className="border-b-0 pb-0"
       label="About the resolver"
       title={resolver.path ? <span className="font-mono">{resolver.name}</span> : resolver.name}
       state={<Status tone={resolver.state.tone} label={resolver.state.label} />}

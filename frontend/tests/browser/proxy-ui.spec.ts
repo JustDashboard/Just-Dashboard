@@ -4,6 +4,7 @@ import {
   availability,
   certs,
   json,
+  mockOverview,
   mockProxy,
   mockShowcase,
   now,
@@ -12,6 +13,7 @@ import {
   user,
 } from "./proxy-fixtures"
 import { risen } from "./risen"
+import { expectTextFits } from "./text-fit"
 
 /**
  * The proxy pages, checked for the things a screenshot cannot.
@@ -204,6 +206,32 @@ test("/proxy/sites draws no band, and its list stays put while the traffic summa
   await expect(app.locator("[data-slot=site-hour]:visible")).toContainText("1.2k")
   await risen(page)
   expect((await sites.boundingBox())?.y).toBe(before?.y)
+})
+
+test("a refused upstream leaves the hostname and traffic readable on the site row", async ({
+  page,
+}) => {
+  await mockOverview(page)
+  await page.goto("/proxy/sites")
+  const api = page.locator("[data-site-list] [data-slot=choice-row]", {
+    has: page.getByRole("link", { name: "Open api.example.com", exact: true }),
+  })
+  const name = api.getByText("api.example.com", { exact: true })
+  const state = api.getByText("upstream refused", { exact: true })
+  const hour = api.locator("[data-slot=site-hour]:visible")
+  await expect(hour).toContainText("5xx")
+  for (const width of [320, 360, 390, 820, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(state).toBeVisible()
+    await expect(name).toBeVisible()
+    await risen(page)
+    const readings = [name, state, hour]
+    if (width === 1440) {
+      // A long deployment file name must leave room for the address it forwards to.
+      readings.push(api.getByText("http://127.0.0.1:3102", { exact: true }))
+    }
+    for (const reading of readings) await expectTextFits(reading)
+  }
 })
 
 // The band said the busiest sites and the soonest certificate at every

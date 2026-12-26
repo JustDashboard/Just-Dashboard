@@ -142,15 +142,13 @@ test.describe("DNS", () => {
       chain.getByRole("region", { name: "Upstream servers" }).getByRole("listitem"),
     ).toHaveCount(4)
 
-    // What the other two tiles said is two readings in words.
-    await expect(page.getByText("11 failed, 3 timed out of 9,631")).toBeVisible()
-    await expect(
-      page.getByText("4,214 from cache · 1,188 upstream · 214 held · 2 in flight"),
-    ).toBeVisible()
-    await expect(page.getByText("312 secure, none bogus")).toBeVisible()
-    await expect(
-      page.getByText("4,871 unsigned · 4 indeterminate · set to allow-downgrade"),
-    ).toBeVisible()
+    const health = page.getByRole("region", { name: "Lookup health" })
+    await expect(health.getByText("2 in flight")).toBeVisible()
+    await expect(health.getByText("11 failed, 3 timed out of 9,631")).toBeVisible()
+    await expect(health.getByText("4,214 from cache · 1,188 upstream · 214 held")).toBeVisible()
+    await expect(health.getByText("DNSSEC · set to allow-downgrade")).toBeVisible()
+    await expect(health.getByText("312 secure, none bogus")).toBeVisible()
+    await expect(health.getByText("4,871 unsigned · 4 indeterminate")).toBeVisible()
 
     const port53 = page.getByRole("region", { name: "Answering on port 53" })
     await expect(port53.getByText("AdGuard Home")).toBeVisible()
@@ -220,8 +218,10 @@ test.describe("DNS", () => {
       const blocks = [
         "[data-slot=host-identity]",
         "[data-slot=page-view-controls]",
+        "[aria-label='Lookup health']",
+        "[aria-label='Lookup health'] [data-slot=reading-lines]",
+        "[aria-label='Resolver chain']",
         "[data-slot=dns-chain]",
-        "[data-slot=reading-lines]",
         "[aria-label='Answering on port 53']",
         "#dns-links",
         "#dns-links [data-slot=choice-list], #dns-links ul",
@@ -230,6 +230,9 @@ test.describe("DNS", () => {
       await page.reload()
       await expect(page.locator("[data-slot=dns-chain][data-loading]")).toBeVisible()
       await expect(page.getByRole("button", { name: "Resolve a name" })).toBeVisible()
+      for (const name of ["Lookup health", "Resolver chain"]) {
+        await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible()
+      }
       const waiting = []
       for (const block of blocks) waiting.push(await boxOf(page, block))
       release()
@@ -237,6 +240,14 @@ test.describe("DNS", () => {
       await loaded(page)
       for (const [index, block] of blocks.entries()) {
         expect(await boxOf(page, block), block).toEqual(waiting[index])
+      }
+      const health = page.getByRole("region", { name: "Lookup health" })
+      const chain = page.getByRole("region", { name: "Resolver chain" })
+      expect((await health.boundingBox())!.y).toBeLessThan((await chain.boundingBox())!.y)
+      for (const hint of ["4,214 from cache", "4,871 unsigned"]) {
+        expect(
+          await health.getByText(hint).evaluate((el) => el.scrollWidth <= el.clientWidth),
+        ).toBe(true)
       }
     })
 
@@ -432,6 +443,9 @@ test.describe("DNS", () => {
     await expect(identity).toContainText("systemd-resolved is not running")
     // The host's own records are another file, and stay editable.
     await expect(page.getByRole("button", { name: "Add record" })).toBeEnabled()
+    await choosePageView(page, "Resolver")
+    await expect(page.getByRole("heading", { name: "Resolver chain" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Lookup health" })).toHaveCount(0)
   })
 
   test("an administrator without the destructive capability is offered no resolver change", async ({
