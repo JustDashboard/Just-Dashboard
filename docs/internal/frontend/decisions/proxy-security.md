@@ -278,12 +278,15 @@ own stub_status counters are a one-line strip at the foot of the Traffic page (t
 overview's chart until 0.9.22), because they count only what nginx
 answers: its switch is a `Switch` beside a `Status` rather than a button, because whether nginx is
 counting is a state of the engine; a switch in flight reads "Switching on…", readings that stop lose
-their figures and say why, and nothing on it breathes as live, since it is a poll. The nginx modules
-a reverse proxy is asked for sit beside the version in the engine line's title, said only when some are missing ("2 modules
-missing" in warning), whose popover lists each, a module a host package provides with its own
-Install (and Install all when there are several) that runs through the overview's one package console
-under the bar; they were a row of six status dots that read as findings, then the last fact of the
-line, the one item that wrapped onto a row of its own. Recent changes in the rail is five two-line rows, so the rail ends near the routes it
+their figures and say why, and nothing on it breathes as live, since it is a poll.
+
+When nginx lacks a required module, the engine title shows the count beside the version.
+On narrow phones the button can wrap under the version, keeping its 44px press area separate
+from the routes link below. The popover lists each module. Administrators see **Install** for
+each module available as a host package and **Install all** for several. Both use the same
+package console below the header.
+
+Recent changes in the rail shows five two-line rows, so the rail ends near the routes it
 stands beside. A source the overview could not read is never drawn as an empty or
 healthy one: its fact in the engine line reads "couldn't read sites" with the reason as its tooltip,
 its panel shows the `ErrorState`, the picture is not drawn from sites it cannot read, and attention

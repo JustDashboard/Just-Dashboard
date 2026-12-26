@@ -20,10 +20,10 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
         "[--focus-inset:0px] has-[[data-page-views=focus][data-focused=true]]:[--focus-inset:var(--page-inset)]",
         "has-[[data-page-views=focus][data-focused=true]]:max-w-none has-[[data-page-views=focus][data-focused=true]]:px-0",
         "[&_[data-slot=page-view-controls]]:px-(--focus-inset)",
-        // The final 16px line of facts has 44px press areas. Keep its
-        // extra 14px clear of the picker and let the head scroll away.
+        // In landscape the first 24px line needs 10px above it for a 44px
+        // press area. The final 16px line needs 14px clear of the picker.
         short &&
-          "gap-4 overflow-y-auto pt-2 [&>[data-page-views]]:min-h-44 [&>[data-page-views]]:gap-2",
+          "gap-4 overflow-y-auto pt-2 sm:pt-2.5 [&>[data-page-views]]:min-h-44 [&>[data-page-views]]:gap-2",
       )}
     >
       {children}

@@ -203,7 +203,7 @@ export function EngineIdentity({
         // One box of the line's own: the header's title is a flex row, where
         // the name, its version and the modules would each be an item and
         // the spaces between them nothing.
-        <span className="min-w-0">
+        <span className="min-w-0 max-sm:wrap-anywhere max-sm:whitespace-normal">
           {/* The directory it reads is nearly always the default, so it is the
               name's tooltip rather than a fact the line spends width on. */}
           <span
@@ -864,13 +864,9 @@ export function ModulesFact({
     <>
       {" "}
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          className={cn(
-            "hit-area ml-1 rounded-sm align-middle text-xs font-normal text-muted-foreground focus-ring transition-colors hover:text-foreground hover:underline",
-            "font-medium text-warning",
-          )}
-        >
-          {missing > 0 ? `${plural(missing, "module")} missing` : plural(chips.length, "module")}
+        {/* When it wraps below the version, keep its press area clear of the routes link. */}
+        <PopoverTrigger className="hit-area rounded-sm align-middle text-xs font-medium whitespace-nowrap text-warning focus-ring transition-colors hover:text-foreground hover:underline max-sm:min-h-8 sm:ml-1">
+          {plural(missing, "module")} missing
           {/* It opens a list rather than a page, and in warning it read as a
               status word rather than something to press. */}
           <ChevronDown aria-hidden className="ml-0.5 inline size-3 align-[-0.1em]" />

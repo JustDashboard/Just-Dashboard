@@ -49,8 +49,9 @@ full-height tools. Keep the resource header and the active view in one
 `DetailFrame` from `components/detail-frame.tsx`. It renders `Page fill="workspace"`,
 centred, at most 1640px including 20px side insets (32px from `md`). Pass the identity
 as children of `DetailHead` with `back` and `title`. The views begin 24px below the header.
-On short touch screens the back link becomes a 44px arrow beside the identity and the
-gaps above and below the picker are 8px. Check the visible height of the reading before
+On short touch screens the back link becomes a 44px arrow beside the identity. At `sm`
+and above, 10px above the 24px title line keeps the status button clear of the top bar.
+The picker has 16px above it and 8px below. Check the visible height of the reading before
 scrolling and the same panel after rotating back (`tests/browser/detail-frame.spec.ts`).
 
 - Put `ViewTabList` first in `Tabs pageViews="focus"`. From `xl` with 1024px of inner width, the list
