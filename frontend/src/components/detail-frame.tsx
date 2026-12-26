@@ -20,10 +20,10 @@ export function DetailFrame({ children }: { children: React.ReactNode }) {
         "[--focus-inset:0px] has-[[data-page-views=focus][data-focused=true]]:[--focus-inset:var(--page-inset)]",
         "has-[[data-page-views=focus][data-focused=true]]:max-w-none has-[[data-page-views=focus][data-focused=true]]:px-0",
         "[&_[data-slot=page-view-controls]]:px-(--focus-inset)",
-        // Leave space to actually read the tool. A warning or the keyboard
-        // can take the rest of the height, so the head can scroll away.
+        // The final 16px line of facts has 44px press areas. Keep its
+        // extra 14px clear of the picker and let the head scroll away.
         short &&
-          "gap-2 overflow-y-auto pt-2 [&>[data-page-views]]:min-h-44 [&>[data-page-views]]:gap-2",
+          "gap-4 overflow-y-auto pt-2 [&>[data-page-views]]:min-h-44 [&>[data-page-views]]:gap-2",
       )}
     >
       {children}
@@ -62,7 +62,7 @@ export function DetailHead({
           </span>
         }
       />
-      <div className={short ? "flex min-w-0 flex-1 flex-col gap-2" : "contents"}>{children}</div>
+      <div className={short ? "flex min-w-0 flex-1 flex-col gap-4" : "contents"}>{children}</div>
     </div>
   )
 }

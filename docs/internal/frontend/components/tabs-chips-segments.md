@@ -123,6 +123,8 @@ the transition between waiting and loaded content.
 Use `pageViews="focus"` for Docker and GitHub details with full-height tools.
 `DetailFrame` and `DetailHead` keep the identity aligned with the list. On a short touch
 screen the back arrow sits beside the identity and retains the parent link's accessible name.
+Keep 16px after the identity. A link in its last line of facts reaches 14px below that line
+on touch and needs to clear the view picker.
 The frame can scroll when a warning or the keyboard takes room from the active panel. `READING`
 and `WORKBENCH_PANE` share the remaining space. Focus trades the list for the picker and
 gives the tool the whole width without changing the URL or unmounting the panel. Verify

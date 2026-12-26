@@ -40,6 +40,8 @@ for (const [url, mock] of [
     expect(Math.min(box.height, 320 - box.y)).toBeGreaterThanOrEqual(96)
     await expect(back).toHaveAccessibleName(/\S/)
     await expectPressBox(back)
+    // A link in the last line of facts can extend into the picker.
+    await expectPressBox(page.locator("[data-slot=page-view-picker]").first())
     const mounted = await reading.elementHandle()
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(back.locator("span")).toBeInViewport()
