@@ -495,8 +495,9 @@ service state. The pages that moved keep their behaviour:
   the glyphs the DNS, Certificates, SSH and Ports pages already wear). A tool with nothing run opens on
   its mark, what it does in one sentence and an example target as a button, which fills the field and
   sends nothing (`tools/tool-frame.tsx`); the sentence that stood under every tool's title is that
-  empty pane and the title's tip. From `md`, the rail sits beside the form, leaving the full
-  height for the selected diagnostic even on a rotated phone. Its touch rows are at least 44px
+  empty pane and the title's tip. Below `sm` the mark sits beside the sentence to leave room
+  for the example above the pane bar. From `md`, the rail sits beside the form, leaving the
+  full height for the selected diagnostic even on a rotated phone. Its touch rows are at least 44px
   high. Below `md` the rail and the pane are one full-height pane at a time
   with a bar at the foot (`phone-panes.tsx`), opening on the tool. Other tools stay mounted while
   hidden, preserving drafts, results and in-flight requests when switching, but only the tool in view
@@ -510,7 +511,8 @@ service state. The pages that moved keep their behaviour:
   after Route lookup. It was a page of its own: `/network/investigate` now redirects to
   `/network/tools?tool=path` with every parameter it carried (`target`, `port`, `protocol`, `family`,
   `measure`, `container`; `tools/tool-links.ts`). This opens one prefilled form and sends no probe
-  (`network-investigator.spec.ts`). Its report
+  (`network-investigator.spec.ts`). The empty pane summarizes the lookup. The title's help names
+  the four kinds of evidence in the same words as the report. The report
   (`network/path-report.tsx`, also drawn by Saved runs and a published port's trace) is a chain of
   wired hops, one per layer, each mark in the colour of what the layer rests on (a snapshot, the
   model's prediction, a measurement; no colour for unknown, and none of them success's green), with

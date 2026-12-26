@@ -2718,27 +2718,17 @@ test.describe("Files on a phone", () => {
     }
   }
 
-  test("the folder strip keeps its press targets and current folder through rotation", async ({
-    page,
-  }) => {
+  async function checkFolderStrip(page: Page, sizes: { width: number; height: number }[]) {
     await page.emulateMedia({ reducedMotion: "reduce" })
     await mockFiles(page)
     await openFiles(page)
     const toolbar = strip(page)
     const current = toolbar.getByRole("button", { name: "operator", exact: true })
     const siblings = toolbar.getByRole("button", { name: `Folders in ${home}`, exact: true })
-    for (const viewport of [
-      { width: 360, height: 740 },
-      PHONE,
-      { width: 667, height: 375 },
-      { width: 680, height: 360 },
-      { width: 844, height: 390 },
-      { width: 932, height: 430 },
-      { width: 768, height: 1024 },
-      { width: 1024, height: 768 },
-    ]) {
+    let compact = false
+    for (const viewport of sizes) {
       await page.setViewportSize(viewport)
-      const compact = viewport.width < 680 || viewport.height <= 430
+      compact = viewport.width < 680 || viewport.height <= 430
       await expect(toolbar.getByRole("button", { name: "More", exact: true })).toHaveCount(
         compact ? 1 : 0,
       )
@@ -2752,10 +2742,13 @@ test.describe("Files on a phone", () => {
         "40px",
       )
       expect((await boxOf(toolbar)).height).toBeLessThanOrEqual(compact ? 53 : 99)
-      await expectPressBox(current)
-      await expectPressBox(siblings)
-      await expectPressBox(toolbar.getByRole("button", { name: /^Find files\b/ }))
-      await expectPressBox(toolbar.getByRole("button", { name: "Type a path" }))
+      // Probe the controls together while the toolbar is still at this size.
+      const controls = [
+        current,
+        siblings,
+        toolbar.getByRole("button", { name: /^Find files\b/ }),
+        toolbar.getByRole("button", { name: "Type a path" }),
+      ]
       if (!compact) {
         for (const name of [
           "Go to parent folder",
@@ -2763,9 +2756,12 @@ test.describe("Files on a phone", () => {
           "Search inside files",
           "Hide the sidebar",
         ]) {
-          await expectPressBox(toolbar.getByRole("button", { name, exact: true }))
+          controls.push(toolbar.getByRole("button", { name, exact: true }))
         }
-        await expectPressBox(toolbar.getByRole("radio", { name: "Tiles" }))
+        controls.push(toolbar.getByRole("radio", { name: "Tiles" }))
+      }
+      await Promise.all(controls.map((control) => expectPressBox(control)))
+      if (!compact) {
         const place = places(page).getByRole("button", { name: "Configuration", exact: true })
         await place.scrollIntoViewIfNeeded()
         await expectPressBox(place)
@@ -2779,7 +2775,38 @@ test.describe("Files on a phone", () => {
     await expectPressBox(back)
     await back.tap()
     await expect(listing(page)).toHaveAttribute("data-folder-path", home)
-    await expectPressBox(toolbar.getByRole("button", { name: "Forward to next folder" }))
+    if (compact) await toolbar.getByRole("button", { name: "More", exact: true }).tap()
+    const forward = compact
+      ? page.getByRole("menuitem", { name: "Forward", exact: true })
+      : toolbar.getByRole("button", { name: "Forward to next folder" })
+    await expectPressBox(forward)
+    await forward.tap()
+    await expect(listing(page)).toHaveAttribute("data-folder-path", `${home}/photos`)
+  }
+
+  // Exercise history in the compact toolbar as well as the full one.
+  const landscape = { width: 844, height: 390 }
+  test("the folder strip keeps its press targets and current folder through rotation", async ({
+    page,
+  }) => {
+    await checkFolderStrip(page, [
+      { width: 360, height: 740 },
+      PHONE,
+      { width: 667, height: 375 },
+      { width: 680, height: 360 },
+      landscape,
+    ])
+  })
+
+  test("the folder strip keeps its press targets and history when opening the tablet layout", async ({
+    page,
+  }) => {
+    await checkFolderStrip(page, [
+      landscape,
+      { width: 932, height: 430 },
+      { width: 768, height: 1024 },
+      { width: 1024, height: 768 },
+    ])
   })
 
   test("a narrow path can be typed and completed by touch", async ({ page }) => {

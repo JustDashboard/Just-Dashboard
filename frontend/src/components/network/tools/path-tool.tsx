@@ -19,8 +19,7 @@ import { ToolEmpty, ToolHead } from "./tool-frame"
 import { PATH_TOOL } from "./tool-links"
 
 /** What the rail and the empty pane say the investigator does. */
-export const PATH_HINT =
-  "Follow DNS, the policy rules, the kernel route and the owners that explain one connection, each step marked as a snapshot, a model, a measurement or unknown"
+export const PATH_HINT = "Trace DNS, policy rules, routes and owners for one connection"
 
 type Query = { get(name: string): string | null; toString(): string }
 
@@ -109,7 +108,12 @@ export function PathTool({
 
   return (
     <div className="min-w-0 space-y-5">
-      <ToolHead tool={PATH_TOOL} hue={hue} label="Connection path" hint={PATH_HINT} />
+      <ToolHead
+        tool={PATH_TOOL}
+        hue={hue}
+        label="Connection path"
+        hint={`${PATH_HINT}. Each step is marked Snapshot, Model, Measured or Unknown`}
+      />
       {/* As every tool: the fields are in the page only while it is in view.
           The draft is this component's, so a switch loses nothing. */}
       {active && (

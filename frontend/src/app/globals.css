@@ -1354,11 +1354,12 @@
 }
 
 @layer components {
-  /* Separate the 44px press boxes of the title and facts, including
-     inline controls on a baseline. A workbench with its own toolbar
-     (Logs) supplies its own row gap and padding. */
+  /* On desktop, move 6px from the foot to the row gap so links have
+     separate targets without moving the page below. Touch needs 44px,
+     including inline controls on a baseline. The Logs workbench supplies
+     its own row gap and padding. */
   .identity-rows {
-    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-6 max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7;
+    @apply gap-y-2 pb-4 max-sm:pointer-coarse:gap-y-6 max-sm:pointer-coarse:pb-2 sm:pointer-coarse:gap-y-7 sm:pointer-fine:pb-2.5;
   }
 
   /* A link shorter than its press box needs actual space before the next

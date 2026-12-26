@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { admin, json, mockNetwork } from "./network-fixture"
+import { expectPressBox } from "./press-box"
 import { risen } from "./risen"
 import type { PathRequest, PathResult } from "../../src/lib/network/investigator-types"
 
@@ -120,6 +121,30 @@ async function setup(page: Page, readonly = false) {
   })
   return calls
 }
+
+test.describe("Connection path on a phone", () => {
+  test.use({ hasTouch: true })
+
+  for (const viewport of [
+    { width: 360, height: 780 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`the example clears the pane bar at ${viewport.width}px without sending a probe`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport)
+      const calls = await setup(page)
+      await page.goto("/network/investigate")
+      const example = pane(page).getByRole("button", { name: "Try example.com" })
+      await expectPressBox(example)
+      await example.tap()
+      await expect(page.getByLabel("Destination", { exact: true })).toHaveValue("example.com")
+      await pane(page).getByRole("button", { name: "What Connection path does" }).tap()
+      await expect(page.getByRole("dialog")).toContainText("Snapshot, Model, Measured or Unknown")
+      expect(calls).toEqual([])
+    })
+  }
+})
 
 test("keeps model and selected-source measurement distinct with provider layers unknown", async ({
   page,

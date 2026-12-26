@@ -170,7 +170,9 @@ shape while it loads and nothing under the line moves when the words land (D11).
 - The state stands after the name when both fit, and otherwise leads the facts line. The line
   measures that before it paints, so it never shows the state in one place and then the other.
 - `identity-rows` separates the title from its facts and keeps wrapped controls apart, including
-  after rotation. Names like `wg0` and short links inside a fact keep 44px of width on touch.
+  after rotation. On a desktop the 8px gap and 10px bottom padding share the same 18px
+  as the compact project header (`deploy-header.spec.ts`). Names like `wg0` and short links
+  inside a fact keep 44px of width on touch.
   Both the header and its `FactLine` clip horizontally so a tap above or below the words reaches
   the right control. Where facts wrap out of sight, their container passes taps through to
   the next row. `services-ui.spec.ts` checks the view picker below a long header.
