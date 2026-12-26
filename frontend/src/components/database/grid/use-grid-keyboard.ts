@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback } from "react"
-import { HEADER_HEIGHT, moveColumn, setColumnWidth } from "./layout"
+import { moveColumn, setColumnWidth } from "./layout"
 import type { GridLiveRef } from "./live"
 import { tickedRows } from "./model"
 import {
@@ -140,7 +140,7 @@ export function useGridKeyboard({
       }
 
       const page = Math.max(
-        Math.floor((state.size.height - HEADER_HEIGHT) / state.rowHeight) - 1,
+        Math.floor((state.size.height - state.headerHeight) / state.rowHeight) - 1,
         1,
       )
       const go = (move: Move) => {

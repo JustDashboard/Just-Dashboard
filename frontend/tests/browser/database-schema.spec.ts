@@ -1968,6 +1968,25 @@ test("the inspector opens on what is chosen, and gives the canvas back when noth
   await expect(inspector).toBeHidden()
 })
 
+test.describe("touch diagram inspector", () => {
+  test.use({ hasTouch: true, viewport: { width: 1180, height: 820 } })
+  test("neighbouring colours can be picked and cleared independently", async ({ page }) => {
+    await mockSchema(page, { graphs: GRAPHS })
+    await page.goto("/databases/1/diagram?schema=public")
+    await tableNode(page, "public.orders")
+      .getByRole("button", { name: "orders", exact: true })
+      .tap()
+    const choices = page.getByRole("group", { name: "Colour", exact: true }).getByRole("button")
+    await expect(choices.last()).toBeVisible()
+    await choices.last().scrollIntoViewIfNeeded()
+    await expectPressBoxes(choices)
+    await choices.nth(1).tap({ position: { x: 2, y: 22 } })
+    await expect(choices.nth(1)).toHaveAttribute("aria-pressed", "true")
+    await choices.first().tap({ position: { x: 41, y: 22 } })
+    await expect(choices.first()).toHaveAttribute("aria-pressed", "true")
+  })
+})
+
 test("the diagram's single keys are heard in the diagram only", async ({ page }) => {
   await mockSchema(page, { graphs: GRAPHS })
   await page.goto("/databases/1/diagram?schema=public")

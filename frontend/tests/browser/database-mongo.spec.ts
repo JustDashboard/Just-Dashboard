@@ -2076,6 +2076,21 @@ test.describe("aggregations", () => {
   })
 })
 
+test.describe("touch command reference", () => {
+  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } })
+  test("a reference row only writes the chosen command into the prompt", async ({ page }) => {
+    const mongo = await mockMongo(page)
+    await page.goto(`${QUERY}?db=${DB}&view=command`)
+    const command = page.getByTitle("Write { collStats: 1 } into the prompt")
+    await expectPressBox(command)
+    await command.tap({ position: { x: 12, y: 40 } })
+    await expect(page.getByRole("textbox", { name: "Command", exact: true })).toHaveValue(
+      "{ collStats: 1 }",
+    )
+    expect(mongo.asked("POST /mongo/command")).toHaveLength(0)
+  })
+})
+
 test.describe("schema", () => {
   test("a sample is read when asked for, and a value adds itself to the Documents filter", async ({
     page,
@@ -2900,6 +2915,29 @@ test("the MongoDB workbenches, state by state @shots", async ({ page }) => {
 
 test.describe("MongoDB field menus on touch", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("schema values, missing fields and each type have a full touch target", async ({ page }) => {
+    await mockMongo(page)
+    await page.goto(`${SCHEMA}?db=${DB}&collection=users`)
+    await page.getByRole("button", { name: "Analyze", exact: true }).tap()
+    const int = page.getByRole("button", { name: "Find the documents where legacyId is Int32" })
+    for (const button of [
+      page.getByRole("button", { name: "Find the documents where address.city is Berlin" }),
+      page.getByRole("button", { name: "Find the 180 documents without legacyId" }),
+      int,
+    ]) {
+      await button.scrollIntoViewIfNeeded()
+      await expectPressBox(button)
+    }
+    await int.tap()
+    await expect.poll(() => where(page)).toContain('filter={ "legacyId": { "$type": "int" } }')
+
+    // The smaller segment of the bar still opens the corresponding filter.
+    await page.goBack()
+    const types = page.getByRole("group", { name: "Types of legacyId" })
+    await types.locator("label").last().tap()
+    await expect.poll(() => where(page)).toContain('"legacyId": { "$type": "string" }')
+  })
 
   test("a nested field can be copied and staged by tap, and only Update writes", async ({
     page,

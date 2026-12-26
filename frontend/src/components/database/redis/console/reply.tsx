@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { bytes } from "@/lib/format"
 import { Tag } from "@/components/tag"
+import { Button } from "@/components/ui/button"
 import { bytesLabel, isBinary } from "@/components/database/redis/bytes"
 import type { RedisReply } from "@/components/database/redis/types"
 
@@ -157,12 +158,14 @@ function Entries({ reply, depth }: { reply: Extract<RedisReply, { type: "map" }>
 function More({ shown, total, onMore }: { shown: number; total: number; onMore: () => void }) {
   if (total <= shown) return null
   return (
-    <button
+    <Button
       type="button"
       onClick={onMore}
-      className="block rounded-sm font-sans text-hint text-muted-foreground focus-ring hover:text-foreground"
+      size="xs"
+      variant="ghost"
+      className="block font-sans text-hint text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
     >
       Show {Math.min(PAGE, total - shown).toLocaleString()} more of {total.toLocaleString()}
-    </button>
+    </Button>
   )
 }

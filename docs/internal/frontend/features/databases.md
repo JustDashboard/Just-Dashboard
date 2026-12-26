@@ -294,8 +294,11 @@ On short touch screens Data and Schema keep the actions beside the database once
 header has 28rem. Secondary commands keep their accessible names when shown as icons.
 In Schema, **Details** holds the table comment, figures and size breakdown. The reading
 can scroll with its controls if a warning or the keyboard takes space. In SQL Data,
-Query results and MongoDB Documents, the compact `DataGrid` keeps 96px for its column
-header and rows. Scroll the pane to reach the pager or staged changes. The same gesture
+Query results and MongoDB Documents, the compact `DataGrid` keeps 108px for its column
+header and rows on touch screens. Its header has 44px for each menu plus the bottom rule,
+36px in all with a mouse. The grid uses the same height for paging, autoscroll and revealing
+the selected cell. The touch layout leaves at least 96px per column so sorting and opening
+its menu stay separate without rewriting a saved width. Scroll the pane to reach the pager or staged changes. The same gesture
 reaches the footer beneath row cards on a narrow phone.
 
 The four workbenches share one head
@@ -311,6 +314,8 @@ row limit and the head's menu Format and Save. A schema's and a table's figures 
 facts, a table's Statistics are sentences, and the Diagram is zoomed and fitted from the maps' bar
 at the foot of its canvas (no minimap). On a short touch screen the Diagram controls scroll
 horizontally and include *Export the diagram*, leaving the height for the canvas.
+The inspector's colour buttons wrap on touch screens so each has 44px. The swatch stays
+small and the button names the colour and carries its selected state.
 An empty Diagram names the schema and offers *Show every
 schema* when filtered. A table the Diagram's inspector reads moves by the four Move
 buttons in its foot as well as by a drag or the arrows, for a pointer that cannot drag (`MoveBar`;
@@ -337,6 +342,20 @@ without separating the SQL page field from its arrows. In Schema, Edit and the r
 each have their own target. Table columns and routine parameters use `ReorderActions` in
 `schema/row-actions.tsx`. Move up, Move down and Remove each have 44px of room on touch
 screens. The same actions stay 24px wide for a mouse.
+
+In SQL Data a condition and a sort key use the same `ConditionChip` in `data/filter-bar.tsx`.
+The label edits the condition or reverses the sort, and the adjacent remove button has its own
+44px touch target. The scrolling toolbar includes the header padding so the scroll edge cannot
+clip taps. `database-data.spec.ts` checks both halves at phone and tablet widths.
+
+In MongoDB Schema each type name is a button that filters Documents. The matching segment of
+the distribution bar is a label for that button. Even when a type occupies one pixel of the
+bar, its name remains a full touch target and there is one tab stop for the pair. The same
+filter can be built from missing fields and sample values (`database-mongo.spec.ts`).
+
+In the MongoDB command reference and the Redis Pub/Sub channel list a touch row has the full
+44px for its own press. It fills the command prompt or the channel field. Running the command
+or publishing the message is a separate action.
 
 In SQL Query the touch resize grip sits in the command strip, clear of Run. A mouse can
 still drag the divider between editor and results. A touch window under 30rem tall

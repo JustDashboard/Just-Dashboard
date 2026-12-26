@@ -114,18 +114,19 @@ export function PubSubView({ redis }: { redis: Redis }) {
                 const name = bytesLabel(entry.name)
                 return (
                   <li key={bytesId(entry.name)}>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       title={`Publish to ${name}`}
                       disabled={!canWrite || typeof entry.name !== "string"}
                       onClick={() => setChannel(name)}
-                      className="flex h-7 w-full min-w-0 items-center gap-2 px-3 text-left text-xs focus-ring-inset transition-colors enabled:hover:bg-row-hover"
+                      className="h-7 w-full min-w-0 rounded-none px-3 py-0 text-left text-xs font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                     >
                       <span className="min-w-0 flex-1 truncate font-mono">{name}</span>
                       <span className="numeric shrink-0 text-hint text-muted-foreground">
                         {entry.subscribers.toLocaleString()}
                       </span>
-                    </button>
+                    </Button>
                   </li>
                 )
               })}

@@ -12,9 +12,6 @@ import type { GridColumn, GridColumnKind, GridLayout } from "./types"
 
 export const EMPTY_LAYOUT: GridLayout = { order: [], widths: {}, hidden: [], pinned: [] }
 
-/** The header row's height in pixels. Fixed, like the rows under it. */
-export const HEADER_HEIGHT = 36
-
 export const MIN_COLUMN_WIDTH = 48
 export const MAX_COLUMN_WIDTH = 960
 /** The widest a column grows on its own — by default, or when fitted to its content. */
@@ -48,11 +45,14 @@ export function clampWidth(width: number): number {
  * The width a column opens at: wide enough for its kind of value and for its
  * own name and type, so a header is never cut off before anything was dragged.
  */
-export function defaultWidth(column: GridColumn): number {
+export function defaultWidth(column: GridColumn, touch = false): number {
   if (column.width) return clampWidth(column.width)
   const marks = (column.primaryKey ? 16 : 0) + (column.foreignKey ? 16 : 0)
   const header =
-    column.name.length * HEADER_CHAR + Math.min(column.typeName.length, 18) * TYPE_CHAR + marks + 56
+    column.name.length * HEADER_CHAR +
+    Math.min(column.typeName.length, 18) * TYPE_CHAR +
+    marks +
+    (touch ? 80 : 56)
   return clampWidth(Math.min(Math.max(KIND_WIDTH[column.kind], header), MAX_AUTO_WIDTH))
 }
 
@@ -113,8 +113,14 @@ export function orderColumns(
 export function columnWidths(
   ordered: readonly OrderedColumn[],
   widths: Readonly<Record<string, number>>,
+  touch = false,
 ): number[] {
-  return ordered.map(({ column }) => clampWidth(widths[column.key] ?? defaultWidth(column)))
+  // Leave room for a finger on either the sort label or the menu, even
+  // with a mouse-sized saved layout. Keep the reader's saved widths intact.
+  const minimum = touch ? 96 : MIN_COLUMN_WIDTH
+  return ordered.map(({ column }) =>
+    Math.max(minimum, clampWidth(widths[column.key] ?? defaultWidth(column, touch))),
+  )
 }
 
 /** Order and widths together, with each column's distance from the left. */

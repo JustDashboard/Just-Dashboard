@@ -31,6 +31,42 @@ import {
 } from "@/components/database/data/filters"
 import type { Filter, FilterOp, SortKey } from "@/components/database/data/types"
 
+// Both halves need their own space. Expanding one over the seam would
+// turn a tap to edit a condition into a tap to remove it.
+const CHIP_FACE =
+  "flex h-6 min-w-6 items-center gap-1 rounded-l-md pr-1 pl-2 text-hint font-medium focus-ring-inset pointer-coarse:h-11 pointer-coarse:min-w-11"
+
+function ConditionChip({
+  label,
+  remove,
+  onRemove,
+  children,
+}: {
+  label: string
+  remove: string
+  onRemove: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <span
+      role="group"
+      aria-label={label}
+      className="inline-flex max-w-full min-w-0 shrink-0 items-center rounded-md border border-hairline bg-accent"
+    >
+      {children}
+      <IconAction
+        type="button"
+        size="icon-xs"
+        label={remove}
+        className="rounded-l-none text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+        onClick={onRemove}
+      >
+        <Cross />
+      </IconAction>
+    </span>
+  )
+}
+
 /**
  * The conditions and the order of the rows, drawn as what they are: one chip
  * a condition, one chip a sort key, each removable where it stands.
@@ -69,7 +105,13 @@ export function FilterBar({
   const canFilter = columns.length > 0 && operators.length > 0
 
   return (
-    <>
+    // Every condition and every sort key is on screen: the run wraps to
+    // another line rather than scroll what orders the rows out of sight.
+    // On a phone, where three lines of chips would be half the table, it
+    // is one line that scrolls sideways and fades at the edge it runs past.
+    // Give the scroller the header's vertical padding on touch. Otherwise
+    // overflow-x clips the part of each press box outside the 32px control.
+    <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap max-sm:pointer-coarse:-my-1.5 max-sm:pointer-coarse:min-h-11 [&::-webkit-scrollbar]:hidden">
       {filters.map((filter, index) => (
         <FilterEntry
           key={`${index}:${filter.column}:${filter.op}`}
@@ -120,16 +162,16 @@ export function FilterBar({
         className="flex min-w-0 shrink-0 items-center gap-1.5 sm:shrink sm:flex-wrap"
       >
         {sort.map((key, index) => (
-          <span
+          <ConditionChip
             key={key.column}
-            role="group"
-            aria-label={`Sorted by ${key.column}, ${key.desc ? "descending" : "ascending"}`}
-            className="inline-flex h-8 min-w-0 shrink-0 items-center rounded-md border border-hairline bg-accent sm:h-6"
+            label={`Sorted by ${key.column}, ${key.desc ? "descending" : "ascending"}`}
+            remove={`Stop sorting by ${key.column}`}
+            onRemove={() => onSortChange(sort.filter((_, i) => i !== index))}
           >
             <button
               type="button"
               aria-label={`Sort ${key.column} ${key.desc ? "ascending" : "descending"} instead`}
-              className="flex h-full min-w-0 items-center gap-1 rounded-l-md pr-1 pl-1.5 text-hint font-medium focus-ring-inset"
+              className={CHIP_FACE}
               onClick={() =>
                 onSortChange(sort.map((k, i) => (i === index ? { ...k, desc: !k.desc } : k)))
               }
@@ -138,15 +180,7 @@ export function FilterBar({
               <span className="max-w-40 truncate font-mono">{key.column}</span>
               {sort.length > 1 && <span className="numeric opacity-60">{index + 1}</span>}
             </button>
-            <button
-              type="button"
-              aria-label={`Stop sorting by ${key.column}`}
-              className="flex h-full w-6 items-center justify-center rounded-r-md text-muted-foreground focus-ring-inset transition-colors hover:text-foreground max-sm:w-8"
-              onClick={() => onSortChange(sort.filter((_, i) => i !== index))}
-            >
-              <Cross className="size-3" />
-            </button>
-          </span>
+          </ConditionChip>
         ))}
         {unsorted.length > 0 && (
           <DropdownMenu>
@@ -162,15 +196,15 @@ export function FilterBar({
                   Sort
                 </Button>
               ) : (
-                <IconAction
+                <Button
                   type="button"
                   size="icon-xs"
                   variant="ghost"
-                  label="Then sort by another column"
+                  aria-label="Then sort by another column"
                   className="shrink-0 text-muted-foreground max-sm:size-8 [&_svg:not([class*='size-'])]:size-3"
                 >
                   <Plus />
-                </IconAction>
+                </Button>
               )}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56 [--menu-limit:--spacing(72)]">
@@ -192,7 +226,7 @@ export function FilterBar({
           </DropdownMenu>
         )}
       </div>
-    </>
+    </div>
   )
 }
 
@@ -213,10 +247,10 @@ function FilterEntry({
   onRemove: () => void
 }) {
   return (
-    <span
-      role="group"
-      aria-label={`Filter: ${label}`}
-      className="inline-flex h-8 max-w-full min-w-0 shrink-0 items-center rounded-md border border-hairline bg-accent sm:h-6"
+    <ConditionChip
+      label={`Filter: ${label}`}
+      remove={`Remove the filter ${label}`}
+      onRemove={onRemove}
     >
       <FilterPopover
         columns={columns}
@@ -225,22 +259,11 @@ function FilterEntry({
         onApply={onChange}
         onRemove={onRemove}
       >
-        <button
-          type="button"
-          className="flex h-full min-w-0 items-center rounded-l-md pr-1 pl-2 text-hint font-medium focus-ring-inset"
-        >
+        <button type="button" className={CHIP_FACE}>
           <span className="max-w-64 truncate font-mono">{label}</span>
         </button>
       </FilterPopover>
-      <button
-        type="button"
-        aria-label={`Remove the filter ${label}`}
-        className="flex h-full w-6 shrink-0 items-center justify-center rounded-r-md text-muted-foreground focus-ring-inset transition-colors hover:text-foreground max-sm:w-8"
-        onClick={onRemove}
-      >
-        <Cross className="size-3" />
-      </button>
-    </span>
+    </ConditionChip>
   )
 }
 

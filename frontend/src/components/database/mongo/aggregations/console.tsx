@@ -409,13 +409,14 @@ export function ConsoleView({
             <ul>
               {reference.map((entry) => (
                 <li key={entry.command}>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
                     title={canRun ? `Write { ${entry.command}: 1 } into the prompt` : undefined}
                     // Without a prompt there is nothing to write it into: the row is then a reading.
                     disabled={!canRun}
                     onClick={() => setText(`{ ${entry.command}: 1 }`)}
-                    className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left focus-ring-inset enabled:hover:bg-row-hover"
+                    className="h-7 w-full rounded-md px-2 py-0 text-left font-normal focus-ring-inset disabled:opacity-100 pointer-coarse:h-11"
                   >
                     <span className="min-w-0 flex-1 truncate font-mono text-xs">
                       {entry.command}
@@ -427,7 +428,7 @@ export function ConsoleView({
                       {COMMAND_CLASS[CLASS[entry.class]].word}
                       {entry.admin ? " · admin" : ""}
                     </span>
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

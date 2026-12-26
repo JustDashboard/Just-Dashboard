@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   clampWidth,
+  columnWidths,
   defaultWidth,
   displayOrder,
   dropTarget,
@@ -36,6 +37,14 @@ const COLUMNS = [
 const keys = (resolved) => resolved.map((entry) => entry.column.key)
 
 describe("column widths", () => {
+  test("the touch menu has room beside sort without changing the saved width", () => {
+    const saved = { id: 48, email: 260 }
+    const ordered = resolveColumns(COLUMNS, EMPTY_LAYOUT)
+    expect(columnWidths(ordered, saved, true).slice(0, 2)).toEqual([96, 260])
+    expect(columnWidths(ordered, saved).slice(0, 2)).toEqual([48, 260])
+    expect(defaultWidth(COLUMNS[0], true)).toBeGreaterThan(defaultWidth(COLUMNS[0]))
+  })
+
   test("a width is held between the narrowest a column can be read at and the widest it may be dragged", () => {
     expect(clampWidth(10)).toBe(MIN_COLUMN_WIDTH)
     expect(clampWidth(5000)).toBe(MAX_COLUMN_WIDTH)

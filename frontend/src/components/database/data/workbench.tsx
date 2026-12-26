@@ -779,22 +779,16 @@ export function TableWorkbench({
   } else {
     const viewError = browse.error && (filtered || view.sort.length > 0)
     const toolbar = (
-      // Every condition and every sort key is on screen: the run wraps to
-      // another line rather than scroll what orders the rows out of sight.
-      // On a phone, where three lines of chips would be half the table, it
-      // is one line that scrolls sideways and fades at the edge it runs past.
-      <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap [&::-webkit-scrollbar]:hidden">
-        <FilterBar
-          columns={columns}
-          filters={view.filters}
-          match={view.match}
-          sort={view.sort}
-          operators={operators}
-          onFiltersChange={setFilters}
-          onMatchChange={(match) => changeRows("Filtering the rows", { match, page: 1 })}
-          onSortChange={(next) => changeRows("Sorting the rows", { sort: next, page: 1 })}
-        />
-      </div>
+      <FilterBar
+        columns={columns}
+        filters={view.filters}
+        match={view.match}
+        sort={view.sort}
+        operators={operators}
+        onFiltersChange={setFilters}
+        onMatchChange={(match) => changeRows("Filtering the rows", { match, page: 1 })}
+        onSortChange={(next) => changeRows("Sorting the rows", { sort: next, page: 1 })}
+      />
     )
     const banner = (
       <>

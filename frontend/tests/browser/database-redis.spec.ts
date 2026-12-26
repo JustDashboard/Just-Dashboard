@@ -2194,6 +2194,18 @@ test.describe("console", () => {
   })
 })
 
+test.describe("touch channel list", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+  test("choosing a channel fills the publish field without submitting", async ({ page }) => {
+    await mockRedis(page)
+    await page.goto(`${CONSOLE}?view=pubsub`)
+    const channel = page.getByTitle("Publish to orders.created")
+    await expectPressBox(channel)
+    await channel.tap({ position: { x: 10, y: 40 } })
+    await expect(page.getByLabel("Publish to", { exact: true })).toHaveValue("orders.created")
+  })
+})
+
 test.describe("performance", () => {
   test("performance keeps its charts and derives rates without metric cards", async ({ page }) => {
     await mockRedis(page)

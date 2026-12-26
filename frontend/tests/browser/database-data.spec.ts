@@ -2,7 +2,7 @@ import { expect as baseExpect, test, type Page, type Route } from "@playwright/t
 import { heldResponse, recordProgress } from "./progress-recording"
 import { hold, mockDatabases, type DatabaseMock } from "./database-fixture"
 import { expectCompactHead, head, headMenu, paneBar, showPane } from "./database-workbench"
-import { expectPressBox } from "./press-box"
+import { expectPressBox, expectPressBoxes } from "./press-box"
 import { risen, stillFrame } from "./risen"
 
 /**
@@ -2462,6 +2462,22 @@ test.describe("touch database rail", () => {
 test.describe("touch database pager", () => {
   test.use({ hasTouch: true, viewport: { width: 844, height: 390 } })
 
+  test("the column menu stays clear of sort, resize and the first data row", async ({ page }) => {
+    await mockEditor(page)
+    await page.goto(ITEMS)
+    const trigger = grid(page).locator("[data-column-menu]").first()
+    await expectPressBox(trigger)
+    await trigger.tap({ position: { x: 40, y: 40 } })
+    await expect(page.getByRole("menuitem", { name: "Sort ascending" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toBeHidden()
+    // The row itself scrolls sideways. Check the visible column below the menu.
+    const first = cell(page, 0, 0)
+    await expect(first).toBeInViewport({ ratio: 1 })
+    const box = (await trigger.boundingBox())!
+    expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height)
+  })
+
   test("the page field keeps both edges and a large total fits at 320px", async ({ page }) => {
     await mockEditor(page)
     await page.goto(`${DATA}?schema=public&table=other`)
@@ -2493,6 +2509,43 @@ test.describe("touch database pager", () => {
 
 test.describe("short touch Data", () => {
   test.use({ hasTouch: true })
+
+  for (const width of [360, 820]) {
+    test(`filters and sort keys give both halves a full touch target at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await mockEditor(page)
+      const settings = new URLSearchParams({
+        filters: JSON.stringify([
+          { column: "note", op: "is_null" },
+          { column: "qty", op: "gte", value: "2" },
+        ]),
+        sort: JSON.stringify([{ column: "id", desc: true }]),
+      })
+      await page.goto(`${ITEMS}&${settings}`)
+      const chips = page.getByRole("group", { name: /^(Filter:|Sorted by|Rows match)/ })
+      await expect(chips).toHaveCount(4)
+      for (const chip of await chips.all()) {
+        await chip.scrollIntoViewIfNeeded()
+        await expectPressBoxes(chip.getByRole("button"))
+      }
+      await page.getByRole("button", { name: "Sort id ascending instead" }).tap()
+      await expect(page.getByRole("group", { name: "Sorted by id, ascending" })).toBeVisible()
+      await page.getByRole("button", { name: "Then sort by another column" }).tap()
+      await page.getByRole("menuitem", { name: /^qty/ }).tap()
+      await expect(chips).toHaveCount(5)
+      await page.getByRole("button", { name: "Stop sorting by qty" }).tap()
+      await expect(chips).toHaveCount(4)
+      await page.getByRole("button", { name: "Stop sorting by id" }).tap()
+      await expect(chips).toHaveCount(3)
+      await page
+        .getByRole("button", { name: /^Remove the filter/ })
+        .first()
+        .tap()
+      await expect(chips).toHaveCount(1)
+    })
+  }
 
   for (const [width, height, visible] of [
     [568, 320, 1],

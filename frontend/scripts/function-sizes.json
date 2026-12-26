@@ -18,13 +18,13 @@
       "ImportDialog": 706
     },
     "src/components/database/data/workbench.tsx": {
-      "TableWorkbench": 935
+      "TableWorkbench": 929
     },
     "src/components/database/diagram/er-diagram.tsx": {
       "Canvas": 1014
     },
     "src/components/database/grid/data-grid.tsx": {
-      "DataGrid": 1522
+      "DataGrid": 1519
     },
     "src/components/database/mongo/documents/index.tsx": {
       "Documents": 710

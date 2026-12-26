@@ -50,6 +50,7 @@ export interface GridLive {
   pinnedCount: number
   pinnedWidth: number
   rowHeight: number
+  headerHeight: number
   rowWin: Slice
   colWin: Slice
   size: { width: number; height: number }

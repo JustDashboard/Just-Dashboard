@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Sweep } from "@/components/loading"
 import { errorMessage } from "@/lib/api"
+import { useMediaQuery } from "@/lib/breakpoints"
 import { canPaste, copyText, pasteText as readClipboard } from "@/lib/clipboard"
 import { notify } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -53,7 +54,6 @@ import { GridStatusBar } from "./grid-status"
 import {
   columnWidths,
   EMPTY_LAYOUT,
-  HEADER_HEIGHT,
   orderColumns,
   resetColumnWidth,
   setColumnHidden,
@@ -251,6 +251,25 @@ export interface DataGridProps {
   className?: string
 }
 
+function useGridSize(viewport: React.RefObject<HTMLDivElement | null>) {
+  // Give the first paint a full window until the observer reports its size.
+  const [size, setSize] = useState({ width: 1280, height: 720 })
+  useEffect(() => {
+    const root = viewport.current
+    if (!root) return
+    const observer = new ResizeObserver(() => {
+      const width = root.clientWidth
+      const height = root.clientHeight
+      setSize((previous) =>
+        previous.width === width && previous.height === height ? previous : { width, height },
+      )
+    })
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [viewport])
+  return size
+}
+
 function useControlled<T>(
   value: T | undefined,
   fallback: T,
@@ -401,10 +420,18 @@ export function DataGrid({
   )
   // The width a column is being dragged to, before it is committed to the layout.
   const [draft, setDraft] = useState<{ key: string; width: number } | null>(null)
+  // The sticky row includes its bottom rule. Scrolling, dragging and Page Down
+  // must all see the same space below the column menu as the reader does.
+  const touch = useMediaQuery("(pointer: coarse)")
+  const headerHeight = touch ? 45 : 36
   const widths = useMemo(
     () =>
-      columnWidths(ordered, draft ? { ...storedWidths, [draft.key]: draft.width } : storedWidths),
-    [ordered, storedWidths, draft],
+      columnWidths(
+        ordered,
+        draft ? { ...storedWidths, [draft.key]: draft.width } : storedWidths,
+        touch,
+      ),
+    [ordered, storedWidths, draft, touch],
   )
   const offsets = useMemo(() => offsetsOf(widths), [widths])
   const total = offsets[offsets.length - 1]
@@ -429,9 +456,7 @@ export function DataGrid({
 
   /* ------------------------------------------------------------ the window */
 
-  // A plausible size until the observer reports the real one, so the first
-  // paint already holds a screenful instead of the overscan alone.
-  const [size, setSize] = useState({ width: 1280, height: 720 })
+  const size = useGridSize(viewportRef)
   const [scroll, setScroll] = useState({ top: 0, left: 0 })
 
   const digits = String(rowNumberOffset + Math.max(display.serverCount, 1)).length
@@ -447,7 +472,7 @@ export function DataGrid({
 
   const rowWin = rowSlice({
     scrollTop: scroll.top,
-    viewport: size.height - HEADER_HEIGHT,
+    viewport: size.height - headerHeight,
     rowHeight,
     count,
     overscan: ROW_OVERSCAN,
@@ -526,6 +551,7 @@ export function DataGrid({
     gutter,
     pinnedCount,
     pinnedWidth,
+    headerHeight,
     rowHeight,
     rowWin,
     colWin,
@@ -621,7 +647,7 @@ export function DataGrid({
           end: (cell.row + 1) * state.rowHeight,
           scroll: root.scrollTop,
           viewport: root.clientHeight,
-          lead: HEADER_HEIGHT,
+          lead: state.headerHeight,
         })
         if (top !== root.scrollTop) root.scrollTop = top
       }
@@ -715,7 +741,7 @@ export function DataGrid({
     const state = liveRef.current
     const nextRows = rowSlice({
       scrollTop: root.scrollTop,
-      viewport: state.size.height - HEADER_HEIGHT,
+      viewport: state.size.height - state.headerHeight,
       rowHeight: state.rowHeight,
       count: state.count,
       overscan: ROW_OVERSCAN,
@@ -732,20 +758,6 @@ export function DataGrid({
       setScroll({ top: root.scrollTop, left: root.scrollLeft })
     }
   }, [liveRef])
-
-  useEffect(() => {
-    const root = viewportRef.current
-    if (!root) return
-    const observer = new ResizeObserver(() => {
-      const width = root.clientWidth
-      const height = root.clientHeight
-      setSize((previous) =>
-        previous.width === width && previous.height === height ? previous : { width, height },
-      )
-    })
-    observer.observe(root)
-    return () => observer.disconnect()
-  }, [])
 
   /* ---------------------------------------------------------------- editing */
 
@@ -1160,7 +1172,7 @@ export function DataGrid({
         if (!current || !root) return
         const state = liveRef.current
         const rect = root.getBoundingClientRect()
-        const top = rect.top + HEADER_HEIGHT
+        const top = rect.top + state.headerHeight
         const left = rect.left + state.gutter + state.pinnedWidth
         const dy = current.y < top + 8 ? -12 : current.y > rect.bottom - 8 ? 12 : 0
         const dx = current.x < left + 8 ? -18 : current.x > rect.right - 8 ? 18 : 0
@@ -1571,6 +1583,7 @@ export function DataGrid({
   ].join(" ")
   const style: Record<string, string> = {
     "--jd-grid-width": `${gutter + total}px`,
+    "--jd-grid-head": `${headerHeight}px`,
     "--jd-grid-row": `${rowHeight}px`,
     "--jd-grid-view": `${size.width}px`,
   }
@@ -1593,7 +1606,7 @@ export function DataGrid({
     </div>
   ) : loading && count === 0 ? (
     <GridSkeletonRows
-      rows={Math.min(Math.max(Math.floor((size.height - HEADER_HEIGHT) / rowHeight), 6), 24)}
+      rows={Math.min(Math.max(Math.floor((size.height - headerHeight) / rowHeight), 6), 24)}
       leading={pinnedCols.length + 1}
       trailing={windowCols.length}
       template={template}
@@ -1662,7 +1675,10 @@ export function DataGrid({
             ref={viewportRef}
             data-slot="data-grid-viewport"
             style={style as React.CSSProperties}
-            className={cn(VIEWPORT, compact && "min-h-24 overscroll-y-auto")}
+            className={cn(
+              VIEWPORT,
+              compact && "min-h-24 overscroll-y-auto pointer-coarse:min-h-27",
+            )}
             onScroll={syncWindow}
             onFocus={(event) => {
               ownsFocus.current = true
@@ -1726,7 +1742,7 @@ export function DataGrid({
                 {moving && (
                   <div aria-hidden className="pointer-events-none sticky left-0 h-0 w-0">
                     <div
-                      className="absolute bottom-0 h-9 w-0.5 -translate-x-1/2 bg-foreground"
+                      className="absolute bottom-0 h-(--jd-grid-head) w-0.5 -translate-x-1/2 bg-foreground"
                       style={{ left: moving.x }}
                     />
                   </div>
